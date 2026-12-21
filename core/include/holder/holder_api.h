@@ -1088,6 +1088,16 @@ typedef struct holder_term_statistics_request {
                                scheme normalises them: lookups are exact. */
 } holder_term_statistics_request;
 
+/* A card to find keyphrases in, weighed against its project. */
+typedef struct holder_card_keyphrases_request {
+  const char* project_id; /* The card's project. */
+  const char* card_id; /* The card. */
+  const char* language; /* The card's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  const int32_t* limit; /* The most phrases to return. NULL for the default, 10. */
+  const int32_t* max_words; /* The most words in a phrase. NULL for the default, 3. */
+} holder_card_keyphrases_request;
+
 /* A run of the input text, by UTF-8 byte offsets. */
 typedef struct holder_span {
   int32_t start; /* Offset of the run's first byte. */
@@ -2783,6 +2793,43 @@ typedef struct holder_term_statistics {
                     live ones. */
   holder_term_statistic_list terms; /* Each term asked for, in the same order. */
 } holder_term_statistics;
+
+/* One phrase that says what a card is about. */
+typedef struct holder_card_keyphrase {
+  const char* text; /* The phrase as written most often, its words joined by single spaces: what to
+                       show people, never a stem. */
+  const char* key; /* The phrase's words as tokenize's stems scheme normalises them, joined by
+                      single spaces. */
+  double score; /* How well the phrase describes the card, above 0 and below 1, higher being better.
+                   Comparable within one result, not across cards. */
+  holder_span_list title; /* Where the phrase occurs in the card's title, in order. */
+  holder_span_list body; /* Where the phrase occurs in the card's body, in order. */
+} holder_card_keyphrase;
+
+typedef struct holder_card_keyphrase_list {
+  const holder_card_keyphrase* items;
+  size_t count;
+} holder_card_keyphrase_list;
+
+/* The best phrases of one card, best first. */
+typedef struct holder_card_keyphrases {
+  const char* language; /* The language the request gave. May be NULL. */
+  const char* stemmer; /* The code that chose the stemmer keys use, as tokenize's stems scheme
+                          reports it. May be NULL. */
+  const char* stopwords; /* The stopword list phrases may not begin or end with, as tokenize's stems
+                            scheme reports it. May be NULL. */
+  const char* segmenter; /* What divided the text, as segment reports it. */
+  int32_t version; /* Holder's version of keyphrase extraction, as extract_keyphrases reports it. */
+  int32_t
+      text_version; /* The version of the stems scheme keys come from, as tokenize reports it. */
+  const char* unicode_version; /* The Unicode version core's character data follows. */
+  int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
+  int64_t counted_cards; /* How many of them rarity was measured across, as term statistics report
+                            it. */
+  bool complete; /* Whether every live card was counted, as term statistics report it. When false,
+                    ask again for rarity across more of the project. */
+  holder_card_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
+} holder_card_keyphrases;
 
 /* The version of the core library loaded. */
 int holder_version(
@@ -4742,6 +4789,22 @@ int holder_get_term_statistics(
     const holder_term_statistics_request* request,
     holder_arena* arena,
     const holder_term_statistics** out_term_statistics,
+    holder_error** out_error
+);
+
+/* Find the phrases that best say what a card is about, among its project's cards.
+ * Reads the card's title and body as search indexes them, the body as Markdown and the title
+ * weighed as a top heading, and finds phrases as extract_keyphrases does. Each word then
+ * counts for more the rarer it is across the project's cards, by term statistics: a word
+ * on every card says little about this one. Rarity covers the cards counted so far, as
+ * get_term_statistics counts them. A missing or trashed card is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_get_card_keyphrases(
+    holder_context* context,
+    const holder_card_keyphrases_request* request,
+    holder_arena* arena,
+    const holder_card_keyphrases** out_card_keyphrases,
     holder_error** out_error
 );
 

@@ -121,6 +121,46 @@ data class TermStatistics(
     val terms: List<TermStatistic>,
 )
 
+/** One phrase that says what a card is about. */
+data class CardKeyphrase(
+    /** The phrase as written most often, its words joined by single spaces: what to show people, never a stem. */
+    val text: String,
+    /** The phrase's words as tokenize's stems scheme normalises them, joined by single spaces. */
+    val key: String,
+    /** How well the phrase describes the card, above 0 and below 1, higher being better. Comparable within one result, not across cards. */
+    val score: Double,
+    /** Where the phrase occurs in the card's title, in order. */
+    val title: List<Span>,
+    /** Where the phrase occurs in the card's body, in order. */
+    val body: List<Span>,
+)
+
+/** The best phrases of one card, best first. */
+data class CardKeyphrases(
+    /** The language the request gave. */
+    val language: String? = null,
+    /** The code that chose the stemmer keys use, as tokenize's stems scheme reports it. */
+    val stemmer: String? = null,
+    /** The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it. */
+    val stopwords: String? = null,
+    /** What divided the text, as segment reports it. */
+    val segmenter: String,
+    /** Holder's version of keyphrase extraction, as extract_keyphrases reports it. */
+    val version: Int,
+    /** The version of the stems scheme keys come from, as tokenize reports it. */
+    val textVersion: Int,
+    /** The Unicode version core's character data follows. */
+    val unicodeVersion: String,
+    /** How many live cards the project has, as term statistics report it. */
+    val liveCards: Long,
+    /** How many of them rarity was measured across, as term statistics report it. */
+    val countedCards: Long,
+    /** Whether every live card was counted, as term statistics report it. When false, ask again for rarity across more of the project. */
+    val complete: Boolean,
+    /** The phrases, best first; equal scores in text order. */
+    val keyphrases: List<CardKeyphrase>,
+)
+
 /** Terms to count across one project's cards, in one language. */
 data class TermStatisticsRequest(
     /** The project whose cards to count. */
@@ -129,6 +169,20 @@ data class TermStatisticsRequest(
     val language: String? = null,
     /** At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them: lookups are exact. */
     val terms: List<String>,
+)
+
+/** A card to find keyphrases in, weighed against its project. */
+data class CardKeyphrasesRequest(
+    /** The card's project. */
+    val projectId: String,
+    /** The card. */
+    val cardId: String,
+    /** The card's language, or null to read it without one. Required: the caller chooses. */
+    val language: String? = null,
+    /** The most phrases to return. */
+    val limit: Int = 10,
+    /** The most words in a phrase. */
+    val maxWords: Int = 3,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
@@ -203,4 +257,17 @@ object Search {
         contextHandle: Long,
         request: TermStatisticsRequest,
     ): TermStatistics
+
+    /**
+     * Find the phrases that best say what a card is about, among its project's cards.
+     * Reads the card's title and body as search indexes them, the body as Markdown and the title
+     * weighed as a top heading, and finds phrases as extract_keyphrases does. Each word then
+     * counts for more the rarer it is across the project's cards, by term statistics: a word
+     * on every card says little about this one. Rarity covers the cards counted so far, as
+     * get_term_statistics counts them. A missing or trashed card is not found.
+     */
+    external fun getCardKeyphrases(
+        contextHandle: Long,
+        request: CardKeyphrasesRequest,
+    ): CardKeyphrases
 }

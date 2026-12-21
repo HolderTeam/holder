@@ -3890,6 +3890,291 @@
       }
     },
     {
+      "name": "get_card_keyphrases",
+      "description": "Find the phrases that best say what a card is about, among its project's cards.\n\nReads the card's title and body as search indexes them, the body as Markdown and the title\nweighed as a top heading, and finds phrases as extract_keyphrases does. Each word then\ncounts for more the rarer it is across the project's cards, by term statistics: a word\non every card says little about this one. Rarity covers the cards counted so far, as\nget_term_statistics counts them. A missing or trashed card is not found.\n\nKeys compare with term statistics' terms.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "Omit to use the project granted to this MCP token."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The card's language, or null to read it without one. Required: the caller chooses."
+              },
+              "limit": {
+                "type": "integer",
+                "maximum": 100,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Limit",
+                "description": "The most phrases to return.",
+                "default": 10
+              },
+              "max_words": {
+                "type": "integer",
+                "maximum": 5,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Max Words",
+                "description": "The most words in a phrase.",
+                "default": 3
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "language"
+            ],
+            "title": "CardKeyphrasesRequest",
+            "description": "A card to find keyphrases in, weighed against its project."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/CardKeyphrases"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "CardKeyphrases": {
+            "properties": {
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The language the request gave."
+              },
+              "stemmer": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stemmer",
+                "description": "The code that chose the stemmer keys use, as tokenize's stems scheme reports it."
+              },
+              "stopwords": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stopwords",
+                "description": "The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it."
+              },
+              "segmenter": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Segmenter",
+                "description": "What divided the text, as segment reports it."
+              },
+              "version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Version",
+                "description": "Holder's version of keyphrase extraction, as extract_keyphrases reports it."
+              },
+              "text_version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Text Version",
+                "description": "The version of the stems scheme keys come from, as tokenize reports it."
+              },
+              "unicode_version": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Unicode Version",
+                "description": "The Unicode version core's character data follows."
+              },
+              "live_cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Live Cards",
+                "description": "How many live cards the project has, as term statistics report it."
+              },
+              "counted_cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Counted Cards",
+                "description": "How many of them rarity was measured across, as term statistics report it."
+              },
+              "complete": {
+                "type": "boolean",
+                "title": "Complete",
+                "description": "Whether every live card was counted, as term statistics report it. When false, ask again for\nrarity across more of the project."
+              },
+              "keyphrases": {
+                "items": {
+                  "$ref": "#/$defs/CardKeyphrase"
+                },
+                "type": "array",
+                "title": "Keyphrases",
+                "description": "The phrases, best first; equal scores in text order."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "language",
+              "stemmer",
+              "stopwords",
+              "segmenter",
+              "version",
+              "text_version",
+              "unicode_version",
+              "live_cards",
+              "counted_cards",
+              "complete",
+              "keyphrases"
+            ],
+            "title": "CardKeyphrases",
+            "description": "The best phrases of one card, best first."
+          },
+          "CardKeyphrase": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The phrase as written most often, its words joined by single spaces: what to show people,\nnever a stem."
+              },
+              "key": {
+                "type": "string",
+                "title": "Key",
+                "description": "The phrase's words as tokenize's stems scheme normalises them, joined by single spaces."
+              },
+              "score": {
+                "type": "number",
+                "format": "double",
+                "title": "Score",
+                "description": "How well the phrase describes the card, above 0 and below 1, higher being better.\nComparable within one result, not across cards."
+              },
+              "title": {
+                "items": {
+                  "$ref": "#/$defs/Span"
+                },
+                "type": "array",
+                "title": "Title",
+                "description": "Where the phrase occurs in the card's title, in order."
+              },
+              "body": {
+                "items": {
+                  "$ref": "#/$defs/Span"
+                },
+                "type": "array",
+                "title": "Body",
+                "description": "Where the phrase occurs in the card's body, in order."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "text",
+              "key",
+              "score",
+              "title",
+              "body"
+            ],
+            "title": "CardKeyphrase",
+            "description": "One phrase that says what a card is about."
+          },
+          "Span": {
+            "properties": {
+              "start": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Start",
+                "description": "Offset of the run's first byte."
+              },
+              "end": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "End",
+                "description": "Offset just past the run's last byte."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "title": "Span",
+            "description": "A run of the input text, by UTF-8 byte offsets."
+          }
+        }
+      }
+    },
+    {
       "name": "get_card_metadata",
       "description": "Fetch a live card's metadata without reading its content.\n\nA card in the trash or in another project is not found.",
       "annotations": {

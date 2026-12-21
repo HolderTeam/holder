@@ -529,6 +529,17 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
   return out;
 }
 
+CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrasesRequest&) {
+  (void)context;
+  CardKeyphrases out;
+  out.segmenter = "stub";
+  out.version = 1;
+  out.text_version = 1;
+  out.unicode_version = "16.0.0";
+  out.complete = true;
+  return out;
+}
+
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}

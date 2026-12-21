@@ -11,7 +11,16 @@ from ..cards.models import Card, CardSummary
 from ..errors import NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import Resource
-from .models import SearchCard, SearchMessage, SearchPdfMatch, SearchResource, TermStatistics, TermStatisticsRequest
+from .models import (
+    CardKeyphrases,
+    CardKeyphrasesRequest,
+    SearchCard,
+    SearchMessage,
+    SearchPdfMatch,
+    SearchResource,
+    TermStatistics,
+    TermStatisticsRequest,
+)
 
 
 def register(contract: Contract) -> None:
@@ -84,4 +93,19 @@ def register(contract: Contract) -> None:
         Counts are kept on this device, never in project files, and brought up to date as they
         are read, so a read may take a while after many changes. It stops counting after a
         couple of seconds and says so; the work done is kept.
+        """
+
+    @contract.route("POST", "/search/card-keyphrases",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound],
+                    mcp=McpTool(description_note="Keys compare with term statistics' terms."))
+    def get_card_keyphrases(
+        request: Annotated[CardKeyphrasesRequest, Body()],
+    ) -> CardKeyphrases:
+        """Find the phrases that best say what a card is about, among its project's cards.
+
+        Reads the card's title and body as search indexes them, the body as Markdown and the title
+        weighed as a top heading, and finds phrases as extract_keyphrases does. Each word then
+        counts for more the rarer it is across the project's cards, by term statistics: a word
+        on every card says little about this one. Rarity covers the cards counted so far, as
+        get_term_statistics counts them. A missing or trashed card is not found.
         """

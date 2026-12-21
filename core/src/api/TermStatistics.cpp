@@ -1,4 +1,4 @@
-#include "api/Contract.h"
+#include "api/ProjectTerms.h"
 
 #include "capi/Context.h"
 #include "index/TermCounts.h"
@@ -39,6 +39,43 @@ void count_words(
 
 } // namespace
 
+ProjectTerms lookup_project_terms(
+    holder_context& context,
+    const std::string& project_id,
+    const std::optional<std::string>& requested,
+    const std::vector<std::string>& terms
+) {
+  ProjectTerms out;
+  // Counts follow the primary subtag, so equivalent tags share them; anything else is none.
+  if (requested) {
+    auto code = holder::text::primary_subtag(*requested);
+    if (!code.empty()) out.language = std::move(code);
+  }
+  // What tokenize would use for this language, without any text.
+  out.scheme = tokenize({"", out.language, TokenizeRequestScheme::Stems});
+  const holder::index::TermSetKey key{
+      out.scheme.segmenter.value_or(""),
+      out.language.value_or(""),
+      out.scheme.version,
+      out.scheme.unicode_version
+  };
+  const auto& language = out.language;
+  out.totals = holder::index::TermCounts(context.db)
+                   .lookup(
+                       project_id,
+                       key,
+                       [&](const std::string& title, const std::string& body) {
+                         std::map<std::string, std::int64_t> counts;
+                         count_words(title, language, counts);
+                         count_words(body, language, counts);
+                         return counts;
+                       },
+                       terms,
+                       std::chrono::steady_clock::now() + kBudget
+                   );
+  return out;
+}
+
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {
   if (request.project_id.empty()) throw InvalidArgument("project_id must not be empty.");
   if (request.terms.size() > kMaxTerms) throw InvalidArgument("At most 1,000 terms at a time.");
@@ -49,40 +86,15 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
   if (!holder::project::ProjectRepo(context.db).get(request.project_id))
     throw NotFound("Project not found.");
 
-  // Counts follow the primary subtag, so equivalent tags share them; anything else is none.
-  std::optional<std::string> language;
-  if (request.language) {
-    auto code = holder::text::primary_subtag(*request.language);
-    if (!code.empty()) language = std::move(code);
-  }
-  // What tokenize would use for this language, without any text.
-  const auto scheme = tokenize({"", language, TokenizeRequestScheme::Stems});
-  const holder::index::TermSetKey key{
-      scheme.segmenter.value_or(""),
-      language.value_or(""),
-      scheme.version,
-      scheme.unicode_version
-  };
-  const auto totals = holder::index::TermCounts(context.db)
-                          .lookup(
-                              request.project_id,
-                              key,
-                              [&](const std::string& title, const std::string& body) {
-                                std::map<std::string, std::int64_t> out;
-                                count_words(title, language, out);
-                                count_words(body, language, out);
-                                return out;
-                              },
-                              request.terms,
-                              std::chrono::steady_clock::now() + kBudget
-                          );
-
+  const auto found =
+      lookup_project_terms(context, request.project_id, request.language, request.terms);
+  const auto& totals = found.totals;
   TermStatistics out;
-  out.language = language;
-  out.segmenter = key.segmenter;
-  out.stemmer = scheme.stemmer;
-  out.version = scheme.version;
-  out.unicode_version = scheme.unicode_version;
+  out.language = found.language;
+  out.segmenter = found.scheme.segmenter.value_or("");
+  out.stemmer = found.scheme.stemmer;
+  out.version = found.scheme.version;
+  out.unicode_version = found.scheme.unicode_version;
   out.live_cards = totals.live_cards;
   out.counted_cards = totals.counted_cards;
   out.distinct_terms = totals.distinct_terms;

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -72,5 +73,19 @@ class TermCounts {
   std::size_t chunk_;
   std::size_t chunk_terms_;
 };
+
+/// A card's title and body as search indexes them.
+struct IndexedCardText {
+  std::string title;
+  std::string body;
+};
+
+/// [card_id]'s indexed text, or none when it is not a live card in [project_id]. A live card
+/// without an indexed row, such as one that could not be read, has its title and no body.
+std::optional<IndexedCardText> indexed_card_text(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& card_id
+);
 
 } // namespace holder::index

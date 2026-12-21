@@ -15,6 +15,7 @@
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
@@ -784,4 +785,88 @@ TEST_CASE("Term statistics keep a few sets per project", "[terms]") {
   REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
   CHECK(sqlite3_column_int(stmt, 0) == 0);
   sqlite3_finalize(stmt);
+}
+
+namespace {
+
+holder::contract::CardKeyphrases card_keyphrases(Fixture& f, const std::string& card) {
+  return holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 10, 1});
+}
+
+std::vector<std::string> card_keys(const holder::contract::CardKeyphrases& result) {
+  std::vector<std::string> out;
+  for (const auto& phrase : result.keyphrases)
+    out.push_back(phrase.key);
+  return out;
+}
+
+std::vector<std::pair<std::int32_t, std::int32_t>> offsets(
+    const std::vector<holder::contract::Span>& spans
+) {
+  std::vector<std::pair<std::int32_t, std::int32_t>> out;
+  for (const auto& span : spans)
+    out.emplace_back(span.start, span.end);
+  return out;
+}
+
+std::size_t position(const std::vector<std::string>& keys, const std::string& key) {
+  const auto found = std::find(keys.begin(), keys.end(), key);
+  REQUIRE(found != keys.end());
+  return static_cast<std::size_t>(found - keys.begin());
+}
+
+} // namespace
+
+TEST_CASE("Card keyphrases favour words rare in the project", "[terms][keyphrases]") {
+  Fixture f;
+  for (int i = 0; i < 6; ++i)
+    f.create("Note " + std::to_string(i), "Holder keeps notes. Notes about holder.");
+  const auto card = f.create("Zebra", "Holder quokka.");
+  const auto alone = holder::contract::extract_keyphrases(
+      {"# Zebra\n\nHolder quokka.", "en", holder::contract::KeyphraseRequestFormat::Markdown, 10, 1}
+  );
+  std::vector<std::string> plain;
+  for (const auto& phrase : alone.keyphrases)
+    plain.push_back(phrase.key);
+  CHECK(position(plain, "holder") < position(plain, "quokka"));
+  const auto result = card_keyphrases(f, card);
+  CHECK(result.complete);
+  CHECK(result.counted_cards == 7);
+  const auto keys = card_keys(result);
+  CHECK(position(keys, "quokka") < position(keys, "holder"));
+}
+
+TEST_CASE("Card keyphrases weigh the title and point into title and body", "[terms][keyphrases]") {
+  Fixture f;
+  const auto card = f.create("Search index", "The search index keeps cards. A search index.");
+  const auto result =
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 10, 3});
+  REQUIRE_FALSE(result.keyphrases.empty());
+  const auto& best = result.keyphrases.front();
+  CHECK(best.key == "search index");
+  CHECK(offsets(best.title) == std::vector<std::pair<std::int32_t, std::int32_t>>{{0, 12}});
+  CHECK(
+      offsets(best.body) == std::vector<std::pair<std::int32_t, std::int32_t>>{{4, 16}, {32, 44}}
+  );
+}
+
+TEST_CASE("Card keyphrases refuse missing and trashed cards", "[terms][keyphrases]") {
+  Fixture f;
+  const auto card = f.create("Gone", "Soon trashed.");
+  using holder::contract::NotFound;
+  CHECK_THROWS_AS(card_keyphrases(f, "missing"), NotFound);
+  CHECK_THROWS_AS(
+      holder::contract::get_card_keyphrases(*f.context, {"missing", card, "en", 10, 3}),
+      NotFound
+  );
+  f.trash(card);
+  CHECK_THROWS_AS(card_keyphrases(f, card), NotFound);
+  CHECK_THROWS_AS(
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, "", "en", 10, 3}),
+      holder::contract::InvalidArgument
+  );
+  CHECK_THROWS_AS(
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 0, 3}),
+      holder::contract::InvalidArgument
+  );
 }

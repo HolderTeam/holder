@@ -763,6 +763,16 @@ struct TermStatisticsRequest {
                                   ///< stems scheme normalises them: lookups are exact.
 };
 
+/// A card to find keyphrases in, weighed against its project.
+struct CardKeyphrasesRequest {
+  std::string project_id; ///< The card's project.
+  std::string card_id; ///< The card.
+  std::optional<std::string> language; ///< The card's language, or null to read it without one.
+                                       ///< Required: the caller chooses.
+  std::int32_t limit = 10; ///< The most phrases to return.
+  std::int32_t max_words = 3; ///< The most words in a phrase.
+};
+
 /// A run of the input text, by UTF-8 byte offsets.
 struct Span {
   std::int32_t start{}; ///< Offset of the run's first byte.
@@ -1994,6 +2004,39 @@ struct TermStatistics {
      ///< not counted yet. While cards that have left, such as trashed ones, are still being
      ///< removed, every count is zero: the counted cards are always live ones.
   std::vector<TermStatistic> terms; ///< Each term asked for, in the same order.
+};
+
+/// One phrase that says what a card is about.
+struct CardKeyphrase {
+  std::string text; ///< The phrase as written most often, its words joined by single spaces: what
+                    ///< to show people, never a stem.
+  std::string key; ///< The phrase's words as tokenize's stems scheme normalises them, joined by
+                   ///< single spaces.
+  double score{}; ///< How well the phrase describes the card, above 0 and below 1, higher being
+                  ///< better. Comparable within one result, not across cards.
+  std::vector<Span> title; ///< Where the phrase occurs in the card's title, in order.
+  std::vector<Span> body; ///< Where the phrase occurs in the card's body, in order.
+};
+
+/// The best phrases of one card, best first.
+struct CardKeyphrases {
+  std::optional<std::string> language; ///< The language the request gave.
+  std::optional<std::string>
+      stemmer; ///< The code that chose the stemmer keys use, as tokenize's stems scheme reports it.
+  std::optional<std::string> stopwords; ///< The stopword list phrases may not begin or end with, as
+                                        ///< tokenize's stems scheme reports it.
+  std::string segmenter; ///< What divided the text, as segment reports it.
+  std::int32_t version{
+  }; ///< Holder's version of keyphrase extraction, as extract_keyphrases reports it.
+  std::int32_t text_version{
+  }; ///< The version of the stems scheme keys come from, as tokenize reports it.
+  std::string unicode_version; ///< The Unicode version core's character data follows.
+  long long live_cards{}; ///< How many live cards the project has, as term statistics report it.
+  long long counted_cards{
+  }; ///< How many of them rarity was measured across, as term statistics report it.
+  bool complete{}; ///< Whether every live card was counted, as term statistics report it. When
+                   ///< false, ask again for rarity across more of the project.
+  std::vector<CardKeyphrase> keyphrases; ///< The phrases, best first; equal scores in text order.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -3347,6 +3390,15 @@ std::vector<SearchPdfMatch> search_pdf_pages(
 /// couple of seconds and says so; the work done is kept.
 /// @throws NotFound
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request);
+
+/// Find the phrases that best say what a card is about, among its project's cards.
+/// Reads the card's title and body as search indexes them, the body as Markdown and the title
+/// weighed as a top heading, and finds phrases as extract_keyphrases does. Each word then
+/// counts for more the rarer it is across the project's cards, by term statistics: a word
+/// on every card says little about this one. Rarity covers the cards counted so far, as
+/// get_term_statistics counts them. A missing or trashed card is not found.
+/// @throws NotFound
+CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrasesRequest& request);
 
 namespace detail {
 

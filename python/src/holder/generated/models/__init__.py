@@ -113,6 +113,10 @@ from .card_history_save import CardHistorySave
 from .card_history_snapshot import CardHistorySnapshot
 from .card_history_snapshot_response import CardHistorySnapshotResponse
 from .card_history_version import CardHistoryVersion
+from .card_keyphrase import CardKeyphrase
+from .card_keyphrases import CardKeyphrases
+from .card_keyphrases_request import CardKeyphrasesRequest
+from .card_keyphrases_response import CardKeyphrasesResponse
 from .card_link import CardLink
 from .card_link_create_request import CardLinkCreateRequest
 from .card_link_create_response import CardLinkCreateResponse
@@ -520,6 +524,10 @@ __all__ = (
     "CardHistorySnapshot",
     "CardHistorySnapshotResponse",
     "CardHistoryVersion",
+    "CardKeyphrase",
+    "CardKeyphrases",
+    "CardKeyphrasesRequest",
+    "CardKeyphrasesResponse",
     "CardLink",
     "CardLinkCreateRequest",
     "CardLinkCreateResponse",

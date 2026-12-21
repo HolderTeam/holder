@@ -94,8 +94,13 @@ def sentence_indices(tokens: list[dict], sentences: list[dict]) -> list[int]:
     return out
 
 
+def rarity(counted: int, cards: int) -> float:
+    """How much rarer than usual a term is across [counted] cards when [cards] of them hold it."""
+    return 1 + math.log((counted + 1) / (cards + 1))
+
+
 def score_terms(tokens: list[dict], sentence_of: list[int], found: list[list[int]],
-                sentence_count: int) -> dict[str, Term]:
+                sentence_count: int, rarities: dict[str, float]) -> dict[str, Term]:
     terms: dict[str, Term] = {}
     first_in_sentence: set[int] = set()
     seen_sentences: set[int] = set()
@@ -128,7 +133,9 @@ def score_terms(tokens: list[dict], sentence_of: list[int], found: list[list[int
         squares += (count - mean) ** 2
     spread = math.sqrt(squares / len(counts))
     most = max(counts)
-    for term in content:
+    for word, term in terms.items():
+        if term.stop:
+            continue
         casing = max(term.upper, term.acronyms) / (1 + math.log(term.occurrences))
         position = math.log(math.log(4 + median(term.sentences)))  # Sentences counted from 1.
         frequency = term.occurrences / (mean + spread)
@@ -137,16 +144,19 @@ def score_terms(tokens: list[dict], sentence_of: list[int], found: list[list[int
         relatedness = 1 + (left + right) * term.occurrences / most
         different = len(set(term.sentences)) / sentence_count
         term.score = relatedness * position / (casing + frequency / relatedness + different / relatedness)
+        if word in rarities:
+            term.score /= rarities[word]
     return terms
 
 
 def rank(tokens: list[dict], sentences: list[dict], limit: int, max_words: int,
-         weights: list[float] | None = None, breaks: set[int] | None = None) -> list[dict]:
-    """The best [limit] phrases of up to [max_words] words, best first."""
+         weights: list[float] | None = None, breaks: set[int] | None = None,
+         rarities: dict[str, float] | None = None) -> list[dict]:
+    """The best [limit] phrases of up to [max_words] words, best first. [rarities] divide terms' scores."""
     weights = weights or [1.0] * len(tokens)
     sentence_of = sentence_indices(tokens, sentences)
     found = runs(tokens, sentence_of, breaks or set())
-    terms = score_terms(tokens, sentence_of, found, max(1, len(sentences)))
+    terms = score_terms(tokens, sentence_of, found, max(1, len(sentences)), rarities or {})
     candidates: dict[str, Candidate] = {}
     order: list[str] = []
     for run in found:

@@ -72,6 +72,10 @@ NATIVE = {
         "C", "core/tests/TermStatistics_test.cpp",
         "Match a full recount through edits, trash, deletion, reindex and rebuild; count in chunks within a budget; keep totals in step when interrupted",
     ),
+    "get_card_keyphrases": (
+        "C", "core/tests/TermStatistics_test.cpp",
+        "Weigh the title as a top heading, favour words rare in the project, and refuse missing or trashed cards",
+    ),
     "extract_keyphrases": (
         "C", "core/tests/Keyphrases_test.cpp",
         "Weigh Markdown's headings, emphasis and links, leave out code and autolinks, and point spans into the source",
@@ -493,6 +497,16 @@ SCENARIOS = (
     *(("test_keyphrases", f"test_keyphrases_refuse_bad_requests[{{transport}}-request_fields{i}]",
        "Refuse a limit, length or language out of range, and NUL", ("C", "HTTP"), ("extract_keyphrases",))
       for i in range(6)),
+    *(("test_card_keyphrases", f"test_card_keyphrases_match_the_reference[{{transport}}-{language}]",
+       f"Match the Python reference with project rarity, in {language}", ("C", "HTTP"),
+       ("get_card_keyphrases", "get_term_statistics", "tokenize")) for language in ("en", "fr", "None")),
+    ("test_card_keyphrases", "test_card_keyphrases_favour_words_rare_in_the_project[{transport}]",
+     "Rank a word rare in the project above one on every card", ("C", "HTTP"),
+     ("get_card_keyphrases", "extract_keyphrases")),
+    ("test_card_keyphrases", "test_card_keyphrases_refuse_missing_and_trashed_cards[{transport}]",
+     "Refuse a missing project, a missing card and a trashed card", ("C", "HTTP"), ("get_card_keyphrases", "trash_card")),
+    *(("test_card_keyphrases", f"test_card_keyphrases_refuse_bad_requests[{{transport}}-fields{i}]",
+       "Refuse a limit, length or language out of range", ("C", "HTTP"), ("get_card_keyphrases",)) for i in range(5)),
     ("test_keyphrases", "test_keyphrases_take_defaults_over_http[HTTP]",
      "Take the default limit and length when left out", ("HTTP",), ("extract_keyphrases",)),
     ("test_keyphrases", "test_the_daemon_limits_keyphrase_bodies[HTTP]",

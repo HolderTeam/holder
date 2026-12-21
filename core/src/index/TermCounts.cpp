@@ -488,4 +488,25 @@ TermTotals TermCounts::lookup(
   return out;
 }
 
+std::optional<IndexedCardText> indexed_card_text(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& card_id
+) {
+  sqlite3* handle = db.handle();
+  holder::platform::Tx tx(db, holder::platform::Tx::Mode::Read);
+  Statement live(
+      handle,
+      "SELECT title FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS NULL;"
+  );
+  live.bind(1, card_id).bind(2, project_id);
+  if (!live.step()) return std::nullopt;
+  IndexedCardText out{live.text(0), {}};
+  Statement row(handle, "SELECT title, body FROM cards_fts WHERE card_id = ? LIMIT 1;");
+  row.bind(1, card_id);
+  if (row.step()) out = {row.text(0), row.text(1)};
+  tx.commit();
+  return out;
+}
+
 } // namespace holder::index

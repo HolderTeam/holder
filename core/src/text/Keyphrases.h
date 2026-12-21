@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace holder::text {
@@ -39,12 +40,19 @@ struct FoundKeyphrase {
 /// The best [limit] phrases of up to [max_words] words, best first: Holder's own algorithm,
 /// after YAKE's published description (Campos et al., 2020). contract/test_support's
 /// keyphrase_reference.py is the same algorithm in Python, which conformance compares with.
+/// [rarity], when given, divides each term's score: lower scores are better, so rarer terms
+/// rank higher. A term it lacks keeps its score.
 std::vector<FoundKeyphrase> rank_keyphrases(
     const std::vector<KeyphraseToken>& tokens,
     const std::vector<TextSpan>& sentences,
     std::size_t limit,
-    std::size_t max_words
+    std::size_t max_words,
+    const std::unordered_map<std::string, double>* rarity = nullptr
 );
+
+/// How much rarer than usual a term is across [counted] cards when [cards] of them hold it:
+/// 1 + ln((counted + 1) / (cards + 1)), so 1 for a term on every card.
+double term_rarity(std::int64_t counted, std::int64_t cards);
 
 /// Markdown's text as plain text, for tokenizing, with where each byte came from.
 struct MarkdownText {

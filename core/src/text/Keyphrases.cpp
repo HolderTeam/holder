@@ -178,7 +178,8 @@ std::vector<FoundKeyphrase> rank_keyphrases(
     const std::vector<KeyphraseToken>& tokens,
     const std::vector<TextSpan>& sentences,
     std::size_t limit,
-    std::size_t max_words
+    std::size_t max_words,
+    const std::unordered_map<std::string, double>* rarity
 ) {
   const auto sentence_of = sentence_indices(tokens, sentences);
   const auto found = runs(tokens, sentence_of);
@@ -228,7 +229,12 @@ std::vector<FoundKeyphrase> rank_keyphrases(
     const std::set<std::string> distinct(neighbours.begin(), neighbours.end());
     return static_cast<double>(distinct.size()) / static_cast<double>(neighbours.size());
   };
-  for (auto* term : content) {
+  std::vector<const std::string*> names(terms.size());
+  for (const auto& [name, index] : term_index)
+    names[index] = &name;
+  for (std::size_t t = 0; t < terms.size(); ++t) {
+    auto* term = &terms[t];
+    if (term->stop) continue;
     const auto occurrences = static_cast<double>(term->occurrences);
     const double casing = static_cast<double>(std::max(term->upper, term->acronyms)) /
                           (1 + std::log(occurrences));
@@ -241,6 +247,10 @@ std::vector<FoundKeyphrase> rank_keyphrases(
     const double different = static_cast<double>(holding.size()) / sentence_count;
     term->score = relatedness * position /
                   (casing + frequency / relatedness + different / relatedness);
+    if (rarity) {
+      if (const auto known = rarity->find(*names[t]); known != rarity->end())
+        term->score /= known->second;
+    }
   }
   const auto term_of = [&](const std::string& word) -> const Term& {
     return terms[term_index.at(word)];
@@ -365,6 +375,10 @@ std::vector<FoundKeyphrase> rank_keyphrases(
     out.push_back({spelling->first, key, 1 / (1 + value), candidate.occurrences});
   }
   return out;
+}
+
+double term_rarity(std::int64_t counted, std::int64_t cards) {
+  return 1 + std::log(static_cast<double>(counted + 1) / static_cast<double>(cards + 1));
 }
 
 namespace {

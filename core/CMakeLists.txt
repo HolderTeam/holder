@@ -169,6 +169,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Locations.cpp
   src/api/Planning.cpp
   src/api/TermStatistics.cpp
+  src/api/CardKeyphrases.cpp
   src/api/Keyphrases.cpp
   src/api/Text.cpp
   src/api/Search.cpp

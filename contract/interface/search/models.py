@@ -4,7 +4,9 @@ from typing import Annotated
 
 from authoring import Field, Float64, Int32, Int64, Record, Timestamp
 
+from ..cards.models import CardId
 from ..projects.ids import ProjectId
+from ..text.models import Span
 
 
 class SearchCard(Record):
@@ -149,3 +151,63 @@ class TermStatistics(Record):
     count is zero: the counted cards are always live ones."""
     terms: list[TermStatistic]
     """Each term asked for, in the same order."""
+
+
+class CardKeyphrasesRequest(Record):
+    """A card to find keyphrases in, weighed against its project."""
+
+    project_id: ProjectId
+    """The card's project."""
+    card_id: CardId
+    """The card."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The card's language, or null to read it without one. Required: the caller chooses."""
+    limit: Annotated[Int32, Field(ge=1, le=100)] = 10
+    """The most phrases to return."""
+    max_words: Annotated[Int32, Field(ge=1, le=5)] = 3
+    """The most words in a phrase."""
+
+
+class CardKeyphrase(Record):
+    """One phrase that says what a card is about."""
+
+    text: str
+    """The phrase as written most often, its words joined by single spaces: what to show people,
+    never a stem."""
+    key: str
+    """The phrase's words as tokenize's stems scheme normalises them, joined by single spaces."""
+    score: Float64
+    """How well the phrase describes the card, above 0 and below 1, higher being better.
+    Comparable within one result, not across cards."""
+    title: list[Span]
+    """Where the phrase occurs in the card's title, in order."""
+    body: list[Span]
+    """Where the phrase occurs in the card's body, in order."""
+
+
+class CardKeyphrases(Record):
+    """The best phrases of one card, best first."""
+
+    language: str | None
+    """The language the request gave."""
+    stemmer: Annotated[str, Field(min_length=1)] | None
+    """The code that chose the stemmer keys use, as tokenize's stems scheme reports it."""
+    stopwords: Annotated[str, Field(min_length=1)] | None
+    """The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it."""
+    segmenter: Annotated[str, Field(min_length=1)]
+    """What divided the text, as segment reports it."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of keyphrase extraction, as extract_keyphrases reports it."""
+    text_version: Annotated[Int32, Field(ge=1)]
+    """The version of the stems scheme keys come from, as tokenize reports it."""
+    unicode_version: Annotated[str, Field(min_length=1)]
+    """The Unicode version core's character data follows."""
+    live_cards: Annotated[Int64, Field(ge=0)]
+    """How many live cards the project has, as term statistics report it."""
+    counted_cards: Annotated[Int64, Field(ge=0)]
+    """How many of them rarity was measured across, as term statistics report it."""
+    complete: bool
+    """Whether every live card was counted, as term statistics report it. When false, ask again for
+    rarity across more of the project."""
+    keyphrases: list[CardKeyphrase]
+    """The phrases, best first; equal scores in text order."""

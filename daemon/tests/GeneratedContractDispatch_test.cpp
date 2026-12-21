@@ -499,6 +499,10 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
   context.invoke("get_term_statistics");
   return {};
 }
+CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrasesRequest&) {
+  context.invoke("get_card_keyphrases");
+  return {};
+}
 std::vector<SearchMessage> search_ai_messages(
     holder_context& context,
     std::string,
@@ -681,6 +685,17 @@ TEST_CASE(
        "POST",
        "/search/term-statistics",
        "{\"project_id\":\"a\",\"language\":\"en\",\"terms\":[\"a\"]}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"get_card_keyphrases",
+       "POST",
+       "/search/card-keyphrases",
+       "{\"project_id\":\"a\",\"card_id\":\"b\",\"language\":\"en\"}",
        {
            {"not_found",
             404,
