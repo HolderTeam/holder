@@ -1,6 +1,7 @@
 ---
 layout: default
-title: The open source behind Holder
+title: Built on solid foundations
+description: Decades of open-source engineering power Holder's local search, card history and on-device document recognition.
 permalink: /open-source/
 groups:
   - title: Storage, search and privacy
@@ -239,35 +240,143 @@ groups:
           update the site and release guides through the same workflow as Holder's source code.
 ---
 
-<section class="page-panel">
-  <h1>The open source behind Holder</h1>
+<section class="page-panel foundations-hero">
+  <h1>Built on solid foundations</h1>
   <p class="lead">
-    Holder brings together open-source projects that people have used, tested and improved for years.
+    Decades of open-source engineering power the way Holder searches, protects and preserves your knowledge.
   </p>
   <p>
-    SQLite powers local search, libgit2 gives cards a version history, and Tesseract reads text from scans.
-  </p>
-  <p>
-    Thank you to the people who build, review, test and maintain the projects Holder depends on.
+    Holder is independent by design. Its foundations are the software inside billions of devices and
+    applications, the version control created for the Linux kernel, and a text recognition engine
+    developed at HP Labs and Google.
   </p>
 </section>
 
-{% for group in page.groups %}
-<section class="section">
-  <div class="section-head">
-    <h2>{{ group.title | escape }}</h2>
-  </div>
-  <div class="grid two">
-    {% for project in group.projects %}
-    <article class="card">
-      <h3><a href="{{ project.url | escape }}">{{ project.name | escape }}</a></h3>
-      <p>{{ project.contribution | escape }}</p>
+<section class="section foundations-showcase" aria-label="The technology inside Holder">
+  <article class="card foundations-feature foundations-spotlight">
+    <div>
+      <h2>SQLite</h2>
+      <h3>A world-class database on your computer</h3>
       <p>
-        <a href="{{ project.licence_url | escape }}"
-           aria-label="{{ project.licence | escape }} — {{ project.name | escape }}">{{ project.licence | escape }}</a>
+        SQLite ships in every Android device and iPhone and in Firefox, Chrome and Safari. Holder uses
+        the same database engine and its FTS5 full-text index so you can search cards and documents
+        directly on your computer.
+      </p>
+      <p><a href="https://www.sqlite.org/mostdeployed.html">Where SQLite is deployed</a></p>
+    </div>
+    <div class="foundations-proof">
+      <p><strong>100%</strong> branch test coverage</p>
+      <p>
+        In the SQLite core’s default configuration. SQLite also tests for power loss, crashes and disk
+        errors.
+      </p>
+      <p><a href="https://www.sqlite.org/testing.html#test_coverage">SQLite’s testing programme</a></p>
+    </div>
+  </article>
+
+  <div class="grid two">
+    <article class="card foundations-feature">
+      <h2>Git</h2>
+      <h3>Your knowledge, with a history</h3>
+      <p>
+        Linus Torvalds created Git in 2005 to manage development of the Linux kernel. Holder brings that
+        same version control to your knowledge through libgit2. You can inspect and restore earlier
+        versions of a card and sync projects between computers through Git.
+      </p>
+      <p><a href="https://git-scm.com/book/en/v2/Getting-Started-A-Short-History-of-Git">The history of Git</a></p>
+    </article>
+
+    <article class="card foundations-feature">
+      <h2>Tesseract</h2>
+      <h3>Decades of research behind every scan</h3>
+      <p>
+        Tesseract began at Hewlett-Packard in 1985. Google developed it for more than a decade after HP
+        released it as open source. Holder runs Tesseract on your computer so text in scanned PDFs, photos
+        and screenshots can show up in search.
+      </p>
+      <p><a href="https://github.com/tesseract-ocr/tesseract#brief-history">The history of Tesseract</a></p>
+    </article>
+  </div>
+
+  <div class="grid three">
+    <article class="card foundations-feature">
+      <h2>libsodium and OpenSSL</h2>
+      <h3>Established cryptography</h3>
+      <p>
+        Holder uses libsodium for authenticated encryption of private project data and OpenSSL for tasks
+        including deriving keys from passwords. PHP bundles its libsodium extension, and independent
+        specialists at Trail of Bits have audited OpenSSL.
+      </p>
+      <p>
+        <a href="https://www.php.net/manual/en/sodium.installation.php">libsodium in PHP</a> ·
+        <a href="https://openssl-library.org/post/2024-05-02-ostif/">OpenSSL audit</a>
       </p>
     </article>
-    {% endfor %}
+
+    <article class="card foundations-feature">
+      <h2>GTK</h2>
+      <h3>A native desktop application</h3>
+      <p>
+        Holder uses the same native desktop toolkit as GNOME. GTK provides the windows, controls and input
+        handling that let Holder share its desktop interface across Linux, macOS and Windows.
+      </p>
+      <p><a href="https://developer.gnome.org/documentation/introduction/overview/libraries.html">The GNOME platform</a></p>
+    </article>
+
+    <article class="card foundations-feature">
+      <h2>pandas and NetworkX</h2>
+      <h3>Research tools for your own knowledge</h3>
+      <p>
+        With Holder’s Python kit, you can turn your project into pandas tables to analyse it in a notebook
+        or use NetworkX to explore a graph of your cards and their links. Both are established tools for
+        working with data in Python.
+      </p>
+      <p>
+        <a href="https://pandas.pydata.org/docs/getting_started/overview.html">pandas</a> ·
+        <a href="https://networkx.org/documentation/stable/">NetworkX</a>
+      </p>
+    </article>
   </div>
 </section>
-{% endfor %}
+
+<section class="page-panel foundations-ownership">
+  <div class="section-head">
+    <h2>Built to last</h2>
+    <p>
+      Your choice of knowledge software should serve you for decades. Holder uses documented formats and
+      publishes its source code under the GPL so your ability to read and work with your knowledge can
+      outlast any one company, including ours.
+    </p>
+  </div>
+  <div class="button-row">
+    <a class="button primary" href="{{ '/#download' | relative_url }}">Download Holder</a>
+    <a href="https://github.com/HolderTeam/holder">Read the source code</a>
+  </div>
+</section>
+
+<section class="section foundations-credits" aria-labelledby="project-credits">
+  <div class="section-head">
+    <h2 id="project-credits">Project credits</h2>
+    <p>Thank you to the people who build, review, test and maintain the projects Holder depends on.</p>
+  </div>
+
+  {% for group in page.groups %}
+  <details>
+    <summary>{{ group.title | escape }}</summary>
+    <dl class="foundations-credit-list">
+      {% for project in group.projects %}
+      <div>
+        <dt><a href="{{ project.url | escape }}">{{ project.name | escape }}</a></dt>
+        <dd>
+          <p>{{ project.contribution | escape }}</p>
+          <p>
+            <a href="{{ project.licence_url | escape }}"
+               aria-label="{{ project.licence | escape }} — {{ project.name | escape }}">{{ project.licence | escape }}</a>
+          </p>
+        </dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </details>
+  {% endfor %}
+</section>

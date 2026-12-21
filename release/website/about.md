@@ -114,8 +114,8 @@ narrow: true
       lives in one repository.
     </p>
     <p>
-      Holder builds on years of work by other open-source communities.
-      <a href="{{ '/open-source/' | relative_url }}">Meet the open-source projects behind Holder</a>.
+      <a href="{{ '/open-source/' | relative_url }}">Explore Holder’s engineering foundations</a>
+      and see how proven open-source technology powers search, history and document recognition.
     </p>
   </div>
 </section>
