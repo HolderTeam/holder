@@ -811,6 +811,8 @@ jobject to_java_holder_search_resource(JNIEnv* env, const holder_search_resource
 jobject to_java_holder_search_pdf_page(JNIEnv* env, const holder_search_pdf_page& value);
 jobject to_java_holder_search_text_range(JNIEnv* env, const holder_search_text_range& value);
 jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_match& value);
+jobject to_java_holder_term_statistic(JNIEnv* env, const holder_term_statistic& value);
+jobject to_java_holder_term_statistics(JNIEnv* env, const holder_term_statistics& value);
 bool from_java_holder_language_sample(JNIEnv* env, jobject object, holder_language_sample& out, Keep& keep);
 bool from_java_holder_source_language(JNIEnv* env, jobject object, holder_source_language& out, Keep& keep);
 bool from_java_holder_ocr_configuration(JNIEnv* env, jobject object, holder_ocr_configuration& out, Keep& keep);
@@ -861,6 +863,7 @@ bool from_java_holder_conflict_copy_backlink_source(JNIEnv* env, jobject object,
 bool from_java_holder_trash_conflict_copy_request(JNIEnv* env, jobject object, holder_trash_conflict_copy_request& out, Keep& keep);
 bool from_java_holder_push_options(JNIEnv* env, jobject object, holder_push_options& out, Keep& keep);
 bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_test& out, Keep& keep);
+bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holder_term_statistics_request& out, Keep& keep);
 bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& keep);
 bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& keep) {
   static const jclass language_sample = global_class(env, "team/holder/android/contract/LanguageSample");
@@ -3108,6 +3111,46 @@ jobject to_java_holder_search_pdf_match(JNIEnv* env, const holder_search_pdf_mat
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_term_statistic(JNIEnv* env, const holder_term_statistic& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TermStatistic");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;JJ)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.term));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].j = static_cast<jlong>(value.cards);
+  args[2].j = static_cast<jlong>(value.occurrences);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_term_statistics(JNIEnv* env, const holder_term_statistics& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TermStatistics");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;JJJJZLjava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[11] = {};
+  args[0].l = locals.add(string(env, value.language));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.segmenter));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.stemmer));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].i = static_cast<jint>(value.version);
+  args[4].l = locals.add(string(env, value.unicode_version));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].j = static_cast<jlong>(value.live_cards);
+  args[6].j = static_cast<jlong>(value.counted_cards);
+  args[7].j = static_cast<jlong>(value.distinct_terms);
+  args[8].j = static_cast<jlong>(value.occurrences);
+  args[9].z = static_cast<jboolean>(value.complete ? JNI_TRUE : JNI_FALSE);
+  args[10].l = locals.add(to_java_list(env, (value.terms).items, (value.terms).count, [&](const auto& item) -> jobject { return to_java_holder_term_statistic(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 bool from_java_holder_span(JNIEnv* env, jobject object, holder_span& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/Span");
   if (!type) return false;
@@ -5113,6 +5156,37 @@ bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_tes
     jobject item = locals.add(env->GetObjectField(object, field_remote_url));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.remote_url)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holder_term_statistics_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/TermStatisticsRequest");
+  if (!type) return false;
+  static const jfieldID field_project_id = env->GetFieldID(type, "projectId", "Ljava/lang/String;");
+  static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
+  static const jfieldID field_terms = env->GetFieldID(type, "terms", "Ljava/util/List;");
+  out = holder_term_statistics_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_project_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.project_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_language));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.language)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_terms));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a collection is required"); return false; }
+    if (!from_java_list(env, item, keep, out.terms.items, out.terms.count,
+                        [&](jobject item, auto& element) { return from_java_(env, item, element, keep); }))
+      return false;
   }
   return !env->ExceptionCheck();
 }
@@ -7553,4 +7627,22 @@ Java_team_holder_android_contract_Search_searchPdfPages(JNIEnv* env, jobject, jl
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_search_pdf_match(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Search_getTermStatistics(JNIEnv* env, jobject, jlong context_handle, jobject a_request) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_term_statistics_request>();
+  if (!from_java_holder_term_statistics_request(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_term_statistics* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_term_statistics(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_term_statistics(env, (*out));
 }

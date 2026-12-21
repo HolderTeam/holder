@@ -229,6 +229,14 @@ class Core:
             mapped = self.ffi.new(f"{name}*", {"items": entries, "count": len(value)})
             keep += [entries, mapped]
             return mapped if slot.optional else mapped[0]
+        if kind == "list" and self.model.kind(slot.type.items) == "string":
+            if value is ... or value is None:
+                raise Unrepresentable(f"no value for {slot.name}")
+            strings = self.ffi.new("const char*[]", max(len(value), 1))
+            for i, text in enumerate(value):
+                strings[i] = self.text(text, keep)
+            keep.append(strings)
+            return {"items": strings, "count": len(value)}
         if kind == "list" and self.model.kind(slot.type.items) == "named":
             if value is ... or value is None:
                 if slot.optional and value is ...:

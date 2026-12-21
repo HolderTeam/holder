@@ -215,6 +215,8 @@ void Reindexer::run() {
     insert_row(db_, card_id, card, *read->second);
   }
   if (unread > 0) spdlog::warn("Reindex kept the indexed text of {} unreadable cards", unread);
+  // Rows rewritten here don't raise revisions, so term statistics start again.
+  db_.exec("DELETE FROM term_sets;");
 
   db_.exec("DELETE FROM ai_fts;");
   {

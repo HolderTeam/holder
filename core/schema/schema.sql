@@ -525,13 +525,62 @@ CREATE TABLE IF NOT EXISTS card_text_revisions (
 ) WITHOUT ROWID;
 
 -- ----------------------------
+-- Term statistics (derived; never in project files)
+-- ----------------------------
+-- One set of counts per project and tokeniser: segmenter, language's primary subtag ('' for
+-- none), scheme version and Unicode version. Totals describe exactly the cards in term_set_cards.
+CREATE TABLE IF NOT EXISTS term_sets (
+  set_id          INTEGER PRIMARY KEY,
+  project_id      TEXT NOT NULL,
+  segmenter       TEXT NOT NULL,
+  language        TEXT NOT NULL,
+  version         INTEGER NOT NULL,
+  unicode_version TEXT NOT NULL,
+  card_count      INTEGER NOT NULL DEFAULT 0,
+  term_count      INTEGER NOT NULL DEFAULT 0,
+  occurrences     INTEGER NOT NULL DEFAULT 0,
+  used            INTEGER NOT NULL,
+  UNIQUE(project_id, segmenter, language, version, unicode_version),
+  FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE CASCADE
+);
+
+-- The cards a set has counted, each at the text revision it counted.
+CREATE TABLE IF NOT EXISTS term_set_cards (
+  set_id   INTEGER NOT NULL,
+  card_id  TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  PRIMARY KEY(set_id, card_id),
+  FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Each counted card's terms.
+CREATE TABLE IF NOT EXISTS term_card_counts (
+  set_id      INTEGER NOT NULL,
+  card_id     TEXT NOT NULL,
+  term        TEXT NOT NULL,
+  occurrences INTEGER NOT NULL,
+  PRIMARY KEY(set_id, card_id, term),
+  FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- Each term's totals over a set's counted cards.
+CREATE TABLE IF NOT EXISTS term_totals (
+  set_id      INTEGER NOT NULL,
+  term        TEXT NOT NULL,
+  cards       INTEGER NOT NULL,
+  occurrences INTEGER NOT NULL,
+  PRIMARY KEY(set_id, term),
+  FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+
+-- ----------------------------
 -- A tiny schema version table (handy for migrations)
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 17 if empty
+-- Initialize schema version to 18 if empty
 INSERT INTO schema_version(version)
-SELECT 17
+SELECT 18
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

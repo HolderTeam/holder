@@ -64,6 +64,10 @@ NATIVE = {
         "C", "core/tests/Tokenize_test.cpp",
         "Match the search index's terms with UTF-8 spans, and reject an empty language or unknown scheme; stopwords in core/tests/Stopwords_test.cpp",
     ),
+    "get_term_statistics": (
+        "C", "core/tests/TermStatistics_test.cpp",
+        "Match a full recount through edits, trash, deletion, reindex and rebuild; count in chunks within a budget; keep totals in step when interrupted",
+    ),
     "segment": (
         "C", "core/tests/Segment_test.cpp",
         "Core's own words and sentences, a registered segmenter's checked spans, and invalid UTF-8",
@@ -455,4 +459,11 @@ SCENARIOS = (
     ("test_taggable", "test_taggable_edits_and_project_counts[{transport}]",
      "Case-insensitive tag edits, repeat requests, prose conflicts, scoped counts and Trash", ("C", "HTTP"),
      ("add_card_tag", "remove_card_tag", "list_project_tags")),
+    *(("test_term_statistics", f"test_term_statistics_match_counts_from_tokenize[{{transport}}-{language}]",
+       f"Match counts from tokenize's stems scheme, and follow Trash, in {language}", ("C", "HTTP"),
+       ("get_term_statistics", "tokenize", "trash_card")) for language in ("en", "fr", "None")),
+    ("test_term_statistics", "test_term_statistics_share_counts_between_equivalent_tags[{transport}]",
+     "Keep counts by the primary subtag", ("C", "HTTP"), ("get_term_statistics",)),
+    ("test_term_statistics", "test_term_statistics_refuse_unknown_projects_and_too_many_terms[{transport}]",
+     "Refuse an unknown project and more than 1,000 terms", ("C", "HTTP"), ("get_term_statistics",)),
 )

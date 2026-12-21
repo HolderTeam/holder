@@ -370,6 +370,10 @@ from .sync_state_response import SyncStateResponse
 from .tag_count import TagCount
 from .tag_count_list_response import TagCountListResponse
 from .tag_occurrence import TagOccurrence
+from .term_statistic import TermStatistic
+from .term_statistics import TermStatistics
+from .term_statistics_request import TermStatisticsRequest
+from .term_statistics_response import TermStatisticsResponse
 from .token import Token
 from .token_kind import TokenKind
 from .token_scheme import TokenScheme
@@ -746,6 +750,10 @@ __all__ = (
     "TagCount",
     "TagCountListResponse",
     "TagOccurrence",
+    "TermStatistic",
+    "TermStatistics",
+    "TermStatisticsRequest",
+    "TermStatisticsResponse",
     "Token",
     "TokenKind",
     "TokenScheme",

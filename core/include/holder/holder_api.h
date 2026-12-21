@@ -1057,6 +1057,16 @@ typedef struct holder_remote_test {
       remote_url; /* The Git remote to test; omit for the project's own. NULL when absent. */
 } holder_remote_test;
 
+/* Terms to count across one project's cards, in one language. */
+typedef struct holder_term_statistics_request {
+  const char* project_id; /* The project whose cards to count. */
+  const char* language; /* The language to tokenise the cards with, or null to tokenise them without
+                           one. Counts are kept by the primary subtag, so en and en-GB share them.
+                           Required: the caller chooses. May be NULL. */
+  holder_string_list terms; /* At most 1,000 terms, together at most 64 KiB, as tokenize's stems
+                               scheme normalises them: lookups are exact. */
+} holder_term_statistics_request;
+
 /* A run of the input text, by UTF-8 byte offsets. */
 typedef struct holder_span {
   int32_t start; /* Offset of the run's first byte. */
@@ -2683,6 +2693,38 @@ typedef struct holder_search_pdf_match_list {
   const holder_search_pdf_match* items;
   size_t count;
 } holder_search_pdf_match_list;
+
+/* How often one term occurs across the counted cards. */
+typedef struct holder_term_statistic {
+  const char* term; /* The term asked for. */
+  int64_t cards; /* How many counted cards contain it, 0 when none do. */
+  int64_t occurrences; /* How many times it occurs in them altogether. */
+} holder_term_statistic;
+
+typedef struct holder_term_statistic_list {
+  const holder_term_statistic* items;
+  size_t count;
+} holder_term_statistic_list;
+
+/* Word and number counts across a project's live cards, by their stems scheme forms. */
+typedef struct holder_term_statistics {
+  const char* language; /* The primary subtag the cards were tokenised with, or null for none. May
+                           be NULL. */
+  const char* segmenter; /* What divided the text, as tokenize reports it. */
+  const char* stemmer; /* The stemmer used, as tokenize reports it, or null when there was none. May
+                          be NULL. */
+  int32_t version; /* Holder's version of its schemes, as tokenize reports it. */
+  const char* unicode_version; /* The Unicode version core's character data follows. */
+  int64_t live_cards; /* How many live cards the project has. */
+  int64_t counted_cards; /* How many of them the totals describe. Every total covers exactly these
+                            cards. */
+  int64_t distinct_terms; /* How many different terms the counted cards hold. */
+  int64_t occurrences; /* How many terms the counted cards hold altogether. */
+  bool complete; /* Whether every live card was counted as it stands. False when counting ran out of
+                    time or a card changed meanwhile: ask again to count the rest, and until then a
+                    zero may only mean not counted yet. */
+  holder_term_statistic_list terms; /* Each term asked for, in the same order. */
+} holder_term_statistics;
 
 /* The version of the core library loaded. */
 int holder_version(
@@ -4608,6 +4650,22 @@ int holder_search_pdf_pages(
     int32_t offset,
     holder_arena* arena,
     const holder_search_pdf_match_list** out_search_pdf_match_list,
+    holder_error** out_error
+);
+
+/* Count how often terms occur across a project's live cards.
+ * Counts words and numbers in each card's title and body, as search indexes them, by the
+ * forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+ * Counts are kept on this device, never in project files, and brought up to date as they
+ * are read, so a read may take a while after many changes. It stops counting after a
+ * couple of seconds and says so; the work done is kept.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_get_term_statistics(
+    holder_context* context,
+    const holder_term_statistics_request* request,
+    holder_arena* arena,
+    const holder_term_statistics** out_term_statistics,
     holder_error** out_error
 );
 

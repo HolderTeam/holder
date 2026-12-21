@@ -173,7 +173,8 @@ FtsIndexer::FtsIndexer(holder::platform::Db& db)
 
 namespace {
 
-// Marks [card_id]'s search text changed, so a reindex reading files meanwhile keeps it.
+// Marks [card_id]'s search text changed, so a reindex reading files meanwhile keeps it and term
+// statistics recount it.
 void bump_text_revision(holder::platform::Db& db, const std::string& card_id) {
   static constexpr const char* SQL =
       "INSERT INTO card_text_revisions(card_id, revision) VALUES(?, 1) "

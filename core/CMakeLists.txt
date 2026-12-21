@@ -168,6 +168,7 @@ set(HOLDER_CORE_SOURCES
   src/resource/DocumentTitle.cpp
   src/api/Locations.cpp
   src/api/Planning.cpp
+  src/api/TermStatistics.cpp
   src/api/Text.cpp
   src/api/Search.cpp
   src/api/ContractCApi.cpp
@@ -216,6 +217,7 @@ set(HOLDER_CORE_SOURCES
   src/model/IdScheme.cpp
   src/index/FtsIndexer.cpp
   src/index/Reindexer.cpp
+  src/index/TermCounts.cpp
   src/platform/Db.cpp
   src/platform/DatabaseRebuild.cpp
   src/platform/Fs.cpp

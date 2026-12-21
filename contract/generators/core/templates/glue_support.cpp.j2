@@ -106,6 +106,16 @@ std::optional<std::string> optional_text(const char* value, const char* name, st
   return text(value, name, min_length, max_length);
 }
 
+std::vector<std::string> strings(const holder_string_list& value, const char* name, std::size_t max_items,
+                                 std::size_t min_length, std::size_t max_length) {
+  require(value.items != nullptr || value.count == 0, std::string(name) + ".items must not be null");
+  require(value.count <= max_items, std::string(name) + " must have at most " + std::to_string(max_items) + " items");
+  std::vector<std::string> out;
+  out.reserve(value.count);
+  for (std::size_t i = 0; i < value.count; ++i) out.push_back(text(value.items[i], name, min_length, max_length));
+  return out;
+}
+
 template <class T>
 T in_range(T value, const char* name, T minimum, T maximum) {
   require(value >= minimum && value <= maximum, std::string(name) + " must be from " + std::to_string(minimum) +

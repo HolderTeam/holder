@@ -196,6 +196,7 @@ add_executable(holder_core_tests
   PushResult_test.cpp
   RealFs_test.cpp
   Reindexer_test.cpp
+  TermStatistics_test.cpp
   RemoteProbe_test.cpp
   GitHubHostTrust_test.cpp
   RepoSyncMetrics_test.cpp

@@ -139,6 +139,9 @@ def from_c_value(types: CoreTypes, slot: Slot, source: str, label: str) -> str:
         items = resolved.type
         if resolved.alias in types.tagged:
             return f'from_c_list({source}, "{label}")'
+        if items.kind == "string" and not optional:
+            low, high = limits(items)
+            return f'strings({source}, "{label}", {limits(t)[1]}, {low}, {high})'
         if not isinstance(items, NamedType):
             raise Unsupported(f"{label}: lists of {items.kind} as inputs")
         if optional:

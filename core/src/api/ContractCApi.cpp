@@ -145,6 +145,28 @@ std::optional<std::string> optional_text(
   return text(value, name, min_length, max_length);
 }
 
+std::vector<std::string> strings(
+    const holder_string_list& value,
+    const char* name,
+    std::size_t max_items,
+    std::size_t min_length,
+    std::size_t max_length
+) {
+  require(
+      value.items != nullptr || value.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  require(
+      value.count <= max_items,
+      std::string(name) + " must have at most " + std::to_string(max_items) + " items"
+  );
+  std::vector<std::string> out;
+  out.reserve(value.count);
+  for (std::size_t i = 0; i < value.count; ++i)
+    out.push_back(text(value.items[i], name, min_length, max_length));
+  return out;
+}
+
 template <class T> T in_range(T value, const char* name, T minimum, T maximum) {
   require(
       value >= minimum && value <= maximum,
@@ -753,6 +775,7 @@ contract::ConflictCopyBacklinkSource from_c(const holder_conflict_copy_backlink_
 contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_request& value);
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
+contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
 contract::Span from_c(const holder_span& value);
 contract::Segmentation from_c(const holder_segmentation& value);
 contract::Fact from_c(const holder_fact& value);
@@ -1165,6 +1188,12 @@ holder_search_pdf_match_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::SearchPdfMatch>& values
 );
+holder_term_statistic to_c(holder_arena* arena, const contract::TermStatistic& value);
+holder_term_statistic_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::TermStatistic>& values
+);
+holder_term_statistics to_c(holder_arena* arena, const contract::TermStatistics& value);
 
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value) {
   holder_core_version out{};
@@ -2985,6 +3014,40 @@ holder_search_pdf_match_list to_c_list(
   return {items, values.size()};
 }
 
+holder_term_statistic to_c(holder_arena* arena, const contract::TermStatistic& value) {
+  holder_term_statistic out{};
+  out.term = copy(arena, value.term);
+  out.cards = value.cards;
+  out.occurrences = value.occurrences;
+  return out;
+}
+
+holder_term_statistic_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::TermStatistic>& values
+) {
+  auto* items = make<holder_term_statistic>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_term_statistics to_c(holder_arena* arena, const contract::TermStatistics& value) {
+  holder_term_statistics out{};
+  out.language = copy_text(arena, value.language);
+  out.segmenter = copy(arena, value.segmenter);
+  out.stemmer = copy_text(arena, value.stemmer);
+  out.version = value.version;
+  out.unicode_version = copy(arena, value.unicode_version);
+  out.live_cards = value.live_cards;
+  out.counted_cards = value.counted_cards;
+  out.distinct_terms = value.distinct_terms;
+  out.occurrences = value.occurrences;
+  out.complete = value.complete;
+  out.terms = to_c_list(arena, value.terms);
+  return out;
+}
+
 contract::Fact from_c(const holder_fact& value) {
   switch (value.tag) {
   case HOLDER_FACT_LANGUAGE_SAMPLE:
@@ -4059,6 +4122,14 @@ contract::RemoteTest from_c(const holder_remote_test& value) {
   out.remote_url = optional_text(value.remote_url, "remote_test.remote_url", 1, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value) {
+  contract::TermStatisticsRequest out;
+  out.project_id = text(value.project_id, "term_statistics_request.project_id", 1, SIZE_MAX);
+  out.language = optional_text(value.language, "term_statistics_request.language", 1, SIZE_MAX);
+  out.terms = strings(value.terms, "term_statistics_request.terms", 1000, 0, SIZE_MAX);
+  return out;
+}
 
 contract::Span from_c(const holder_span& value) {
   contract::Span out;
@@ -7087,6 +7158,25 @@ int holder_search_pdf_pages(
         contract::search_pdf_pages(*context, project_id_value, q_value, limit_value, offset_value)
     );
     *out_search_pdf_match_list = out;
+  });
+}
+
+int holder_get_term_statistics(
+    holder_context* context,
+    const holder_term_statistics_request* request,
+    holder_arena* arena,
+    const holder_term_statistics** out_term_statistics,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_term_statistics != nullptr, "out_term_statistics must not be null");
+    *out_term_statistics = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_term_statistics>(arena);
+    *out = to_c(arena, contract::get_term_statistics(*context, request_value));
+    *out_term_statistics = out;
   });
 }
 

@@ -1,0 +1,205 @@
+from http import HTTPStatus
+from typing import Any
+
+import httpx
+
+from ... import errors
+from ...client import AuthenticatedClient, Client
+from ...models.error_response import ErrorResponse
+from ...models.term_statistics_request import TermStatisticsRequest
+from ...models.term_statistics_response import TermStatisticsResponse
+from ...types import Response
+
+
+def _get_kwargs(
+    *,
+    body: TermStatisticsRequest,
+) -> dict[str, Any]:
+    headers: dict[str, Any] = {}
+
+    _kwargs: dict[str, Any] = {
+        "method": "post",
+        "url": "/search/term-statistics",
+    }
+
+    _kwargs["json"] = body.to_dict()
+
+    headers["Content-Type"] = "application/json"
+
+    _kwargs["headers"] = headers
+    return _kwargs
+
+
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> ErrorResponse | TermStatisticsResponse | None:
+    if response.status_code == 200:
+        response_200 = TermStatisticsResponse.from_dict(response.json())
+
+        return response_200
+
+    if response.status_code == 400:
+        response_400 = ErrorResponse.from_dict(response.json())
+
+        return response_400
+
+    if response.status_code == 401:
+        response_401 = ErrorResponse.from_dict(response.json())
+
+        return response_401
+
+    if response.status_code == 404:
+        response_404 = ErrorResponse.from_dict(response.json())
+
+        return response_404
+
+    if response.status_code == 500:
+        response_500 = ErrorResponse.from_dict(response.json())
+
+        return response_500
+
+    if client.raise_on_unexpected_status:
+        raise errors.UnexpectedStatus(response.status_code, response.content)
+    else:
+        return None
+
+
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[ErrorResponse | TermStatisticsResponse]:
+    return Response(
+        status_code=HTTPStatus(response.status_code),
+        content=response.content,
+        headers=response.headers,
+        parsed=_parse_response(client=client, response=response),
+    )
+
+
+def sync_detailed(
+    *,
+    client: AuthenticatedClient | Client,
+    body: TermStatisticsRequest,
+) -> Response[ErrorResponse | TermStatisticsResponse]:
+    """Count how often terms occur across a project's live cards.
+
+     Counts words and numbers in each card's title and body, as search indexes them, by the
+    forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+    Counts are kept on this device, never in project files, and brought up to date as they
+    are read, so a read may take a while after many changes. It stops counting after a
+    couple of seconds and says so; the work done is kept.
+
+    Args:
+        body (TermStatisticsRequest): Terms to count across one project's cards, in one language.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        Response[ErrorResponse | TermStatisticsResponse]
+    """
+
+    kwargs = _get_kwargs(
+        body=body,
+    )
+
+    response = client.get_httpx_client().request(
+        **kwargs,
+    )
+
+    return _build_response(client=client, response=response)
+
+
+def sync(
+    *,
+    client: AuthenticatedClient | Client,
+    body: TermStatisticsRequest,
+) -> ErrorResponse | TermStatisticsResponse | None:
+    """Count how often terms occur across a project's live cards.
+
+     Counts words and numbers in each card's title and body, as search indexes them, by the
+    forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+    Counts are kept on this device, never in project files, and brought up to date as they
+    are read, so a read may take a while after many changes. It stops counting after a
+    couple of seconds and says so; the work done is kept.
+
+    Args:
+        body (TermStatisticsRequest): Terms to count across one project's cards, in one language.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        ErrorResponse | TermStatisticsResponse
+    """
+
+    return sync_detailed(
+        client=client,
+        body=body,
+    ).parsed
+
+
+async def asyncio_detailed(
+    *,
+    client: AuthenticatedClient | Client,
+    body: TermStatisticsRequest,
+) -> Response[ErrorResponse | TermStatisticsResponse]:
+    """Count how often terms occur across a project's live cards.
+
+     Counts words and numbers in each card's title and body, as search indexes them, by the
+    forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+    Counts are kept on this device, never in project files, and brought up to date as they
+    are read, so a read may take a while after many changes. It stops counting after a
+    couple of seconds and says so; the work done is kept.
+
+    Args:
+        body (TermStatisticsRequest): Terms to count across one project's cards, in one language.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        Response[ErrorResponse | TermStatisticsResponse]
+    """
+
+    kwargs = _get_kwargs(
+        body=body,
+    )
+
+    response = await client.get_async_httpx_client().request(**kwargs)
+
+    return _build_response(client=client, response=response)
+
+
+async def asyncio(
+    *,
+    client: AuthenticatedClient | Client,
+    body: TermStatisticsRequest,
+) -> ErrorResponse | TermStatisticsResponse | None:
+    """Count how often terms occur across a project's live cards.
+
+     Counts words and numbers in each card's title and body, as search indexes them, by the
+    forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+    Counts are kept on this device, never in project files, and brought up to date as they
+    are read, so a read may take a while after many changes. It stops counting after a
+    couple of seconds and says so; the work done is kept.
+
+    Args:
+        body (TermStatisticsRequest): Terms to count across one project's cards, in one language.
+
+    Raises:
+        errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
+        httpx.TimeoutException: If the request takes longer than Client.timeout.
+
+    Returns:
+        ErrorResponse | TermStatisticsResponse
+    """
+
+    return (
+        await asyncio_detailed(
+            client=client,
+            body=body,
+        )
+    ).parsed

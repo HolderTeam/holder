@@ -212,6 +212,11 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       "DELETE FROM cards_fts WHERE project_id = ?;",
       project.project_id
   );
+  exec_delete_project(
+      db_.handle(),
+      "DELETE FROM term_sets WHERE project_id = ?;",
+      project.project_id
+  );
   exec_delete_project(db_.handle(), "DELETE FROM ai_fts WHERE project_id = ?;", project.project_id);
   exec_delete_project(
       db_.handle(),
