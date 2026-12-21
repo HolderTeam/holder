@@ -113,6 +113,10 @@ narrow: true
       All of it, including the workflows that take the source code from repository to release, and this website,
       lives in one repository.
     </p>
+    <p>
+      <a href="{{ '/open-source/' | relative_url }}">Explore Holder’s engineering foundations</a>
+      and see how proven open-source technology powers search, history and document recognition.
+    </p>
   </div>
 </section>
 

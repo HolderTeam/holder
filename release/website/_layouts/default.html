@@ -8,7 +8,7 @@
     {% if page.title and page.title != site.title %}{{ page.title }} · {% endif %}{{ site.title }}
   </title>
 
-  <meta name="description" content="{{ site.description }}">
+  <meta name="description" content="{{ page.description | default: site.description | escape }}">
   <meta name="theme-color" content="#151515">
   {% assign main_css = site.static_files | where: 'path', '/assets/css/main.css' | first %}
   <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}?v={{ main_css.modified_time | date: '%s' }}">
@@ -25,6 +25,7 @@
 
     <nav class="site-nav" aria-label="Main navigation">
       <a href="{{ '/#download' | relative_url }}">Download</a>
+      <a href="{{ '/open-source/' | relative_url }}"{% if page.url == '/open-source/' %} aria-current="page"{% endif %}>Foundations</a>
       <a href="{{ '/about/' | relative_url }}">About</a>
       {% comment %}<a href="{{ '/features/' | relative_url }}">Features</a>{% endcomment %}
       <a href="{{ '/extra-tools/' | relative_url }}">Extra Tools</a>

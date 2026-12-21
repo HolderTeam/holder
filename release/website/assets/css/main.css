@@ -592,8 +592,95 @@ pre code {
   color: var(--accent);
 }
 
+.site-nav a[aria-current="page"] {
+  color: var(--accent);
+}
+
+.foundations-hero {
+  padding: clamp(1.5rem, 5vw, 3.5rem);
+}
+
+.foundations-hero > p {
+  max-width: 64ch;
+}
+
+.foundations-showcase {
+  display: grid;
+  gap: 1rem;
+}
+
+.foundations-feature {
+  gap: 0.85rem;
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+
+.foundations-feature h2 {
+  color: var(--accent);
+}
+
+.foundations-feature a {
+  text-underline-offset: 0.2em;
+}
+
+.foundations-spotlight {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+}
+
+.foundations-spotlight > div {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.foundations-proof {
+  padding: 1.25rem;
+  border-inline-start: 2px solid var(--accent);
+  background: var(--bg-soft);
+}
+
+.foundations-proof strong {
+  display: block;
+  color: var(--text);
+  font-size: clamp(2.5rem, 7vw, 4rem);
+  line-height: 1;
+}
+
+.foundations-credits details {
+  border-block-start: 1px solid var(--line);
+}
+
+.foundations-credits summary {
+  padding: 0.8rem 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.foundations-credit-list {
+  margin: 0 0 1rem;
+  padding-inline-start: 1rem;
+}
+
+.foundations-credit-list > div + div {
+  margin-top: 1rem;
+}
+
+.foundations-credit-list dt {
+  font-weight: 700;
+}
+
+.foundations-credit-list dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.foundations-credit-list dd p + p {
+  margin-top: 0.25rem;
+}
+
 @media (max-width: 820px) {
   .hero,
+  .foundations-spotlight,
   .grid.three,
   .grid.four,
   .grid.two {
