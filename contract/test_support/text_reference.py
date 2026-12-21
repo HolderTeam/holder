@@ -6,8 +6,9 @@ kinds, keycap splitting, case folding and stopword marking, so the segments sche
 stems apart from stemming. index is SQLite's own tokenizer, and stemming is libstemmer's, so both
 are checked against fixed outputs instead.
 
-Unicode's grapheme and emoji properties come from contract/data/unicode, the version Python's
-unicodedata follows. Grapheme clusters follow UAX #29 except GB9c (Indic conjunct clusters), which
+Unicode's grapheme and emoji properties come from contract/data/unicode (16.0.0); other properties
+come from Python's unicodedata, which may follow an older version, as utf8proc may. They agree on
+characters every version knows, which the example texts keep to. Grapheme clusters follow UAX #29 except GB9c (Indic conjunct clusters), which
 only matters for a cluster that starts with a mark or symbol and then runs into Indic letters.
 """
 

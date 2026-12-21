@@ -1,5 +1,8 @@
 """The Python text reference on cases core's own tests fix, without a core to compare with."""
 
+import unicodedata
+from pathlib import Path
+
 from test_support.text_reference import pictographs, segments
 
 
@@ -39,8 +42,10 @@ def test_words_are_folded_and_marked_as_stopwords_in_the_language():
     assert segments("the", None)["tokens"][0]["stopword"] is False
 
 
-def test_unicode_data_matches_python():
-    # contract/data/unicode must follow the Unicode version unicodedata does.
-    import unicodedata
-    assert unicodedata.unidata_version == "16.0.0"
+def test_example_texts_keep_to_characters_every_unicode_version_knows():
+    # Python, utf8proc and contract/data/unicode can follow different Unicode versions; they agree
+    # on characters all of them know. On Python 3.12 (Unicode 15.0) this keeps the examples there.
+    for path in sorted((Path(__file__).resolve().parents[1] / "data" / "texts").glob("*.txt")):
+        for char in path.read_text(encoding="utf-8"):
+            assert unicodedata.category(char) != "Cn", (path.name, f"U+{ord(char):04X}")
     assert 0x1F600 in pictographs() and 0xA9 in pictographs()
