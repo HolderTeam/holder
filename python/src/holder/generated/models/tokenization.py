@@ -27,8 +27,8 @@ class Tokenization:
             or none of its stemmers knows it.
         segmenter (None | str): What divided the text, as segment reports it, or null for index, which divides it as
             search does.
-        version (int): Holder's version of its schemes, raised whenever their splitting, folding or stemming
-            changes, so stored results can tell they are stale.
+        version (int): Holder's version of its schemes, raised whenever their splitting, folding, stemming or
+            stopwords change, so stored results can tell they are stale.
         unicode_version (str): The Unicode version core's character data follows, such as 16.0.0.
         tokens (list[Token]): Every token, in input order: for segments and stems, everything but spaces.
         sentences (list[Span] | None): Each sentence, as segment finds them, or null for index.
