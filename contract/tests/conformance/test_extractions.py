@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -360,21 +361,27 @@ def translation_ids(results):
     return [item["resource_id"] for item in results]
 
 
-def eventually(read, accepts, timeout=20, daemon=None):
-    """read() once accepts() it, within timeout seconds; else fail, with daemon's log if given."""
-    deadline = time.monotonic() + timeout
+def eventually(read, accepts, timeout=20, daemon=None, observe_after_timeout=0):
+    """Poll for a value, with an optional observation window after a missed deadline."""
+    start = time.monotonic()
+    deadline = start + timeout
     while True:
         value = read()
+        now = time.monotonic()
         if accepts(value):
-            return value
-        if time.monotonic() >= deadline:
-            log = ""
-            if daemon is not None:
-                daemon.log.flush()
-                log = "\n" + "\n".join(
-                    (daemon.directory / "daemon.log").read_text(errors="replace").splitlines()[-30:])
-            raise AssertionError(f"{value!r}{log}")
-        time.sleep(0.1)
+            if now <= deadline or not observe_after_timeout:
+                return value
+            message = f"Value arrived after {now - start:.2f} s, beyond the {timeout} s timeout."
+            break
+        if now >= deadline + observe_after_timeout:
+            message = f"No accepted value after {timeout + observe_after_timeout} s. Last value: {value!r}"
+            break
+        time.sleep(0.5 if now >= deadline else 0.1)
+    if daemon is not None:
+        daemon.log.flush()
+        log = (daemon.directory / "daemon.log").read_text(errors="replace")
+        print(log.replace(daemon.token, "[redacted]") if daemon.token else log, end="", file=sys.stderr)
+    raise AssertionError(message)
 
 
 def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
@@ -2030,6 +2037,7 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
     if model:
         monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
     monkeypatch.delenv("HOLDER_OCR_LANGUAGE", raising=False)
+    monkeypatch.setenv("HOLDER_TEST_OCR_TIMINGS", "1")
     scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
 
     if case != "scan":
@@ -2110,7 +2118,8 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
         )
         assert imported["status"] == "completed", imported
         saved = eventually(lambda: api.call("list_asset_extractions", project_id=project,
-                                            asset_id=imported["asset_id"]), bool, daemon=daemon)
+                                            asset_id=imported["asset_id"]), bool, daemon=daemon,
+                           observe_after_timeout=40)
         arguments = {
             "project_id": project, "resource_id": imported["resource_id"],
             "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],

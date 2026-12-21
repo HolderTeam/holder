@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <unordered_map>
 #include <utility>
 
@@ -32,6 +33,11 @@ namespace {
 
 using holder::resource::ResourceRepo;
 using Clock = std::chrono::steady_clock;
+
+void log_extraction_stage(const ResourceRepo::AssetSource& source, std::string_view stage) {
+  if (std::getenv("HOLDER_TEST_OCR_TIMINGS"))
+    spdlog::info("Text extraction for asset {}: {}", source.asset_id, stage);
+}
 
 std::shared_ptr<const holder::api::RecoveredAsset> recover_extraction_asset(
     holder::platform::Db& db,
@@ -134,6 +140,7 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
   const auto activity = holder::core::activity().begin();
   const auto recovered = recover_extraction_asset(db, secrets, git, source, stop);
   if (!recovered) return std::nullopt;
+  log_extraction_stage(source, "recovered source");
   const bool pdf = source.media_type == "application/pdf";
   std::optional<holder::api::PlanningTrace> trace;
   auto text = [&] {
@@ -158,6 +165,7 @@ std::optional<PreparedExtraction> prepare_asset_extraction(
                : extract_image_text(recovered->path, stop, language);
   }();
   if (text.pages.empty() || stop.load()) return std::nullopt;
+  log_extraction_stage(source, "finished extracting text");
   std::optional<holder::contract::DocumentTitle> title;
   if (pdf) {
     const auto& filename = recovered->asset.original_filename;
@@ -297,10 +305,12 @@ void PdfExtractionWorker::run(
             queue_title(source);
             return;
           }
+          spdlog::info("Starting text extraction for asset {}", source.asset_id);
           const auto result =
               prepare_asset_extraction(db, secrets, git, source, stop_, ExtractionMode::Background);
           if (result && !stop_.load()) {
             const holder::privacy::ProjectKeyScope keys;
+            log_extraction_stage(source, "saving result");
             if (deferred) {
               partial = !result->deferred_ocr_pages.empty();
               if (!partial && holder::resource::complete_deferred_ocr(
@@ -310,6 +320,7 @@ void PdfExtractionWorker::run(
                                   *deferred,
                                   result->ocr
                               )) {
+                log_extraction_stage(source, "saved result");
                 failures.erase(source.asset_id);
                 queue_title(source);
                 return;
@@ -321,6 +332,7 @@ void PdfExtractionWorker::run(
                            result->ocr,
                            result->deferred_ocr_pages
                        )) {
+              log_extraction_stage(source, "saved result");
               partial = !result->deferred_ocr_pages.empty();
               if (!partial) {
                 failures.erase(source.asset_id);
@@ -400,7 +412,11 @@ void PdfExtractionWorker::run(
         }
       }
     } catch (const std::exception& error) {
-      spdlog::debug("Could not look up assets for extraction: {}", error.what());
+      spdlog::warn(
+          "Could not look up assets for extraction; retrying in {} min: {}",
+          retry_delay.count(),
+          error.what()
+      );
       if (discover) discover_after = Clock::now() + retry_delay;
       for (const auto& id : resources)
         retry_after.try_emplace(id, Clock::now() + retry_delay);

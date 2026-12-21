@@ -2,8 +2,11 @@
 
 #include "translation/LanguageAction.h"
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <utility>
 
 namespace holder::extraction {
@@ -62,9 +65,12 @@ ExtractedText extract_with_automatic_ocr(
     AutomaticOcrFallback fallback
 ) {
   using namespace contract;
+  const bool log_timing = fallback == AutomaticOcrFallback::UseDefault &&
+                          std::getenv("HOLDER_TEST_OCR_TIMINGS");
   std::vector<int> pages{1};
   if (pdf) {
     auto embedded = extract_pdf_text(file, stop, std::nullopt, PdfTextMode::EmbeddedOnly);
+    if (log_timing) spdlog::info("Automatic OCR: finished reading embedded PDF text");
     if (embedded.deferred_ocr_pages.empty()) {
       trace = {stop.load() ? "cancelled" : "not_needed", {}};
       return embedded;
@@ -99,8 +105,10 @@ ExtractedText extract_with_automatic_ocr(
                    ") or any supported fallback.",
                true
            };
+         if (log_timing) spdlog::info("Automatic OCR: sampling with {}", recognizer);
          auto result = pdf ? sample_pdf_ocr(file, stop, pages, recognizer)
                            : extract_image_text(file, stop, recognizer);
+         if (log_timing) spdlog::info("Automatic OCR: finished sampling with {}", recognizer);
          std::erase_if(result.pages, [](const auto& page) {
            return page.text.empty();
          });
@@ -155,6 +163,11 @@ ExtractedText extract_with_automatic_ocr(
     throw OcrLanguageUnavailable(message);
   }
   const auto language = selected.empty() ? std::nullopt : std::optional<std::string_view>(selected);
+  if (log_timing)
+    spdlog::info(
+        "Automatic OCR: language planning finished, recognizing with {}",
+        language.value_or(default_ocr_language())
+    );
   if (!pdf) return extract_image_text(file, stop, language);
   const auto* reusable = sampled_with == language.value_or(default_ocr_language()) ? &sample
                                                                                    : nullptr;
