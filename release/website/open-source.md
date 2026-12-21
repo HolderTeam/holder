@@ -320,19 +320,18 @@ groups:
       <h2>libsodium and OpenSSL</h2>
       <h3>Established cryptography</h3>
       <p>
-        Holder uses libsodium for authenticated encryption of private project data and OpenSSL for tasks
-        including deriving keys from passwords. PHP bundles its libsodium extension, and independent
+        Cryptography is not something to reinvent. Holder uses libsodium for authenticated encryption of
+        private project data and OpenSSL for tasks including deriving keys from passwords. Independent
         specialists at Trail of Bits have audited OpenSSL.
       </p>
       <p>
-        <a href="https://www.php.net/manual/en/sodium.installation.php">libsodium in PHP</a> ·
         <a href="https://openssl-library.org/post/2024-05-02-ostif/">OpenSSL audit</a>
       </p>
     </article>
 
     <article class="card foundations-feature">
       <h2>GTK</h2>
-      <h3>A native desktop application</h3>
+      <h3>A native desktop application (not a website pretending to be one)</h3>
       <p>
         Holder is built using GTK, the toolkit behind the GNOME desktop environment and decades of native
         desktop application development.
