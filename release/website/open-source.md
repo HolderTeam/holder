@@ -191,8 +191,8 @@ groups:
         licence: BSD 3-Clause
         licence_url: https://github.com/encode/httpx/blob/master/LICENSE.md
         contribution: >
-          HTTPX handles requests from Holder's Python kit. Python users can automate work against
-          Holder's API through the kit without having to manage HTTP requests themselves.
+          HTTPX handles requests from Holder's Python API to the daemon, so you can automate Holder
+          from Python scripts.
       - name: pandas
         url: https://pandas.pydata.org/
         licence: BSD 3-Clause
@@ -251,6 +251,14 @@ groups:
         contribution: >
           Ollama runs supported AI models on your computer. Holder can send requests to those models
           locally, which gives you an option that keeps prompts on your machine.
+      - name: Python
+        url: https://www.python.org/
+        licence: Python Software Foundation License
+        licence_url: https://docs.python.org/3/license.html
+        contribution: >
+          Install Python and the holder-python package to search your projects, create cards and
+          analyse your knowledge from a script or notebook. You can automate repetitive work and
+          explore your projects with the wider Python ecosystem.
 ---
 
 <section class="page-panel foundations-hero">
@@ -349,8 +357,11 @@ groups:
       <h3>Research tools for your own knowledge</h3>
       <p>
         With Holder’s Python API, you can turn your project into pandas tables to analyse it in a notebook
-        or use NetworkX to explore a graph of your cards and their links. Both are established tools for
-        working with data in Python.
+        or use NetworkX to explore a graph of your cards and their links.
+      </p>
+      <p>
+        These tools are used by scientists, researchers, engineers and academics around the world.
+        Holder makes them available for exploring your own knowledge.
       </p>
       <p>
         <a href="https://pandas.pydata.org/docs/getting_started/overview.html">pandas</a> ·
