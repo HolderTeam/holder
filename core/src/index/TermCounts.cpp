@@ -184,7 +184,10 @@ class SetWriter {
             "INSERT INTO term_card_counts(set_id, card_id, term, occurrences) "
             "VALUES(?, ?, ?, ?);"
         ),
-        add_card_(db, "INSERT INTO term_set_cards(set_id, card_id, revision) VALUES(?, ?, ?);") {}
+        add_card_(
+            db,
+            "INSERT INTO term_set_cards(set_id, card_id, revision, terms) VALUES(?, ?, ?, ?);"
+        ) {}
 
   void remove(const std::string& card_id) {
     card_terms_.bind(1, set_).bind(2, card_id);
@@ -213,7 +216,11 @@ class SetWriter {
       }
       occurrences_ += occurrences;
     }
-    add_card_.bind(1, set_).bind(2, card_id).bind(3, revision).run();
+    add_card_.bind(1, set_)
+        .bind(2, card_id)
+        .bind(3, revision)
+        .bind(4, static_cast<std::int64_t>(terms.size()))
+        .run();
     ++cards_;
   }
 
@@ -250,6 +257,7 @@ class SetWriter {
 struct CountedCard {
   std::string card_id;
   std::int64_t revision = 0;
+  std::size_t old_terms = 0; // Its rows to remove first.
   std::map<std::string, std::int64_t> terms;
 };
 
@@ -290,36 +298,60 @@ TermTotals TermCounts::lookup(
     while (read.step())
       live.emplace(read.text(0), read.integer(1));
   }
-  std::vector<std::string> gone;
-  std::vector<std::string> pending;
+  // Each card with the rows it holds now, which a save removes.
+  std::vector<std::pair<std::string, std::size_t>> gone;
+  std::vector<std::pair<std::string, std::size_t>> pending;
   {
-    std::map<std::string, std::int64_t> counted;
-    Statement read(db, "SELECT card_id, revision FROM term_set_cards WHERE set_id = ?;");
+    std::map<std::string, std::pair<std::int64_t, std::size_t>> counted;
+    Statement read(db, "SELECT card_id, revision, terms FROM term_set_cards WHERE set_id = ?;");
     read.bind(1, set);
     while (read.step())
-      counted.emplace(read.text(0), read.integer(1));
-    for (const auto& [card_id, revision] : counted)
-      if (!live.contains(card_id)) gone.push_back(card_id);
+      counted.emplace(
+          read.text(0),
+          std::pair{read.integer(1), static_cast<std::size_t>(read.integer(2))}
+      );
+    for (const auto& [card_id, row] : counted)
+      if (!live.contains(card_id)) gone.emplace_back(card_id, row.second);
     for (const auto& [card_id, revision] : live) {
       const auto found = counted.find(card_id);
-      if (found == counted.end() || found->second != revision) pending.push_back(card_id);
+      if (found == counted.end())
+        pending.emplace_back(card_id, 0);
+      else if (found->second.first != revision)
+        pending.emplace_back(card_id, found->second.second);
     }
   }
+  // A save ends at chunk_ cards or chunk_terms_ rows removed and written, so each stays short;
+  // the deadline is checked between saves and between cards, after at least one card.
   bool dropped = false; // The set went meanwhile: nothing more is written to it.
-  if (!gone.empty()) {
-    holder::platform::Tx tx(db_);
-    if (set_exists(db, set)) {
-      SetWriter writer(db, set);
-      for (const auto& card_id : gone)
-        writer.remove(card_id);
-      writer.save_totals();
-    } else {
-      dropped = true;
+  bool out_of_time = false;
+  bool progressed = false;
+  const auto past_deadline = [&] {
+    return progressed && std::chrono::steady_clock::now() >= deadline;
+  };
+  for (std::size_t i = 0; i < gone.size() && !dropped;) {
+    if (past_deadline()) {
+      out_of_time = true;
+      break;
     }
+    holder::platform::Tx tx(db_);
+    if (!set_exists(db, set)) {
+      dropped = true;
+      tx.commit();
+      break;
+    }
+    SetWriter writer(db, set);
+    std::size_t cards = 0;
+    std::size_t rows = 0;
+    for (; i < gone.size() && cards < chunk_ && rows < chunk_terms_; ++i, ++cards) {
+      writer.remove(gone[i].first);
+      rows += gone[i].second;
+    }
+    writer.save_totals();
     tx.commit();
+    progressed = true;
   }
 
-  if (!pending.empty() && !dropped) {
+  if (!pending.empty() && !dropped && !out_of_time) {
     // FTS5 has no index on card_id: find each row once, then read it by rowid.
     std::map<std::string, std::int64_t> rows;
     {
@@ -335,19 +367,16 @@ TermTotals TermCounts::lookup(
         db,
         "SELECT 1 FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS NULL;"
     );
-    // At least one card per read, so a lookup always makes progress; then until the deadline.
-    bool out_of_time = false;
-    // A chunk ends at chunk_ cards or chunk_terms_ terms, so each save stays short.
     std::size_t i = 0;
     while (i < pending.size() && !out_of_time && !dropped) {
       std::vector<CountedCard> chunk;
       std::size_t chunk_terms = 0;
       for (; i < pending.size() && chunk.size() < chunk_ && chunk_terms < chunk_terms_; ++i) {
-        if (i > 0 && std::chrono::steady_clock::now() >= deadline) {
+        if ((i > 0 || progressed) && std::chrono::steady_clock::now() >= deadline) {
           out_of_time = true;
           break;
         }
-        CountedCard card{pending[i], 0, {}};
+        CountedCard card{pending[i].first, 0, pending[i].second, {}};
         // The revision before the text: text newer than its revision is recounted next time,
         // never the other way round.
         card.revision = revision(current, card.card_id);
@@ -373,7 +402,7 @@ TermTotals TermCounts::lookup(
           by_id.reset();
         }
         card.terms = count(title, body);
-        chunk_terms += card.terms.size();
+        chunk_terms += card.old_terms + card.terms.size();
         chunk.push_back(std::move(card));
       }
 

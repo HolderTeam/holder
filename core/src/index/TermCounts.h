@@ -43,8 +43,8 @@ class TermCounts {
  public:
   static constexpr std::size_t kMaxSets = 8; ///< Per project; the least recently used goes.
 
-  /// Each save writes at most [chunk] cards, and stops adding cards once it holds [chunk_terms]
-  /// terms: always at least one card.
+  /// Each save changes at most [chunk] cards, and stops adding cards once the rows it removes and
+  /// writes reach [chunk_terms]: always at least one card. Cards no longer live leave the same way.
   explicit TermCounts(
       holder::platform::Db& db,
       std::size_t chunk = 64,

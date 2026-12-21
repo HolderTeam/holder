@@ -21,6 +21,7 @@
 #include <map>
 #include <optional>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -519,6 +520,58 @@ TEST_CASE("A chunk ends once it holds enough terms", "[terms]") {
   const auto whole = commits_for(1000);
   CHECK(commits_for(3) == whole + 4);
   CHECK(commits_for(1) == whole + 9);
+}
+
+TEST_CASE("A save counts the rows it removes, and cards that leave go in chunks", "[terms]") {
+  Bare bare(10);
+  std::string many;
+  for (int i = 0; i < 100; ++i)
+    many += "w" + std::to_string(i) + " ";
+  holder::index::FtsIndexer fts(bare.db);
+  for (int i = 0; i < 10; ++i)
+    fts.upsert_card("card-" + std::to_string(i), "p", "T", many);
+  const auto words = [](const std::string& title, const std::string& body) {
+    std::map<std::string, std::int64_t> out;
+    if (!title.empty()) ++out[title];
+    std::istringstream in(body);
+    for (std::string word; in >> word;)
+      ++out[word];
+    return out;
+  };
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  const auto saves = [&](std::size_t chunk_terms) {
+    int commits = 0;
+    sqlite3_commit_hook(
+        bare.db.handle(),
+        [](void* data) {
+          ++*static_cast<int*>(data);
+          return 0;
+        },
+        &commits
+    );
+    const auto stats =
+        holder::index::TermCounts(bare.db, 64, chunk_terms).lookup("p", kKey, words, {"T"}, later);
+    sqlite3_commit_hook(bare.db.handle(), nullptr, nullptr);
+    CHECK(stats.complete);
+    return commits;
+  };
+  saves(100000);
+  // Short now: each card adds two rows but removes 101, so each save takes one card.
+  for (int i = 0; i < 10; ++i)
+    fts.upsert_card("card-" + std::to_string(i), "p", "T", "short");
+  const auto shrunk = saves(50);
+  for (int i = 0; i < 10; ++i)
+    fts.upsert_card("card-" + std::to_string(i), "p", "T", many);
+  const auto grown = saves(100000);
+  CHECK(shrunk == grown + 9);
+  // Gone: their rows leave in chunks too.
+  bare.db.exec("UPDATE cards SET deleted_at = 2 WHERE card_id != 'card-0';");
+  const auto left = saves(150);
+  bare.db.exec("UPDATE cards SET deleted_at = NULL;");
+  saves(100000);
+  bare.db.exec("UPDATE cards SET deleted_at = 2 WHERE card_id != 'card-0';");
+  const auto at_once = saves(100000);
+  CHECK(left == at_once + 4); // 101 rows a card: two cards a save, over nine cards.
 }
 
 TEST_CASE("The time budget is checked between cards, within a chunk", "[terms]") {

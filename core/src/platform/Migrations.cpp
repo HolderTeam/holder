@@ -493,6 +493,7 @@ CREATE TABLE IF NOT EXISTS term_set_cards (
   set_id   INTEGER NOT NULL,
   card_id  TEXT NOT NULL,
   revision INTEGER NOT NULL,
+  terms    INTEGER NOT NULL, -- Its rows in term_card_counts, so saves can be sized.
   PRIMARY KEY(set_id, card_id),
   FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
 ) WITHOUT ROWID;
