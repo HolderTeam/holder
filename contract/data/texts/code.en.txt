@@ -1,0 +1,2 @@
+Run `make -C contract check` before pushing.
+The function parse_line(text, limit=80) returns None when the line is empty; see docs/README.md and https://example.org/a_b?x=1&y=2.

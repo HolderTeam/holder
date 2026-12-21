@@ -350,6 +350,8 @@ SCENARIOS = (
      "Mark no stopwords in index", ("C", "HTTP"), ("tokenize",)),
     ("test_text", "test_tokenize_marks_exactly_the_listed_stopwords[{transport}]",
      "Mark exactly the words on every stopword list", ("C", "HTTP"), ("tokenize",)),
+    ("test_text", "test_tokenize_segments_match_the_python_reference",
+     "Match the Python reference on every example text, with core's own segmenter", ("C",), ("tokenize",)),
     ("test_text", "test_segment_gives_tokens_and_sentences_by_utf8_spans[{transport}]",
      "Tokens and sentences by UTF-8 spans: core's own over C, ICU's over HTTP", ("C", "HTTP"), ("segment",)),
     ("test_text", "test_segment_keeps_each_emoji_sequence_whole[{transport}]",

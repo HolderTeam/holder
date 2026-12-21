@@ -10,6 +10,7 @@ from generators.core.stopwords import stopwords
 from holder_capi import Core, OperationError
 from holder_http import Http, shared_daemon
 from test_support.contract import extract, load_contract
+from test_support.text_reference import segments
 
 CONTRACT = Path(__file__).resolve().parents[2]
 IR = extract(CONTRACT, "interface")
@@ -231,3 +232,39 @@ def test_the_daemon_limits_segment_bodies(transport):
     status, payload = transport.daemon.request("POST", "/text/segment", body)
     assert status == 413
     assert payload["error"]["code"] == "payload_too_large"
+
+
+TEXTS = CONTRACT / "data" / "texts"
+
+
+def examples():
+    """Each example text with its language, from names such as note.en.txt; und is none."""
+    for path in sorted(TEXTS.glob("*.txt")):
+        language = path.suffixes[0].removeprefix(".")
+        yield path.name, path.read_text(encoding="utf-8"), None if language == "und" else language
+
+
+def test_tokenize_segments_match_the_python_reference(tmp_path):
+    # The reference reproduces core's fallback segmenter, which C callers get when no host
+    # registers one; the daemon registers ICU.
+    library = os.environ.get("HOLDER_LIBRARY")
+    if not library:
+        pytest.skip("set HOLDER_LIBRARY to compare core with the Python reference")
+    core = Core(IR, library, tmp_path)
+    try:
+        for name, text, language in examples():
+            for scheme in ("segments", "stems"):
+                result = core.call("tokenize", request={"text": text, "language": language, "scheme": scheme})
+                expected = segments(text, language)
+                assert result["segmenter"] == expected["segmenter"], name
+                assert result["sentences"] == expected["sentences"], name
+                assert (result["language"], result["stopwords"]) == (language, expected["stopwords"]), name
+                assert len(result["tokens"]) == len(expected["tokens"]), (name, scheme)
+                for got, want in zip(result["tokens"], expected["tokens"], strict=True):
+                    if scheme == "stems" and want["kind"] == "word":
+                        # Stems are libstemmer's; the reference stops at folding.
+                        got, want = {**got, "normalized": None}, {**want, "normalized": None}
+                    assert got == want, (name, scheme)
+    finally:
+        core.close()
+
