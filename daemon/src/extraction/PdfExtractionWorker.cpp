@@ -297,6 +297,7 @@ void PdfExtractionWorker::run(
             queue_title(source);
             return;
           }
+          spdlog::info("Starting text extraction for asset {}", source.asset_id);
           const auto result =
               prepare_asset_extraction(db, secrets, git, source, stop_, ExtractionMode::Background);
           if (result && !stop_.load()) {
@@ -400,7 +401,11 @@ void PdfExtractionWorker::run(
         }
       }
     } catch (const std::exception& error) {
-      spdlog::debug("Could not look up assets for extraction: {}", error.what());
+      spdlog::warn(
+          "Could not look up assets for extraction; retrying in {} min: {}",
+          retry_delay.count(),
+          error.what()
+      );
       if (discover) discover_after = Clock::now() + retry_delay;
       for (const auto& id : resources)
         retry_after.try_emplace(id, Clock::now() + retry_delay);

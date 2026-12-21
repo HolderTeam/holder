@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -361,19 +362,18 @@ def translation_ids(results):
 
 
 def eventually(read, accepts, timeout=20, daemon=None):
-    """read() once accepts() it, within timeout seconds; else fail, with daemon's log if given."""
+    """Return the first accepted value, or fail after capturing the daemon log."""
     deadline = time.monotonic() + timeout
     while True:
         value = read()
         if accepts(value):
             return value
         if time.monotonic() >= deadline:
-            log = ""
             if daemon is not None:
                 daemon.log.flush()
-                log = "\n" + "\n".join(
-                    (daemon.directory / "daemon.log").read_text(errors="replace").splitlines()[-30:])
-            raise AssertionError(f"{value!r}{log}")
+                print((daemon.directory / "daemon.log").read_text(errors="replace"),
+                      end="", file=sys.stderr)
+            raise AssertionError(f"Timed out after {timeout} s waiting for an accepted value. Last value: {value!r}")
         time.sleep(0.1)
 
 
