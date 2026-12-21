@@ -303,11 +303,15 @@ groups:
       <h2>Tesseract</h2>
       <h3>Decades of research behind every scan</h3>
       <p>
-        Tesseract began at Hewlett-Packard in 1985. Google developed it for more than a decade after HP
-        released it as open source. Holder runs Tesseract on your computer so text in scanned PDFs, photos
-        and screenshots can show up in search.
+        Tesseract began as Ray Smith’s PhD research at Hewlett-Packard Labs in Bristol in the mid-1980s.
+        HP built on his research and released Tesseract as open source in 2005. Dr Smith continued developing
+        it at Google, where he led the project until 2017. Holder runs Tesseract on your computer so you
+        can search the text in scanned PDFs, photos and screenshots.
       </p>
-      <p><a href="https://github.com/tesseract-ocr/tesseract#brief-history">The history of Tesseract</a></p>
+      <p>
+        <a href="https://tesseract-ocr.github.io/docs/tesseracticdar2007.pdf">Ray Smith’s research paper</a> ·
+        <a href="https://github.com/tesseract-ocr/tesseract#brief-history">The history of Tesseract</a>
+      </p>
     </article>
   </div>
 
@@ -330,8 +334,13 @@ groups:
       <h2>GTK</h2>
       <h3>A native desktop application</h3>
       <p>
-        Holder uses the same native desktop toolkit as GNOME. GTK provides the windows, controls and input
-        handling that let Holder share its desktop interface across Linux, macOS and Windows.
+        Holder is built using GTK, the toolkit behind the GNOME desktop environment and decades of native
+        desktop application development.
+      </p>
+      <p>
+        Unlike some other applications that embed an entire web browser to display their interface,
+        Holder uses native desktop widgets, so it feels responsive and at home on your desktop,
+        whether you use Linux, macOS or Windows.
       </p>
       <p><a href="https://developer.gnome.org/documentation/introduction/overview/libraries.html">The GNOME platform</a></p>
     </article>
@@ -340,7 +349,7 @@ groups:
       <h2>pandas and NetworkX</h2>
       <h3>Research tools for your own knowledge</h3>
       <p>
-        With Holder’s Python kit, you can turn your project into pandas tables to analyse it in a notebook
+        With Holder’s Python API, you can turn your project into pandas tables to analyse it in a notebook
         or use NetworkX to explore a graph of your cards and their links. Both are established tools for
         working with data in Python.
       </p>
