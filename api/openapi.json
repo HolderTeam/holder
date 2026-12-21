@@ -14319,6 +14319,74 @@
         }
       }
     },
+    "/text/keyphrases": {
+      "post": {
+        "summary": "Find the phrases that best say what a text is about.",
+        "description": "Reads the text alone: nothing about other texts or a project. Candidates are runs of up\nto max_words words and numbers within a sentence, beginning and ending with a word that\nis not a stopword, so \"bank of England\" can be one. Each word is scored from the text\nitself, after YAKE's published description (Campos et al., 2020): how often it occurs,\nhow early, how often capitalised, how many sentences hold it and how varied its\nneighbours are. A phrase scores from its words and how often it occurs. Phrases with the\nsame key are one; a phrase that only occurs within a longer one, which occurs at least\ntwice, gives way to it; one that shares at least 80% of its character trigrams with a\nbetter phrase, or occurs once and contains one, is left out.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyphraseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyphrasesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body exceeds 100,000 bytes. Send one document at a time, or its first part.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/text/segment": {
       "post": {
         "summary": "Divide text into tokens and sentences.",
@@ -21883,6 +21951,207 @@
         ]
       },
       "JsonValue": {},
+      "Keyphrase": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The phrase as written most often, its words joined by single spaces: what to show people,\nnever a stem."
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The phrase's words as tokenize's stems scheme normalises them, joined by single spaces:\nthe same for \"Search indexes\" and \"search index\", and comparable with term statistics."
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "title": "Score",
+            "description": "How well the phrase describes the text, above 0 and below 1, higher being better.\nComparable within one result, not across texts."
+          },
+          "occurrences": {
+            "items": {
+              "$ref": "#/components/schemas/Span"
+            },
+            "type": "array",
+            "title": "Occurrences",
+            "description": "Where the phrase occurs, in text order, from its first word's start to its last word's\nend."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "key",
+          "score",
+          "occurrences"
+        ],
+        "title": "Keyphrase",
+        "description": "One phrase that says what the text is about."
+      },
+      "KeyphraseRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The text to read."
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The text's language, or null to read it without one. Required: the caller chooses."
+          },
+          "format": {
+            "$ref": "#/components/schemas/TextFormat",
+            "description": "How the text is written. For markdown, headings, emphasis and link text weigh more; code,\nHTML, link targets and markup are left out."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Limit",
+            "description": "The most phrases to return.",
+            "default": 10
+          },
+          "max_words": {
+            "type": "integer",
+            "maximum": 5,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Max Words",
+            "description": "The most words in a phrase.",
+            "default": 3
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "language",
+          "format"
+        ],
+        "title": "KeyphraseRequest",
+        "description": "Text to find keyphrases in, and how many."
+      },
+      "Keyphrases": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The language the request gave."
+          },
+          "stemmer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stemmer",
+            "description": "The code that chose the stemmer keys use, as tokenize's stems scheme reports it."
+          },
+          "stopwords": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopwords",
+            "description": "The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it."
+          },
+          "segmenter": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Segmenter",
+            "description": "What divided the text, as segment reports it."
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Version",
+            "description": "Holder's version of keyphrase extraction, raised whenever its candidates, scoring or\nmerging change."
+          },
+          "text_version": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Text Version",
+            "description": "The version of the stems scheme keys come from, as tokenize reports it."
+          },
+          "unicode_version": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Unicode Version",
+            "description": "The Unicode version core's character data follows, such as 16.0.0."
+          },
+          "keyphrases": {
+            "items": {
+              "$ref": "#/components/schemas/Keyphrase"
+            },
+            "type": "array",
+            "title": "Keyphrases",
+            "description": "The phrases, best first; equal scores in text order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language",
+          "stemmer",
+          "stopwords",
+          "segmenter",
+          "version",
+          "text_version",
+          "unicode_version",
+          "keyphrases"
+        ],
+        "title": "Keyphrases",
+        "description": "The best phrases of one input text, best first."
+      },
+      "KeyphrasesResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Keyphrases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "KeyphrasesResponse"
+      },
       "LastPullChanges": {
         "properties": {
           "merged_card_ids": {
@@ -26435,6 +26704,13 @@
           "data"
         ],
         "title": "TermStatisticsResponse"
+      },
+      "TextFormat": {
+        "type": "string",
+        "enum": [
+          "plain",
+          "markdown"
+        ]
       },
       "Token": {
         "properties": {

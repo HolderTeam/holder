@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int32, Record
+from authoring import Field, Float64, Int32, Record
 
 type TokenScheme = Literal["index", "segments", "stems"]
 """A named way of splitting and normalising text. index does what Holder's search index does;
@@ -106,3 +106,63 @@ class Segmentation(Record):
     of its own, as does a punctuation mark beside it. Only whitespace lies between them."""
     sentences: list[Span]
     """Each sentence, without the spaces around it."""
+
+
+type TextFormat = Literal["plain", "markdown"]
+"""How a text is written. markdown is CommonMark with GitHub's tables, strikethrough, task lists and
+bare links, as cards are written."""
+
+
+class KeyphraseRequest(Record):
+    """Text to find keyphrases in, and how many."""
+
+    text: str
+    """The text to read."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The text's language, or null to read it without one. Required: the caller chooses."""
+    format: TextFormat
+    """How the text is written. For markdown, headings, emphasis and link text weigh more; code,
+    HTML, link targets and markup are left out."""
+    limit: Annotated[Int32, Field(ge=1, le=100)] = 10
+    """The most phrases to return."""
+    max_words: Annotated[Int32, Field(ge=1, le=5)] = 3
+    """The most words in a phrase."""
+
+
+class Keyphrase(Record):
+    """One phrase that says what the text is about."""
+
+    text: str
+    """The phrase as written most often, its words joined by single spaces: what to show people,
+    never a stem."""
+    key: str
+    """The phrase's words as tokenize's stems scheme normalises them, joined by single spaces:
+    the same for "Search indexes" and "search index", and comparable with term statistics."""
+    score: Float64
+    """How well the phrase describes the text, above 0 and below 1, higher being better.
+    Comparable within one result, not across texts."""
+    occurrences: list[Span]
+    """Where the phrase occurs, in text order, from its first word's start to its last word's
+    end."""
+
+
+class Keyphrases(Record):
+    """The best phrases of one input text, best first."""
+
+    language: str | None
+    """The language the request gave."""
+    stemmer: Annotated[str, Field(min_length=1)] | None
+    """The code that chose the stemmer keys use, as tokenize's stems scheme reports it."""
+    stopwords: Annotated[str, Field(min_length=1)] | None
+    """The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it."""
+    segmenter: Annotated[str, Field(min_length=1)]
+    """What divided the text, as segment reports it."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of keyphrase extraction, raised whenever its candidates, scoring or
+    merging change."""
+    text_version: Annotated[Int32, Field(ge=1)]
+    """The version of the stems scheme keys come from, as tokenize reports it."""
+    unicode_version: Annotated[str, Field(min_length=1)]
+    """The Unicode version core's character data follows, such as 16.0.0."""
+    keyphrases: list[Keyphrase]
+    """The phrases, best first; equal scores in text order."""

@@ -178,8 +178,12 @@ TEST_CASE("A token's kind comes from its characters", "[text]") {
   for (const std::string emoji : {"😀", "⌚", "🏴"})
     CHECK(kind_of(emoji) == TokenKind::Emoji);
   // A tag-sequence flag is one emoji token: a black flag, tag letters and a cancel tag.
-  CHECK(kind_of("🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F") == TokenKind::Emoji);
-  CHECK(kind_of("🏴\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F") == TokenKind::Emoji);
+  CHECK(
+      kind_of("🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F") == TokenKind::Emoji
+  );
+  CHECK(
+      kind_of("🏴\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F") == TokenKind::Emoji
+  );
   // Shown as text by default, or asked to be by U+FE0E: a symbol.
   for (const std::string symbol : {"©", "❤", "™", "😀\uFE0E", "⌚\uFE0E"})
     CHECK(kind_of(symbol) == TokenKind::Symbol);

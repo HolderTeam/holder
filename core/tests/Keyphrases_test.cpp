@@ -1,0 +1,179 @@
+#if __has_include(<catch2/catch_test_macros.hpp>)
+#include <catch2/catch_test_macros.hpp>
+#else
+#include <catch2/catch.hpp>
+#endif
+
+#include "api/Contract.h"
+#include "text/Keyphrases.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace {
+
+using holder::contract::extract_keyphrases;
+using holder::contract::InvalidArgument;
+using holder::contract::KeyphraseRequest;
+using holder::contract::KeyphraseRequestFormat;
+using holder::contract::Keyphrases;
+
+Keyphrases markdown(const std::string& text, std::int32_t limit = 100) {
+  return extract_keyphrases({text, "en", KeyphraseRequestFormat::Markdown, limit, 3});
+}
+
+std::vector<std::string> keys(const Keyphrases& result) {
+  std::vector<std::string> out;
+  for (const auto& phrase : result.keyphrases)
+    out.push_back(phrase.key);
+  return out;
+}
+
+bool has(const std::vector<std::string>& all, const std::string& key) {
+  return std::find(all.begin(), all.end(), key) != all.end();
+}
+
+const holder::contract::Keyphrase* find(const Keyphrases& result, const std::string& key) {
+  for (const auto& phrase : result.keyphrases)
+    if (phrase.key == key) return &phrase;
+  return nullptr;
+}
+
+std::vector<std::string> pieces(
+    const std::string& text,
+    const holder::contract::Keyphrase& phrase
+) {
+  std::vector<std::string> out;
+  for (const auto& span : phrase.occurrences)
+    out.push_back(text.substr(
+        static_cast<std::size_t>(span.start),
+        static_cast<std::size_t>(span.end - span.start)
+    ));
+  return out;
+}
+
+} // namespace
+
+TEST_CASE("Markdown keyphrases leave out code, HTML, link targets and autolinks", "[keyphrases]") {
+  const std::string text = "Gardens need water.\n\n"
+                           "```\nfunction compile() {}\n```\n\n"
+                           "Use `inline code` sparingly. <span>markup</span> stays out.\n\n"
+                           "See [the garden guide](https://example.org/target) or "
+                           "https://autolink.example.com today.\n";
+  const auto found = keys(markdown(text));
+  for (const auto* left_out : {"function", "compil", "inlin", "code", "span", "target", "autolink"})
+    for (const auto& key : found)
+      CHECK(key.find(left_out) == std::string::npos);
+  CHECK(has(found, "garden"));
+  CHECK(has(found, "guid"));
+}
+
+TEST_CASE("Markdown keyphrases weigh headings, emphasis and links", "[keyphrases]") {
+  // The same text, with one word in a heading, emphasis or a link, or plain.
+  const auto score_of = [](const std::string& text) {
+    const auto result = markdown(text);
+    const auto* phrase = find(result, "epsilon");
+    REQUIRE(phrase != nullptr);
+    return phrase->score;
+  };
+  const auto body = score_of("Alpha beta here.\n\nEpsilon\n\nGamma delta there.");
+  const auto h1 = score_of("Alpha beta here.\n\n# Epsilon\n\nGamma delta there.");
+  const auto h3 = score_of("Alpha beta here.\n\n### Epsilon\n\nGamma delta there.");
+  const auto strong = score_of("Alpha beta here.\n\n**Epsilon**\n\nGamma delta there.");
+  const auto em = score_of("Alpha beta here.\n\n*Epsilon*\n\nGamma delta there.");
+  const auto link = score_of("Alpha beta here.\n\n[Epsilon](https://x.test)\n\nGamma delta there.");
+  CHECK(h1 > h3);
+  CHECK(h3 > strong);
+  CHECK(strong == link);
+  CHECK(strong > em);
+  CHECK(em > body);
+}
+
+TEST_CASE(
+    "Markdown keyphrases point into the source and continue across emphasis",
+    "[keyphrases]"
+) {
+  const std::string text = "## Search index\n\nThe *search* index keeps cards.\n\n"
+                           "- a search index\n- `search` index\n";
+  const auto result = markdown(text);
+  const auto* phrase = find(result, "search index");
+  REQUIRE(phrase != nullptr);
+  CHECK(phrase->text == "search index");
+  // Across emphasis, but not across left-out code.
+  CHECK(
+      pieces(text, *phrase) ==
+      std::vector<std::string>{"Search index", "search* index", "search index"}
+  );
+}
+
+TEST_CASE("Markdown blocks divide phrases as sentences do", "[keyphrases]") {
+  const std::string text = "| Apples | Pears |\n|---|---|\n| ripe | green |\n\n"
+                           "Apples pears grow. Apples pears fall.";
+  const auto result = markdown(text);
+  const auto* phrase = find(result, "appl pear");
+  REQUIRE(phrase != nullptr);
+  // Not the table's: its cells are blocks of their own.
+  CHECK(pieces(text, *phrase) == std::vector<std::string>{"Apples pears", "Apples pears"});
+}
+
+TEST_CASE("Plain keyphrases read Markdown's markup as text", "[keyphrases]") {
+  const std::string text = "Use `code`. Code too.";
+  const auto plain = extract_keyphrases({text, "en", KeyphraseRequestFormat::Plain, 100, 3});
+  const auto* phrase = find(plain, "code");
+  REQUIRE(phrase != nullptr);
+  CHECK(phrase->occurrences.size() == 2);
+  const auto read = markdown(text);
+  const auto* in_markdown = find(read, "code");
+  REQUIRE(in_markdown != nullptr);
+  CHECK(in_markdown->occurrences.size() == 1);
+}
+
+TEST_CASE("Keyphrases report what tokenized the text", "[keyphrases]") {
+  const auto result = extract_keyphrases(
+      {"Cats run.", "en-GB", KeyphraseRequestFormat::Plain, 10, 3}
+  );
+  CHECK(result.language == "en-GB");
+  CHECK(result.stemmer == "en");
+  CHECK(result.stopwords == "en");
+  CHECK(result.segmenter == "utf8proc");
+  CHECK(result.version == holder::text::kKeyphraseVersion);
+  CHECK(result.text_version == 3);
+  CHECK_FALSE(result.unicode_version.empty());
+  const auto none = extract_keyphrases(
+      {"Cats run.", std::nullopt, KeyphraseRequestFormat::Plain, 10, 3}
+  );
+  CHECK_FALSE(none.stemmer.has_value());
+  CHECK(keys(none) == keys(none)); // Deterministic.
+}
+
+TEST_CASE("Keyphrases keep to the limit and length asked for", "[keyphrases]") {
+  std::string text;
+  for (int i = 0; i < 40; ++i)
+    text += "topic" + std::to_string(i) + " word" + std::to_string(i) + " thing" +
+            std::to_string(i) + " more" + std::to_string(i) + ". ";
+  for (const auto [limit, words] : {std::pair{1, 1}, std::pair{7, 2}, std::pair{100, 5}}) {
+    const auto result = extract_keyphrases({text, "en", KeyphraseRequestFormat::Plain, limit, words}
+    );
+    CHECK(result.keyphrases.size() == static_cast<std::size_t>(limit));
+    for (const auto& phrase : result.keyphrases) {
+      CHECK(std::count(phrase.key.begin(), phrase.key.end(), ' ') < words);
+      CHECK(phrase.score > 0);
+      CHECK(phrase.score < 1);
+    }
+    for (std::size_t i = 1; i < result.keyphrases.size(); ++i)
+      CHECK(result.keyphrases[i - 1].score >= result.keyphrases[i].score);
+  }
+}
+
+TEST_CASE("Keyphrases refuse bad requests", "[keyphrases]") {
+  const auto refuses = [](KeyphraseRequest request) {
+    CHECK_THROWS_AS(extract_keyphrases(request), InvalidArgument);
+  };
+  refuses({"text", "en", KeyphraseRequestFormat::Plain, 0, 3});
+  refuses({"text", "en", KeyphraseRequestFormat::Plain, 101, 3});
+  refuses({"text", "en", KeyphraseRequestFormat::Plain, 10, 0});
+  refuses({"text", "en", KeyphraseRequestFormat::Plain, 10, 6});
+  refuses({std::string("a\0b", 3), "en", KeyphraseRequestFormat::Plain, 10, 3});
+  refuses({std::string("a\xff", 2), "en", KeyphraseRequestFormat::Markdown, 10, 3});
+}

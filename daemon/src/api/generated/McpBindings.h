@@ -575,6 +575,14 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "extract_keyphrases") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto request = codec<holder::contract::KeyphraseRequest>::decode(arguments.at("request"));
+    return json{{"data", encode(holder::contract::extract_keyphrases(request))}};
+  }
   if (name == "get_calendar") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "first_day" && it.key() != "last_day" &&

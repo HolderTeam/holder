@@ -489,6 +489,27 @@ typedef struct holder_segment_request {
                            caller chooses. May be NULL. */
 } holder_segment_request;
 
+/* How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML,
+ * link targets and markup are left out. */
+typedef enum holder_keyphrase_request_format {
+  HOLDER_KEYPHRASE_REQUEST_FORMAT_PLAIN = 1,
+  HOLDER_KEYPHRASE_REQUEST_FORMAT_MARKDOWN = 2,
+  HOLDER_KEYPHRASE_REQUEST_FORMAT_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_keyphrase_request_format;
+
+/* Text to find keyphrases in, and how many. */
+typedef struct holder_keyphrase_request {
+  const char* text; /* The text to read. */
+  const char* language; /* The text's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  holder_keyphrase_request_format
+      format; /* How the text is written. For markdown, headings, emphasis and link text weigh more;
+                 code, HTML, link targets and markup are left out. */
+  const int32_t* limit; /* The most phrases to return. NULL for the default, 10. */
+  const int32_t* max_words; /* The most words in a phrase. NULL for the default, 3. */
+} holder_keyphrase_request;
+
 /* Storage provider kind. */
 typedef enum holder_new_storage_location_provider {
   HOLDER_NEW_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY = 1,
@@ -1195,6 +1216,41 @@ typedef struct holder_tokenization {
   const holder_span_list*
       sentences; /* Each sentence, as segment finds them, or null for index. May be NULL. */
 } holder_tokenization;
+
+/* One phrase that says what the text is about. */
+typedef struct holder_keyphrase {
+  const char* text; /* The phrase as written most often, its words joined by single spaces: what to
+                       show people, never a stem. */
+  const char* key; /* The phrase's words as tokenize's stems scheme normalises them, joined by
+                      single spaces: the same for "Search indexes" and "search index", and
+                      comparable with term statistics. */
+  double score; /* How well the phrase describes the text, above 0 and below 1, higher being better.
+                   Comparable within one result, not across texts. */
+  holder_span_list occurrences; /* Where the phrase occurs, in text order, from its first word's
+                                   start to its last word's end. */
+} holder_keyphrase;
+
+typedef struct holder_keyphrase_list {
+  const holder_keyphrase* items;
+  size_t count;
+} holder_keyphrase_list;
+
+/* The best phrases of one input text, best first. */
+typedef struct holder_keyphrases {
+  const char* language; /* The language the request gave. May be NULL. */
+  const char* stemmer; /* The code that chose the stemmer keys use, as tokenize's stems scheme
+                          reports it. May be NULL. */
+  const char* stopwords; /* The stopword list phrases may not begin or end with, as tokenize's stems
+                            scheme reports it. May be NULL. */
+  const char* segmenter; /* What divided the text, as segment reports it. */
+  int32_t version; /* Holder's version of keyphrase extraction, raised whenever its candidates,
+                      scoring or merging change. */
+  int32_t
+      text_version; /* The version of the stems scheme keys come from, as tokenize reports it. */
+  const char*
+      unicode_version; /* The Unicode version core's character data follows, such as 16.0.0. */
+  holder_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
+} holder_keyphrases;
 
 /* Storage provider kind. */
 typedef enum holder_project_storage_location_provider {
@@ -2885,6 +2941,24 @@ int holder_segment(
     const holder_segment_request* request,
     holder_arena* arena,
     const holder_segmentation** out_segmentation,
+    holder_error** out_error
+);
+
+/* Find the phrases that best say what a text is about.
+ * Reads the text alone: nothing about other texts or a project. Candidates are runs of up
+ * to max_words words and numbers within a sentence, beginning and ending with a word that
+ * is not a stopword, so "bank of England" can be one. Each word is scored from the text
+ * itself, after YAKE's published description (Campos et al., 2020): how often it occurs,
+ * how early, how often capitalised, how many sentences hold it and how varied its
+ * neighbours are. A phrase scores from its words and how often it occurs. Phrases with the
+ * same key are one; a phrase that only occurs within a longer one, which occurs at least
+ * twice, gives way to it; one that shares at least 80% of its character trigrams with a
+ * better phrase, or occurs once and contains one, is left out.
+ */
+int holder_extract_keyphrases(
+    const holder_keyphrase_request* request,
+    holder_arena* arena,
+    const holder_keyphrases** out_keyphrases,
     holder_error** out_error
 );
 

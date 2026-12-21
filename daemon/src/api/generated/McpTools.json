@@ -2889,6 +2889,262 @@
       }
     },
     {
+      "name": "extract_keyphrases",
+      "description": "Find the phrases that best say what a text is about.\n\nReads the text alone: nothing about other texts or a project. Candidates are runs of up\nto max_words words and numbers within a sentence, beginning and ending with a word that\nis not a stopword, so \"bank of England\" can be one. Each word is scored from the text\nitself, after YAKE's published description (Campos et al., 2020): how often it occurs,\nhow early, how often capitalised, how many sentences hold it and how varied its\nneighbours are. A phrase scores from its words and how often it occurs. Phrases with the\nsame key are one; a phrase that only occurs within a longer one, which occurs at least\ntwice, gives way to it; one that shares at least 80% of its character trigrams with a\nbetter phrase, or occurs once and contains one, is left out.\n\nSend one document at a time, such as a card's body, up to 100,000 bytes.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "$ref": "#/$defs/KeyphraseRequest"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "KeyphraseRequest": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The text to read."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The text's language, or null to read it without one. Required: the caller chooses."
+              },
+              "format": {
+                "$ref": "#/$defs/TextFormat",
+                "description": "How the text is written. For markdown, headings, emphasis and link text weigh more; code,\nHTML, link targets and markup are left out."
+              },
+              "limit": {
+                "type": "integer",
+                "maximum": 100,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Limit",
+                "description": "The most phrases to return.",
+                "default": 10
+              },
+              "max_words": {
+                "type": "integer",
+                "maximum": 5,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Max Words",
+                "description": "The most words in a phrase.",
+                "default": 3
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "text",
+              "language",
+              "format"
+            ],
+            "title": "KeyphraseRequest",
+            "description": "Text to find keyphrases in, and how many."
+          },
+          "TextFormat": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "markdown"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Keyphrases"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Keyphrases": {
+            "properties": {
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The language the request gave."
+              },
+              "stemmer": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stemmer",
+                "description": "The code that chose the stemmer keys use, as tokenize's stems scheme reports it."
+              },
+              "stopwords": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stopwords",
+                "description": "The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it."
+              },
+              "segmenter": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Segmenter",
+                "description": "What divided the text, as segment reports it."
+              },
+              "version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Version",
+                "description": "Holder's version of keyphrase extraction, raised whenever its candidates, scoring or\nmerging change."
+              },
+              "text_version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Text Version",
+                "description": "The version of the stems scheme keys come from, as tokenize reports it."
+              },
+              "unicode_version": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Unicode Version",
+                "description": "The Unicode version core's character data follows, such as 16.0.0."
+              },
+              "keyphrases": {
+                "items": {
+                  "$ref": "#/$defs/Keyphrase"
+                },
+                "type": "array",
+                "title": "Keyphrases",
+                "description": "The phrases, best first; equal scores in text order."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "language",
+              "stemmer",
+              "stopwords",
+              "segmenter",
+              "version",
+              "text_version",
+              "unicode_version",
+              "keyphrases"
+            ],
+            "title": "Keyphrases",
+            "description": "The best phrases of one input text, best first."
+          },
+          "Keyphrase": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The phrase as written most often, its words joined by single spaces: what to show people,\nnever a stem."
+              },
+              "key": {
+                "type": "string",
+                "title": "Key",
+                "description": "The phrase's words as tokenize's stems scheme normalises them, joined by single spaces:\nthe same for \"Search indexes\" and \"search index\", and comparable with term statistics."
+              },
+              "score": {
+                "type": "number",
+                "format": "double",
+                "title": "Score",
+                "description": "How well the phrase describes the text, above 0 and below 1, higher being better.\nComparable within one result, not across texts."
+              },
+              "occurrences": {
+                "items": {
+                  "$ref": "#/$defs/Span"
+                },
+                "type": "array",
+                "title": "Occurrences",
+                "description": "Where the phrase occurs, in text order, from its first word's start to its last word's\nend."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "text",
+              "key",
+              "score",
+              "occurrences"
+            ],
+            "title": "Keyphrase",
+            "description": "One phrase that says what the text is about."
+          },
+          "Span": {
+            "properties": {
+              "start": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Start",
+                "description": "Offset of the run's first byte."
+              },
+              "end": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "End",
+                "description": "Offset just past the run's last byte."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "title": "Span",
+            "description": "A run of the input text, by UTF-8 byte offsets."
+          }
+        }
+      }
+    },
+    {
       "name": "get_calendar",
       "description": "What happens in a project over a window of days in a time zone.\n\nThe window runs from the start of first_day to the end of last_day in the zone, so it is empty when first_day is\nafter last_day. A milestone is in it when one of its days is in the days, or one of its instants falls in the\nwindow; a day has no time zone, so it is compared with the days, never turned into an instant. Cards are made and\nchanged at instants. Core works out the window's instants from the zone, across daylight-saving changes, so every\nclient gets the same answer. An unknown zone is an invalid argument. With include_cards false, created_cards and\nupdated_cards are empty, for a client that wants only the milestones over a long window.",
       "annotations": {

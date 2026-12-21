@@ -8,7 +8,7 @@ from authoring import Contract, McpTool
 from authoring.routes import ErrorResponse
 
 from .hosts import TextSegmenter
-from .models import Segmentation, SegmentRequest, Tokenization, TokenizeRequest
+from .models import KeyphraseRequest, Keyphrases, Segmentation, SegmentRequest, Tokenization, TokenizeRequest
 
 
 def register(contract: Contract) -> None:
@@ -47,6 +47,26 @@ def register(contract: Contract) -> None:
         without one, core divides by Unicode's character properties, and segmenter says which did
         it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
         one's kind.
+        """
+
+    @contract.route("POST", "/text/keyphrases", context="none", mcp=McpTool(
+        description_note="Send one document at a time, such as a card's body, up to 100,000 bytes.",
+    ), responses={
+        413: {"model": ErrorResponse, "description": "The body exceeds 100,000 bytes. Send one "
+              "document at a time, or its first part."},
+    })
+    def extract_keyphrases(request: Annotated[KeyphraseRequest, Body()]) -> Keyphrases:
+        """Find the phrases that best say what a text is about.
+
+        Reads the text alone: nothing about other texts or a project. Candidates are runs of up
+        to max_words words and numbers within a sentence, beginning and ending with a word that
+        is not a stopword, so "bank of England" can be one. Each word is scored from the text
+        itself, after YAKE's published description (Campos et al., 2020): how often it occurs,
+        how early, how often capitalised, how many sentences hold it and how varied its
+        neighbours are. A phrase scores from its words and how often it occurs. Phrases with the
+        same key are one; a phrase that only occurs within a longer one, which occurs at least
+        twice, gives way to it; one that shares at least 80% of its character trigrams with a
+        better phrase, or occurs once and contains one, is left out.
         """
 
     @contract.runtime_operation(context="none", host=TextSegmenter)

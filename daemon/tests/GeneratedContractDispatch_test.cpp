@@ -537,6 +537,10 @@ Segmentation segment(const SegmentRequest&) {
   dispatching->invoke("segment");
   return {};
 }
+Keyphrases extract_keyphrases(const KeyphraseRequest&) {
+  dispatching->invoke("extract_keyphrases");
+  return {};
+}
 } // namespace holder::contract
 // NOLINTEND(performance-unnecessary-value-param)
 
@@ -2148,6 +2152,11 @@ TEST_CASE(
        "{\"text\":\"a\",\"language\":null,\"scheme\":\"index\"}",
        {}},
       {"segment", "POST", "/text/segment", "{\"text\":\"a\",\"language\":null}", {}},
+      {"extract_keyphrases",
+       "POST",
+       "/text/keyphrases",
+       "{\"text\":\"a\",\"language\":null,\"format\":\"plain\"}",
+       {}},
   };
   for (const auto& route : routes) {
     CAPTURE(route.operation);

@@ -514,6 +514,10 @@ Tokenization tokenize(const TokenizeRequest&) {
 
 Segmentation segment(const SegmentRequest&) { return {"stub", {}, {}}; }
 
+Keyphrases extract_keyphrases(const KeyphraseRequest&) {
+  return {std::nullopt, std::nullopt, std::nullopt, "stub", 1, 1, "16.0.0", {}};
+}
+
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {
   (void)context;
   TermStatistics out;

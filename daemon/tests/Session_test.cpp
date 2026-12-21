@@ -406,6 +406,7 @@ TEST_CASE("Session rejects oversized request bodies with HTTP 413", "[session]")
   reject("/projects/project-123/cards", default_request_body_limit + 1);
   reject("/text/tokenize", text_body_limit + 1);
   reject("/text/segment", text_body_limit + 1);
+  reject("/text/keyphrases", text_body_limit + 1);
 }
 
 TEST_CASE("Session prepare_request classifies links reads as background lane", "[session]") {

@@ -1026,6 +1026,25 @@ template <> struct codec<holder::contract::TokenizeRequestScheme> {
   }
 };
 
+template <> struct codec<holder::contract::KeyphraseRequestFormat> {
+  static json encode(holder::contract::KeyphraseRequestFormat value) {
+    switch (value) {
+    case holder::contract::KeyphraseRequestFormat::Plain:
+      return "plain";
+    case holder::contract::KeyphraseRequestFormat::Markdown:
+      return "markdown";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::KeyphraseRequestFormat decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "plain") return holder::contract::KeyphraseRequestFormat::Plain;
+    if (text == "markdown") return holder::contract::KeyphraseRequestFormat::Markdown;
+    throw std::invalid_argument("must be one of plain, markdown");
+  }
+};
+
 template <> struct codec<holder::contract::NewStorageLocationProvider> {
   static json encode(holder::contract::NewStorageLocationProvider value) {
     switch (value) {
@@ -1270,6 +1289,14 @@ template <> struct codec<holder::contract::Tokenization> {
 template <> struct codec<holder::contract::Segmentation> {
   static json encode(const holder::contract::Segmentation& value);
   static holder::contract::Segmentation decode(const json& value);
+};
+template <> struct codec<holder::contract::Keyphrase> {
+  static json encode(const holder::contract::Keyphrase& value);
+  static holder::contract::Keyphrase decode(const json& value);
+};
+template <> struct codec<holder::contract::Keyphrases> {
+  static json encode(const holder::contract::Keyphrases& value);
+  static holder::contract::Keyphrases decode(const json& value);
 };
 template <> struct codec<holder::contract::ProjectStorageLocation> {
   static json encode(const holder::contract::ProjectStorageLocation& value);
@@ -1782,6 +1809,10 @@ template <> struct codec<holder::contract::TokenizeRequest> {
 template <> struct codec<holder::contract::SegmentRequest> {
   static json encode(const holder::contract::SegmentRequest& value);
   static holder::contract::SegmentRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::KeyphraseRequest> {
+  static json encode(const holder::contract::KeyphraseRequest& value);
+  static holder::contract::KeyphraseRequest decode(const json& value);
 };
 template <> struct codec<holder::contract::NewStorageLocation> {
   static json encode(const holder::contract::NewStorageLocation& value);
@@ -2455,6 +2486,164 @@ inline holder::contract::Segmentation codec<holder::contract::Segmentation>::dec
     out.sentences = decode_field<std::vector<holder::contract::Span>>(item, "sentences");
   } else {
     throw std::invalid_argument("sentences is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Keyphrase>::encode(const holder::contract::Keyphrase& value) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  result["key"] = codec<std::string>::encode(value.key);
+  result["score"] = codec<double>::encode(value.score);
+  result["occurrences"] = codec<std::vector<holder::contract::Span>>::encode(value.occurrences);
+  return result;
+}
+inline holder::contract::Keyphrase codec<holder::contract::Keyphrase>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Keyphrase object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text" && it.key() != "key" && it.key() != "score" && it.key() != "occurrences")
+      throw std::invalid_argument("Keyphrase has no field " + it.key());
+  holder::contract::Keyphrase out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("key") && !value.at("key").is_null()) {
+    const auto& item = value.at("key");
+    out.key = check_text(
+        decode_field<std::string>(item, "key"),
+        "key",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("key is required and must not be null");
+  }
+  if (value.contains("score") && !value.at("score").is_null()) {
+    const auto& item = value.at("score");
+    out.score = decode_field<double>(item, "score");
+  } else {
+    throw std::invalid_argument("score is required and must not be null");
+  }
+  if (value.contains("occurrences") && !value.at("occurrences").is_null()) {
+    const auto& item = value.at("occurrences");
+    out.occurrences = decode_field<std::vector<holder::contract::Span>>(item, "occurrences");
+  } else {
+    throw std::invalid_argument("occurrences is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Keyphrases>::encode(const holder::contract::Keyphrases& value) {
+  json result = json::object();
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["stemmer"] = value.stemmer ? codec<std::string>::encode(*value.stemmer) : json(nullptr);
+  result["stopwords"] = value.stopwords ? codec<std::string>::encode(*value.stopwords)
+                                        : json(nullptr);
+  result["segmenter"] = codec<std::string>::encode(value.segmenter);
+  result["version"] = codec<std::int32_t>::encode(value.version);
+  result["text_version"] = codec<std::int32_t>::encode(value.text_version);
+  result["unicode_version"] = codec<std::string>::encode(value.unicode_version);
+  result["keyphrases"] = codec<std::vector<holder::contract::Keyphrase>>::encode(value.keyphrases);
+  return result;
+}
+inline holder::contract::Keyphrases codec<holder::contract::Keyphrases>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Keyphrases object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "language" && it.key() != "stemmer" && it.key() != "stopwords" &&
+        it.key() != "segmenter" && it.key() != "version" && it.key() != "text_version" &&
+        it.key() != "unicode_version" && it.key() != "keyphrases")
+      throw std::invalid_argument("Keyphrases has no field " + it.key());
+  holder::contract::Keyphrases out;
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("stemmer") && !value.at("stemmer").is_null()) {
+    const auto& item = value.at("stemmer");
+    out.stemmer = check_text(
+        decode_field<std::string>(item, "stemmer"),
+        "stemmer",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("stemmer")) {
+    throw std::invalid_argument("stemmer is required");
+  }
+  if (value.contains("stopwords") && !value.at("stopwords").is_null()) {
+    const auto& item = value.at("stopwords");
+    out.stopwords = check_text(
+        decode_field<std::string>(item, "stopwords"),
+        "stopwords",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("stopwords")) {
+    throw std::invalid_argument("stopwords is required");
+  }
+  if (value.contains("segmenter") && !value.at("segmenter").is_null()) {
+    const auto& item = value.at("segmenter");
+    out.segmenter = check_text(
+        decode_field<std::string>(item, "segmenter"),
+        "segmenter",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("segmenter is required and must not be null");
+  }
+  if (value.contains("version") && !value.at("version").is_null()) {
+    const auto& item = value.at("version");
+    out.version = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "version"),
+        "version",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("version is required and must not be null");
+  }
+  if (value.contains("text_version") && !value.at("text_version").is_null()) {
+    const auto& item = value.at("text_version");
+    out.text_version = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "text_version"),
+        "text_version",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text_version is required and must not be null");
+  }
+  if (value.contains("unicode_version") && !value.at("unicode_version").is_null()) {
+    const auto& item = value.at("unicode_version");
+    out.unicode_version = check_text(
+        decode_field<std::string>(item, "unicode_version"),
+        "unicode_version",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("unicode_version is required and must not be null");
+  }
+  if (value.contains("keyphrases") && !value.at("keyphrases").is_null()) {
+    const auto& item = value.at("keyphrases");
+    out.keyphrases = decode_field<std::vector<holder::contract::Keyphrase>>(item, "keyphrases");
+  } else {
+    throw std::invalid_argument("keyphrases is required and must not be null");
   }
   return out;
 }
@@ -10507,6 +10696,71 @@ inline holder::contract::SegmentRequest codec<holder::contract::SegmentRequest>:
     );
   } else if (!value.contains("language")) {
     throw std::invalid_argument("language is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::KeyphraseRequest>::encode(
+    const holder::contract::KeyphraseRequest& value
+) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["format"] = codec<holder::contract::KeyphraseRequestFormat>::encode(value.format);
+  result["limit"] = codec<std::int32_t>::encode(value.limit);
+  result["max_words"] = codec<std::int32_t>::encode(value.max_words);
+  return result;
+}
+inline holder::contract::KeyphraseRequest codec<holder::contract::KeyphraseRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a KeyphraseRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text" && it.key() != "language" && it.key() != "format" &&
+        it.key() != "limit" && it.key() != "max_words")
+      throw std::invalid_argument("KeyphraseRequest has no field " + it.key());
+  holder::contract::KeyphraseRequest out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("format") && !value.at("format").is_null()) {
+    const auto& item = value.at("format");
+    out.format = decode_field<holder::contract::KeyphraseRequestFormat>(item, "format");
+  } else {
+    throw std::invalid_argument("format is required and must not be null");
+  }
+  if (value.contains("limit") && !value.at("limit").is_null()) {
+    const auto& item = value.at("limit");
+    out.limit =
+        check_range<std::int32_t>(decode_field<std::int32_t>(item, "limit"), "limit", 1, 100);
+  } else if (value.contains("limit")) {
+    throw std::invalid_argument("limit must not be null");
+  }
+  if (value.contains("max_words") && !value.at("max_words").is_null()) {
+    const auto& item = value.at("max_words");
+    out.max_words =
+        check_range<std::int32_t>(decode_field<std::int32_t>(item, "max_words"), "max_words", 1, 5);
+  } else if (value.contains("max_words")) {
+    throw std::invalid_argument("max_words must not be null");
   }
   return out;
 }

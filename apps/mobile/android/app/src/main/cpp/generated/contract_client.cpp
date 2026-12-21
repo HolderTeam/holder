@@ -690,6 +690,8 @@ bool from_java_holder_span(JNIEnv* env, jobject object, holder_span& out, Keep& 
 jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& value);
 jobject to_java_holder_segmentation(JNIEnv* env, const holder_segmentation& value);
 bool from_java_holder_segmentation(JNIEnv* env, jobject object, holder_segmentation& out, Keep& keep);
+jobject to_java_holder_keyphrase(JNIEnv* env, const holder_keyphrase& value);
+jobject to_java_holder_keyphrases(JNIEnv* env, const holder_keyphrases& value);
 jobject to_java_holder_project_storage_location(JNIEnv* env, const holder_project_storage_location& value);
 jobject to_java_holder_storage_location_list(JNIEnv* env, const holder_storage_location_list& value);
 jobject to_java_holder_location_delete_result(JNIEnv* env, const holder_location_delete_result& value);
@@ -829,6 +831,7 @@ bool from_java_holder_action(JNIEnv* env, jobject object, holder_action& out, Ke
 bool from_java_holder_planning_request(JNIEnv* env, jobject object, holder_planning_request& out, Keep& keep);
 bool from_java_holder_tokenize_request(JNIEnv* env, jobject object, holder_tokenize_request& out, Keep& keep);
 bool from_java_holder_segment_request(JNIEnv* env, jobject object, holder_segment_request& out, Keep& keep);
+bool from_java_holder_keyphrase_request(JNIEnv* env, jobject object, holder_keyphrase_request& out, Keep& keep);
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep);
 bool from_java_holder_storage_location_update(JNIEnv* env, jobject object, holder_storage_location_update& out, Keep& keep);
 bool from_java_holder_card_reference_resolve_request(JNIEnv* env, jobject object, holder_card_reference_resolve_request& out, Keep& keep);
@@ -1047,6 +1050,47 @@ jobject to_java_holder_segmentation(JNIEnv* env, const holder_segmentation& valu
   args[1].l = locals.add(to_java_list(env, (value.tokens).items, (value.tokens).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(to_java_list(env, (value.sentences).items, (value.sentences).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_keyphrase(JNIEnv* env, const holder_keyphrase& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Keyphrase");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;DLjava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.key));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].d = static_cast<jdouble>(value.score);
+  args[3].l = locals.add(to_java_list(env, (value.occurrences).items, (value.occurrences).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_keyphrases(JNIEnv* env, const holder_keyphrases& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Keyphrases");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[8] = {};
+  args[0].l = locals.add(string(env, value.language));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.stemmer));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.stopwords));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.segmenter));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].i = static_cast<jint>(value.version);
+  args[5].i = static_cast<jint>(value.text_version);
+  args[6].l = locals.add(string(env, value.unicode_version));
+  if (env->ExceptionCheck()) return nullptr;
+  args[7].l = locals.add(to_java_list(env, (value.keyphrases).items, (value.keyphrases).count, [&](const auto& item) -> jobject { return to_java_holder_keyphrase(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3904,6 +3948,46 @@ bool from_java_holder_segment_request(JNIEnv* env, jobject object, holder_segmen
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_keyphrase_request(JNIEnv* env, jobject object, holder_keyphrase_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/KeyphraseRequest");
+  if (!type) return false;
+  static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
+  static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
+  static const jfieldID field_format = env->GetFieldID(type, "format", "Lteam/holder/android/contract/KeyphraseRequestFormat;");
+  static const jfieldID field_limit = env->GetFieldID(type, "limit", "I");
+  static const jfieldID field_max_words = env->GetFieldID(type, "maxWords", "I");
+  out = holder_keyphrase_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_text));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_language));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.language)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_format));
+    if (env->ExceptionCheck()) return false;
+    out.format = item ? static_cast<holder_keyphrase_request_format>(ordinal(env, item) + 1) : static_cast<holder_keyphrase_request_format>(0);
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.limit)>>>();
+    *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.limit)>>>(env->GetIntField(object, field_limit));
+    out.limit = held;
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.max_words)>>>();
+    *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.max_words)>>>(env->GetIntField(object, field_max_words));
+    out.max_words = held;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/NewStorageLocation");
   if (!type) return false;
@@ -5310,6 +5394,23 @@ Java_team_holder_android_contract_Text_segment(JNIEnv* env, jobject, jobject a_r
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_segmentation(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Text_extractKeyphrases(JNIEnv* env, jobject, jobject a_request) {
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_keyphrase_request>();
+  if (!from_java_holder_keyphrase_request(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_keyphrases* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_extract_keyphrases(
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_keyphrases(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

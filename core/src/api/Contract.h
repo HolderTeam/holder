@@ -291,6 +291,22 @@ struct SegmentRequest {
                                        ///< Required: the caller chooses.
 };
 
+/// How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML,
+/// link targets and markup are left out.
+enum class KeyphraseRequestFormat { Plain, Markdown };
+
+/// Text to find keyphrases in, and how many.
+struct KeyphraseRequest {
+  std::string text; ///< The text to read.
+  std::optional<std::string> language; ///< The text's language, or null to read it without one.
+                                       ///< Required: the caller chooses.
+  KeyphraseRequestFormat
+      format; ///< How the text is written. For markdown, headings, emphasis and link text weigh
+              ///< more; code, HTML, link targets and markup are left out.
+  std::int32_t limit = 10; ///< The most phrases to return.
+  std::int32_t max_words = 3; ///< The most words in a phrase.
+};
+
 /// Storage provider kind.
 enum class NewStorageLocationProvider { LocalDirectory, S3Compatible, GoogleDrive };
 
@@ -847,6 +863,36 @@ struct Tokenization {
       tokens; ///< Every token, in input order: for segments and stems, everything but spaces.
   std::optional<std::vector<Span>>
       sentences; ///< Each sentence, as segment finds them, or null for index.
+};
+
+/// One phrase that says what the text is about.
+struct Keyphrase {
+  std::string text; ///< The phrase as written most often, its words joined by single spaces: what
+                    ///< to show people, never a stem.
+  std::string key; ///< The phrase's words as tokenize's stems scheme normalises them, joined by
+                   ///< single spaces: the same for "Search indexes" and "search index", and
+                   ///< comparable with term statistics.
+  double score{}; ///< How well the phrase describes the text, above 0 and below 1, higher being
+                  ///< better. Comparable within one result, not across texts.
+  std::vector<Span> occurrences; ///< Where the phrase occurs, in text order, from its first word's
+                                 ///< start to its last word's end.
+};
+
+/// The best phrases of one input text, best first.
+struct Keyphrases {
+  std::optional<std::string> language; ///< The language the request gave.
+  std::optional<std::string>
+      stemmer; ///< The code that chose the stemmer keys use, as tokenize's stems scheme reports it.
+  std::optional<std::string> stopwords; ///< The stopword list phrases may not begin or end with, as
+                                        ///< tokenize's stems scheme reports it.
+  std::string segmenter; ///< What divided the text, as segment reports it.
+  std::int32_t version{}; ///< Holder's version of keyphrase extraction, raised whenever its
+                          ///< candidates, scoring or merging change.
+  std::int32_t text_version{
+  }; ///< The version of the stems scheme keys come from, as tokenize reports it.
+  std::string
+      unicode_version; ///< The Unicode version core's character data follows, such as 16.0.0.
+  std::vector<Keyphrase> keyphrases; ///< The phrases, best first; equal scores in text order.
 };
 
 /// Storage provider kind.
@@ -2130,6 +2176,18 @@ Tokenization tokenize(const TokenizeRequest& request);
 /// it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
 /// one's kind.
 Segmentation segment(const SegmentRequest& request);
+
+/// Find the phrases that best say what a text is about.
+/// Reads the text alone: nothing about other texts or a project. Candidates are runs of up
+/// to max_words words and numbers within a sentence, beginning and ending with a word that
+/// is not a stopword, so "bank of England" can be one. Each word is scored from the text
+/// itself, after YAKE's published description (Campos et al., 2020): how often it occurs,
+/// how early, how often capitalised, how many sentences hold it and how varied its
+/// neighbours are. A phrase scores from its words and how often it occurs. Phrases with the
+/// same key are one; a phrase that only occurs within a longer one, which occurs at least
+/// twice, gives way to it; one that shares at least 80% of its character trigrams with a
+/// better phrase, or occurs once and contains one, is left out.
+Keyphrases extract_keyphrases(const KeyphraseRequest& request);
 
 /// Install this device's text segmenter for the process.
 /// Registration takes ownership of the segmenter even when validation fails. A replacement
