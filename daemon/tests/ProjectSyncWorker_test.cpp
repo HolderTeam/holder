@@ -21,6 +21,7 @@
 #include <csignal>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <thread>
 
 namespace {
@@ -107,8 +108,15 @@ void run_worker_until(
     worker.run(signals);
   });
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-  while (!done() && std::chrono::steady_clock::now() < deadline)
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  try {
+    while (!done() && std::chrono::steady_clock::now() < deadline)
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  } catch (...) {
+    // Stop and join the worker before the failure unwinds, or the thread's destructor terminates.
+    std::raise(SIGTERM);
+    thread.join();
+    throw;
+  }
   std::raise(SIGTERM);
   thread.join();
 }
@@ -202,6 +210,22 @@ std::filesystem::path seed_real_card(
 }
 
 } // namespace
+
+TEST_CASE("A failing check stops the worker and reaches the test", "[sync][worker]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto db_path = dir / "holder.db";
+  { auto db = holder::test::open_db_with_schema(db_path); }
+  CHECK_THROWS_AS(
+      run_worker_until(
+          db_path,
+          kPullIntervals,
+          []() -> bool {
+            throw std::runtime_error("check");
+          }
+      ),
+      std::runtime_error
+  );
+}
 
 TEST_CASE("ProjectSyncWorker repairs hidden cards at startup", "[sync][worker][repair]") {
   const auto dir = holder::test::make_temp_dir();
