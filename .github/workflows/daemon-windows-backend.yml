@@ -51,13 +51,39 @@ jobs:
           "VCPKG_ROOT=${{ github.workspace }}\.vcpkg" >> $env:GITHUB_ENV
           "VCPKG_DEFAULT_BINARY_CACHE=${{ github.workspace }}\.vcpkg-binary-cache" >> $env:GITHUB_ENV
 
+      - name: Identify the daemon vcpkg cache
+        id: vcpkg-key
+        shell: bash
+        env:
+          PACKAGE_INPUTS: ${{ hashFiles('daemon/packaging/windows/sdk-deps/**') }}
+          LEGACY_INPUTS: ${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}
+        run: |
+          preset_key=$(python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          presets = json.loads(Path("daemon/CMakePresets.json").read_text(encoding="utf-8"))
+          preset = next(item for item in presets["configurePresets"] if item["name"] == "windows-sdk-tests")
+          variables = {
+              name: value for name, value in preset["cacheVariables"].items()
+              if name == "CMAKE_TOOLCHAIN_FILE" or (name.startswith("VCPKG_") and name != "VCPKG_INSTALLED_DIR")
+          }
+          print(hashlib.sha256(json.dumps(variables, sort_keys=True).encode()).hexdigest()[:16])
+          PY
+          )
+          echo "prefix=vcpkg-${RUNNER_OS}-daemon-${PACKAGE_INPUTS}-${preset_key}-" >> "$GITHUB_OUTPUT"
+          echo "legacy=vcpkg-${RUNNER_OS}-${LEGACY_INPUTS}-" >> "$GITHUB_OUTPUT"
+
       - name: Restore vcpkg binary package cache
+        id: restore-vcpkg
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ steps.vcpkg-key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-
+            ${{ steps.vcpkg-key.outputs.prefix }}
+            ${{ steps.vcpkg-key.outputs.legacy }}
 
       - name: Bootstrap vcpkg
         shell: pwsh
@@ -133,18 +159,21 @@ jobs:
 
       - name: Save vcpkg binary package cache
         id: save-vcpkg
-        if: github.event_name != 'pull_request' && steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count
+        if: >-
+          github.event_name != 'pull_request' && steps.vcpkg-after.outputs.count != '0' &&
+          (steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count ||
+           !startsWith(steps.restore-vcpkg.outputs.cache-matched-key, steps.vcpkg-key.outputs.prefix))
         uses: actions/cache/save@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ${{ steps.restore-vcpkg.outputs.cache-primary-key }}
 
       - name: Remove older vcpkg binary package caches
         if: steps.save-vcpkg.outcome == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CACHE_PREFIX: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-
+          CACHE_PREFIX: ${{ steps.vcpkg-key.outputs.prefix }}
         run: |
           key="$CACHE_PREFIX$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           saved=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" --key "$key" \

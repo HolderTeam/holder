@@ -38,8 +38,9 @@ Run it manually from:
 https://github.com/HolderTeam/holder/actions/workflows/staging-windows-stage.yml
 
 By default, development staging selects the newest successful Shared / CI backend
-on main, then the newest successful Shared / CI or Desktop / CI artifact with the
-same `apps/desktop/` Git tree and root product version. All selected artifacts must be
+on main, then the newest desktop artifact with a passing Desktop CI result and the
+same `apps/desktop/` Git tree and root product version. Standalone Desktop / CI
+artifacts use the standalone run result. All selected artifacts must be
 unexpired. Explicit component run IDs support reproducible staging and are held
 to the same rule. Desktop installer metadata is checked out at the selected
 desktop run's commit.

@@ -961,14 +961,18 @@ jobs:
     - daemon-changes
     - daemon-linux
     if: '!cancelled() && needs.python-changes.outputs.python == ''true'' && needs.sdk-linux.result == ''success''
-      && needs.daemon-changes.result == ''success'' && (needs.daemon-changes.outputs.daemon == ''false'' || needs.daemon-linux.result
-      == ''success'')'
+      && needs.daemon-changes.result == ''success'''
     runs-on: ubuntu-24.04
     env:
       BUILD_TYPE: RelWithDebInfo
       STAGE: ${{ github.workspace }}/daemon/out/artifacts/linux-backend
       USE_DAEMON_ARTIFACT: ${{ needs.daemon-linux.result == 'success' }}
     steps:
+    - name: Report unavailable daemon for Python live tests
+      if: needs.daemon-changes.outputs.daemon == 'true' && needs.daemon-linux.result != 'success'
+      run: |-
+        echo "Python live tests were skipped because the required Linux daemon build did not succeed." | tee -a "$GITHUB_STEP_SUMMARY"
+        exit 1
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
@@ -1302,7 +1306,7 @@ jobs:
         # Always build on manual runs and pushes with no available base.
         if [[ -v changed ]]; then
           printf '%s\n' "$changed"
-          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/workflows/desktop-ci\.yml$)' <<< "$changed"; then
+          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/generate-shared-ci\.py)$)' <<< "$changed"; then
             desktop=false
             linux_integration=false
             if grep -qE \

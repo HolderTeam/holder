@@ -207,8 +207,7 @@ def share_linux_daemon(jobs):
     live['needs'] += ['daemon-changes', 'daemon-linux']
     live['if'] = (
         "!cancelled() && needs.python-changes.outputs.python == 'true' && "
-        "needs.sdk-linux.result == 'success' && needs.daemon-changes.result == 'success' && "
-        "(needs.daemon-changes.outputs.daemon == 'false' || needs.daemon-linux.result == 'success')"
+        "needs.sdk-linux.result == 'success' && needs.daemon-changes.result == 'success'"
     )
     live['env']['USE_DAEMON_ARTIFACT'] = "${{ needs.daemon-linux.result == 'success' }}"
     for step in live['steps']:
@@ -222,6 +221,12 @@ def share_linux_daemon(jobs):
     for step in artifact_steps:
         step['if'] = "env.USE_DAEMON_ARTIFACT == 'true'"
     live['steps'][1:1] = artifact_steps
+    live['steps'].insert(0, {
+        'name': 'Report unavailable daemon for Python live tests',
+        'if': "needs.daemon-changes.outputs.daemon == 'true' && needs.daemon-linux.result != 'success'",
+        'run': 'echo "Python live tests were skipped because the required Linux daemon build did not succeed." '
+               '| tee -a "$GITHUB_STEP_SUMMARY"\nexit 1',
+    })
 
 
 def main():

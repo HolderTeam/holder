@@ -67,7 +67,7 @@ jobs:
           # Always build on manual runs and pushes with no available base.
           if [[ -v changed ]]; then
             printf '%s\n' "$changed"
-            if ! grep -qE '^(VERSION$|apps/desktop/|\.github/workflows/desktop-ci\.yml$)' <<< "$changed"; then
+            if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/generate-shared-ci\.py)$)' <<< "$changed"; then
               desktop=false
               linux_integration=false
               if grep -qE \

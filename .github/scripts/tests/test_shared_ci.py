@@ -66,7 +66,7 @@ class SharedCITests(unittest.TestCase):
     def test_desktop_pdf_integration_selection_and_result(self):
         workflow = CI.read('desktop-ci')
         jobs = workflow['jobs']
-        select = next(step['run'] for step in jobs['changes']['steps'] if step.get('id') == 'select')
+        select = next(step['run'] for step in JOBS['desktop-changes']['steps'] if step.get('id') == 'select')
         integration_jobs = {'linux-resolute', 'linux-daemon-resolute', 'linux-behave'}
         desktop_jobs = {'linux', 'macos', 'windows'}
         for job in integration_jobs:
@@ -76,6 +76,9 @@ class SharedCITests(unittest.TestCase):
         cases = {
             'README.md': (False, False),
             'apps/desktop/gtk/meson.build': (True, True),
+            '.github/workflows/desktop-ci.yml': (True, True),
+            '.github/workflows/shared-ci.yml': (True, True),
+            '.github/scripts/generate-shared-ci.py': (True, True),
             'daemon/docs/pdf-demonstrations/locke-commonplace-books-1706.pdf': (False, True),
             'daemon/tests/fixtures/ocr/fiche-par-idee.pdf': (False, True),
             'daemon/src/extraction/PdfText.cpp': (False, True),
@@ -253,20 +256,46 @@ class SharedCITests(unittest.TestCase):
     def test_windows_daemon_restores_its_own_vcpkg_cache_and_only_saves_changes(self):
         steps = CI.read('daemon-windows-backend')['jobs']['build']['steps']
         restore = next(step for step in steps if step.get('name') == 'Restore vcpkg binary package cache')
-        prefixes = restore['with']['restore-keys'].splitlines()
-        self.assertEqual(len(prefixes), 1)
-        self.assertIn('daemon/packaging/windows/sdk-deps/**', prefixes[0])
+        self.assertEqual(restore['with']['restore-keys'].splitlines(),
+                         ['${{ steps.vcpkg-key.outputs.prefix }}', '${{ steps.vcpkg-key.outputs.legacy }}'])
         save = next(step for step in steps if step.get('id') == 'save-vcpkg')
-        self.assertTrue(save['with']['key'].startswith(prefixes[0]))
+        self.assertEqual(save['with']['key'], '${{ steps.restore-vcpkg.outputs.cache-primary-key }}')
         self.assertIn('steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count', save['if'])
         prune = next(step for step in steps if step.get('name') == 'Remove older vcpkg binary package caches')
         self.assertEqual(prune['if'], "steps.save-vcpkg.outcome == 'success'")
+        key_step = next(step for step in steps if step.get('id') == 'vcpkg-key')
+        self.assertEqual(key_step['env']['PACKAGE_INPUTS'], "${{ hashFiles('daemon/packaging/windows/sdk-deps/**') }}")
+        presets = json.loads((ROOT / 'daemon/CMakePresets.json').read_text())
+        variables = next(preset['cacheVariables'] for preset in presets['configurePresets']
+                         if preset['name'] == 'windows-sdk-tests')
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'daemon').mkdir()
+            output = root / 'output'
+            env = {**os.environ, 'RUNNER_OS': 'Windows', 'PACKAGE_INPUTS': 'ports-and-triplets',
+                   'LEGACY_INPUTS': 'old-preset', 'GITHUB_OUTPUT': str(output)}
+
+            def prefix():
+                (root / 'daemon/CMakePresets.json').write_text(json.dumps(presets))
+                output.write_text('')
+                subprocess.run(['bash', '-e', '-c', key_step['run']], cwd=root, env=env, check=True)
+                return output.read_text().splitlines()[0]
+
+            original = prefix()
+            variables['HOLDER_CORE_SOURCE_DIR'] = 'local-core'
+            variables['VCPKG_INSTALLED_DIR'] = 'another-output-directory'
+            self.assertEqual(prefix(), original)
+            variables['VCPKG_TARGET_TRIPLET'] = 'another-triplet'
+            self.assertNotEqual(prefix(), original)
 
     def test_python_live_reuses_daemon_artifact_and_retains_standalone_fallback(self):
         live = JOBS['python-live']
         self.assertIn('daemon-linux', live['needs'])
-        self.assertIn("needs.daemon-changes.outputs.daemon == 'false' || needs.daemon-linux.result == 'success'",
-                      live['if'])
+        unavailable = live['steps'][0]
+        self.assertEqual(unavailable['if'],
+                         "needs.daemon-changes.outputs.daemon == 'true' && needs.daemon-linux.result != 'success'")
+        self.assertIn('GITHUB_STEP_SUMMARY', unavailable['run'])
+        self.assertIn('exit 1', unavailable['run'])
         archive = next(step for step in live['steps'] if step.get('name') == 'Download the Linux backend')
         self.assertIn('holder-daemon-linux-x86_64', archive['with']['name'])
         verify = next(step for step in live['steps'] if step.get('name') == 'Verify and unpack the Linux backend')
