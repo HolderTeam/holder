@@ -819,12 +819,12 @@ struct Tokenization {
   std::optional<std::string> language; ///< The language the request gave, or null when it gave none
                                        ///< and for index, which uses none.
   std::optional<std::string>
-      stemmer; ///< The code that chose Snowball's stemmer, the language's primary subtag such as
-               ///< en, or null when no words were stemmed: for segments and index, and for stems
-               ///< without a language Snowball knows.
+      stemmer; ///< The code that chose the stemmer stems used, the language's primary subtag such
+               ///< as en, or null when it had none: for segments and index, and for stems without a
+               ///< language Snowball knows.
   std::optional<std::string>
-      stopwords; ///< The ISO 639-1 code of the stopword list that marked tokens, such as no for nb,
-                 ///< or null when no list applied: for index, and without a language that has one.
+      stopwords; ///< The ISO 639-1 code of the stopword list the scheme used, such as no for nb, or
+                 ///< null when it had none: for index, and without a language that has a list.
   std::optional<std::string> segmenter; ///< What divided the text, as segment reports it, or null
                                         ///< for index, which divides it as search does.
   std::int32_t version{
