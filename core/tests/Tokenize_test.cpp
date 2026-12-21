@@ -195,6 +195,12 @@ TEST_CASE("The stems scheme stems case-folded words in the given language", "[te
   CHECK(english.language == "en-GB");
   CHECK(english.stemmer == "en");
   CHECK(english.stopwords == "en");
+  // They name what the scheme chose, whatever the text holds.
+  for (const auto* text : {"", "?!"}) {
+    const auto empty = tokenize({text, "en", TokenizeRequestScheme::Stems});
+    CHECK(empty.stemmer == "en");
+    CHECK(empty.stopwords == "en");
+  }
   CHECK(normalized(english) == std::vector<std::string>{"run", "run", "ran"});
   CHECK(english.tokens[1].text == "RUNS");
   CHECK(english.tokens[1].start == 8);

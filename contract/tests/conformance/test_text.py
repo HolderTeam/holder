@@ -117,6 +117,10 @@ def test_tokenize_stems_words_in_the_given_language(transport):
     assert result["stemmer"] == "en"
     assert result["stopwords"] == "en"
     assert [token["normalized"] for token in result["tokens"]] == ["run", "run", "ran"]
+    # They name what the scheme chose, whatever the text holds.
+    for text in ("", "?!"):
+        bare = transport.call("tokenize", request={"text": text, "language": "en", "scheme": "stems"})
+        assert (bare["stemmer"], bare["stopwords"]) == ("en", "en")
     assert [token["text"] for token in result["tokens"]] == ["Running", "RUNS", "ran"]
 
 

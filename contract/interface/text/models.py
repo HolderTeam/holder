@@ -65,12 +65,12 @@ class Tokenization(Record):
     language: str | None
     """The language the request gave, or null when it gave none and for index, which uses none."""
     stemmer: Annotated[str, Field(min_length=1)] | None
-    """The code that chose Snowball's stemmer, the language's primary subtag such as en, or null
-    when no words were stemmed: for segments and index, and for stems without a language Snowball
+    """The code that chose the stemmer stems used, the language's primary subtag such as en, or
+    null when it had none: for segments and index, and for stems without a language Snowball
     knows."""
     stopwords: Annotated[str, Field(min_length=1)] | None
-    """The ISO 639-1 code of the stopword list that marked tokens, such as no for nb, or null when
-    no list applied: for index, and without a language that has one."""
+    """The ISO 639-1 code of the stopword list the scheme used, such as no for nb, or null when it
+    had none: for index, and without a language that has a list."""
     segmenter: Annotated[str, Field(min_length=1)] | None
     """What divided the text, as segment reports it, or null for index, which divides it as
     search does."""
