@@ -242,8 +242,13 @@ groups:
 <section class="page-panel">
   <h1>The open source behind Holder</h1>
   <p class="lead">
+    Holder brings together open-source projects that people have used, tested and improved for years.
+  </p>
+  <p>
+    SQLite powers local search, libgit2 gives cards a version history, and Tesseract reads text from scans.
+  </p>
+  <p>
     Thank you to the people who build, review, test and maintain the projects Holder depends on.
-    Their work helps you search your notes, recover earlier versions of cards and read documents on your own computer.
   </p>
 </section>
 
