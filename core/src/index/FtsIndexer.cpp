@@ -190,6 +190,33 @@ void bump_text_revision(holder::platform::Db& db, const std::string& card_id) {
   }
 }
 
+// Makes a card's row change and its revision one change, seen together or not at all, inside a
+// caller's transaction or on its own.
+class CardChange {
+ public:
+  explicit CardChange(holder::platform::Db& db)
+      : db_(db) {
+    db_.exec("SAVEPOINT fts_card;");
+  }
+  CardChange(const CardChange&) = delete;
+  CardChange& operator=(const CardChange&) = delete;
+  ~CardChange() {
+    if (released_) return;
+    try {
+      db_.exec("ROLLBACK TO fts_card; RELEASE fts_card;");
+    } catch (...) { // LCOV_EXCL_LINE
+    }
+  }
+  void release() {
+    db_.exec("RELEASE fts_card;");
+    released_ = true;
+  }
+
+ private:
+  holder::platform::Db& db_;
+  bool released_ = false;
+};
+
 } // namespace
 
 void FtsIndexer::upsert_card(
@@ -198,6 +225,7 @@ void FtsIndexer::upsert_card(
     const std::string& title,
     const std::string& body
 ) {
+  CardChange change(db_);
   static constexpr const char* SQL_DELETE = "DELETE FROM cards_fts WHERE card_id = ?;";
   static constexpr const char* SQL_INSERT =
       "INSERT INTO cards_fts(card_id, project_id, title, body) "
@@ -228,9 +256,11 @@ void FtsIndexer::upsert_card(
     throw_sqlite(db_.handle(), "insert cards_fts failed"); // LCOV_EXCL_LINE
   }
   bump_text_revision(db_, card_id);
+  change.release();
 }
 
 void FtsIndexer::delete_card(const std::string& card_id) {
+  CardChange change(db_);
   static constexpr const char* SQL = "DELETE FROM cards_fts WHERE card_id = ?;";
 
   sqlite3_stmt* stmt = nullptr;
@@ -246,6 +276,7 @@ void FtsIndexer::delete_card(const std::string& card_id) {
     throw_sqlite(db_.handle(), "delete cards_fts failed");
   }
   bump_text_revision(db_, card_id);
+  change.release();
 }
 
 void FtsIndexer::upsert_message(

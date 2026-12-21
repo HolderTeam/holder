@@ -11,12 +11,15 @@
 #include "card/CardPaths.h"
 #include "card/TagRepo.h"
 #include "core_test_helpers.h"
+#include "git/RepoLocks.h"
 #include "index/Reindexer.h"
 #include "platform/Fs.h"
 
 #include <holder/holder_api.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -24,6 +27,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -1048,6 +1052,36 @@ TEST_CASE("A save during a reindex keeps its fresher search text", "[capi][contr
   });
   holder::index::Reindexer(f.context->db, &fs).run();
   CHECK(f.context->fts.get_body(id) == "after");
+}
+
+TEST_CASE("A reindex never reads a save that is rolled back", "[capi][contract][reindex]") {
+  Fixture f;
+  const std::string id = f.create("Racing", "original")->card_id;
+  const holder_project* project = nullptr;
+  REQUIRE(
+      holder_get_project(f.context, f.project_id.c_str(), f.arena, &project, &f.error) == HOLDER_OK
+  );
+  const std::filesystem::path root = project->root_path;
+  const auto file = root / holder::core::card_rel_path(id);
+  const auto committed = holder::core::RealFs().read_file(file);
+  auto discarded = committed;
+  discarded.replace(discarded.find("original"), 8, "discarded");
+
+  // A save holding its project's lock writes its file, then fails and puts the file back.
+  std::atomic<bool> written = false;
+  std::thread save([&] {
+    const auto mutex = holder::git::repo_mutex_for(root);
+    const std::lock_guard lock(*mutex);
+    holder::core::RealFs().write_file(file, discarded);
+    written = true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    holder::core::RealFs().write_file(file, committed);
+  });
+  while (!written)
+    std::this_thread::yield();
+  holder::index::Reindexer(f.context->db).run();
+  save.join();
+  CHECK(f.context->fts.get_body(id) == "original");
 }
 
 TEST_CASE("Saves during a reindex that restore earlier text keep it", "[capi][contract][reindex]") {

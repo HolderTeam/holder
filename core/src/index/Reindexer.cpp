@@ -1,6 +1,7 @@
 #include "index/Reindexer.h"
 
 #include "card/CardStore.h"
+#include "git/RepoLocks.h"
 #include "platform/Tx.h"
 #include "project/ProjectRepo.h"
 
@@ -10,6 +11,7 @@
 
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -123,7 +125,8 @@ void insert_row(
 }
 
 // Each live card's body from its file, or nullopt when it can't be read: missing, unreadable, or
-// encrypted with a key this device lacks.
+// encrypted with a key this device lacks. Each is read under its project's repository lock, as
+// saves write, so a save's file is never read before the save has finished or been rolled back.
 std::map<std::string, std::optional<std::string>> read_bodies(
     holder::platform::Db& db,
     holder::core::Fs* fs,
@@ -131,6 +134,7 @@ std::map<std::string, std::optional<std::string>> read_bodies(
 ) {
   holder::project::ProjectRepo projects(db);
   std::map<std::string, std::optional<holder::model::Project>> found;
+  std::map<std::string, std::shared_ptr<std::recursive_mutex>> locks;
   std::map<std::string, std::optional<std::string>> out;
   for (const auto& [card_id, card] : cards) {
     auto known = found.find(card.project_id);
@@ -143,7 +147,10 @@ std::map<std::string, std::optional<std::string>> read_bodies(
     model.card_id = card_id;
     model.project_id = card.project_id;
     model.rel_path = card.rel_path;
+    auto& lock = locks[card.project_id];
+    if (!lock) lock = holder::git::repo_mutex_for(project->root_path);
     try {
+      const std::lock_guard guard(*lock);
       body = holder::card::read_card_body(*project, model, fs);
     } catch (const std::exception&) {
       body.reset();

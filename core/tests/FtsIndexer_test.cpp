@@ -95,6 +95,32 @@ TEST_CASE("FtsIndexer card upsert/delete", "[fts]") {
   REQUIRE(count_cards_fts(db, "goodbye") == 0);
 }
 
+TEST_CASE("A card's search row and its revision change together", "[fts]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  holder::index::FtsIndexer fts(db);
+  fts.upsert_card("card-1", "proj-1", "Title", "Hello world");
+  // A revision that can't be raised: the row change must not stand without it.
+  db.exec("CREATE TRIGGER refuse BEFORE UPDATE ON card_text_revisions "
+          "BEGIN SELECT RAISE(ABORT, 'refused'); END;");
+  SECTION("on its own") {
+    CHECK_THROWS(fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world"));
+    CHECK_THROWS(fts.delete_card("card-1"));
+    CHECK(count_cards_fts(db, "hello") == 1);
+    CHECK(count_cards_fts(db, "goodbye") == 0);
+  }
+  SECTION("inside a caller's transaction, which carries on") {
+    db.exec("BEGIN;");
+    CHECK_THROWS(fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world"));
+    fts.upsert_card("card-2", "proj-1", "Title", "Another world");
+    db.exec("COMMIT;");
+    CHECK(count_cards_fts(db, "hello") == 1);
+    CHECK(count_cards_fts(db, "another") == 1);
+  }
+}
+
 TEST_CASE("FtsIndexer message upsert/delete", "[fts]") {
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
@@ -255,7 +281,8 @@ TEST_CASE("FtsIndexer throws when sqlite handle is closed", "[fts]") {
 
   REQUIRE_THROWS_WITH(
       fts.upsert_card("card-1", "proj-1", "Title", "Body"),
-      Catch::Matchers::ContainsSubstring("prepare delete cards_fts failed: unknown sqlite error")
+      // A card change starts with its savepoint, which fails first.
+      Catch::Matchers::ContainsSubstring("unknown sqlite error")
   );
   REQUIRE_THROWS_WITH(
       fts.get_body("card-1"),
@@ -294,17 +321,14 @@ TEST_CASE("FtsIndexer delete/upsert throw on interrupted sqlite step", "[fts]") 
 
   int interrupt_on = 1;
   sqlite3_progress_handler(db.handle(), 1, sqlite_interrupt_cb, &interrupt_on);
-  REQUIRE_THROWS_WITH(
-      fts.delete_card("card-1"),
-      Catch::Matchers::ContainsSubstring("delete cards_fts failed: interrupted")
-  );
+  REQUIRE_THROWS_WITH(fts.delete_card("card-1"), Catch::Matchers::ContainsSubstring("interrupted"));
   REQUIRE_THROWS_WITH(
       fts.delete_message("msg-1"),
       Catch::Matchers::ContainsSubstring("delete ai_fts failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
       fts.upsert_card("card-1", "proj-1", "Title", "Body"),
-      Catch::Matchers::ContainsSubstring("delete cards_fts failed: interrupted")
+      Catch::Matchers::ContainsSubstring("interrupted")
   );
   REQUIRE_THROWS_WITH(
       fts.upsert_message("msg-2", "thread-2", "proj-1", "gamma"),
@@ -421,7 +445,7 @@ TEST_CASE("FtsIndexer delete throws when sqlite handle is closed", "[fts]") {
 
   REQUIRE_THROWS_WITH(
       fts.delete_card("card-1"),
-      Catch::Matchers::ContainsSubstring("prepare delete cards_fts failed: unknown sqlite error")
+      Catch::Matchers::ContainsSubstring("unknown sqlite error")
   );
   REQUIRE_THROWS_WITH(
       fts.delete_message("msg-1"),
