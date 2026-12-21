@@ -1,11 +1,21 @@
 #include "index/Reindexer.h"
+
+#include "card/CardStore.h"
 #include "platform/Tx.h"
+#include "project/ProjectRepo.h"
+
+#include <spdlog/spdlog.h>
 
 #include <sqlite3.h>
 
+#include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace holder::index {
 namespace {
@@ -33,45 +43,180 @@ StatementPtr prepare_statement(sqlite3* db, const char* sql, const std::string& 
   return StatementPtr(stmt);
 }
 
+// A card's indexed row, compared to tell whether a save rewrote it meanwhile.
+std::size_t fingerprint(
+    std::string_view project_id,
+    std::string_view title,
+    std::string_view body
+) {
+  const std::hash<std::string_view> hash;
+  return hash(project_id) ^ (hash(title) * 31) ^ (hash(body) * 961);
+}
+
+std::string column_text(sqlite3_stmt* stmt, int column) {
+  const auto* text = sqlite3_column_text(stmt, column);
+  return text ? reinterpret_cast<const char*>(text) : "";
+}
+
+struct LiveCard {
+  std::string project_id;
+  std::string title;
+  std::string rel_path;
+};
+
+std::map<std::string, LiveCard> live_cards(holder::platform::Db& db) {
+  static constexpr const char* SQL = "SELECT card_id, project_id, title, rel_path "
+                                     "FROM cards WHERE deleted_at IS NULL;";
+  auto stmt = prepare_statement(db.handle(), SQL, "prepare reindex cards failed");
+  std::map<std::string, LiveCard> out;
+  while (true) {
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_DONE) return out;
+    if (rc != SQLITE_ROW) throw_sqlite(db.handle(), "reindex cards failed"); // LCOV_EXCL_LINE
+    out[column_text(stmt.get(), 0)] = {
+        column_text(stmt.get(), 1),
+        column_text(stmt.get(), 2),
+        column_text(stmt.get(), 3)
+    };
+  }
+}
+
+struct IndexedCard {
+  std::vector<sqlite3_int64> rows; // Normally one.
+  std::size_t fingerprint = 0;
+};
+
+std::map<std::string, IndexedCard> indexed_cards(holder::platform::Db& db) {
+  static constexpr const char* SQL =
+      "SELECT rowid, card_id, project_id, title, body FROM cards_fts;";
+  auto stmt = prepare_statement(db.handle(), SQL, "prepare scan cards_fts failed");
+  std::map<std::string, IndexedCard> out;
+  while (true) {
+    const int rc = sqlite3_step(stmt.get());
+    if (rc == SQLITE_DONE) return out;
+    if (rc != SQLITE_ROW) throw_sqlite(db.handle(), "scan cards_fts failed");
+    auto& card = out[column_text(stmt.get(), 1)];
+    card.rows.push_back(sqlite3_column_int64(stmt.get(), 0));
+    card.fingerprint = fingerprint(
+        column_text(stmt.get(), 2),
+        column_text(stmt.get(), 3),
+        column_text(stmt.get(), 4)
+    );
+  }
+}
+
+void delete_row(holder::platform::Db& db, sqlite3_int64 row) {
+  auto stmt = prepare_statement(
+      db.handle(),
+      "DELETE FROM cards_fts WHERE rowid = ?;",
+      "prepare delete cards_fts failed"
+  );
+  sqlite3_bind_int64(stmt.get(), 1, row);
+  if (sqlite3_step(stmt.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "delete cards_fts failed");
+}
+
+void insert_row(
+    holder::platform::Db& db,
+    const std::string& card_id,
+    const LiveCard& card,
+    const std::string& body
+) {
+  auto stmt = prepare_statement(
+      db.handle(),
+      "INSERT INTO cards_fts(card_id, project_id, title, body) VALUES(?, ?, ?, ?);",
+      "prepare insert cards_fts failed"
+  );
+  sqlite3_bind_text(stmt.get(), 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt.get(), 2, card.project_id.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt.get(), 3, card.title.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt.get(), 4, body.c_str(), -1, SQLITE_TRANSIENT);
+  if (sqlite3_step(stmt.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "insert cards_fts failed");
+}
+
+// Each live card's body from its file, or nullopt when it can't be read: missing, unreadable, or
+// encrypted with a key this device lacks.
+std::map<std::string, std::optional<std::string>> read_bodies(
+    holder::platform::Db& db,
+    holder::core::Fs* fs,
+    const std::map<std::string, LiveCard>& cards
+) {
+  holder::project::ProjectRepo projects(db);
+  std::map<std::string, std::optional<holder::model::Project>> found;
+  std::map<std::string, std::optional<std::string>> out;
+  for (const auto& [card_id, card] : cards) {
+    auto known = found.find(card.project_id);
+    if (known == found.end())
+      known = found.emplace(card.project_id, projects.get(card.project_id)).first;
+    const auto& project = known->second;
+    auto& body = out[card_id];
+    if (!project) continue;
+    holder::model::Card model;
+    model.card_id = card_id;
+    model.project_id = card.project_id;
+    model.rel_path = card.rel_path;
+    try {
+      body = holder::card::read_card_body(*project, model, fs);
+    } catch (const std::exception&) {
+      body.reset();
+    }
+  }
+  return out;
+}
+
 } // namespace
 
-Reindexer::Reindexer(holder::platform::Db& db)
-    : db_(db) {}
+Reindexer::Reindexer(holder::platform::Db& db, holder::core::Fs* fs)
+    : db_(db),
+      fs_(fs) {}
 
 void Reindexer::run() {
   holder::index::FtsIndexer fts(db_);
-  // One write transaction for the whole rebuild: it waits its turn behind other writers instead of
-  // failing when its open read can't become a write, and searches see the old index until it's
-  // replaced, or keep it if the rebuild fails.
+  // Card bodies come from their files, read before the write transaction: saves take their
+  // repository lock before the database, so reading files inside it could deadlock with them. A
+  // save that lands meanwhile rewrites its card's row, which is then kept as the fresher.
+  const auto before = live_cards(db_);
+  const auto snapshot = indexed_cards(db_);
+  const auto bodies = read_bodies(db_, fs_, before);
+
+  // One write transaction for the rest: it waits its turn behind other writers instead of failing
+  // when its open read can't become a write, and searches see the old index until it's replaced,
+  // or keep it if the rebuild fails.
   holder::platform::Tx tx(db_);
-
-  db_.exec("DELETE FROM cards_fts;");
-  db_.exec("DELETE FROM ai_fts;");
-
-  {
-    static constexpr const char* SQL = "SELECT card_id, project_id, title, rel_path "
-                                       "FROM cards WHERE deleted_at IS NULL;";
-    auto stmt = prepare_statement(db_.handle(), SQL, "prepare reindex cards failed");
-
-    while (true) {
-      const int rc = sqlite3_step(stmt.get());
-      if (rc == SQLITE_ROW) {
-        const auto* card_id = sqlite3_column_text(stmt.get(), 0);
-        const auto* project_id = sqlite3_column_text(stmt.get(), 1);
-        const auto* title = sqlite3_column_text(stmt.get(), 2);
-
-        const std::string card_id_str = card_id ? reinterpret_cast<const char*>(card_id) : "";
-        const std::string project_id_str = project_id ? reinterpret_cast<const char*>(project_id)
-                                                      : "";
-        const std::string title_str = title ? reinterpret_cast<const char*>(title) : "";
-        fts.upsert_card(card_id_str, project_id_str, title_str, "");
-        continue;
-      }
-      if (rc == SQLITE_DONE) break;
-      throw_sqlite(db_.handle(), "reindex cards failed"); // LCOV_EXCL_LINE
+  const auto live = live_cards(db_);
+  const auto indexed = indexed_cards(db_);
+  for (const auto& [card_id, card] : indexed) {
+    if (!live.contains(card_id)) {
+      for (const auto row : card.rows)
+        delete_row(db_, row);
     }
   }
+  std::size_t unread = 0;
+  for (const auto& [card_id, card] : live) {
+    const auto current = indexed.find(card_id);
+    const auto earlier = snapshot.find(card_id);
+    const auto read = bodies.find(card_id);
+    const bool rewritten = (current == indexed.end()) != (earlier == snapshot.end()) ||
+                           (current != indexed.end() &&
+                            current->second.fingerprint != earlier->second.fingerprint);
+    if (rewritten || before.find(card_id) == before.end()) {
+      if (current == indexed.end()) insert_row(db_, card_id, card, "");
+      continue;
+    }
+    if (read == bodies.end() || !read->second) {
+      ++unread;
+      // Keep what the index holds; a card it lacks gets its title at least.
+      if (current == indexed.end()) insert_row(db_, card_id, card, "");
+      continue;
+    }
+    if (current != indexed.end()) {
+      for (const auto row : current->second.rows)
+        delete_row(db_, row);
+    }
+    insert_row(db_, card_id, card, *read->second);
+  }
+  if (unread > 0) spdlog::warn("Reindex kept the indexed text of {} unreadable cards", unread);
 
+  db_.exec("DELETE FROM ai_fts;");
   {
     static constexpr const char* SQL = "SELECT m.message_id, m.thread_id, t.project_id, m.content "
                                        "FROM ai_messages m "

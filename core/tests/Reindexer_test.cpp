@@ -183,9 +183,9 @@ TEST_CASE("Reindexer throws when cards scan is interrupted", "[reindex]") {
   holder::index::Reindexer reindexer(db);
   REQUIRE_THROWS_WITH(
       reindexer.run(),
-      // Which cards_fts statement is running when the step budget runs out depends on the SQLite
-      // build (insert on some, delete on others); either way it must name the index.
-      Catch::Matchers::ContainsSubstring("cards_fts failed: interrupted")
+      // Which statement is running when the step budget runs out depends on the SQLite build;
+      // either way the failure surfaces.
+      Catch::Matchers::ContainsSubstring("failed: interrupted")
   );
   sqlite3_progress_handler(db.handle(), 0, nullptr, nullptr);
 }
@@ -217,8 +217,8 @@ TEST_CASE("Reindexer throws when ai messages scan is interrupted", "[reindex]") 
   holder::index::Reindexer reindexer(db);
   REQUIRE_THROWS_WITH(
       reindexer.run(),
-      // As above: insert or delete depending on the SQLite build, but always the ai_fts index.
-      Catch::Matchers::ContainsSubstring("ai_fts failed: interrupted")
+      // As above: the statement depends on the SQLite build.
+      Catch::Matchers::ContainsSubstring("failed: interrupted")
   );
   sqlite3_progress_handler(db.handle(), 0, nullptr, nullptr);
 }
@@ -240,13 +240,23 @@ TEST_CASE("A reindex that fails keeps the index it would have replaced", "[reind
   }
   holder::index::Reindexer(db).run();
   REQUIRE(count_table(db, "cards_fts") == 2000);
+  // A row for a card that no longer exists, which a finished reindex removes.
+  db.exec("INSERT INTO cards_fts(card_id, project_id, title, body) "
+          "VALUES('gone', 'proj-1', 'Gone', 'stale');");
 
-  // Far enough in to fall partway through rebuilding the cards.
-  InterruptAfter interrupt{400000};
+  // Count a whole run's steps, then stop a tenth short of the end: inside its write transaction,
+  // among the cards it rewrites.
+  InterruptAfter counted{1 << 30};
+  sqlite3_progress_handler(db.handle(), 1, sqlite_interrupt_after, &counted);
+  holder::index::Reindexer(db).run();
+  const int steps = (1 << 30) - counted.remaining;
+  db.exec("INSERT INTO cards_fts(card_id, project_id, title, body) "
+          "VALUES('gone', 'proj-1', 'Gone', 'stale');");
+  InterruptAfter interrupt{steps - steps / 10};
   sqlite3_progress_handler(db.handle(), 1, sqlite_interrupt_after, &interrupt);
   CHECK_THROWS(holder::index::Reindexer(db).run());
   sqlite3_progress_handler(db.handle(), 0, nullptr, nullptr);
 
-  // Rolled back as a whole: not emptied, not half rebuilt.
-  CHECK(count_table(db, "cards_fts") == 2000);
+  // Rolled back as a whole: the stale row survives, and nothing was emptied.
+  CHECK(count_table(db, "cards_fts") == 2001);
 }

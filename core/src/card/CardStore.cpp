@@ -130,9 +130,9 @@ void assert_project_staged_blobs_safe(
   holder::privacy::assert_encryption_index_paths_safe(project.root_path, relative_paths);
 }
 
-std::optional<std::string> read_card_content_locked(
+std::optional<std::string> read_card_body_under(
     holder::core::Fs& fs,
-    holder::git::GitOps& git,
+    const std::filesystem::path& root,
     const holder::model::Project& project,
     const holder::model::Card& card
 ) {
@@ -143,7 +143,7 @@ std::optional<std::string> read_card_content_locked(
     throw std::runtime_error("card rel_path does not match card_id");
   }
 
-  const auto full_path = git.repo_dir() / (card.deleted_at ? trash_path : live_path);
+  const auto full_path = root / (card.deleted_at ? trash_path : live_path);
   if (!fs.exists(full_path)) {
     return std::nullopt;
   }
@@ -153,7 +153,24 @@ std::optional<std::string> read_card_content_locked(
   return holder::core::parse_card_file(plain).body;
 }
 
+std::optional<std::string> read_card_content_locked(
+    holder::core::Fs& fs,
+    holder::git::GitOps& git,
+    const holder::model::Project& project,
+    const holder::model::Card& card
+) {
+  return read_card_body_under(fs, git.repo_dir(), project, card);
+}
+
 } // namespace
+
+std::optional<std::string> read_card_body(
+    const holder::model::Project& project,
+    const holder::model::Card& card,
+    holder::core::Fs* fs
+) {
+  return read_card_body_under(resolve_fs(fs), project.root_path, project, card);
+}
 
 CardStore::CardStore(
     holder::platform::Db& db,
