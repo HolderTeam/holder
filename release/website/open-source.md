@@ -108,7 +108,7 @@ groups:
           MD4C parses Markdown so Holder can pick out tags in card text and distinguish them from
           lookalikes in code. That makes tags better reflect how you wrote the card.
 
-  - title: Desktop and Android
+  - title: Desktop
     projects:
       - name: GTK
         url: https://www.gtk.org/
@@ -138,6 +138,9 @@ groups:
         contribution: >
           libspelling adds spell checking to the desktop card editor. It uses installed dictionaries
           to flag likely typos as you write.
+
+  - title: Android
+    projects:
       - name: Jetpack Compose
         url: https://developer.android.com/compose
         licence: Apache 2.0
@@ -205,6 +208,33 @@ groups:
           The optional NetworkX adapter turns cards and their links into a graph. You can explore
           how ideas are connected with the same tools used for other kinds of network analysis.
 
+  - title: Testing
+    projects:
+      - name: Catch2
+        url: https://github.com/catchorg/Catch2
+        licence: Boost Software License 1.0
+        licence_url: https://github.com/catchorg/Catch2/blob/devel/LICENSE.txt
+        contribution: >
+          Catch2 runs C++ tests for Holder's core and daemon. It helps catch regressions in behaviour
+          such as card history, search and document extraction before those changes ship.
+      - name: Behave
+        url: https://behave.readthedocs.io/en/stable/
+        licence: BSD 2-Clause
+        licence_url: https://github.com/behave/behave/blob/main/LICENSE
+        contribution: >
+          Behave runs Holder's desktop integration tests from scenarios written in plain language.
+          It helps catch regressions in everyday workflows, such as editing a card and finding it again through search.
+
+  - title: Publishing
+    projects:
+      - name: Jekyll
+        url: https://jekyllrb.com/
+        licence: MIT
+        licence_url: https://github.com/jekyll/jekyll/blob/master/LICENSE
+        contribution: >
+          Jekyll builds this website from files in the Holder repository. Contributors can review and
+          update the site and release guides through the same workflow as Holder's source code.
+
   - title: Optional companion tools
     projects:
       - name: GitHub CLI
@@ -221,23 +251,6 @@ groups:
         contribution: >
           Ollama runs supported AI models on your computer. Holder can send requests to those models
           locally, which gives you an option that keeps prompts on your machine.
-
-  - title: Testing and publishing
-    projects:
-      - name: Catch2
-        url: https://github.com/catchorg/Catch2
-        licence: Boost Software License 1.0
-        licence_url: https://github.com/catchorg/Catch2/blob/devel/LICENSE.txt
-        contribution: >
-          Catch2 runs C++ tests for Holder's core and daemon. It helps catch regressions in behaviour
-          such as card history, search and document extraction before those changes ship.
-      - name: Jekyll
-        url: https://jekyllrb.com/
-        licence: MIT
-        licence_url: https://github.com/jekyll/jekyll/blob/master/LICENSE
-        contribution: >
-          Jekyll builds this website from files in the Holder repository. Contributors can review and
-          update the site and release guides through the same workflow as Holder's source code.
 ---
 
 <section class="page-panel foundations-hero">
@@ -361,7 +374,7 @@ groups:
   </div>
 
   {% for group in page.groups %}
-  <details>
+  <details open>
     <summary>{{ group.title | escape }}</summary>
     <dl class="foundations-credit-list">
       {% for project in group.projects %}
