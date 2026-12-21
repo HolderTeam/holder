@@ -131,6 +131,9 @@ def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
             if operation.context != "none" or operation.daemon_only or choices.keys() - {"description", "description_note"}:
                 raise Unsupported(f"{operation.name}: MCP options require project authority or a context-free Core "
                                   "operation, which takes only a description")
+            if any(parameter.name == "project_id" for parameter in operation.parameters):
+                # Tools treat project_id as the session's project; without authorisation it would pass unchecked.
+                raise Unsupported(f"{operation.name}: a context-free MCP tool cannot take a project_id")
             policies[operation.name] = ToolPolicy(binding.method.upper(), access="read", body=binding.body,
                                                   context_free=True, **choices)
             continue
@@ -604,11 +607,14 @@ def generate_mcp_bindings(contract: ContractView) -> str:
             lines.append(f'    if (!full_project_access && arguments.contains("{argument}")) '
                          'throw std::invalid_argument("Full MCP project access is required for this argument");')
         unknown = " && ".join(f'it.key() != "{slot.name}"' for slot in slots if slot.name not in fixed)
-        lines.extend([
-            "    for (auto it = arguments.begin(); it != arguments.end(); ++it) {",
-            f'      if ({unknown}) throw std::invalid_argument("unknown tool argument");',
-            "    }",
-        ])
+        if unknown:
+            lines.extend([
+                "    for (auto it = arguments.begin(); it != arguments.end(); ++it) {",
+                f'      if ({unknown}) throw std::invalid_argument("unknown tool argument");',
+                "    }",
+            ])
+        else:
+            lines.append('    if (!arguments.empty()) throw std::invalid_argument("unknown tool argument");')
         args = []
         for slot in slots:
             if slot.type.kind == "union":

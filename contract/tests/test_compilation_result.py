@@ -434,3 +434,31 @@ def test_mcp_context_free_tools_take_only_a_description(generate, update):
     })
     with pytest.raises(Unsupported, match="MCP options require project authority or a context-free"):
         generate(result)
+
+
+def test_mcp_context_free_tools_may_take_no_arguments(tmp_path):
+    result = compile_example(tmp_path, '''
+        from authoring import McpTool
+
+        @contract.route("GET", "/notice", context="none", mcp=McpTool())
+        def notice() -> Notice:
+            """Give a notice."""
+    ''')
+    tool = json.loads(generate_mcp_tools(result))["tools"][0]
+    assert tool["inputSchema"]["properties"] == {}
+    binding = generate_mcp_bindings(result).split('if (name == "notice")')[1]
+    assert "if ()" not in binding
+    assert 'if (!arguments.empty()) throw std::invalid_argument("unknown tool argument");' in binding
+
+
+@pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])
+def test_mcp_context_free_tools_cannot_take_a_project(tmp_path, generate):
+    result = compile_example(tmp_path, '''
+        from authoring import McpTool
+
+        @contract.route("GET", "/notice", context="none", mcp=McpTool())
+        def notice(project_id: Annotated[str, Query()]) -> Notice:
+            """Give a notice."""
+    ''')
+    with pytest.raises(Unsupported, match="a context-free MCP tool cannot take a project_id"):
+        generate(result)
