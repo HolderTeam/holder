@@ -26350,7 +26350,7 @@
           "complete": {
             "type": "boolean",
             "title": "Complete",
-            "description": "Whether every live card was counted as it stands. False when counting ran out of time or a\ncard changed meanwhile: ask again to count the rest, and until then a zero may only mean not\ncounted yet."
+            "description": "Whether every live card was counted as it stands. False when counting ran out of time or a\ncard changed meanwhile: ask again to count the rest, and until then a zero may only mean not\ncounted yet. While cards that have left, such as trashed ones, are still being removed, every\ncount is zero: the counted cards are always live ones."
           },
           "terms": {
             "items": {

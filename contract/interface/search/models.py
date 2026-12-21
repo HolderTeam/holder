@@ -145,6 +145,7 @@ class TermStatistics(Record):
     complete: bool
     """Whether every live card was counted as it stands. False when counting ran out of time or a
     card changed meanwhile: ask again to count the rest, and until then a zero may only mean not
-    counted yet."""
+    counted yet. While cards that have left, such as trashed ones, are still being removed, every
+    count is zero: the counted cards are always live ones."""
     terms: list[TermStatistic]
     """Each term asked for, in the same order."""

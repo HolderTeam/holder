@@ -2722,7 +2722,9 @@ typedef struct holder_term_statistics {
   int64_t occurrences; /* How many terms the counted cards hold altogether. */
   bool complete; /* Whether every live card was counted as it stands. False when counting ran out of
                     time or a card changed meanwhile: ask again to count the rest, and until then a
-                    zero may only mean not counted yet. */
+                    zero may only mean not counted yet. While cards that have left, such as trashed
+                    ones, are still being removed, every count is zero: the counted cards are always
+                    live ones. */
   holder_term_statistic_list terms; /* Each term asked for, in the same order. */
 } holder_term_statistics;
 

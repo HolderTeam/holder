@@ -57,7 +57,8 @@ class TermCounts {
   /// transaction, then saved in short ones, chunk by chunk; a card whose text changes meanwhile
   /// waits for the next read. Totals always describe exactly the cards counted, and are complete
   /// when those are the live cards at their revisions. A set dropped meanwhile, by eviction, a
-  /// rebuild or a reindex, takes no more writes: the result is then empty and incomplete.
+  /// rebuild or a reindex, takes no more writes: the result is then empty and incomplete. Until
+  /// cards that left are removed, the result is empty and incomplete too, never counting them.
   TermTotals lookup(
       const std::string& project_id,
       const TermSetKey& key,

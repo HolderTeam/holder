@@ -574,6 +574,31 @@ TEST_CASE("A save counts the rows it removes, and cards that leave go in chunks"
   CHECK(left == at_once + 4); // 101 rows a card: two cards a save, over nine cards.
 }
 
+TEST_CASE("Totals never count cards that left before cleanup catches up", "[terms]") {
+  Bare bare(4);
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  const auto past = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+  CHECK(holder::index::TermCounts(bare.db).lookup("p", kKey, split, {"T"}, later).complete);
+  bare.db.exec("UPDATE cards SET deleted_at = 2;");
+  // One card leaves a read: the three still counted are not live, so nothing is given.
+  auto stats = holder::index::TermCounts(bare.db, 1).lookup("p", kKey, split, {"T"}, past);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.live_cards == 0);
+  CHECK(stats.counted_cards == 0);
+  CHECK(stats.distinct_terms == 0);
+  CHECK(stats.occurrences == 0);
+  CHECK(stats.terms[0].cards == 0);
+  CHECK(stats.terms[0].occurrences == 0);
+  stats = holder::index::TermCounts(bare.db, 1).lookup("p", kKey, split, {"T"}, later);
+  CHECK(stats.complete);
+  CHECK(stats.counted_cards == 0);
+  // Some back: totals again, of the live cards only.
+  bare.db.exec("UPDATE cards SET deleted_at = NULL WHERE card_id IN ('card-0', 'card-1');");
+  stats = holder::index::TermCounts(bare.db).lookup("p", kKey, split, {"T"}, later);
+  CHECK(stats.complete);
+  CHECK(stats.terms[0].cards == 2);
+}
+
 TEST_CASE("The time budget is checked between cards, within a chunk", "[terms]") {
   Bare bare(10);
   holder::index::TermCounts counts(bare.db, 64);

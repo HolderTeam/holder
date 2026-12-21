@@ -427,10 +427,13 @@ TermTotals TermCounts::lookup(
     }
   }
 
-  // Complete only when the counted cards are the live ones at their revisions, in the same
-  // snapshot as the totals: a card changed after its chunk was saved makes the result partial.
+  // Checked in the same snapshot as the totals. Complete only when the counted cards are the
+  // live ones at their revisions: a card changed after its chunk was saved makes the result
+  // partial. Totals are given only when every counted card is live: until cleanup catches up,
+  // they would count cards that have left, so they are held back.
   TermTotals out;
   holder::platform::Tx tx(db_, holder::platform::Tx::Mode::Read);
+  bool usable = false;
   if (!dropped && set_exists(db, set)) {
     Statement differ(
         db,
@@ -438,19 +441,27 @@ TermTotals TermCounts::lookup(
         "  LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
         "  LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
         "  WHERE c.project_id = ?2 AND c.deleted_at IS NULL "
-        "  AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0))) + "
+        "  AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0))), "
         "(SELECT count(*) FROM term_set_cards s WHERE s.set_id = ?1 AND NOT EXISTS ("
         "  SELECT 1 FROM cards c WHERE c.card_id = s.card_id AND c.project_id = ?2 "
         "  AND c.deleted_at IS NULL));"
     );
     differ.bind(1, set).bind(2, project_id);
-    out.complete = differ.step() && differ.integer(0) == 0;
+    if (differ.step()) {
+      usable = differ.integer(1) == 0;
+      out.complete = usable && differ.integer(0) == 0;
+    }
   }
   {
     Statement read(db, "SELECT count(*) FROM cards WHERE project_id = ? AND deleted_at IS NULL;");
     read.bind(1, project_id);
     if (read.step()) out.live_cards = read.integer(0);
     read.reset();
+  }
+  if (!usable) {
+    out.terms.resize(terms.size());
+    tx.commit();
+    return out;
   }
   {
     Statement read(
