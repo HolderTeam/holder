@@ -25,6 +25,15 @@
 
 namespace holder::card {
 
+/// [card]'s body from its file under [project]'s root, decrypted for an encrypted project, or
+/// nullopt when the file is missing. Takes no repository lock and opens no repository, so a
+/// concurrent save may land just before or after the read.
+std::optional<std::string> read_card_body(
+    const holder::model::Project& project,
+    const holder::model::Card& card,
+    holder::core::Fs* fs = nullptr
+);
+
 enum class AddTagResult {
   Added,
   AlreadyPresent, // The tag already occurs somewhere in the card -- body left unchanged.

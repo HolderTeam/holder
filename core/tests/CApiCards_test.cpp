@@ -11,16 +11,25 @@
 #include "card/CardPaths.h"
 #include "card/TagRepo.h"
 #include "core_test_helpers.h"
+#include "git/RepoLocks.h"
+#include "index/Reindexer.h"
+#include "platform/Fs.h"
 
 #include <holder/holder_api.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <map>
 #include <set>
 #include <string>
+#include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -69,10 +78,13 @@ struct Fixture {
     return out;
   }
 
-  std::string new_project(const char* name) {
+  std::string new_project(
+      const char* name,
+      holder_new_project_privacy_mode mode = HOLDER_NEW_PROJECT_PRIVACY_MODE_PLAIN
+  ) {
     holder_new_project request{};
     request.name = name;
-    request.privacy_mode = HOLDER_NEW_PROJECT_PRIVACY_MODE_PLAIN;
+    request.privacy_mode = mode;
     const holder_project* project = nullptr;
     REQUIRE(holder_create_project(context, &request, arena, &project, &error) == HOLDER_OK);
     return project->project_id;
@@ -939,6 +951,169 @@ TEST_CASE("Tagged card order and tied pages survive a project rebuild", "[capi][
   REQUIRE(holder_rebuild_project(f.context, &request, f.arena, &rebuilt, &f.error) == HOLDER_OK);
   CHECK(rebuilt->cards == 6);
   check_order();
+}
+
+TEST_CASE("Reindexing search keeps card bodies", "[capi][contract][reindex]") {
+  Fixture f;
+  auto mode = HOLDER_NEW_PROJECT_PRIVACY_MODE_PLAIN;
+  SECTION("plain") {}
+  SECTION("encrypted") { mode = HOLDER_NEW_PROJECT_PRIVACY_MODE_ENCRYPTED_GIT; }
+  f.project_id = f.new_project("Reindexed", mode);
+  const std::string kept = f.create("First", "zebra crossing")->card_id;
+  const std::string gone = f.create("Second", "quagga stripes")->card_id;
+  const auto count = [&](const char* query) {
+    const holder_search_card_list* results = nullptr;
+    REQUIRE(
+        holder_search_cards(
+            f.context,
+            f.project_id.c_str(),
+            query,
+            nullptr,
+            0,
+            f.arena,
+            &results,
+            &f.error
+        ) == HOLDER_OK
+    );
+    return results->count;
+  };
+  // A card whose file can't be read keeps the text the index already has.
+  const holder_project* project = nullptr;
+  REQUIRE(
+      holder_get_project(f.context, f.project_id.c_str(), f.arena, &project, &f.error) == HOLDER_OK
+  );
+  std::filesystem::remove(
+      std::filesystem::path(project->root_path) / holder::core::card_rel_path(gone)
+  );
+
+  const holder_reindex_result* reindexed = nullptr;
+  REQUIRE(holder_reindex_search(f.context, f.arena, &reindexed, &f.error) == HOLDER_OK);
+  CHECK(count("zebra") == 1);
+  CHECK(count("quagga") == 1);
+  CHECK(count("First") == 1);
+}
+
+namespace {
+
+// Reads files as the real file system does, but runs [before] and [after] around the first read:
+// saves landing while a reindex reads card files.
+class RacingFs final : public holder::core::Fs {
+ public:
+  explicit RacingFs(std::function<void()> after, std::function<void()> before = nullptr)
+      : save_(std::move(after)),
+        before_(std::move(before)) {}
+  bool exists(const std::filesystem::path& path) const override { return real_.exists(path); }
+  void create_directories(const std::filesystem::path& path) const override {
+    real_.create_directories(path);
+  }
+  void rename(const std::filesystem::path& from, const std::filesystem::path& to) const override {
+    real_.rename(from, to);
+  }
+  void remove(const std::filesystem::path& path) const override { real_.remove(path); }
+  long long last_write_time_seconds(const std::filesystem::path& path) const override {
+    return real_.last_write_time_seconds(path);
+  }
+  std::string read_file(const std::filesystem::path& path) const override {
+    if (before_) std::exchange(before_, nullptr)();
+    auto content = real_.read_file(path);
+    if (save_) std::exchange(save_, nullptr)();
+    return content;
+  }
+  void write_file(const std::filesystem::path& path, const std::string& content) const override {
+    real_.write_file(path, content);
+  }
+
+ private:
+  holder::core::RealFs real_;
+  mutable std::function<void()> save_;
+  mutable std::function<void()> before_;
+};
+
+} // namespace
+
+TEST_CASE("A save during a reindex keeps its fresher search text", "[capi][contract][reindex]") {
+  Fixture f;
+  const std::string id = f.create("Racing", "before")->card_id;
+  RacingFs fs([&] {
+    holder_card_update update{};
+    update.content = "after";
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_update_card(
+            f.context,
+            f.project_id.c_str(),
+            id.c_str(),
+            &update,
+            f.arena,
+            &card,
+            &f.error
+        ) == HOLDER_OK
+    );
+  });
+  holder::index::Reindexer(f.context->db, &fs).run();
+  CHECK(f.context->fts.get_body(id) == "after");
+}
+
+TEST_CASE("A reindex never reads a save that is rolled back", "[capi][contract][reindex]") {
+  Fixture f;
+  const std::string id = f.create("Racing", "original")->card_id;
+  const holder_project* project = nullptr;
+  REQUIRE(
+      holder_get_project(f.context, f.project_id.c_str(), f.arena, &project, &f.error) == HOLDER_OK
+  );
+  const std::filesystem::path root = project->root_path;
+  const auto file = root / holder::core::card_rel_path(id);
+  const auto committed = holder::core::RealFs().read_file(file);
+  auto discarded = committed;
+  discarded.replace(discarded.find("original"), 8, "discarded");
+
+  // A save holding its project's lock writes its file, then fails and puts the file back.
+  std::atomic<bool> written = false;
+  std::thread save([&] {
+    const auto mutex = holder::git::repo_mutex_for(root);
+    const std::lock_guard lock(*mutex);
+    holder::core::RealFs().write_file(file, discarded);
+    written = true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    holder::core::RealFs().write_file(file, committed);
+  });
+  while (!written)
+    std::this_thread::yield();
+  holder::index::Reindexer(f.context->db).run();
+  save.join();
+  CHECK(f.context->fts.get_body(id) == "original");
+}
+
+TEST_CASE("Saves during a reindex that restore earlier text keep it", "[capi][contract][reindex]") {
+  Fixture f;
+  const std::string id = f.create("Racing", "original")->card_id;
+  const auto save = [&](const char* content) {
+    holder_card_update update{};
+    update.content = content;
+    const holder_card* card = nullptr;
+    REQUIRE(
+        holder_update_card(
+            f.context,
+            f.project_id.c_str(),
+            id.c_str(),
+            &update,
+            f.arena,
+            &card,
+            &f.error
+        ) == HOLDER_OK
+    );
+  };
+  // The reindex reads the middle text, while the row it compares ends as it began.
+  RacingFs fs(
+      [&] {
+        save("original");
+      },
+      [&] {
+        save("intermediate");
+      }
+  );
+  holder::index::Reindexer(f.context->db, &fs).run();
+  CHECK(f.context->fts.get_body(id) == "original");
 }
 
 TEST_CASE("holder_search_cards follows card changes and reindexing", "[capi][contract]") {

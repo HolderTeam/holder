@@ -458,6 +458,19 @@ UPDATE schema_version SET version = 14 WHERE version = 13;
   tx.commit();
 }
 
+void migrate_v16_to_v17(Db& db) {
+  // Card text revisions: empty until cards' search text next changes.
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE TABLE IF NOT EXISTS card_text_revisions (
+  card_id  TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL
+) WITHOUT ROWID;
+UPDATE schema_version SET version = 17 WHERE version = 16;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -589,6 +602,11 @@ bool Migrations::migrate_to_latest(Db& db) {
       migrated = true;
       break;
     }
+    case 16:
+      migrate_v16_to_v17(db);
+      version = 17;
+      migrated = true;
+      break;
     default:
       throw std::runtime_error("Unsupported schema version: " + std::to_string(version));
     }
