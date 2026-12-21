@@ -106,7 +106,7 @@ ExtractedText extract_with_automatic_ocr(
                true
            };
          if (log_timing) spdlog::info("Automatic OCR: sampling with {}", recognizer);
-         auto result = pdf ? sample_pdf_ocr(file, stop, pages, recognizer)
+         auto result = pdf ? sample_pdf_ocr(file, stop, pages, recognizer, log_timing)
                            : extract_image_text(file, stop, recognizer);
          if (log_timing) spdlog::info("Automatic OCR: finished sampling with {}", recognizer);
          std::erase_if(result.pages, [](const auto& page) {
@@ -171,7 +171,14 @@ ExtractedText extract_with_automatic_ocr(
   if (!pdf) return extract_image_text(file, stop, language);
   const auto* reusable = sampled_with == language.value_or(default_ocr_language()) ? &sample
                                                                                    : nullptr;
-  return extract_pdf_text(file, stop, language, PdfTextMode::RecognizeBlankPages, reusable);
+  return extract_pdf_text(
+      file,
+      stop,
+      language,
+      PdfTextMode::RecognizeBlankPages,
+      reusable,
+      log_timing
+  );
 }
 
 } // namespace holder::extraction

@@ -2025,7 +2025,7 @@ def test_managed_translation_pack_download_and_preview(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     "case", ["scan", "embedded-cover", "french-only", "no-recognizers", "catalog-cover", "conflicting-scans"],
 )
-def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkeypatch, case):
+def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkeypatch, capsys, case):
     binary = os.environ.get("HOLDER_DAEMON")
     language_detection = (
         os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION")
@@ -2038,6 +2038,8 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
         monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
     monkeypatch.delenv("HOLDER_OCR_LANGUAGE", raising=False)
     monkeypatch.setenv("HOLDER_TEST_OCR_TIMINGS", "1")
+    # Tesseract's OpenMP workers compete for CPU on constrained CI runners.
+    monkeypatch.setenv("OMP_THREAD_LIMIT", "1")
     scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
 
     if case != "scan":
@@ -2117,9 +2119,20 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
             lambda state: state["status"] in ("completed", "failed"),
         )
         assert imported["status"] == "completed", imported
-        saved = eventually(lambda: api.call("list_asset_extractions", project_id=project,
-                                            asset_id=imported["asset_id"]), bool, daemon=daemon,
-                           observe_after_timeout=40)
+        try:
+            saved = eventually(
+                lambda: api.call("list_asset_extractions", project_id=project, asset_id=imported["asset_id"]),
+                bool, timeout=45, daemon=daemon, observe_after_timeout=40,
+            )
+        except AssertionError as error:
+            error.add_note("OCR timing evidence for #899. See https://github.com/HolderTeam/holder/issues/899")
+            raise
+        if case in ("scan", "conflicting-scans"):
+            log = (daemon.directory / "daemon.log").read_text(errors="replace")
+            with capsys.disabled():
+                for line in log.splitlines():
+                    if "] [info] OCR sample page " in line or "] [info] OCR final page " in line:
+                        print(line)
         arguments = {
             "project_id": project, "resource_id": imported["resource_id"],
             "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],
