@@ -52,7 +52,8 @@ ExtractedText sample_pdf_ocr(
     const std::filesystem::path& file,
     const std::atomic<bool>& stop,
     std::span<const int> page_numbers,
-    std::string_view language
+    std::string_view language,
+    bool log_timing = false
 );
 ExtractedText extract_image_text(
     const std::filesystem::path& file,
