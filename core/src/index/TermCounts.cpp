@@ -255,9 +255,10 @@ struct CountedCard {
 
 } // namespace
 
-TermCounts::TermCounts(holder::platform::Db& db, std::size_t chunk)
+TermCounts::TermCounts(holder::platform::Db& db, std::size_t chunk, std::size_t chunk_terms)
     : db_(db),
-      chunk_(chunk == 0 ? 1 : chunk) {}
+      chunk_(chunk == 0 ? 1 : chunk),
+      chunk_terms_(chunk_terms == 0 ? 1 : chunk_terms) {}
 
 TermTotals TermCounts::lookup(
     const std::string& project_id,
@@ -336,11 +337,12 @@ TermTotals TermCounts::lookup(
     );
     // At least one card per read, so a lookup always makes progress; then until the deadline.
     bool out_of_time = false;
-    for (std::size_t start = 0; start < pending.size() && !out_of_time && !dropped;
-         start += chunk_) {
+    // A chunk ends at chunk_ cards or chunk_terms_ terms, so each save stays short.
+    std::size_t i = 0;
+    while (i < pending.size() && !out_of_time && !dropped) {
       std::vector<CountedCard> chunk;
-      const auto end = std::min(pending.size(), start + chunk_);
-      for (std::size_t i = start; i < end; ++i) {
+      std::size_t chunk_terms = 0;
+      for (; i < pending.size() && chunk.size() < chunk_ && chunk_terms < chunk_terms_; ++i) {
         if (i > 0 && std::chrono::steady_clock::now() >= deadline) {
           out_of_time = true;
           break;
@@ -371,6 +373,7 @@ TermTotals TermCounts::lookup(
           by_id.reset();
         }
         card.terms = count(title, body);
+        chunk_terms += card.terms.size();
         chunk.push_back(std::move(card));
       }
 

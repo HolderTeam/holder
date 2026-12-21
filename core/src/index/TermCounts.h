@@ -43,10 +43,17 @@ class TermCounts {
  public:
   static constexpr std::size_t kMaxSets = 8; ///< Per project; the least recently used goes.
 
-  explicit TermCounts(holder::platform::Db& db, std::size_t chunk = 64);
+  /// Each save writes at most [chunk] cards, and stops adding cards once it holds [chunk_terms]
+  /// terms: always at least one card.
+  explicit TermCounts(
+      holder::platform::Db& db,
+      std::size_t chunk = 64,
+      std::size_t chunk_terms = 2000
+  );
 
   /// [terms]' counts in [project_id]'s set for [key], first counting the cards that changed
-  /// since: at least one, then until [deadline]. Cards are read and counted outside any
+  /// since: at least one, then until [deadline], which a lookup passes by at most one card's
+  /// counting and one save. Cards are read and counted outside any
   /// transaction, then saved in short ones, chunk by chunk; a card whose text changes meanwhile
   /// waits for the next read. Totals always describe exactly the cards counted, and are complete
   /// when those are the live cards at their revisions. A set dropped meanwhile, by eviction, a
@@ -62,6 +69,7 @@ class TermCounts {
  private:
   holder::platform::Db& db_;
   std::size_t chunk_;
+  std::size_t chunk_terms_;
 };
 
 } // namespace holder::index

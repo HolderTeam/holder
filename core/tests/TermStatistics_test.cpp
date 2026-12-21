@@ -495,6 +495,32 @@ TEST_CASE("Term statistics count in chunks within a time budget", "[terms]") {
   CHECK(stats.terms[1].cards == 4);
 }
 
+TEST_CASE("A chunk ends once it holds enough terms", "[terms]") {
+  const auto commits_for = [](std::size_t chunk_terms) {
+    Bare bare(10); // Two terms a card.
+    int commits = 0;
+    sqlite3_commit_hook(
+        bare.db.handle(),
+        [](void* data) {
+          ++*static_cast<int*>(data);
+          return 0;
+        },
+        &commits
+    );
+    const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+    const auto stats =
+        holder::index::TermCounts(bare.db, 64, chunk_terms).lookup("p", kKey, split, {"T"}, later);
+    sqlite3_commit_hook(bare.db.handle(), nullptr, nullptr);
+    CHECK(stats.complete);
+    CHECK(stats.terms[0].cards == 10);
+    return commits;
+  };
+  // Finding the set, the final read and one save; then a save for every two cards, or every one.
+  const auto whole = commits_for(1000);
+  CHECK(commits_for(3) == whole + 4);
+  CHECK(commits_for(1) == whole + 9);
+}
+
 TEST_CASE("The time budget is checked between cards, within a chunk", "[terms]") {
   Bare bare(10);
   holder::index::TermCounts counts(bare.db, 64);
