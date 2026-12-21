@@ -34,3 +34,9 @@ def test_the_lists_are_short_function_words():
 
 def test_the_generated_table_names_its_licence():
     assert "contract/data/stopwords/LICENSE" in generate_stopwords()
+
+
+def test_core_ships_the_same_licence():
+    # core/ is packaged on its own, so it holds a copy to install with libholder.
+    core_copy = DATA.parents[2] / "core" / "licenses" / "snowball.txt"
+    assert core_copy.read_bytes() == (DATA / "LICENSE").read_bytes()

@@ -399,6 +399,8 @@ install(DIRECTORY include/
   FILES_MATCHING PATTERN "*.h"
 )
 install(FILES schema/schema.sql DESTINATION ${CMAKE_INSTALL_DATADIR}/holder/schema)
+# Notices for third-party code and data built into libholder, such as Snowball's stopword lists.
+install(DIRECTORY licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/holder/licenses)
 install(EXPORT holderTargets
   NAMESPACE Holder::
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/holder
