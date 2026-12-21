@@ -221,7 +221,7 @@ std::optional<std::string> recognize_page(
     int number,
     const std::atomic<bool>& stop,
     const ExtractedText* reusable_sample,
-    bool log_timing = false
+    std::string_view timing_label
 ) {
   if (!ocr.available) return {};
   if (reusable_sample && reusable_sample->ocr &&
@@ -234,6 +234,8 @@ std::optional<std::string> recognize_page(
     );
     if (cached != reusable_sample->pages.end() && !blank(cached->text)) {
       ocr.provenance.pages.push_back({number});
+      if (!timing_label.empty())
+        spdlog::info("OCR {} page {}: reused sample", timing_label, number);
       return cached->text;
     }
   }
@@ -244,12 +246,14 @@ std::optional<std::string> recognize_page(
   const auto dpi = std::min(200.0, (max_raster_side - 1) * 72.0 / extent);
   poppler::page_renderer renderer;
   renderer.set_image_format(poppler::image::format_gray8);
-  if (log_timing) spdlog::info("OCR sample page {}: rendering at {:.1f} DPI", number, dpi);
+  if (!timing_label.empty())
+    spdlog::info("OCR {} page {}: rendering at {:.1f} DPI", timing_label, number, dpi);
   const auto image = renderer.render_page(&page, dpi, dpi);
   if (!image.is_valid() || stop.load()) return {};
-  if (log_timing)
+  if (!timing_label.empty())
     spdlog::info(
-        "OCR sample page {}: rendered {} x {}, recognizing",
+        "OCR {} page {}: rendered {} x {}, recognizing",
+        timing_label,
         number,
         image.width(),
         image.height()
@@ -262,9 +266,10 @@ std::optional<std::string> recognize_page(
       image.bytes_per_row()
   );
   auto text = ocr.recognize(number, stop);
-  if (log_timing)
+  if (!timing_label.empty())
     spdlog::info(
-        "OCR sample page {}: recognition {}; has text: {}",
+        "OCR {} page {}: recognition {}; has text: {}",
+        timing_label,
         number,
         text ? "finished" : "did not complete",
         text && !text->empty()
@@ -316,7 +321,8 @@ ExtractedText extract_pdf_text(
     const std::atomic<bool>& stop,
     std::optional<std::string_view> language,
     PdfTextMode mode,
-    const ExtractedText* reusable_sample
+    const ExtractedText* reusable_sample,
+    bool log_timing
 ) {
   if (stop.load()) return {};
   // Read with a native filesystem path. The byte buffer also avoids Poppler's narrow file
@@ -344,7 +350,14 @@ ExtractedText extract_pdf_text(
       if (!ocr || !ocr->available) {
         result.deferred_ocr_pages.push_back(index + 1);
       } else {
-        auto fallback = recognize_page(*page, *ocr, index + 1, stop, reusable_sample);
+        auto fallback = recognize_page(
+            *page,
+            *ocr,
+            index + 1,
+            stop,
+            reusable_sample,
+            log_timing ? "final" : ""
+        );
         if (fallback && !fallback->empty()) recognized = std::move(*fallback);
       }
     }
@@ -372,7 +385,7 @@ ExtractedText sample_pdf_ocr(
     if (stop.load()) return {};
     const std::unique_ptr<poppler::page> page(doc->create_page(number - 1));
     if (!page) throw std::runtime_error("could not read PDF sample page");
-    auto recognized = recognize_page(*page, ocr, number, stop, nullptr, log_timing);
+    auto recognized = recognize_page(*page, ocr, number, stop, nullptr, log_timing ? "sample" : "");
     if (recognized && !recognized->empty())
       result.pages.push_back({number, std::move(*recognized)});
   }

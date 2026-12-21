@@ -46,7 +46,8 @@ ExtractedText extract_pdf_text(
     const std::atomic<bool>& stop,
     std::optional<std::string_view> language = std::nullopt,
     PdfTextMode mode = PdfTextMode::RecognizeBlankPages,
-    const ExtractedText* reusable_sample = nullptr
+    const ExtractedText* reusable_sample = nullptr,
+    bool log_timing = false
 );
 ExtractedText sample_pdf_ocr(
     const std::filesystem::path& file,

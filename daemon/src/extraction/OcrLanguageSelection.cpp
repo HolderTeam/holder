@@ -171,7 +171,14 @@ ExtractedText extract_with_automatic_ocr(
   if (!pdf) return extract_image_text(file, stop, language);
   const auto* reusable = sampled_with == language.value_or(default_ocr_language()) ? &sample
                                                                                    : nullptr;
-  return extract_pdf_text(file, stop, language, PdfTextMode::RecognizeBlankPages, reusable);
+  return extract_pdf_text(
+      file,
+      stop,
+      language,
+      PdfTextMode::RecognizeBlankPages,
+      reusable,
+      log_timing
+  );
 }
 
 } // namespace holder::extraction

@@ -2038,9 +2038,8 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
         monkeypatch.setenv("HOLDER_TRANSLATION_MODEL_DIR", model)
     monkeypatch.delenv("HOLDER_OCR_LANGUAGE", raising=False)
     monkeypatch.setenv("HOLDER_TEST_OCR_TIMINGS", "1")
-    if case == "conflicting-scans":
-        # Tesseract's OpenMP workers compete for CPU on constrained CI runners.
-        monkeypatch.setenv("OMP_THREAD_LIMIT", "1")
+    # Tesseract's OpenMP workers compete for CPU on constrained CI runners.
+    monkeypatch.setenv("OMP_THREAD_LIMIT", "1")
     scan = CONTRACT.parent / "apps/desktop/gtk/integration/holder_frontend_tests/fixtures/bibliotheque.pdf"
 
     if case != "scan":
@@ -2123,17 +2122,16 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
         try:
             saved = eventually(
                 lambda: api.call("list_asset_extractions", project_id=project, asset_id=imported["asset_id"]),
-                bool, timeout=45 if case == "conflicting-scans" else 20, daemon=daemon,
-                observe_after_timeout=40,
+                bool, timeout=45, daemon=daemon, observe_after_timeout=40,
             )
         except AssertionError as error:
             error.add_note("OCR timing evidence for #899. See https://github.com/HolderTeam/holder/issues/899")
             raise
-        if case == "conflicting-scans":
+        if case in ("scan", "conflicting-scans"):
             log = (daemon.directory / "daemon.log").read_text(errors="replace")
             with capsys.disabled():
                 for line in log.splitlines():
-                    if "] [info] OCR sample page " in line:
+                    if "] [info] OCR sample page " in line or "] [info] OCR final page " in line:
                         print(line)
         arguments = {
             "project_id": project, "resource_id": imported["resource_id"],
