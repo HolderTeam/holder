@@ -804,6 +804,14 @@ install(
   FILES "${HOLDER_CORE_SCHEMA}"
   DESTINATION ${CMAKE_INSTALL_DATADIR}/holder-daemon/schema
 )
+# Core's third-party notices travel with holderd when it links core statically; a system
+# libholder0 ships its own. They sit beside the schema in a core tree or installation.
+if(NOT HOLDER_CORE_TARGET STREQUAL "Holder::Shared")
+  cmake_path(GET HOLDER_CORE_SCHEMA PARENT_PATH _core_schema_dir)
+  cmake_path(GET _core_schema_dir PARENT_PATH _core_data_dir)
+  install(DIRECTORY "${_core_data_dir}/licenses/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/holder-daemon/holder-core" OPTIONAL)
+endif()
 install(FILES
   config/ai_catalog.yaml
   config/git_providers.yaml

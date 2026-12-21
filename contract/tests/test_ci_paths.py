@@ -23,7 +23,8 @@ def test_generated_outputs_select_contract_ci(tmp_path):
     source = root / "contract"
     ir = Compiler().compile(ContractSource(source, "interface"))
     outputs = repository_files(ir, generate_core(ir))
-    selected = [*outputs, "contract/interface/app.py", "api/openapi-base.json", workflow_path]
+    selected = [*outputs, "contract/interface/app.py", "api/openapi-base.json", "core/licenses/snowball.txt",
+                workflow_path]
     unrelated = ["README.md", "core/src/api/Cards.cpp", "daemon/src/api/GeneratedRoutes.cpp",
                  "apps/mobile/android/app/src/main/java/team/holder/android/MainActivity.kt"]
 
