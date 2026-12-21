@@ -88,8 +88,8 @@ def sync_detailed(
     matches. It does not depend on language and reports none. segments takes every token segment
     finds for the language, with its kind, and case-folds words and numbers. stems also reduces
     words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
-    stemmers need. Both return segment's sentences too. Results carry a version, so stored
-    ones can tell when they are stale.
+    stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+    they used. Results carry a version, so stored ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -126,8 +126,8 @@ def sync(
     matches. It does not depend on language and reports none. segments takes every token segment
     finds for the language, with its kind, and case-folds words and numbers. stems also reduces
     words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
-    stemmers need. Both return segment's sentences too. Results carry a version, so stored
-    ones can tell when they are stale.
+    stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+    they used. Results carry a version, so stored ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -159,8 +159,8 @@ async def asyncio_detailed(
     matches. It does not depend on language and reports none. segments takes every token segment
     finds for the language, with its kind, and case-folds words and numbers. stems also reduces
     words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
-    stemmers need. Both return segment's sentences too. Results carry a version, so stored
-    ones can tell when they are stale.
+    stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+    they used. Results carry a version, so stored ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.
@@ -195,8 +195,8 @@ async def asyncio(
     matches. It does not depend on language and reports none. segments takes every token segment
     finds for the language, with its kind, and case-folds words and numbers. stems also reduces
     words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
-    stemmers need. Both return segment's sentences too. Results carry a version, so stored
-    ones can tell when they are stale.
+    stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+    they used. Results carry a version, so stored ones can tell when they are stale.
 
     Args:
         body (TokenizeRequest): Text to split into tokens, and how.

@@ -56,7 +56,7 @@ def generate_stopwords(directory: Path = DATA) -> str:
         lines += ["};", ""]
     selectors = codes(directory)
     lines.append(f"constexpr std::array<StopwordList, {len(selectors)}> kLists{{{{")
-    lines += [f"    {{{cpp_string(code)}, k_{target}}}," for code, target in selectors.items()]
+    lines += [f"    {{{cpp_string(code)}, {cpp_string(target)}, k_{target}}}," for code, target in selectors.items()]
     lines += ["}};", "", "} // namespace", "",
               "std::span<const StopwordList> stopword_lists() { return kLists; }", "",
               "} // namespace holder::text", ""]

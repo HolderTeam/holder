@@ -816,10 +816,15 @@ enum class TokenizationScheme { Index, Segments, Stems };
 /// The tokens of one input text, in order.
 struct Tokenization {
   TokenizationScheme scheme; ///< The scheme that produced the tokens.
+  std::optional<std::string> language; ///< The language the request gave, or null when it gave none
+                                       ///< and for index, which uses none.
   std::optional<std::string>
-      language; ///< The language the scheme used, or null when it processed the text without one:
-                ///< segments reports the language it gave the segmenter, and stems reports null
-                ///< when no language was given or none of its stemmers knows it.
+      stemmer; ///< The code that chose Snowball's stemmer, the language's primary subtag such as
+               ///< en, or null when no words were stemmed: for segments and index, and for stems
+               ///< without a language Snowball knows.
+  std::optional<std::string>
+      stopwords; ///< The ISO 639-1 code of the stopword list that marked tokens, such as no for nb,
+                 ///< or null when no list applied: for index, and without a language that has one.
   std::optional<std::string> segmenter; ///< What divided the text, as segment reports it, or null
                                         ///< for index, which divides it as search does.
   std::int32_t version{
@@ -2074,8 +2079,8 @@ Plan plan_actions(const PlanningRequest& request);
 /// matches. It does not depend on language and reports none. segments takes every token segment
 /// finds for the language, with its kind, and case-folds words and numbers. stems also reduces
 /// words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
-/// stemmers need. Both return segment's sentences too. Results carry a version, so stored
-/// ones can tell when they are stale.
+/// stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+/// they used. Results carry a version, so stored ones can tell when they are stale.
 Tokenization tokenize(const TokenizeRequest& request);
 
 /// Divide text into tokens and sentences.

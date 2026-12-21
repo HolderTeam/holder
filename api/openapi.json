@@ -14322,7 +14322,7 @@
     "/text/tokenize": {
       "post": {
         "summary": "Split text into tokens with a named scheme.",
-        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. segments takes every token segment\nfinds for the language, with its kind, and case-folds words and numbers. stems also reduces\nwords with Snowball's stemmer for the language's primary subtag, keeping accents, which the\nstemmers need. Both return segment's sentences too. Results carry a version, so stored\nones can tell when they are stale.",
+        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. segments takes every token segment\nfinds for the language, with its kind, and case-folds words and numbers. stems also reduces\nwords with Snowball's stemmer for the language's primary subtag, keeping accents, which the\nstemmers need. Both return segment's sentences too, and name the stemmer and stopword list\nthey used. Results carry a version, so stored ones can tell when they are stale.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26251,7 +26251,33 @@
               }
             ],
             "title": "Language",
-            "description": "The language the scheme used, or null when it processed the text without one: segments\nreports the language it gave the segmenter, and stems reports null when no language was given\nor none of its stemmers knows it."
+            "description": "The language the request gave, or null when it gave none and for index, which uses none."
+          },
+          "stemmer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stemmer",
+            "description": "The code that chose Snowball's stemmer, the language's primary subtag such as en, or null\nwhen no words were stemmed: for segments and index, and for stems without a language Snowball\nknows."
+          },
+          "stopwords": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopwords",
+            "description": "The ISO 639-1 code of the stopword list that marked tokens, such as no for nb, or null when\nno list applied: for index, and without a language that has one."
           },
           "segmenter": {
             "anyOf": [
@@ -26309,6 +26335,8 @@
         "required": [
           "scheme",
           "language",
+          "stemmer",
+          "stopwords",
           "segmenter",
           "version",
           "unicode_version",

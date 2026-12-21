@@ -38,6 +38,8 @@ def test_tokenize_gives_the_search_index_terms_with_utf8_spans(transport):
     result = transport.call("tokenize", request={"text": text, "language": "fr", "scheme": "index"})
     assert result["scheme"] == "index"
     assert result["language"] is None
+    assert result["stemmer"] is None
+    assert result["stopwords"] is None
     assert [token["normalized"] for token in result["tokens"]] == ["cafe", "straße", "naive", "3", "5"]
     encoded = text.encode()
     for token in result["tokens"]:
@@ -85,6 +87,8 @@ def test_tokenize_segments_gives_every_token_with_its_kind(transport):
                                                  "language": "en", "scheme": "segments"})
     assert result["scheme"] == "segments"
     assert result["language"] == "en"
+    assert result["stemmer"] is None
+    assert result["stopwords"] == "en"
     assert result["version"] >= 1
     assert result["unicode_version"]
     if isinstance(transport, Http):
@@ -110,14 +114,28 @@ def test_tokenize_stems_words_in_the_given_language(transport):
                                                  "scheme": "stems"})
     assert result["scheme"] == "stems"
     assert result["language"] == "en-GB"
+    assert result["stemmer"] == "en"
+    assert result["stopwords"] == "en"
     assert [token["normalized"] for token in result["tokens"]] == ["run", "run", "ran"]
     assert [token["text"] for token in result["tokens"]] == ["Running", "RUNS", "ran"]
 
 
-def test_tokenize_stems_only_case_folds_without_a_known_language(transport):
-    result = transport.call("tokenize", request={"text": "Straße RUNNING", "language": None, "scheme": "stems"})
-    assert result["language"] is None
+@pytest.mark.parametrize("language", [None, "xx"])
+def test_tokenize_stems_only_case_folds_without_a_known_language(transport, language):
+    result = transport.call("tokenize", request={"text": "Straße RUNNING", "language": language,
+                                                 "scheme": "stems"})
+    assert result["language"] == language
+    assert result["stemmer"] is None
     assert [token["normalized"] for token in result["tokens"]] == ["strasse", "running"]
+
+
+def test_tokenize_names_the_stopword_list_apart_from_the_stemmer(transport):
+    # Snowball has Norwegian stopwords for nb but no stemmer for it.
+    result = transport.call("tokenize", request={"text": "ikke", "language": "nb", "scheme": "stems"})
+    assert result["language"] == "nb"
+    assert result["stemmer"] is None
+    assert result["stopwords"] == "no"
+    assert [token["stopword"] for token in result["tokens"]] == [True]
 
 
 

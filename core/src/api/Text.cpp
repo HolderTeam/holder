@@ -106,6 +106,8 @@ Tokenization tokenization(TokenizationScheme scheme, std::optional<std::string> 
       scheme,
       std::move(language),
       std::nullopt,
+      std::nullopt,
+      std::nullopt,
       kTextVersion,
       utf8proc_unicode_version(),
       {},
@@ -132,18 +134,22 @@ Tokenization segment_tokens(const TokenizeRequest& request, bool stem) {
   const auto stems = stem && request.language
                          ? holder::text::snowball_stems(*request.language, words)
                          : std::nullopt;
+  const auto* stopwords = request.language ? holder::text::stopword_list(*request.language)
+                                           : nullptr;
   auto result = tokenization(
       stem ? TokenizationScheme::Stems : TokenizationScheme::Segments,
-      stem && !stems ? std::nullopt : request.language
+      request.language
   );
+  if (stems) result.stemmer = holder::text::primary_subtag(*request.language);
+  if (stopwords) result.stopwords = std::string(stopwords->list);
   result.segmenter = std::move(found.segmenter);
   result.sentences = std::move(found.sentences);
   std::size_t word = 0;
   for (std::size_t i = 0; i < found.tokens.size(); ++i) {
     const auto& token = found.tokens[i];
     // Before stemming: the lists hold words as written, folded.
-    const bool stopword = request.language && kinds[i] == TokenKind::Word &&
-                          holder::text::is_stopword(*request.language, normalized[i]);
+    const bool stopword = stopwords && kinds[i] == TokenKind::Word &&
+                          stopwords->contains(normalized[i]);
     if (stems && kinds[i] == TokenKind::Word) normalized[i] = (*stems)[word++];
     result.tokens.push_back(
         {token.start, token.end, piece(input, token), kinds[i], std::move(normalized[i]), stopword}

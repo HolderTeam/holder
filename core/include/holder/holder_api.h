@@ -1166,10 +1166,14 @@ typedef enum holder_tokenization_scheme {
 /* The tokens of one input text, in order. */
 typedef struct holder_tokenization {
   holder_tokenization_scheme scheme; /* The scheme that produced the tokens. */
-  const char*
-      language; /* The language the scheme used, or null when it processed the text without one:
-                   segments reports the language it gave the segmenter, and stems reports null when
-                   no language was given or none of its stemmers knows it. May be NULL. */
+  const char* language; /* The language the request gave, or null when it gave none and for index,
+                           which uses none. May be NULL. */
+  const char* stemmer; /* The code that chose Snowball's stemmer, the language's primary subtag such
+                          as en, or null when no words were stemmed: for segments and index, and for
+                          stems without a language Snowball knows. May be NULL. */
+  const char* stopwords; /* The ISO 639-1 code of the stopword list that marked tokens, such as no
+                            for nb, or null when no list applied: for index, and without a language
+                            that has one. May be NULL. */
   const char* segmenter; /* What divided the text, as segment reports it, or null for index, which
                             divides it as search does. May be NULL. */
   int32_t version; /* Holder's version of its schemes, raised whenever their splitting, folding,
@@ -2816,8 +2820,8 @@ int holder_plan_actions(
  * matches. It does not depend on language and reports none. segments takes every token segment
  * finds for the language, with its kind, and case-folds words and numbers. stems also reduces
  * words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
- * stemmers need. Both return segment's sentences too. Results carry a version, so stored
- * ones can tell when they are stale.
+ * stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+ * they used. Results carry a version, so stored ones can tell when they are stale.
  */
 int holder_tokenize(
     const holder_tokenize_request* request,

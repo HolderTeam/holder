@@ -7777,9 +7777,9 @@ paths:
 
         words with Snowball''s stemmer for the language''s primary subtag, keeping accents, which the
 
-        stemmers need. Both return segment''s sentences too. Results carry a version, so stored
+        stemmers need. Both return segment''s sentences too, and name the stemmer and stopword list
 
-        ones can tell when they are stale.'
+        they used. Results carry a version, so stored ones can tell when they are stale.'
       requestBody:
         content:
           application/json:
@@ -13078,12 +13078,28 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Language
-          description: 'The language the scheme used, or null when it processed the text without one:
-            segments
+          description: The language the request gave, or null when it gave none and for index, which uses
+            none.
+        stemmer:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stemmer
+          description: 'The code that chose Snowball''s stemmer, the language''s primary subtag such as
+            en, or null
 
-            reports the language it gave the segmenter, and stems reports null when no language was given
+            when no words were stemmed: for segments and index, and for stems without a language Snowball
 
-            or none of its stemmers knows it.'
+            knows.'
+        stopwords:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stopwords
+          description: 'The ISO 639-1 code of the stopword list that marked tokens, such as no for nb,
+            or null when
+
+            no list applied: for index, and without a language that has one.'
         segmenter:
           anyOf:
           - {type: string, minLength: 1}
@@ -13113,7 +13129,7 @@ components:
           description: Each sentence, as segment finds them, or null for index.
       additionalProperties: false
       type: object
-      required: [scheme, language, segmenter, version, unicode_version, tokens, sentences]
+      required: [scheme, language, stemmer, stopwords, segmenter, version, unicode_version, tokens, sentences]
       title: Tokenization
       description: The tokens of one input text, in order.
     TokenizationResponse:

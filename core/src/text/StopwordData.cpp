@@ -612,14 +612,17 @@ constexpr std::array<std::string_view, 409> k_uk{
 };
 
 constexpr std::array<StopwordList, 43> kLists{{
-    {"az", k_az},  {"aze", k_az}, {"da", k_da},  {"dan", k_da}, {"de", k_de},  {"deu", k_de},
-    {"dut", k_nl}, {"en", k_en},  {"eng", k_en}, {"es", k_es},  {"fi", k_fi},  {"fin", k_fi},
-    {"fr", k_fr},  {"fra", k_fr}, {"fre", k_fr}, {"ga", k_ga},  {"ger", k_de}, {"gle", k_ga},
-    {"hu", k_hu},  {"hun", k_hu}, {"id", k_id},  {"ind", k_id}, {"it", k_it},  {"ita", k_it},
-    {"nb", k_no},  {"nl", k_nl},  {"nld", k_nl}, {"nn", k_no},  {"nno", k_no}, {"no", k_no},
-    {"nob", k_no}, {"nor", k_no}, {"por", k_pt}, {"pt", k_pt},  {"ru", k_ru},  {"rus", k_ru},
-    {"sot", k_st}, {"spa", k_es}, {"st", k_st},  {"sv", k_sv},  {"swe", k_sv}, {"uk", k_uk},
-    {"ukr", k_uk},
+    {"az", "az", k_az},  {"aze", "az", k_az}, {"da", "da", k_da},  {"dan", "da", k_da},
+    {"de", "de", k_de},  {"deu", "de", k_de}, {"dut", "nl", k_nl}, {"en", "en", k_en},
+    {"eng", "en", k_en}, {"es", "es", k_es},  {"fi", "fi", k_fi},  {"fin", "fi", k_fi},
+    {"fr", "fr", k_fr},  {"fra", "fr", k_fr}, {"fre", "fr", k_fr}, {"ga", "ga", k_ga},
+    {"ger", "de", k_de}, {"gle", "ga", k_ga}, {"hu", "hu", k_hu},  {"hun", "hu", k_hu},
+    {"id", "id", k_id},  {"ind", "id", k_id}, {"it", "it", k_it},  {"ita", "it", k_it},
+    {"nb", "no", k_no},  {"nl", "nl", k_nl},  {"nld", "nl", k_nl}, {"nn", "no", k_no},
+    {"nno", "no", k_no}, {"no", "no", k_no},  {"nob", "no", k_no}, {"nor", "no", k_no},
+    {"por", "pt", k_pt}, {"pt", "pt", k_pt},  {"ru", "ru", k_ru},  {"rus", "ru", k_ru},
+    {"sot", "st", k_st}, {"spa", "es", k_es}, {"st", "st", k_st},  {"sv", "sv", k_sv},
+    {"swe", "sv", k_sv}, {"uk", "uk", k_uk},  {"ukr", "uk", k_uk},
 }};
 
 } // namespace

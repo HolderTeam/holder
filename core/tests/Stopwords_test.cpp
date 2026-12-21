@@ -42,6 +42,9 @@ TEST_CASE("Every stopword list is folded as the tokeniser folds, and sorted", "[
   for (const auto& list : lists) {
     INFO(list.language);
     CHECK(list.language == holder::text::primary_subtag(list.language));
+    CHECK(list.list.size() == 2);
+    REQUIRE(holder::text::stopword_list(list.list) != nullptr);
+    CHECK(holder::text::stopword_list(list.list)->words.data() == list.words.data());
     CHECK_FALSE(list.words.empty());
     CHECK(std::ranges::is_sorted(list.words));
     CHECK(std::ranges::adjacent_find(list.words) == list.words.end());
@@ -85,6 +88,18 @@ TEST_CASE("A stopword list is chosen by the language tag's primary subtag", "[te
     CHECK(marked("the", language).front().second);
   for (const auto* language : {"no", "nb", "nn", "nob"})
     CHECK(marked("ikke", language).front().second);
+}
+
+TEST_CASE("A result names the stopword list and the stemmer it used apart", "[text]") {
+  // Snowball has Norwegian stopwords for nb but no stemmer for it.
+  const auto bokmal = tokenize({"ikke", "nb", TokenizeRequestScheme::Stems});
+  CHECK(bokmal.language == "nb");
+  CHECK_FALSE(bokmal.stemmer.has_value());
+  CHECK(bokmal.stopwords == "no");
+  CHECK(bokmal.tokens.front().stopword);
+  const auto index = tokenize({"the", "en", TokenizeRequestScheme::Index});
+  CHECK_FALSE(index.stemmer.has_value());
+  CHECK_FALSE(index.stopwords.has_value());
 }
 
 TEST_CASE("Nothing is a stopword without a language, or a list, or in index", "[text]") {

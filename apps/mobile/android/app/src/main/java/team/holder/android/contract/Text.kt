@@ -52,8 +52,12 @@ data class Span(
 data class Tokenization(
     /** The scheme that produced the tokens. */
     val scheme: TokenizationScheme,
-    /** The language the scheme used, or null when it processed the text without one: segments reports the language it gave the segmenter, and stems reports null when no language was given or none of its stemmers knows it. */
+    /** The language the request gave, or null when it gave none and for index, which uses none. */
     val language: String? = null,
+    /** The code that chose Snowball's stemmer, the language's primary subtag such as en, or null when no words were stemmed: for segments and index, and for stems without a language Snowball knows. */
+    val stemmer: String? = null,
+    /** The ISO 639-1 code of the stopword list that marked tokens, such as no for nb, or null when no list applied: for index, and without a language that has one. */
+    val stopwords: String? = null,
     /** What divided the text, as segment reports it, or null for index, which divides it as search does. */
     val segmenter: String? = null,
     /** Holder's version of its schemes, raised whenever their splitting, folding, stemming or stopwords change, so stored results can tell they are stale. */
@@ -108,8 +112,8 @@ object Text {
      * matches. It does not depend on language and reports none. segments takes every token segment
      * finds for the language, with its kind, and case-folds words and numbers. stems also reduces
      * words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
-     * stemmers need. Both return segment's sentences too. Results carry a version, so stored
-     * ones can tell when they are stale.
+     * stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+     * they used. Results carry a version, so stored ones can tell when they are stale.
      */
     external fun tokenize(
         request: TokenizeRequest,

@@ -364,6 +364,11 @@ function(holder_configure_library target)
       target_compile_options(${target} PRIVATE -Werror)
     endif()
   endif()
+  # Sources hold UTF-8 text in string literals, such as the stopword table; without this MSVC
+  # reads them in the system's code page.
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8)
+  endif()
 endfunction()
 
 holder_configure_library(holder)
