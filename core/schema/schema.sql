@@ -530,7 +530,7 @@ CREATE TABLE IF NOT EXISTS card_text_revisions (
 -- One set of counts per project and tokeniser: segmenter, language's primary subtag ('' for
 -- none), scheme version and Unicode version. Totals describe exactly the cards in term_set_cards.
 CREATE TABLE IF NOT EXISTS term_sets (
-  set_id          INTEGER PRIMARY KEY,
+  set_id          INTEGER PRIMARY KEY AUTOINCREMENT, -- Never reused: a lookup holds it.
   project_id      TEXT NOT NULL,
   segmenter       TEXT NOT NULL,
   language        TEXT NOT NULL,

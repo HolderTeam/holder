@@ -476,23 +476,92 @@ TEST_CASE("Term statistics count in chunks within a time budget", "[terms]") {
   Bare bare(10);
   holder::index::TermCounts counts(bare.db, 3);
   const auto past = std::chrono::steady_clock::now() - std::chrono::seconds(1);
-  // Out of time: one chunk at a time, every total in step with the cards counted.
+  // Out of time: one card a read, every total in step with the cards counted.
   auto stats = counts.lookup("p", kKey, split, {"T"}, past);
   CHECK_FALSE(stats.complete);
   CHECK(stats.live_cards == 10);
-  CHECK(stats.counted_cards == 3);
-  CHECK(stats.terms[0].cards == 3);
-  CHECK(stats.occurrences == 6);
+  CHECK(stats.counted_cards == 1);
+  CHECK(stats.terms[0].cards == 1);
+  CHECK(stats.occurrences == 2);
   int reads = 1;
   while (!stats.complete) {
     stats = counts.lookup("p", kKey, split, {"T", "word0"}, past);
     ++reads;
   }
-  CHECK(reads == 4);
+  CHECK(reads == 10);
   CHECK(stats.counted_cards == 10);
   CHECK(stats.distinct_terms == 4);
   CHECK(stats.terms[0].cards == 10);
   CHECK(stats.terms[1].cards == 4);
+}
+
+TEST_CASE("The time budget is checked between cards, within a chunk", "[terms]") {
+  Bare bare(10);
+  holder::index::TermCounts counts(bare.db, 64);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+  int counted = 0;
+  const auto slow = [&](const std::string& title, const std::string& body) {
+    if (++counted == 2)
+      while (std::chrono::steady_clock::now() < deadline) {
+      }
+    return split(title, body);
+  };
+  const auto stats = counts.lookup("p", kKey, slow, {"T"}, deadline);
+  CHECK_FALSE(stats.complete);
+  CHECK(counted == 2);
+  CHECK(stats.counted_cards == 2);
+}
+
+TEST_CASE("A card edited after its chunk is saved makes the result incomplete", "[terms]") {
+  Bare bare(4);
+  holder::index::TermCounts counts(bare.db, 2);
+  int counted = 0;
+  const auto editing = [&](const std::string& title, const std::string& body) {
+    // Counting the second chunk: card-0, in the first, changes.
+    if (++counted == 3) holder::index::FtsIndexer(bare.db).upsert_card("card-0", "p", "T", "fresh");
+    return split(title, body);
+  };
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  auto stats = counts.lookup("p", kKey, editing, {"fresh"}, later);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.terms[0].cards == 0);
+  stats = counts.lookup("p", kKey, editing, {"fresh"}, later);
+  CHECK(stats.complete);
+  CHECK(stats.terms[0].cards == 1);
+}
+
+TEST_CASE("A set dropped while counting takes no more writes", "[terms]") {
+  Bare bare(4);
+  const holder::index::TermSetKey french{"test", "fr", 1, "16.0.0"};
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  const auto fr = [](const std::string& title, const std::string& body) {
+    auto out = split(title, body);
+    out["fr"] = 1;
+    return out;
+  };
+  bool dropped = false;
+  const auto dropping = [&](const std::string& title, const std::string& body) {
+    // As eviction or a rebuild would, then another language's set takes its place.
+    if (!dropped) {
+      dropped = true;
+      bare.db.exec("DELETE FROM term_sets;");
+      CHECK(holder::index::TermCounts(bare.db).lookup("p", french, fr, {"fr"}, later).complete);
+    }
+    return split(title, body);
+  };
+  auto stats = holder::index::TermCounts(bare.db, 2).lookup("p", kKey, dropping, {"T"}, later);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.counted_cards == 0);
+  // The other set keeps its own counts.
+  const auto other = holder::index::TermCounts(bare.db).lookup("p", french, fr, {"fr", "T"}, later);
+  CHECK(other.complete);
+  CHECK(other.counted_cards == 4);
+  CHECK(other.terms[0].cards == 4);
+  CHECK(other.terms[1].cards == 4);
+  CHECK(other.occurrences == 12);
+  stats = holder::index::TermCounts(bare.db).lookup("p", kKey, split, {"T"}, later);
+  CHECK(stats.complete);
+  CHECK(stats.terms[0].cards == 4);
 }
 
 TEST_CASE("A card edited while counting waits for the next read", "[terms]") {
@@ -550,14 +619,8 @@ TEST_CASE("An interrupted count keeps totals in step with its cards", "[terms]")
     sqlite3_progress_handler(bare.db.handle(), 0, nullptr, nullptr);
     if (finished) break;
     // The chunks saved before the failure, and nothing of the one it stopped.
-    const auto stats = holder::index::TermCounts(bare.db, 100)
-                           .lookup(
-                               "p",
-                               kKey,
-                               split,
-                               {"T"},
-                               std::chrono::steady_clock::now() - std::chrono::seconds(1)
-                           );
+    const auto stats =
+        holder::index::TermCounts(bare.db, 100).lookup("p", kKey, split, {"T"}, later);
     CHECK(stats.complete);
     CHECK(stats.counted_cards == 30);
     CHECK(stats.terms[0].cards == 30);

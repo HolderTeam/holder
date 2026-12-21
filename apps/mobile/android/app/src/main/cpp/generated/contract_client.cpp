@@ -5185,7 +5185,7 @@ bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holde
     if (env->ExceptionCheck()) return false;
     if (!item) { fail(env, "a collection is required"); return false; }
     if (!from_java_list(env, item, keep, out.terms.items, out.terms.count,
-                        [&](jobject item, auto& element) { return from_java_(env, item, element, keep); }))
+                        [&](jobject item, const char*& element) { return c_text(env, static_cast<jstring>(item), keep, element); }))
       return false;
   }
   return !env->ExceptionCheck();

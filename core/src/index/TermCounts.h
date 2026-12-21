@@ -46,9 +46,11 @@ class TermCounts {
   explicit TermCounts(holder::platform::Db& db, std::size_t chunk = 64);
 
   /// [terms]' counts in [project_id]'s set for [key], first counting the cards that changed
-  /// since, until [deadline]. Cards are read and counted outside any transaction, then saved in
-  /// short ones, chunk by chunk; a card whose text changes meanwhile waits for the next read.
-  /// Totals always describe exactly the cards counted.
+  /// since: at least one, then until [deadline]. Cards are read and counted outside any
+  /// transaction, then saved in short ones, chunk by chunk; a card whose text changes meanwhile
+  /// waits for the next read. Totals always describe exactly the cards counted, and are complete
+  /// when those are the live cards at their revisions. A set dropped meanwhile, by eviction, a
+  /// rebuild or a reindex, takes no more writes: the result is then empty and incomplete.
   TermTotals lookup(
       const std::string& project_id,
       const TermSetKey& key,

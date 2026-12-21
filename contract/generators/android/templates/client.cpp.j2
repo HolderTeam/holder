@@ -70,9 +70,15 @@ to_java_{{ "list" if v.list_values else "text" }}_map(env, {{ e }})
 {%- endmacro %}
 {% macro convert_collection(v, o, target, indent) -%}
 {%- if v.kind == "list" -%}
+{%- if v.item.kind == "string" -%}
+{{ indent }}if (!from_java_list(env, {{ o }}, keep, {{ target }}.items, {{ target }}.count,
+{{ indent }}                    [&](jobject item, const char*& element) { return c_text(env, static_cast<jstring>(item), keep, element); }))
+{{ indent }}  return false;
+{% else -%}
 {{ indent }}if (!from_java_list(env, {{ o }}, keep, {{ target }}.items, {{ target }}.count,
 {{ indent }}                    [&](jobject item, auto& element) { return from_java_{{ v.item.c_type }}(env, item, element, keep); }))
 {{ indent }}  return false;
+{% endif -%}
 {% else -%}
 {{ indent }}if (!from_java_{{ "list" if v.list_values else "text" }}_map(env, {{ o }}, keep, {{ target }})) return false;
 {% endif -%}

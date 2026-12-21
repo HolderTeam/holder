@@ -82,6 +82,14 @@ std::int64_t next_use(sqlite3* db) {
 
 // The set for [key], made if need be, marked most recently used. Sets from another scheme or
 // Unicode version can never be asked for again, so they go.
+// Whether [set] still exists: eviction, a rebuild or a reindex may drop it between transactions,
+// and its ID is never reused.
+bool set_exists(sqlite3* db, std::int64_t set) {
+  Statement read(db, "SELECT 1 FROM term_sets WHERE set_id = ?;");
+  read.bind(1, set);
+  return read.step();
+}
+
 std::int64_t find_set(sqlite3* db, const std::string& project_id, const TermSetKey& key) {
   Statement(
       db,
@@ -296,17 +304,21 @@ TermTotals TermCounts::lookup(
       if (found == counted.end() || found->second != revision) pending.push_back(card_id);
     }
   }
+  bool dropped = false; // The set went meanwhile: nothing more is written to it.
   if (!gone.empty()) {
     holder::platform::Tx tx(db_);
-    SetWriter writer(db, set);
-    for (const auto& card_id : gone)
-      writer.remove(card_id);
-    writer.save_totals();
+    if (set_exists(db, set)) {
+      SetWriter writer(db, set);
+      for (const auto& card_id : gone)
+        writer.remove(card_id);
+      writer.save_totals();
+    } else {
+      dropped = true;
+    }
     tx.commit();
   }
 
-  bool complete = true;
-  if (!pending.empty()) {
+  if (!pending.empty() && !dropped) {
     // FTS5 has no index on card_id: find each row once, then read it by rowid.
     std::map<std::string, std::int64_t> rows;
     {
@@ -322,14 +334,17 @@ TermTotals TermCounts::lookup(
         db,
         "SELECT 1 FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS NULL;"
     );
-    for (std::size_t start = 0; start < pending.size(); start += chunk_) {
-      if (start > 0 && std::chrono::steady_clock::now() >= deadline) {
-        complete = false;
-        break;
-      }
+    // At least one card per read, so a lookup always makes progress; then until the deadline.
+    bool out_of_time = false;
+    for (std::size_t start = 0; start < pending.size() && !out_of_time && !dropped;
+         start += chunk_) {
       std::vector<CountedCard> chunk;
       const auto end = std::min(pending.size(), start + chunk_);
       for (std::size_t i = start; i < end; ++i) {
+        if (i > 0 && std::chrono::steady_clock::now() >= deadline) {
+          out_of_time = true;
+          break;
+        }
         CountedCard card{pending[i], 0, {}};
         // The revision before the text: text newer than its revision is recounted next time,
         // never the other way round.
@@ -360,15 +375,18 @@ TermTotals TermCounts::lookup(
       }
 
       holder::platform::Tx tx(db_);
+      if (!set_exists(db, set)) {
+        dropped = true;
+        tx.commit();
+        break;
+      }
       SetWriter writer(db, set);
       for (const auto& card : chunk) {
         still_live.bind(1, card.card_id).bind(2, project_id);
         const bool here = still_live.step();
         still_live.reset();
-        if (!here || revision(current, card.card_id) != card.revision) {
-          complete = false; // Changed meanwhile: the next read counts it.
-          continue;
-        }
+        // Changed meanwhile: the next read counts it.
+        if (!here || revision(current, card.card_id) != card.revision) continue;
         writer.remove(card.card_id);
         writer.add(card.card_id, card.revision, card.terms);
       }
@@ -377,9 +395,25 @@ TermTotals TermCounts::lookup(
     }
   }
 
+  // Complete only when the counted cards are the live ones at their revisions, in the same
+  // snapshot as the totals: a card changed after its chunk was saved makes the result partial.
   TermTotals out;
-  out.complete = complete;
   holder::platform::Tx tx(db_, holder::platform::Tx::Mode::Read);
+  if (!dropped && set_exists(db, set)) {
+    Statement differ(
+        db,
+        "SELECT (SELECT count(*) FROM cards c "
+        "  LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
+        "  LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
+        "  WHERE c.project_id = ?2 AND c.deleted_at IS NULL "
+        "  AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0))) + "
+        "(SELECT count(*) FROM term_set_cards s WHERE s.set_id = ?1 AND NOT EXISTS ("
+        "  SELECT 1 FROM cards c WHERE c.card_id = s.card_id AND c.project_id = ?2 "
+        "  AND c.deleted_at IS NULL));"
+    );
+    differ.bind(1, set).bind(2, project_id);
+    out.complete = differ.step() && differ.integer(0) == 0;
+  }
   {
     Statement read(db, "SELECT count(*) FROM cards WHERE project_id = ? AND deleted_at IS NULL;");
     read.bind(1, project_id);
