@@ -223,6 +223,7 @@ set(HOLDER_CORE_SOURCES
   src/platform/Fs.cpp
   src/platform/AtomicFileWrite.cpp
   src/text/Segment.cpp
+  src/text/EmojiData.cpp
   src/text/Stem.cpp
   src/text/StopwordData.cpp
   src/text/Stopwords.cpp

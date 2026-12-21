@@ -81,7 +81,7 @@ std::string piece(const std::string& text, const Span& span) {
 }
 
 // Raised whenever a scheme's splitting, folding or stemming changes, so stored results are stale.
-constexpr std::int32_t kTextVersion = 2;
+constexpr std::int32_t kTextVersion = 3;
 
 TokenKind kind(std::string_view token) {
   switch (holder::text::token_kind(token)) {

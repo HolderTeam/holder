@@ -121,7 +121,7 @@ TEST_CASE("The segments scheme gives every token with its kind, folding words", 
   CHECK(result.scheme == TokenizationScheme::Segments);
   CHECK(result.language == "en");
   CHECK(result.segmenter == "utf8proc");
-  CHECK(result.version == 2);
+  CHECK(result.version == 3);
   CHECK_FALSE(result.unicode_version.empty());
   CHECK(
       normalized(result) ==
@@ -174,8 +174,14 @@ TEST_CASE("A token's kind comes from its characters", "[text]") {
   // Emoji presentation: a variation selector, a skin tone, a joined sequence, a keycap, a flag.
   for (const std::string emoji : {"❤️", "👍🏽", "👨‍👩‍👧", "1️⃣", "🇬🇧"})
     CHECK(kind_of(emoji) == TokenKind::Emoji);
-  // A pictograph alone is a symbol until core knows each one's default presentation (#870).
-  for (const std::string symbol : {"©", "❤", "😀"})
+  // A pictograph alone is an emoji when it shows as one by default, as 😀 and ⌚ do.
+  for (const std::string emoji : {"😀", "⌚", "🏴"})
+    CHECK(kind_of(emoji) == TokenKind::Emoji);
+  // A tag-sequence flag is one emoji token: a black flag, tag letters and a cancel tag.
+  CHECK(kind_of("🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F") == TokenKind::Emoji);
+  CHECK(kind_of("🏴\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F") == TokenKind::Emoji);
+  // Shown as text by default, or asked to be by U+FE0E: a symbol.
+  for (const std::string symbol : {"©", "❤", "™", "😀\uFE0E", "⌚\uFE0E"})
     CHECK(kind_of(symbol) == TokenKind::Symbol);
 }
 
@@ -183,7 +189,7 @@ TEST_CASE("The index scheme gives kinds but no segmenter or sentences", "[text]"
   const auto result = tokenize({"cats 42", std::nullopt, TokenizeRequestScheme::Index});
   CHECK_FALSE(result.segmenter.has_value());
   CHECK_FALSE(result.sentences.has_value());
-  CHECK(result.version == 2);
+  CHECK(result.version == 3);
   REQUIRE(result.tokens.size() == 2);
   CHECK(result.tokens[0].kind == TokenKind::Word);
   CHECK(result.tokens[1].kind == TokenKind::Number);

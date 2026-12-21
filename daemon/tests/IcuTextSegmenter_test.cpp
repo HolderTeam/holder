@@ -43,11 +43,24 @@ TEST_CASE("ICU divides text into tokens and sentences by UTF-8 byte offsets", "[
 }
 
 TEST_CASE("ICU keeps each emoji sequence and punctuation mark whole", "[text]") {
-  // As core's own segmenter does: ❤️, a skin tone, a flag, a joined family, a keycap, then "!?".
-  const std::string text = "I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?";
+  // As core's own segmenter does: ❤️, a skin tone, flags, a joined family, a keycap, then "!?".
+  const std::string england = "🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F";
+  const std::string text = "I ❤️ those 👍🏽 🇬🇧 " + england + " 👨‍👩‍👧 😀 1️⃣!?";
   CHECK(
       pieces(text, holder::text::make_icu_text_segmenter()->segment(text, std::nullopt).tokens) ==
-      std::vector<std::string>{"I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"}
+      std::vector<std::string>{
+          "I",
+          "❤️",
+          "those",
+          "👍🏽",
+          "🇬🇧",
+          england,
+          "👨‍👩‍👧",
+          "😀",
+          "1️⃣",
+          "!",
+          "?"
+      }
   );
 }
 

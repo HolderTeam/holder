@@ -12,7 +12,8 @@ to its stem in the text's language."""
 type TokenKind = Literal["word", "number", "punctuation", "symbol", "emoji"]
 """What a token is, from its characters: a word has a letter; a number has a digit and no letter;
 punctuation has neither but a punctuation mark; an emoji is a pictograph shown as one, such as
-❤️ or 👍🏽, a keycap such as 1️⃣ or a flag; anything else is a symbol, such as © or a lone ❤."""
+😀, ❤️ or 👍🏽, a keycap such as 1️⃣ or a flag; anything else is a symbol, such as ©, a lone ❤, or 😀
+followed by U+FE0E, which asks for text."""
 
 
 class TokenizeRequest(Record):

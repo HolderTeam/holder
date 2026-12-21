@@ -18,34 +18,22 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from functools import cache
-from pathlib import Path
 
 from generators.stopword_lists import codes, fold, stopwords
+from generators.unicode_data import UNICODE, emoji_presentation, unicode_properties
 
-UNICODE = Path(__file__).resolve().parents[1] / "data" / "unicode"
 SEGMENTER = "utf8proc"
 """What core's fallback segmenter reports itself as."""
-
-
-def unicode_properties(path: Path, wanted: set[str] | None = None) -> dict[int, str]:
-    """Each code point's property value from a UCD file of `range ; value` lines."""
-    values = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        points, value = (part.strip() for part in line.split(";")[:2])
-        if wanted is not None and value not in wanted:
-            continue
-        first, _, last = points.partition("..")
-        for code in range(int(first, 16), int(last or first, 16) + 1):
-            values[code] = value
-    return values
 
 
 @cache
 def grapheme_classes() -> dict[int, str]:
     return unicode_properties(UNICODE / "GraphemeBreakProperty.txt")
+
+
+@cache
+def emoji_presentations() -> frozenset[int]:
+    return emoji_presentation()
 
 
 @cache
@@ -295,7 +283,9 @@ def token_kind(token: str) -> str:
     regional = sum(c.grapheme_class == "Regional_Indicator" for c in chars)
     pictograph = any(c.code in pictographs() for c in chars)
     presentation = any(c.code in (0xFE0F, 0x200D) or 0x1F3FB <= c.code <= 0x1F3FF for c in chars)
-    if any(c.code == 0x20E3 for c in chars) or regional >= 2 or (pictograph and presentation):
+    # Shown as emoji by default, unless a variation selector asks for text.
+    default = any(c.code in emoji_presentations() for c in chars) and not any(c.code == 0xFE0E for c in chars)
+    if any(c.code == 0x20E3 for c in chars) or regional >= 2 or (pictograph and (presentation or default)):
         return "emoji"
     if any(letter(c) for c in chars):
         return "word"
