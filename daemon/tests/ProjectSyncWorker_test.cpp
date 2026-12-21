@@ -19,7 +19,9 @@
 
 #include <chrono>
 #include <csignal>
+#include <functional>
 #include <optional>
+#include <stdexcept>
 #include <thread>
 
 namespace {
@@ -79,6 +81,72 @@ std::optional<holder::model::ProjectSyncState> load_sync_state(
   db.open(db_path);
   holder::project::ProjectSyncRepo sync(db);
   return sync.get(project_id);
+}
+
+constexpr holder::sync::ProjectSyncWorkerIntervals kPullIntervals{
+    .push_interval_seconds = 2000000000,
+    .pull_interval_seconds = 1,
+    .poll_interval_seconds = 1
+};
+constexpr holder::sync::ProjectSyncWorkerIntervals kPushIntervals{
+    .push_interval_seconds = 0,
+    .pull_interval_seconds = 3600,
+    .poll_interval_seconds = 1
+};
+
+// Runs the worker until [done] holds, checked every 100 ms, then stops it. A busy CI runner can
+// take several seconds to reach a sync, so the worker gets up to 30 seconds before the test's own
+// checks report what is missing.
+void run_worker_until(
+    const std::filesystem::path& db_path,
+    holder::sync::ProjectSyncWorkerIntervals intervals,
+    const std::function<bool()>& done
+) {
+  holder::core::SignalHandler signals;
+  holder::sync::ProjectSyncWorker worker(db_path, intervals);
+  std::thread thread([&worker, &signals]() {
+    worker.run(signals);
+  });
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  try {
+    while (!done() && std::chrono::steady_clock::now() < deadline)
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  } catch (...) {
+    // Stop and join the worker before the failure unwinds, or the thread's destructor terminates.
+    std::raise(SIGTERM);
+    thread.join();
+    throw;
+  }
+  std::raise(SIGTERM);
+  thread.join();
+}
+
+// Runs only the worker's startup passes, pull then repair: stopped before it starts, the worker
+// finishes them and returns without entering its loop.
+void run_worker_startup(const std::filesystem::path& db_path) {
+  holder::core::SignalHandler signals;
+  signals.request_stop(SIGTERM);
+  holder::sync::ProjectSyncWorker(db_path, kPullIntervals).run(signals);
+}
+
+// Whether the project's sync state exists and [check] holds for it.
+std::function<bool()> sync_state_where(
+    const std::filesystem::path& db_path,
+    std::string project_id,
+    std::function<bool(const holder::model::ProjectSyncState&)> check
+) {
+  return [db_path, project_id = std::move(project_id), check = std::move(check)] {
+    const auto state = load_sync_state(db_path, project_id);
+    return state && check(*state);
+  };
+}
+
+bool has_pull_status(const holder::model::ProjectSyncState& state) {
+  return state.last_pull_status.has_value();
+}
+
+bool has_push_status(const holder::model::ProjectSyncState& state) {
+  return state.last_push_status.has_value();
 }
 
 long long now_epoch_seconds() {
@@ -143,6 +211,22 @@ std::filesystem::path seed_real_card(
 
 } // namespace
 
+TEST_CASE("A failing check stops the worker and reaches the test", "[sync][worker]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto db_path = dir / "holder.db";
+  { auto db = holder::test::open_db_with_schema(db_path); }
+  CHECK_THROWS_AS(
+      run_worker_until(
+          db_path,
+          kPullIntervals,
+          []() -> bool {
+            throw std::runtime_error("check");
+          }
+      ),
+      std::runtime_error
+  );
+}
+
 TEST_CASE("ProjectSyncWorker repairs hidden cards at startup", "[sync][worker][repair]") {
   const auto dir = holder::test::make_temp_dir();
   const auto db_path = dir / "holder.db";
@@ -176,7 +260,7 @@ TEST_CASE("ProjectSyncWorker repairs hidden cards at startup", "[sync][worker][r
     }
   }
 
-  run_worker_for_seconds(db_path, 1);
+  run_worker_startup(db_path);
 
   auto db = holder::test::open_db_with_schema(db_path);
   holder::card::CardRepo cards(db);
@@ -295,7 +379,7 @@ TEST_CASE("ProjectSyncWorker pull failure uses pull retry lane", "[sync][worker]
     sync.record_push_result(project.project_id, "pushed", true, std::nullopt, now_epoch_seconds());
   }
 
-  run_worker_for_seconds(db_path, 2);
+  run_worker_until(db_path, kPullIntervals, sync_state_where(db_path, "proj-1", has_pull_status));
   const auto state = load_sync_state(db_path, "proj-1");
   REQUIRE(state.has_value());
   REQUIRE(state->last_pull_status.has_value());
@@ -362,7 +446,7 @@ TEST_CASE(
     sync.record_push_result("proj-1", "pushed", true, std::nullopt, now_epoch_seconds());
   }
 
-  run_worker_for_seconds(db_path, 2);
+  run_worker_until(db_path, kPullIntervals, sync_state_where(db_path, "proj-1", has_pull_status));
 
   const auto state = load_sync_state(db_path, "proj-1");
   REQUIRE(state.has_value());
@@ -403,7 +487,11 @@ TEST_CASE("ProjectSyncWorker push cycle records successful push", "[sync][worker
     sync.record_pull_result("proj-push", "succeeded", true, std::nullopt, now_epoch_seconds());
   }
 
-  run_worker_with_intervals_for_seconds(db_path, 0, 3600, 1, 2);
+  run_worker_until(
+      db_path,
+      kPushIntervals,
+      sync_state_where(db_path, "proj-push", has_push_status)
+  );
   const auto state = load_sync_state(db_path, "proj-push");
   REQUIRE(state.has_value());
   REQUIRE(state->last_push_status.has_value());
@@ -442,7 +530,17 @@ TEST_CASE("ProjectSyncWorker push cycle records pull failure", "[sync][worker]")
     );
   }
 
-  run_worker_with_intervals_for_seconds(db_path, 3600, 1, 1, 2);
+  run_worker_until(
+      db_path,
+      {.push_interval_seconds = 3600, .pull_interval_seconds = 1, .poll_interval_seconds = 1},
+      sync_state_where(
+          db_path,
+          "proj-pull-fail",
+          [](const auto& state) {
+            return state.last_pull_status != "succeeded";
+          }
+      )
+  );
   const auto state = load_sync_state(db_path, "proj-pull-fail");
   REQUIRE(state.has_value());
   REQUIRE(state->last_pull_status.has_value());
@@ -473,7 +571,11 @@ TEST_CASE("ProjectSyncWorker encrypted project push safety failure is recorded",
     sync.record_pull_result("proj-encrypted", "succeeded", true, std::nullopt, now_epoch_seconds());
   }
 
-  run_worker_with_intervals_for_seconds(db_path, 0, 3600, 1, 2);
+  run_worker_until(
+      db_path,
+      kPushIntervals,
+      sync_state_where(db_path, "proj-encrypted", has_push_status)
+  );
   const auto state = load_sync_state(db_path, "proj-encrypted");
   REQUIRE(state.has_value());
   REQUIRE(state->last_push_status.has_value());
@@ -594,13 +696,7 @@ TEST_CASE(
     create_project(projects, "proj-startup-postpull", local_dir, remote_dir.string(), "plain");
   }
 
-  run_worker_with_intervals_for_seconds(
-      db_path,
-      2000000000, // effectively disable push attempts
-      3600, // pull interval irrelevant for startup pass
-      1,
-      2
-  );
+  run_worker_startup(db_path);
 
   const auto state = load_sync_state(db_path, "proj-startup-postpull");
   REQUIRE(state.has_value());
@@ -687,7 +783,11 @@ TEST_CASE("ProjectSyncWorker catches post-push metrics refresh failure", "[sync]
 
   SyncWorkerHookGuard guard;
   holder::sync::ProjectSyncWorker::set_fail_post_push_metrics_for_tests(true);
-  run_worker_with_intervals_for_seconds(db_path, 0, 3600, 1, 2);
+  run_worker_until(
+      db_path,
+      kPushIntervals,
+      sync_state_where(db_path, "proj-post-push-metrics-fail", has_push_status)
+  );
 
   const auto state = load_sync_state(db_path, "proj-post-push-metrics-fail");
   REQUIRE(state.has_value());
