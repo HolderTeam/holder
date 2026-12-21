@@ -25,22 +25,22 @@ groups:
         licence: ISC
         licence_url: https://github.com/jedisct1/libsodium/blob/master/LICENSE
         contribution: >
-          libsodium supplies the authenticated encryption used for private project data. It gives
-          Holder established library routines for protecting project contents and checking their integrity.
+          libsodium supplies the authenticated encryption used for private project data. It is a widely
+          trusted cryptography library, independently audited by Dr Matthew Green of Cryptography Engineering.
       - name: OpenSSL
         url: https://openssl-library.org/
-        licence: OpenSSL licensing
+        licence: Apache 2.0
         licence_url: https://openssl-library.org/source/license/
         contribution: >
           Holder uses OpenSSL for operations including password-based key derivation and signing
-          requests to S3-compatible storage. That lets Holder build on maintained cryptographic implementations.
+          requests to S3-compatible storage. Trail of Bits audited its core cryptography library in 2024.
       - name: Snowball (libstemmer)
         url: https://snowballstem.org/
         licence: BSD 3-Clause
         licence_url: https://snowballstem.org/license.html
         contribution: >
-          Snowball reduces related word forms to a shared stem in Holder's text-processing API.
-          That lets scripts group word variants when analysing text in supported languages.
+          Snowball reduces related word forms to a shared stem in Holder's text-processing API, using
+          algorithms designed by Martin Porter, a pioneer of search. Scripts can group word variants in many languages.
       - name: utf8proc
         url: https://github.com/JuliaStrings/utf8proc
         licence: utf8proc licence and Unicode data terms
@@ -67,35 +67,35 @@ groups:
           That makes scans available to search alongside documents that already contain text.
       - name: Leptonica
         url: https://www.leptonica.org/
-        licence: Leptonica licence
+        licence: BSD 2-Clause style
         licence_url: https://github.com/DanBloomberg/leptonica/blob/master/leptonica-license.txt
         contribution: >
           Leptonica decodes PNG and JPEG attachments into images Tesseract can recognise.
           This makes ordinary photos and screenshots available to Holder's text extraction.
       - name: ICU
         url: https://icu.unicode.org/
-        licence: ICU licensing
+        licence: Unicode License v3
         licence_url: https://github.com/unicode-org/icu/blob/main/LICENSE
         contribution: >
           ICU finds sentence boundaries when Holder prepares documents for translation.
-          Its locale-aware rules help Holder send complete sentences to the translation engine.
+          It is the Unicode Consortium's own library, also used by Apple, Google and Microsoft.
       - name: CTranslate2
         url: https://opennmt.net/CTranslate2/
         licence: MIT
         licence_url: https://github.com/OpenNMT/CTranslate2/blob/master/LICENSE
         contribution: >
-          CTranslate2 runs Holder's installed translation models on the CPU. After installing a
-          language pack, you can translate extracted document text on your own computer.
+          CTranslate2, from the OpenNMT project started by Harvard NLP and SYSTRAN, runs Holder's
+          translation models on the CPU. After installing a language pack, you can translate document text on your own computer.
       - name: SentencePiece
         url: https://github.com/google/sentencepiece
         licence: Apache 2.0
         licence_url: https://github.com/google/sentencepiece/blob/master/LICENSE
         contribution: >
           SentencePiece turns text into the subword tokens many of Holder's translation models expect
-          and turns their output back into readable text. It gives those packs a common tokenizer.
+          and turns their output back into readable text. It comes from Google.
       - name: libarchive
         url: https://www.libarchive.org/
-        licence: libarchive licensing
+        licence: BSD 2-Clause (mostly)
         licence_url: https://github.com/libarchive/libarchive/blob/master/COPYING
         contribution: >
           libarchive reads the ZIP files that distribute translation packs. Holder can unpack the
@@ -112,14 +112,14 @@ groups:
     projects:
       - name: GTK
         url: https://www.gtk.org/
-        licence: GTK licence
+        licence: LGPL 2.1 or later
         licence_url: https://github.com/GNOME/gtk/blob/main/COPYING
         contribution: >
           GTK provides Holder's desktop windows, controls and input handling. The same toolkit lets
           Holder share its desktop interface across Linux, macOS and Windows.
       - name: Libadwaita
         url: https://gnome.pages.gitlab.gnome.org/libadwaita/
-        licence: Libadwaita licence
+        licence: LGPL 2.1 or later
         licence_url: https://github.com/GNOME/libadwaita/blob/main/COPYING
         contribution: >
           Libadwaita supplies the desktop app's higher-level widgets, including preferences and
@@ -164,14 +164,14 @@ groups:
         licence_url: https://www.boost.org/doc/user-guide/bsl.html
         contribution: >
           Boost.Asio and Boost.Beast handle networking and HTTP in the daemon, which serves the
-          desktop app and API clients. Holder builds on libraries admitted through Boost's formal review process.
+          desktop app and API clients. Over 40 Boost libraries have gone on to become part of the C++ standard.
       - name: libcurl
         url: https://curl.se/libcurl/
         licence: curl licence
         licence_url: https://curl.se/docs/copyright.html
         contribution: >
           libcurl handles the daemon's outgoing HTTP requests, including model downloads and cloud
-          storage transfers. Holder reuses the same mature transfer library across platforms.
+          storage transfers. NASA, carmakers and TV makers rely on the same library.
       - name: JSON for Modern C++ (nlohmann/json)
         url: https://json.nlohmann.me/
         licence: MIT
@@ -246,7 +246,7 @@ groups:
           to get Git-based sync working across your computers.
       - name: Ollama
         url: https://ollama.com/
-        licence: Ollama software licence (MIT)
+        licence: MIT
         licence_url: https://github.com/ollama/ollama/blob/main/LICENSE
         contribution: >
           Ollama runs supported AI models on your computer. Holder can send requests to those models
@@ -263,14 +263,14 @@ groups:
 
 <section class="page-panel foundations-hero">
   <h1>Built on solid foundations</h1>
-  <p class="lead">Standing on the shoulders of giants.</p>
+  <p class="lead">The same engines the biggest technology companies rely on.</p>
   <p>
     Decades of the finest open-source engineering power the way Holder searches, protects and preserves your knowledge.
   </p>
   <p>
-    Holder is independent by design. Its foundations are the software inside billions of devices and
-    applications, the version control created for the Linux kernel, and a text recognition engine
-    developed at HP Labs and Google.
+    Holder is independent, but it does not stand alone. Inside it is the database in billions of
+    devices, the version control created for the Linux kernel, and text recognition developed at
+    HP Labs and Google.
   </p>
 </section>
 
@@ -327,13 +327,14 @@ groups:
   <div class="grid three">
     <article class="card foundations-feature">
       <h2>libsodium and OpenSSL</h2>
-      <h3>Established cryptography</h3>
+      <h3>Encryption you don’t have to take on trust</h3>
       <p>
-        Cryptography is not something to reinvent. Holder uses libsodium for authenticated encryption of
-        private project data and OpenSSL for tasks including deriving keys from passwords. Independent
-        specialists at Trail of Bits have audited OpenSSL.
+        Cryptography is not something to reinvent. Holder encrypts private project data with libsodium
+        and derives keys from passwords with OpenSSL. Both have been independently audited: libsodium
+        by Dr Matthew Green of Cryptography Engineering, and OpenSSL by Trail of Bits.
       </p>
       <p>
+        <a href="https://www.privateinternetaccess.com/blog/libsodium-audit-results/">libsodium audit</a> ·
         <a href="https://openssl-library.org/post/2024-05-02-ostif/">OpenSSL audit</a>
       </p>
     </article>
@@ -347,8 +348,8 @@ groups:
       </p>
       <p>
         Unlike some other applications that embed an entire web browser to display their interface,
-        Holder uses native desktop widgets, so it feels responsive and at home on your desktop,
-        whether you use Linux, macOS or Windows.
+        Holder’s interface is real desktop code, not a web page, so it starts quickly and stays light on Linux, macOS
+        and Windows, with no hidden web browser.
       </p>
       <p><a href="https://developer.gnome.org/documentation/introduction/overview/libraries.html">The GNOME platform</a></p>
     </article>
@@ -361,13 +362,46 @@ groups:
         or use NetworkX to explore a graph of your cards and their links.
       </p>
       <p>
-        These tools are used by scientists, researchers, engineers and academics around the world.
-        Holder makes them available for exploring your own knowledge.
+        Scientists, researchers, engineers and academics around the world use these tools. Holder
+        hands them your knowledge already shaped as tables and graphs.
       </p>
       <p>
         <a href="https://pandas.pydata.org/docs/getting_started/overview.html">pandas</a> ·
         <a href="https://networkx.org/documentation/stable/">NetworkX</a>
       </p>
+    </article>
+  </div>
+
+  <div class="grid three">
+    <article class="card foundations-feature">
+      <h2>curl</h2>
+      <h3>Trusted to move data</h3>
+      <p>
+        Holder downloads language packs and syncs with cloud storage through libcurl, the same transfer
+        library that NASA, carmakers and TV makers rely on.
+      </p>
+      <p><a href="https://curl.se/docs/companies.html">Who uses curl</a></p>
+    </article>
+
+    <article class="card foundations-feature">
+      <h2>ICU</h2>
+      <h3>Every language, handled properly</h3>
+      <p>
+        ICU is the Unicode Consortium’s own library for text in the world’s languages. Apple, Google and
+        Microsoft use it in their operating systems. Holder uses it to find sentence boundaries in your documents.
+      </p>
+      <p><a href="https://icu.unicode.org/home#h.f9qwubthqabj">Who uses ICU</a></p>
+    </article>
+
+    <article class="card foundations-feature">
+      <h2>CTranslate2 and SentencePiece</h2>
+      <h3>Translation on your own computer</h3>
+      <p>
+        Holder translates documents with CTranslate2, from the OpenNMT project started by Harvard NLP
+        and SYSTRAN, and SentencePiece from Google. Once a language pack is installed, your text stays
+        on your computer.
+      </p>
+      <p><a href="https://opennmt.net/">The OpenNMT project</a></p>
     </article>
   </div>
 </section>
@@ -376,9 +410,10 @@ groups:
   <div class="section-head">
     <h2>Built to last</h2>
     <p>
-      Your choice of knowledge software should serve you for decades. Holder uses documented formats and
-      publishes its source code under the GPL so your ability to read and work with your knowledge can
-      outlast any one company, including ours.
+      Your choice of knowledge software should serve you for decades. Holder keeps your knowledge in plain
+      Markdown files in a Git repository, tests every change automatically, and publishes its source code
+      under the GPL, so your ability to read and work with your knowledge can outlast any one company,
+      including ours.
     </p>
   </div>
   <div class="button-row">
