@@ -2117,9 +2117,14 @@ def test_automatic_ocr_and_translation_reuse_language_detection(tmp_path, monkey
             lambda state: state["status"] in ("completed", "failed"),
         )
         assert imported["status"] == "completed", imported
-        saved = eventually(lambda: api.call("list_asset_extractions", project_id=project,
-                                            asset_id=imported["asset_id"]), bool, daemon=daemon,
-                           observe_after_timeout=40)
+        try:
+            saved = eventually(
+                lambda: api.call("list_asset_extractions", project_id=project, asset_id=imported["asset_id"]),
+                bool, daemon=daemon, observe_after_timeout=40,
+            )
+        except AssertionError as error:
+            error.add_note("OCR timing evidence for #899. See https://github.com/HolderTeam/holder/issues/899")
+            raise
         arguments = {
             "project_id": project, "resource_id": imported["resource_id"],
             "asset_id": imported["asset_id"], "extraction_id": saved[0]["extraction_id"],
