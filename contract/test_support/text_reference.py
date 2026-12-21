@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from generators.core.stopwords import codes, fold, stopwords
+from generators.stopword_lists import codes, fold, stopwords
 
 UNICODE = Path(__file__).resolve().parents[1] / "data" / "unicode"
 SEGMENTER = "utf8proc"
@@ -319,7 +319,10 @@ def stopword_lists() -> tuple[dict[str, str], dict[str, frozenset[str]]]:
 
 def segments(text: str, language: str | None) -> dict:
     """The segments scheme, as core gives it with its fallback segmenter: a Tokenization's fields
-    apart from version and unicode_version."""
+    apart from version and unicode_version. Text core refuses, with a NUL or a lone surrogate,
+    which isn't UTF-8, raises ValueError."""
+    if "\0" in text or any(0xD800 <= ord(c) <= 0xDFFF for c in text):
+        raise ValueError("Text must be valid UTF-8 without NUL characters.")
     chars = characters(text)
     encoded = text.encode()
     selectors, lists = stopword_lists()

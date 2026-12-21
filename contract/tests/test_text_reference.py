@@ -1,9 +1,15 @@
 """The Python text reference on cases core's own tests fix, without a core to compare with."""
 
+import subprocess
+import sys
 import unicodedata
 from pathlib import Path
 
+import pytest
+
 from test_support.text_reference import pictographs, segments
+
+CONTRACT = Path(__file__).resolve().parents[1]
 
 
 def tokens(text, language=None):
@@ -49,3 +55,17 @@ def test_example_texts_keep_to_characters_every_unicode_version_knows():
         for char in path.read_text(encoding="utf-8"):
             assert unicodedata.category(char) != "Cn", (path.name, f"U+{ord(char):04X}")
     assert 0x1F600 in pictographs() and 0xA9 in pictographs()
+
+
+def test_text_core_refuses_is_refused():
+    for text in ("A\0B", "A\ud800B"):
+        with pytest.raises(ValueError):
+            segments(text, None)
+
+
+def test_the_reference_needs_only_the_standard_library():
+    # -S leaves out site-packages, so Pydantic and the generators' other dependencies.
+    code = "import test_support.text_reference as t; print(len(t.segments('Hello there.', 'en')['tokens']))"
+    result = subprocess.run([sys.executable, "-S", "-c", code], cwd=CONTRACT, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "3"
