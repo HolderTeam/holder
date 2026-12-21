@@ -87,9 +87,8 @@ jobs:
     with:
       platforms: '["linux","macos","windows"]'
   live:
-    # Live tests against a holderd built from this tree. Daemon CI caches that build and, on main,
-    # publishes it to holder-sdk, so a change that leaves the daemon alone takes it from one of
-    # them; otherwise this job builds it once, borrowing Daemon CI's compiler cache.
+    # Shared CI supplies its daemon artifact when available. Standalone and Python-only
+    # runs restore a previous build, fetch it from holder-sdk, or build it locally.
     needs: [changes, core-sdk]
     if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04

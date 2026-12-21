@@ -1,44 +1,13 @@
 name: Desktop / CI
 run-name: ${{ inputs.release_request || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
+# Manual entry point and job source for generated shared-ci.yml. Regenerate after editing jobs.
 # Builds and tests the GTK desktop app in apps/desktop/gtk/ on Linux (Ubuntu 24.04, with the
 # staged artifact, and Ubuntu 26.04), macOS and Windows. The artifacts keep the names staging
 # looks for: holder-desktop-linux-x86_64, holder-desktop-macos and holder-desktop-windows, with a
 # -release suffix for build_type=release.
 
 on:
-  # Pull requests always start this workflow so that its required result check is reported;
-  # the changes job selects the desktop and Linux integration jobs. Keep its patterns in step with these paths.
-  pull_request:
-  push:
-    branches:
-      - main
-    paths:
-      - VERSION
-      - apps/desktop/**
-      - .gitmodules
-      - api/**
-      - cli/**
-      - common/**
-      - core/**
-      - daemon/CMakeLists.txt
-      - daemon/assets/**
-      - daemon/cmake/**
-      - daemon/config/**
-      - daemon/packaging/**
-      - daemon/schema/**
-      - daemon/src/**
-      - daemon/submodules/**
-      - daemon/docs/pdf-demonstrations/locke-commonplace-books-1706.pdf
-      - daemon/tests/fixtures/ocr/fiche-par-idee.pdf
-      - .github/actions/core-ubuntu-packages/**
-      - .github/workflows/desktop-ci.yml
-      - .github/workflows/daemon-ubuntu-packages.yml
-      - .github/scripts/fetch-core-debs.sh
-      - .github/scripts/fetch-daemon-debs.sh
-      - .github/scripts/publish-daemon-debs.sh
-      - .github/scripts/ubuntu-daemon-package-key.sh
-      - .github/scripts/tests/test_ubuntu_daemon_packages.py
   workflow_dispatch:
     inputs:
       release_request:
@@ -98,7 +67,7 @@ jobs:
           # Always build on manual runs and pushes with no available base.
           if [[ -v changed ]]; then
             printf '%s\n' "$changed"
-            if ! grep -qE '^(VERSION$|apps/desktop/|\.github/workflows/desktop-ci\.yml$)' <<< "$changed"; then
+            if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/generate-shared-ci\.py)$)' <<< "$changed"; then
               desktop=false
               linux_integration=false
               if grep -qE \
@@ -802,5 +771,5 @@ jobs:
             def expected($selected): if $selected == "true" then "success" else "skipped" end;
             .changes.result == "success" and
             ([.linux, .macos, .windows] | all(.result == expected($desktop))) and
-            ([.["linux-resolute"], .["linux-daemon-resolute"], .["linux-behave"]] |
-              all(.result == expected($integration)))' <<< "$RESULTS" > /dev/null
+            ([.["linux-resolute"], .["linux-behave"]] | all(.result == expected($integration))) and
+            ($integration != "true" or .["linux-daemon-resolute"].result == "success")' <<< "$RESULTS" > /dev/null

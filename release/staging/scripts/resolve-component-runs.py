@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Select successful, unexpired component artifacts and their source revisions.
 
-The backend comes from automatic Shared / CI or a manual Daemon / CI Release run. The desktop comes from a Desktop / CI run in the same
-repository, built from the same apps/desktop/ source as the backend's commit: the two commits
-may differ (Desktop / CI runs on main only when the desktop changes), but the desktop's Git tree
-must not; the root product version must match too. Without a desktop run ID, the newest such run is chosen."""
+Development artifacts come from Shared / CI or the standalone component workflows.
+Desktop source and the root product version must match the backend's commit.
+Without a desktop run ID, select the newest matching artifact."""
 import argparse
+from functools import cache
+from itertools import count
 import json
 import os
 import subprocess
@@ -34,23 +35,68 @@ def candidate_runs(repository, workflow, branch, provided, request):
                    branch=branch, status="success", per_page="30")["workflow_runs"]
 
 
-def has_artifact(repository, run, artifact, request):
-    if run["status"] != "completed" or run["conclusion"] != "success":
+def run_passed(repository, run, request, *, desktop=False):
+    if run["status"] != "completed":
         return False
+    if not desktop or run["path"] != ".github/workflows/shared-ci.yml":
+        return run["conclusion"] == "success"
+
+    # A partial rerun can leave the desktop result in an earlier attempt.
+    latest = None
+    for page in count(1):
+        jobs = request(f"repos/{repository}/actions/runs/{run['id']}/jobs",
+                       filter="all", per_page="100", page=str(page))["jobs"]
+        for job in jobs:
+            if job["name"] == "Desktop CI result" and (
+                    latest is None or job.get("run_attempt", 1) > latest.get("run_attempt", 1)):
+                latest = job
+        if len(jobs) < 100:
+            break
+    return latest is not None and latest["status"] == "completed" and latest["conclusion"] == "success"
+
+
+def has_artifact(repository, run, artifact, request):
     artifacts = request(f"repos/{repository}/actions/runs/{run['id']}/artifacts")["artifacts"]
     return any(item["name"] == artifact and not item["expired"] for item in artifacts)
 
 
-def resolve(repository, workflow, branch, artifact, provided="", request=api, accept=None):
-    """Return (run ID, head commit) of the newest successful run with the artifact that accept allows."""
+def resolve(repository, workflow, branch, artifact, provided="", request=api, accept=None, *, desktop=False):
+    """Return (run ID, head commit) of the newest passing build with an accepted artifact."""
     for run in candidate_runs(repository, workflow, branch, provided, request):
-        if has_artifact(repository, run, artifact, request) and (accept is None or accept(run["head_sha"])):
+        if (run_passed(repository, run, request, desktop=desktop)
+                and has_artifact(repository, run, artifact, request)
+                and (accept is None or accept(run["head_sha"]))):
             return str(run["id"]), run["head_sha"]
     if provided:
         raise ValueError(f"Run {repository}#{provided} is not a successful run with an unexpired {artifact} artifact"
                          + (" built from the backend's desktop source" if accept else ""))
     raise ValueError(f"No successful {workflow} run on {repository}@{branch} has an unexpired {artifact} artifact"
                      + (" built from the backend's desktop source" if accept else ""))
+
+
+def resolve_desktop(repository, branch, artifact, provided, request, accept, build_type):
+    if provided or build_type == "Release":
+        return resolve(repository, "desktop-ci.yml", branch, artifact, provided, request, accept,
+                       desktop=build_type != "Release")
+
+    # Query by artifact name so intervening Shared CI runs without a desktop
+    # build cannot push a usable artifact out of the search window.
+    for page in count(1):
+        candidates = request(f"repos/{repository}/actions/artifacts",
+                             name=artifact, per_page="100", page=str(page))["artifacts"]
+        for item in candidates:
+            source = item.get("workflow_run") or {}
+            if (item["name"] != artifact or item["expired"] or source.get("head_branch") != branch
+                    or source["head_repository_id"] != source["repository_id"] or not accept(source["head_sha"])):
+                continue
+            run = request(f"repos/{repository}/actions/runs/{source['id']}")
+            if (run["path"] in (".github/workflows/shared-ci.yml", ".github/workflows/desktop-ci.yml")
+                    and accept(run["head_sha"]) and run_passed(repository, run, request, desktop=True)):
+                return str(run["id"]), run["head_sha"]
+        if len(candidates) < 100:
+            break
+    raise ValueError(f"No successful Shared CI or Desktop CI run on {repository}@{branch} has an "
+                     f"unexpired {artifact} artifact built from the backend's desktop source")
 
 
 def subtree(repository, commit, path, request=api):
@@ -88,10 +134,13 @@ def select(platform, build_type, repository, branch, desktop_run="", backend_run
                                       backend_run, request)
     tree = subtree(repository, backend_sha, DESKTOP_PATH, request)
     version = version_blob(repository, backend_sha, request)
-    desktop_id, desktop_sha = resolve(repository, "desktop-ci.yml", branch, desktop_artifact, desktop_run, request,
-                                      accept=lambda sha: sha == backend_sha or (
-                                          subtree(repository, sha, DESKTOP_PATH, request) == tree
-                                          and version_blob(repository, sha, request) == version))
+    @cache
+    def matching_desktop(sha):
+        return sha == backend_sha or (subtree(repository, sha, DESKTOP_PATH, request) == tree
+                                      and version_blob(repository, sha, request) == version)
+
+    desktop_id, desktop_sha = resolve_desktop(repository, branch, desktop_artifact, desktop_run, request,
+                                              matching_desktop, build_type)
     return {"backend_run_id": backend_id, "backend_commit": backend_sha, "backend_artifact": backend_artifact,
             "desktop_run_id": desktop_id, "desktop_commit": desktop_sha, "desktop_artifact": desktop_artifact,
             "desktop_tree": tree}

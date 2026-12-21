@@ -54,6 +54,9 @@ jobs:
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
+        # These conformance modules only exercise holderd over HTTP. Keep shared
+        # helpers and mixed C API/HTTP tests in both selections.
+        changed=$(grep -vE '^contract/tests/conformance/(holder_http|test_(backlinks|extractions|location_binding|recovery_retry|schemathesis|searchable))\.py$' <<< "$changed" || true)
         if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/core-sdk/)' <<< "$changed"; then
           echo "core=true" >> "$GITHUB_OUTPUT"
         else
@@ -589,7 +592,7 @@ jobs:
         # its contract routes run in), and core's tests run in Core / CI, so changes only to those
         # don't select the daemon jobs. The contract's conformance tests run here over HTTP.
         # These exclusions also apply in the generated automatic graph.
-        changed=$(grep -vE '^core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)' <<< "$changed" || true)
+        changed=$(grep -vE '^(core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)|contract/tests/conformance/test_capi_maps\.py$)' <<< "$changed" || true)
         if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
           echo "daemon=true" >> "$GITHUB_OUTPUT"
         else
@@ -711,16 +714,6 @@ jobs:
         python -m test_support.coverage_report --junit "$RUNNER_TEMP/contract-conformance.xml" \
           --link-prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)/" >> "$GITHUB_STEP_SUMMARY"
         exit "$status"
-    - name: Compute staged daemon cache key
-      id: daemon-cache
-      if: github.repository == 'HolderTeam/holder'
-      run: echo "key=$(.github/scripts/linux-daemon-cache-key.sh "$BUILD_TYPE")" >> "$GITHUB_OUTPUT"
-    - name: Save staged daemon
-      if: github.repository == 'HolderTeam/holder'
-      uses: actions/cache/save@v6
-      with:
-        path: daemon/out/artifacts/linux-backend
-        key: ${{ steps.daemon-cache.outputs.key }}
   daemon-macos:
     needs:
     - daemon-resolve
@@ -832,19 +825,24 @@ jobs:
         GH_TOKEN: ${{ steps.token.outputs.token }}
       run: .github/scripts/prune-sdk-releases.sh ubuntu-daemon-debs- 64
   daemon-ubuntu-packages:
-    if: github.repository == 'HolderTeam/holder' && 'RelWithDebInfo' != 'Release' && !contains(github.event.pull_request.labels.*.name,
-      'ci:skip-launchpad-packages')
     needs:
     - daemon-resolve
-    - sdk-linux
-    strategy:
-      fail-fast: false
-      matrix:
-        series: ${{ fromJSON(github.event_name == 'pull_request' && '["resolute"]' || '["noble","resolute"]') }}
-    uses: ./.github/workflows/daemon-ubuntu-packages.yml
-    with:
-      series: ${{ matrix.series }}
-      core_packages: ${{ 'source' || 'source' }}
+    - ubuntu-packages-noble
+    - ubuntu-packages-resolute
+    if: '!cancelled() && needs.daemon-resolve.result == ''success'' && (github.repository == ''HolderTeam/holder''
+      && ''RelWithDebInfo'' != ''Release'' && !contains(github.event.pull_request.labels.*.name, ''ci:skip-launchpad-packages''))'
+    runs-on: ubuntu-24.04
+    steps:
+    - env:
+        NOBLE: ${{ needs.ubuntu-packages-noble.result }}
+        RESOLUTE: ${{ needs.ubuntu-packages-resolute.result }}
+      run: |-
+        if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+          test "$NOBLE" = skipped
+        else
+          test "$NOBLE" = success
+        fi
+        test "$RESOLUTE" = success
   daemon-result:
     name: Daemon CI result
     if: always()
@@ -960,26 +958,53 @@ jobs:
     needs:
     - python-changes
     - sdk-linux
-    if: needs.python-changes.outputs.python == 'true'
+    - daemon-changes
+    - daemon-linux
+    if: '!cancelled() && needs.python-changes.outputs.python == ''true'' && needs.sdk-linux.result == ''success''
+      && needs.daemon-changes.result == ''success'''
     runs-on: ubuntu-24.04
     env:
       BUILD_TYPE: RelWithDebInfo
       STAGE: ${{ github.workspace }}/daemon/out/artifacts/linux-backend
+      USE_DAEMON_ARTIFACT: ${{ needs.daemon-linux.result == 'success' }}
     steps:
+    - name: Report unavailable daemon for Python live tests
+      if: needs.daemon-changes.outputs.daemon == 'true' && needs.daemon-linux.result != 'success'
+      run: |-
+        echo "Python live tests were skipped because the required Linux daemon build did not succeed." | tee -a "$GITHUB_STEP_SUMMARY"
+        exit 1
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
+    - name: Download the Linux backend
+      uses: actions/download-artifact@v8
+      with:
+        name: holder-daemon-linux-x86_64${{ env.BUILD_TYPE == 'Release' && '-release' || '' }}
+        path: ${{ runner.temp }}/linux-daemon
+      if: env.USE_DAEMON_ARTIFACT == 'true'
+    - name: Verify and unpack the Linux backend
+      run: |
+        set -euo pipefail
+        cd "$RUNNER_TEMP/linux-daemon"
+        sha256sum --check holder-daemon-linux-x86_64.tar.gz.sha256
+        mkdir -p "$STAGE"
+        tar -xzf holder-daemon-linux-x86_64.tar.gz -C "$STAGE"
+        test "$(cat "$STAGE/release/holder-daemon-commit.txt")" = "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+        test -x "$STAGE/usr/bin/holderd"
+      if: env.USE_DAEMON_ARTIFACT == 'true'
     - id: key
       name: Compute staged daemon cache key
       run: echo "key=$(.github/scripts/linux-daemon-cache-key.sh "$BUILD_TYPE")" >> "$GITHUB_OUTPUT"
+      if: env.USE_DAEMON_ARTIFACT != 'true'
     - id: restore
       uses: actions/cache/restore@v6
       with:
         path: daemon/out/artifacts/linux-backend
         key: ${{ steps.key.outputs.key }}
+      if: env.USE_DAEMON_ARTIFACT != 'true'
     - id: shelf
       name: Download the daemon for this tree from holder-sdk
-      if: steps.restore.outputs.cache-hit != 'true'
+      if: env.USE_DAEMON_ARTIFACT != 'true' && (steps.restore.outputs.cache-hit != 'true')
       run: .github/scripts/fetch-daemon-build.sh "${{ steps.key.outputs.key }}" "$STAGE"
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
       with:
@@ -1245,6 +1270,733 @@ jobs:
         jq -e --arg selected "$SELECTED" '
           .changes.result == "success" and
           ([.check, .["core-sdk"], .live, .sanitizers, .macos, .windows] | all(.result == (if $selected == "true" then "success" else "skipped" end)))' <<< "$RESULTS" > /dev/null
+  desktop-changes:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      desktop: ${{ steps.select.outputs.desktop }}
+      linux_integration: ${{ steps.select.outputs.linux_integration }}
+    steps:
+    - if: github.event_name != 'workflow_dispatch'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - id: select
+      name: Select jobs from the changed paths
+      env:
+        EVENT: ${{ github.event_name }}
+        BUILD_TYPE: ${{ '' }}
+        BEFORE: ${{ github.event.before }}
+      run: |
+        case "$BUILD_TYPE" in
+          ""|debug|debugoptimized|release) ;;
+          *) echo "build_type must be blank, debug, debugoptimized or release; got '$BUILD_TYPE'" >&2; exit 1 ;;
+        esac
+        desktop=true
+        linux_integration=true
+        if [[ "$EVENT" == pull_request ]]; then
+          # The pull request merge commit's parents are the base and the pull request head.
+          changed=$(git diff --no-renames --name-only HEAD^1...HEAD^2)
+        elif [[ "$EVENT" == push ]] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+          changed=$(git diff --no-renames --name-only "$BEFORE" HEAD)
+        fi
+        # Always build on manual runs and pushes with no available base.
+        if [[ -v changed ]]; then
+          printf '%s\n' "$changed"
+          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/generate-shared-ci\.py)$)' <<< "$changed"; then
+            desktop=false
+            linux_integration=false
+            if grep -qE \
+              -e '^(\.gitmodules$|(api|cli|common|core)/)' \
+              -e '^daemon/((assets|cmake|config|packaging|schema|src|submodules)/|CMakeLists\.txt$)' \
+              -e '^daemon/(docs/pdf-demonstrations/locke-commonplace-books-1706|tests/fixtures/ocr/fiche-par-idee)\.pdf$' \
+              -e '^\.github/(actions/core-ubuntu-packages/|workflows/daemon-ubuntu-packages\.yml$)' \
+              -e '^\.github/scripts/(fetch-core-debs|fetch-daemon-debs|publish-daemon-debs|ubuntu-daemon-package-key)\.sh$' \
+              -e '^\.github/scripts/tests/test_ubuntu_daemon_packages\.py$' <<< "$changed"; then
+              linux_integration=true
+            fi
+          fi
+        fi
+        printf 'desktop=%s\nlinux_integration=%s\n' "$desktop" "$linux_integration" >> "$GITHUB_OUTPUT"
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+  desktop-linux:
+    needs:
+    - desktop-changes
+    if: needs.desktop-changes.outputs.desktop == 'true'
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+      MESON_BUILD_TYPE: ${{ '' || 'debugoptimized' }}
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Check out holder
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Install dependencies
+      run: |
+        set -euo pipefail
+
+        sudo apt-get update
+        sudo apt-get install -y \
+          appstream \
+          at-spi2-core \
+          dbus-x11 \
+          desktop-file-utils \
+          libadwaita-1-dev \
+          libgee-0.8-dev \
+          libglib2.0-bin \
+          libgtk-4-dev \
+          libpoppler-glib-dev \
+          libgtksourceview-5-dev \
+          libjson-glib-dev \
+          libsoup-3.0-dev \
+          libspelling-1-dev \
+          libvte-2.91-gtk4-dev \
+          meson \
+          ninja-build \
+          pkg-config \
+          valac \
+          xvfb
+    - name: Configure Meson
+      run: |
+        meson setup build-linux \
+          --prefix=/usr \
+          --buildtype="$MESON_BUILD_TYPE" \
+          -Dtests=true \
+          -Dterminal=true
+    - name: Build desktop and tests
+      run: meson compile -C build-linux
+    - name: Run tests
+      env:
+        GTK_A11Y: atspi
+        NO_AT_BRIDGE: '0'
+        GDK_BACKEND: x11
+        GSK_RENDERER: cairo
+        ADW_DISABLE_PORTAL: '1'
+        GIO_USE_VFS: local
+      run: |
+        xvfb-run -a dbus-run-session -- python3 integration/run.py --headless-child \
+          meson test \
+            -C build-linux \
+            --print-errorlogs \
+            --num-processes 8
+    - name: Stage installed desktop
+      run: |
+        set -euo pipefail
+
+        stage_dir="${PWD}/out/artifacts/linux-desktop"
+        install -d "${stage_dir}/release"
+
+        DESTDIR="${stage_dir}" meson install -C build-linux
+
+        # AppImage launchers do not use the system man-page hierarchy.
+        rm -rf "${stage_dir}/usr/share/man"
+
+        # GSettings normally compiles schemas at system package install time.
+        # Compile the isolated schema set so the staged application is usable
+        # without writing to the host's /usr tree.
+        glib-compile-schemas \
+          "${stage_dir}/usr/share/glib-2.0/schemas"
+
+        python3 scripts/product_version.py \
+          > "${stage_dir}/release/holder-desktop-version.txt"
+        install -m 0644 compatibility/daemon-api.json \
+          "${stage_dir}/release/holder-desktop-daemon-api.json"
+        printf '%s\n' "${GITHUB_SHA}" \
+          > "${stage_dir}/release/holder-desktop-commit.txt"
+
+        mkdir -p "${stage_dir}/release"
+        printf '{"commit":"%s","build_type":"%s","version":"%s"}\n' \
+          "$(git rev-parse HEAD)" "$MESON_BUILD_TYPE" "$(python3 scripts/product_version.py)" \
+          > "${stage_dir}/release/holder-desktop-build.json"
+
+        (
+          cd "${stage_dir}"
+          find . \( -type f -o -type l \) \
+            ! -path './release/holder-desktop-manifest.txt' \
+            | sed 's#^\./##' \
+            | sort \
+            > release/holder-desktop-manifest.txt
+        )
+
+        find "${stage_dir}" -type f | sort
+    - name: Smoke-test staged desktop
+      run: |
+        set -euo pipefail
+
+        stage_dir="${PWD}/out/artifacts/linux-desktop"
+        schema_dir="${stage_dir}/usr/share/glib-2.0/schemas"
+        expected_version="$(python3 scripts/product_version.py)"
+
+        test -x "${stage_dir}/usr/bin/holder-desktop"
+        test -f "${schema_dir}/team.holder.Holder.gschema.xml"
+        test -f "${schema_dir}/gschemas.compiled"
+        test -f "${stage_dir}/usr/share/holder-desktop/holder.jpg"
+        test -f "${stage_dir}/usr/share/icons/hicolor/512x512/apps/team.holder.Holder.png"
+        test -f "${stage_dir}/usr/share/applications/team.holder.Holder.desktop"
+        test -f "${stage_dir}/usr/share/metainfo/team.holder.Holder.metainfo.xml"
+        test -f "${stage_dir}/release/holder-desktop-daemon-api.json"
+        test -f "${stage_dir}/release/holder-desktop-manifest.txt"
+
+        test "$(cat "${stage_dir}/release/holder-desktop-version.txt")" = \
+          "${expected_version}"
+        grep -qx 'usr/bin/holder-desktop' \
+          "${stage_dir}/release/holder-desktop-manifest.txt"
+        python3 -m json.tool \
+          "${stage_dir}/release/holder-desktop-daemon-api.json" >/dev/null
+
+        desktop-file-validate \
+          "${stage_dir}/usr/share/applications/team.holder.Holder.desktop"
+        appstreamcli validate --no-net \
+          "${stage_dir}/usr/share/metainfo/team.holder.Holder.metainfo.xml"
+
+        GSETTINGS_SCHEMA_DIR="${schema_dir}" \
+          gsettings list-keys team.holder.Holder >/dev/null
+
+        runtime_libraries="$(ldd "${stage_dir}/usr/bin/holder-desktop")"
+        printf '%s\n' "${runtime_libraries}"
+        if grep -q 'not found' <<<"${runtime_libraries}"; then
+          exit 1
+        fi
+    - name: Archive desktop artifact
+      run: |
+        set -euo pipefail
+
+        stage_dir="${PWD}/out/artifacts/linux-desktop"
+        upload_dir="${PWD}/out/artifacts/linux-desktop-upload"
+        archive_name="holder-desktop-linux-x86_64.tar.gz"
+
+        install -d "${upload_dir}"
+        tar -C "${stage_dir}" -czf "${upload_dir}/${archive_name}" .
+        (
+          cd "${upload_dir}"
+          sha256sum "${archive_name}" > "${archive_name}.sha256"
+        )
+    - name: Upload desktop artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: holder-desktop-linux-x86_64${{ '' == 'release' && '-release' || '' }}
+        path: apps/desktop/gtk/out/artifacts/linux-desktop-upload/*
+        if-no-files-found: error
+        retention-days: 7
+    defaults:
+      run:
+        working-directory: apps/desktop/gtk
+  desktop-linux-resolute:
+    needs:
+    - desktop-changes
+    if: needs.desktop-changes.outputs.linux_integration == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+    - name: Check out holder
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Install dependencies
+      run: |
+        set -euo pipefail
+
+        sudo apt-get update
+        sudo apt-get install -y \
+          appstream \
+          at-spi2-core \
+          dbus-x11 \
+          desktop-file-utils \
+          libadwaita-1-dev \
+          libgee-0.8-dev \
+          libglib2.0-bin \
+          libgtk-4-dev \
+          libpoppler-glib-dev \
+          libgtksourceview-5-dev \
+          libjson-glib-dev \
+          libsoup-3.0-dev \
+          libspelling-1-dev \
+          libvte-2.91-gtk4-dev \
+          meson \
+          ninja-build \
+          pkg-config \
+          valac \
+          xvfb
+    - name: Configure Meson
+      run: |
+        meson setup build-resolute \
+          --prefix=/usr \
+          --buildtype=debugoptimized \
+          -Dtests=true \
+          -Dterminal=true
+    - name: Build desktop and tests
+      run: meson compile -C build-resolute
+    - name: Run tests
+      env:
+        GTK_A11Y: atspi
+        NO_AT_BRIDGE: '0'
+        GDK_BACKEND: x11
+        GSK_RENDERER: cairo
+        ADW_DISABLE_PORTAL: '1'
+        GIO_USE_VFS: local
+      run: |
+        xvfb-run -a dbus-run-session -- python3 integration/run.py --headless-child \
+          meson test \
+            -C build-resolute \
+            --print-errorlogs \
+            --num-processes 8
+    - name: Upload test logs on failure
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: holder-desktop-resolute-test-logs
+        path: apps/desktop/gtk/build-resolute/meson-logs/
+        if-no-files-found: ignore
+        retention-days: 7
+    - name: Pack desktop for Behave
+      run: tar -C build-resolute -czf holder-desktop-resolute-behave.tar.gz holder-desktop data/gschemas.compiled
+    - name: Upload desktop for Behave
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: holder-desktop-resolute-behave
+        path: apps/desktop/gtk/holder-desktop-resolute-behave.tar.gz
+        if-no-files-found: error
+        retention-days: 7
+    defaults:
+      run:
+        working-directory: apps/desktop/gtk
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+  desktop-linux-behave:
+    needs:
+    - desktop-changes
+    - desktop-linux-resolute
+    - ubuntu-packages-resolute
+    if: needs.desktop-changes.outputs.linux_integration == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: .
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+      DESKTOP_STAGE: ${{ github.workspace }}/out/desktop-build
+    steps:
+    - name: Check out holder
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Install desktop and accessibility runtime dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y \
+          at-spi2-core \
+          dbus-x11 \
+          libadwaita-1-0 \
+          libgee-0.8-2 \
+          libpoppler-glib8t64 \
+          libgtksourceview-5-0 \
+          libjson-glib-1.0-0 \
+          libsoup-3.0-0 \
+          libspelling-1-2 \
+          libvte-2.91-gtk4-0 \
+          python3-behave \
+          python3-dogtail \
+          python3-xlib \
+          tesseract-ocr-fra \
+          xvfb
+    - name: Download tested desktop
+      uses: actions/download-artifact@v8
+      with:
+        name: holder-desktop-resolute-behave
+        path: out/desktop-download
+    - name: Download Ubuntu 26.04 daemon
+      uses: actions/download-artifact@v8
+      with:
+        name: holder-daemon-resolute-packages
+        path: out/daemon-download
+    - name: Unpack desktop
+      run: |
+        set -euo pipefail
+        mkdir -p "$DESKTOP_STAGE"
+        tar -xzf out/desktop-download/holder-desktop-resolute-behave.tar.gz -C "$DESKTOP_STAGE"
+        test -x "$DESKTOP_STAGE/holder-desktop"
+        test -f "$DESKTOP_STAGE/data/gschemas.compiled"
+    - name: Install tested daemon and matching runtime packages
+      run: |
+        set -euo pipefail
+        cd out/daemon-download
+        sha256sum -c packages.sha256
+        sudo apt-get install -y --no-install-recommends ./*.deb
+        holderd --version
+        holderctl --help
+    - name: Run GTK Behave suite
+      timeout-minutes: 10
+      env:
+        GSK_RENDERER: cairo
+        HOLDER_TEST_PACKAGED_PDF: '1'
+      run: |
+        set -euo pipefail
+        export HOLDER_BACKEND_BIN=/usr/bin/holderd
+        export HOLDER_DIR=/usr/share/holder-daemon
+        export HOLDER_FRONTEND_APP_PATH="$DESKTOP_STAGE/holder-desktop"
+        export GSETTINGS_SCHEMA_DIR="$DESKTOP_STAGE/data"
+        unset HOLDER_OCR_LANGUAGE
+        /usr/bin/python3 apps/desktop/gtk/integration/run.py \
+          --name '^(?!Reopen a translated French scan after rebuilding the project$)'
+        # The short scan in the reviewed translation scenario needs an explicit OCR language.
+        HOLDER_OCR_LANGUAGE=fra /usr/bin/python3 apps/desktop/gtk/integration/run.py \
+          --name '^Reopen a translated French scan after rebuilding the project$'
+  desktop-macos:
+    needs:
+    - desktop-changes
+    - desktop-linux
+    if: needs.desktop-changes.outputs.desktop == 'true'
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+      MESON_BUILD_TYPE: ${{ '' || 'debug' }}
+    runs-on: macos-15
+    steps:
+    - name: Check out holder
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Install dependencies
+      run: |
+        set -euo pipefail
+
+        brew update
+        brew install \
+          git \
+          meson \
+          ninja \
+          pkgconf \
+          vala \
+          gtk4 \
+          adwaita-icon-theme \
+          libadwaita \
+          poppler \
+          gtksourceview5 \
+          libspelling \
+          libgee \
+          libsoup \
+          glib-networking \
+          json-glib \
+          rust \
+          vte3
+    - name: Build and test
+      run: |
+        set -euo pipefail
+
+        meson setup build-macos \
+          --buildtype="$MESON_BUILD_TYPE" \
+          --prefix=/
+        meson compile -C build-macos
+        accessible_runtime="$(python3 scripts/accessible_runtime.py prepare)"
+        # The runner's display is virtual, without a real GPU: draw in software, as the Linux
+        # jobs do, rather than through GTK's GL renderer.
+        GSK_RENDERER=cairo \
+        HOLDER_DESKTOP_TEST_ACCESSIBLE_RUNTIME="$accessible_runtime" \
+          meson test -C build-macos --print-errorlogs
+    - name: Stage desktop artifact
+      run: |
+        set -euo pipefail
+
+        stage_dir="${PWD}/out/artifacts/macos-desktop"
+        rm -rf "${stage_dir}"
+        mkdir -p "${stage_dir}"
+
+        DESTDIR="${stage_dir}" meson install -C build-macos
+
+        mkdir -p "${stage_dir}/release"
+        printf '{"commit":"%s","build_type":"%s","version":"%s"}\n' \
+          "$(git rev-parse HEAD)" "$MESON_BUILD_TYPE" "$(python3 scripts/product_version.py)" \
+          > "${stage_dir}/release/holder-desktop-build.json"
+
+        (
+          cd "${stage_dir}"
+          find . -type f \
+            | sed 's#^\./##' \
+            | sort \
+            > manifest.txt
+        )
+
+        find "${stage_dir}" -maxdepth 5 -type f | sort
+    - name: Smoke-test staged desktop artifact
+      run: |
+        set -euo pipefail
+
+        test -f out/artifacts/macos-desktop/bin/holder-desktop
+        test -f out/artifacts/macos-desktop/share/glib-2.0/schemas/team.holder.Holder.gschema.xml
+        test -f out/artifacts/macos-desktop/share/holder-desktop/holder.jpg
+        test -f out/artifacts/macos-desktop/share/icons/hicolor/512x512/apps/team.holder.Holder.png
+        test -f out/artifacts/macos-desktop/share/applications/team.holder.Holder.desktop
+        test -f out/artifacts/macos-desktop/manifest.txt
+        grep -qx 'bin/holder-desktop' out/artifacts/macos-desktop/manifest.txt
+    - name: Upload desktop artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: holder-desktop-macos${{ '' == 'release' && '-release' || '' }}
+        path: apps/desktop/gtk/out/artifacts/macos-desktop/**
+        if-no-files-found: error
+        retention-days: 7
+    defaults:
+      run:
+        working-directory: apps/desktop/gtk
+  desktop-windows:
+    needs:
+    - desktop-changes
+    - desktop-linux
+    if: needs.desktop-changes.outputs.desktop == 'true'
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+      MESON_BUILD_TYPE: ${{ '' || 'debug' }}
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+        working-directory: apps/desktop/gtk
+    steps:
+    - name: Check out holder
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Set up MSYS2 UCRT64
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: true
+        install: git base-devel mingw-w64-ucrt-x86_64-meson mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-vala mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita mingw-w64-ucrt-x86_64-poppler
+          mingw-w64-ucrt-x86_64-gtksourceview5 mingw-w64-ucrt-x86_64-libspelling mingw-w64-ucrt-x86_64-hunspell-en
+          mingw-w64-ucrt-x86_64-libgee mingw-w64-ucrt-x86_64-libsoup3 mingw-w64-ucrt-x86_64-json-glib
+    - name: Build and test
+      run: bash ./make-win.sh test
+    - name: Stage desktop artifact
+      run: |
+        set -euo pipefail
+
+        build_dir="build-win"
+        stage_dir="out/artifacts/windows-desktop"
+
+        copy_tree_if_exists() {
+          local source_dir="$1"
+          local relative_dir="${source_dir#/ucrt64/}"
+          local target_dir="${stage_dir}/${relative_dir}"
+
+          if [ -d "${source_dir}" ]; then
+            mkdir -p "$(dirname "${target_dir}")"
+            cp -a "${source_dir}" "${target_dir}"
+          fi
+        }
+
+        copy_msys2_dll_deps() {
+          local changed=1
+
+          while [ "${changed}" -eq 1 ]; do
+            changed=0
+
+            while IFS= read -r binary; do
+              while IFS= read -r dll; do
+                case "${dll}" in
+                  /ucrt64/bin/*.dll)
+                    local target="${stage_dir}/bin/$(basename "${dll}")"
+                    if [ ! -f "${target}" ]; then
+                      cp -f "${dll}" "${target}"
+                      changed=1
+                    fi
+                    ;;
+                esac
+              done < <(
+                ldd "${binary}" \
+                  | awk '/=>/ { print $3 } /^[[:space:]]*\/ucrt64\// { print $1 }' \
+                  | sort -u
+              )
+            done < <(find "${stage_dir}" -type f \( -name '*.exe' -o -name '*.dll' \))
+          done
+        }
+
+        rm -rf "${stage_dir}"
+        mkdir -p \
+          "${stage_dir}/bin" \
+          "${stage_dir}/share/applications" \
+          "${stage_dir}/share/glib-2.0/schemas" \
+          "${stage_dir}/share/holder-desktop" \
+          "${stage_dir}/share/holder-desktop/icons" \
+          "${stage_dir}/share/metainfo"
+
+        cp "${build_dir}/holder-desktop.exe" "${stage_dir}/bin/"
+        # GLib launches piped subprocesses through these executables. They
+        # are runtime helpers, so the DLL dependency scan cannot discover them.
+        cp /ucrt64/bin/gspawn-win64-helper.exe "${stage_dir}/bin/"
+        cp /ucrt64/bin/gspawn-win64-helper-console.exe "${stage_dir}/bin/"
+        cp data/team.holder.Holder.desktop "${stage_dir}/share/applications/"
+        cp data/team.holder.Holder.metainfo.xml "${stage_dir}/share/metainfo/"
+        cp img/holder.jpg "${stage_dir}/share/holder-desktop/"
+        cp packaging/windows/Holder.ico "${stage_dir}/share/holder-desktop/icons/"
+
+        cp /ucrt64/share/glib-2.0/schemas/*.xml "${stage_dir}/share/glib-2.0/schemas/"
+        cp data/team.holder.Holder.gschema.xml "${stage_dir}/share/glib-2.0/schemas/"
+
+        copy_tree_if_exists /ucrt64/lib/gdk-pixbuf-2.0
+        copy_tree_if_exists /ucrt64/lib/enchant-2
+        copy_tree_if_exists /ucrt64/share/enchant-2
+        copy_tree_if_exists /ucrt64/share/hunspell
+        copy_tree_if_exists /ucrt64/lib/gio
+        copy_tree_if_exists /ucrt64/lib/gtk-4.0
+        copy_tree_if_exists /ucrt64/share/icons
+        mkdir -p "${stage_dir}/share/icons/hicolor"
+        cp -a data/icons/hicolor/. "${stage_dir}/share/icons/hicolor/"
+        copy_tree_if_exists /ucrt64/share/themes
+        copy_tree_if_exists /ucrt64/share/gtk-4.0
+        copy_tree_if_exists /ucrt64/share/libadwaita
+        copy_tree_if_exists /ucrt64/share/gtksourceview-5
+        copy_tree_if_exists /ucrt64/share/locale
+
+        find "${stage_dir}" -type f -name '*.dll.a' -delete
+
+        glib-compile-schemas "${stage_dir}/share/glib-2.0/schemas"
+
+        if [ -d "${stage_dir}/lib/gio/modules" ]; then
+          gio-querymodules "${stage_dir}/lib/gio/modules"
+        fi
+
+        if [ -d "${stage_dir}/lib/gdk-pixbuf-2.0/2.10.0/loaders" ]; then
+          (
+            cd "${stage_dir}"
+            GDK_PIXBUF_MODULEDIR="lib/gdk-pixbuf-2.0/2.10.0/loaders" \
+              gdk-pixbuf-query-loaders lib/gdk-pixbuf-2.0/2.10.0/loaders/*.dll \
+              > lib/gdk-pixbuf-2.0/2.10.0/loaders.cache
+          )
+
+          stage_dir_win="$(cygpath -m "$(pwd)/${stage_dir}")"
+          awk -v prefix="${stage_dir_win}/" '
+            {
+              while ((pos = index($0, prefix)) > 0) {
+                $0 = substr($0, 1, pos - 1) substr($0, pos + length(prefix))
+              }
+              print
+            }
+          ' "${stage_dir}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache" \
+            > "${stage_dir}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache.tmp"
+          mv \
+            "${stage_dir}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache.tmp" \
+            "${stage_dir}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+        fi
+
+        copy_msys2_dll_deps
+
+        mkdir -p "${stage_dir}/release"
+        printf '{"commit":"%s","build_type":"%s","version":"%s"}\n' \
+          "$(git rev-parse HEAD)" "$MESON_BUILD_TYPE" "$(python3 scripts/product_version.py)" \
+          > "${stage_dir}/release/holder-desktop-build.json"
+
+        (
+          cd "${stage_dir}"
+          find . -type f \
+            | sed 's#^\./##' \
+            | sort \
+            > manifest.txt
+        )
+        du -sh "${stage_dir}"
+
+        find "${stage_dir}" -maxdepth 4 -type f | sort
+    - name: Smoke-test staged desktop artifact
+      run: |
+        set -euo pipefail
+
+        test -f out/artifacts/windows-desktop/bin/holder-desktop.exe
+        test -f out/artifacts/windows-desktop/bin/gspawn-win64-helper.exe
+        test -f out/artifacts/windows-desktop/bin/gspawn-win64-helper-console.exe
+        test -f out/artifacts/windows-desktop/share/glib-2.0/schemas/gschemas.compiled
+        test -f out/artifacts/windows-desktop/share/glib-2.0/schemas/team.holder.Holder.gschema.xml
+        test -d out/artifacts/windows-desktop/lib/gio/modules
+        test -f out/artifacts/windows-desktop/lib/gio/modules/giomodule.cache
+        test -d out/artifacts/windows-desktop/lib/gdk-pixbuf-2.0
+        test -f out/artifacts/windows-desktop/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache
+        test -f out/artifacts/windows-desktop/lib/enchant-2/enchant_hunspell.dll
+        test -f out/artifacts/windows-desktop/share/enchant-2/enchant.ordering
+        test -f out/artifacts/windows-desktop/share/hunspell/en_GB.aff
+        test -f out/artifacts/windows-desktop/share/hunspell/en_GB.dic
+        test -f out/artifacts/windows-desktop/share/hunspell/en_US.aff
+        test -f out/artifacts/windows-desktop/share/hunspell/en_US.dic
+        test -d out/artifacts/windows-desktop/share/icons
+        test -f out/artifacts/windows-desktop/share/icons/hicolor/512x512/apps/team.holder.Holder.png
+        test -f out/artifacts/windows-desktop/share/holder-desktop/icons/Holder.ico
+        test -f out/artifacts/windows-desktop/share/gtksourceview-5/language-specs/language2.rng
+        test -f out/artifacts/windows-desktop/manifest.txt
+        ! grep -F "$(cygpath -m "$(pwd)/out/artifacts/windows-desktop")" \
+          out/artifacts/windows-desktop/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache
+        ! grep -F "out/artifacts/windows-desktop" \
+          out/artifacts/windows-desktop/manifest.txt
+
+        # Run against the packaged DLLs with MSYS2 removed from PATH, so
+        # build-machine helper executables cannot conceal a packaging defect.
+        smoke_exe="out/artifacts/windows-desktop/bin/subprocess-smoke.exe"
+        cc tests/windows_packaged_subprocess_test.c -o "${smoke_exe}" \
+          $(pkg-config --cflags --libs gio-2.0)
+        PATH="$(pwd)/out/artifacts/windows-desktop/bin:$(cygpath -u "${SYSTEMROOT}")/System32" \
+          "./${smoke_exe}"
+        rm -f "${smoke_exe}"
+    - name: Upload desktop artifact
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: holder-desktop-windows${{ '' == 'release' && '-release' || '' }}
+        path: apps/desktop/gtk/out/artifacts/windows-desktop/**
+        if-no-files-found: error
+        retention-days: 7
+  desktop-result:
+    name: Desktop CI result
+    if: always()
+    needs:
+    - desktop-changes
+    - desktop-linux
+    - desktop-linux-resolute
+    - desktop-linux-behave
+    - desktop-macos
+    - desktop-windows
+    - ubuntu-packages-resolute
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: .
+    steps:
+    - name: Check job results
+      env:
+        DESKTOP: ${{ needs.desktop-changes.outputs.desktop }}
+        LINUX_INTEGRATION: ${{ needs.desktop-changes.outputs.linux_integration }}
+        RESULTS: ${{ toJSON(needs) }}
+      run: |
+        RESULTS=$(jq 'with_entries(.key = ({"desktop-changes": "changes", "desktop-linux": "linux", "desktop-linux-behave": "linux-behave", "desktop-linux-resolute": "linux-resolute", "desktop-macos": "macos", "desktop-windows": "windows", "ubuntu-packages-resolute": "linux-daemon-resolute"}[.key] // .key))' <<< "$RESULTS")
+        jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
+        jq -e --arg desktop "$DESKTOP" --arg integration "$LINUX_INTEGRATION" '
+          def expected($selected): if $selected == "true" then "success" else "skipped" end;
+          .changes.result == "success" and
+          ([.linux, .macos, .windows] | all(.result == expected($desktop))) and
+          ([.["linux-resolute"], .["linux-behave"]] | all(.result == expected($integration))) and
+          ($integration != "true" or .["linux-daemon-resolute"].result == "success")' <<< "$RESULTS" > /dev/null
+    env:
+      HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+  ubuntu-packages-noble:
+    if: github.event_name != 'pull_request' && (github.repository == 'HolderTeam/holder' && 'RelWithDebInfo' !=
+      'Release' && !contains(github.event.pull_request.labels.*.name, 'ci:skip-launchpad-packages'))
+    needs:
+    - daemon-resolve
+    - sdk-linux
+    uses: ./.github/workflows/daemon-ubuntu-packages.yml
+    with:
+      series: noble
+      core_packages: source
+  ubuntu-packages-resolute:
+    if: needs.desktop-changes.outputs.linux_integration == 'true' || (needs.daemon-changes.outputs.daemon == 'true'
+      && (github.repository == 'HolderTeam/holder' && 'RelWithDebInfo' != 'Release' && !contains(github.event.pull_request.labels.*.name,
+      'ci:skip-launchpad-packages')))
+    needs:
+    - daemon-changes
+    - desktop-changes
+    uses: ./.github/workflows/daemon-ubuntu-packages.yml
+    with:
+      series: resolute
+      core_packages: source
   sdk-linux:
     name: Linux gate / SDK
     needs:

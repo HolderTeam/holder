@@ -37,11 +37,10 @@ Run it manually from:
 
 https://github.com/HolderTeam/holder/actions/workflows/staging-windows-stage.yml
 
-By default, staging selects the newest successful Daemon CI run on main, then the
-newest successful Desktop / CI run built from the same desktop source: its
-`apps/desktop/` Git tree must equal the one at the backend's commit. The two
-commits can differ, because Desktop / CI runs on main only when the desktop
-changes, but the desktop source and root product version cannot. All selected artifacts must be
+By default, development staging selects the newest successful Shared / CI backend
+on main, then the newest desktop artifact with a passing Desktop CI result and the
+same `apps/desktop/` Git tree and root product version. Standalone Desktop / CI
+artifacts use the standalone run result. All selected artifacts must be
 unexpired. Explicit component run IDs support reproducible staging and are held
 to the same rule. Desktop installer metadata is checked out at the selected
 desktop run's commit.
@@ -84,12 +83,12 @@ https://github.com/HolderTeam/holder/actions/workflows/staging-linux-appimage-st
 
 All workflow inputs are optional. Development staging selects the newest
 successful Shared / CI (`shared-ci.yml`) development artifact on main (manual Release builds still use `daemon-ci.yml`) that is still
-downloadable, and the newest Desktop / CI (`desktop-ci.yml`) artifact built from
+downloadable, and the newest Shared / CI or Desktop / CI artifact built from
 the same desktop source, as for Windows. The Daemon CI run built the daemon against
 core from the same commit, and staging takes the core selection from that run.
-Daemon CI runs on main only when the daemon, core or their shared code changes,
-and its artifacts last 7 days, so after a quiet week run Daemon CI on main
-again before staging.
+Shared / CI builds the daemon on main when the daemon, core or their shared code
+changes. Artifacts last 7 days. After a quiet week, dispatch Shared / CI on main
+before staging.
 
 Run IDs, repositories, branches and the AppImage version can be overridden for
 compatibility testing. An older backend run from `HolderTeam/holder-core`'s
