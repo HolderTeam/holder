@@ -55,6 +55,7 @@ std::shared_ptr<const holder::api::RecoveredAsset> recover_extraction_asset(
   }
 
   std::shared_ptr<const holder::api::RecoveredAsset> recovered;
+  std::string reason = "it has no placements";
   for (const auto& placement : selected->asset.placements) {
     if (stop.load()) return {};
     try {
@@ -72,10 +73,13 @@ std::shared_ptr<const holder::api::RecoveredAsset> recover_extraction_asset(
       break;
     } catch (const holder::privacy::PrivacyError&) {
       throw;
-    } catch (const std::exception&) {
+    } catch (const std::exception& error) {
       // A synced placement may lack a local binding. Try the asset's other placements.
+      reason = error.what();
     }
   }
+  if (!recovered && !stop.load())
+    spdlog::warn("Could not read asset {}: {}", source.asset_id, reason);
   if (recovered && recovered->asset.plaintext_sha256 == source.plaintext_sha256) return recovered;
   return {};
 }
@@ -224,12 +228,29 @@ void PdfExtractionWorker::run(
 ) {
   holder::git::RealGitOps git;
   constexpr auto retry_delay = std::chrono::minutes(5);
+  // A failure may be passing, so the first retries come soon: 5 s, 20 s, 80 s, then 5 minutes.
+  const auto retry_delay_after = [&](int failures) {
+    auto delay = std::chrono::seconds(5);
+    for (int i = 1; i < failures && delay < retry_delay; ++i)
+      delay *= 4;
+    return std::min<Clock::duration>(delay, retry_delay);
+  };
+  // Resources whose assets could not be looked up, and assets whose extraction failed or
+  // has OCR left for later. An asset's retry doesn't touch its siblings.
   std::unordered_map<std::string, Clock::time_point> retry_after;
+  struct AssetRetry {
+    Clock::time_point due;
+    std::string resource_id;
+  };
+  std::unordered_map<std::string, AssetRetry> asset_retries;
+  std::unordered_map<std::string, int> failures;
   auto discover_after = Clock::time_point::max();
   while (!stop_.load()) {
     auto next = discover_after;
     for (const auto& [resource_id, due] : retry_after)
       next = std::min(next, due);
+    for (const auto& [asset_id, retry] : asset_retries)
+      next = std::min(next, retry.due);
     std::unique_lock lock(mutex_);
     const auto ready = [this] {
       return stop_.load() || discover_ || !pending_.empty();
@@ -250,6 +271,12 @@ void PdfExtractionWorker::run(
       resources.insert(entry.first);
       return true;
     });
+    std::vector<std::pair<std::string, std::string>> assets_due;
+    std::erase_if(asset_retries, [&](const auto& entry) {
+      if (entry.second.due > now) return false;
+      assets_due.emplace_back(entry.second.resource_id, entry.first);
+      return true;
+    });
 
     try {
       holder::platform::Db db;
@@ -257,12 +284,16 @@ void PdfExtractionWorker::run(
       ResourceRepo repo(db);
       const auto extract = [&](const ResourceRepo::AssetSource& source) {
         if (stop_.load()) return;
+        asset_retries.erase(source.asset_id);
+        // Saved, with OCR of some pages left for later: not a failure.
+        bool partial = false;
         try {
           const auto operation = source.media_type == "application/pdf"
                                      ? pdf_extraction_operation
                                      : holder::resource::image_ocr_operation;
           const auto deferred = holder::resource::deferred_ocr_revision(db, source, operation);
           if (!deferred && !holder::resource::needs_extraction(repo, source, operation)) {
+            failures.erase(source.asset_id);
             queue_title(source);
             return;
           }
@@ -271,13 +302,15 @@ void PdfExtractionWorker::run(
           if (result && !stop_.load()) {
             const holder::privacy::ProjectKeyScope keys;
             if (deferred) {
-              if (result->deferred_ocr_pages.empty() && holder::resource::complete_deferred_ocr(
-                                                            db,
-                                                            git,
-                                                            result->extraction,
-                                                            *deferred,
-                                                            result->ocr
-                                                        )) {
+              partial = !result->deferred_ocr_pages.empty();
+              if (!partial && holder::resource::complete_deferred_ocr(
+                                  db,
+                                  git,
+                                  result->extraction,
+                                  *deferred,
+                                  result->ocr
+                              )) {
+                failures.erase(source.asset_id);
                 queue_title(source);
                 return;
               }
@@ -287,20 +320,53 @@ void PdfExtractionWorker::run(
                            result->extraction,
                            result->ocr,
                            result->deferred_ocr_pages
-                       ) &&
-                       result->deferred_ocr_pages.empty()) {
-              queue_title(source);
-              return;
+                       )) {
+              partial = !result->deferred_ocr_pages.empty();
+              if (!partial) {
+                failures.erase(source.asset_id);
+                queue_title(source);
+                return;
+              }
             }
           }
         } catch (const std::exception& error) {
-          spdlog::debug("Text extraction failed for asset {}: {}", source.asset_id, error.what());
+          spdlog::warn("Text extraction failed for asset {}: {}", source.asset_id, error.what());
         }
-        retry_after.try_emplace(source.resource_id, Clock::now() + retry_delay);
+        if (stop_.load()) return;
+        if (partial) {
+          failures.erase(source.asset_id);
+          asset_retries.insert_or_assign(
+              source.asset_id,
+              AssetRetry{Clock::now() + retry_delay, source.resource_id}
+          );
+          return;
+        }
+        const auto delay = retry_delay_after(++failures[source.asset_id]);
+        spdlog::info(
+            "Text extraction for asset {} will be retried in {} s",
+            source.asset_id,
+            std::chrono::duration_cast<std::chrono::seconds>(delay).count()
+        );
+        asset_retries.insert_or_assign(
+            source.asset_id,
+            AssetRetry{Clock::now() + delay, source.resource_id}
+        );
+      };
+      const auto extract_asset = [&](const holder::model::Asset& asset,
+                                     const std::string& project_id) {
+        if (holder::resource::is_extractable(asset.media_type))
+          extract(
+              {project_id,
+               asset.resource_id,
+               asset.asset_id,
+               asset.plaintext_sha256,
+               asset.media_type}
+          );
       };
 
       if (discover) {
         retry_after.clear();
+        asset_retries.clear();
         std::string cursor;
         while (!stop_.load()) {
           const auto batch = repo.list_extraction_sources(cursor, 64);
@@ -315,16 +381,22 @@ void PdfExtractionWorker::run(
           retry_after.erase(id);
           const auto bundle = repo.get_bundle(id);
           if (!bundle) continue;
-          for (const auto& asset : bundle->assets) {
-            if (holder::resource::is_extractable(asset.media_type))
-              extract(
-                  {bundle->resource.project_id,
-                   asset.resource_id,
-                   asset.asset_id,
-                   asset.plaintext_sha256,
-                   asset.media_type}
-              );
+          for (const auto& asset : bundle->assets)
+            extract_asset(asset, bundle->resource.project_id);
+        }
+        for (const auto& [resource_id, asset_id] : assets_due) {
+          if (stop_.load()) break;
+          if (resources.contains(resource_id)) continue;
+          // The asset may have been removed or replaced since it failed.
+          bool found = false;
+          if (const auto bundle = repo.get_bundle(resource_id)) {
+            for (const auto& asset : bundle->assets) {
+              if (asset.asset_id != asset_id) continue;
+              found = true;
+              extract_asset(asset, bundle->resource.project_id);
+            }
           }
+          if (!found) failures.erase(asset_id);
         }
       }
     } catch (const std::exception& error) {
@@ -332,6 +404,8 @@ void PdfExtractionWorker::run(
       if (discover) discover_after = Clock::now() + retry_delay;
       for (const auto& id : resources)
         retry_after.try_emplace(id, Clock::now() + retry_delay);
+      for (const auto& [resource_id, asset_id] : assets_due)
+        retry_after.try_emplace(resource_id, Clock::now() + retry_delay);
     }
   }
 }

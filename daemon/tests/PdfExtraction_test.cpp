@@ -21,6 +21,7 @@
 #include "resource/ResourceStore.h"
 #include "sync/PullConflictResolution.h"
 
+#include <spdlog/sinks/callback_sink.h>
 #include <spdlog/spdlog.h>
 
 #include <atomic>
@@ -29,6 +30,7 @@
 #include <future>
 #include <initializer_list>
 #include <iomanip>
+#include <mutex>
 #include <sstream>
 #include <thread>
 #include <utility>
@@ -879,4 +881,162 @@ TEST_CASE(
     );
     CHECK(result == nullptr);
   }
+}
+
+namespace {
+
+// Keeps the daemon's log lines while a test runs, for tests that wait on the worker.
+class CapturedLog {
+ public:
+  CapturedLog()
+      : previous_(spdlog::default_logger()) {
+    auto sink = std::make_shared<spdlog::sinks::callback_sink_mt>(
+        [this](const spdlog::details::log_msg& message) {
+          const std::lock_guard lock(mutex_);
+          lines_.emplace_back(message.payload.data(), message.payload.size());
+        }
+    );
+    auto logger = std::make_shared<spdlog::logger>("captured", sink);
+    logger->set_level(spdlog::level::info);
+    spdlog::set_default_logger(logger);
+  }
+  ~CapturedLog() { spdlog::set_default_logger(previous_); }
+  CapturedLog(const CapturedLog&) = delete;
+  CapturedLog& operator=(const CapturedLog&) = delete;
+
+  // The lines containing text, waiting up to timeout for at least count of them.
+  std::vector<std::string> wait_for(
+      std::string_view text,
+      std::size_t count = 1,
+      std::chrono::seconds timeout = std::chrono::seconds(30)
+  ) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
+      std::vector<std::string> found;
+      {
+        const std::lock_guard lock(mutex_);
+        for (const auto& line : lines_)
+          if (line.find(text) != std::string::npos) found.push_back(line);
+      }
+      if (found.size() >= count || std::chrono::steady_clock::now() >= deadline) return found;
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+  }
+
+ private:
+  std::shared_ptr<spdlog::logger> previous_;
+  std::mutex mutex_;
+  std::vector<std::string> lines_;
+};
+
+struct RetryFixture {
+  std::filesystem::path dir = holder::test::make_temp_dir();
+  holder::test::EnvGuard keystore{"HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string()};
+  holder::test::EnvGuard cache{"XDG_CACHE_HOME", (dir / "cache").string()};
+  holder::platform::Db db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::git::RealGitOps git;
+  std::unique_ptr<holder::privacy::SecretStore> secrets =
+      holder::privacy::make_encrypted_file_secret_store_for_tests(dir / "secrets");
+  std::string card_id = holder::identity::uuid_v4();
+
+  RetryFixture() {
+    holder::test::create_project(db, "project-1", (dir / "project").string());
+    holder::index::FtsIndexer fts(db);
+    holder::model::Card card;
+    card.card_id = card_id;
+    card.project_id = "project-1";
+    card.title = "PDF fixture";
+    holder::card::CardStore(db, &fts).create(card, "");
+  }
+
+  void add_location(const std::string& location_id) {
+    const holder::model::Location
+        location{location_id, "project-1", "PDF fixtures", "local_directory", {}, 1, 1};
+    holder::resource::LocationStore(db, nullptr, &git).put(location);
+    bind(location_id);
+  }
+
+  void bind(const std::string& location_id) {
+    holder::resource::LocationBindingStore(*secrets).bind(
+        "project-1",
+        location_id,
+        {1, "local_directory", {{"root_path", (dir / location_id).string()}}},
+        "PDF fixtures",
+        1
+    );
+  }
+
+  void unbind(const std::string& location_id) {
+    holder::resource::LocationBindingStore(*secrets).unbind("project-1", location_id);
+  }
+
+  holder::resource::AssetImportResult import(const std::string& location_id, std::string title) {
+    holder::resource::LocalDirectoryProvider provider(dir / location_id);
+    const auto source = dir / (title + ".pdf");
+    std::filesystem::rename(make_pdf(dir, title), source);
+    return holder::resource::AssetImportService(
+               db,
+               dir / "staging",
+               holder::identity::uuid_v4,
+               nullptr,
+               &git
+    )
+        .import_file({"project-1", card_id, location_id, source, 2}, provider);
+  }
+
+  std::vector<holder::contract::Extraction> wait_for_extraction(const std::string& asset_id) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    auto saved = holder::resource::read_extractions(db, "project-1", asset_id);
+    while (saved.empty() && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      saved = holder::resource::read_extractions(db, "project-1", asset_id);
+    }
+    return saved;
+  }
+};
+
+} // namespace
+
+TEST_CASE("Daemon retries a failed PDF extraction within seconds", "[extraction][resources]") {
+  RetryFixture fixture;
+  fixture.add_location("location-1234");
+  const auto asset = fixture.import("location-1234", "Retried");
+  // Without a binding, the first attempt can't read the PDF.
+  fixture.unbind("location-1234");
+
+  CapturedLog log;
+  holder::extraction::PdfExtractionWorker worker(fixture.db.path(), *fixture.secrets);
+  worker.discover();
+  const auto reason = log.wait_for("Could not read asset " + asset.asset_id);
+  REQUIRE(reason.size() == 1);
+  CHECK(reason.front().ends_with("storage location configuration required"));
+  REQUIRE(log.wait_for(asset.asset_id + " will be retried in 5 s").size() == 1);
+  CHECK(holder::resource::read_extractions(fixture.db, "project-1", asset.asset_id).empty());
+
+  fixture.bind("location-1234");
+  CHECK(fixture.wait_for_extraction(asset.asset_id).size() == 1);
+}
+
+TEST_CASE("Daemon backs off a failing PDF whose sibling was extracted", "[extraction][resources]") {
+  RetryFixture fixture;
+  fixture.add_location("location-1234");
+  fixture.add_location("location-5678");
+  const auto healthy = fixture.import("location-1234", "Healthy");
+  const auto failing = fixture.import("location-5678", "Failing");
+  // Put both PDFs in one resource, so each pass over the resource sees the healthy one.
+  fixture.db.exec(
+      "UPDATE assets SET resource_id = '" + healthy.resource_id + "' WHERE asset_id = '" +
+      failing.asset_id + "'"
+  );
+  fixture.unbind("location-5678");
+
+  CapturedLog log;
+  holder::extraction::PdfExtractionWorker worker(fixture.db.path(), *fixture.secrets);
+  worker.discover();
+  REQUIRE(fixture.wait_for_extraction(healthy.asset_id).size() == 1);
+  const auto retries = log.wait_for(failing.asset_id + " will be retried in", 2);
+  REQUIRE(retries.size() == 2);
+  CHECK(retries[0].ends_with("retried in 5 s"));
+  CHECK(retries[1].ends_with("retried in 20 s"));
+  CHECK(log.wait_for(healthy.asset_id + " will be retried", 1, std::chrono::seconds(0)).empty());
 }
