@@ -10234,6 +10234,426 @@
       }
     },
     {
+      "name": "segment",
+      "description": "Divide text into tokens and sentences.\n\nThe caller chooses the language; null asks for division without one. A registered\nTextSegmenter does the work, so languages written without spaces are divided properly;\nwithout one, core divides by Unicode's character properties, and segmenter says which did\nit. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each\none's kind.\n\nResults over 256 KiB are refused, and each token takes about 100 bytes: send a few kilobytes of text at a time, such as a paragraph or a page.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "$ref": "#/$defs/SegmentRequest"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "SegmentRequest": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The text to divide."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The text's language, or null to divide it without one. Required: the caller chooses."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "text",
+              "language"
+            ],
+            "title": "SegmentRequest",
+            "description": "Text to divide into tokens and sentences."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Segmentation"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Segmentation": {
+            "properties": {
+              "segmenter": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Segmenter",
+                "description": "What divided the text: the host's segmenter, such as ICU's, or core's own fallback."
+              },
+              "tokens": {
+                "items": {
+                  "$ref": "#/$defs/Span"
+                },
+                "type": "array",
+                "title": "Tokens",
+                "description": "Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol\nand emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token becomes a token\nof its own, as does a punctuation mark beside it. Only whitespace lies between them."
+              },
+              "sentences": {
+                "items": {
+                  "$ref": "#/$defs/Span"
+                },
+                "type": "array",
+                "title": "Sentences",
+                "description": "Each sentence, without the spaces around it."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "segmenter",
+              "tokens",
+              "sentences"
+            ],
+            "title": "Segmentation",
+            "description": "The tokens and sentences of one input text, in order."
+          },
+          "Span": {
+            "properties": {
+              "start": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Start",
+                "description": "Offset of the run's first byte."
+              },
+              "end": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "End",
+                "description": "Offset just past the run's last byte."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "title": "Span",
+            "description": "A run of the input text, by UTF-8 byte offsets."
+          }
+        }
+      }
+    },
+    {
+      "name": "tokenize",
+      "description": "Split text into tokens with a named scheme.\n\nThe caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. segments takes every token segment\nfinds for the language, with its kind, and case-folds words and numbers. stems also reduces\nwords with Snowball's stemmer for the language's primary subtag, keeping accents, which the\nstemmers need. Both return segment's sentences too, and name the stemmer and stopword list\nthey used. Results carry a version, so stored ones can tell when they are stale.\n\nResults over 256 KiB are refused, and each token takes about 100 bytes: send a few kilobytes of text at a time, such as a paragraph or a page.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "$ref": "#/$defs/TokenizeRequest"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "TokenizeRequest": {
+            "properties": {
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The text to split."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The text's language, or null to process it without one. Required: the caller chooses."
+              },
+              "scheme": {
+                "$ref": "#/$defs/TokenScheme",
+                "description": "The scheme to split and normalise with."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "text",
+              "language",
+              "scheme"
+            ],
+            "title": "TokenizeRequest",
+            "description": "Text to split into tokens, and how."
+          },
+          "TokenScheme": {
+            "type": "string",
+            "enum": [
+              "index",
+              "segments",
+              "stems"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/Tokenization"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Tokenization": {
+            "properties": {
+              "scheme": {
+                "$ref": "#/$defs/TokenScheme",
+                "description": "The scheme that produced the tokens."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The language the request gave, or null when it gave none and for index, which uses none."
+              },
+              "stemmer": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stemmer",
+                "description": "The code that chose the stemmer stems used, the language's primary subtag such as en, or\nnull when it had none: for segments and index, and for stems without a language Snowball\nknows."
+              },
+              "stopwords": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stopwords",
+                "description": "The ISO 639-1 code of the stopword list the scheme used, such as no for nb, or null when it\nhad none: for index, and without a language that has a list."
+              },
+              "segmenter": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Segmenter",
+                "description": "What divided the text, as segment reports it, or null for index, which divides it as\nsearch does."
+              },
+              "version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Version",
+                "description": "Holder's version of its schemes, raised whenever their splitting, folding, stemming or\nstopwords change, so stored results can tell they are stale."
+              },
+              "unicode_version": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Unicode Version",
+                "description": "The Unicode version core's character data follows, such as 16.0.0."
+              },
+              "tokens": {
+                "items": {
+                  "$ref": "#/$defs/Token"
+                },
+                "type": "array",
+                "title": "Tokens",
+                "description": "Every token, in input order: for segments and stems, everything but spaces."
+              },
+              "sentences": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/Span"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Sentences",
+                "description": "Each sentence, as segment finds them, or null for index."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "scheme",
+              "language",
+              "stemmer",
+              "stopwords",
+              "segmenter",
+              "version",
+              "unicode_version",
+              "tokens",
+              "sentences"
+            ],
+            "title": "Tokenization",
+            "description": "The tokens of one input text, in order."
+          },
+          "TokenScheme": {
+            "type": "string",
+            "enum": [
+              "index",
+              "segments",
+              "stems"
+            ]
+          },
+          "Token": {
+            "properties": {
+              "start": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Start",
+                "description": "Offset of the token's first byte in the UTF-8 input."
+              },
+              "end": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "End",
+                "description": "Offset just past the token's last byte."
+              },
+              "text": {
+                "type": "string",
+                "title": "Text",
+                "description": "The token as it appears in the input."
+              },
+              "kind": {
+                "$ref": "#/$defs/TokenKind",
+                "description": "What the token is, so callers can keep only the kinds they need."
+              },
+              "normalized": {
+                "type": "string",
+                "title": "Normalized",
+                "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;\nstems case-folds them, then stems words when the language has a stemmer. Other kinds keep\ntheir text as written."
+              },
+              "stopword": {
+                "type": "boolean",
+                "title": "Stopword",
+                "description": "Whether the token is a word on the language's stopword list, such as \"the\" or \"und\", so\ncallers can set aside words that carry little meaning. Only segments and stems mark them, and\nonly when the language has a list (Snowball's, in contract/data/stopwords); false otherwise."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "start",
+              "end",
+              "text",
+              "kind",
+              "normalized",
+              "stopword"
+            ],
+            "title": "Token",
+            "description": "One token of the input text."
+          },
+          "TokenKind": {
+            "type": "string",
+            "enum": [
+              "word",
+              "number",
+              "punctuation",
+              "symbol",
+              "emoji"
+            ]
+          },
+          "Span": {
+            "properties": {
+              "start": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Start",
+                "description": "Offset of the run's first byte."
+              },
+              "end": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 0,
+                "format": "int32",
+                "title": "End",
+                "description": "Offset just past the run's last byte."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "start",
+              "end"
+            ],
+            "title": "Span",
+            "description": "A run of the input text, by UTF-8 byte offsets."
+          }
+        }
+      }
+    },
+    {
       "name": "trash_card",
       "description": "Move a card to the trash.\n\nThe card and every card that changes with it are written as one change in the project's history. A card already\nin the trash, or in another project, is not found. Returns the card as it is in the trash.\n\nOmit children to promote live children into the card's place.",
       "annotations": {

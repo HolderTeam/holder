@@ -411,3 +411,26 @@ def test_binary_response_can_override_schema_without_an_explicit_media_type(tmp_
     ''')
     response = document(result)["paths"]["/bytes"]["get"]["responses"]["200"]
     assert response["content"]["application/octet-stream"] == {"schema": {}}
+
+
+def test_mcp_context_free_tools_take_no_project():
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    tokenize = next(tool for tool in json.loads(generate_mcp_tools(result))["tools"] if tool["name"] == "tokenize")
+    assert tokenize["inputSchema"]["required"] == ["request"]
+    assert "project_id" not in tokenize["inputSchema"]["properties"]
+    assert tokenize["annotations"]["readOnlyHint"] is True
+    binding = generate_mcp_bindings(result).split('if (name == "tokenize")')[1].split("if (name ==")[0]
+    assert "authorize_project" not in binding
+
+
+@pytest.mark.parametrize("update", [{"idempotent": True}, {"page_limit": 10}, {"fixed": {"scheme": "index"}}])
+@pytest.mark.parametrize("generate", [generate_mcp_tools, generate_mcp_bindings])
+def test_mcp_context_free_tools_take_only_a_description(generate, update):
+    result = Compiler().compile(ContractSource(CONTRACT, "interface"))
+    operation = result.operation("tokenize")
+    changed = operation.model_copy(update={"mcp": operation.mcp.model_copy(update=update)})
+    result = result.model_copy(update={
+        "operations": [changed if candidate.name == operation.name else candidate for candidate in result.operations],
+    })
+    with pytest.raises(Unsupported, match="MCP options require project authority or a context-free"):
+        generate(result)

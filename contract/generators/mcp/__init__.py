@@ -61,6 +61,7 @@ class ToolPolicy:
     description: str | None = None
     description_note: str | None = None
     full_arguments: tuple[str, ...] = ()
+    context_free: bool = False
 
     @property
     def writes(self) -> bool:
@@ -118,14 +119,21 @@ def tool_policies(contract: ContractView) -> dict[str, ToolPolicy]:
     policies: dict[str, ToolPolicy] = {}
     for operation in contract.operations:
         authority = operation.authority
-        if authority is None:
-            if operation.mcp is not None:
-                raise Unsupported(f"{operation.name}: MCP options require project authority")
+        if authority is None and operation.mcp is None:
             continue
         bindings = [binding for binding in contract.http if binding.operation == operation.name]
         if len(bindings) != 1:
             raise Unsupported(f"{operation.name}: an MCP declaration needs one HTTP binding")
         binding = bindings[0]
+        if authority is None:
+            # A context-free operation reads nothing of the user's, so any session may call it.
+            choices = operation.mcp.model_dump(exclude_defaults=True)
+            if operation.context != "none" or operation.daemon_only or choices.keys() - {"description", "description_note"}:
+                raise Unsupported(f"{operation.name}: MCP options require project authority or a context-free Core "
+                                  "operation, which takes only a description")
+            policies[operation.name] = ToolPolicy(binding.method.upper(), access="read", body=binding.body,
+                                                  context_free=True, **choices)
+            continue
         project_in_body = authority.project_argument != "project_id"
         if project_in_body and (
             authority.access != "read" or binding.body is None
@@ -318,7 +326,8 @@ def generate_mcp_tools(contract: ContractView) -> str:
         binding = bindings[0]
         policy = policies[name]
         if (binding.method.upper() != policy.method or binding.response_mode != "envelope"
-                or (not policy.writes and binding.body and not policy.project_in_body) or binding.headers):
+                or (not policy.writes and binding.body and not policy.project_in_body and not policy.context_free)
+                or binding.headers):
             raise ValueError(f"MCP tool {name} needs an envelope with the expected method and body")
 
         route = schemas["paths"][binding.path][policy.method.lower()]
@@ -364,7 +373,7 @@ def generate_mcp_tools(contract: ContractView) -> str:
             key: dict(parameter["schema"]) for key, parameter in parameters.items()
             if key not in fixed
         }
-        if not policy.project_in_body:
+        if not policy.project_in_body and not policy.context_free:
             properties["project_id"]["description"] = PROJECT_DESCRIPTION
         if policy.page_limit is not None:
             limit = properties["limit"]
@@ -582,9 +591,10 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         slots = slots_by_operation[operation.name]
         policy = policies[operation.name]
         fixed = policy.fixed
-        if operation.daemon_only or operation.context != "required":
-            raise Unsupported(f"{operation.name}: MCP requires a project-scoped Core operation")
-        validate_project_scope(types, slots, operation.name, policy)
+        if operation.daemon_only or operation.context != ("none" if policy.context_free else "required"):
+            raise Unsupported(f"{operation.name}: MCP requires a project-scoped or context-free Core operation")
+        if not policy.context_free:
+            validate_project_scope(types, slots, operation.name, policy)
         lines.append(f'  if (name == "{operation.name}") {{')
         if policy.access == "full":
             lines.append('    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");')
@@ -658,7 +668,8 @@ def generate_mcp_bindings(contract: ContractView) -> str:
             lines.append(f"    auto {arg} = {decode};")
         if policy.project_in_body:
             lines.append(f"    const auto& project_id = {policy.body}.project_id;")
-        lines.append("    authorize_project(project_id);")
+        if not policy.context_free:
+            lines.append("    authorize_project(project_id);")
         if policy.server_assigned_id is not None:
             error = assigned_id_error(operation.name)
             if not policy.body:
@@ -678,7 +689,8 @@ def generate_mcp_bindings(contract: ContractView) -> str:
                 '      throw std::invalid_argument("MCP links must stay inside the authorized project");',
             ])
         args = ", ".join(args)
-        call = f"holder::contract::{operation.name}(context, {args})"
+        call = (f"holder::contract::{operation.name}({args})" if policy.context_free
+                else f"holder::contract::{operation.name}(context, {args})")
         if policy.local_links_only:
             lines += [
                 f"    auto links = {call};",
