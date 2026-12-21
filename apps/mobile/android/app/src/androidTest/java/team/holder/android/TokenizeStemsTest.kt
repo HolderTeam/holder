@@ -8,7 +8,7 @@ import team.holder.android.contract.Text
 import team.holder.android.contract.TokenizeRequest
 import team.holder.android.contract.TokenizeRequestScheme
 
-/** Snowball's stemmers, built into core, reached from Kotlin. */
+/** Snowball's stemmers and stopword lists, built into core, reached from Kotlin. */
 @RunWith(AndroidJUnit4::class)
 class TokenizeStemsTest {
     @Test
@@ -23,5 +23,14 @@ class TokenizeStemsTest {
         val unknown = Text.tokenize(TokenizeRequest("Straße", null, TokenizeRequestScheme.STEMS))
         assertEquals(null, unknown.language)
         assertEquals(listOf("strasse"), unknown.tokens.map { it.normalized })
+    }
+
+    @Test
+    fun marksStopwordsInTheGivenLanguage() {
+        val english = Text.tokenize(TokenizeRequest("The cats were here", "en-GB", TokenizeRequestScheme.STEMS))
+        assertEquals(listOf(true, false, true, true), english.tokens.map { it.stopword })
+
+        val none = Text.tokenize(TokenizeRequest("The cats", null, TokenizeRequestScheme.SEGMENTS))
+        assertEquals(listOf(false, false), none.tokens.map { it.stopword })
     }
 }

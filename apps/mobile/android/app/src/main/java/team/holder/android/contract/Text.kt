@@ -36,6 +36,8 @@ data class Token(
     val kind: TokenKind,
     /** The token as the scheme compares it. index keeps at most the whole characters within the first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers; stems case-folds them, then stems words when the language has a stemmer. Other kinds keep their text as written. */
     val normalized: String,
+    /** Whether the token is a word on the language's stopword list, such as "the" or "und", so callers can set aside words that carry little meaning. Only segments and stems mark them, and only when the language has a list (Snowball's, in contract/data/stopwords); false otherwise. */
+    val stopword: Boolean,
 )
 
 /** A run of the input text, by UTF-8 byte offsets. */
@@ -54,7 +56,7 @@ data class Tokenization(
     val language: String? = null,
     /** What divided the text, as segment reports it, or null for index, which divides it as search does. */
     val segmenter: String? = null,
-    /** Holder's version of its schemes, raised whenever their splitting, folding or stemming changes, so stored results can tell they are stale. */
+    /** Holder's version of its schemes, raised whenever their splitting, folding, stemming or stopwords change, so stored results can tell they are stale. */
     val version: Int,
     /** The Unicode version core's character data follows, such as 16.0.0. */
     val unicodeVersion: String,

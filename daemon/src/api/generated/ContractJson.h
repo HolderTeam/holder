@@ -2182,13 +2182,14 @@ inline json codec<holder::contract::Token>::encode(const holder::contract::Token
   result["text"] = codec<std::string>::encode(value.text);
   result["kind"] = codec<holder::contract::TokenKind>::encode(value.kind);
   result["normalized"] = codec<std::string>::encode(value.normalized);
+  result["stopword"] = codec<bool>::encode(value.stopword);
   return result;
 }
 inline holder::contract::Token codec<holder::contract::Token>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a Token object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "start" && it.key() != "end" && it.key() != "text" && it.key() != "kind" &&
-        it.key() != "normalized")
+        it.key() != "normalized" && it.key() != "stopword")
       throw std::invalid_argument("Token has no field " + it.key());
   holder::contract::Token out;
   if (value.contains("start") && !value.at("start").is_null()) {
@@ -2240,6 +2241,12 @@ inline holder::contract::Token codec<holder::contract::Token>::decode(const json
     );
   } else {
     throw std::invalid_argument("normalized is required and must not be null");
+  }
+  if (value.contains("stopword") && !value.at("stopword").is_null()) {
+    const auto& item = value.at("stopword");
+    out.stopword = decode_field<bool>(item, "stopword");
+  } else {
+    throw std::invalid_argument("stopword is required and must not be null");
   }
   return out;
 }

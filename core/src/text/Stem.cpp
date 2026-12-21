@@ -13,8 +13,8 @@ struct Free {
   void operator()(sb_stemmer* stemmer) const { sb_stemmer_delete(stemmer); }
 };
 
-// A language tag's primary subtag, which Snowball knows as an ISO 639 code; empty when it isn't
-// two or three letters, so a tag can't name a Snowball algorithm such as "porter" directly.
+} // namespace
+
 std::string primary_subtag(std::string_view language) {
   const auto subtag = language.substr(0, language.find_first_of("-_"));
   if (subtag.size() < 2 || subtag.size() > 3) return {};
@@ -25,8 +25,6 @@ std::string primary_subtag(std::string_view language) {
   }
   return out;
 }
-
-} // namespace
 
 std::optional<std::vector<std::string>> snowball_stems(
     std::string_view language,

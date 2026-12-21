@@ -2,6 +2,7 @@
 
 #include "text/Segment.h"
 #include "text/Stem.h"
+#include "text/Stopwords.h"
 #include "text/Tokenize.h"
 #include "text/Unicode.h"
 
@@ -80,7 +81,7 @@ std::string piece(const std::string& text, const Span& span) {
 }
 
 // Raised whenever a scheme's splitting, folding or stemming changes, so stored results are stale.
-constexpr std::int32_t kTextVersion = 1;
+constexpr std::int32_t kTextVersion = 2;
 
 TokenKind kind(std::string_view token) {
   switch (holder::text::token_kind(token)) {
@@ -140,9 +141,12 @@ Tokenization segment_tokens(const TokenizeRequest& request, bool stem) {
   std::size_t word = 0;
   for (std::size_t i = 0; i < found.tokens.size(); ++i) {
     const auto& token = found.tokens[i];
+    // Before stemming: the lists hold words as written, folded.
+    const bool stopword = request.language && kinds[i] == TokenKind::Word &&
+                          holder::text::is_stopword(*request.language, normalized[i]);
     if (stems && kinds[i] == TokenKind::Word) normalized[i] = (*stems)[word++];
     result.tokens.push_back(
-        {token.start, token.end, piece(input, token), kinds[i], std::move(normalized[i])}
+        {token.start, token.end, piece(input, token), kinds[i], std::move(normalized[i]), stopword}
     );
   }
   return result;
@@ -191,7 +195,8 @@ Tokenization tokenize(const TokenizeRequest& request) {
          static_cast<std::int32_t>(token.end),
          std::move(text),
          token_kind,
-         std::move(token.normalized)}
+         std::move(token.normalized),
+         false}
     );
   }
   return result;

@@ -13,6 +13,8 @@ from compiler.errors import ContractError
 from generators.android.client import generate_android_client
 from generators.common import Unsupported
 from generators.core import CORE_PATHS, generate_core
+from generators.core.stopwords import PATH as STOPWORDS_PATH
+from generators.core.stopwords import generate_stopwords
 from generators.daemon import DAEMON_PATHS, OPENAPI_PATHS, api_documents, generate_daemon
 from generators.mcp import ASSET_POLICY_PATH as MCP_ASSET_POLICY_PATH
 from generators.mcp import BINDINGS_PATH as MCP_BINDINGS_PATH
@@ -31,7 +33,7 @@ COMMANDS = {
     "check": "report every problem in the contract, and fail if a generated file in core, Android, the daemon, api/ or Python is "
              "out of date",
     "ir": "write the contract's IR as JSON",
-    "generate": "write every generated file into --output, a directory: core's C API, Android's Card and Project bridges, "
+    "generate": "write every generated file into --output, a directory: core's C API and stopword table, Android's Card and Project bridges, "
                 "the daemon's routes, JSON codec and OpenAPI paths, MCP tool definitions, and the shared "
                 "Python workspace API",
     "update": "write the generated files into their consuming projects",
@@ -42,6 +44,7 @@ def repository_files(ir: ContractView, files: dict[str, str]) -> dict[str, str]:
     """Every generated file the repository holds, by its path in the repository."""
     daemon = generate_daemon(ir)
     return {**{CORE_PATHS[name]: text for name, text in files.items()},
+            STOPWORDS_PATH: generate_stopwords(),
             **generate_android_client(ir),
             PYTHON_WORKSPACE_PATH: generate_python_workspace(ir),
             PYTHON_ADAPTER_SPEC_PATH: generate_python_adapter_spec(ir),
@@ -118,6 +121,7 @@ def main(argv: list[str] | None = None) -> int:
                 files[Path(MCP_TOOLS_PATH).name] = generate_mcp_tools(ir)
                 files[Path(MCP_BINDINGS_PATH).name] = generate_mcp_bindings(ir)
                 files[Path(MCP_ASSET_POLICY_PATH).name] = generate_mcp_asset_policy()
+                files[Path(STOPWORDS_PATH).name] = generate_stopwords()
         except (Unsupported, ValueError) as error:
             print(f"A generator does not support this yet: {error}", file=sys.stderr)
             return 1

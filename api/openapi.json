@@ -26197,6 +26197,11 @@
             "type": "string",
             "title": "Normalized",
             "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;\nstems case-folds them, then stems words when the language has a stemmer. Other kinds keep\ntheir text as written."
+          },
+          "stopword": {
+            "type": "boolean",
+            "title": "Stopword",
+            "description": "Whether the token is a word on the language's stopword list, such as \"the\" or \"und\", so\ncallers can set aside words that carry little meaning. Only segments and stems mark them, and\nonly when the language has a list (Snowball's, in contract/data/stopwords); false otherwise."
           }
         },
         "additionalProperties": false,
@@ -26206,7 +26211,8 @@
           "end",
           "text",
           "kind",
-          "normalized"
+          "normalized",
+          "stopword"
         ],
         "title": "Token",
         "description": "One token of the input text."
@@ -26266,7 +26272,7 @@
             "minimum": 1,
             "format": "int32",
             "title": "Version",
-            "description": "Holder's version of its schemes, raised whenever their splitting, folding or stemming\nchanges, so stored results can tell they are stale."
+            "description": "Holder's version of its schemes, raised whenever their splitting, folding, stemming or\nstopwords change, so stored results can tell they are stale."
           },
           "unicode_version": {
             "type": "string",

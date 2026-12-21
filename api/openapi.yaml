@@ -13052,9 +13052,16 @@ components:
             stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
 
             their text as written.'}
+        stopword: {type: boolean, title: Stopword, description: 'Whether the token is a word on the language''s
+            stopword list, such as "the" or "und", so
+
+            callers can set aside words that carry little meaning. Only segments and stems mark them,
+            and
+
+            only when the language has a list (Snowball''s, in contract/data/stopwords); false otherwise.'}
       additionalProperties: false
       type: object
-      required: [start, end, text, kind, normalized]
+      required: [start, end, text, kind, normalized, stopword]
       title: Token
       description: One token of the input text.
     TokenKind:
@@ -13087,9 +13094,9 @@ components:
 
             search does.'
         version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: 'Holder''s
-            version of its schemes, raised whenever their splitting, folding or stemming
+            version of its schemes, raised whenever their splitting, folding, stemming or
 
-            changes, so stored results can tell they are stale.'}
+            stopwords change, so stored results can tell they are stale.'}
         unicode_version: {type: string, minLength: 1, title: Unicode Version, description: 'The Unicode
             version core''s character data follows, such as 16.0.0.'}
         tokens:

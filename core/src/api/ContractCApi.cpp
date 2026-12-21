@@ -1209,6 +1209,7 @@ holder_token to_c(holder_arena* arena, const contract::Token& value) {
   out.text = copy(arena, value.text);
   out.kind = to_c_enum(value.kind);
   out.normalized = copy(arena, value.normalized);
+  out.stopword = value.stopword;
   return out;
 }
 

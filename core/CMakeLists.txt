@@ -222,6 +222,8 @@ set(HOLDER_CORE_SOURCES
   src/platform/AtomicFileWrite.cpp
   src/text/Segment.cpp
   src/text/Stem.cpp
+  src/text/StopwordData.cpp
+  src/text/Stopwords.cpp
   src/text/Tokenize.cpp
   src/text/Unicode.cpp
   src/platform/Migrations.cpp

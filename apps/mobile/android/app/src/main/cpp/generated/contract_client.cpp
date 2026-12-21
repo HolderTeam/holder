@@ -977,10 +977,10 @@ jobject to_java_holder_plan(JNIEnv* env, const holder_plan& value) {
 jobject to_java_holder_token(JNIEnv* env, const holder_token& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Token");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(IILjava/lang/String;Lteam/holder/android/contract/TokenKind;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(IILjava/lang/String;Lteam/holder/android/contract/TokenKind;Ljava/lang/String;Z)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].i = static_cast<jint>(value.start);
   args[1].i = static_cast<jint>(value.end);
   args[2].l = locals.add(string(env, value.text));
@@ -989,6 +989,7 @@ jobject to_java_holder_token(JNIEnv* env, const holder_token& value) {
   if (env->ExceptionCheck()) return nullptr;
   args[4].l = locals.add(string(env, value.normalized));
   if (env->ExceptionCheck()) return nullptr;
+  args[5].z = static_cast<jboolean>(value.stopword ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 

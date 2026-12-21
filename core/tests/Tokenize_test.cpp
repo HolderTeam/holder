@@ -121,7 +121,7 @@ TEST_CASE("The segments scheme gives every token with its kind, folding words", 
   CHECK(result.scheme == TokenizationScheme::Segments);
   CHECK(result.language == "en");
   CHECK(result.segmenter == "utf8proc");
-  CHECK(result.version == 1);
+  CHECK(result.version == 2);
   CHECK_FALSE(result.unicode_version.empty());
   CHECK(
       normalized(result) ==
@@ -177,7 +177,7 @@ TEST_CASE("The index scheme gives kinds but no segmenter or sentences", "[text]"
   const auto result = tokenize({"cats 42", std::nullopt, TokenizeRequestScheme::Index});
   CHECK_FALSE(result.segmenter.has_value());
   CHECK_FALSE(result.sentences.has_value());
-  CHECK(result.version == 1);
+  CHECK(result.version == 2);
   REQUIRE(result.tokens.size() == 2);
   CHECK(result.tokens[0].kind == TokenKind::Word);
   CHECK(result.tokens[1].kind == TokenKind::Number);

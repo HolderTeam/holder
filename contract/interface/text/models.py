@@ -51,6 +51,10 @@ class Token(Record):
     first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;
     stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
     their text as written."""
+    stopword: bool
+    """Whether the token is a word on the language's stopword list, such as "the" or "und", so
+    callers can set aside words that carry little meaning. Only segments and stems mark them, and
+    only when the language has a list (Snowball's, in contract/data/stopwords); false otherwise."""
 
 
 class Tokenization(Record):
@@ -66,8 +70,8 @@ class Tokenization(Record):
     """What divided the text, as segment reports it, or null for index, which divides it as
     search does."""
     version: Annotated[Int32, Field(ge=1)]
-    """Holder's version of its schemes, raised whenever their splitting, folding or stemming
-    changes, so stored results can tell they are stale."""
+    """Holder's version of its schemes, raised whenever their splitting, folding, stemming or
+    stopwords change, so stored results can tell they are stale."""
     unicode_version: Annotated[str, Field(min_length=1)]
     """The Unicode version core's character data follows, such as 16.0.0."""
     tokens: list[Token]

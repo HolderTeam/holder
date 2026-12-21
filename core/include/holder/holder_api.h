@@ -1143,6 +1143,10 @@ typedef struct holder_token {
                      within the first 32,768 bytes, the most of a term search stores. segments
                      case-folds words and numbers; stems case-folds them, then stems words when the
                      language has a stemmer. Other kinds keep their text as written. */
+  bool stopword; /* Whether the token is a word on the language's stopword list, such as "the" or
+                    "und", so callers can set aside words that carry little meaning. Only segments
+                    and stems mark them, and only when the language has a list (Snowball's, in
+                    contract/data/stopwords); false otherwise. */
 } holder_token;
 
 typedef struct holder_token_list {
@@ -1168,8 +1172,8 @@ typedef struct holder_tokenization {
                    no language was given or none of its stemmers knows it. May be NULL. */
   const char* segmenter; /* What divided the text, as segment reports it, or null for index, which
                             divides it as search does. May be NULL. */
-  int32_t version; /* Holder's version of its schemes, raised whenever their splitting, folding or
-                      stemming changes, so stored results can tell they are stale. */
+  int32_t version; /* Holder's version of its schemes, raised whenever their splitting, folding,
+                      stemming or stopwords change, so stored results can tell they are stale. */
   const char*
       unicode_version; /* The Unicode version core's character data follows, such as 16.0.0. */
   holder_token_list
