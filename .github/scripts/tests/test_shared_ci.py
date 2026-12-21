@@ -1,5 +1,4 @@
 """Exercise the real selection/result shell scripts and the compiled CI dependency graph."""
-from fnmatch import fnmatchcase
 import importlib.util
 import json
 import os
@@ -35,7 +34,7 @@ class SharedCITests(unittest.TestCase):
             git.write_text('#!/bin/bash\nprintf "%s\\n" "$CHANGED_PATHS"\n')
             git.chmod(0o755)
             selected = {}
-            for suite in CI.SOURCES:
+            for suite in CI.SDK_SUITES:
                 output = directory / suite
                 script = next(step['run'] for step in JOBS[f'{suite}-changes']['steps'] if step.get('id') == 'select')
                 env = {**os.environ, 'PATH': str(directory) + os.pathsep + os.environ['PATH'],
@@ -84,10 +83,6 @@ class SharedCITests(unittest.TestCase):
             'daemon/packaging/stage-french-translation.cmake': (False, True),
             'core/src/index/FtsIndexer.cpp': (False, True),
         }
-        push_paths = workflow[True]['push']['paths']
-        for path, (_, integration) in cases.items():
-            with self.subTest(push_path=path):
-                self.assertEqual(any(fnmatchcase(path, pattern) for pattern in push_paths), integration)
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             git = directory / 'git'
@@ -123,6 +118,16 @@ class SharedCITests(unittest.TestCase):
                  (['core/tests/example.cpp'], {'core', 'python'}),
                  (['core/src/capi/holder.cpp'], {'core', 'python'}),
                  (['daemon/src/main.cpp'], {'daemon'}), (['python/README.md'], {'python'}),
+                 (['contract/tests/conformance/test_extractions.py'], {'daemon'}),
+                 (['contract/tests/conformance/holder_http.py'], {'daemon'}),
+                 (['contract/tests/conformance/test_capi_maps.py'], {'core'}),
+                 (['contract/tests/conformance/test_searchable.py', 'contract/tests/conformance/test_capi_maps.py'],
+                  {'core', 'daemon'}),
+                 (['contract/tests/conformance/test_cards.py'], {'core', 'daemon'}),
+                 (['contract/tests/conformance/holder_capi.py'], {'core', 'daemon'}),
+                 (['contract/tests/conformance/conftest.py'], {'core', 'daemon'}),
+                 (['contract/tests/conformance/test_future.py'], {'core', 'daemon'}),
+                 (['contract/compiler/ir.py'], {'core', 'daemon'}),
                  (['.github/actions/test-portable-ocr/action.yml'], {'daemon'}),
                  (['python/src/holder/client.py'], {'python'}),
                  (['python/scripts/test-installed-wheel.py'], {'python'}),
@@ -131,18 +136,18 @@ class SharedCITests(unittest.TestCase):
                  (['python/wheel-tools/repair-linux-wheel.py'], {'python'}),
                  (['python/wheel-tools/licenses/microsoft-runtime.txt'], {'python'}),
                  (['.github/scripts/check-core-boundary.py'], {'daemon', 'python'}),
-                 (['VERSION'], set(CI.SOURCES)),
-                 (['.github/workflows/shared-ci.yml'], set(CI.SOURCES)),
-                 (['.github/scripts/generate-shared-ci.py'], set(CI.SOURCES))]
+                 (['VERSION'], set(CI.SDK_SUITES)),
+                 (['.github/workflows/shared-ci.yml'], set(CI.SDK_SUITES)),
+                 (['.github/scripts/generate-shared-ci.py'], set(CI.SDK_SUITES))]
         for event in ('pull_request', 'push'):
             for paths, expected in cases:
                 with self.subTest(event=event, paths=paths):
                     self.assertEqual(self.selected(paths, event), expected)
-        self.assertEqual(self.selected([], 'workflow_dispatch'), set(CI.SOURCES))
-        self.assertEqual(self.selected(['VERSION'], 'push', '0' * 40), set(CI.SOURCES))
+        self.assertEqual(self.selected([], 'workflow_dispatch'), set(CI.SDK_SUITES))
+        self.assertEqual(self.selected(['VERSION'], 'push', '0' * 40), set(CI.SDK_SUITES))
 
     def test_selected_skipped_failed_and_cancelled_results(self):
-        for suite in CI.SOURCES:
+        for suite in CI.SDK_SUITES:
             for selected in (True, False):
                 with self.subTest(suite=suite, selected=selected):
                     result = self.result(suite, selected)
@@ -204,13 +209,75 @@ class SharedCITests(unittest.TestCase):
                          "holder-daemon-linux-x86_64${{ env.BUILD_TYPE == 'Release' && '-release' || '' }}")
         self.assertIn('daemon-conformance', JOBS['daemon-result']['needs'])
         self.assertIn('daemon-conformance', JOBS['daemon-publish-linux-daemon']['needs'])
-        conformance = next(i for i, step in enumerate(job['steps'])
-                           if step.get('name') == "Run the contract's conformance tests over HTTP")
-        cache = next(i for i, step in enumerate(job['steps']) if 'cache/save' in step.get('uses', ''))
-        self.assertLess(conformance, cache)
+        self.assertFalse(any('cache/save' in step.get('uses', '') for step in job['steps']))
         backend = CI.read('daemon-linux-backend')['jobs']['build']['steps']
         self.assertFalse(any(step.get('name') == "Run the contract's conformance tests over HTTP"
                              or 'cache/save' in step.get('uses', '') for step in backend))
+
+    def test_shared_resolute_package_serves_both_suites(self):
+        producers = [key for key, job in JOBS.items()
+                     if job.get('uses') == './.github/workflows/daemon-ubuntu-packages.yml'
+                     and job['with']['series'] == 'resolute']
+        self.assertEqual(producers, ['ubuntu-packages-resolute'])
+        self.assertIn('ubuntu-packages-resolute', JOBS['desktop-linux-behave']['needs'])
+        self.assertIn('ubuntu-packages-resolute', JOBS['daemon-ubuntu-packages']['needs'])
+        self.assertIn('daemon-ubuntu-packages', JOBS['daemon-publish-ubuntu-packages']['needs'])
+        self.assertIn("needs.desktop-changes.outputs.linux_integration == 'true' ||",
+                      JOBS['ubuntu-packages-resolute']['if'])
+        self.assertEqual(JOBS['desktop-linux']['env']['HOLDER_TEST_REQUIRE_TIMEZONE'], '1')
+        step = JOBS['daemon-ubuntu-packages']['steps'][0]
+        for event, noble, resolute, success in (
+            ('pull_request', 'skipped', 'success', True),
+            ('push', 'success', 'success', True),
+            ('push', 'skipped', 'success', False),
+            ('pull_request', 'skipped', 'failure', False),
+        ):
+            with self.subTest(event=event, noble=noble, resolute=resolute):
+                result = subprocess.run(['bash', '-e', '-c', step['run']],
+                                        env={**os.environ, 'GITHUB_EVENT_NAME': event,
+                                             'NOBLE': noble, 'RESOLUTE': resolute}, capture_output=True)
+                self.assertEqual(result.returncode == 0, success)
+
+        # Daemon-only changes can build the shared package without selecting desktop.
+        desktop = JOBS['desktop-result']
+        dependencies = {name: {'result': 'skipped'} for name in desktop['needs']}
+        dependencies['desktop-changes']['result'] = 'success'
+        dependencies['ubuntu-packages-resolute']['result'] = 'success'
+        result = subprocess.run(
+            ['bash', '-e', '-c', desktop['steps'][0]['run']],
+            env={**os.environ, 'DESKTOP': 'false', 'LINUX_INTEGRATION': 'false',
+                 'RESULTS': json.dumps(dependencies)}, capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_windows_daemon_restores_its_own_vcpkg_cache_and_only_saves_changes(self):
+        steps = CI.read('daemon-windows-backend')['jobs']['build']['steps']
+        restore = next(step for step in steps if step.get('name') == 'Restore vcpkg binary package cache')
+        prefixes = restore['with']['restore-keys'].splitlines()
+        self.assertEqual(len(prefixes), 1)
+        self.assertIn('daemon/packaging/windows/sdk-deps/**', prefixes[0])
+        save = next(step for step in steps if step.get('id') == 'save-vcpkg')
+        self.assertTrue(save['with']['key'].startswith(prefixes[0]))
+        self.assertIn('steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count', save['if'])
+        prune = next(step for step in steps if step.get('name') == 'Remove older vcpkg binary package caches')
+        self.assertEqual(prune['if'], "steps.save-vcpkg.outcome == 'success'")
+
+    def test_python_live_reuses_daemon_artifact_and_retains_standalone_fallback(self):
+        live = JOBS['python-live']
+        self.assertIn('daemon-linux', live['needs'])
+        self.assertIn("needs.daemon-changes.outputs.daemon == 'false' || needs.daemon-linux.result == 'success'",
+                      live['if'])
+        archive = next(step for step in live['steps'] if step.get('name') == 'Download the Linux backend')
+        self.assertIn('holder-daemon-linux-x86_64', archive['with']['name'])
+        verify = next(step for step in live['steps'] if step.get('name') == 'Verify and unpack the Linux backend')
+        self.assertIn('sha256sum --check', verify['run'])
+        self.assertIn('holder-daemon-commit.txt', verify['run'])
+        for step in live['steps']:
+            if step.get('id') in ('key', 'restore', 'shelf'):
+                self.assertIn("env.USE_DAEMON_ARTIFACT != 'true'", step['if'])
+        standalone = CI.read('python-check')['jobs']['live']
+        self.assertFalse(any('download-artifact' in step.get('uses', '') for step in standalone['steps']))
+        self.assertTrue(any('linux-daemon-build' in step.get('uses', '') for step in standalone['steps']))
 
     def test_platform_consumers_use_their_sdk_and_wait_for_linux_gates(self):
         for platform in ('linux', 'macos', 'windows'):
@@ -275,7 +342,7 @@ class SharedCITests(unittest.TestCase):
 
     def test_result_names_manual_release_and_android_paths(self):
         self.assertEqual({job.get('name') for key, job in JOBS.items() if key.endswith('-result')},
-                         {'Core CI result', 'Daemon CI result', 'Python check result'})
+                         {'Core CI result', 'Daemon CI result', 'Python check result', 'Desktop CI result'})
         for name in CI.SOURCES.values():
             triggers = yaml.safe_load((CI.WORKFLOWS / f'{name}.yml').read_text())[True]
             self.assertIn('workflow_dispatch', triggers)

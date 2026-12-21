@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Select successful, unexpired component artifacts and their source revisions.
 
-The backend comes from automatic Shared / CI or a manual Daemon / CI Release run. The desktop comes from a Desktop / CI run in the same
-repository, built from the same apps/desktop/ source as the backend's commit: the two commits
-may differ (Desktop / CI runs on main only when the desktop changes), but the desktop's Git tree
-must not; the root product version must match too. Without a desktop run ID, the newest such run is chosen."""
+Development artifacts come from Shared / CI or the standalone component workflows.
+Desktop source and the root product version must match the backend's commit.
+Without a desktop run ID, select the newest matching artifact."""
 import argparse
+from itertools import count
 import json
 import os
 import subprocess
@@ -53,6 +53,31 @@ def resolve(repository, workflow, branch, artifact, provided="", request=api, ac
                      + (" built from the backend's desktop source" if accept else ""))
 
 
+def resolve_desktop(repository, branch, artifact, provided, request, accept, build_type):
+    if provided or build_type == "Release":
+        return resolve(repository, "desktop-ci.yml", branch, artifact, provided, request, accept)
+
+    # Query by artifact name so intervening Shared CI runs without a desktop
+    # build cannot push a usable artifact out of the search window.
+    for page in count(1):
+        candidates = request(f"repos/{repository}/actions/artifacts",
+                             name=artifact, per_page="100", page=str(page))["artifacts"]
+        for item in candidates:
+            source = item.get("workflow_run") or {}
+            if (item["name"] != artifact or item["expired"] or source.get("head_branch") != branch
+                    or source["head_repository_id"] != source["repository_id"]):
+                continue
+            run = request(f"repos/{repository}/actions/runs/{source['id']}")
+            if (run["path"] in (".github/workflows/shared-ci.yml", ".github/workflows/desktop-ci.yml")
+                    and run["status"] == "completed" and run["conclusion"] == "success"
+                    and accept(run["head_sha"])):
+                return str(run["id"]), run["head_sha"]
+        if len(candidates) < 100:
+            break
+    raise ValueError(f"No successful Shared CI or Desktop CI run on {repository}@{branch} has an "
+                     f"unexpired {artifact} artifact built from the backend's desktop source")
+
+
 def subtree(repository, commit, path, request=api):
     """The Git tree SHA of path (a tuple of names) at commit."""
     tree = request(f"repos/{repository}/commits/{commit}")["commit"]["tree"]["sha"]
@@ -88,10 +113,12 @@ def select(platform, build_type, repository, branch, desktop_run="", backend_run
                                       backend_run, request)
     tree = subtree(repository, backend_sha, DESKTOP_PATH, request)
     version = version_blob(repository, backend_sha, request)
-    desktop_id, desktop_sha = resolve(repository, "desktop-ci.yml", branch, desktop_artifact, desktop_run, request,
-                                      accept=lambda sha: sha == backend_sha or (
-                                          subtree(repository, sha, DESKTOP_PATH, request) == tree
-                                          and version_blob(repository, sha, request) == version))
+    def matching_desktop(sha):
+        return sha == backend_sha or (subtree(repository, sha, DESKTOP_PATH, request) == tree
+                                      and version_blob(repository, sha, request) == version)
+
+    desktop_id, desktop_sha = resolve_desktop(repository, branch, desktop_artifact, desktop_run, request,
+                                              matching_desktop, build_type)
     return {"backend_run_id": backend_id, "backend_commit": backend_sha, "backend_artifact": backend_artifact,
             "desktop_run_id": desktop_id, "desktop_commit": desktop_sha, "desktop_artifact": desktop_artifact,
             "desktop_tree": tree}

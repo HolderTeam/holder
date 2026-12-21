@@ -45,15 +45,24 @@ class RunSelectionTests(unittest.TestCase):
 class FakeRepository:
     """Daemon CI and Desktop / CI runs over commits whose apps/desktop trees are given."""
 
-    def __init__(self, desktop_trees, daemon_runs, desktop_runs, versions=None):
+    def __init__(self, desktop_trees, daemon_runs, desktop_runs, versions=None, shared_desktop=()):
         self.desktop_trees = desktop_trees
         self.versions = versions or {}
         self.runs = {"shared-ci.yml": daemon_runs, "daemon-ci.yml": daemon_runs, "desktop-ci.yml": desktop_runs}
+        self.shared_desktop = set(shared_desktop)
 
     def __call__(self, path, **query):
         parts = path.split("/")
         if path.endswith("/runs") and "/workflows/" in path:
             return {"workflow_runs": [RunSelectionTests.make_run(*run) for run in self.runs[parts[-2]]]}
+        if path.endswith("/actions/artifacts"):
+            runs = self.runs["desktop-ci.yml"] + [run for run in self.runs["shared-ci.yml"]
+                                                if run[0] in self.shared_desktop]
+            return {"artifacts": [
+                {"name": query["name"], "expired": False,
+                 "workflow_run": {"id": run[0], "head_branch": "main", "repository_id": 1, "head_repository_id": 1}}
+                for run in sorted(runs, reverse=True)
+            ]}
         if path.endswith("/artifacts"):
             run = int(parts[-2])
             name = ("holder-daemon-linux-x86_64" if any(r[0] == run for r in self.runs["daemon-ci.yml"])
@@ -61,7 +70,8 @@ class FakeRepository:
             return {"artifacts": [{"name": name, "expired": False}]}
         if "/actions/runs/" in path:
             run = int(parts[-1])
-            return next(RunSelectionTests.make_run(*r) for runs in self.runs.values() for r in runs if r[0] == run)
+            return next({**RunSelectionTests.make_run(*r), 'path': f'.github/workflows/{workflow}'}
+                        for workflow, runs in self.runs.items() for r in runs if r[0] == run)
         if "/commits/" in path:
             return {"commit": {"tree": {"sha": "root-" + parts[-1]}}}
         tree = parts[-1]
@@ -77,7 +87,7 @@ class DesktopSelectionTests(unittest.TestCase):
     def test_same_desktop_tree_with_an_old_product_version_is_rejected(self):
         repo = FakeRepository({B: 't1', C: 't1'}, daemon_runs=[(10, B)],
                               desktop_runs=[(21, C)], versions={B: 'new', C: 'old'})
-        with self.assertRaisesRegex(ValueError, 'No successful desktop-ci.yml run'):
+        with self.assertRaisesRegex(ValueError, 'No successful Shared CI or Desktop CI run'):
             tool.select('linux', 'RelWithDebInfo', 'HolderTeam/holder', 'main', request=repo)
 
     def test_newest_desktop_run_with_the_backends_desktop_tree(self):
@@ -94,13 +104,19 @@ class DesktopSelectionTests(unittest.TestCase):
 
     def test_no_desktop_run_for_the_backends_desktop_source(self):
         repo = FakeRepository({B: "t1", C: "t2"}, daemon_runs=[(10, B)], desktop_runs=[(21, C)])
-        with self.assertRaisesRegex(ValueError, "No successful desktop-ci.yml run"):
+        with self.assertRaisesRegex(ValueError, "No successful Shared CI or Desktop CI run"):
             tool.select("linux", "RelWithDebInfo", "HolderTeam/holder", "main", request=repo)
 
     def test_same_commit_needs_no_tree_lookup_for_the_desktop(self):
         repo = FakeRepository({B: "t1"}, daemon_runs=[(10, B)], desktop_runs=[(20, B)])
         selected = tool.select("linux", "RelWithDebInfo", "HolderTeam/holder", "main", "20", "10", request=repo)
         self.assertEqual(selected["desktop_commit"], B)
+
+    def test_auto_selection_can_take_both_artifacts_from_shared_ci(self):
+        repo = FakeRepository({A: "t1", B: "t1"}, daemon_runs=[(30, B)],
+                              desktop_runs=[(20, A)], shared_desktop=[30])
+        selected = tool.select("linux", "RelWithDebInfo", "HolderTeam/holder", "main", request=repo)
+        self.assertEqual((selected["backend_run_id"], selected["desktop_run_id"]), ("30", "30"))
 
     def test_release_selection_still_uses_the_standalone_daemon_workflow(self):
         repo = FakeRepository({B: "t1"}, daemon_runs=[(10, B)], desktop_runs=[(20, B)])

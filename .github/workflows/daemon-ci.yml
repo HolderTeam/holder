@@ -62,7 +62,7 @@ jobs:
           # its contract routes run in), and core's tests run in Core / CI, so changes only to those
           # don't select the daemon jobs. The contract's conformance tests run here over HTTP.
           # These exclusions also apply in the generated automatic graph.
-          changed=$(grep -vE '^core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)' <<< "$changed" || true)
+          changed=$(grep -vE '^(core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)|contract/tests/conformance/test_capi_maps\.py$)' <<< "$changed" || true)
           if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
             echo "daemon=true" >> "$GITHUB_OUTPUT"
           else
@@ -191,17 +191,6 @@ jobs:
           python -m test_support.coverage_report --junit "$RUNNER_TEMP/contract-conformance.xml" \
             --link-prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)/" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
-      # Python / Check restores the tested tree for its live tests.
-      - name: Compute staged daemon cache key
-        id: daemon-cache
-        if: github.repository == 'HolderTeam/holder'
-        run: echo "key=$(.github/scripts/linux-daemon-cache-key.sh "$BUILD_TYPE")" >> "$GITHUB_OUTPUT"
-      - name: Save staged daemon
-        if: github.repository == 'HolderTeam/holder'
-        uses: actions/cache/save@v6
-        with:
-          path: daemon/out/artifacts/linux-backend
-          key: ${{ steps.daemon-cache.outputs.key }}
   macos:
     # Run the shared daemon tests on Linux before spending macOS or Windows runner time.
     needs: [resolve, core-sdk, linux]

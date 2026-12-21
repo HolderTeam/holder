@@ -58,7 +58,6 @@ jobs:
           key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-
-            vcpkg-${{ runner.os }}-
 
       - name: Bootstrap vcpkg
         shell: pwsh
@@ -89,28 +88,59 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ inputs.build_type }}-
 
+      - name: Count cached vcpkg packages
+        id: vcpkg-before
+        shell: pwsh
+        run: |
+          $count = (Get-ChildItem -Path $env:VCPKG_DEFAULT_BINARY_CACHE -Recurse -File -Filter '*.zip' |
+                    Measure-Object).Count
+          "count=$count" >> $env:GITHUB_OUTPUT
+
       # ccache cannot cache objects whose debug information goes to a shared PDB (/Zi), so CI
       # embeds it in each object instead (/Z7). The linker still writes the executables' PDBs.
       - name: Configure CMake
         shell: pwsh
         working-directory: daemon
-        run: >-
-          cmake --preset windows-sdk-tests
-          "-DCMAKE_BUILD_TYPE=$env:HOLDER_CORE_BUILD_TYPE"
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
-          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+        run: |
+          cmake --preset windows-sdk-tests `
+            "-DCMAKE_BUILD_TYPE=$env:HOLDER_CORE_BUILD_TYPE" `
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache `
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
+            -DCMAKE_POLICY_DEFAULT_CMP0141=NEW `
+            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\holder-daemon-configure.log"
+          exit $LASTEXITCODE
+
+      - name: Report vcpkg package restores
+        id: vcpkg-after
+        if: always()
+        shell: pwsh
+        run: |
+          # vcpkg adds a zip for each newly built ABI and leaves existing entries in place.
+          if (Test-Path $env:VCPKG_DEFAULT_BINARY_CACHE) {
+            $count = (Get-ChildItem -Path $env:VCPKG_DEFAULT_BINARY_CACHE -Recurse -File -Filter '*.zip' |
+                      Measure-Object).Count
+            "count=$count" >> $env:GITHUB_OUTPUT
+          }
+          $log = "$env:RUNNER_TEMP\holder-daemon-configure.log"
+          if (Test-Path $log) {
+            $restores = Select-String -Path $log -Pattern 'Restored \d+ package\(s\)'
+            foreach ($restore in $restores) {
+              Write-Output $restore.Line
+              "- $($restore.Line)" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
 
       - name: Save vcpkg binary package cache
-        if: success() && github.event_name != 'pull_request'
+        id: save-vcpkg
+        if: github.event_name != 'pull_request' && steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count
         uses: actions/cache/save@v6
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
           key: vcpkg-${{ runner.os }}-${{ hashFiles('daemon/packaging/windows/sdk-deps/**', 'daemon/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Remove older vcpkg binary package caches
-        if: success() && github.event_name != 'pull_request'
+        if: steps.save-vcpkg.outcome == 'success'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

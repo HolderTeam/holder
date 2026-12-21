@@ -1,0 +1,33 @@
+name: PR / Build cache cleanup
+
+on:
+  pull_request_target:
+    types: [closed]
+
+permissions:
+  actions: write
+
+jobs:
+  cleanup:
+    if: github.repository == 'HolderTeam/holder'
+    runs-on: ubuntu-24.04
+    steps:
+      # This job uses only the base workflow and never checks out pull request code.
+      - name: Remove finished builds scoped to the closed pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_REF: refs/pull/${{ github.event.pull_request.number }}/merge
+        run: |
+          set -euo pipefail
+          cache_ids=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/caches" \
+            -f ref="$CACHE_REF" -f per_page=100 --jq '
+              .actions_caches[]
+              | select(.key | startswith("core-sdk-") or startswith("linux-daemon-"))
+              | .id')
+          while read -r id; do
+            [[ -n "$id" ]] || continue
+            if ! result=$(gh cache delete "$id" --repo "$GITHUB_REPOSITORY" 2>&1); then
+              # GitHub may have evicted an entry between the list and the delete.
+              [[ "$result" == *"HTTP 404"* ]] || { echo "$result" >&2; exit 1; }
+            fi
+          done <<< "$cache_ids"
