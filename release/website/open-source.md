@@ -263,8 +263,9 @@ groups:
 
 <section class="page-panel foundations-hero">
   <h1>Built on solid foundations</h1>
-  <p class="lead">
-    Decades of open-source engineering power the way Holder searches, protects and preserves your knowledge.
+  <p class="lead">Standing on the shoulders of giants.</p>
+  <p>
+    Decades of the finest open-source engineering power the way Holder searches, protects and preserves your knowledge.
   </p>
   <p>
     Holder is independent by design. Its foundations are the software inside billions of devices and
