@@ -2182,13 +2182,14 @@ inline json codec<holder::contract::Token>::encode(const holder::contract::Token
   result["text"] = codec<std::string>::encode(value.text);
   result["kind"] = codec<holder::contract::TokenKind>::encode(value.kind);
   result["normalized"] = codec<std::string>::encode(value.normalized);
+  result["stopword"] = codec<bool>::encode(value.stopword);
   return result;
 }
 inline holder::contract::Token codec<holder::contract::Token>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a Token object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "start" && it.key() != "end" && it.key() != "text" && it.key() != "kind" &&
-        it.key() != "normalized")
+        it.key() != "normalized" && it.key() != "stopword")
       throw std::invalid_argument("Token has no field " + it.key());
   holder::contract::Token out;
   if (value.contains("start") && !value.at("start").is_null()) {
@@ -2241,6 +2242,12 @@ inline holder::contract::Token codec<holder::contract::Token>::decode(const json
   } else {
     throw std::invalid_argument("normalized is required and must not be null");
   }
+  if (value.contains("stopword") && !value.at("stopword").is_null()) {
+    const auto& item = value.at("stopword");
+    out.stopword = decode_field<bool>(item, "stopword");
+  } else {
+    throw std::invalid_argument("stopword is required and must not be null");
+  }
   return out;
 }
 
@@ -2287,6 +2294,9 @@ inline json codec<holder::contract::Tokenization>::encode(
   json result = json::object();
   result["scheme"] = codec<holder::contract::TokenizationScheme>::encode(value.scheme);
   result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["stemmer"] = value.stemmer ? codec<std::string>::encode(*value.stemmer) : json(nullptr);
+  result["stopwords"] = value.stopwords ? codec<std::string>::encode(*value.stopwords)
+                                        : json(nullptr);
   result["segmenter"] = value.segmenter ? codec<std::string>::encode(*value.segmenter)
                                         : json(nullptr);
   result["version"] = codec<std::int32_t>::encode(value.version);
@@ -2302,9 +2312,9 @@ inline holder::contract::Tokenization codec<holder::contract::Tokenization>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a Tokenization object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "scheme" && it.key() != "language" && it.key() != "segmenter" &&
-        it.key() != "version" && it.key() != "unicode_version" && it.key() != "tokens" &&
-        it.key() != "sentences")
+    if (it.key() != "scheme" && it.key() != "language" && it.key() != "stemmer" &&
+        it.key() != "stopwords" && it.key() != "segmenter" && it.key() != "version" &&
+        it.key() != "unicode_version" && it.key() != "tokens" && it.key() != "sentences")
       throw std::invalid_argument("Tokenization has no field " + it.key());
   holder::contract::Tokenization out;
   if (value.contains("scheme") && !value.at("scheme").is_null()) {
@@ -2323,6 +2333,28 @@ inline holder::contract::Tokenization codec<holder::contract::Tokenization>::dec
     );
   } else if (!value.contains("language")) {
     throw std::invalid_argument("language is required");
+  }
+  if (value.contains("stemmer") && !value.at("stemmer").is_null()) {
+    const auto& item = value.at("stemmer");
+    out.stemmer = check_text(
+        decode_field<std::string>(item, "stemmer"),
+        "stemmer",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("stemmer")) {
+    throw std::invalid_argument("stemmer is required");
+  }
+  if (value.contains("stopwords") && !value.at("stopwords").is_null()) {
+    const auto& item = value.at("stopwords");
+    out.stopwords = check_text(
+        decode_field<std::string>(item, "stopwords"),
+        "stopwords",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("stopwords")) {
+    throw std::invalid_argument("stopwords is required");
   }
   if (value.contains("segmenter") && !value.at("segmenter").is_null()) {
     const auto& item = value.at("segmenter");

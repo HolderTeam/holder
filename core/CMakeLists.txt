@@ -222,6 +222,8 @@ set(HOLDER_CORE_SOURCES
   src/platform/AtomicFileWrite.cpp
   src/text/Segment.cpp
   src/text/Stem.cpp
+  src/text/StopwordData.cpp
+  src/text/Stopwords.cpp
   src/text/Tokenize.cpp
   src/text/Unicode.cpp
   src/platform/Migrations.cpp
@@ -362,6 +364,11 @@ function(holder_configure_library target)
       target_compile_options(${target} PRIVATE -Werror)
     endif()
   endif()
+  # Sources hold UTF-8 text in string literals, such as the stopword table; without this MSVC
+  # reads them in the system's code page.
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8)
+  endif()
 endfunction()
 
 holder_configure_library(holder)
@@ -392,6 +399,8 @@ install(DIRECTORY include/
   FILES_MATCHING PATTERN "*.h"
 )
 install(FILES schema/schema.sql DESTINATION ${CMAKE_INSTALL_DATADIR}/holder/schema)
+# Notices for third-party code and data built into libholder, such as Snowball's stopword lists.
+install(DIRECTORY licenses/ DESTINATION ${CMAKE_INSTALL_DATADIR}/holder/licenses)
 install(EXPORT holderTargets
   NAMESPACE Holder::
   DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/holder

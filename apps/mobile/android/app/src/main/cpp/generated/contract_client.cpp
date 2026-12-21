@@ -977,10 +977,10 @@ jobject to_java_holder_plan(JNIEnv* env, const holder_plan& value) {
 jobject to_java_holder_token(JNIEnv* env, const holder_token& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Token");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(IILjava/lang/String;Lteam/holder/android/contract/TokenKind;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(IILjava/lang/String;Lteam/holder/android/contract/TokenKind;Ljava/lang/String;Z)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].i = static_cast<jint>(value.start);
   args[1].i = static_cast<jint>(value.end);
   args[2].l = locals.add(string(env, value.text));
@@ -989,6 +989,7 @@ jobject to_java_holder_token(JNIEnv* env, const holder_token& value) {
   if (env->ExceptionCheck()) return nullptr;
   args[4].l = locals.add(string(env, value.normalized));
   if (env->ExceptionCheck()) return nullptr;
+  args[5].z = static_cast<jboolean>(value.stopword ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -1007,22 +1008,26 @@ jobject to_java_holder_span(JNIEnv* env, const holder_span& value) {
 jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Tokenization");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/TokenizationScheme;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/TokenizationScheme;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/util/List;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[7] = {};
+  jvalue args[9] = {};
   args[0].l = locals.add(to_java_holder_tokenization_scheme(env, static_cast<int>(value.scheme)));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.language));
   if (env->ExceptionCheck()) return nullptr;
-  args[2].l = locals.add(string(env, value.segmenter));
+  args[2].l = locals.add(string(env, value.stemmer));
   if (env->ExceptionCheck()) return nullptr;
-  args[3].i = static_cast<jint>(value.version);
-  args[4].l = locals.add(string(env, value.unicode_version));
+  args[3].l = locals.add(string(env, value.stopwords));
   if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add(to_java_list(env, (value.tokens).items, (value.tokens).count, [&](const auto& item) -> jobject { return to_java_holder_token(env, item); }));
+  args[4].l = locals.add(string(env, value.segmenter));
   if (env->ExceptionCheck()) return nullptr;
-  args[6].l = locals.add((value.sentences ? to_java_list(env, value.sentences->items, value.sentences->count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }) : nullptr));
+  args[5].i = static_cast<jint>(value.version);
+  args[6].l = locals.add(string(env, value.unicode_version));
+  if (env->ExceptionCheck()) return nullptr;
+  args[7].l = locals.add(to_java_list(env, (value.tokens).items, (value.tokens).count, [&](const auto& item) -> jobject { return to_java_holder_token(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[8].l = locals.add((value.sentences ? to_java_list(env, value.sentences->items, value.sentences->count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

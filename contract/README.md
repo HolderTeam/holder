@@ -65,7 +65,7 @@ To exercise real implementations, set `HOLDER_LIBRARY` to a shared `libholder` a
 - [C API conventions](C_API.md) and [HTTP conventions](HTTP.md): how the contract is expressed to callers.
 - [Compiler representation](IR.md) and [generator responsibilities](generators/README.md): working on the tooling.
 
-The directory follows those responsibilities: `interface/` holds Holder's declarations, `authoring/` supplies their vocabulary, `compiler/` checks and extracts them, and `generators/` produces target code. `tests/` and `test_support/` verify the tooling and the implementations.
+The directory follows those responsibilities: `interface/` holds Holder's declarations, `data/` the data generated alongside them, such as [stopword lists](data/stopwords/README.md), `authoring/` supplies their vocabulary, `compiler/` checks and extracts them, and `generators/` produces target code. `tests/` and `test_support/` verify the tooling and the implementations.
 
 Generate the [operation coverage report](test_support/coverage_report.py) from the contract directory:
 

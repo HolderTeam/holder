@@ -121,7 +121,7 @@ TEST_CASE("The segments scheme gives every token with its kind, folding words", 
   CHECK(result.scheme == TokenizationScheme::Segments);
   CHECK(result.language == "en");
   CHECK(result.segmenter == "utf8proc");
-  CHECK(result.version == 1);
+  CHECK(result.version == 2);
   CHECK_FALSE(result.unicode_version.empty());
   CHECK(
       normalized(result) ==
@@ -147,7 +147,13 @@ TEST_CASE("The segments scheme gives every token with its kind, folding words", 
   REQUIRE(result.sentences);
   CHECK(result.sentences->size() == 2);
   // It reports the language it was given, even one no stemmer knows, and null for none.
-  CHECK(tokenize({"a", "xx", TokenizeRequestScheme::Segments}).language == "xx");
+  const auto unknown = tokenize({"a", "xx", TokenizeRequestScheme::Segments});
+  CHECK(unknown.language == "xx");
+  CHECK_FALSE(unknown.stopwords.has_value());
+  // It never stems, so names no stemmer, but marks stopwords.
+  const auto english = tokenize({"a", "en", TokenizeRequestScheme::Segments});
+  CHECK_FALSE(english.stemmer.has_value());
+  CHECK(english.stopwords == "en");
   CHECK_FALSE(tokenize({"a", std::nullopt, TokenizeRequestScheme::Segments}).language.has_value());
   CHECK_THROWS_AS(tokenize({"\xFF", "en", TokenizeRequestScheme::Segments}), InvalidArgument);
 }
@@ -177,7 +183,7 @@ TEST_CASE("The index scheme gives kinds but no segmenter or sentences", "[text]"
   const auto result = tokenize({"cats 42", std::nullopt, TokenizeRequestScheme::Index});
   CHECK_FALSE(result.segmenter.has_value());
   CHECK_FALSE(result.sentences.has_value());
-  CHECK(result.version == 1);
+  CHECK(result.version == 2);
   REQUIRE(result.tokens.size() == 2);
   CHECK(result.tokens[0].kind == TokenKind::Word);
   CHECK(result.tokens[1].kind == TokenKind::Number);
@@ -187,6 +193,14 @@ TEST_CASE("The stems scheme stems case-folded words in the given language", "[te
   const auto english = tokenize({"Running RUNS ran", "en-GB", TokenizeRequestScheme::Stems});
   CHECK(english.scheme == TokenizationScheme::Stems);
   CHECK(english.language == "en-GB");
+  CHECK(english.stemmer == "en");
+  CHECK(english.stopwords == "en");
+  // They name what the scheme chose, whatever the text holds.
+  for (const auto* text : {"", "?!"}) {
+    const auto empty = tokenize({text, "en", TokenizeRequestScheme::Stems});
+    CHECK(empty.stemmer == "en");
+    CHECK(empty.stopwords == "en");
+  }
   CHECK(normalized(english) == std::vector<std::string>{"run", "run", "ran"});
   CHECK(english.tokens[1].text == "RUNS");
   CHECK(english.tokens[1].start == 8);
@@ -214,7 +228,8 @@ TEST_CASE("The stems scheme only case-folds without a language Snowball knows", 
         std::optional<std::string>{"xx"},
         std::optional<std::string>{"porter"}}) {
     const auto result = tokenize({"Straße RUNNING", language, TokenizeRequestScheme::Stems});
-    CHECK_FALSE(result.language.has_value());
+    CHECK(result.language == language);
+    CHECK_FALSE(result.stemmer.has_value());
     CHECK(normalized(result) == std::vector<std::string>{"strasse", "running"});
   }
   CHECK_THROWS_AS(tokenize({"\xFF", "en", TokenizeRequestScheme::Stems}), InvalidArgument);

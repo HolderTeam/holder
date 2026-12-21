@@ -1,0 +1,117 @@
+{
+  "az": {
+    "snowball": "azerbaijani",
+    "aliases": [
+      "aze"
+    ]
+  },
+  "da": {
+    "snowball": "danish",
+    "aliases": [
+      "dan"
+    ]
+  },
+  "de": {
+    "snowball": "german",
+    "aliases": [
+      "deu",
+      "ger"
+    ]
+  },
+  "en": {
+    "snowball": "english",
+    "aliases": [
+      "eng"
+    ]
+  },
+  "es": {
+    "snowball": "spanish",
+    "aliases": [
+      "spa"
+    ]
+  },
+  "fi": {
+    "snowball": "finnish",
+    "aliases": [
+      "fin"
+    ]
+  },
+  "fr": {
+    "snowball": "french",
+    "aliases": [
+      "fra",
+      "fre"
+    ]
+  },
+  "ga": {
+    "snowball": "irish",
+    "aliases": [
+      "gle"
+    ]
+  },
+  "hu": {
+    "snowball": "hungarian",
+    "aliases": [
+      "hun"
+    ]
+  },
+  "id": {
+    "snowball": "indonesian",
+    "aliases": [
+      "ind"
+    ]
+  },
+  "it": {
+    "snowball": "italian",
+    "aliases": [
+      "ita"
+    ]
+  },
+  "nl": {
+    "snowball": "dutch",
+    "aliases": [
+      "nld",
+      "dut"
+    ]
+  },
+  "no": {
+    "snowball": "norwegian",
+    "aliases": [
+      "nor",
+      "nb",
+      "nob",
+      "nn",
+      "nno"
+    ]
+  },
+  "pt": {
+    "snowball": "portuguese",
+    "aliases": [
+      "por"
+    ]
+  },
+  "ru": {
+    "snowball": "russian",
+    "aliases": [
+      "rus"
+    ]
+  },
+  "st": {
+    "snowball": "sesotho",
+    "aliases": [
+      "sot"
+    ]
+  },
+  "sv": {
+    "snowball": "swedish",
+    "aliases": [
+      "swe"
+    ]
+  },
+  "uk": {
+    "snowball": "ukrainian",
+    "aliases": [
+      "ukr"
+    ]
+  }
+}

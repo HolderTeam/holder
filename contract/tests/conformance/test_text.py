@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from generators.core.stopwords import stopwords
 from holder_capi import Core, OperationError
 from holder_http import Http, shared_daemon
 from test_support.contract import extract, load_contract
@@ -37,6 +38,8 @@ def test_tokenize_gives_the_search_index_terms_with_utf8_spans(transport):
     result = transport.call("tokenize", request={"text": text, "language": "fr", "scheme": "index"})
     assert result["scheme"] == "index"
     assert result["language"] is None
+    assert result["stemmer"] is None
+    assert result["stopwords"] is None
     assert [token["normalized"] for token in result["tokens"]] == ["cafe", "straße", "naive", "3", "5"]
     encoded = text.encode()
     for token in result["tokens"]:
@@ -84,6 +87,8 @@ def test_tokenize_segments_gives_every_token_with_its_kind(transport):
                                                  "language": "en", "scheme": "segments"})
     assert result["scheme"] == "segments"
     assert result["language"] == "en"
+    assert result["stemmer"] is None
+    assert result["stopwords"] == "en"
     assert result["version"] >= 1
     assert result["unicode_version"]
     if isinstance(transport, Http):
@@ -109,14 +114,64 @@ def test_tokenize_stems_words_in_the_given_language(transport):
                                                  "scheme": "stems"})
     assert result["scheme"] == "stems"
     assert result["language"] == "en-GB"
+    assert result["stemmer"] == "en"
+    assert result["stopwords"] == "en"
     assert [token["normalized"] for token in result["tokens"]] == ["run", "run", "ran"]
+    # They name what the scheme chose, whatever the text holds.
+    for text in ("", "?!"):
+        bare = transport.call("tokenize", request={"text": text, "language": "en", "scheme": "stems"})
+        assert (bare["stemmer"], bare["stopwords"]) == ("en", "en")
     assert [token["text"] for token in result["tokens"]] == ["Running", "RUNS", "ran"]
 
 
-def test_tokenize_stems_only_case_folds_without_a_known_language(transport):
-    result = transport.call("tokenize", request={"text": "Straße RUNNING", "language": None, "scheme": "stems"})
-    assert result["language"] is None
+@pytest.mark.parametrize("language", [None, "xx"])
+def test_tokenize_stems_only_case_folds_without_a_known_language(transport, language):
+    result = transport.call("tokenize", request={"text": "Straße RUNNING", "language": language,
+                                                 "scheme": "stems"})
+    assert result["language"] == language
+    assert result["stemmer"] is None
     assert [token["normalized"] for token in result["tokens"]] == ["strasse", "running"]
+
+
+def test_tokenize_names_the_stopword_list_apart_from_the_stemmer(transport):
+    # Snowball has Norwegian stopwords for nb but no stemmer for it.
+    result = transport.call("tokenize", request={"text": "ikke", "language": "nb", "scheme": "stems"})
+    assert result["language"] == "nb"
+    assert result["stemmer"] is None
+    assert result["stopwords"] == "no"
+    assert [token["stopword"] for token in result["tokens"]] == [True]
+
+
+
+@pytest.mark.parametrize("scheme", ["segments", "stems"])
+def test_tokenize_marks_stopwords_in_the_text_language(transport, scheme):
+    result = transport.call("tokenize", request={"text": "The cats were under the table. Daß",
+                                                 "language": "en", "scheme": scheme})
+    assert [(token["text"], token["stopword"]) for token in result["tokens"]] == [
+        ("The", True), ("cats", False), ("were", True), ("under", True), ("the", True),
+        ("table", False), (".", False), ("Daß", False)]
+    result = transport.call("tokenize", request={"text": "Daß ich für dich", "language": "de-AT",
+                                                 "scheme": scheme})
+    assert all(token["stopword"] for token in result["tokens"])
+
+
+@pytest.mark.parametrize(("language", "scheme"), [(None, "segments"), ("zh", "segments"), ("en", "index")])
+def test_tokenize_marks_no_stopwords_without_a_list(transport, language, scheme):
+    result = transport.call("tokenize", request={"text": "the and of", "language": language, "scheme": scheme})
+    assert [token["stopword"] for token in result["tokens"]] == [False, False, False]
+
+
+def test_tokenize_marks_exactly_the_listed_stopwords(transport):
+    for language, words in stopwords().items():
+        result = transport.call("tokenize", request={"text": " ".join(words), "language": language,
+                                                     "scheme": "segments"})
+        listed = set(words)
+        marked = [token for token in result["tokens"] if token["stopword"]]
+        assert all(token["normalized"] in listed for token in marked), language
+        assert all(token["stopword"] for token in result["tokens"]
+                   if token["kind"] == "word" and token["normalized"] in listed), language
+        # Almost every listed word is one token; a few, such as Irish "b'", divide.
+        assert len(marked) >= 0.9 * len(words), language
 
 
 # Over C nothing registers a segmenter, so core divides the text itself; the daemon registers

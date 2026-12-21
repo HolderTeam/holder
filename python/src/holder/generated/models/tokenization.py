@@ -22,13 +22,17 @@ class Tokenization:
 
     Attributes:
         scheme (TokenScheme):
-        language (None | str): The language the scheme used, or null when it processed the text without one: segments
-            reports the language it gave the segmenter, and stems reports null when no language was given
-            or none of its stemmers knows it.
+        language (None | str): The language the request gave, or null when it gave none and for index, which uses none.
+        stemmer (None | str): The code that chose the stemmer stems used, the language's primary subtag such as en, or
+            null when it had none: for segments and index, and for stems without a language Snowball
+            knows.
+        stopwords (None | str): The ISO 639-1 code of the stopword list the scheme used, such as no for nb, or null when
+            it
+            had none: for index, and without a language that has a list.
         segmenter (None | str): What divided the text, as segment reports it, or null for index, which divides it as
             search does.
-        version (int): Holder's version of its schemes, raised whenever their splitting, folding or stemming
-            changes, so stored results can tell they are stale.
+        version (int): Holder's version of its schemes, raised whenever their splitting, folding, stemming or
+            stopwords change, so stored results can tell they are stale.
         unicode_version (str): The Unicode version core's character data follows, such as 16.0.0.
         tokens (list[Token]): Every token, in input order: for segments and stems, everything but spaces.
         sentences (list[Span] | None): Each sentence, as segment finds them, or null for index.
@@ -36,6 +40,8 @@ class Tokenization:
 
     scheme: TokenScheme
     language: None | str
+    stemmer: None | str
+    stopwords: None | str
     segmenter: None | str
     version: int
     unicode_version: str
@@ -47,6 +53,12 @@ class Tokenization:
 
         language: None | str
         language = self.language
+
+        stemmer: None | str
+        stemmer = self.stemmer
+
+        stopwords: None | str
+        stopwords = self.stopwords
 
         segmenter: None | str
         segmenter = self.segmenter
@@ -76,6 +88,8 @@ class Tokenization:
             {
                 "scheme": scheme,
                 "language": language,
+                "stemmer": stemmer,
+                "stopwords": stopwords,
                 "segmenter": segmenter,
                 "version": version,
                 "unicode_version": unicode_version,
@@ -100,6 +114,20 @@ class Tokenization:
             return cast(None | str, data)
 
         language = _parse_language(d.pop("language"))
+
+        def _parse_stemmer(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        stemmer = _parse_stemmer(d.pop("stemmer"))
+
+        def _parse_stopwords(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        stopwords = _parse_stopwords(d.pop("stopwords"))
 
         def _parse_segmenter(data: object) -> None | str:
             if data is None:
@@ -142,6 +170,8 @@ class Tokenization:
         tokenization = cls(
             scheme=scheme,
             language=language,
+            stemmer=stemmer,
+            stopwords=stopwords,
             segmenter=segmenter,
             version=version,
             unicode_version=unicode_version,

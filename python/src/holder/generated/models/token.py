@@ -24,6 +24,9 @@ class Token:
             first 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;
             stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
             their text as written.
+        stopword (bool): Whether the token is a word on the language's stopword list, such as "the" or "und", so
+            callers can set aside words that carry little meaning. Only segments and stems mark them, and
+            only when the language has a list (Snowball's, in contract/data/stopwords); false otherwise.
     """
 
     start: int
@@ -31,6 +34,7 @@ class Token:
     text: str
     kind: TokenKind
     normalized: str
+    stopword: bool
 
     def to_dict(self) -> dict[str, Any]:
         start = self.start
@@ -43,6 +47,8 @@ class Token:
 
         normalized = self.normalized
 
+        stopword = self.stopword
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -52,6 +58,7 @@ class Token:
                 "text": text,
                 "kind": kind,
                 "normalized": normalized,
+                "stopword": stopword,
             }
         )
 
@@ -70,12 +77,15 @@ class Token:
 
         normalized = d.pop("normalized")
 
+        stopword = d.pop("stopword")
+
         token = cls(
             start=start,
             end=end,
             text=text,
             kind=kind,
             normalized=normalized,
+            stopword=stopword,
         )
 
         return token

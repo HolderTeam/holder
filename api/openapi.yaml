@@ -7777,9 +7777,9 @@ paths:
 
         words with Snowball''s stemmer for the language''s primary subtag, keeping accents, which the
 
-        stemmers need. Both return segment''s sentences too. Results carry a version, so stored
+        stemmers need. Both return segment''s sentences too, and name the stemmer and stopword list
 
-        ones can tell when they are stale.'
+        they used. Results carry a version, so stored ones can tell when they are stale.'
       requestBody:
         content:
           application/json:
@@ -13052,9 +13052,16 @@ components:
             stems case-folds them, then stems words when the language has a stemmer. Other kinds keep
 
             their text as written.'}
+        stopword: {type: boolean, title: Stopword, description: 'Whether the token is a word on the language''s
+            stopword list, such as "the" or "und", so
+
+            callers can set aside words that carry little meaning. Only segments and stems mark them,
+            and
+
+            only when the language has a list (Snowball''s, in contract/data/stopwords); false otherwise.'}
       additionalProperties: false
       type: object
-      required: [start, end, text, kind, normalized]
+      required: [start, end, text, kind, normalized, stopword]
       title: Token
       description: One token of the input text.
     TokenKind:
@@ -13071,12 +13078,28 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Language
-          description: 'The language the scheme used, or null when it processed the text without one:
-            segments
+          description: The language the request gave, or null when it gave none and for index, which uses
+            none.
+        stemmer:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stemmer
+          description: 'The code that chose the stemmer stems used, the language''s primary subtag such
+            as en, or
 
-            reports the language it gave the segmenter, and stems reports null when no language was given
+            null when it had none: for segments and index, and for stems without a language Snowball
 
-            or none of its stemmers knows it.'
+            knows.'
+        stopwords:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stopwords
+          description: 'The ISO 639-1 code of the stopword list the scheme used, such as no for nb, or
+            null when it
+
+            had none: for index, and without a language that has a list.'
         segmenter:
           anyOf:
           - {type: string, minLength: 1}
@@ -13087,9 +13110,9 @@ components:
 
             search does.'
         version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: 'Holder''s
-            version of its schemes, raised whenever their splitting, folding or stemming
+            version of its schemes, raised whenever their splitting, folding, stemming or
 
-            changes, so stored results can tell they are stale.'}
+            stopwords change, so stored results can tell they are stale.'}
         unicode_version: {type: string, minLength: 1, title: Unicode Version, description: 'The Unicode
             version core''s character data follows, such as 16.0.0.'}
         tokens:
@@ -13106,7 +13129,7 @@ components:
           description: Each sentence, as segment finds them, or null for index.
       additionalProperties: false
       type: object
-      required: [scheme, language, segmenter, version, unicode_version, tokens, sentences]
+      required: [scheme, language, stemmer, stopwords, segmenter, version, unicode_version, tokens, sentences]
       title: Tokenization
       description: The tokens of one input text, in order.
     TokenizationResponse:

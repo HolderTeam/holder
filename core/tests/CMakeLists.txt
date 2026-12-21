@@ -150,6 +150,7 @@ add_executable(holder_core_tests
   ContractRecoverySnapshots_test.cpp
   Planning_test.cpp
   Segment_test.cpp
+  Stopwords_test.cpp
   Tokenize_test.cpp
   ContractAssets_test.cpp
   TimeZones_test.cpp

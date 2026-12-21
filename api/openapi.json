@@ -14322,7 +14322,7 @@
     "/text/tokenize": {
       "post": {
         "summary": "Split text into tokens with a named scheme.",
-        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. segments takes every token segment\nfinds for the language, with its kind, and case-folds words and numbers. stems also reduces\nwords with Snowball's stemmer for the language's primary subtag, keeping accents, which the\nstemmers need. Both return segment's sentences too. Results carry a version, so stored\nones can tell when they are stale.",
+        "description": "The caller chooses the language. Null asks for processing without one; core never\nsubstitutes a device setting such as the primary language. index splits and normalises\ntext as Holder's search index does, so its normalised tokens are the terms search\nmatches. It does not depend on language and reports none. segments takes every token segment\nfinds for the language, with its kind, and case-folds words and numbers. stems also reduces\nwords with Snowball's stemmer for the language's primary subtag, keeping accents, which the\nstemmers need. Both return segment's sentences too, and name the stemmer and stopword list\nthey used. Results carry a version, so stored ones can tell when they are stale.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -26197,6 +26197,11 @@
             "type": "string",
             "title": "Normalized",
             "description": "The token as the scheme compares it. index keeps at most the whole characters within the\nfirst 32,768 bytes, the most of a term search stores. segments case-folds words and numbers;\nstems case-folds them, then stems words when the language has a stemmer. Other kinds keep\ntheir text as written."
+          },
+          "stopword": {
+            "type": "boolean",
+            "title": "Stopword",
+            "description": "Whether the token is a word on the language's stopword list, such as \"the\" or \"und\", so\ncallers can set aside words that carry little meaning. Only segments and stems mark them, and\nonly when the language has a list (Snowball's, in contract/data/stopwords); false otherwise."
           }
         },
         "additionalProperties": false,
@@ -26206,7 +26211,8 @@
           "end",
           "text",
           "kind",
-          "normalized"
+          "normalized",
+          "stopword"
         ],
         "title": "Token",
         "description": "One token of the input text."
@@ -26245,7 +26251,33 @@
               }
             ],
             "title": "Language",
-            "description": "The language the scheme used, or null when it processed the text without one: segments\nreports the language it gave the segmenter, and stems reports null when no language was given\nor none of its stemmers knows it."
+            "description": "The language the request gave, or null when it gave none and for index, which uses none."
+          },
+          "stemmer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stemmer",
+            "description": "The code that chose the stemmer stems used, the language's primary subtag such as en, or\nnull when it had none: for segments and index, and for stems without a language Snowball\nknows."
+          },
+          "stopwords": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopwords",
+            "description": "The ISO 639-1 code of the stopword list the scheme used, such as no for nb, or null when it\nhad none: for index, and without a language that has a list."
           },
           "segmenter": {
             "anyOf": [
@@ -26266,7 +26298,7 @@
             "minimum": 1,
             "format": "int32",
             "title": "Version",
-            "description": "Holder's version of its schemes, raised whenever their splitting, folding or stemming\nchanges, so stored results can tell they are stale."
+            "description": "Holder's version of its schemes, raised whenever their splitting, folding, stemming or\nstopwords change, so stored results can tell they are stale."
           },
           "unicode_version": {
             "type": "string",
@@ -26303,6 +26335,8 @@
         "required": [
           "scheme",
           "language",
+          "stemmer",
+          "stopwords",
           "segmenter",
           "version",
           "unicode_version",

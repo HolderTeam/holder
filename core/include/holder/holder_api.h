@@ -1143,6 +1143,10 @@ typedef struct holder_token {
                      within the first 32,768 bytes, the most of a term search stores. segments
                      case-folds words and numbers; stems case-folds them, then stems words when the
                      language has a stemmer. Other kinds keep their text as written. */
+  bool stopword; /* Whether the token is a word on the language's stopword list, such as "the" or
+                    "und", so callers can set aside words that carry little meaning. Only segments
+                    and stems mark them, and only when the language has a list (Snowball's, in
+                    contract/data/stopwords); false otherwise. */
 } holder_token;
 
 typedef struct holder_token_list {
@@ -1162,14 +1166,18 @@ typedef enum holder_tokenization_scheme {
 /* The tokens of one input text, in order. */
 typedef struct holder_tokenization {
   holder_tokenization_scheme scheme; /* The scheme that produced the tokens. */
-  const char*
-      language; /* The language the scheme used, or null when it processed the text without one:
-                   segments reports the language it gave the segmenter, and stems reports null when
-                   no language was given or none of its stemmers knows it. May be NULL. */
+  const char* language; /* The language the request gave, or null when it gave none and for index,
+                           which uses none. May be NULL. */
+  const char* stemmer; /* The code that chose the stemmer stems used, the language's primary subtag
+                          such as en, or null when it had none: for segments and index, and for
+                          stems without a language Snowball knows. May be NULL. */
+  const char* stopwords; /* The ISO 639-1 code of the stopword list the scheme used, such as no for
+                            nb, or null when it had none: for index, and without a language that has
+                            a list. May be NULL. */
   const char* segmenter; /* What divided the text, as segment reports it, or null for index, which
                             divides it as search does. May be NULL. */
-  int32_t version; /* Holder's version of its schemes, raised whenever their splitting, folding or
-                      stemming changes, so stored results can tell they are stale. */
+  int32_t version; /* Holder's version of its schemes, raised whenever their splitting, folding,
+                      stemming or stopwords change, so stored results can tell they are stale. */
   const char*
       unicode_version; /* The Unicode version core's character data follows, such as 16.0.0. */
   holder_token_list
@@ -2812,8 +2820,8 @@ int holder_plan_actions(
  * matches. It does not depend on language and reports none. segments takes every token segment
  * finds for the language, with its kind, and case-folds words and numbers. stems also reduces
  * words with Snowball's stemmer for the language's primary subtag, keeping accents, which the
- * stemmers need. Both return segment's sentences too. Results carry a version, so stored
- * ones can tell when they are stale.
+ * stemmers need. Both return segment's sentences too, and name the stemmer and stopword list
+ * they used. Results carry a version, so stored ones can tell when they are stale.
  */
 int holder_tokenize(
     const holder_tokenize_request* request,
