@@ -8,6 +8,7 @@ green builds are published, so a build whose core/ is unchanged needn't build co
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -217,6 +218,22 @@ def fetch(selection, cache, system, architecture, build_type, assets_dir=None, i
     return target.resolve()
 
 
+def read_shelf_file(url, *, index=False):
+    """Return the response bytes, or None when the shelf is unavailable."""
+    try:
+        return read_url(url)
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+        if isinstance(error, urllib.error.HTTPError):
+            if not index and not (error.code in (408, 429) or 500 <= error.code < 600):
+                raise
+            error.close()
+            if index and error.code == 404:
+                return None
+        kind = "index" if index else "archive"
+        print(f"warning: holder-sdk {kind} download failed ({error}); SDK unavailable", file=sys.stderr)
+        return None
+
+
 def shelf(tree, build_type, output, system, architecture, version=None):
     """Download this host's SDK from the tree/version shelf (or a legacy tree shelf).
 
@@ -228,15 +245,10 @@ def shelf(tree, build_type, output, system, architecture, version=None):
         require(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?', version), 'Invalid product version')
     tag = f"core-{tree}" + (f"-{version}" if version is not None else '')
     base = f"https://github.com/{SHELF}/releases/download/{tag}/"
-    try:
-        index = json.loads(read_url(base + "sdk-index.json"))
-    except urllib.error.HTTPError as error:
-        if error.code != 404:
-            print(f"warning: holder-sdk answered {error.code}; building core instead", file=sys.stderr)
+    index_data = read_shelf_file(base + "sdk-index.json", index=True)
+    if index_data is None:
         return None
-    except urllib.error.URLError as error:
-        print(f"warning: holder-sdk unreachable ({error.reason}); building core instead", file=sys.stderr)
-        return None
+    index = json.loads(index_data)
     require(index.get("schema_version") == 1 and index.get("repository") == SHELF
             and index.get("release_tag") == tag and index.get("core_tree") == tree,
             "holder-sdk index does not match the requested core tree")
@@ -251,7 +263,9 @@ def shelf(tree, build_type, output, system, architecture, version=None):
     require(PurePosixPath(asset["name"]).name == asset["name"], "Invalid SDK asset name")
     require(asset["url"] == base + asset["name"], "Unexpected SDK download URL")
     require(re.fullmatch(r"[0-9a-f]{64}", asset["sha256"]), "Invalid SDK checksum")
-    data = read_url(asset["url"])
+    data = read_shelf_file(asset["url"])
+    if data is None:
+        return None
     require(len(data) == asset["size"] and hashlib.sha256(data).hexdigest() == asset["sha256"],
             "Downloaded SDK checksum or size mismatch")
     output.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,7 @@
 """SDK selection, cache integrity and provenance checks without network access."""
 
 import hashlib
+from http.client import IncompleteRead
 import importlib.util
 import io
 import json
@@ -11,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from typing import Any, cast
+from urllib.error import HTTPError
 
 spec = importlib.util.spec_from_file_location("core_sdk", Path(__file__).parents[1] / "scripts/core-sdk.py")
 assert spec is not None and spec.loader is not None
@@ -123,6 +125,41 @@ class SDKTests(unittest.TestCase):
     def test_shelf_unreachable_returns_none(self) -> None:
         with patch.object(sdk, "read_url", side_effect=sdk.urllib.error.URLError("offline")):
             self.assertIsNone(sdk.shelf("b" * 40, "RelWithDebInfo", self.root / "out", "linux", "x86_64"))
+
+    def test_shelf_transport_failures_are_misses_for_both_index_and_archive(self) -> None:
+        shelved = self.shelved()
+        archive_url = shelved["asset"]["url"]
+        for url in (archive_url.rsplit("/", 1)[0] + "/sdk-index.json", archive_url):
+            for error in (HTTPError(url, 503, "Service Unavailable", None, io.BytesIO()),
+                          TimeoutError("read timed out"), IncompleteRead(b"partial")):
+                with self.subTest(url=url, error=error):
+                    def read(address: str) -> bytes:
+                        if address == url:
+                            raise error
+                        return shelved["read"](address)
+
+                    with patch.object(sdk, "read_url", side_effect=read):
+                        self.assertIsNone(sdk.shelf(shelved["tree"], "RelWithDebInfo", self.root / "out",
+                                                    "linux", "x86_64"))
+                        self.assertFalse((self.root / "out").exists())
+
+    def test_shelf_malformed_index_is_fatal(self) -> None:
+        with patch.object(sdk, "read_url", return_value=b""), self.assertRaises(json.JSONDecodeError):
+            sdk.shelf("b" * 40, "RelWithDebInfo", self.root / "out", "linux", "x86_64")
+
+    def test_shelf_archive_access_error_is_fatal(self) -> None:
+        shelved = self.shelved()
+        url = shelved["asset"]["url"]
+        error = HTTPError(url, 403, "Forbidden", None, io.BytesIO())
+        self.addCleanup(error.close)
+
+        def read(address: str) -> bytes:
+            if address == url:
+                raise error
+            return shelved["read"](address)
+
+        with patch.object(sdk, "read_url", side_effect=read), self.assertRaises(HTTPError):
+            sdk.shelf(shelved["tree"], "RelWithDebInfo", self.root / "out", "linux", "x86_64")
 
     def test_shelf_rejects_a_mismatched_index_or_archive(self) -> None:
         for name, shelved in [("index", self.shelved(core_tree="c" * 40)),

@@ -41,6 +41,29 @@ class RunSelectionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tool.resolve("owner/repo", "ci.yml", "main", "backend", "1", request)
 
+    def test_staging_preflight_pins_unexpired_artifact_ids_and_checks_manifest_digests(self):
+        desktop = {"id": 11, "name": "desktop", "expired": False, "digest": f"sha256:{A}"}
+        backend = {"id": 22, "name": "backend", "expired": False, "digest": f"sha256:{B}"}
+        selection = {"id": 33, "name": "core-selection", "expired": False, "digest": f"sha256:{C}"}
+        selected = {"desktop_run_id": "1", "desktop_artifact": "desktop",
+                    "backend_run_id": "2", "backend_artifact": "backend"}
+        manifest = {"desktop": {"artifact_id": "11", "artifact_sha256": A},
+                    "backend": {"artifact_id": "22", "artifact_sha256": B},
+                    "core": {"selection_artifact_id": "33", "selection_artifact_sha256": C}}
+
+        def request(path, **query):
+            return {"artifacts": [desktop] if "/1/" in path else [backend, selection]}
+
+        result = tool.pin_available_artifacts("owner/repo", selected.copy(), manifest, request)
+        self.assertEqual([result[key] for key in ("desktop_artifact_id", "backend_artifact_id",
+                                                  "core_selection_artifact_id")], ["11", "22", "33"])
+        manifest["core"]["selection_artifact_sha256"] = A
+        with self.assertRaisesRegex(ValueError, "digest differs"):
+            tool.pin_available_artifacts("owner/repo", selected.copy(), manifest, request)
+        backend["expired"] = True
+        with self.assertRaisesRegex(ValueError, "one unexpired backend"):
+            tool.pin_available_artifacts("owner/repo", selected.copy(), request=request)
+
 
 class FakeRepository:
     """Daemon CI and Desktop / CI runs over commits whose apps/desktop trees are given."""

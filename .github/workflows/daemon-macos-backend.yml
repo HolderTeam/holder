@@ -217,6 +217,7 @@ jobs:
         with:
           name: holder-daemon-macos-backend${{ inputs.build_type == 'Release' && '-release' || '' }}
           path: daemon/out/artifacts/macos-backend/**
+          overwrite: ${{ github.event_name == 'pull_request' }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

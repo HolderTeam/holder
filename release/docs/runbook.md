@@ -203,6 +203,11 @@ blank, keep `backend_repository=HolderTeam/holder`, and leave the Linux
 run/version overrides are rejected. Keep release configuration pins: development
 defaults do not produce a production candidate.
 
+macOS and Windows staging resolve and pin the desktop, backend and SDK-selection
+artifacts on Linux before requesting the native packaging runner. The preflight
+checks that the artifacts are available and that their digests match any pins in
+the manifest.
+
 The Windows example assembles and smoke-tests the unsigned installer without the
 tester-signing environment. If the chosen validation/distribution route needs
 the self-signed tester installer, explicitly dispatch with
@@ -248,6 +253,10 @@ Standalone build-only inputs remain available when needed:
 | Workflow | Build-only inputs | Outputs |
 | --- | --- | --- |
 | [Holder Python to PyPI](../../.github/workflows/release-holder-python-pypi.yml) | `destination=none`, `preview_number=0` | `holder-python-distributions`, `holder-python-release-manifest` (native wheels, universal wheel and sdist) |
+
+Matching pull requests build the portable distributions and native Linux wheels.
+Add the `ci:full-python-wheels` label to rehearse the macOS and Windows wheels
+and produce the full distribution manifest after the Linux wheels pass.
 
 Retain distribution manifests/digests from whichever runs are used. For Ubuntu
 packaging changes, reuse `Release / Launchpad`'s pull-request checks: they build

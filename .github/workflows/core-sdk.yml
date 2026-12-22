@@ -5,6 +5,7 @@ name: Core / SDK
 # core-<tree>-<version> release (main's green builds), else by building it. Built SDKs are cached by core/'s
 # Git tree and product version, so unrelated changes reuse them. The archives are uploaded as core-sdk-<platform>-<build type>, and the
 # per-platform core-selection-<platform> artifacts describe them for the fetch action.
+# Published macOS and Windows SDKs are verified and uploaded on Linux before booking native runners.
 # The aggregate core-selection artifact remains available to release and staging tooling.
 # Nothing is published: SDKs reach users only with a Holder release.
 
@@ -30,7 +31,10 @@ on:
     outputs:
       commit:
         description: The calling commit, which the core selection records (each SDK records the commit that built it)
-        value: ${{ jobs.index.outputs.commit || jobs.sdk-linux.outputs.commit || jobs.sdk.outputs.commit }}
+        value: >-
+          ${{ jobs.index.outputs.commit || jobs.sdk-linux.outputs.commit ||
+              jobs.sdk-macos.outputs.commit || jobs.sdk-macos-published.outputs.commit ||
+              jobs.sdk-windows.outputs.commit || jobs.sdk-windows-published.outputs.commit }}
 
 permissions:
   contents: read
@@ -40,13 +44,14 @@ defaults:
     working-directory: core
 
 jobs:
-  sdk:
-    needs: sdk-linux
+  sdk-windows:
+    needs: [sdk-linux, sdk-windows-published]
     if: >-
       ${{ !cancelled() &&
           (needs.sdk-linux.result == 'success' ||
            (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) &&
-          (contains(fromJSON(inputs.platforms), 'macos') || contains(fromJSON(inputs.platforms), 'windows')) }}
+          contains(fromJSON(inputs.platforms), 'windows') &&
+          (inputs.measure_cache || needs.sdk-windows-published.outputs.found == 'false') }}
     name: sdk (${{ matrix.platform }})
     outputs: &sdk_outputs
       commit: ${{ steps.tree.outputs.commit }}
@@ -57,16 +62,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.platforms) }}
-        exclude:
-          - platform: linux
-    runs-on: ${{ matrix.platform == 'macos' && 'macos-15' || 'windows-latest' }}
+        platform: [windows]
+    runs-on: windows-latest
     steps: &sdk_steps
-      - uses: actions/checkout@v7
+      - &sdk_checkout
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Validate SDK configuration
+      - &sdk_validate
+        name: Validate SDK configuration
         shell: bash
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
@@ -76,7 +81,8 @@ jobs:
             *) echo "Unsupported SDK configuration: $BUILD_TYPE" >&2; exit 1 ;;
           esac
 
-      - id: tree
+      - &sdk_tree
+        id: tree
         name: Identify core/'s tree
         shell: bash
         run: |
@@ -292,13 +298,100 @@ jobs:
         platform: [linux]
     steps: *sdk_steps
 
+  sdk-macos-published:
+    name: Look up published macOS SDK on Linux
+    needs: sdk-linux
+    if: >-
+      ${{ !cancelled() && !inputs.measure_cache && contains(fromJSON(inputs.platforms), 'macos') &&
+          (needs.sdk-linux.result == 'success' ||
+           (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) }}
+    runs-on: ubuntu-24.04
+    outputs: &published_outputs
+      commit: ${{ steps.tree.outputs.commit }}
+      found: ${{ steps.shelf.outputs.found }}
+    env:
+      SDK_PLATFORM: macos
+      SDK_ARCHITECTURE: arm64
+    steps: &published_steps
+      - *sdk_checkout
+      - *sdk_validate
+      - *sdk_tree
+      - id: shelf
+        name: Verify the published SDK
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          TREE: ${{ steps.tree.outputs.tree }}
+          VERSION: ${{ steps.tree.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from runpy import run_path
+
+          shelf = run_path("scripts/core-sdk.py")["shelf"]
+          archive = shelf(os.environ["TREE"], os.environ["BUILD_TYPE"], Path("out/sdk-assets"),
+                          os.environ["SDK_PLATFORM"], os.environ["SDK_ARCHITECTURE"], version=os.environ["VERSION"])
+          print(f"Verified {archive.name}" if archive else "No published SDK matched this build")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"found={'true' if archive else 'false'}\n")
+          PY
+      - name: Describe this platform's verified SDK
+        if: steps.shelf.outputs.found == 'true'
+        run: >-
+          python3 scripts/core-sdk.py index --assets out/sdk-assets --output out/core-selection.json
+          --commit "$(git rev-parse HEAD)" --tree "$(git rev-parse HEAD:core)"
+      - uses: actions/upload-artifact@v7
+        if: steps.shelf.outputs.found == 'true'
+        with:
+          name: core-selection-${{ env.SDK_PLATFORM }}
+          path: core/out/core-selection.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: steps.shelf.outputs.found == 'true'
+        with:
+          name: core-sdk-${{ env.SDK_PLATFORM }}-${{ inputs.build_type }}
+          path: core/out/sdk-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  sdk-macos:
+    name: sdk (${{ matrix.platform }})
+    needs: [sdk-linux, sdk-macos-published]
+    if: >-
+      ${{ !cancelled() && contains(fromJSON(inputs.platforms), 'macos') &&
+          (needs.sdk-linux.result == 'success' ||
+           (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) &&
+          (inputs.measure_cache || needs.sdk-macos-published.outputs.found == 'false') }}
+    runs-on: macos-15
+    outputs: *sdk_outputs
+    permissions: *sdk_permissions
+    strategy:
+      matrix:
+        platform: [macos]
+    steps: *sdk_steps
+
+  sdk-windows-published:
+    name: Look up published Windows SDK on Linux
+    needs: sdk-linux
+    if: >-
+      ${{ !cancelled() && !inputs.measure_cache && contains(fromJSON(inputs.platforms), 'windows') &&
+          (needs.sdk-linux.result == 'success' ||
+           (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) }}
+    runs-on: ubuntu-24.04
+    outputs: *published_outputs
+    env:
+      SDK_PLATFORM: windows
+      SDK_ARCHITECTURE: x86_64
+    steps: *published_steps
+
   index:
     if: >-
       ${{ !cancelled() && inputs.aggregate &&
           !contains(needs.*.result, 'failure') &&
           !contains(needs.*.result, 'cancelled') &&
           contains(needs.*.result, 'success') }}
-    needs: [sdk-linux, sdk]
+    needs: [sdk-linux, sdk-macos-published, sdk-macos, sdk-windows-published, sdk-windows]
     runs-on: ubuntu-24.04
     outputs:
       commit: ${{ steps.index.outputs.commit }}

@@ -150,6 +150,7 @@ def generate():
     for step in result['steps']:
         if 'run' in step:
             step['run'] = step['run'].replace('.coverage,', '.["core-sanitizers"], .coverage,')
+    reuse_native_jobs(jobs)
     # Keep embedded shell scripts readable in the checked-in generated workflow.
     class Dumper(yaml.SafeDumper):
         pass
@@ -159,6 +160,76 @@ def generate():
 
     Dumper.add_representer(str, string)
     return HEADER + yaml.dump(workflow, Dumper=Dumper, sort_keys=False, width=110)
+
+
+def reuse_native_jobs(jobs):
+    """Check trusted main results on Linux before starting matching PR jobs."""
+    for suite in SOURCES:
+        result = jobs[f'{suite}-result']
+        for platform in ('macos', 'windows'):
+            key = f'{suite}-{platform}'
+            native = jobs[key]
+            parents = native['needs'].copy()
+            selected = native.get('if', 'true')
+            reuse = f'{key}-reuse'
+            steps = [
+                {'uses': 'actions/checkout@v7', 'with': {'persist-credentials': False}},
+            ]
+            command = (f'timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py'
+                       f' {suite} {platform} --output native-artifact')
+            if suite in ('daemon', 'python'):
+                steps.append({'id': 'sdk', 'uses': 'actions/download-artifact@v8', 'continue-on-error': True,
+                              'with': {'name': f'core-selection-{platform}', 'path': 'native-sdk'}})
+                command += ' --sdk-selection native-sdk/core-selection.json'
+            steps.append({'id': 'lookup', 'name': 'Match a tested main build',
+                          'run': 'python3 -m venv "$RUNNER_TEMP/native-lookup"\n'
+                                 'timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2\n' + command,
+                          'continue-on-error': True, 'env': {'GH_TOKEN': '${{ github.token }}'}})
+            if suite in ('daemon', 'python'):
+                steps[-1]['if'] = "steps.sdk.outcome == 'success'"
+            ready = "steps.lookup.outcome == 'success' && steps.lookup.outputs.run_id != ''"
+            artifact = {'daemon': f'holder-daemon-{platform}-backend',
+                        'desktop': f'holder-desktop-{platform}'}.get(suite)
+            if artifact:
+                steps.append({'id': 'upload', 'uses': 'actions/upload-artifact@v7', 'if': ready,
+                              'continue-on-error': True,
+                              'with': {'name': artifact, 'path': 'native-artifact/**',
+                                       'include-hidden-files': True, 'if-no-files-found': 'error',
+                                       'overwrite': True, 'retention-days': 7}})
+                ready += " && steps.upload.outcome == 'success' && steps.upload.outputs.artifact-id != ''"
+            steps.append({
+                'id': 'accepted', 'name': 'Record the source run', 'if': ready,
+                'env': {'RUN': '${{ steps.lookup.outputs.run_id }}', 'COMMIT': '${{ steps.lookup.outputs.commit }}'},
+                'run': 'printf "run_id=%s\\n" "$RUN" >> "$GITHUB_OUTPUT"\n'
+                       'printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\\n" '
+                       f'"{platform}" "{suite}" "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" '
+                       '>> "$GITHUB_STEP_SUMMARY"',
+            })
+            jobs[reuse] = {
+                'name': f'Look up tested {suite} {platform} on Linux',
+                'if': f"github.event_name == 'pull_request' && github.base_ref == 'main' && ({selected})",
+                'needs': parents, 'runs-on': 'ubuntu-24.04', 'timeout-minutes': 6,
+                'permissions': {'actions': 'read', 'contents': 'read'},
+                'outputs': {'run_id': '${{ steps.accepted.outputs.run_id }}'},
+                'steps': steps,
+            }
+            native['needs'].append(reuse)
+            native['if'] = ('!cancelled() && ' + ' && '.join(f"needs.{parent}.result == 'success'" for parent in parents)
+                            + f" && (needs.{reuse}.result == 'success' || needs.{reuse}.result == 'skipped')"
+                            + f" && needs.{reuse}.outputs.run_id == '' && ({selected})")
+            result['needs'].append(reuse)
+            selected_env = 'DESKTOP' if suite == 'desktop' else 'SELECTED'
+            for step in result['steps']:
+                if 'run' not in step:
+                    continue
+                step['run'] = (
+                    f'RESULTS=$(jq --arg selected "${selected_env}" \''
+                    f'if (.["{reuse}"].result == "success" and $selected != "true") or '
+                    f'(.["{reuse}"].result | IN("failure", "cancelled")) then error("{reuse} did not complete as expected") '
+                    f'elif .["{reuse}"].result == "success" and '
+                    f'(.["{reuse}"].outputs.run_id // "") != "" and .["{key}"].result == "skipped" '
+                    f'then .["{key}"].result = "success" else . end\' <<< "$RESULTS")\n'
+                    + step['run'])
 
 
 def share_ubuntu_packages(jobs):

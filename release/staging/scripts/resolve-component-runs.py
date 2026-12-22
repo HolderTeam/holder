@@ -6,10 +6,13 @@ Desktop source and the root product version must match the backend's commit.
 Without a desktop run ID, select the newest matching artifact."""
 import argparse
 from functools import cache
+import hashlib
 from itertools import count
 import json
 import os
+from pathlib import Path
 import subprocess
+import tempfile
 
 DESKTOP_PATH = ("apps", "desktop")
 ARTIFACTS = {
@@ -146,14 +149,57 @@ def select(platform, build_type, repository, branch, desktop_run="", backend_run
             "desktop_tree": tree}
 
 
+def pin_available_artifacts(repository, selected, manifest=None, request=api):
+    """Pin the artifacts a staging runner will download before scheduling that runner."""
+    artifacts = (
+        ("desktop", selected["desktop_run_id"], selected["desktop_artifact"],
+         (manifest or {}).get("desktop", {}), "artifact"),
+        ("backend", selected["backend_run_id"], selected["backend_artifact"],
+         (manifest or {}).get("backend", {}), "artifact"),
+        ("core_selection", selected["backend_run_id"], "core-selection",
+         (manifest or {}).get("core", {}), "selection_artifact"),
+    )
+    for component, run, name, pin, prefix in artifacts:
+        identifier = pin.get(prefix + "_id")
+        expected = pin.get(prefix + "_sha256")
+        items = request(f"repos/{repository}/actions/runs/{run}/artifacts", per_page="100")["artifacts"]
+        matches = [item for item in items if item["name"] == name and not item["expired"] and
+                   (not identifier or str(item["id"]) == str(identifier))]
+        if len(matches) != 1:
+            raise ValueError(f"{repository} run {run} needs one unexpired {name} artifact")
+        artifact, = matches
+        digest = artifact.get("digest")
+        if expected:
+            if not digest:
+                # Some older GitHub artifact records lack a digest.
+                with tempfile.TemporaryFile() as archive:
+                    subprocess.run(["gh", "api", f"repos/{repository}/actions/artifacts/{artifact['id']}/zip"],
+                                   stdout=archive, check=True)
+                    archive.seek(0)
+                    digest = "sha256:" + hashlib.file_digest(archive, "sha256").hexdigest()
+            if digest != "sha256:" + expected:
+                raise ValueError(f"{name} digest differs from the release manifest")
+        selected[f"{component}_artifact_id"] = str(artifact["id"])
+    return selected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--platform", choices=tuple(ARTIFACTS), required=True)
     parser.add_argument("--build-type", choices=("Release", "RelWithDebInfo"), default="RelWithDebInfo")
+    parser.add_argument("--preflight", action="store_true", help="Verify artifact availability and pin artifact IDs")
+    parser.add_argument("--release-manifest", type=Path)
     args = parser.parse_args()
     selected = select(args.platform, args.build_type, os.environ["BACKEND_REPOSITORY"],
                       os.environ.get("BACKEND_REF") or "main", os.environ.get("DESKTOP_RUN_ID_INPUT", ""),
                       os.environ.get("BACKEND_RUN_ID_INPUT", ""))
+    if args.preflight:
+        manifest = None
+        if args.release_manifest:
+            manifest = json.loads(args.release_manifest.read_text())
+            if "platforms" in manifest:
+                manifest = {**manifest["platforms"][args.platform], "core": manifest["core"]}
+        pin_available_artifacts(os.environ["BACKEND_REPOSITORY"], selected, manifest)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         for key, value in selected.items():
             output.write(f"{key}={value}\n")
