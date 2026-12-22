@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <set>
 #include <string_view>
 #include <tuple>
@@ -513,6 +514,53 @@ int leave_span(MD_SPANTYPE type, void*, void* data) {
   return 0;
 }
 
+// Whether a character reference, such as &nbsp; or &#x2009;, stands for whitespace. Named ones
+// are the whitespace names HTML defines; numbered ones are decoded.
+bool stands_for_space(std::string_view reference) {
+  if (reference.size() < 3 || reference.front() != '&' || reference.back() != ';') return false;
+  const auto name = reference.substr(1, reference.size() - 2);
+  if (name.front() != '#') {
+    static const std::unordered_set<std::string_view> spaces{
+        "nbsp",
+        "ensp",
+        "emsp",
+        "emsp13",
+        "emsp14",
+        "thinsp",
+        "ThinSpace",
+        "hairsp",
+        "VeryThinSpace",
+        "numsp",
+        "puncsp",
+        "MediumSpace",
+        "NonBreakingSpace",
+        "Tab",
+        "NewLine"
+    };
+    return spaces.contains(name);
+  }
+  const bool hex = name.size() > 1 && (name[1] == 'x' || name[1] == 'X');
+  const auto digits = name.substr(hex ? 2 : 1);
+  if (digits.empty() || digits.size() > 7) return false;
+  std::int32_t code = 0;
+  for (const auto c : digits) {
+    int value = 0;
+    if (c >= '0' && c <= '9') {
+      value = c - '0';
+    } else if (hex && c >= 'a' && c <= 'f') {
+      value = c - 'a' + 10;
+    } else if (hex && c >= 'A' && c <= 'F') {
+      value = c - 'A' + 10;
+    } else {
+      return false;
+    }
+    code = code * (hex ? 16 : 10) + value;
+  }
+  if (code > 0x10FFFF) return false;
+  return code == '\t' || code == '\n' || code == '\f' || code == '\r' ||
+         utf8proc_category(code) == UTF8PROC_CATEGORY_ZS;
+}
+
 int on_text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* data) {
   auto* state = static_cast<MarkdownState*>(data);
   const bool in_source = text >= state->begin && text + size <= state->begin + state->size;
@@ -536,8 +584,12 @@ int on_text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* data) {
     state->divide(" ");
     break;
   case MD_TEXT_ENTITY:
-    // Often punctuation, as &amp; is: no phrase runs across one.
-    state->divide(" ");
+    // A space within a phrase, as in Quartz&nbsp;Zephyr; anything else, such as &amp;, ends it.
+    if (stands_for_space({text, size})) {
+      state->add(" ");
+    } else {
+      state->divide(" ");
+    }
     break;
   default: // A NUL character: a space.
     state->add(" ");

@@ -78,6 +78,27 @@ TEST_CASE("No Markdown keyphrase runs across a character reference", "[keyphrase
     CHECK(key.find("quartz zephyr") == std::string::npos);
 }
 
+TEST_CASE("A character reference to whitespace stays within a Markdown keyphrase", "[keyphrases]") {
+  for (const auto* space : {"&nbsp;", "&#160;", "&#xA0;", "&#x2009;", "&thinsp;", "&#32;"}) {
+    const auto spaced = std::string("Quartz") + space + "Zephyr";
+    const auto found = keys(
+        markdown(spaced + " shines. " + spaced + " again. " + spaced + " too.\n")
+    );
+    CAPTURE(space);
+    CHECK(has(found, "quartz zephyr"));
+  }
+  // Not whitespace, or not a reference: the phrase ends there.
+  for (const auto* other : {"&#38;", "&#x2014;", "&mdash;", "&#1;"}) {
+    const auto joined = std::string("Quartz ") + other + " Zephyr";
+    const auto found = keys(
+        markdown(joined + " shines. " + joined + " again. " + joined + " too.\n")
+    );
+    CAPTURE(other);
+    for (const auto& key : found)
+      CHECK(key.find("quartz zephyr") == std::string::npos);
+  }
+}
+
 TEST_CASE("Markdown keyphrases leave out every kind of autolink", "[keyphrases]") {
   // Each form md4c finds, with or without its is_autolink (md4c 0.5), and a link that shows text
   // of its own, which stays.

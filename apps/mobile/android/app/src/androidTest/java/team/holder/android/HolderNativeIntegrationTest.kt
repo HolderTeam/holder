@@ -76,6 +76,15 @@ class HolderNativeIntegrationTest {
         val project = HolderNative.createProject("Terms")
         repeat(30) { HolderNative.createCard(project.projectId, "Note $it", "Holder keeps notes. Note $it.") }
         val quokka = HolderNative.createCard(project.projectId, "Zebra", "Holder quokka.")
+        // A bad request fails at once, before the cold project is counted.
+        val refusedAt = System.nanoTime()
+        assertThrows(team.holder.android.contract.NotFoundException::class.java) {
+            HolderNative.cardKeyphrases(project.projectId, "missing", "en")
+        }
+        assertThrows(team.holder.android.contract.InvalidArgumentException::class.java) {
+            HolderNative.cardKeyphrases(project.projectId, quokka.cardId, "en", limit = 0)
+        }
+        assertTrue((System.nanoTime() - refusedAt) / 1_000_000 < 2_000)
         // A save while counting goes between its reads, and is counted by the next.
         val counting = Thread { HolderNative.termStatistics(project.projectId, "en", listOf("holder")) }
         counting.start()
