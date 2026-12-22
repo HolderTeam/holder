@@ -500,6 +500,10 @@ TEST_CASE("Session prepare_request classifies MCP derived tools as derived lane"
   CHECK(lane_for("get_term_statistics") == Lane::Derived);
   CHECK(lane_for("get_card_keyphrases") == Lane::Derived);
   CHECK(lane_for("search_cards") == Lane::Foreground);
+  // Encoded as the endpoint also accepts them.
+  CHECK(lane_for("=?base64?Z2V0X3Rlcm1fc3RhdGlzdGljcw==?=") == Lane::Derived);
+  CHECK(lane_for("=?base64?Z2V0X2NhcmRfa2V5cGhyYXNlcw==?=") == Lane::Derived);
+  CHECK(lane_for("=?base64?c2VhcmNoX2NhcmRz?=") == Lane::Foreground);
 }
 
 TEST_CASE("Session prepare_request classifies project reads as foreground lane", "[session]") {

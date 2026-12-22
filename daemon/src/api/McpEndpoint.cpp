@@ -70,6 +70,8 @@ bool authorized(const GeneratedRequest& request, const Access& access) {
          CRYPTO_memcmp(bearer.data(), access.token.data(), bearer.size()) == 0;
 }
 
+} // namespace
+
 bool name_matches(std::string_view field, std::string_view name) {
   if (field.empty()) return false;
   if (!field.starts_with("=?base64?") || !field.ends_with("?=")) return field == name;
@@ -87,6 +89,8 @@ bool name_matches(std::string_view field, std::string_view name) {
   decoded.resize(static_cast<std::size_t>(bytes - padding));
   return decoded == name;
 }
+
+namespace {
 
 const json& tools() {
   static const auto catalog = [] {
