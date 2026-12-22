@@ -50,7 +50,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
         fi
         # Changes to the orchestration graph exercise all its consumers.
-        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((check-macos-capacity|generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
@@ -543,16 +543,45 @@ jobs:
     - core-sanitizers
     - core-macos-reuse
     - core-windows-reuse
+    - sdk-linux
+    - sdk-macos
+    - sdk-windows
+    - sdk-index
     runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: .
     steps:
+    - id: capacity-checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+      if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
+        ''ci:full-python-wheels'') && needs.core-changes.outputs.core == ''true'' && (needs.core-macos.result ==
+        ''cancelled'' || needs.sdk-macos.result == ''cancelled'')'
+    - id: capacity
+      name: Check GitHub-hosted macOS runner availability
+      if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MACOS_JOB: core-macos
+        MACOS_RESULT: ${{ needs.core-macos.result }}
+        SDK_RESULT: ${{ needs.sdk-macos.result }}
+      run: python3 .github/scripts/check-macos-capacity.py
     - name: Check job results
       env:
         SELECTED: ${{ needs.core-changes.outputs.core }}
         RESULTS: ${{ toJSON(needs) }}
+        MACOS_CAPACITY: ${{ steps.capacity.outputs.macos }}
+        MACOS_SDK_CAPACITY: ${{ steps.capacity.outputs.sdk }}
       run: |
+        if [[ "$SELECTED" == true && "$MACOS_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["core-macos"].result == "cancelled" then .["core-macos"].result = "success" else . end' <<< "$RESULTS")
+        fi
+        if [[ "$SELECTED" == true && "$MACOS_SDK_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["core-sdk-ready"].result == "skipped" and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["sdk-index"].result == "skipped"
+            then .["core-sdk-ready"].result = "success" else . end' <<< "$RESULTS")
+        fi
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["core-windows-reuse"].result == "success" and $selected != "true") or (.["core-windows-reuse"].result | IN("failure", "cancelled")) then error("core-windows-reuse did not complete as expected") elif .["core-windows-reuse"].result == "success" and (.["core-windows-reuse"].outputs.run_id // "") != "" and .["core-windows"].result == "skipped" then .["core-windows"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["core-macos-reuse"].result == "success" and $selected != "true") or (.["core-macos-reuse"].result | IN("failure", "cancelled")) then error("core-macos-reuse did not complete as expected") elif .["core-macos-reuse"].result == "success" and (.["core-macos-reuse"].outputs.run_id // "") != "" and .["core-macos"].result == "skipped" then .["core-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"core-changes": "changes", "core-conformance": "conformance", "core-coverage": "coverage", "core-format": "format", "core-linux": "linux", "core-macos": "macos", "core-sdk-ready": "sdk", "core-windows": "windows"}[.key] // .key))' <<< "$RESULTS")
@@ -564,6 +593,10 @@ jobs:
            else
              ([.format, .linux, .conformance, .["core-sanitizers"], .coverage, .macos, .windows, .sdk] | all(.result == "skipped"))
            end)' <<< "$RESULTS" > /dev/null
+    permissions:
+      actions: read
+      checks: read
+      contents: read
   daemon-changes:
     runs-on: ubuntu-24.04
     outputs:
@@ -594,7 +627,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
         fi
         # Changes to the orchestration graph exercise all its consumers.
-        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((check-macos-capacity|generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
@@ -878,15 +911,44 @@ jobs:
     - daemon-sdk-ready
     - daemon-macos-reuse
     - daemon-windows-reuse
+    - sdk-linux
+    - sdk-macos
+    - sdk-windows
+    - sdk-index
     runs-on: ubuntu-24.04
     steps:
+    - id: capacity-checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+      if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
+        ''ci:full-python-wheels'') && needs.daemon-changes.outputs.daemon == ''true'' && (needs.daemon-macos.result
+        == ''cancelled'' || needs.sdk-macos.result == ''cancelled'')'
+    - id: capacity
+      name: Check GitHub-hosted macOS runner availability
+      if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MACOS_JOB: daemon-macos / build
+        MACOS_RESULT: ${{ needs.daemon-macos.result }}
+        SDK_RESULT: ${{ needs.sdk-macos.result }}
+      run: python3 .github/scripts/check-macos-capacity.py
     - name: Check job results
       env:
         SELECTED: ${{ needs.daemon-changes.outputs.daemon }}
         RESULTS: ${{ toJSON(needs) }}
         SKIP_LAUNCHPAD: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name,
           'ci:skip-launchpad-packages') }}
+        MACOS_CAPACITY: ${{ steps.capacity.outputs.macos }}
+        MACOS_SDK_CAPACITY: ${{ steps.capacity.outputs.sdk }}
       run: |
+        if [[ "$SELECTED" == true && "$MACOS_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["daemon-macos"].result == "cancelled" then .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
+        fi
+        if [[ "$SELECTED" == true && "$MACOS_SDK_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["daemon-sdk-ready"].result == "skipped" and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["sdk-index"].result == "skipped" and .["daemon-macos"].result == "skipped" and .["daemon-macos-reuse"].result == "skipped"
+            then .["daemon-sdk-ready"].result = "success" | .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
+        fi
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["daemon-windows-reuse"].result == "success" and $selected != "true") or (.["daemon-windows-reuse"].result | IN("failure", "cancelled")) then error("daemon-windows-reuse did not complete as expected") elif .["daemon-windows-reuse"].result == "success" and (.["daemon-windows-reuse"].outputs.run_id // "") != "" and .["daemon-windows"].result == "skipped" then .["daemon-windows"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["daemon-macos-reuse"].result == "success" and $selected != "true") or (.["daemon-macos-reuse"].result | IN("failure", "cancelled")) then error("daemon-macos-reuse did not complete as expected") elif .["daemon-macos-reuse"].result == "success" and (.["daemon-macos-reuse"].outputs.run_id // "") != "" and .["daemon-macos"].result == "skipped" then .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"daemon-changes": "changes", "daemon-checks": "checks", "daemon-conformance": "conformance", "daemon-linux": "linux", "daemon-macos": "macos", "daemon-resolve": "resolve", "daemon-sdk-ready": "core-sdk", "daemon-ubuntu-packages": "ubuntu-packages", "daemon-windows": "windows"}[.key] // .key))' <<< "$RESULTS")
@@ -907,6 +969,10 @@ jobs:
            else
              ([.checks, .resolve, .["core-sdk"], .linux, .conformance, .macos, .windows, .["ubuntu-packages"]] | all(.result == "skipped"))
            end)' <<< "$RESULTS" > /dev/null
+    permissions:
+      actions: read
+      checks: read
+      contents: read
   python-changes:
     runs-on: ubuntu-latest
     outputs:
@@ -936,7 +1002,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
         fi
         # Changes to the orchestration graph exercise all its consumers.
-        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((check-macos-capacity|generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
@@ -1292,13 +1358,41 @@ jobs:
     - python-sdk-ready
     - python-macos-reuse
     - python-windows-reuse
+    - sdk-linux
+    - sdk-macos
+    - sdk-windows
     runs-on: ubuntu-latest
     steps:
+    - id: capacity-checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+      if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
+        ''ci:full-python-wheels'') && needs.python-changes.outputs.python == ''true'' && (needs.python-macos.result
+        == ''cancelled'' || needs.sdk-macos.result == ''cancelled'')'
+    - id: capacity
+      name: Check GitHub-hosted macOS runner availability
+      if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MACOS_JOB: Holder wheel / macOS 15 / Python 3.12
+        MACOS_RESULT: ${{ needs.python-macos.result }}
+        SDK_RESULT: ${{ needs.sdk-macos.result }}
+      run: python3 .github/scripts/check-macos-capacity.py
     - name: Check job results
       env:
         SELECTED: ${{ needs.python-changes.outputs.python }}
         RESULTS: ${{ toJSON(needs) }}
+        MACOS_CAPACITY: ${{ steps.capacity.outputs.macos }}
+        MACOS_SDK_CAPACITY: ${{ steps.capacity.outputs.sdk }}
       run: |
+        if [[ "$SELECTED" == true && "$MACOS_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["python-macos"].result == "cancelled" then .["python-macos"].result = "success" else . end' <<< "$RESULTS")
+        fi
+        if [[ "$SELECTED" == true && "$MACOS_SDK_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["python-sdk-ready"].result == "skipped" and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["python-macos"].result == "skipped" and .["python-macos-reuse"].result == "skipped"
+            then .["python-sdk-ready"].result = "success" | .["python-macos"].result = "success" else . end' <<< "$RESULTS")
+        fi
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["python-windows-reuse"].result == "success" and $selected != "true") or (.["python-windows-reuse"].result | IN("failure", "cancelled")) then error("python-windows-reuse did not complete as expected") elif .["python-windows-reuse"].result == "success" and (.["python-windows-reuse"].outputs.run_id // "") != "" and .["python-windows"].result == "skipped" then .["python-windows"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["python-macos-reuse"].result == "success" and $selected != "true") or (.["python-macos-reuse"].result | IN("failure", "cancelled")) then error("python-macos-reuse did not complete as expected") elif .["python-macos-reuse"].result == "success" and (.["python-macos-reuse"].outputs.run_id // "") != "" and .["python-macos"].result == "skipped" then .["python-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"python-changes": "changes", "python-check": "check", "python-live": "live", "python-macos": "macos", "python-sanitizers": "sanitizers", "python-sdk-ready": "core-sdk", "python-windows": "windows"}[.key] // .key))' <<< "$RESULTS")
@@ -1306,6 +1400,10 @@ jobs:
         jq -e --arg selected "$SELECTED" '
           .changes.result == "success" and
           ([.check, .["core-sdk"], .live, .sanitizers, .macos, .windows] | all(.result == (if $selected == "true" then "success" else "skipped" end)))' <<< "$RESULTS" > /dev/null
+    permissions:
+      actions: read
+      checks: read
+      contents: read
   desktop-changes:
     runs-on: ubuntu-24.04
     defaults:
@@ -1342,7 +1440,7 @@ jobs:
         # Always build on manual runs and pushes with no available base.
         if [[ -v changed ]]; then
           printf '%s\n' "$changed"
-          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/(generate-shared-ci|reuse-native-ci)\.py)$)' <<< "$changed"; then
+          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/(check-macos-capacity|generate-shared-ci|reuse-native-ci)\.py)$)' <<< "$changed"; then
             desktop=false
             linux_integration=false
             if grep -qE \
@@ -2006,12 +2104,31 @@ jobs:
       run:
         working-directory: .
     steps:
+    - id: capacity-checkout
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+      if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
+        ''ci:full-python-wheels'') && needs.desktop-changes.outputs.desktop == ''true'' && (needs.desktop-macos.result
+        == ''cancelled'')'
+    - id: capacity
+      name: Check GitHub-hosted macOS runner availability
+      if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
+      env:
+        GH_TOKEN: ${{ github.token }}
+        MACOS_JOB: desktop-macos
+        MACOS_RESULT: ${{ needs.desktop-macos.result }}
+      run: python3 .github/scripts/check-macos-capacity.py
     - name: Check job results
       env:
         DESKTOP: ${{ needs.desktop-changes.outputs.desktop }}
         LINUX_INTEGRATION: ${{ needs.desktop-changes.outputs.linux_integration }}
         RESULTS: ${{ toJSON(needs) }}
+        MACOS_CAPACITY: ${{ steps.capacity.outputs.macos }}
       run: |
+        if [[ "$DESKTOP" == true && "$MACOS_CAPACITY" == true ]]; then
+          RESULTS=$(jq 'if .["desktop-macos"].result == "cancelled" then .["desktop-macos"].result = "success" else . end' <<< "$RESULTS")
+        fi
         RESULTS=$(jq --arg selected "$DESKTOP" 'if (.["desktop-windows-reuse"].result == "success" and $selected != "true") or (.["desktop-windows-reuse"].result | IN("failure", "cancelled")) then error("desktop-windows-reuse did not complete as expected") elif .["desktop-windows-reuse"].result == "success" and (.["desktop-windows-reuse"].outputs.run_id // "") != "" and .["desktop-windows"].result == "skipped" then .["desktop-windows"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq --arg selected "$DESKTOP" 'if (.["desktop-macos-reuse"].result == "success" and $selected != "true") or (.["desktop-macos-reuse"].result | IN("failure", "cancelled")) then error("desktop-macos-reuse did not complete as expected") elif .["desktop-macos-reuse"].result == "success" and (.["desktop-macos-reuse"].outputs.run_id // "") != "" and .["desktop-macos"].result == "skipped" then .["desktop-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"desktop-changes": "changes", "desktop-linux": "linux", "desktop-linux-behave": "linux-behave", "desktop-linux-resolute": "linux-resolute", "desktop-macos": "macos", "desktop-windows": "windows", "ubuntu-packages-resolute": "linux-daemon-resolute"}[.key] // .key))' <<< "$RESULTS")
@@ -2024,6 +2141,10 @@ jobs:
           ($integration != "true" or .["linux-daemon-resolute"].result == "success")' <<< "$RESULTS" > /dev/null
     env:
       HOLDER_TEST_REQUIRE_TIMEZONE: '1'
+    permissions:
+      actions: read
+      checks: read
+      contents: read
   ubuntu-packages-noble:
     if: github.event_name != 'pull_request' && (github.repository == 'HolderTeam/holder' && 'RelWithDebInfo' !=
       'Release' && !contains(github.event.pull_request.labels.*.name, 'ci:skip-launchpad-packages'))
