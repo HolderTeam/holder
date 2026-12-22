@@ -245,7 +245,10 @@ def allow_macos_capacity_cancellations(jobs):
         result['permissions'] = {'actions': 'read', 'checks': 'read', 'contents': 'read'}
         selected = 'DESKTOP' if suite == 'desktop' else 'SELECTED'
         selected_expression = f'needs.{suite}-changes.outputs.{suite}'
-        cancelled = f"needs.{macos}.result == 'cancelled'"
+        # Actions can expose an unassigned job as `abandoned` in needs while the jobs API
+        # records its conclusion as `cancelled`. Both need the same API confirmation.
+        capacity_results = "fromJSON('[\"cancelled\", \"abandoned\"]')"
+        cancelled = f"contains({capacity_results}, needs.{macos}.result)"
         command = 'python3 .github/scripts/check-macos-capacity.py'
         env = {
             'GH_TOKEN': '${{ github.token }}',
@@ -255,12 +258,12 @@ def allow_macos_capacity_cancellations(jobs):
         check = result['steps'][0]
         check['env']['MACOS_CAPACITY'] = '${{ steps.capacity.outputs.macos }}'
         policy = (f'if [[ "${selected}" == true && "$MACOS_CAPACITY" == true ]]; then\n'
-                  f'  RESULTS=$(jq \'if .["{macos}"].result == "cancelled" '
+                  f'  RESULTS=$(jq \'if (.["{macos}"].result | IN("cancelled", "abandoned")) '
                   f'then .["{macos}"].result = "success" else . end\' <<< "$RESULTS")\n'
                   'fi\n')
         if suite in SDK_SUITES:
             result['needs'] += ['sdk-linux', 'sdk-macos', 'sdk-windows']
-            cancelled += " || needs.sdk-macos.result == 'cancelled'"
+            cancelled += f" || contains({capacity_results}, needs.sdk-macos.result)"
             env['SDK_RESULT'] = '${{ needs.sdk-macos.result }}'
             check['env']['MACOS_SDK_CAPACITY'] = '${{ steps.capacity.outputs.sdk }}'
             index_check = ''
@@ -276,7 +279,8 @@ def allow_macos_capacity_cancellations(jobs):
             policy += (
                 f'if [[ "${selected}" == true && "$MACOS_SDK_CAPACITY" == true ]]; then\n'
                 f'  RESULTS=$(jq \'if .["{suite}-sdk-ready"].result == "skipped"'
-                ' and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success"'
+                ' and (.["sdk-macos"].result | IN("cancelled", "abandoned"))'
+                ' and .["sdk-linux"].result == "success"'
                 ' and .["sdk-windows"].result == "success"' + index_check + dependent_check + '\n'
                 f'    then .["{suite}-sdk-ready"].result = "success"{dependent_result}'
                 ' else . end\' <<< "$RESULTS")\n'

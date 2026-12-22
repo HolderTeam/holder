@@ -1,9 +1,13 @@
 """Verify that a Mac cancellation needs both runner metadata and an Actions annotation."""
 
+from contextlib import redirect_stdout
 import importlib.util
+from io import StringIO
+import os
 from pathlib import Path
+import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 SPEC = importlib.util.spec_from_file_location(
@@ -40,3 +44,20 @@ class MacOSCapacityTests(unittest.TestCase):
         for notes in ([], [queue_notice], [{'annotation_level': 'failure', 'message': 'The operation was canceled.'}]):
             with self.subTest(notes=notes):
                 self.assertIsNone(CAPACITY.unavailable_job([self.job], self.job['name'], Mock(return_value=notes)))
+
+    def test_abandoned_dependency_uses_the_jobs_apis_cancelled_conclusion(self):
+        job = {**self.job, 'html_url': 'https://github.com/HolderTeam/holder/actions/runs/1/job/157561045193'}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'output'
+            summary = Path(directory) / 'summary'
+            env = {'GITHUB_REPOSITORY': 'HolderTeam/holder', 'GITHUB_RUN_ID': '1', 'MACOS_JOB': job['name'],
+                   'MACOS_RESULT': 'abandoned', 'GITHUB_OUTPUT': str(output), 'GITHUB_STEP_SUMMARY': str(summary)}
+            job_pages = [{'jobs': [job]}]
+            annotation_pages = [[self.evidence]]
+            with (patch.dict(os.environ, env),
+                  patch.object(CAPACITY, 'api', side_effect=[job_pages, annotation_pages]),
+                  redirect_stdout(StringIO()) as log):
+                CAPACITY.main()
+            self.assertIn('::warning::daemon-macos / build did not run.', log.getvalue())
+            self.assertEqual(output.read_text(), 'macos=true\n')
+            self.assertIn(job['html_url'], summary.read_text())

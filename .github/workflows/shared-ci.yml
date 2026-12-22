@@ -557,8 +557,8 @@ jobs:
       with:
         persist-credentials: false
       if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
-        ''ci:full-python-wheels'') && needs.core-changes.outputs.core == ''true'' && (needs.core-macos.result ==
-        ''cancelled'' || needs.sdk-macos.result == ''cancelled'')'
+        ''ci:full-python-wheels'') && needs.core-changes.outputs.core == ''true'' && (contains(fromJSON(''["cancelled",
+        "abandoned"]''), needs.core-macos.result) || contains(fromJSON(''["cancelled", "abandoned"]''), needs.sdk-macos.result))'
     - id: capacity
       name: Check GitHub-hosted macOS runner availability
       if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
@@ -576,10 +576,10 @@ jobs:
         MACOS_SDK_CAPACITY: ${{ steps.capacity.outputs.sdk }}
       run: |
         if [[ "$SELECTED" == true && "$MACOS_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["core-macos"].result == "cancelled" then .["core-macos"].result = "success" else . end' <<< "$RESULTS")
+          RESULTS=$(jq 'if (.["core-macos"].result | IN("cancelled", "abandoned")) then .["core-macos"].result = "success" else . end' <<< "$RESULTS")
         fi
         if [[ "$SELECTED" == true && "$MACOS_SDK_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["core-sdk-ready"].result == "skipped" and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["sdk-index"].result == "skipped"
+          RESULTS=$(jq 'if .["core-sdk-ready"].result == "skipped" and (.["sdk-macos"].result | IN("cancelled", "abandoned")) and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["sdk-index"].result == "skipped"
             then .["core-sdk-ready"].result = "success" else . end' <<< "$RESULTS")
         fi
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["core-windows-reuse"].result == "success" and $selected != "true") or (.["core-windows-reuse"].result | IN("failure", "cancelled")) then error("core-windows-reuse did not complete as expected") elif .["core-windows-reuse"].result == "success" and (.["core-windows-reuse"].outputs.run_id // "") != "" and .["core-windows"].result == "skipped" then .["core-windows"].result = "success" else . end' <<< "$RESULTS")
@@ -922,8 +922,8 @@ jobs:
       with:
         persist-credentials: false
       if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
-        ''ci:full-python-wheels'') && needs.daemon-changes.outputs.daemon == ''true'' && (needs.daemon-macos.result
-        == ''cancelled'' || needs.sdk-macos.result == ''cancelled'')'
+        ''ci:full-python-wheels'') && needs.daemon-changes.outputs.daemon == ''true'' && (contains(fromJSON(''["cancelled",
+        "abandoned"]''), needs.daemon-macos.result) || contains(fromJSON(''["cancelled", "abandoned"]''), needs.sdk-macos.result))'
     - id: capacity
       name: Check GitHub-hosted macOS runner availability
       if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
@@ -943,10 +943,10 @@ jobs:
         MACOS_SDK_CAPACITY: ${{ steps.capacity.outputs.sdk }}
       run: |
         if [[ "$SELECTED" == true && "$MACOS_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["daemon-macos"].result == "cancelled" then .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
+          RESULTS=$(jq 'if (.["daemon-macos"].result | IN("cancelled", "abandoned")) then .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
         fi
         if [[ "$SELECTED" == true && "$MACOS_SDK_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["daemon-sdk-ready"].result == "skipped" and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["sdk-index"].result == "skipped" and .["daemon-macos"].result == "skipped" and .["daemon-macos-reuse"].result == "skipped"
+          RESULTS=$(jq 'if .["daemon-sdk-ready"].result == "skipped" and (.["sdk-macos"].result | IN("cancelled", "abandoned")) and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["sdk-index"].result == "skipped" and .["daemon-macos"].result == "skipped" and .["daemon-macos-reuse"].result == "skipped"
             then .["daemon-sdk-ready"].result = "success" | .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
         fi
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["daemon-windows-reuse"].result == "success" and $selected != "true") or (.["daemon-windows-reuse"].result | IN("failure", "cancelled")) then error("daemon-windows-reuse did not complete as expected") elif .["daemon-windows-reuse"].result == "success" and (.["daemon-windows-reuse"].outputs.run_id // "") != "" and .["daemon-windows"].result == "skipped" then .["daemon-windows"].result = "success" else . end' <<< "$RESULTS")
@@ -1368,8 +1368,8 @@ jobs:
       with:
         persist-credentials: false
       if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
-        ''ci:full-python-wheels'') && needs.python-changes.outputs.python == ''true'' && (needs.python-macos.result
-        == ''cancelled'' || needs.sdk-macos.result == ''cancelled'')'
+        ''ci:full-python-wheels'') && needs.python-changes.outputs.python == ''true'' && (contains(fromJSON(''["cancelled",
+        "abandoned"]''), needs.python-macos.result) || contains(fromJSON(''["cancelled", "abandoned"]''), needs.sdk-macos.result))'
     - id: capacity
       name: Check GitHub-hosted macOS runner availability
       if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
@@ -1387,10 +1387,10 @@ jobs:
         MACOS_SDK_CAPACITY: ${{ steps.capacity.outputs.sdk }}
       run: |
         if [[ "$SELECTED" == true && "$MACOS_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["python-macos"].result == "cancelled" then .["python-macos"].result = "success" else . end' <<< "$RESULTS")
+          RESULTS=$(jq 'if (.["python-macos"].result | IN("cancelled", "abandoned")) then .["python-macos"].result = "success" else . end' <<< "$RESULTS")
         fi
         if [[ "$SELECTED" == true && "$MACOS_SDK_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["python-sdk-ready"].result == "skipped" and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["python-macos"].result == "skipped" and .["python-macos-reuse"].result == "skipped"
+          RESULTS=$(jq 'if .["python-sdk-ready"].result == "skipped" and (.["sdk-macos"].result | IN("cancelled", "abandoned")) and .["sdk-linux"].result == "success" and .["sdk-windows"].result == "success" and .["python-macos"].result == "skipped" and .["python-macos-reuse"].result == "skipped"
             then .["python-sdk-ready"].result = "success" | .["python-macos"].result = "success" else . end' <<< "$RESULTS")
         fi
         RESULTS=$(jq --arg selected "$SELECTED" 'if (.["python-windows-reuse"].result == "success" and $selected != "true") or (.["python-windows-reuse"].result | IN("failure", "cancelled")) then error("python-windows-reuse did not complete as expected") elif .["python-windows-reuse"].result == "success" and (.["python-windows-reuse"].outputs.run_id // "") != "" and .["python-windows"].result == "skipped" then .["python-windows"].result = "success" else . end' <<< "$RESULTS")
@@ -2109,8 +2109,8 @@ jobs:
       with:
         persist-credentials: false
       if: '!cancelled() && github.event_name == ''pull_request'' && !contains(github.event.pull_request.labels.*.name,
-        ''ci:full-python-wheels'') && needs.desktop-changes.outputs.desktop == ''true'' && (needs.desktop-macos.result
-        == ''cancelled'')'
+        ''ci:full-python-wheels'') && needs.desktop-changes.outputs.desktop == ''true'' && (contains(fromJSON(''["cancelled",
+        "abandoned"]''), needs.desktop-macos.result))'
     - id: capacity
       name: Check GitHub-hosted macOS runner availability
       if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
@@ -2127,7 +2127,7 @@ jobs:
         MACOS_CAPACITY: ${{ steps.capacity.outputs.macos }}
       run: |
         if [[ "$DESKTOP" == true && "$MACOS_CAPACITY" == true ]]; then
-          RESULTS=$(jq 'if .["desktop-macos"].result == "cancelled" then .["desktop-macos"].result = "success" else . end' <<< "$RESULTS")
+          RESULTS=$(jq 'if (.["desktop-macos"].result | IN("cancelled", "abandoned")) then .["desktop-macos"].result = "success" else . end' <<< "$RESULTS")
         fi
         RESULTS=$(jq --arg selected "$DESKTOP" 'if (.["desktop-windows-reuse"].result == "success" and $selected != "true") or (.["desktop-windows-reuse"].result | IN("failure", "cancelled")) then error("desktop-windows-reuse did not complete as expected") elif .["desktop-windows-reuse"].result == "success" and (.["desktop-windows-reuse"].outputs.run_id // "") != "" and .["desktop-windows"].result == "skipped" then .["desktop-windows"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq --arg selected "$DESKTOP" 'if (.["desktop-macos-reuse"].result == "success" and $selected != "true") or (.["desktop-macos-reuse"].result | IN("failure", "cancelled")) then error("desktop-macos-reuse did not complete as expected") elif .["desktop-macos-reuse"].result == "success" and (.["desktop-macos-reuse"].outputs.run_id // "") != "" and .["desktop-macos"].result == "skipped" then .["desktop-macos"].result = "success" else . end' <<< "$RESULTS")
