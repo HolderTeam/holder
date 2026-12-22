@@ -112,14 +112,19 @@ std::int64_t find_set(sqlite3* db, const std::string& project_id, const TermSetK
   std::optional<std::int64_t> set;
   if (find.step()) set = find.integer(0);
   find.reset();
-  const auto used = next_use(db);
   if (set) {
-    Statement(db, "UPDATE term_sets SET used = ? WHERE set_id = ?;")
-        .bind(1, used)
-        .bind(2, *set)
+    // Only when another set is more recent: a repeat read then writes nothing, and on a phone
+    // a write to commit is a flash sync.
+    Statement(
+        db,
+        "UPDATE term_sets SET used = (SELECT max(used) + 1 FROM term_sets) "
+        "WHERE set_id = ? AND used < (SELECT max(used) FROM term_sets);"
+    )
+        .bind(1, *set)
         .run();
     return *set;
   }
+  const auto used = next_use(db);
   Statement oldest(
       db,
       "SELECT set_id FROM term_sets WHERE project_id = ? ORDER BY used DESC LIMIT -1 OFFSET ?;"

@@ -763,6 +763,23 @@ TEST_CASE("An interrupted count keeps totals in step with its cards", "[terms]")
   CHECK(failures > 8); // Failures before, within and after the chunks.
 }
 
+TEST_CASE("A read with nothing to count writes nothing", "[terms]") {
+  Bare bare(3);
+  holder::index::TermCounts counts(bare.db);
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  auto other = kKey;
+  other.language = "other";
+  counts.lookup("p", kKey, split, {"a"}, later);
+  counts.lookup("p", other, split, {"a"}, later);
+  // Moving back to the first set marks it most recent, once.
+  auto before = sqlite3_total_changes64(bare.db.handle());
+  counts.lookup("p", kKey, split, {"a"}, later);
+  CHECK(sqlite3_total_changes64(bare.db.handle()) == before + 1);
+  before = sqlite3_total_changes64(bare.db.handle());
+  CHECK(counts.lookup("p", kKey, split, {"a"}, later).complete);
+  CHECK(sqlite3_total_changes64(bare.db.handle()) == before);
+}
+
 TEST_CASE("Term statistics keep a few sets per project", "[terms]") {
   Bare bare(1);
   holder::index::TermCounts counts(bare.db);
@@ -786,6 +803,28 @@ TEST_CASE("Term statistics keep a few sets per project", "[terms]") {
   CHECK(
       std::string(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))) ==
       "l2,l3,l4,l5,l6,l7,l8,l9"
+  );
+  sqlite3_finalize(stmt);
+
+  // A set read again is the most recent, so the next new one evicts the one after it.
+  auto again = kKey;
+  again.language = "l2";
+  counts.lookup("p", again, split, {}, later);
+  again.language = "l10";
+  counts.lookup("p", again, split, {}, later);
+  REQUIRE(
+      sqlite3_prepare_v2(
+          bare.db.handle(),
+          "SELECT group_concat(language, ',') FROM (SELECT language FROM term_sets ORDER BY language);",
+          -1,
+          &stmt,
+          nullptr
+      ) == SQLITE_OK
+  );
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  CHECK(
+      std::string(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))) ==
+      "l10,l2,l4,l5,l6,l7,l8,l9"
   );
   sqlite3_finalize(stmt);
 
