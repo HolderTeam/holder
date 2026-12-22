@@ -69,6 +69,15 @@ TEST_CASE("Markdown keyphrases leave out code, HTML, link targets and autolinks"
   CHECK(has(found, "guid"));
 }
 
+TEST_CASE("No Markdown keyphrase runs across a character reference", "[keyphrases]") {
+  const auto found = keys(
+      markdown("Quartz &amp; Zephyr shine. Quartz &#38; Zephyr again. Quartz &#x26; Zephyr too.\n")
+  );
+  CHECK(has(found, "quartz"));
+  for (const auto& key : found)
+    CHECK(key.find("quartz zephyr") == std::string::npos);
+}
+
 TEST_CASE("Markdown keyphrases leave out every kind of autolink", "[keyphrases]") {
   // Each form md4c finds, with or without its is_autolink (md4c 0.5), and a link that shows text
   // of its own, which stays.

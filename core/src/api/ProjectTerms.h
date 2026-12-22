@@ -26,6 +26,10 @@ ProjectTerms lookup_project_terms(
     std::int32_t budget_ms
 );
 
+/// The language a project's terms are counted with: [requested]'s primary subtag, so equivalent
+/// tags share counts, or none.
+std::optional<std::string> counted_language(const std::optional<std::string>& requested);
+
 /// Refuses a budget outside 1 to 2,000 milliseconds.
 void check_term_budget(std::int32_t budget_ms);
 

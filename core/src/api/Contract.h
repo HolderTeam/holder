@@ -2032,7 +2032,8 @@ struct CardKeyphrase {
 
 /// The best phrases of one card, best first.
 struct CardKeyphrases {
-  std::optional<std::string> language; ///< The language the request gave.
+  std::optional<std::string> language; ///< The primary subtag the card and the project's cards were
+                                       ///< tokenised with, or null for none.
   std::optional<std::string>
       stemmer; ///< The code that chose the stemmer keys use, as tokenize's stems scheme reports it.
   std::optional<std::string> stopwords; ///< The stopword list phrases may not begin or end with, as

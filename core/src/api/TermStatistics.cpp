@@ -48,11 +48,7 @@ ProjectTerms lookup_project_terms(
 ) {
   check_term_budget(budget_ms);
   ProjectTerms out;
-  // Counts follow the primary subtag, so equivalent tags share them; anything else is none.
-  if (requested) {
-    auto code = holder::text::primary_subtag(*requested);
-    if (!code.empty()) out.language = std::move(code);
-  }
+  out.language = counted_language(requested);
   // What tokenize would use for this language, without any text.
   out.scheme = tokenize({"", out.language, TokenizeRequestScheme::Stems});
   const holder::index::TermSetKey key{
@@ -76,6 +72,13 @@ ProjectTerms lookup_project_terms(
                        std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms)
                    );
   return out;
+}
+
+std::optional<std::string> counted_language(const std::optional<std::string>& requested) {
+  if (!requested) return std::nullopt;
+  auto code = holder::text::primary_subtag(*requested);
+  if (code.empty()) return std::nullopt;
+  return code;
 }
 
 void check_term_budget(std::int32_t budget_ms) {

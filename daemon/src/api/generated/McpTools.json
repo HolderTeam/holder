@@ -4001,7 +4001,7 @@
                   }
                 ],
                 "title": "Language",
-                "description": "The language the request gave."
+                "description": "The primary subtag the card and the project's cards were tokenised with, or null for none."
               },
               "stemmer": {
                 "anyOf": [

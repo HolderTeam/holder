@@ -535,7 +535,11 @@ int on_text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* data) {
   case MD_TEXT_LATEXMATH:
     state->divide(" ");
     break;
-  default: // An entity or a NUL character: a space.
+  case MD_TEXT_ENTITY:
+    // Often punctuation, as &amp; is: no phrase runs across one.
+    state->divide(" ");
+    break;
+  default: // A NUL character: a space.
     state->add(" ");
     break;
   }

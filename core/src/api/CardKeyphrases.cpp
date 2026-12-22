@@ -31,7 +31,9 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   const std::size_t title_start = 2;
   const std::size_t title_end = title_start + card->title.size();
   const std::size_t body_start = title_end + 2;
-  auto read = keyphrase_text("# " + card->title + "\n\n" + card->body, true, request.language);
+  // Tokenised as the project's cards are counted, so each term's rarity is its own.
+  const auto language = counted_language(request.language);
+  auto read = keyphrase_text("# " + card->title + "\n\n" + card->body, true, language);
 
   // Rarity across the project, by the counts term statistics keep.
   std::set<std::string> distinct;
@@ -39,7 +41,7 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
     if (token.unit) distinct.insert(token.normalized);
   const std::vector<std::string> terms(distinct.begin(), distinct.end());
   const auto found =
-      lookup_project_terms(context, request.project_id, request.language, terms, request.budget_ms);
+      lookup_project_terms(context, request.project_id, language, terms, request.budget_ms);
   std::unordered_map<std::string, double> rarity;
   for (std::size_t i = 0; i < terms.size(); ++i)
     rarity.emplace(
@@ -48,7 +50,7 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
     );
 
   CardKeyphrases result;
-  result.language = request.language;
+  result.language = language;
   result.stemmer = std::move(read.tokenized.stemmer);
   result.stopwords = std::move(read.tokenized.stopwords);
   result.segmenter = read.tokenized.segmenter.value_or("");

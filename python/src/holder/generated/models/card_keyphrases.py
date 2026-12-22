@@ -18,7 +18,8 @@ class CardKeyphrases:
     """The best phrases of one card, best first.
 
     Attributes:
-        language (None | str): The language the request gave.
+        language (None | str): The primary subtag the card and the project's cards were tokenised with, or null for
+            none.
         stemmer (None | str): The code that chose the stemmer keys use, as tokenize's stems scheme reports it.
         stopwords (None | str): The stopword list phrases may not begin or end with, as tokenize's stems scheme reports
             it.

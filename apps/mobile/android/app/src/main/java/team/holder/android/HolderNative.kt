@@ -1496,18 +1496,22 @@ object HolderNative {
     }
 
     /** The phrases that best say what [cardId] is about among [projectId]'s cards (see
-     * get_card_keyphrases), counting the project's terms as [termStatistics] does. */
+     * get_card_keyphrases). The project's counts are brought up to date first, as
+     * [termStatistics] does, so the card is read and ranked once. */
     fun cardKeyphrases(
         projectId: String,
         cardId: String,
         language: String?,
         limit: Int = 10,
         patienceMs: Long = TERM_PATIENCE_MS,
-    ): CardKeyphrases = inShortReads(patienceMs, { it.complete }) { handle ->
-        Search.getCardKeyphrases(
-            handle,
-            CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = TERM_READ_BUDGET_MS),
-        )
+    ): CardKeyphrases {
+        termStatistics(projectId, language, emptyList(), patienceMs)
+        return saveLane.callWithoutChange { handle ->
+            Search.getCardKeyphrases(
+                handle,
+                CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = TERM_READ_BUDGET_MS),
+            )
+        }
     }
 
     /** Repeats [read] on the save lane, each its own call, until [done] or [patienceMs] pass.

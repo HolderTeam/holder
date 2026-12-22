@@ -197,7 +197,7 @@ class CardKeyphrases(Record):
     """The best phrases of one card, best first."""
 
     language: str | None
-    """The language the request gave."""
+    """The primary subtag the card and the project's cards were tokenised with, or null for none."""
     stemmer: Annotated[str, Field(min_length=1)] | None
     """The code that chose the stemmer keys use, as tokenize's stems scheme reports it."""
     stopwords: Annotated[str, Field(min_length=1)] | None

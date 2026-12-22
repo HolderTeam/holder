@@ -60,8 +60,14 @@ def card_keyphrases(transport, project, card, language, limit=10, max_words=3):
         "project_id": project, "card_id": card, "language": language, "limit": limit, "max_words": max_words})
 
 
+def counted(language):
+    """The primary subtag a project's terms are counted with."""
+    return language.split("-")[0].lower() if language else None
+
+
 def expected(transport, project, title, body, language, limit, max_words):
     text = f"{title}\n\n{body}"
+    language = counted(language)
     tokens = transport.call("tokenize", request={"text": text, "language": language, "scheme": "stems"})
     title_end = len(title.encode())
     weights = [HEADING if token["start"] < title_end else 1.0 for token in tokens["tokens"]]
@@ -79,7 +85,7 @@ def expected(transport, project, title, body, language, limit, max_words):
     return tokens, stats, out
 
 
-@pytest.mark.parametrize("language", ["en", "fr", None])
+@pytest.mark.parametrize("language", ["en", "en-GB", "fr", None])
 def test_card_keyphrases_match_the_reference(transport, language):
     project, ids = project_with_cards(transport)
     for (title, body), card in zip(CARDS, ids, strict=True):
@@ -87,7 +93,7 @@ def test_card_keyphrases_match_the_reference(transport, language):
             result = card_keyphrases(transport, project, card, language, limit, max_words)
             tokens, stats, want = expected(transport, project, title, body, language, limit, max_words)
             assert (result["language"], result["stemmer"], result["stopwords"], result["segmenter"]) == (
-                language, tokens["stemmer"], tokens["stopwords"], tokens["segmenter"])
+                counted(language), tokens["stemmer"], tokens["stopwords"], tokens["segmenter"])
             assert (result["version"], result["text_version"]) == (VERSION, tokens["version"])
             assert (result["live_cards"], result["counted_cards"], result["complete"]) == (
                 stats["live_cards"], stats["counted_cards"], True)
@@ -137,3 +143,22 @@ def test_card_keyphrases_refuse_bad_requests(transport, fields):
     with pytest.raises(OperationError) as error:
         transport.call("get_card_keyphrases", request=request)
     assert error.value.kind == "InvalidArgument"
+
+
+@pytest.mark.parametrize("language", ["en-GB", "en-US-u-va-posix"])
+def test_card_keyphrases_read_the_card_as_its_project_is_counted(transport, language):
+    # A fuller tag may divide words otherwise, as ICU's POSIX variant divides "quartz.zephyr": the
+    # card is read with the counts' language, so every word ranked has its own count.
+    project = transport.create_project(f"Card keyphrases {language}")
+    def create(title, content):
+        return transport.call("create_card", project_id=project, card={"title": title, "content": content})["card_id"]
+
+    card = create("Minerals", "Quartz.zephyr and quartz, again quartz.zephyr.")
+    create("Other", "Nothing of the kind.")
+    result = card_keyphrases(transport, project, card, language)
+    assert result["language"] == counted(language)
+    words = sorted({word for phrase in result["keyphrases"] for word in phrase["key"].split(" ")})
+    stats = transport.call("get_term_statistics", request={"project_id": project, "language": language,
+                                                           "terms": words})
+    assert stats["complete"]
+    assert all(row["cards"] == 1 for row in stats["terms"]), stats["terms"]

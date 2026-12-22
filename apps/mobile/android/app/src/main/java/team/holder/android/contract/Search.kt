@@ -137,7 +137,7 @@ data class CardKeyphrase(
 
 /** The best phrases of one card, best first. */
 data class CardKeyphrases(
-    /** The language the request gave. */
+    /** The primary subtag the card and the project's cards were tokenised with, or null for none. */
     val language: String? = null,
     /** The code that chose the stemmer keys use, as tokenize's stems scheme reports it. */
     val stemmer: String? = null,
