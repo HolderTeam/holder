@@ -736,6 +736,17 @@ struct RemoteTest {
   std::optional<std::string> remote_url; ///< The Git remote to test; omit for the project's own.
 };
 
+/// Terms to count across one project's cards, in one language.
+struct TermStatisticsRequest {
+  std::string project_id; ///< The project whose cards to count.
+  std::optional<std::string>
+      language; ///< The language to tokenise the cards with, or null to tokenise them without one.
+                ///< Counts are kept by the primary subtag, so en and en-GB share them. Required:
+                ///< the caller chooses.
+  std::vector<std::string> terms; ///< At most 1,000 terms, together at most 64 KiB, as tokenize's
+                                  ///< stems scheme normalises them: lookups are exact.
+};
+
 /// A run of the input text, by UTF-8 byte offsets.
 struct Span {
   std::int32_t start{}; ///< Offset of the run's first byte.
@@ -1908,6 +1919,35 @@ struct SearchPdfMatch {
   std::vector<SearchTextRange>
       page_match_ranges; ///< The matched ranges in the full page identified by page_text_sha256, in
                          ///< order without overlaps.
+};
+
+/// How often one term occurs across the counted cards.
+struct TermStatistic {
+  std::string term; ///< The term asked for.
+  long long cards{}; ///< How many counted cards contain it, 0 when none do.
+  long long occurrences{}; ///< How many times it occurs in them altogether.
+};
+
+/// Word and number counts across a project's live cards, by their stems scheme forms.
+struct TermStatistics {
+  std::optional<std::string>
+      language; ///< The primary subtag the cards were tokenised with, or null for none.
+  std::string segmenter; ///< What divided the text, as tokenize reports it.
+  std::optional<std::string>
+      stemmer; ///< The stemmer used, as tokenize reports it, or null when there was none.
+  std::int32_t version{}; ///< Holder's version of its schemes, as tokenize reports it.
+  std::string unicode_version; ///< The Unicode version core's character data follows.
+  long long live_cards{}; ///< How many live cards the project has.
+  long long counted_cards{
+  }; ///< How many of them the totals describe. Every total covers exactly these cards.
+  long long distinct_terms{}; ///< How many different terms the counted cards hold.
+  long long occurrences{}; ///< How many terms the counted cards hold altogether.
+  bool complete{
+  }; ///< Whether every live card was counted as it stands. False when counting ran out of time or a
+     ///< card changed meanwhile: ask again to count the rest, and until then a zero may only mean
+     ///< not counted yet. While cards that have left, such as trashed ones, are still being
+     ///< removed, every count is zero: the counted cards are always live ones.
+  std::vector<TermStatistic> terms; ///< Each term asked for, in the same order.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -3240,6 +3280,15 @@ std::vector<SearchPdfMatch> search_pdf_pages(
     std::int32_t limit,
     std::int32_t offset
 );
+
+/// Count how often terms occur across a project's live cards.
+/// Counts words and numbers in each card's title and body, as search indexes them, by the
+/// forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+/// Counts are kept on this device, never in project files, and brought up to date as they
+/// are read, so a read may take a while after many changes. It stops counting after a
+/// couple of seconds and says so; the work done is kept.
+/// @throws NotFound
+TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request);
 
 namespace detail {
 

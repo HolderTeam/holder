@@ -17,6 +17,7 @@
 #include "resource/ResourcePaths.h"
 
 #include <nlohmann/json.hpp>
+#include <sqlite3.h>
 
 #include <chrono>
 #include <filesystem>
@@ -191,6 +192,37 @@ TEST_CASE("Db exec failure includes sqlite message", "[db]") {
       db.exec("THIS IS NOT VALID SQL;"),
       Catch::Matchers::ContainsSubstring("sqlite exec failed")
   );
+}
+
+TEST_CASE("A transaction that fails to begin leaves none open", "[db]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "tx.db");
+  db.exec("CREATE TABLE t(x);");
+  // Interrupted: whatever BEGIN left, no transaction stays open.
+  sqlite3_progress_handler(
+      db.handle(),
+      1,
+      [](void*) {
+        return 1;
+      },
+      nullptr
+  );
+  for (const auto mode : {holder::platform::Tx::Mode::Write, holder::platform::Tx::Mode::Read})
+    CHECK_THROWS(holder::platform::Tx(db, mode));
+  sqlite3_progress_handler(db.handle(), 0, nullptr, nullptr);
+  CHECK(sqlite3_get_autocommit(db.handle()) != 0);
+  {
+    holder::platform::Tx tx(db);
+    db.exec("INSERT INTO t VALUES(1);");
+    tx.commit();
+  }
+  // Inside another transaction: that one is the caller's, and stays open.
+  db.exec("BEGIN;");
+  db.exec("INSERT INTO t VALUES(2);");
+  CHECK_THROWS(holder::platform::Tx(db));
+  CHECK(sqlite3_get_autocommit(db.handle()) == 0);
+  db.exec("COMMIT;");
 }
 
 TEST_CASE("Database health distinguishes corruption from operational failures", "[db][rebuild]") {

@@ -2,15 +2,16 @@
 
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import Body, Query
 
 from authoring import Contract, Field, Int32, McpTool, ProjectAuthority
 from authoring.routes import ResourceOperation
 
 from ..cards.models import Card, CardSummary
+from ..errors import NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import Resource
-from .models import SearchCard, SearchMessage, SearchPdfMatch, SearchResource
+from .models import SearchCard, SearchMessage, SearchPdfMatch, SearchResource, TermStatistics, TermStatisticsRequest
 
 
 def register(contract: Contract) -> None:
@@ -69,3 +70,18 @@ def register(contract: Contract) -> None:
         offset: Annotated[Int32, Query(ge=0)] = 0,
     ) -> list[SearchPdfMatch]:
         """Search extracted and translated PDF pages in a project, ordered by relevance, best first."""
+
+    @contract.route("POST", "/search/term-statistics",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound],
+                    mcp=McpTool(description_note="Terms are compared exactly, as tokenize's stems scheme gives them."))
+    def get_term_statistics(
+        request: Annotated[TermStatisticsRequest, Body()],
+    ) -> TermStatistics:
+        """Count how often terms occur across a project's live cards.
+
+        Counts words and numbers in each card's title and body, as search indexes them, by the
+        forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+        Counts are kept on this device, never in project files, and brought up to date as they
+        are read, so a read may take a while after many changes. It stops counting after a
+        couple of seconds and says so; the work done is kept.
+        """

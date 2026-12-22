@@ -4422,6 +4422,228 @@
       }
     },
     {
+      "name": "get_term_statistics",
+      "description": "Count how often terms occur across a project's live cards.\n\nCounts words and numbers in each card's title and body, as search indexes them, by the\nforms tokenize's stems scheme gives them in the language; stopwords are counted too.\nCounts are kept on this device, never in project files, and brought up to date as they\nare read, so a read may take a while after many changes. It stops counting after a\ncouple of seconds and says so; the work done is kept.\n\nTerms are compared exactly, as tokenize's stems scheme gives them.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "Omit to use the project granted to this MCP token."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The language to tokenise the cards with, or null to tokenise them without one. Counts are\nkept by the primary subtag, so en and en-GB share them. Required: the caller chooses."
+              },
+              "terms": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 1000,
+                "title": "Terms",
+                "description": "At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them:\nlookups are exact."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "language",
+              "terms"
+            ],
+            "title": "TermStatisticsRequest",
+            "description": "Terms to count across one project's cards, in one language."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/TermStatistics"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "TermStatistics": {
+            "properties": {
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The primary subtag the cards were tokenised with, or null for none."
+              },
+              "segmenter": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Segmenter",
+                "description": "What divided the text, as tokenize reports it."
+              },
+              "stemmer": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Stemmer",
+                "description": "The stemmer used, as tokenize reports it, or null when there was none."
+              },
+              "version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Version",
+                "description": "Holder's version of its schemes, as tokenize reports it."
+              },
+              "unicode_version": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Unicode Version",
+                "description": "The Unicode version core's character data follows."
+              },
+              "live_cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Live Cards",
+                "description": "How many live cards the project has."
+              },
+              "counted_cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Counted Cards",
+                "description": "How many of them the totals describe. Every total covers exactly these cards."
+              },
+              "distinct_terms": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Distinct Terms",
+                "description": "How many different terms the counted cards hold."
+              },
+              "occurrences": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Occurrences",
+                "description": "How many terms the counted cards hold altogether."
+              },
+              "complete": {
+                "type": "boolean",
+                "title": "Complete",
+                "description": "Whether every live card was counted as it stands. False when counting ran out of time or a\ncard changed meanwhile: ask again to count the rest, and until then a zero may only mean not\ncounted yet. While cards that have left, such as trashed ones, are still being removed, every\ncount is zero: the counted cards are always live ones."
+              },
+              "terms": {
+                "items": {
+                  "$ref": "#/$defs/TermStatistic"
+                },
+                "type": "array",
+                "title": "Terms",
+                "description": "Each term asked for, in the same order."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "language",
+              "segmenter",
+              "stemmer",
+              "version",
+              "unicode_version",
+              "live_cards",
+              "counted_cards",
+              "distinct_terms",
+              "occurrences",
+              "complete",
+              "terms"
+            ],
+            "title": "TermStatistics",
+            "description": "Word and number counts across a project's live cards, by their stems scheme forms."
+          },
+          "TermStatistic": {
+            "properties": {
+              "term": {
+                "type": "string",
+                "title": "Term",
+                "description": "The term asked for."
+              },
+              "cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Cards",
+                "description": "How many counted cards contain it, 0 when none do."
+              },
+              "occurrences": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Occurrences",
+                "description": "How many times it occurs in them altogether."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "term",
+              "cards",
+              "occurrences"
+            ],
+            "title": "TermStatistic",
+            "description": "How often one term occurs across the counted cards."
+          }
+        }
+      }
+    },
+    {
       "name": "get_translation",
       "description": "Read saved translated pages, even if the PDF or the source commit is unavailable.\n\nThe source reference can be passed to the resource history snapshot operation to read the\noriginal page text and PDF hash when project history is available.",
       "annotations": {

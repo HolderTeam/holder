@@ -471,6 +471,53 @@ UPDATE schema_version SET version = 17 WHERE version = 16;
   tx.commit();
 }
 
+void migrate_v17_to_v18(Db& db) {
+  // Term statistics: derived tables, empty until a set is first asked for.
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE TABLE IF NOT EXISTS term_sets (
+  set_id          INTEGER PRIMARY KEY AUTOINCREMENT, -- Never reused: a lookup holds it.
+  project_id      TEXT NOT NULL,
+  segmenter       TEXT NOT NULL,
+  language        TEXT NOT NULL,
+  version         INTEGER NOT NULL,
+  unicode_version TEXT NOT NULL,
+  card_count      INTEGER NOT NULL DEFAULT 0,
+  term_count      INTEGER NOT NULL DEFAULT 0,
+  occurrences     INTEGER NOT NULL DEFAULT 0,
+  used            INTEGER NOT NULL,
+  UNIQUE(project_id, segmenter, language, version, unicode_version),
+  FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS term_set_cards (
+  set_id   INTEGER NOT NULL,
+  card_id  TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  terms    INTEGER NOT NULL, -- Its rows in term_card_counts, so saves can be sized.
+  PRIMARY KEY(set_id, card_id),
+  FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS term_card_counts (
+  set_id      INTEGER NOT NULL,
+  card_id     TEXT NOT NULL,
+  term        TEXT NOT NULL,
+  occurrences INTEGER NOT NULL,
+  PRIMARY KEY(set_id, card_id, term),
+  FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS term_totals (
+  set_id      INTEGER NOT NULL,
+  term        TEXT NOT NULL,
+  cards       INTEGER NOT NULL,
+  occurrences INTEGER NOT NULL,
+  PRIMARY KEY(set_id, term),
+  FOREIGN KEY(set_id) REFERENCES term_sets(set_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+UPDATE schema_version SET version = 18 WHERE version = 17;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -605,6 +652,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 16:
       migrate_v16_to_v17(db);
       version = 17;
+      migrated = true;
+      break;
+    case 17:
+      migrate_v17_to_v18(db);
+      version = 18;
       migrated = true;
       break;
     default:

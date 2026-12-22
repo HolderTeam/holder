@@ -1711,6 +1711,14 @@ template <> struct codec<holder::contract::SearchPdfMatch> {
   static json encode(const holder::contract::SearchPdfMatch& value);
   static holder::contract::SearchPdfMatch decode(const json& value);
 };
+template <> struct codec<holder::contract::TermStatistic> {
+  static json encode(const holder::contract::TermStatistic& value);
+  static holder::contract::TermStatistic decode(const json& value);
+};
+template <> struct codec<holder::contract::TermStatistics> {
+  static json encode(const holder::contract::TermStatistics& value);
+  static holder::contract::TermStatistics decode(const json& value);
+};
 template <> struct codec<holder::contract::LanguageSample> {
   static json encode(const holder::contract::LanguageSample& value);
   static holder::contract::LanguageSample decode(const json& value);
@@ -1910,6 +1918,10 @@ template <> struct codec<holder::contract::PushOptions> {
 template <> struct codec<holder::contract::RemoteTest> {
   static json encode(const holder::contract::RemoteTest& value);
   static holder::contract::RemoteTest decode(const json& value);
+};
+template <> struct codec<holder::contract::TermStatisticsRequest> {
+  static json encode(const holder::contract::TermStatisticsRequest& value);
+  static holder::contract::TermStatisticsRequest decode(const json& value);
 };
 
 template <> struct codec<holder::contract::Fact> {
@@ -9788,6 +9800,191 @@ inline holder::contract::SearchPdfMatch codec<holder::contract::SearchPdfMatch>:
   return out;
 }
 
+inline json codec<holder::contract::TermStatistic>::encode(
+    const holder::contract::TermStatistic& value
+) {
+  json result = json::object();
+  result["term"] = codec<std::string>::encode(value.term);
+  result["cards"] = codec<long long>::encode(value.cards);
+  result["occurrences"] = codec<long long>::encode(value.occurrences);
+  return result;
+}
+inline holder::contract::TermStatistic codec<holder::contract::TermStatistic>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TermStatistic object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "term" && it.key() != "cards" && it.key() != "occurrences")
+      throw std::invalid_argument("TermStatistic has no field " + it.key());
+  holder::contract::TermStatistic out;
+  if (value.contains("term") && !value.at("term").is_null()) {
+    const auto& item = value.at("term");
+    out.term = check_text(
+        decode_field<std::string>(item, "term"),
+        "term",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("term is required and must not be null");
+  }
+  if (value.contains("cards") && !value.at("cards").is_null()) {
+    const auto& item = value.at("cards");
+    out.cards = decode_field<long long>(item, "cards");
+  } else {
+    throw std::invalid_argument("cards is required and must not be null");
+  }
+  if (value.contains("occurrences") && !value.at("occurrences").is_null()) {
+    const auto& item = value.at("occurrences");
+    out.occurrences = decode_field<long long>(item, "occurrences");
+  } else {
+    throw std::invalid_argument("occurrences is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::TermStatistics>::encode(
+    const holder::contract::TermStatistics& value
+) {
+  json result = json::object();
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["segmenter"] = codec<std::string>::encode(value.segmenter);
+  result["stemmer"] = value.stemmer ? codec<std::string>::encode(*value.stemmer) : json(nullptr);
+  result["version"] = codec<std::int32_t>::encode(value.version);
+  result["unicode_version"] = codec<std::string>::encode(value.unicode_version);
+  result["live_cards"] = codec<long long>::encode(value.live_cards);
+  result["counted_cards"] = codec<long long>::encode(value.counted_cards);
+  result["distinct_terms"] = codec<long long>::encode(value.distinct_terms);
+  result["occurrences"] = codec<long long>::encode(value.occurrences);
+  result["complete"] = codec<bool>::encode(value.complete);
+  result["terms"] = codec<std::vector<holder::contract::TermStatistic>>::encode(value.terms);
+  return result;
+}
+inline holder::contract::TermStatistics codec<holder::contract::TermStatistics>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TermStatistics object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "language" && it.key() != "segmenter" && it.key() != "stemmer" &&
+        it.key() != "version" && it.key() != "unicode_version" && it.key() != "live_cards" &&
+        it.key() != "counted_cards" && it.key() != "distinct_terms" && it.key() != "occurrences" &&
+        it.key() != "complete" && it.key() != "terms")
+      throw std::invalid_argument("TermStatistics has no field " + it.key());
+  holder::contract::TermStatistics out;
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("segmenter") && !value.at("segmenter").is_null()) {
+    const auto& item = value.at("segmenter");
+    out.segmenter = check_text(
+        decode_field<std::string>(item, "segmenter"),
+        "segmenter",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("segmenter is required and must not be null");
+  }
+  if (value.contains("stemmer") && !value.at("stemmer").is_null()) {
+    const auto& item = value.at("stemmer");
+    out.stemmer = check_text(
+        decode_field<std::string>(item, "stemmer"),
+        "stemmer",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("stemmer")) {
+    throw std::invalid_argument("stemmer is required");
+  }
+  if (value.contains("version") && !value.at("version").is_null()) {
+    const auto& item = value.at("version");
+    out.version = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "version"),
+        "version",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("version is required and must not be null");
+  }
+  if (value.contains("unicode_version") && !value.at("unicode_version").is_null()) {
+    const auto& item = value.at("unicode_version");
+    out.unicode_version = check_text(
+        decode_field<std::string>(item, "unicode_version"),
+        "unicode_version",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("unicode_version is required and must not be null");
+  }
+  if (value.contains("live_cards") && !value.at("live_cards").is_null()) {
+    const auto& item = value.at("live_cards");
+    out.live_cards = check_range<long long>(
+        decode_field<long long>(item, "live_cards"),
+        "live_cards",
+        0,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("live_cards is required and must not be null");
+  }
+  if (value.contains("counted_cards") && !value.at("counted_cards").is_null()) {
+    const auto& item = value.at("counted_cards");
+    out.counted_cards = check_range<long long>(
+        decode_field<long long>(item, "counted_cards"),
+        "counted_cards",
+        0,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("counted_cards is required and must not be null");
+  }
+  if (value.contains("distinct_terms") && !value.at("distinct_terms").is_null()) {
+    const auto& item = value.at("distinct_terms");
+    out.distinct_terms = check_range<long long>(
+        decode_field<long long>(item, "distinct_terms"),
+        "distinct_terms",
+        0,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("distinct_terms is required and must not be null");
+  }
+  if (value.contains("occurrences") && !value.at("occurrences").is_null()) {
+    const auto& item = value.at("occurrences");
+    out.occurrences = check_range<long long>(
+        decode_field<long long>(item, "occurrences"),
+        "occurrences",
+        0,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("occurrences is required and must not be null");
+  }
+  if (value.contains("complete") && !value.at("complete").is_null()) {
+    const auto& item = value.at("complete");
+    out.complete = decode_field<bool>(item, "complete");
+  } else {
+    throw std::invalid_argument("complete is required and must not be null");
+  }
+  if (value.contains("terms") && !value.at("terms").is_null()) {
+    const auto& item = value.at("terms");
+    out.terms = decode_field<std::vector<holder::contract::TermStatistic>>(item, "terms");
+  } else {
+    throw std::invalid_argument("terms is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::LanguageSample>::encode(
     const holder::contract::LanguageSample& value
 ) {
@@ -12149,6 +12346,53 @@ inline holder::contract::RemoteTest codec<holder::contract::RemoteTest>::decode(
     );
   } else if (value.contains("remote_url")) {
     throw std::invalid_argument("remote_url must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::TermStatisticsRequest>::encode(
+    const holder::contract::TermStatisticsRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["terms"] = codec<std::vector<std::string>>::encode(value.terms);
+  return result;
+}
+inline holder::contract::TermStatisticsRequest codec<
+    holder::contract::TermStatisticsRequest>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a TermStatisticsRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "language" && it.key() != "terms")
+      throw std::invalid_argument("TermStatisticsRequest has no field " + it.key());
+  holder::contract::TermStatisticsRequest out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("terms") && !value.at("terms").is_null()) {
+    const auto& item = value.at("terms");
+    out.terms = check_text_items(decode_field<std::vector<std::string>>(item, "terms"), "terms");
+  } else {
+    throw std::invalid_argument("terms is required and must not be null");
   }
   return out;
 }

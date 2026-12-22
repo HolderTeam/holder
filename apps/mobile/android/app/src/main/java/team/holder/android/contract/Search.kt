@@ -85,6 +85,52 @@ data class SearchPdfMatch(
     val pageMatchRanges: List<SearchTextRange>,
 )
 
+/** How often one term occurs across the counted cards. */
+data class TermStatistic(
+    /** The term asked for. */
+    val term: String,
+    /** How many counted cards contain it, 0 when none do. */
+    val cards: Long,
+    /** How many times it occurs in them altogether. */
+    val occurrences: Long,
+)
+
+/** Word and number counts across a project's live cards, by their stems scheme forms. */
+data class TermStatistics(
+    /** The primary subtag the cards were tokenised with, or null for none. */
+    val language: String? = null,
+    /** What divided the text, as tokenize reports it. */
+    val segmenter: String,
+    /** The stemmer used, as tokenize reports it, or null when there was none. */
+    val stemmer: String? = null,
+    /** Holder's version of its schemes, as tokenize reports it. */
+    val version: Int,
+    /** The Unicode version core's character data follows. */
+    val unicodeVersion: String,
+    /** How many live cards the project has. */
+    val liveCards: Long,
+    /** How many of them the totals describe. Every total covers exactly these cards. */
+    val countedCards: Long,
+    /** How many different terms the counted cards hold. */
+    val distinctTerms: Long,
+    /** How many terms the counted cards hold altogether. */
+    val occurrences: Long,
+    /** Whether every live card was counted as it stands. False when counting ran out of time or a card changed meanwhile: ask again to count the rest, and until then a zero may only mean not counted yet. While cards that have left, such as trashed ones, are still being removed, every count is zero: the counted cards are always live ones. */
+    val complete: Boolean,
+    /** Each term asked for, in the same order. */
+    val terms: List<TermStatistic>,
+)
+
+/** Terms to count across one project's cards, in one language. */
+data class TermStatisticsRequest(
+    /** The project whose cards to count. */
+    val projectId: String,
+    /** The language to tokenise the cards with, or null to tokenise them without one. Counts are kept by the primary subtag, so en and en-GB share them. Required: the caller chooses. */
+    val language: String? = null,
+    /** At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them: lookups are exact. */
+    val terms: List<String>,
+)
+
 /** The search operations of core's C API. Each fails with a [ContractException]. */
 object Search {
     init {
@@ -144,4 +190,17 @@ object Search {
         limit: Int = 20,
         offset: Int = 0,
     ): List<SearchPdfMatch>
+
+    /**
+     * Count how often terms occur across a project's live cards.
+     * Counts words and numbers in each card's title and body, as search indexes them, by the
+     * forms tokenize's stems scheme gives them in the language; stopwords are counted too.
+     * Counts are kept on this device, never in project files, and brought up to date as they
+     * are read, so a read may take a while after many changes. It stops counting after a
+     * couple of seconds and says so; the work done is kept.
+     */
+    external fun getTermStatistics(
+        contextHandle: Long,
+        request: TermStatisticsRequest,
+    ): TermStatistics
 }

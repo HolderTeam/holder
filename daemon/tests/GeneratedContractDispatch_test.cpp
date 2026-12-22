@@ -495,6 +495,10 @@ std::vector<SearchCard> search_cards(
   context.invoke("search_cards");
   return {};
 }
+TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest&) {
+  context.invoke("get_term_statistics");
+  return {};
+}
 std::vector<SearchMessage> search_ai_messages(
     holder_context& context,
     std::string,
@@ -662,6 +666,17 @@ TEST_CASE(
        "GET",
        "/projects/a/cards/a/neighbours",
        "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"get_term_statistics",
+       "POST",
+       "/search/term-statistics",
+       "{\"project_id\":\"a\",\"language\":\"en\",\"terms\":[\"a\"]}",
        {
            {"not_found",
             404,

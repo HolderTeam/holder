@@ -2,7 +2,9 @@
 
 from typing import Annotated
 
-from authoring import Field, Float64, Int32, Record, Timestamp
+from authoring import Field, Float64, Int32, Int64, Record, Timestamp
+
+from ..projects.ids import ProjectId
 
 
 class SearchCard(Record):
@@ -93,3 +95,57 @@ class SearchPdfMatch(Record):
     """The matched ranges in the excerpt, in order without overlaps."""
     page_match_ranges: list[SearchTextRange]
     """The matched ranges in the full page identified by page_text_sha256, in order without overlaps."""
+
+
+class TermStatisticsRequest(Record):
+    """Terms to count across one project's cards, in one language."""
+
+    project_id: ProjectId
+    """The project whose cards to count."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The language to tokenise the cards with, or null to tokenise them without one. Counts are
+    kept by the primary subtag, so en and en-GB share them. Required: the caller chooses."""
+    terms: Annotated[list[str], Field(max_length=1000)]
+    """At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them:
+    lookups are exact."""
+
+
+class TermStatistic(Record):
+    """How often one term occurs across the counted cards."""
+
+    term: str
+    """The term asked for."""
+    cards: Int64
+    """How many counted cards contain it, 0 when none do."""
+    occurrences: Int64
+    """How many times it occurs in them altogether."""
+
+
+class TermStatistics(Record):
+    """Word and number counts across a project's live cards, by their stems scheme forms."""
+
+    language: str | None
+    """The primary subtag the cards were tokenised with, or null for none."""
+    segmenter: Annotated[str, Field(min_length=1)]
+    """What divided the text, as tokenize reports it."""
+    stemmer: Annotated[str, Field(min_length=1)] | None
+    """The stemmer used, as tokenize reports it, or null when there was none."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of its schemes, as tokenize reports it."""
+    unicode_version: Annotated[str, Field(min_length=1)]
+    """The Unicode version core's character data follows."""
+    live_cards: Annotated[Int64, Field(ge=0)]
+    """How many live cards the project has."""
+    counted_cards: Annotated[Int64, Field(ge=0)]
+    """How many of them the totals describe. Every total covers exactly these cards."""
+    distinct_terms: Annotated[Int64, Field(ge=0)]
+    """How many different terms the counted cards hold."""
+    occurrences: Annotated[Int64, Field(ge=0)]
+    """How many terms the counted cards hold altogether."""
+    complete: bool
+    """Whether every live card was counted as it stands. False when counting ran out of time or a
+    card changed meanwhile: ask again to count the rest, and until then a zero may only mean not
+    counted yet. While cards that have left, such as trashed ones, are still being removed, every
+    count is zero: the counted cards are always live ones."""
+    terms: list[TermStatistic]
+    """Each term asked for, in the same order."""

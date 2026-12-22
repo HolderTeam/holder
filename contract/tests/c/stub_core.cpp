@@ -514,6 +514,17 @@ Tokenization tokenize(const TokenizeRequest&) {
 
 Segmentation segment(const SegmentRequest&) { return {"stub", {}, {}}; }
 
+TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {
+  (void)context;
+  TermStatistics out;
+  out.segmenter = "stub";
+  out.version = 1;
+  out.unicode_version = "16.0.0";
+  out.complete = true;
+  for (const auto& term : request.terms) out.terms.push_back({term, 0, 0});
+  return out;
+}
+
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}
