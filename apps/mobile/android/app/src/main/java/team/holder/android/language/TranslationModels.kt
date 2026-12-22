@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateLanguage
@@ -36,7 +37,7 @@ internal sealed interface LanguageModelState {
     data object Downloading : LanguageModelState
     data object Downloaded : LanguageModelState
     data object Deleting : LanguageModelState
-    data class Failed(val message: String) : LanguageModelState
+    data class Failed(val message: String, val mlKitErrorCode: Int? = null) : LanguageModelState
 }
 
 /** Where translation models live. Every call checks the privacy choice first. */
@@ -213,10 +214,10 @@ internal class TranslationModelCatalogue(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                failureMessage(chosen, error)
+                LanguageModelState.Failed(failureMessage(chosen, error), (error as? MlKitException)?.errorCode)
             }
             active.update { states ->
-                if (failure == null) states - language else states + (language to LanguageModelState.Failed(failure))
+                if (failure == null) states - language else states + (language to failure)
             }
         }
     }

@@ -1,11 +1,13 @@
 package team.holder.android
 
 import android.accessibilityservice.AccessibilityService
+import android.app.DownloadManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
@@ -44,17 +46,22 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.mlkit.common.MlKitException
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import team.holder.android.language.GOOGLE_TRANSLATION_DISCLAIMER
+import team.holder.android.language.LanguageModelState
 import team.holder.android.language.ML_KIT_TRANSLATION
 import team.holder.android.language.PrimaryLanguage
 import team.holder.android.language.TRANSLATED_BY_GOOGLE
@@ -765,12 +772,7 @@ class ResourceAttachmentViewerTest {
 
     @Test
     fun cardPdf_translatesFrenchTextWithGoogleAndSavesItAgainstThePinnedText() {
-        // A real ML Kit translation: the French model is downloaded once, about 30 MB.
-        TranslationModels.download(context, "fr", allowMeteredNetwork = true)
-        composeRule.waitUntil(180_000) {
-            runBlocking { TranslationModels.refresh(context) }
-            "fr" in TranslationModels.downloaded.value.orEmpty()
-        }
+        awaitFrenchTranslationModel()
         val fixture = createPdfWithSavedText(
             pages = listOf(
                 "Nous avons acheté des pommes et du fromage au marché ce matin.",
@@ -815,6 +817,56 @@ class ResourceAttachmentViewerTest {
         composeRule.onNodeWithContentDescription("Exit full screen").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(TRANSLATED_BY_GOOGLE).assertIsDisplayed().performClick()
         awaitText(GOOGLE_TRANSLATION_DISCLAIMER)
+    }
+
+    private fun awaitFrenchTranslationModel() = runBlocking {
+        var stage = "checking installed models"
+        val ready = withTimeoutOrNull(180_000L) {
+            try {
+                TranslationModels.refresh(context)
+            } catch (error: MlKitException) {
+                throw AssertionError("ML Kit model lookup failed with code ${error.errorCode} (#912)", error)
+            }
+            if ("fr" in TranslationModels.downloaded.value.orEmpty()) return@withTimeoutOrNull true
+
+            stage = "waiting for the French model"
+            val firstFailure = downloadFrenchTranslationModel()
+            val failure = when (val code = firstFailure?.mlKitErrorCode) {
+                MlKitException.NETWORK_ISSUE, MlKitException.UNAVAILABLE, MlKitException.DEADLINE_EXCEEDED -> {
+                    Log.w("HolderAndroidTest", "French model download failed with ML Kit code $code (#912). Retrying once.")
+                    stage = "retrying the French model after ML Kit code $code"
+                    delay(1_000)
+                    downloadFrenchTranslationModel()
+                }
+                else -> firstFailure
+            }
+            if (failure != null) {
+                val code = failure.mlKitErrorCode?.let { "ML Kit code $it" } ?: "no ML Kit code reported"
+                throw AssertionError("French model download failed ($code, #912). ${failure.message}")
+            }
+            true
+        }
+        if (ready != true) {
+            val state = TranslationModels.changes.value["fr"] ?: LanguageModelState.NotDownloaded
+            val downloads = context.getSystemService(DownloadManager::class.java)
+                ?.query(DownloadManager.Query())?.use { cursor ->
+                    val status = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+                    val reason = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
+                    buildList {
+                        while (cursor.moveToNext()) add("status=${cursor.getInt(status)}, reason=${cursor.getInt(reason)}")
+                    }
+                }.orEmpty()
+            throw AssertionError(
+                "Timed out after 180 s $stage (#912). French model state: $state. DownloadManager queue: $downloads",
+            )
+        }
+    }
+
+    private suspend fun downloadFrenchTranslationModel(): LanguageModelState.Failed? {
+        TranslationModels.download(context, "fr", allowMeteredNetwork = true)
+        return combine(TranslationModels.downloaded, TranslationModels.changes) { installed, changes ->
+            if ("fr" in installed.orEmpty()) LanguageModelState.Downloaded else changes["fr"]
+        }.first { it == LanguageModelState.Downloaded || it is LanguageModelState.Failed } as? LanguageModelState.Failed
     }
 
     private fun createPdfWithSavedText(

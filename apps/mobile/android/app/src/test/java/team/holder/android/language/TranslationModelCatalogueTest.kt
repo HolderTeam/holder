@@ -1,5 +1,6 @@
 package team.holder.android.language
 
+import com.google.mlkit.common.MlKitException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -190,16 +191,28 @@ class TranslationModelCatalogueTest {
     }
 
     @Test
-    fun aFailedDownloadIsNoLongerSaved() = runBlocking {
+    fun aFailedDownloadKeepsItsErrorCodeAndCanBeRetried() = runBlocking {
         val requests = MemoryDownloadRequests()
+        var attempts = 0
         val store = object : TranslationModelStore {
             override suspend fun downloaded() = emptySet<String>()
-            override suspend fun download(language: String, wifiOnly: Boolean): Unit = throw IllegalStateException("offline")
+            override suspend fun download(language: String, wifiOnly: Boolean) {
+                if (++attempts == 1) throw MlKitException("offline", MlKitException.NETWORK_ISSUE)
+            }
             override suspend fun delete(language: String) = Unit
         }
         val catalogue = catalogue(store, requests = requests)
         catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
-        withTimeout(5_000) { catalogue.changes.first { it["fr"] is LanguageModelState.Failed } }
+        val failure = withTimeout(5_000) {
+            catalogue.changes.first { it["fr"] is LanguageModelState.Failed }
+        }["fr"] as LanguageModelState.Failed
+        assertEquals(MlKitException.NETWORK_ISSUE, failure.mlKitErrorCode)
+        assertTrue(requests.all().isEmpty())
+
+        catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
+        withTimeout(5_000) { catalogue.changes.first { "fr" !in it } }
+        assertEquals(2, attempts)
+        assertEquals(setOf("en", "fr"), catalogue.downloaded.value)
         assertTrue(requests.all().isEmpty())
     }
 
