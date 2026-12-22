@@ -1,6 +1,16 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** How it was found: vocabulary, by matching the card's words against the project's tags. */
+enum class SuggestedTagFoundBy(val value: String) {
+    VOCABULARY("vocabulary"),
+}
+
+/** How it was found: vocabulary, by matching the card's words against the project's titles. */
+enum class SuggestedLinkFoundBy(val value: String) {
+    VOCABULARY("vocabulary"),
+}
+
 /** A card matching a full-text query. */
 data class SearchCard(
     /** The matching card's ID. */
@@ -161,6 +171,58 @@ data class CardKeyphrases(
     val keyphrases: List<CardKeyphrase>,
 )
 
+/** A tag the project already uses that the card's text mentions. */
+data class SuggestedTag(
+    /** The tag, in full, such as garden/roses. */
+    val tag: String,
+    /** How it was found: vocabulary, by matching the card's words against the project's tags. */
+    val foundBy: SuggestedTagFoundBy,
+    /** Whether the words matched as written, ignoring case; false when only their stems did. */
+    val exact: Boolean,
+    /** How strongly the card mentions it, above 0 and below 1. For ordering within one result: exact matches come first, then by score. */
+    val score: Double,
+    /** Where the card's title mentions it, in order. */
+    val title: List<Span>,
+    /** Where the card's body mentions it, in order. */
+    val body: List<Span>,
+)
+
+/** Another live card in the project whose title the card's text mentions. */
+data class SuggestedLink(
+    /** The card to link to. */
+    val card: CardSummary,
+    /** Whether another live card in the project has the same title, ignoring case: show where each one is before linking. */
+    val ambiguous: Boolean,
+    /** How it was found: vocabulary, by matching the card's words against the project's titles. */
+    val foundBy: SuggestedLinkFoundBy,
+    /** Whether the words matched as written, ignoring case; false when only their stems did. */
+    val exact: Boolean,
+    /** How strongly the card mentions it, above 0 and below 1. For ordering within one result: exact matches come first, then by score. */
+    val score: Double,
+    /** Where the card's title mentions it, in order. */
+    val title: List<Span>,
+    /** Where the card's body mentions it, in order. */
+    val body: List<Span>,
+)
+
+/** Tags and links to suggest for a card, best first. Suggestions are never stored. */
+data class CardConnections(
+    /** The primary subtag the card and its project's vocabulary were tokenised with, or null. */
+    val language: String? = null,
+    /** Holder's version of vocabulary matching. */
+    val version: Int,
+    /** How many live cards the project has, as term statistics report it. */
+    val liveCards: Long,
+    /** How many of them rarity was measured across, as term statistics report it. */
+    val countedCards: Long,
+    /** Whether the card was checked against every tag and title, and rarity covers every live card. When false, ask again for more. */
+    val complete: Boolean,
+    /** Tags the card doesn't carry yet, best first. */
+    val tags: List<SuggestedTag>,
+    /** Cards it doesn't link to yet, best first. */
+    val links: List<SuggestedLink>,
+)
+
 /** Terms to count across one project's cards, in one language. */
 data class TermStatisticsRequest(
     /** The project whose cards to count. */
@@ -186,6 +248,20 @@ data class CardKeyphrasesRequest(
     /** The most words in a phrase. */
     val maxWords: Int = 3,
     /** How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. With 0, nothing is counted and nothing is written, for a caller that may not write: counts that are behind, or were never made, are incomplete. */
+    val budgetMs: Int = 2000,
+)
+
+/** A card to suggest tags and links for, from its project's own vocabulary. */
+data class CardConnectionsRequest(
+    /** The card's project. */
+    val projectId: String,
+    /** The card. */
+    val cardId: String,
+    /** The card's language, or null to read it without one. Required: the caller chooses. */
+    val language: String? = null,
+    /** The most tags, and the most links, to suggest. */
+    val limit: Int = 10,
+    /** How long to spend, in milliseconds, counting the project's changed cards as get_term_statistics does and matching the card against its project's tags and titles. Both stop early while people's work is waiting. With 0, nothing is counted or written, and matching still runs. */
     val budgetMs: Int = 2000,
 )
 
@@ -274,4 +350,20 @@ object Search {
         contextHandle: Long,
         request: CardKeyphrasesRequest,
     ): CardKeyphrases
+
+    /**
+     * Suggest tags and links for a card from its project's own tags and card titles.
+     * Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
+     * scheme, run as a project tag's words or another live card's title does, next to each
+     * other within a sentence. A tag's words are its last part, split at - and _; a title has
+     * at most eight words. Words within the card's own tags are left out, as are tags it
+     * carries, itself, and cards it already links to. A title of one word matches only as
+     * written, ignoring case. Exact matches come first, then those whose words are rarer across
+     * the project, by term statistics, and that occur more often and earlier, the title
+     * counting three times. A missing or trashed card is not found.
+     */
+    external fun suggestCardConnections(
+        contextHandle: Long,
+        request: CardConnectionsRequest,
+    ): CardConnections
 }

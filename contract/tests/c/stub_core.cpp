@@ -540,6 +540,14 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   return out;
 }
 
+CardConnections suggest_card_connections(holder_context& context, const CardConnectionsRequest&) {
+  (void)context;
+  CardConnections out;
+  out.version = 1;
+  out.complete = true;
+  return out;
+}
+
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}

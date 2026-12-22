@@ -57,6 +57,9 @@ class NewLink(Record):
     """A note on the link; null or omitted for none."""
     created_at: Timestamp | MISSING = MISSING
     """When the link was made, for imports; omit for now. A link that already exists keeps its own."""
+    if_absent: bool = False
+    """Make the link only if it doesn't exist yet, leaving one that does as it is, label and all: for accepting
+    a suggestion that may be out of date."""
 
 
 class LinkKindLabels(Record):

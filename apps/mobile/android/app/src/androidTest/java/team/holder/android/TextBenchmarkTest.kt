@@ -110,6 +110,16 @@ class TextBenchmarkTest {
         timed("card keyphrases x10 (warm counts)") {
             repeat(10) { HolderNative.cardKeyphrases(project.projectId, cards[it].cardId, "en") }
         }
+        // Suggestions, as opening the tag chooser asks for them: titles are three common words,
+        // so most cards mention several; tags are the words themselves.
+        HolderNative.createCard(project.projectId, "Tags", WORDS.joinToString(" ") { "#$it" })
+        timed("card connections, cold counts (fr)") { HolderNative.cardConnections(project.projectId, cards[0].cardId, "fr") }
+        timed("card connections x10, warm counts") {
+            repeat(10) { HolderNative.cardConnections(project.projectId, cards[it].cardId, "en") }
+        }
+        val suggested = HolderNative.cardConnections(project.projectId, cards[0].cardId, "en")
+        report("card connections found", "${suggested.tags.size} tags, ${suggested.links.size} links, complete ${suggested.complete}")
+
         // A large card, ranked on the derived lane.
         val large = HolderNative.createCard(project.projectId, "Large", body(random, 138_000))
         HolderNative.termStatistics(project.projectId, "en", emptyList())
@@ -120,6 +130,13 @@ class TextBenchmarkTest {
             ms(started)
         }.sorted()
         report("card keyphrases 138 KB (warm counts)", "median ${times[2]} ms, max ${times.last()} ms")
+        HolderNative.cardConnections(project.projectId, large.cardId, "en")
+        val connectionTimes = (0 until 5).map {
+            val started = System.nanoTime()
+            HolderNative.cardConnections(project.projectId, large.cardId, "en")
+            ms(started)
+        }.sorted()
+        report("card connections 138 KB (warm counts)", "median ${connectionTimes[2]} ms, max ${connectionTimes.last()} ms")
 
         // Saves and reads while it ranks: neither waits behind ranking on the derived lane.
         val ranking = Thread { repeat(3) { HolderNative.cardKeyphrases(project.projectId, large.cardId, "en") } }

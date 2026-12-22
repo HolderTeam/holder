@@ -102,8 +102,8 @@ def sync_detailed(
 
      A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
-    label and keeps when it was made. A target in the card's project must exist and not be in the trash;
-    a card in
+    label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
+    project must exist and not be in the trash; a card in
     another project may be one this device does not have. A card in the trash or in another project is
     not found,
     and neither is a target that does not exist or is in the trash.
@@ -145,8 +145,8 @@ def sync(
 
      A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
-    label and keeps when it was made. A target in the card's project must exist and not be in the trash;
-    a card in
+    label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
+    project must exist and not be in the trash; a card in
     another project may be one this device does not have. A card in the trash or in another project is
     not found,
     and neither is a target that does not exist or is in the trash.
@@ -183,8 +183,8 @@ async def asyncio_detailed(
 
      A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
-    label and keeps when it was made. A target in the card's project must exist and not be in the trash;
-    a card in
+    label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
+    project must exist and not be in the trash; a card in
     another project may be one this device does not have. A card in the trash or in another project is
     not found,
     and neither is a target that does not exist or is in the trash.
@@ -224,8 +224,8 @@ async def asyncio(
 
      A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
-    label and keeps when it was made. A target in the card's project must exist and not be in the trash;
-    a card in
+    label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
+    project must exist and not be in the trash; a card in
     another project may be one this device does not have. A card in the trash or in another project is
     not found,
     and neither is a target that does not exist or is in the trash.

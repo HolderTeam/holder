@@ -2,6 +2,8 @@ package team.holder.android
 
 import android.content.Context
 import team.holder.android.contract.Card
+import team.holder.android.contract.CardConnections
+import team.holder.android.contract.CardConnectionsRequest
 import team.holder.android.contract.CardKeyphrases
 import team.holder.android.contract.CardKeyphrasesRequest
 import team.holder.android.contract.TermStatistics
@@ -1226,11 +1228,19 @@ object HolderNative {
     }
 
     /** Adds (or updates, if fromCardId/toCardId/kind already matches) an explicit connection between
-     * two cards in projectId. */
-    fun addCardLink(projectId: String, fromCardId: String, toCardId: String, kind: String, label: String? = null) {
+     * two cards in projectId. With [ifAbsent], one that already exists is left as it is, label and
+     * all: for accepting a suggestion that may be out of date. */
+    fun addCardLink(
+        projectId: String,
+        fromCardId: String,
+        toCardId: String,
+        kind: String,
+        label: String? = null,
+        ifAbsent: Boolean = false,
+    ) {
         saveLane.call {
             Links.addCardLink(it, projectId, fromCardId,
-                NewLink(targetType = NewLinkTargetType.CARD, targetId = toCardId, kind = kind, label = label))
+                NewLink(targetType = NewLinkTargetType.CARD, targetId = toCardId, kind = kind, label = label, ifAbsent = ifAbsent))
         }
     }
 
@@ -1527,6 +1537,27 @@ object HolderNative {
         if (first.complete) return first
         termStatistics(projectId, language, emptyList(), patienceMs)
         return derivedLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
+    }
+
+    /** Tags and links to suggest for [cardId] from [projectId]'s own tags and titles (see
+     * suggest_card_connections), on the derived lane. As [cardKeyphrases]: matched first without
+     * counting; when the counts are behind or matching gave way to a save, the counts catch up as
+     * [termStatistics] does, as far as [patienceMs] allows, and the card is matched again. */
+    fun cardConnections(
+        projectId: String,
+        cardId: String,
+        language: String?,
+        limit: Int = 10,
+        patienceMs: Long = TERM_PATIENCE_MS,
+    ): CardConnections {
+        val request = CardConnectionsRequest(projectId, cardId, language, limit, budgetMs = 0)
+        val until = System.nanoTime() + patienceMs * 1_000_000
+        val first = derivedLane.callWithoutChange { Search.suggestCardConnections(it, request) }
+        if (first.complete) return first
+        termStatistics(projectId, language, emptyList(), patienceMs)
+        // Matching may have given way to a save rather than the counts being behind.
+        saveLane.awaitIdle(((until - System.nanoTime()) / 1_000_000).coerceAtLeast(0))
+        return derivedLane.callWithoutChange { Search.suggestCardConnections(it, request) }
     }
 
     /** Repeats [read] on the derived lane, each its own call, until [done] or [patienceMs] pass.

@@ -116,6 +116,26 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
+    fun cardConnections_suggestTagsAndLinksOnTheDerivedLane() {
+        initialize()
+        val project = HolderNative.createProject("Connections")
+        HolderNative.createCard(project.projectId, "Tagged", "#machine-learning #compost")
+        val quartz = HolderNative.createCard(project.projectId, "Quartz Garden", "A place.")
+        val card = HolderNative.createCard(project.projectId, "Walking", "The quartz garden taught me machine learning.")
+        val found = HolderNative.cardConnections(project.projectId, card.cardId, "en")
+        assertTrue(found.complete)
+        assertEquals(listOf("machine-learning"), found.tags.map { it.tag })
+        assertEquals(listOf(quartz.cardId), found.links.map { it.card.cardId })
+        assertTrue(found.links[0].exact)
+        // Accepted: a link that sync made meanwhile, with a label, is kept as it is.
+        HolderNative.addCardLink(project.projectId, card.cardId, quartz.cardId, "ref", label = "made elsewhere")
+        HolderNative.addCardLink(project.projectId, card.cardId, quartz.cardId, "ref", ifAbsent = true)
+        val links = HolderNative.listCardLinks(project.projectId, card.cardId).outgoing
+        assertEquals(listOf("made elsewhere"), links.filter { it.toCardId == quartz.cardId }.map { it.label })
+        assertTrue(HolderNative.cardConnections(project.projectId, card.cardId, "en").links.isEmpty())
+    }
+
+    @Test
     fun cardNeighbours_comeFromCoreThroughJni() {
         initialize()
         val project = HolderNative.createProject("Neighbours")

@@ -413,6 +413,9 @@ struct NewLink {
   std::optional<std::string> label; ///< A note on the link; null or omitted for none.
   std::optional<long long> created_at; ///< When the link was made, for imports; omit for now. A
                                        ///< link that already exists keeps its own.
+  bool if_absent =
+      false; ///< Make the link only if it doesn't exist yet, leaving one that does as it is, label
+             ///< and all: for accepting a suggestion that may be out of date.
 };
 
 /// One of a milestone's dates: a role and exactly one of a day or an instant.
@@ -785,6 +788,20 @@ struct CardKeyphrasesRequest {
             ///< briefly, such as Android's save lane, asks for short reads in turn. With 0, nothing
             ///< is counted and nothing is written, for a caller that may not write: counts that are
             ///< behind, or were never made, are incomplete.
+};
+
+/// A card to suggest tags and links for, from its project's own vocabulary.
+struct CardConnectionsRequest {
+  std::string project_id; ///< The card's project.
+  std::string card_id; ///< The card.
+  std::optional<std::string> language; ///< The card's language, or null to read it without one.
+                                       ///< Required: the caller chooses.
+  std::int32_t limit = 10; ///< The most tags, and the most links, to suggest.
+  std::int32_t budget_ms =
+      2000; ///< How long to spend, in milliseconds, counting the project's changed cards as
+            ///< get_term_statistics does and matching the card against its project's tags and
+            ///< titles. Both stop early while people's work is waiting. With 0, nothing is counted
+            ///< or written, and matching still runs.
 };
 
 /// A run of the input text, by UTF-8 byte offsets.
@@ -2056,6 +2073,54 @@ struct CardKeyphrases {
   std::vector<CardKeyphrase> keyphrases; ///< The phrases, best first; equal scores in text order.
 };
 
+/// How it was found: vocabulary, by matching the card's words against the project's tags.
+enum class SuggestedTagFoundBy { Vocabulary };
+
+/// A tag the project already uses that the card's text mentions.
+struct SuggestedTag {
+  std::string tag; ///< The tag, in full, such as garden/roses.
+  SuggestedTagFoundBy found_by; ///< How it was found: vocabulary, by matching the card's words
+                                ///< against the project's tags.
+  bool exact{
+  }; ///< Whether the words matched as written, ignoring case; false when only their stems did.
+  double score{}; ///< How strongly the card mentions it, above 0 and below 1. For ordering within
+                  ///< one result: exact matches come first, then by score.
+  std::vector<Span> title; ///< Where the card's title mentions it, in order.
+  std::vector<Span> body; ///< Where the card's body mentions it, in order.
+};
+
+/// How it was found: vocabulary, by matching the card's words against the project's titles.
+enum class SuggestedLinkFoundBy { Vocabulary };
+
+/// Another live card in the project whose title the card's text mentions.
+struct SuggestedLink {
+  CardSummary card; ///< The card to link to.
+  bool ambiguous{}; ///< Whether another live card in the project has the same title, ignoring case:
+                    ///< show where each one is before linking.
+  SuggestedLinkFoundBy found_by; ///< How it was found: vocabulary, by matching the card's words
+                                 ///< against the project's titles.
+  bool exact{
+  }; ///< Whether the words matched as written, ignoring case; false when only their stems did.
+  double score{}; ///< How strongly the card mentions it, above 0 and below 1. For ordering within
+                  ///< one result: exact matches come first, then by score.
+  std::vector<Span> title; ///< Where the card's title mentions it, in order.
+  std::vector<Span> body; ///< Where the card's body mentions it, in order.
+};
+
+/// Tags and links to suggest for a card, best first. Suggestions are never stored.
+struct CardConnections {
+  std::optional<std::string> language; ///< The primary subtag the card and its project's vocabulary
+                                       ///< were tokenised with, or null.
+  std::int32_t version{}; ///< Holder's version of vocabulary matching.
+  long long live_cards{}; ///< How many live cards the project has, as term statistics report it.
+  long long counted_cards{
+  }; ///< How many of them rarity was measured across, as term statistics report it.
+  bool complete{}; ///< Whether the card was checked against every tag and title, and rarity covers
+                   ///< every live card. When false, ask again for more.
+  std::vector<SuggestedTag> tags; ///< Tags the card doesn't carry yet, best first.
+  std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
+};
+
 /// The device's time-zone rules, used where core has no native zone database.
 class TimeZoneProvider {
  public:
@@ -2515,10 +2580,10 @@ std::vector<Link> list_card_backlinks(
 
 /// Link a card to something.
 /// A link is one target, of one type in one project, with one kind. Making a link that already
-/// exists sets its label and keeps when it was made. A target in the card's project must exist and
-/// not be in the trash; a card in another project may be one this device does not have. A card in
-/// the trash or in another project is not found, and neither is a target that does not exist or is
-/// in the trash.
+/// exists sets its label and keeps when it was made, unless if_absent asks to leave it as it is. A
+/// target in the card's project must exist and not be in the trash; a card in another project may
+/// be one this device does not have. A card in the trash or in another project is not found, and
+/// neither is a target that does not exist or is in the trash.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
 Link add_card_link(
     holder_context& context,
@@ -3433,6 +3498,21 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
 /// get_term_statistics counts them. A missing or trashed card is not found.
 /// @throws NotFound
 CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrasesRequest& request);
+
+/// Suggest tags and links for a card from its project's own tags and card titles.
+/// Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
+/// scheme, run as a project tag's words or another live card's title does, next to each
+/// other within a sentence. A tag's words are its last part, split at - and _; a title has
+/// at most eight words. Words within the card's own tags are left out, as are tags it
+/// carries, itself, and cards it already links to. A title of one word matches only as
+/// written, ignoring case. Exact matches come first, then those whose words are rarer across
+/// the project, by term statistics, and that occur more often and earlier, the title
+/// counting three times. A missing or trashed card is not found.
+/// @throws NotFound
+CardConnections suggest_card_connections(
+    holder_context& context,
+    const CardConnectionsRequest& request
+);
 
 namespace detail {
 

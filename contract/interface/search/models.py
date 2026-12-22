@@ -1,10 +1,10 @@
 """Relevance-ranked matches from a project's full-text index."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from authoring import Field, Float64, Int32, Int64, Record, Timestamp
 
-from ..cards.models import CardId
+from ..cards.models import CardId, CardSummary, Tag
 from ..projects.ids import ProjectId
 from ..text.models import Span
 
@@ -223,3 +223,80 @@ class CardKeyphrases(Record):
     rarity across more of the project."""
     keyphrases: list[CardKeyphrase]
     """The phrases, best first; equal scores in text order."""
+
+
+class CardConnectionsRequest(Record):
+    """A card to suggest tags and links for, from its project's own vocabulary."""
+
+    project_id: ProjectId
+    """The card's project."""
+    card_id: CardId
+    """The card."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The card's language, or null to read it without one. Required: the caller chooses."""
+    limit: Annotated[Int32, Field(ge=1, le=50)] = 10
+    """The most tags, and the most links, to suggest."""
+    budget_ms: Annotated[Int32, Field(ge=0, le=2000)] = 2000
+    """How long to spend, in milliseconds, counting the project's changed cards as
+    get_term_statistics does and matching the card against its project's tags and titles. Both
+    stop early while people's work is waiting. With 0, nothing is counted or written, and
+    matching still runs."""
+
+
+class SuggestedTag(Record):
+    """A tag the project already uses that the card's text mentions."""
+
+    tag: Tag
+    """The tag, in full, such as garden/roses."""
+    found_by: Literal["vocabulary"]
+    """How it was found: vocabulary, by matching the card's words against the project's tags."""
+    exact: bool
+    """Whether the words matched as written, ignoring case; false when only their stems did."""
+    score: Float64
+    """How strongly the card mentions it, above 0 and below 1. For ordering within one result:
+    exact matches come first, then by score."""
+    title: list[Span]
+    """Where the card's title mentions it, in order."""
+    body: list[Span]
+    """Where the card's body mentions it, in order."""
+
+
+class SuggestedLink(Record):
+    """Another live card in the project whose title the card's text mentions."""
+
+    card: CardSummary
+    """The card to link to."""
+    ambiguous: bool
+    """Whether another live card in the project has the same title, ignoring case: show where
+    each one is before linking."""
+    found_by: Literal["vocabulary"]
+    """How it was found: vocabulary, by matching the card's words against the project's titles."""
+    exact: bool
+    """Whether the words matched as written, ignoring case; false when only their stems did."""
+    score: Float64
+    """How strongly the card mentions it, above 0 and below 1. For ordering within one result:
+    exact matches come first, then by score."""
+    title: list[Span]
+    """Where the card's title mentions it, in order."""
+    body: list[Span]
+    """Where the card's body mentions it, in order."""
+
+
+class CardConnections(Record):
+    """Tags and links to suggest for a card, best first. Suggestions are never stored."""
+
+    language: str | None
+    """The primary subtag the card and its project's vocabulary were tokenised with, or null."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of vocabulary matching."""
+    live_cards: Annotated[Int64, Field(ge=0)]
+    """How many live cards the project has, as term statistics report it."""
+    counted_cards: Annotated[Int64, Field(ge=0)]
+    """How many of them rarity was measured across, as term statistics report it."""
+    complete: bool
+    """Whether the card was checked against every tag and title, and rarity covers every live
+    card. When false, ask again for more."""
+    tags: list[SuggestedTag]
+    """Tags the card doesn't carry yet, best first."""
+    links: list[SuggestedLink]
+    """Cards it doesn't link to yet, best first."""

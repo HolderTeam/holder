@@ -88,6 +88,8 @@ data class NewLink(
     val label: String? = null,
     /** When the link was made, for imports; omit for now. A link that already exists keeps its own. */
     val createdAt: Long? = null,
+    /** Make the link only if it doesn't exist yet, leaving one that does as it is, label and all: for accepting a suggestion that may be out of date. */
+    val ifAbsent: Boolean = false,
 )
 
 /** The links operations of core's C API. Each fails with a [ContractException]. */
@@ -131,7 +133,7 @@ object Links {
     /**
      * Link a card to something.
      * A link is one target, of one type in one project, with one kind. Making a link that already exists sets its
-     * label and keeps when it was made. A target in the card's project must exist and not be in the trash; a card in
+     * label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in
      * another project may be one this device does not have. A card in the trash or in another project is not found,
      * and neither is a target that does not exist or is in the trash.
      */
