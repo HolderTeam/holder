@@ -69,6 +69,23 @@ TEST_CASE("Markdown keyphrases leave out code, HTML, link targets and autolinks"
   CHECK(has(found, "guid"));
 }
 
+TEST_CASE("Markdown keyphrases leave out every kind of autolink", "[keyphrases]") {
+  // Each form md4c finds, with or without its is_autolink (md4c 0.5), and a link that shows text
+  // of its own, which stays.
+  const std::string text = "Write to <https://angle.example/page> or <someone@mailbox.example>, "
+                           "or see www.wwwsite.example and bare@bareemail.example and "
+                           "http://plain.example/path. "
+                           "[Quokka facts](https://quokka.example) help.\n";
+  const auto found = keys(markdown(text));
+  for (const auto* left_out : {"angl", "mailbox", "wwwsite", "bareemail", "plain", "page", "path"})
+    for (const auto& key : found)
+      CHECK(key.find(left_out) == std::string::npos);
+  CHECK(has(found, "quokka"));
+  // No phrase runs across a left-out address.
+  for (const auto& key : found)
+    CHECK(key != "see bare");
+}
+
 TEST_CASE("Markdown keyphrases weigh headings, emphasis and links", "[keyphrases]") {
   // The same text, with one word in a heading, emphasis or a link, or plain.
   const auto score_of = [](const std::string& text) {

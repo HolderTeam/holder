@@ -388,7 +388,15 @@ struct MarkdownState {
   std::size_t size = 0;
   MarkdownText out;
   std::vector<double> weights; // Of the open headings, emphasis and links.
-  int left_out = 0; // Open code blocks, autolinks and HTML blocks.
+  int left_out = 0; // Open code blocks and HTML blocks.
+
+  // Where each open link's text began, so an autolink's can be taken back.
+  struct Link {
+    std::string href;
+    std::size_t text = 0;
+    std::size_t breaks = 0;
+  };
+  std::vector<Link> links;
 
   double weight() const {
     double best = 1.0;
@@ -466,21 +474,41 @@ double span_weight(MD_SPANTYPE type) {
 
 int enter_span(MD_SPANTYPE type, void* detail, void* data) {
   auto* state = static_cast<MarkdownState*>(data);
-  const bool autolink = type == MD_SPAN_A && static_cast<MD_SPAN_A_DETAIL*>(detail)->is_autolink;
-  if (autolink) {
-    ++state->left_out;
-    state->divide(" ");
+  if (type == MD_SPAN_A) {
+    const auto& href = static_cast<MD_SPAN_A_DETAIL*>(detail)->href;
+    state->links.push_back(
+        {std::string(href.text, href.size), state->out.text.size(), state->out.breaks.size()}
+    );
   }
   state->weights.push_back(span_weight(type));
   return 0;
 }
 
-int leave_span(MD_SPANTYPE type, void* detail, void* data) {
+// Whether a link shows its own address, as an autolink does: md4c before 0.5 can't say so, and
+// adds mailto: or http:// to the addresses it finds.
+bool shows_address(std::string_view shown, std::string_view href) {
+  for (const std::string_view scheme : {"", "mailto:", "http://"})
+    if (href.size() == scheme.size() + shown.size() && href.starts_with(scheme) &&
+        href.substr(scheme.size()) == shown)
+      return true;
+  return false;
+}
+
+int leave_span(MD_SPANTYPE type, void*, void* data) {
   auto* state = static_cast<MarkdownState*>(data);
   state->weights.pop_back();
-  if (type == MD_SPAN_A && static_cast<MD_SPAN_A_DETAIL*>(detail)->is_autolink) {
-    --state->left_out;
-    state->divide(" ");
+  if (type == MD_SPAN_A && !state->links.empty()) {
+    const auto link = std::move(state->links.back());
+    state->links.pop_back();
+    auto& out = state->out;
+    if (shows_address(std::string_view(out.text).substr(link.text), link.href)) {
+      // An address says little about the text: left out, and no phrase runs across it.
+      out.text.resize(link.text);
+      out.source.resize(link.text);
+      out.weight.resize(link.text);
+      out.breaks.resize(link.breaks);
+      state->divide(" ");
+    }
   }
   return 0;
 }
