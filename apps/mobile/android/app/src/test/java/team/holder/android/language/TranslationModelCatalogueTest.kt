@@ -207,6 +207,7 @@ class TranslationModelCatalogueTest {
             catalogue.changes.first { it["fr"] is LanguageModelState.Failed }
         }["fr"] as LanguageModelState.Failed
         assertEquals(MlKitException.NETWORK_ISSUE, failure.mlKitErrorCode)
+        assertTrue(failure.isTransientDownloadFailure)
         assertTrue(requests.all().isEmpty())
 
         catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
@@ -214,6 +215,34 @@ class TranslationModelCatalogueTest {
         assertEquals(2, attempts)
         assertEquals(setOf("en", "fr"), catalogue.downloaded.value)
         assertTrue(requests.all().isEmpty())
+    }
+
+    @Test
+    fun terminalDownloadErrorsRetainTheSdkDetailAndOnlyRetryHttpDataErrors() = runBlocking {
+        val cases = mapOf(
+            "Downloading error 1004" to true,
+            "Downloading error 1001" to false,
+            "Downloading error 1006" to false,
+            "Could not unzip translate model file" to false,
+        )
+        for ((detail, transient) in cases) {
+            val store = object : TranslationModelStore {
+                override suspend fun downloaded() = emptySet<String>()
+                override suspend fun download(language: String, wifiOnly: Boolean) {
+                    throw MlKitException(detail, MlKitException.INTERNAL)
+                }
+                override suspend fun delete(language: String) = Unit
+            }
+            val catalogue = catalogue(store)
+            catalogue.download("fr", allowMeteredNetwork = true, meteredNow = false)
+            val failure = withTimeout(5_000) {
+                catalogue.changes.first { it["fr"] is LanguageModelState.Failed }
+            }["fr"] as LanguageModelState.Failed
+            assertEquals("Download failed. Check your connection and try again.", failure.message)
+            assertEquals(MlKitException.INTERNAL, failure.mlKitErrorCode)
+            assertEquals(detail, failure.mlKitErrorDetail)
+            assertEquals(detail, transient, failure.isTransientDownloadFailure)
+        }
     }
 
     @Test

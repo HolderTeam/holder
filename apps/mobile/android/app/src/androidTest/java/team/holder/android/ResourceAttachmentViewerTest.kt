@@ -831,18 +831,17 @@ class ResourceAttachmentViewerTest {
 
             stage = "waiting for the French model"
             val firstFailure = downloadFrenchTranslationModel()
-            val failure = when (val code = firstFailure?.mlKitErrorCode) {
-                MlKitException.NETWORK_ISSUE, MlKitException.UNAVAILABLE, MlKitException.DEADLINE_EXCEEDED -> {
-                    Log.w("HolderAndroidTest", "French model download failed with ML Kit code $code (#912). Retrying once.")
-                    stage = "retrying the French model after ML Kit code $code"
-                    delay(1_000)
-                    downloadFrenchTranslationModel()
-                }
-                else -> firstFailure
+            val failure = if (firstFailure?.isTransientDownloadFailure == true) {
+                val diagnostic = firstFailure.downloadDiagnostic()
+                Log.w("HolderAndroidTest", "French model download failed ($diagnostic, #912). Retrying once.")
+                stage = "retrying the French model after $diagnostic"
+                delay(1_000)
+                downloadFrenchTranslationModel()
+            } else {
+                firstFailure
             }
             if (failure != null) {
-                val code = failure.mlKitErrorCode?.let { "ML Kit code $it" } ?: "no ML Kit code reported"
-                throw AssertionError("French model download failed ($code, #912). ${failure.message}")
+                throw AssertionError("French model download failed (${failure.downloadDiagnostic()}, #912).")
             }
             true
         }
@@ -860,6 +859,11 @@ class ResourceAttachmentViewerTest {
                 "Timed out after 180 s $stage (#912). French model state: $state. DownloadManager queue: $downloads",
             )
         }
+    }
+
+    private fun LanguageModelState.Failed.downloadDiagnostic(): String {
+        val code = mlKitErrorCode?.let { "ML Kit code $it" } ?: "no ML Kit code reported"
+        return "$code: ${mlKitErrorDetail ?: message}"
     }
 
     private suspend fun downloadFrenchTranslationModel(): LanguageModelState.Failed? {

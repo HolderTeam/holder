@@ -1,5 +1,6 @@
 package team.holder.android.language
 
+import android.app.DownloadManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -37,7 +38,19 @@ internal sealed interface LanguageModelState {
     data object Downloading : LanguageModelState
     data object Downloaded : LanguageModelState
     data object Deleting : LanguageModelState
-    data class Failed(val message: String, val mlKitErrorCode: Int? = null) : LanguageModelState
+    data class Failed(
+        val message: String,
+        val mlKitErrorCode: Int? = null,
+        val mlKitErrorDetail: String? = null,
+    ) : LanguageModelState {
+        val isTransientDownloadFailure: Boolean
+            get() = when (mlKitErrorCode) {
+                MlKitException.NETWORK_ISSUE, MlKitException.UNAVAILABLE, MlKitException.DEADLINE_EXCEEDED -> true
+                // Translate 17.0.3 reports DownloadManager's terminal reason in the exception message.
+                MlKitException.INTERNAL -> mlKitErrorDetail == "Downloading error ${DownloadManager.ERROR_HTTP_DATA_ERROR}"
+                else -> false
+            }
+    }
 }
 
 /** Where translation models live. Every call checks the privacy choice first. */
@@ -214,7 +227,8 @@ internal class TranslationModelCatalogue(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                LanguageModelState.Failed(failureMessage(chosen, error), (error as? MlKitException)?.errorCode)
+                val mlKitError = error as? MlKitException
+                LanguageModelState.Failed(failureMessage(chosen, error), mlKitError?.errorCode, mlKitError?.message)
             }
             active.update { states ->
                 if (failure == null) states - language else states + (language to failure)
