@@ -7,6 +7,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -820,6 +822,7 @@ class ResourceAttachmentViewerTest {
     }
 
     private fun awaitFrenchTranslationModel() = runBlocking {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
         var stage = "checking installed models"
         val ready = withTimeoutOrNull(180_000L) {
             try {
@@ -829,13 +832,17 @@ class ResourceAttachmentViewerTest {
             }
             if ("fr" in TranslationModels.downloaded.value.orEmpty()) return@withTimeoutOrNull true
 
+            stage = "waiting for a validated network before requesting the French model"
+            awaitValidatedNetwork(connectivity)
             stage = "waiting for the French model"
             val firstFailure = downloadFrenchTranslationModel()
             val failure = if (firstFailure?.isTransientDownloadFailure == true) {
                 val diagnostic = firstFailure.downloadDiagnostic()
                 Log.w("HolderAndroidTest", "French model download failed ($diagnostic, #912). Retrying once.")
-                stage = "retrying the French model after $diagnostic"
+                stage = "waiting for a validated network to retry after $diagnostic"
                 delay(1_000)
+                awaitValidatedNetwork(connectivity)
+                stage = "retrying the French model after $diagnostic"
                 downloadFrenchTranslationModel()
             } else {
                 firstFailure
@@ -851,14 +858,44 @@ class ResourceAttachmentViewerTest {
                 ?.query(DownloadManager.Query())?.use { cursor ->
                     val status = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
                     val reason = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
+                    val downloaded = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                    val total = cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
                     buildList {
-                        while (cursor.moveToNext()) add("status=${cursor.getInt(status)}, reason=${cursor.getInt(reason)}")
+                        while (cursor.moveToNext()) {
+                            add(
+                                "status=${cursor.getInt(status)}, reason=${cursor.getInt(reason)}, " +
+                                    "downloadedBytes=${cursor.getLong(downloaded)}, totalBytes=${cursor.getLong(total)}",
+                            )
+                        }
                     }
                 }.orEmpty()
             throw AssertionError(
-                "Timed out after 180 s $stage (#912). French model state: $state. DownloadManager queue: $downloads",
+                "Timed out after 180 s $stage (#912). French model state: $state. " +
+                    "Default network: ${defaultNetworkDiagnostic(connectivity)}. DownloadManager queue: $downloads",
             )
         }
+    }
+
+    private suspend fun awaitValidatedNetwork(connectivity: ConnectivityManager) {
+        while (true) {
+            val capabilities = connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities)
+            if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) return
+            delay(1_000)
+        }
+    }
+
+    private fun defaultNetworkDiagnostic(connectivity: ConnectivityManager): String {
+        val network = connectivity.activeNetwork ?: return "no active network"
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return "capabilities unavailable for $network"
+        val transports = buildList {
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add("Wi-Fi")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add("cellular")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) add("Ethernet")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) add("VPN")
+        }
+        val internet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        return "$network (transports=$transports, internet=$internet, validated=$validated)"
     }
 
     private fun LanguageModelState.Failed.downloadDiagnostic(): String {
