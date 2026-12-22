@@ -108,6 +108,16 @@ class TextBenchmarkTest {
         timed("card keyphrases x10 (warm counts)") {
             repeat(10) { HolderNative.cardKeyphrases(project.projectId, cards[it].cardId, "en") }
         }
+        // A large card: its ranking holds the save lane.
+        val large = HolderNative.createCard(project.projectId, "Large", body(random, 138_000))
+        HolderNative.termStatistics(project.projectId, "en", emptyList())
+        HolderNative.cardKeyphrases(project.projectId, large.cardId, "en")
+        val times = (0 until 5).map {
+            val started = System.nanoTime()
+            HolderNative.cardKeyphrases(project.projectId, large.cardId, "en")
+            ms(started)
+        }.sorted()
+        report("card keyphrases 138 KB (warm counts)", "median ${times[2]} ms, max ${times.last()} ms")
     }
 
     private fun <T> timed(name: String, block: () -> T): T {

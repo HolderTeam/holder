@@ -1497,8 +1497,8 @@ object HolderNative {
 
     /** The phrases that best say what [cardId] is about among [projectId]'s cards (see
      * get_card_keyphrases). One short read checks the request and, when the project's counts are
-     * up to date, answers it; otherwise the counts catch up as [termStatistics] does and the card
-     * is read once more. */
+     * up to date, answers it; otherwise the counts catch up as [termStatistics] does, as far as
+     * [patienceMs] allows, and the card is ranked again against them. */
     fun cardKeyphrases(
         projectId: String,
         cardId: String,
@@ -1509,7 +1509,7 @@ object HolderNative {
         val request = CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = TERM_READ_BUDGET_MS)
         val first = saveLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
         if (first.complete) return first
-        if (!termStatistics(projectId, language, emptyList(), patienceMs).complete) return first
+        termStatistics(projectId, language, emptyList(), patienceMs)
         return saveLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
     }
 
