@@ -141,15 +141,34 @@ TEST_CASE("Markdown keyphrases keep a link label that matches its address", "[ke
         "[*Quartz*](Quartz)",
         "[Quartz][q]\n\n[q]: Quartz",
         "[Quartz]\n\n[Quartz]: Quartz",
-        "[Quartz](<Quartz>)"}) {
+        "[Quartz](<Quartz>)",
+        "[Quartz-Zephyr](Quartz\\-Zephyr)",
+        "[Quartz&amp;Zephyr](Quartz&amp;Zephyr)"}) {
     CAPTURE(label);
     CHECK(has(keys(markdown(std::string("See ") + label + " here.\n")), "quartz"));
+  }
+  // An & md4c copies the address for: R&D's words stay.
+  for (const auto* label : {"[R&D](R&D)", "[R&D]\n\n[R&D]: R&D"}) {
+    CAPTURE(label);
+    // Some phrase occurs at the label, just after "The [".
+    bool kept = false;
+    for (const auto& phrase : markdown(std::string("The ") + label + " team ships.\n").keyphrases)
+      for (const auto& occurrence : phrase.occurrences)
+        if (occurrence.start == 5) kept = true;
+    CHECK(kept);
   }
 }
 
 TEST_CASE("Markdown keyphrases leave out an autolink within brackets", "[keyphrases]") {
   for (const auto* text :
-       {"See [https://bracketed.example] now.\n", "See [someone@bracketed.example] now.\n"}) {
+       {"See [https://bracketed.example] now.\n",
+        "See [someone@bracketed.example] now.\n",
+        "See https://bracketed.example/?a=1&b=2 now.\n",
+        "See <https://bracketed.example/a\\b> now.\n",
+        "See www.bracketed.example/?a&b now.\n",
+        "See [https://bracketed.example](https://bracketed.example) now.\n",
+        "See [www.bracketed.example](http://www.bracketed.example) now.\n",
+        "See [a@bracketed.example](mailto:a@bracketed.example) now.\n"}) {
     CAPTURE(text);
     for (const auto& key : keys(markdown(text))) {
       CHECK(key.find("bracket") == std::string::npos);
