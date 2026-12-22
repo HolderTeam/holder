@@ -10,6 +10,7 @@ import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
+import java.net.HttpURLConnection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +48,12 @@ internal sealed interface LanguageModelState {
             get() = when (mlKitErrorCode) {
                 MlKitException.NETWORK_ISSUE, MlKitException.UNAVAILABLE, MlKitException.DEADLINE_EXCEEDED -> true
                 // Translate 17.0.3 reports DownloadManager's terminal reason in the exception message.
-                MlKitException.INTERNAL -> mlKitErrorDetail == "Downloading error ${DownloadManager.ERROR_HTTP_DATA_ERROR}"
+                MlKitException.INTERNAL -> when (mlKitErrorDetail) {
+                    "Downloading error ${DownloadManager.ERROR_HTTP_DATA_ERROR}",
+                    "Downloading error ${HttpURLConnection.HTTP_INTERNAL_ERROR}",
+                    "Downloading error ${HttpURLConnection.HTTP_UNAVAILABLE}" -> true
+                    else -> false
+                }
                 else -> false
             }
     }

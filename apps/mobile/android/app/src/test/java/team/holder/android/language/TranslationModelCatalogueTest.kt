@@ -218,9 +218,13 @@ class TranslationModelCatalogueTest {
     }
 
     @Test
-    fun terminalDownloadErrorsRetainTheSdkDetailAndOnlyRetryHttpDataErrors() = runBlocking {
+    fun terminalDownloadErrorsRetainTheSdkDetailAndOnlyRetrySelectedReasons() = runBlocking {
         val cases = mapOf(
             "Downloading error 1004" to true,
+            "Downloading error 500" to true,
+            "Downloading error 503" to true,
+            "Downloading error 404" to false,
+            "Downloading error 501" to false,
             "Downloading error 1001" to false,
             "Downloading error 1006" to false,
             "Could not unzip translate model file" to false,
