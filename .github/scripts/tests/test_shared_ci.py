@@ -45,7 +45,7 @@ class SharedCITests(unittest.TestCase):
                 selected[suite] = output.read_text().strip().split('=')[1] == 'true'
             return {suite for suite, active in selected.items() if active}
 
-    def result(self, suite, selected=True, overrides=None, skip_packages=False, reused=None):
+    def result(self, suite, selected=True, overrides=None, skip_packages=False, reused=None, capacity=()):
         job = JOBS[f'{suite}-result']
         results = {key: {'result': 'success' if selected else 'skipped'} for key in job['needs']}
         results[f'{suite}-changes']['result'] = 'success'
@@ -59,8 +59,11 @@ class SharedCITests(unittest.TestCase):
             results[reused + '-reuse'] = {'result': 'success', 'outputs': {'run_id': '123'}}
         env = {**os.environ, 'RESULTS': json.dumps(results), 'SELECTED': str(selected).lower(),
                'DESKTOP': str(selected).lower(), 'LINUX_INTEGRATION': str(selected).lower(),
-               'SKIP_LAUNCHPAD': str(skip_packages).lower(), 'GITHUB_STEP_SUMMARY': os.devnull}
-        return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', job['steps'][0]['run']],
+               'SKIP_LAUNCHPAD': str(skip_packages).lower(), 'GITHUB_STEP_SUMMARY': os.devnull,
+               'MACOS_CAPACITY': str('macos' in capacity).lower(),
+               'MACOS_SDK_CAPACITY': str('sdk' in capacity).lower()}
+        check = next(step['run'] for step in job['steps'] if step.get('name') == 'Check job results')
+        return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', check],
                               env=env, capture_output=True, text=True)
 
     def test_generated_workflow_is_current(self):
@@ -82,6 +85,7 @@ class SharedCITests(unittest.TestCase):
             '.github/workflows/desktop-ci.yml': (True, True),
             '.github/workflows/shared-ci.yml': (True, True),
             '.github/scripts/generate-shared-ci.py': (True, True),
+            '.github/scripts/check-macos-capacity.py': (True, True),
             'daemon/docs/pdf-demonstrations/locke-commonplace-books-1706.pdf': (False, True),
             'daemon/tests/fixtures/ocr/fiche-par-idee.pdf': (False, True),
             'daemon/src/extraction/PdfText.cpp': (False, True),
@@ -144,6 +148,7 @@ class SharedCITests(unittest.TestCase):
                  (['.github/scripts/check-core-boundary.py'], {'daemon', 'python'}),
                  (['VERSION'], set(CI.SDK_SUITES)),
                  (['.github/workflows/shared-ci.yml'], set(CI.SDK_SUITES)),
+                 (['.github/scripts/check-macos-capacity.py'], set(CI.SDK_SUITES)),
                  (['.github/scripts/generate-shared-ci.py'], set(CI.SDK_SUITES))]
         for event in ('pull_request', 'push'):
             for paths, expected in cases:
@@ -158,13 +163,52 @@ class SharedCITests(unittest.TestCase):
                 with self.subTest(suite=suite, selected=selected):
                     result = self.result(suite, selected)
                     self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-            for key in JOBS[f'{suite}-result']['needs']:
+            # The shared SDK producers may run for another suite. This suite's SDK-ready
+            # job is the gate, and these extra dependencies explain a skipped gate.
+            suite_needs = [key for key in JOBS[f'{suite}-result']['needs'] if not key.startswith('sdk-')]
+            for key in suite_needs:
                 for status in ('failure', 'cancelled'):
                     with self.subTest(suite=suite, key=key, status=status):
                         self.assertNotEqual(self.result(suite, overrides={key: status}).returncode, 0)
-            for key in JOBS[f'{suite}-result']['needs']:
+            for key in suite_needs:
                 if key != f'{suite}-changes':
                     self.assertNotEqual(self.result(suite, False, {key: 'success'}).returncode, 0)
+
+    def test_only_confirmed_macos_cancellations_pass(self):
+        for suite in CI.SOURCES:
+            macos = f'{suite}-macos'
+            with self.subTest(suite=suite):
+                self.assertNotEqual(self.result(suite, overrides={macos: 'cancelled'}).returncode, 0)
+                result = self.result(suite, overrides={macos: 'cancelled'}, capacity=('macos',))
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                for key, status in [(macos, 'failure'), (f'{suite}-windows', 'cancelled')]:
+                    self.assertNotEqual(self.result(suite, overrides={key: status}, capacity=('macos',)).returncode, 0)
+                checkout = JOBS[f'{suite}-result']['steps'][0]
+                self.assertIn("github.event_name == 'pull_request'", checkout['if'])
+                self.assertIn("!contains(github.event.pull_request.labels.*.name, 'ci:full-python-wheels')", checkout['if'])
+                self.assertIn('!cancelled()', checkout['if'])
+
+    def test_sdk_capacity_only_excuses_jobs_that_need_the_missing_macos_sdk(self):
+        for suite in CI.SDK_SUITES:
+            macos = f'{suite}-macos'
+            overrides = {'sdk-macos': 'cancelled', f'{suite}-sdk-ready': 'skipped'}
+            if suite != 'python':
+                overrides['sdk-index'] = 'skipped'
+            if suite != 'core':
+                overrides[macos] = overrides[macos + '-reuse'] = 'skipped'
+            with self.subTest(suite=suite):
+                self.assertNotEqual(self.result(suite, overrides=overrides).returncode, 0)
+                result = self.result(suite, overrides=overrides, capacity=('sdk',))
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                failures = ['sdk-linux', 'sdk-macos', 'sdk-windows', macos, f'{suite}-sdk-ready']
+                if suite != 'python':
+                    failures.append('sdk-index')
+                for key in failures:
+                    result = self.result(suite, overrides={**overrides, key: 'failure'}, capacity=('sdk',))
+                    self.assertNotEqual(result.returncode, 0, key)
+                if suite == 'core':
+                    result = self.result(suite, overrides={**overrides, macos: 'skipped'}, capacity=('sdk',))
+                    self.assertNotEqual(result.returncode, 0)
 
     def test_labelled_package_skips(self):
         result = self.result('daemon', skip_packages=True)
@@ -203,7 +247,7 @@ class SharedCITests(unittest.TestCase):
         self.assertIn("needs.daemon-changes.outputs.daemon == 'true'", JOBS['sdk-index']['if'])
         self.assertIn('sdk-index', JOBS['daemon-sdk-ready']['needs'])
         self.assertIn('core-sdk-ready', JOBS['core-result']['needs'])
-        self.assertNotIn('sdk-index', JOBS['core-result']['needs'])
+        self.assertIn('sdk-index', JOBS['core-sdk-ready']['needs'])
 
     def test_daemon_conformance_uses_the_linux_artifact_and_gates_publication(self):
         job = JOBS['daemon-conformance']
@@ -249,8 +293,9 @@ class SharedCITests(unittest.TestCase):
         dependencies = {name: {'result': 'skipped'} for name in desktop['needs']}
         dependencies['desktop-changes']['result'] = 'success'
         dependencies['ubuntu-packages-resolute']['result'] = 'success'
+        script = next(step['run'] for step in desktop['steps'] if step.get('name') == 'Check job results')
         result = subprocess.run(
-            ['bash', '-e', '-c', desktop['steps'][0]['run']],
+            ['bash', '-e', '-c', script],
             env={**os.environ, 'DESKTOP': 'false', 'LINUX_INTEGRATION': 'false',
                  'RESULTS': json.dumps(dependencies)}, capture_output=True,
         )

@@ -258,6 +258,13 @@ Matching pull requests build the portable distributions and native Linux wheels.
 Add the `ci:full-python-wheels` label to rehearse the macOS and Windows wheels
 and produce the full distribution manifest after the Linux wheels pass.
 
+On ordinary pull requests, the Shared CI result checks warn and allow merging
+when GitHub confirms a macOS job was cancelled before acquiring a hosted runner.
+The warning links to the missing native validation in the run summary. Builds
+and tests that fail, and cancellations without evidence of runner unavailability,
+still fail the required check. Main, manual runs, staging, releases and pull
+requests labelled `ci:full-python-wheels` require successful macOS validation.
+
 Retain distribution manifests/digests from whichever runs are used. For Ubuntu
 packaging changes, reuse `Release / Launchpad`'s pull-request checks: they build
 unsigned source packages without uploading. Its manual dispatch uploads to the

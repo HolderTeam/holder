@@ -151,6 +151,7 @@ def generate():
         if 'run' in step:
             step['run'] = step['run'].replace('.coverage,', '.["core-sanitizers"], .coverage,')
     reuse_native_jobs(jobs)
+    allow_macos_capacity_cancellations(jobs)
     # Keep embedded shell scripts readable in the checked-in generated workflow.
     class Dumper(yaml.SafeDumper):
         pass
@@ -230,6 +231,64 @@ def reuse_native_jobs(jobs):
                     f'(.["{reuse}"].outputs.run_id // "") != "" and .["{key}"].result == "skipped" '
                     f'then .["{key}"].result = "success" else . end\' <<< "$RESULTS")\n'
                     + step['run'])
+
+
+def allow_macos_capacity_cancellations(jobs):
+    """Keep required result checks strict unless GitHub confirms a Mac was never assigned."""
+    ordinary_pr = ("github.event_name == 'pull_request' && "
+                   "!contains(github.event.pull_request.labels.*.name, 'ci:full-python-wheels')")
+    for suite in SOURCES:
+        macos = f'{suite}-macos'
+        native = jobs[macos]
+        name = 'daemon-macos / build' if suite == 'daemon' else native.get('name', macos)
+        result = jobs[f'{suite}-result']
+        result['permissions'] = {'actions': 'read', 'checks': 'read', 'contents': 'read'}
+        selected = 'DESKTOP' if suite == 'desktop' else 'SELECTED'
+        selected_expression = f'needs.{suite}-changes.outputs.{suite}'
+        cancelled = f"needs.{macos}.result == 'cancelled'"
+        command = 'python3 .github/scripts/check-macos-capacity.py'
+        env = {
+            'GH_TOKEN': '${{ github.token }}',
+            'MACOS_JOB': name,
+            'MACOS_RESULT': f'${{{{ needs.{macos}.result }}}}',
+        }
+        check = result['steps'][0]
+        check['env']['MACOS_CAPACITY'] = '${{ steps.capacity.outputs.macos }}'
+        policy = (f'if [[ "${selected}" == true && "$MACOS_CAPACITY" == true ]]; then\n'
+                  f'  RESULTS=$(jq \'if .["{macos}"].result == "cancelled" '
+                  f'then .["{macos}"].result = "success" else . end\' <<< "$RESULTS")\n'
+                  'fi\n')
+        if suite in SDK_SUITES:
+            result['needs'] += ['sdk-linux', 'sdk-macos', 'sdk-windows']
+            cancelled += " || needs.sdk-macos.result == 'cancelled'"
+            env['SDK_RESULT'] = '${{ needs.sdk-macos.result }}'
+            check['env']['MACOS_SDK_CAPACITY'] = '${{ steps.capacity.outputs.sdk }}'
+            index_check = ''
+            if suite != 'python':
+                result['needs'].append('sdk-index')
+                index_check = ' and .["sdk-index"].result == "skipped"'
+            dependent_check = ''
+            dependent_result = ''
+            if suite in ('daemon', 'python'):
+                dependent_check = (f' and .["{macos}"].result == "skipped"'
+                                   f' and .["{macos}-reuse"].result == "skipped"')
+                dependent_result = f' | .["{macos}"].result = "success"'
+            policy += (
+                f'if [[ "${selected}" == true && "$MACOS_SDK_CAPACITY" == true ]]; then\n'
+                f'  RESULTS=$(jq \'if .["{suite}-sdk-ready"].result == "skipped"'
+                ' and .["sdk-macos"].result == "cancelled" and .["sdk-linux"].result == "success"'
+                ' and .["sdk-windows"].result == "success"' + index_check + dependent_check + '\n'
+                f'    then .["{suite}-sdk-ready"].result = "success"{dependent_result}'
+                ' else . end\' <<< "$RESULTS")\n'
+                'fi\n'
+            )
+        check['run'] = policy + check['run']
+        result['steps'][:0] = [
+            {'id': 'capacity-checkout', 'uses': 'actions/checkout@v7', 'with': {'persist-credentials': False},
+             'if': f"!cancelled() && {ordinary_pr} && {selected_expression} == 'true' && ({cancelled})"},
+            {'id': 'capacity', 'name': 'Check GitHub-hosted macOS runner availability',
+             'if': "!cancelled() && steps.capacity-checkout.outcome == 'success'", 'env': env, 'run': command},
+        ]
 
 
 def share_ubuntu_packages(jobs):
