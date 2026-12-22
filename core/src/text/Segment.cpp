@@ -54,10 +54,12 @@ bool prepends(utf8proc_int32_t code) {
   return utf8proc_get_property(code)->boundclass == UTF8PROC_BOUNDCLASS_PREPEND;
 }
 
-// A digit, or a sign written before one and counted with it, such as U+0600 ARABIC NUMBER SIGN
-// (UAX #29's Numeric: the Prepend characters that aren't letters).
+// A digit or letter number that words hold, or a sign written before one and counted with it,
+// such as U+0600 ARABIC NUMBER SIGN (UAX #29's Numeric, with the Prepend characters that aren't
+// letters). Other numbers, such as ², ½ and ①, stand alone, as in ICU: "x²" is "x" and "²".
 bool numeric(const Character& c) {
-  return digit(c.category) || (c.category == UTF8PROC_CATEGORY_CF && prepends(c.code));
+  return c.category == UTF8PROC_CATEGORY_ND || c.category == UTF8PROC_CATEGORY_NL ||
+         (c.category == UTF8PROC_CATEGORY_CF && prepends(c.code));
 }
 
 // An invisible formatting character a word looks past, as in "co\u00ADoperate" with a soft

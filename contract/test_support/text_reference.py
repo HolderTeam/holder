@@ -80,8 +80,9 @@ def punctuation(c: Character) -> bool:
 
 
 def numeric(c: Character) -> bool:
-    """A digit, or a sign written before one, such as U+0600 ARABIC NUMBER SIGN."""
-    return digit(c) or (c.category == "Cf" and c.grapheme_class == "Prepend")
+    """A digit or letter number that words hold, or a sign written before one, such as U+0600
+    ARABIC NUMBER SIGN. Other numbers, such as ², ½ and ①, stand alone, as in ICU."""
+    return c.category in ("Nd", "Nl") or (c.category == "Cf" and c.grapheme_class == "Prepend")
 
 
 def format_character(c: Character) -> bool:

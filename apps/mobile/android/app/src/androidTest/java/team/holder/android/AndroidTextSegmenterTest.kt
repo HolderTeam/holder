@@ -63,6 +63,21 @@ class AndroidTextSegmenterTest {
     }
 
     @Test
+    fun androidsIcuDividesEmojiSymbolsAndOtherNumbersFromWordsAsCoreDoes() {
+        AndroidTextSegmenter.register()
+        for ((text, expected) in listOf(
+            "shoes❤️ love😀you" to listOf("shoes", "❤️", "love", "😀", "you"),
+            "#hashtag @name" to listOf("#", "hashtag", "@", "name"),
+            "C++ C# word™" to listOf("C", "+", "+", "C", "#", "word", "™"),
+            "x² 10² H₂O" to listOf("x", "²", "10", "²", "H", "₂", "O"),
+            "½cup ①②" to listOf("½", "cup", "①", "②"),
+            "a٣b ३४ Ⅻth" to listOf("a٣b", "३४", "Ⅻth"),
+        )) {
+            assertEquals(text, expected, pieces(text, Text.segment(SegmentRequest(text, null)).tokens))
+        }
+    }
+
+    @Test
     fun coreDividesEachKeycapAndroidsIcuJoinsToItsNeighbours() {
         AndroidTextSegmenter.register()
         val text = "1️⃣2️⃣ Running1️⃣RUNS 12.3️⃣ \u0600 x"

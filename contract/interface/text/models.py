@@ -103,7 +103,10 @@ class Segmentation(Record):
     tokens: list[Span]
     """Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol
     and emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token becomes a token
-    of its own, as does a punctuation mark beside it. Only whitespace lies between them."""
+    of its own, as does a punctuation mark beside it. Only whitespace lies between them. Emoji and
+    symbols beside a word are tokens of their own, as in "shoes" and "❤️", or "#" and "hashtag":
+    a card's tags come from its tag operations, not from here. So are numbers words don't hold,
+    such as ², ½ and ①."""
     sentences: list[Span]
     """Each sentence, without the spaces around it."""
 
