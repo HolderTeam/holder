@@ -137,9 +137,24 @@ TEST_CASE("Character references decode as CommonMark reads them", "[keyphrases]"
 
 TEST_CASE("Markdown keyphrases keep a link label that matches its address", "[keyphrases]") {
   for (const auto* label :
-       {"[Quartz](Quartz)", "[*Quartz*](Quartz)", "[Quartz][q]\n\n[q]: Quartz"}) {
+       {"[Quartz](Quartz)",
+        "[*Quartz*](Quartz)",
+        "[Quartz][q]\n\n[q]: Quartz",
+        "[Quartz]\n\n[Quartz]: Quartz",
+        "[Quartz](<Quartz>)"}) {
     CAPTURE(label);
     CHECK(has(keys(markdown(std::string("See ") + label + " here.\n")), "quartz"));
+  }
+}
+
+TEST_CASE("Markdown keyphrases leave out an autolink within brackets", "[keyphrases]") {
+  for (const auto* text :
+       {"See [https://bracketed.example] now.\n", "See [someone@bracketed.example] now.\n"}) {
+    CAPTURE(text);
+    for (const auto& key : keys(markdown(text))) {
+      CHECK(key.find("bracket") == std::string::npos);
+      CHECK(key.find("https") == std::string::npos);
+    }
   }
 }
 

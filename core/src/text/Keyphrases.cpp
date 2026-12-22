@@ -396,6 +396,7 @@ struct MarkdownState {
   // Where each open link's text began, so an autolink's can be taken back.
   struct Link {
     std::string href;
+    std::size_t href_at = std::string_view::npos; // Its offset in the source, or npos if made.
     std::size_t text = 0;
     std::size_t breaks = 0;
   };
@@ -493,29 +494,28 @@ int enter_span(MD_SPANTYPE type, void* detail, void* data) {
   auto* state = static_cast<MarkdownState*>(data);
   if (type == MD_SPAN_A) {
     const auto& href = static_cast<MD_SPAN_A_DETAIL*>(detail)->href;
+    const bool in_source = href.text >= state->begin &&
+                           href.text + href.size <= state->begin + state->size;
     state->links.push_back(
-        {std::string(href.text, href.size), state->out.text.size(), state->out.breaks.size()}
+        {std::string(href.text, href.size),
+         in_source ? static_cast<std::size_t>(href.text - state->begin) : std::string_view::npos,
+         state->out.text.size(),
+         state->out.breaks.size()}
     );
   }
   state->weights.push_back(span_weight(type));
   return 0;
 }
 
-// Whether the link text from [start] was written as a label, as in [Quartz](Quartz): its source
-// is followed by ], past any emphasis marks. An autolink's is not.
-bool written_as_label(const MarkdownState& state, std::size_t start) {
-  const auto& out = state.out;
-  std::size_t end = std::string_view::npos;
-  for (auto i = out.source_end.size(); i > start; --i)
-    if (out.source_end[i - 1] != std::string_view::npos) {
-      end = out.source_end[i - 1];
-      break;
-    }
-  if (end == std::string_view::npos) return false;
-  while (end < state.size &&
-         std::string_view("*_~").find(state.begin[end]) != std::string_view::npos)
-    ++end;
-  return end < state.size && state.begin[end] == ']';
+// Whether a link's address is its own text, as an autolink's is: md4c made the address, adding
+// mailto: or http://, or it starts where the link text does. An explicit link, such as
+// [Quartz](Quartz) or a reference, writes its address elsewhere.
+bool address_is_text(const MarkdownState& state, const MarkdownState::Link& link) {
+  if (link.href_at == std::string_view::npos) return true;
+  const auto& source = state.out.source;
+  for (auto i = link.text; i < source.size(); ++i)
+    if (source[i] != std::string_view::npos) return source[i] == link.href_at;
+  return false;
 }
 
 // Whether a link shows its own address, as an autolink does: md4c before 0.5 can't say so, and
@@ -536,7 +536,7 @@ int leave_span(MD_SPANTYPE type, void*, void* data) {
     state->links.pop_back();
     auto& out = state->out;
     if (shows_address(std::string_view(out.text).substr(link.text), link.href) &&
-        !written_as_label(*state, link.text)) {
+        address_is_text(*state, link)) {
       // An address says little about the text: left out, and no phrase runs across it.
       out.text.resize(link.text);
       out.source.resize(link.text);
