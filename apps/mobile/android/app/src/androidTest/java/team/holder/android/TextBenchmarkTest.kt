@@ -56,6 +56,7 @@ class TextBenchmarkTest {
 
         // Cold: every card counted, in 50 ms reads, while saves arrive.
         val waits = mutableListOf<Long>()
+        val searches = mutableListOf<Long>()
         val counting = Thread {
             val started = System.nanoTime()
             var stats = HolderNative.termStatistics(project.projectId, "en", listOf("garden"), patienceMs = 600_000)
@@ -69,13 +70,14 @@ class TextBenchmarkTest {
             val card = cards[random.nextInt(cards.size)]
             HolderNative.updateCard(project.projectId, card.cardId, card.title, body(random, 1_500))
             waits += ms(started)
+            val searched = System.nanoTime()
+            HolderNative.searchCards(project.projectId, WORDS[random.nextInt(WORDS.size)])
+            searches += ms(searched)
             Thread.sleep(200)
         }
         counting.join()
-        val sorted = waits.sorted()
-        report("save while counting",
-            "${waits.size} saves: median ${sorted[sorted.size / 2]} ms, " +
-                "95th ${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)]} ms, max ${sorted.last()} ms")
+        report("save while counting", spread(waits, "saves"))
+        report("search while counting", spread(searches, "searches"))
         val quiet = (0 until 20).map {
             val started = System.nanoTime()
             HolderNative.updateCard(project.projectId, cards[it].cardId, cards[it].title, body(random, 1_500))
@@ -108,7 +110,7 @@ class TextBenchmarkTest {
         timed("card keyphrases x10 (warm counts)") {
             repeat(10) { HolderNative.cardKeyphrases(project.projectId, cards[it].cardId, "en") }
         }
-        // A large card: its ranking holds the save lane.
+        // A large card, ranked on the derived lane.
         val large = HolderNative.createCard(project.projectId, "Large", body(random, 138_000))
         HolderNative.termStatistics(project.projectId, "en", emptyList())
         HolderNative.cardKeyphrases(project.projectId, large.cardId, "en")
@@ -118,6 +120,25 @@ class TextBenchmarkTest {
             ms(started)
         }.sorted()
         report("card keyphrases 138 KB (warm counts)", "median ${times[2]} ms, max ${times.last()} ms")
+
+        // Saves and reads while it ranks: neither waits behind ranking on the derived lane.
+        val ranking = Thread { repeat(3) { HolderNative.cardKeyphrases(project.projectId, large.cardId, "en") } }
+        val saveWaits = mutableListOf<Long>()
+        val readWaits = mutableListOf<Long>()
+        ranking.start()
+        while (ranking.isAlive) {
+            var started = System.nanoTime()
+            HolderNative.getCardContent(project.projectId, cards[random.nextInt(cards.size)].cardId)
+            readWaits += ms(started)
+            started = System.nanoTime()
+            val saved = cards[random.nextInt(cards.size)]
+            HolderNative.updateCard(project.projectId, saved.cardId, saved.title, body(random, 1_500))
+            saveWaits += ms(started)
+            Thread.sleep(50)
+        }
+        ranking.join()
+        report("read while ranking 138 KB", spread(readWaits, "reads"))
+        report("save while ranking 138 KB", spread(saveWaits, "saves"))
     }
 
     private fun <T> timed(name: String, block: () -> T): T {
@@ -126,6 +147,12 @@ class TextBenchmarkTest {
     }
 
     private fun report(name: String, value: String) = Log.i("HolderBenchmark", "$name: $value")
+
+    private fun spread(times: List<Long>, what: String): String {
+        val sorted = times.sorted()
+        return "${sorted.size} $what: median ${sorted[sorted.size / 2]} ms, " +
+            "95th ${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)]} ms, max ${sorted.last()} ms"
+    }
 
     private fun ms(started: Long) = (System.nanoTime() - started) / 1_000_000
 

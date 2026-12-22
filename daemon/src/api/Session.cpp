@@ -572,6 +572,8 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   // Initial route-to-lane mapping:
   // - save: card writes except link graph mutations
   // - background: AI routes, history reads, links/backlinks refresh work, and forced Git sync
+  // - derived: term statistics and card keyphrases, over HTTP or MCP, which count a project's
+  //   terms
   // - foreground: everything else
   const auto method = req.method();
   const bool is_get_like = method == http::verb::get || method == http::verb::head;
@@ -586,6 +588,14 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   const bool is_ocr_pack_route = path == "/ocr-packs" ||
                                  (path.starts_with("/ocr-packs/") && path.ends_with("/install"));
 
+  // MCP names its tool in one header, which the endpoint checks against the call the same way.
+  const auto tool = req.count("Mcp-Name") == 1 ? std::string_view(req["Mcp-Name"])
+                                               : std::string_view();
+  const bool is_derived_tool = path == "/mcp" && (mcp::name_matches(tool, "get_term_statistics") ||
+                                                  mcp::name_matches(tool, "get_card_keyphrases"));
+  if (path == "/search/term-statistics" || path == "/search/card-keyphrases" || is_derived_tool) {
+    return RequestLane::Derived;
+  }
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;
   }
@@ -604,6 +614,8 @@ const char* Session::lane_name(RequestLane lane) {
     return "foreground";
   case RequestLane::Background:
     return "background";
+  case RequestLane::Derived:
+    return "derived";
   }
   return "unknown"; // LCOV_EXCL_LINE
 }

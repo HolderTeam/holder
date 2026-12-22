@@ -159,6 +159,7 @@ add_executable(holder_daemon_tests
   ../src/platform/DeviceConfigStore.cpp
   ../src/platform/ServerInfo.cpp
   ../src/platform/Signal.cpp
+  ../src/platform/ThreadPriority.cpp
   ../src/core/SerialExecutor.cpp
   ../src/core/ConcurrencyProfilePolicy.cpp
   ../src/ai/AiNudgeRepo.cpp

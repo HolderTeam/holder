@@ -41,6 +41,7 @@ class Session {
     Save,
     Foreground,
     Background,
+    Derived,
   };
 
   struct PreparedRequest {

@@ -17,6 +17,17 @@ class TimeZoneProvider(Protocol):
 
 
 @host_interface
+class UserWork(Protocol):
+    """Whether people's work is waiting on this device, so derived work can give way to it."""
+
+    def waiting(self) -> bool:
+        """Whether a save, or other work someone is waiting for, is queued or running.
+
+        Derived work, such as counting a project's terms, asks between small pieces and stops
+        early when it is. Called from any thread: answer at once, without waiting yourself."""
+
+
+@host_interface
 class KeyringProvider(Protocol):
     """A process-wide secure store for device secrets and project encryption keys."""
 

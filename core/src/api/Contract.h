@@ -2066,6 +2066,14 @@ class TimeZoneProvider {
   virtual std::string current_zone() = 0;
 };
 
+/// Whether people's work is waiting on this device, so derived work can give way to it.
+class UserWork {
+ public:
+  virtual ~UserWork() = default;
+  /// Whether a save, or other work someone is waiting for, is queued or running.
+  virtual bool waiting() = 0;
+};
+
 /// A process-wide secure store for device secrets and project encryption keys.
 class KeyringProvider {
  public:
@@ -2149,6 +2157,15 @@ CoreVersion version();
 /// releases the previous provider after active callbacks finish. Callbacks may run on any
 /// thread. Null offset means an unknown zone; a callback failure is an unexpected error.
 void register_time_zone_provider(std::shared_ptr<TimeZoneProvider> provider);
+
+/// Install this process's view of people's work, so derived work gives way to it.
+/// Term statistics and card keyphrases ask it between cards and saves, and stop early when
+/// work is waiting, as when their budget runs out: the work done is kept, at least one card
+/// is counted, and the result says it is incomplete. Without one, derived work never stops
+/// early for it. Registration takes ownership even when validation fails; a replacement
+/// releases the previous one after active callbacks finish. A callback failure counts as no
+/// work waiting.
+void register_user_work(std::shared_ptr<UserWork> provider);
 
 /// Install a process-wide secure store for secrets.
 /// Registration takes ownership even on failure. Replacement releases the previous provider

@@ -3,8 +3,12 @@
 #include "api/GeneratedRoutes.h"
 
 #include <string>
+#include <string_view>
 
 namespace holder::api::mcp {
+
+// Whether an Mcp-Name header names this tool, plainly or as =?base64?…?=.
+bool name_matches(std::string_view field, std::string_view name);
 
 struct Access {
   std::string token;

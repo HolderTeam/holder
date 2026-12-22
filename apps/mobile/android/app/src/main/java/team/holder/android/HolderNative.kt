@@ -42,6 +42,8 @@ import team.holder.android.contract.NewCard
 import team.holder.android.contract.HOME_PROJECT_NAME
 import team.holder.android.contract.Page
 import team.holder.android.contract.Runtime
+import team.holder.android.contract.UserWork
+import team.holder.android.contract.UserWorkHosts
 import team.holder.android.contract.DatabaseRebuildReport
 import team.holder.android.contract.RecoverySnapshotPage
 import team.holder.android.contract.RecoverySnapshotRestore
@@ -526,7 +528,7 @@ object HolderNative {
         }
     }
 
-    /** Every native call runs on one of four lanes, each a thread with its own holder-core
+    /** Every native call runs on one of five lanes, each a thread with its own holder-core
      * context (see [NativeLane]), split the way holder-daemon splits its request lanes:
      * - [saveLane]: every write, in the order the user made them, so a slow write (each one is
      *   a Git commit) never holds up what's on screen;
@@ -535,6 +537,9 @@ object HolderNative {
      * - [documentLane]: PDF saved text and pinned translation lookups.
      * - [backgroundLane]: Git network work, history, backup snapshots, encryption and assets
      *   (whose storage provider may be on the network), so none of it blocks the other two.
+     * - [derivedLane]: derived data, such as term statistics and keyphrases, at a low thread
+     *   priority. Core stops its work between small pieces while the save lane is busy (see
+     *   [UserWork]), so a save waits at most one piece; and it waits behind no Git work.
      * Writes on different lanes are ordered by SQLite, and Git work on one project by core's
      * per-repository lock. */
     // Projects are listed in pages of the contract's largest page.
@@ -549,7 +554,16 @@ object HolderNative {
     private val readLane = NativeLane("holder-read")
     private val documentLane = NativeLane("holder-document")
     private val backgroundLane = NativeLane("holder-background")
-    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane)
+    private val derivedLane = NativeLane("holder-derived", android.os.Process.THREAD_PRIORITY_BACKGROUND)
+    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane, derivedLane)
+
+    /** People's work, as core's derived work sees it: anything queued or running on the save lane. */
+    private val userWork = object : UserWork {
+        override fun waiting(): Boolean = saveLane.busy
+    }
+
+    /** Makes derived work, on any lane, give way to the save lane; tests call it to restore it. */
+    internal fun registerUserWork() = UserWorkHosts.registerUserWork(userWork)
 
     /** Runs [block] with the open context's handle on the save lane, for calls to the generated
      * contract client (team.holder.android.contract), which take the handle first. The app goes
@@ -687,6 +701,7 @@ object HolderNative {
             team.holder.android.time.AndroidTimeZones.register()
             // Core divides Chinese, Japanese and Thai into words only with ICU's dictionaries.
             team.holder.android.text.AndroidTextSegmenter.register()
+            registerUserWork()
             // WorkManager can open the store in a fresh process before any Activity starts.
             GoogleDriveConnection.registerProvider(context)
             S3Connection.registerProvider(context)
@@ -1483,9 +1498,9 @@ object HolderNative {
     }
 
     /** [terms]' counts across [projectId]'s live cards (see get_term_statistics), by
-     * tokenize's stems forms in [language]. Counting writes derived rows, so it runs on the save
-     * lane, in reads of [TERM_READ_BUDGET_MS] each: the user's saves go between them. Stops after
-     * [patienceMs] with the last result, which says whether it is complete. */
+     * tokenize's stems forms in [language]. Counting writes derived rows on the derived lane, in
+     * reads of [TERM_READ_BUDGET_MS] each, and gives way whenever the save lane is busy. Stops
+     * after [patienceMs] with the last result, which says whether it is complete. */
     fun termStatistics(
         projectId: String,
         language: String?,
@@ -1496,9 +1511,9 @@ object HolderNative {
     }
 
     /** The phrases that best say what [cardId] is about among [projectId]'s cards (see
-     * get_card_keyphrases). Ranking writes nothing with a zero budget, so it runs on the read
-     * lane and saves never wait for it: once to check the request and, when the project's counts
-     * are up to date, to answer it; otherwise the counts catch up on the save lane as
+     * get_card_keyphrases), ranked on the derived lane, so neither saves nor reads wait for it.
+     * Ranking writes nothing with a zero budget: once to check the request and, when the
+     * project's counts are up to date, to answer it; otherwise the counts catch up as
      * [termStatistics] does, as far as [patienceMs] allows, and the card is ranked again. */
     fun cardKeyphrases(
         projectId: String,
@@ -1508,19 +1523,23 @@ object HolderNative {
         patienceMs: Long = TERM_PATIENCE_MS,
     ): CardKeyphrases {
         val request = CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = 0)
-        val first = readLane.call { Search.getCardKeyphrases(it, request) }
+        val first = derivedLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
         if (first.complete) return first
         termStatistics(projectId, language, emptyList(), patienceMs)
-        return readLane.call { Search.getCardKeyphrases(it, request) }
+        return derivedLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
     }
 
-    /** Repeats [read] on the save lane, each its own call, until [done] or [patienceMs] pass.
-     * Derived rows only, so no call counts as a change for sync. */
+    /** Repeats [read] on the derived lane, each its own call, until [done] or [patienceMs] pass.
+     * A read that stopped early may have given way to a save: the next waits until the save
+     * lane is idle, so the save goes first. Derived rows only, so no call counts as a change
+     * for sync. */
     private fun <T> inShortReads(patienceMs: Long, done: (T) -> Boolean, read: (Long) -> T): T {
         val until = System.nanoTime() + patienceMs * 1_000_000
         while (true) {
-            val result = saveLane.callWithoutChange(read)
-            if (done(result) || System.nanoTime() >= until) return result
+            val result = derivedLane.callWithoutChange(read)
+            if (done(result)) return result
+            val leftMs = (until - System.nanoTime()) / 1_000_000
+            if (leftMs <= 0 || !saveLane.awaitIdle(leftMs)) return result
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
         }
     }

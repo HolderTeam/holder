@@ -417,6 +417,7 @@ add_executable(holderd
   src/platform/ProjectFileRemoval.cpp
   src/platform/ServerInfo.cpp
   src/platform/Signal.cpp
+  src/platform/ThreadPriority.cpp
   src/core/SerialExecutor.cpp
   src/core/ConcurrencyProfilePolicy.cpp
   src/ai/AiNudgeRepo.cpp

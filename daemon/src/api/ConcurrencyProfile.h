@@ -9,6 +9,8 @@ struct ConcurrencyProfile {
   std::size_t ingress_workers = 1;
   std::size_t save_workers = 1;
   std::size_t general_workers = 3;
+  // Derived data, such as term statistics: one low-priority worker that gives way to saves.
+  std::size_t derived_workers = 1;
   std::size_t writer_workers = 1;
 };
 

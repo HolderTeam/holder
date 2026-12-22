@@ -71,7 +71,7 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
-    fun termStatisticsAndCardKeyphrases_countInShortReadsOnTheSaveLane() {
+    fun termStatisticsAndCardKeyphrases_countOnTheDerivedLaneAndGiveWayToSaves() {
         initialize()
         val project = HolderNative.createProject("Terms")
         repeat(30) { HolderNative.createCard(project.projectId, "Note $it", "Holder keeps notes. Note $it.") }
@@ -101,6 +101,18 @@ class HolderNativeIntegrationTest {
             HolderNative.cardKeyphrases(project.projectId, "missing", "en")
         }
         assertNotNull(saved.cardId)
+        // While people's work waits, each read counts one card and stops, keeping what it counted.
+        try {
+            team.holder.android.contract.UserWorkHosts.registerUserWork(object : team.holder.android.contract.UserWork {
+                override fun waiting() = true
+            })
+            val waiting = HolderNative.termStatistics(project.projectId, "de", listOf("holder"), patienceMs = 0)
+            assertFalse(waiting.complete)
+            assertEquals(1L, waiting.countedCards)
+        } finally {
+            HolderNative.registerUserWork()
+        }
+        assertTrue(HolderNative.termStatistics(project.projectId, "de", listOf("holder")).complete)
     }
 
     @Test
