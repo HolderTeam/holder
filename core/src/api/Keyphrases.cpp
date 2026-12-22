@@ -14,16 +14,15 @@ void check_keyphrase_request(std::int32_t limit, std::int32_t max_words) {
   if (max_words < 1 || max_words > 5) throw InvalidArgument("max_words must be from 1 to 5.");
 }
 
-KeyphraseText keyphrase_text(
-    const std::string& text,
-    bool markdown,
+namespace {
+
+// [plain]'s tokens; with [parsed], the plain text of Markdown, with each byte's source and weight.
+KeyphraseText read_keyphrase_text(
+    const std::string& plain,
+    const holder::text::MarkdownText* parsed,
     const std::optional<std::string>& language
 ) {
-  if (text.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
-    throw InvalidArgument("Text is too long to read.");
-  // Markdown is read as its plain text, with each byte's source and weight.
-  const auto parsed = markdown ? holder::text::markdown_text(text) : holder::text::MarkdownText{};
-  const auto& plain = markdown ? parsed.text : text;
+  const bool markdown = parsed != nullptr;
   // tokenize checks the text, and the language, the same way.
   KeyphraseText out;
   out.tokenized = tokenize({plain, language, TokenizeRequestScheme::Stems});
@@ -41,13 +40,13 @@ KeyphraseText keyphrase_text(
     found.stopword = token.stopword;
     if (markdown) {
       // Tokens hold only kept bytes: markup and left-out text are whitespace in plain.
-      found.source = {parsed.source[start], parsed.source[end - 1] + 1};
+      found.source = {parsed->source[start], parsed->source_end[end - 1]};
       found.weight = *std::max_element(
-          parsed.weight.begin() + static_cast<std::ptrdiff_t>(start),
-          parsed.weight.begin() + static_cast<std::ptrdiff_t>(end)
+          parsed->weight.begin() + static_cast<std::ptrdiff_t>(start),
+          parsed->weight.begin() + static_cast<std::ptrdiff_t>(end)
       );
-      while (next_break < parsed.breaks.size() && parsed.breaks[next_break] <= start) {
-        if (parsed.breaks[next_break] >= previous_end) found.breaks_before = true;
+      while (next_break < parsed->breaks.size() && parsed->breaks[next_break] <= start) {
+        if (parsed->breaks[next_break] >= previous_end) found.breaks_before = true;
         ++next_break;
       }
     }
@@ -62,6 +61,28 @@ KeyphraseText keyphrase_text(
         {static_cast<std::size_t>(sentence.start), static_cast<std::size_t>(sentence.end)}
     );
   return out;
+}
+
+} // namespace
+
+KeyphraseText keyphrase_text(
+    const std::string& text,
+    bool markdown,
+    const std::optional<std::string>& language
+) {
+  if (text.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
+    throw InvalidArgument("Text is too long to read.");
+  if (markdown) return keyphrase_text(holder::text::markdown_text(text), language);
+  return read_keyphrase_text(text, nullptr, language);
+}
+
+KeyphraseText keyphrase_text(
+    const holder::text::MarkdownText& parsed,
+    const std::optional<std::string>& language
+) {
+  if (parsed.text.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()))
+    throw InvalidArgument("Text is too long to read.");
+  return read_keyphrase_text(parsed.text, &parsed, language);
 }
 
 Keyphrases extract_keyphrases(const KeyphraseRequest& request) {

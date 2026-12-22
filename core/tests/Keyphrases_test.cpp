@@ -5,6 +5,7 @@
 #endif
 
 #include "api/Contract.h"
+#include "text/HtmlEntities.h"
 #include "text/Keyphrases.h"
 
 #include <algorithm>
@@ -96,6 +97,49 @@ TEST_CASE("A character reference to whitespace stays within a Markdown keyphrase
     CAPTURE(other);
     for (const auto& key : found)
       CHECK(key.find("quartz zephyr") == std::string::npos);
+  }
+}
+
+TEST_CASE("Markdown keyphrases read character references as what they stand for", "[keyphrases]") {
+  const std::string text = "The caf&eacute; serves tur&#98;ine tea. The caf&eacute; opens early.\n";
+  const auto result = markdown(text);
+  const auto* cafe = find(result, "café");
+  REQUIRE(cafe != nullptr);
+  CHECK(cafe->text == "café");
+  // Each occurrence covers the whole reference in the Markdown.
+  REQUIRE_FALSE(cafe->occurrences.empty());
+  CHECK(
+      text.substr(
+          static_cast<std::size_t>(cafe->occurrences[0].start),
+          static_cast<std::size_t>(cafe->occurrences[0].end - cafe->occurrences[0].start)
+      ) == "caf&eacute;"
+  );
+  CHECK(has(keys(result), "turbin"));
+  for (const auto& key : keys(result))
+    CHECK((key != "caf" && key != "tur" && key != "ine"));
+}
+
+TEST_CASE("Character references decode as CommonMark reads them", "[keyphrases]") {
+  using holder::text::decode_character_reference;
+  CHECK(decode_character_reference("&eacute;") == "é");
+  CHECK(decode_character_reference("&amp;") == "&");
+  CHECK(decode_character_reference("&ngE;") == "≧̸"); // Two code points.
+  CHECK(decode_character_reference("&#233;") == "é");
+  CHECK(decode_character_reference("&#xE9;") == "é");
+  CHECK(decode_character_reference("&#0;") == "\xEF\xBF\xBD");
+  CHECK(decode_character_reference("&#xD800;") == "\xEF\xBF\xBD");
+  CHECK(decode_character_reference("&#x110000;") == "\xEF\xBF\xBD");
+  CHECK_FALSE(decode_character_reference("&notaname;"));
+  CHECK_FALSE(decode_character_reference("&#12345678;"));
+  CHECK_FALSE(decode_character_reference("&#x;"));
+  CHECK_FALSE(decode_character_reference("eacute"));
+}
+
+TEST_CASE("Markdown keyphrases keep a link label that matches its address", "[keyphrases]") {
+  for (const auto* label :
+       {"[Quartz](Quartz)", "[*Quartz*](Quartz)", "[Quartz][q]\n\n[q]: Quartz"}) {
+    CAPTURE(label);
+    CHECK(has(keys(markdown(std::string("See ") + label + " here.\n")), "quartz"));
   }
 }
 

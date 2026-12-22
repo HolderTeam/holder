@@ -1003,6 +1003,35 @@ TEST_CASE("Card keyphrases weigh the title and point into title and body", "[ter
   );
 }
 
+TEST_CASE("Card keyphrases read the title as plain text", "[terms][keyphrases]") {
+  Fixture f;
+  // Markup in a title is its text: <iostream> is no HTML, and `code` no code span.
+  for (const auto& [title, key] : std::vector<std::pair<std::string, std::string>>{
+           {"<iostream>", "iostream"},
+           {"Use `rustup` *now*", "rustup"},
+           {"# Hashes", "hash"}
+       }) {
+    CAPTURE(title);
+    const auto card = f.create(title, "");
+    const auto result =
+        holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 10, 3});
+    bool found = false;
+    for (const auto& phrase : result.keyphrases)
+      if (phrase.key.find(key) != std::string::npos) {
+        found = true;
+        REQUIRE_FALSE(phrase.title.empty());
+        const auto& span = phrase.title.front();
+        CHECK(
+            title.substr(
+                static_cast<std::size_t>(span.start),
+                static_cast<std::size_t>(span.end - span.start)
+            ) == phrase.text.substr(0, static_cast<std::size_t>(span.end - span.start))
+        );
+      }
+    CHECK(found);
+  }
+}
+
 TEST_CASE("Card keyphrases refuse missing and trashed cards", "[terms][keyphrases]") {
   Fixture f;
   const auto card = f.create("Gone", "Soon trashed.");

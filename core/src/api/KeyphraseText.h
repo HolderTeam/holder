@@ -28,4 +28,10 @@ KeyphraseText keyphrase_text(
     const std::optional<std::string>& language
 );
 
+/// The same for Markdown already read as plain text, such as a card's titled text.
+KeyphraseText keyphrase_text(
+    const holder::text::MarkdownText& parsed,
+    const std::optional<std::string>& language
+);
+
 } // namespace holder::contract

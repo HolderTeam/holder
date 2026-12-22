@@ -58,12 +58,18 @@ double term_rarity(std::int64_t counted, std::int64_t cards);
 struct MarkdownText {
   std::string text; ///< Blocks are divided by blank lines, and left-out code by a space.
   std::vector<std::size_t> source; ///< Each byte's offset in the Markdown; npos when added.
+  /// Where each byte's source ends: past one byte, or past a whole character reference.
+  std::vector<std::size_t> source_end;
   std::vector<double> weight; ///< Each byte's weight.
   std::vector<std::size_t> breaks; ///< Offsets, sorted, where no phrase may continue across.
 };
 
 /// [markdown]'s text: headings, emphasis and link text weigh more; code, HTML, link targets,
-/// autolinks and markup are left out.
+/// autolinks and markup are left out. Character references are read as what they stand for.
 MarkdownText markdown_text(const std::string& markdown);
+
+/// A card's text: [title] as plain text weighed as a top heading, then [body] as Markdown. Offsets
+/// are those of title, two newlines, then body; no phrase runs from one into the other.
+MarkdownText titled_markdown_text(const std::string& title, const std::string& body);
 
 } // namespace holder::text

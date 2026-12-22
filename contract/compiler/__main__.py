@@ -15,6 +15,8 @@ from generators.common import Unsupported
 from generators.core import CORE_PATHS, generate_core
 from generators.core.emoji import PATH as EMOJI_PATH
 from generators.core.emoji import generate_emoji
+from generators.core.html_entities import PATH as HTML_ENTITIES_PATH
+from generators.core.html_entities import generate_html_entities
 from generators.core.stopwords import PATH as STOPWORDS_PATH
 from generators.core.stopwords import generate_stopwords
 from generators.daemon import DAEMON_PATHS, OPENAPI_PATHS, api_documents, generate_daemon
@@ -48,6 +50,7 @@ def repository_files(ir: ContractView, files: dict[str, str]) -> dict[str, str]:
     return {**{CORE_PATHS[name]: text for name, text in files.items()},
             STOPWORDS_PATH: generate_stopwords(),
             EMOJI_PATH: generate_emoji(),
+            HTML_ENTITIES_PATH: generate_html_entities(),
             **generate_android_client(ir),
             PYTHON_WORKSPACE_PATH: generate_python_workspace(ir),
             PYTHON_ADAPTER_SPEC_PATH: generate_python_adapter_spec(ir),
@@ -126,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
                 files[Path(MCP_ASSET_POLICY_PATH).name] = generate_mcp_asset_policy()
                 files[Path(STOPWORDS_PATH).name] = generate_stopwords()
                 files[Path(EMOJI_PATH).name] = generate_emoji()
+                files[Path(HTML_ENTITIES_PATH).name] = generate_html_entities()
         except (Unsupported, ValueError) as error:
             print(f"A generator does not support this yet: {error}", file=sys.stderr)
             return 1

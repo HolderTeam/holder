@@ -1,5 +1,7 @@
 #include "text/Keyphrases.h"
 
+#include "text/HtmlEntities.h"
+
 #include <md4c.h>
 #include <utf8proc.h>
 
@@ -410,6 +412,7 @@ struct MarkdownState {
     for (const auto c : text) {
       out.text.push_back(c);
       out.source.push_back(std::string_view::npos);
+      out.source_end.push_back(std::string_view::npos);
       out.weight.push_back(0);
     }
   }
@@ -425,6 +428,19 @@ struct MarkdownState {
     for (MD_SIZE i = 0; i < length; ++i) {
       out.text.push_back(text[i]);
       out.source.push_back(offset + i);
+      out.source_end.push_back(offset + i + 1);
+      out.weight.push_back(current);
+    }
+  }
+
+  // [decoded] for the character reference at [text]: each byte points at the whole reference.
+  void keep_decoded(const MD_CHAR* text, MD_SIZE length, std::string_view decoded) {
+    const auto offset = static_cast<std::size_t>(text - begin);
+    const auto current = weight();
+    for (const auto c : decoded) {
+      out.text.push_back(c);
+      out.source.push_back(offset);
+      out.source_end.push_back(offset + length);
       out.weight.push_back(current);
     }
   }
@@ -485,6 +501,23 @@ int enter_span(MD_SPANTYPE type, void* detail, void* data) {
   return 0;
 }
 
+// Whether the link text from [start] was written as a label, as in [Quartz](Quartz): its source
+// is followed by ], past any emphasis marks. An autolink's is not.
+bool written_as_label(const MarkdownState& state, std::size_t start) {
+  const auto& out = state.out;
+  std::size_t end = std::string_view::npos;
+  for (auto i = out.source_end.size(); i > start; --i)
+    if (out.source_end[i - 1] != std::string_view::npos) {
+      end = out.source_end[i - 1];
+      break;
+    }
+  if (end == std::string_view::npos) return false;
+  while (end < state.size &&
+         std::string_view("*_~").find(state.begin[end]) != std::string_view::npos)
+    ++end;
+  return end < state.size && state.begin[end] == ']';
+}
+
 // Whether a link shows its own address, as an autolink does: md4c before 0.5 can't say so, and
 // adds mailto: or http:// to the addresses it finds.
 bool shows_address(std::string_view shown, std::string_view href) {
@@ -502,63 +535,18 @@ int leave_span(MD_SPANTYPE type, void*, void* data) {
     const auto link = std::move(state->links.back());
     state->links.pop_back();
     auto& out = state->out;
-    if (shows_address(std::string_view(out.text).substr(link.text), link.href)) {
+    if (shows_address(std::string_view(out.text).substr(link.text), link.href) &&
+        !written_as_label(*state, link.text)) {
       // An address says little about the text: left out, and no phrase runs across it.
       out.text.resize(link.text);
       out.source.resize(link.text);
+      out.source_end.resize(link.text);
       out.weight.resize(link.text);
       out.breaks.resize(link.breaks);
       state->divide(" ");
     }
   }
   return 0;
-}
-
-// Whether a character reference, such as &nbsp; or &#x2009;, stands for whitespace. Named ones
-// are the whitespace names HTML defines; numbered ones are decoded.
-bool stands_for_space(std::string_view reference) {
-  if (reference.size() < 3 || reference.front() != '&' || reference.back() != ';') return false;
-  const auto name = reference.substr(1, reference.size() - 2);
-  if (name.front() != '#') {
-    static const std::unordered_set<std::string_view> spaces{
-        "nbsp",
-        "ensp",
-        "emsp",
-        "emsp13",
-        "emsp14",
-        "thinsp",
-        "ThinSpace",
-        "hairsp",
-        "VeryThinSpace",
-        "numsp",
-        "puncsp",
-        "MediumSpace",
-        "NonBreakingSpace",
-        "Tab",
-        "NewLine"
-    };
-    return spaces.contains(name);
-  }
-  const bool hex = name.size() > 1 && (name[1] == 'x' || name[1] == 'X');
-  const auto digits = name.substr(hex ? 2 : 1);
-  if (digits.empty() || digits.size() > 7) return false;
-  std::int32_t code = 0;
-  for (const auto c : digits) {
-    int value = 0;
-    if (c >= '0' && c <= '9') {
-      value = c - '0';
-    } else if (hex && c >= 'a' && c <= 'f') {
-      value = c - 'a' + 10;
-    } else if (hex && c >= 'A' && c <= 'F') {
-      value = c - 'A' + 10;
-    } else {
-      return false;
-    }
-    code = code * (hex ? 16 : 10) + value;
-  }
-  if (code > 0x10FFFF) return false;
-  return code == '\t' || code == '\n' || code == '\f' || code == '\r' ||
-         utf8proc_category(code) == UTF8PROC_CATEGORY_ZS;
 }
 
 int on_text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* data) {
@@ -584,11 +572,16 @@ int on_text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size, void* data) {
     state->divide(" ");
     break;
   case MD_TEXT_ENTITY:
-    // A space within a phrase, as in Quartz&nbsp;Zephyr; anything else, such as &amp;, ends it.
-    if (stands_for_space({text, size})) {
-      state->add(" ");
-    } else {
+    // Read as what it stands for, so caf&eacute; is one word, &nbsp; a space and &amp; a mark.
+    if (state->left_out > 0) {
       state->divide(" ");
+    } else if (const auto decoded = decode_character_reference({text, size});
+               decoded && in_source) {
+      state->keep_decoded(text, size, *decoded);
+    } else if (in_source) {
+      state->keep(text, size);
+    } else {
+      state->add(" ");
     }
     break;
   default: // A NUL character: a space.
@@ -615,6 +608,38 @@ MarkdownText markdown_text(const std::string& markdown) {
   parser.text = on_text;
   md_parse(markdown.data(), static_cast<MD_SIZE>(markdown.size()), &parser, &state);
   return std::move(state.out);
+}
+
+MarkdownText titled_markdown_text(const std::string& title, const std::string& body) {
+  MarkdownText out;
+  const double weight = heading_weight(1);
+  for (std::size_t i = 0; i < title.size(); ++i) {
+    out.text.push_back(title[i]);
+    out.source.push_back(i);
+    out.source_end.push_back(i + 1);
+    out.weight.push_back(weight);
+  }
+  out.breaks.push_back(out.text.size());
+  for (const auto c : std::string_view("\n\n")) {
+    out.text.push_back(c);
+    out.source.push_back(std::string_view::npos);
+    out.source_end.push_back(std::string_view::npos);
+    out.weight.push_back(0);
+  }
+  const auto base = title.size() + 2;
+  auto read = markdown_text(body);
+  const auto shift = [&](std::size_t offset) {
+    return offset == std::string_view::npos ? offset : offset + base;
+  };
+  for (std::size_t i = 0; i < read.text.size(); ++i) {
+    out.text.push_back(read.text[i]);
+    out.source.push_back(shift(read.source[i]));
+    out.source_end.push_back(shift(read.source_end[i]));
+    out.weight.push_back(read.weight[i]);
+  }
+  for (const auto offset : read.breaks)
+    out.breaks.push_back(offset + base);
+  return out;
 }
 
 } // namespace holder::text

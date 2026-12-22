@@ -25,15 +25,15 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   auto card = holder::index::indexed_card_text(context.db, request.project_id, request.card_id);
   if (!card) throw NotFound("Card not found.");
 
-  // The title as a top heading, on one line, before the body: offsets stay the title's own.
+  // The title as plain text weighed as a top heading, on one line, before the body as Markdown.
   std::replace(card->title.begin(), card->title.end(), '\n', ' ');
   std::replace(card->title.begin(), card->title.end(), '\r', ' ');
-  const std::size_t title_start = 2;
-  const std::size_t title_end = title_start + card->title.size();
+  const std::size_t title_start = 0;
+  const std::size_t title_end = card->title.size();
   const std::size_t body_start = title_end + 2;
   // Tokenised as the project's cards are counted, so each term's rarity is its own.
   const auto language = counted_language(request.language);
-  auto read = keyphrase_text("# " + card->title + "\n\n" + card->body, true, language);
+  auto read = keyphrase_text(holder::text::titled_markdown_text(card->title, card->body), language);
 
   // Rarity across the project, by the counts term statistics keep.
   std::set<std::string> distinct;
