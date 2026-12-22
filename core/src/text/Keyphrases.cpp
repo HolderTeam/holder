@@ -501,10 +501,8 @@ int enter_span(MD_SPANTYPE type, void* detail, void* data) {
   return 0;
 }
 
-// Whether [text] looks like an address, as md4c's autolinks do: it starts with a URI scheme, such
-// as https: or irc:, or with www., or holds an @.
-bool looks_like_address(std::string_view text) {
-  if (text.starts_with("www.") || text.find('@') != std::string_view::npos) return true;
+// Whether [text] starts with a URI scheme, such as https: or irc:, as CommonMark reads one.
+bool starts_with_scheme(std::string_view text) {
   const auto colon = text.find(':');
   if (colon == std::string_view::npos || colon < 2 || colon > 32) return false;
   const auto letter = [](char c) {
@@ -518,13 +516,18 @@ bool looks_like_address(std::string_view text) {
   return true;
 }
 
-// Whether a link shows its own address, as an autolink does: md4c before 0.5 can't say so, and
-// adds mailto: or http:// to the addresses it finds.
-bool shows_address(std::string_view shown, std::string_view href) {
-  for (const std::string_view scheme : {"", "mailto:", "http://"})
-    if (href.size() == scheme.size() + shown.size() && href.starts_with(scheme) &&
-        href.substr(scheme.size()) == shown)
-      return true;
+// Whether a link shows only its address, with the address md4c gives each kind of autolink: a
+// URI as written, www. with http:// before it, and an email address with mailto: before it.
+// md4c before 0.5 can't say whether a link is an autolink, so an explicit link labelled with its
+// own address is left out too; a relative link, such as [notes@home.md](notes@home.md), is not.
+bool shows_only_address(std::string_view shown, std::string_view href) {
+  const auto prefixed = [&](std::string_view prefix) {
+    return href.size() == prefix.size() + shown.size() && href.starts_with(prefix) &&
+           href.substr(prefix.size()) == shown;
+  };
+  if (starts_with_scheme(shown)) return href == shown;
+  if (shown.starts_with("www.")) return prefixed("http://");
+  if (shown.find('@') != std::string_view::npos) return prefixed("mailto:");
   return false;
 }
 
@@ -535,10 +538,7 @@ int leave_span(MD_SPANTYPE type, void*, void* data) {
     const auto link = std::move(state->links.back());
     state->links.pop_back();
     auto& out = state->out;
-    // Left out when the link shows only its address: an autolink, or an address given as a label.
-    // md4c before 0.5 can't say which, but either says little about the text.
-    const auto shown = std::string_view(out.text).substr(link.text);
-    if (shows_address(shown, link.href) && looks_like_address(shown)) {
+    if (shows_only_address(std::string_view(out.text).substr(link.text), link.href)) {
       // An address says little about the text: left out, and no phrase runs across it.
       out.text.resize(link.text);
       out.source.resize(link.text);

@@ -159,6 +159,23 @@ TEST_CASE("Markdown keyphrases keep a link label that matches its address", "[ke
   }
 }
 
+TEST_CASE("Markdown keyphrases keep the labels of relative links", "[keyphrases]") {
+  // Page names that hold an @ or start with www., linked by themselves, are no addresses.
+  for (const auto* label :
+       {"[@Quartz](@Quartz)",
+        "[notes@quartz.md](notes@quartz.md)",
+        "[www.quartz.md](www.quartz.md)",
+        "[Quartz/notes.md](Quartz/notes.md)",
+        "[../Quartz](../Quartz)",
+        "[Quartz#notes](Quartz#notes)"}) {
+    CAPTURE(label);
+    bool kept = false;
+    for (const auto& key : keys(markdown(std::string("See ") + label + " here.\n")))
+      kept = kept || key.find("quartz") != std::string::npos;
+    CHECK(kept);
+  }
+}
+
 TEST_CASE("Markdown keyphrases leave out an autolink within brackets", "[keyphrases]") {
   for (const auto* text :
        {"See [https://bracketed.example] now.\n",
