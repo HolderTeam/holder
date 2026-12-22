@@ -24,9 +24,10 @@ def unavailable_job(jobs, name, annotations):
     job = matches[0]
     # GitHub gives unassigned jobs a started_at timestamp too. Runner and step fields
     # establish that nothing ran, and the annotation distinguishes capacity from a manual cancel.
+    macos_runner = any(label == 'xcode-27' or label.startswith('macos-') for label in job['labels'])
     if (job['status'] != 'completed' or job['conclusion'] != 'cancelled'
             or job['runner_id'] not in (None, 0) or job['runner_name']
-            or job['steps'] != [] or not any(label.startswith('macos-') for label in job['labels'])):
+            or job['steps'] != [] or not macos_runner):
         return None
     check_id = job['check_run_url'].rsplit('/', 1)[-1]
     if check_id.isdecimal() and any(

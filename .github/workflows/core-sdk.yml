@@ -363,7 +363,7 @@ jobs:
           (needs.sdk-linux.result == 'success' ||
            (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) &&
           (inputs.measure_cache || needs.sdk-macos-published.outputs.found == 'false') }}
-    runs-on: macos-15
+    runs-on: xcode-27
     outputs: *sdk_outputs
     permissions: *sdk_permissions
     strategy:

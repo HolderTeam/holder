@@ -111,7 +111,7 @@ jobs:
 
   stage:
     needs: preflight
-    runs-on: macos-15
+    runs-on: xcode-27
 
     steps:
       - name: Check out holder-framework

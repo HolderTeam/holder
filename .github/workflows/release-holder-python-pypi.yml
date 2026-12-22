@@ -338,7 +338,7 @@ jobs:
         platform: [macos, windows]
         include:
           - platform: macos
-            runner: macos-15
+            runner: xcode-27
             tag: macosx_15_0_arm64
           - platform: windows
             runner: windows-2025

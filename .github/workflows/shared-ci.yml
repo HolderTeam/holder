@@ -272,7 +272,7 @@ jobs:
     if: '!cancelled() && needs.core-changes.result == ''success'' && needs.core-linux.result == ''success'' && needs.sdk-linux.result
       == ''success'' && (needs.core-macos-reuse.result == ''success'' || needs.core-macos-reuse.result == ''skipped'')
       && needs.core-macos-reuse.outputs.run_id == '''' && (needs.core-changes.outputs.core == ''true'')'
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
     - name: Check out holder
       uses: actions/checkout@v7
@@ -1229,8 +1229,8 @@ jobs:
       needs.sdk-macos.result == ''success'' && (needs.python-macos-reuse.result == ''success'' || needs.python-macos-reuse.result
       == ''skipped'') && needs.python-macos-reuse.outputs.run_id == '''' && (needs.python-changes.outputs.python
       == ''true'')'
-    name: Holder wheel / macOS 15 / Python 3.12
-    runs-on: macos-15
+    name: Holder wheel / macOS 27 / Python 3.12
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
     - name: Check out holder
@@ -1375,7 +1375,7 @@ jobs:
       if: '!cancelled() && steps.capacity-checkout.outcome == ''success'''
       env:
         GH_TOKEN: ${{ github.token }}
-        MACOS_JOB: Holder wheel / macOS 15 / Python 3.12
+        MACOS_JOB: Holder wheel / macOS 27 / Python 3.12
         MACOS_RESULT: ${{ needs.python-macos.result }}
         SDK_RESULT: ${{ needs.sdk-macos.result }}
       run: python3 .github/scripts/check-macos-capacity.py
@@ -1791,7 +1791,7 @@ jobs:
     env:
       HOLDER_TEST_REQUIRE_TIMEZONE: '1'
       MESON_BUILD_TYPE: ${{ '' || 'debug' }}
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
     - name: Check out holder
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

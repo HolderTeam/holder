@@ -238,8 +238,8 @@ jobs:
   macos:
     needs: [changes, core-sdk, live]
     if: needs.changes.outputs.python == 'true'
-    name: Holder wheel / macOS 15 / Python 3.12
-    runs-on: macos-15
+    name: Holder wheel / macOS 27 / Python 3.12
+    runs-on: xcode-27
     timeout-minutes: 30
 
     steps:

@@ -421,7 +421,7 @@ class SharedCITests(unittest.TestCase):
         self.assertIn("!inputs.measure_cache", lookup['if'])
         self.assertEqual(set(native['needs']), {'sdk-linux', 'sdk-macos-published'})
         self.assertIn("inputs.measure_cache || needs.sdk-macos-published.outputs.found == 'false'", native['if'])
-        self.assertEqual(native['runs-on'], 'macos-15')
+        self.assertEqual(native['runs-on'], 'xcode-27')
         self.assertEqual(set(jobs['sdk-windows']['needs']), {'sdk-linux', 'sdk-windows-published'})
         self.assertEqual(set(jobs['index']['needs']),
                          {'sdk-linux', 'sdk-macos-published', 'sdk-macos', 'sdk-windows-published', 'sdk-windows'})

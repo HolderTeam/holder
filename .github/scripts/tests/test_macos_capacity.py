@@ -38,6 +38,11 @@ class MacOSCapacityTests(unittest.TestCase):
         self.assertIsNone(CAPACITY.unavailable_job([self.job, self.job], self.job['name'], annotations))
         annotations.assert_not_called()
 
+    def test_xcode_27_uses_the_same_capacity_evidence(self):
+        job = {**self.job, 'labels': ['xcode-27']}
+        self.assertIsNone(CAPACITY.unavailable_job([job], job['name'], Mock(return_value=[])))
+        self.assertEqual(CAPACITY.unavailable_job([job], job['name'], Mock(return_value=[self.evidence])), job)
+
     def test_queue_notice_alone_does_not_confirm_why_a_job_was_cancelled(self):
         queue_notice = {'annotation_level': 'notice',
                         'message': 'Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.'}

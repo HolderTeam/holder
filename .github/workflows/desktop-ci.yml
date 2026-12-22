@@ -438,7 +438,7 @@ jobs:
     if: needs.changes.outputs.desktop == 'true'
     env:
       MESON_BUILD_TYPE: ${{ inputs.build_type || 'debug' }}
-    runs-on: macos-15
+    runs-on: xcode-27
 
     steps:
       - name: Check out holder
