@@ -655,6 +655,40 @@ TEST_CASE("A save counts the rows it removes, and cards that leave go in chunks"
   CHECK(left == at_once + 4); // 101 rows a card: two cards a save, over nine cards.
 }
 
+TEST_CASE(
+    "A lookup for text read at a revision is complete only with that text counted",
+    "[terms]"
+) {
+  Bare bare(3);
+  holder::index::TermCounts counts(bare.db);
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  auto read = holder::index::indexed_card_text(bare.db, "p", "card-1");
+  REQUIRE(read);
+  const holder::index::CountedText text{"card-1", read->revision};
+  CHECK(counts.lookup("p", kKey, split, {"T"}, later, text).complete);
+  CHECK(counts.peek("p", kKey, {"T"}, text).complete);
+
+  // Edited after its text was read, and counted again: the counts hold other text.
+  holder::index::FtsIndexer(bare.db).upsert_card("card-1", "p", "T", "changed");
+  CHECK(counts.lookup("p", kKey, split, {"T"}, later).complete);
+  CHECK_FALSE(counts.lookup("p", kKey, split, {"T"}, later, text).complete);
+  CHECK_FALSE(counts.peek("p", kKey, {"T"}, text).complete);
+  read = holder::index::indexed_card_text(bare.db, "p", "card-1");
+  REQUIRE(read);
+  CHECK(read->body == "changed");
+  CHECK(counts.peek("p", kKey, {"T"}, holder::index::CountedText{"card-1", read->revision}).complete
+  );
+
+  // Trashed after its text was read: counted without it, so not complete either.
+  const holder::index::CountedText kept{
+      "card-2",
+      holder::index::indexed_card_text(bare.db, "p", "card-2")->revision
+  };
+  bare.db.exec("UPDATE cards SET deleted_at = 2 WHERE card_id = 'card-2';");
+  CHECK(counts.lookup("p", kKey, split, {"T"}, later).complete);
+  CHECK_FALSE(counts.peek("p", kKey, {"T"}, kept).complete);
+}
+
 TEST_CASE("Totals never count cards that left before cleanup catches up", "[terms]") {
   Bare bare(4);
   const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);

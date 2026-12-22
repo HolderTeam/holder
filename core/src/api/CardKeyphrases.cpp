@@ -40,8 +40,14 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   for (const auto& token : read.tokens)
     if (token.unit) distinct.insert(token.normalized);
   const std::vector<std::string> terms(distinct.begin(), distinct.end());
-  const auto found =
-      lookup_project_terms(context, request.project_id, language, terms, request.budget_ms);
+  const auto found = lookup_project_terms(
+      context,
+      request.project_id,
+      language,
+      terms,
+      request.budget_ms,
+      holder::index::CountedText{request.card_id, card->revision}
+  );
   std::unordered_map<std::string, double> rarity;
   for (std::size_t i = 0; i < terms.size(); ++i)
     rarity.emplace(

@@ -274,7 +274,8 @@ TermTotals totals(
     holder::platform::Db& handle,
     const std::string& project_id,
     std::optional<std::int64_t> found,
-    const std::vector<std::string>& terms
+    const std::vector<std::string>& terms,
+    const std::optional<CountedText>& with
 ) {
   sqlite3* db = handle.handle();
   const std::int64_t set = found.value_or(0);
@@ -297,6 +298,14 @@ TermTotals totals(
     if (differ.step()) {
       usable = differ.integer(1) == 0;
       out.complete = usable && differ.integer(0) == 0;
+    }
+    if (out.complete && with) {
+      Statement holds(
+          db,
+          "SELECT 1 FROM term_set_cards WHERE set_id = ? AND card_id = ? AND revision = ?;"
+      );
+      holds.bind(1, set).bind(2, with->card_id).bind(3, with->revision);
+      out.complete = holds.step();
     }
   }
   {
@@ -347,7 +356,8 @@ TermTotals TermCounts::lookup(
     const TermSetKey& key,
     const CardTermCounter& count,
     const std::vector<std::string>& terms,
-    std::chrono::steady_clock::time_point deadline
+    std::chrono::steady_clock::time_point deadline,
+    const std::optional<CountedText>& with
 ) {
   sqlite3* db = db_.handle();
   std::int64_t set = 0;
@@ -501,13 +511,14 @@ TermTotals TermCounts::lookup(
     }
   }
 
-  return totals(db_, project_id, dropped ? std::nullopt : std::optional{set}, terms);
+  return totals(db_, project_id, dropped ? std::nullopt : std::optional{set}, terms, with);
 }
 
 TermTotals TermCounts::peek(
     const std::string& project_id,
     const TermSetKey& key,
-    const std::vector<std::string>& terms
+    const std::vector<std::string>& terms,
+    const std::optional<CountedText>& with
 ) {
   std::optional<std::int64_t> set;
   {
@@ -526,7 +537,7 @@ TermTotals TermCounts::peek(
     find.reset();
     tx.commit();
   }
-  return totals(db_, project_id, set, terms);
+  return totals(db_, project_id, set, terms, with);
 }
 
 std::optional<IndexedCardText> indexed_card_text(
@@ -542,10 +553,13 @@ std::optional<IndexedCardText> indexed_card_text(
   );
   live.bind(1, card_id).bind(2, project_id);
   if (!live.step()) return std::nullopt;
-  IndexedCardText out{live.text(0), {}};
+  IndexedCardText out{live.text(0), {}, 0};
   Statement row(handle, "SELECT title, body FROM cards_fts WHERE card_id = ? LIMIT 1;");
   row.bind(1, card_id);
-  if (row.step()) out = {row.text(0), row.text(1)};
+  if (row.step()) out = {row.text(0), row.text(1), 0};
+  Statement current(handle, "SELECT revision FROM card_text_revisions WHERE card_id = ?;");
+  current.bind(1, card_id);
+  if (current.step()) out.revision = current.integer(0);
   tx.commit();
   return out;
 }

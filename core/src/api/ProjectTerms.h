@@ -24,7 +24,8 @@ ProjectTerms lookup_project_terms(
     const std::string& project_id,
     const std::optional<std::string>& language,
     const std::vector<std::string>& terms,
-    std::int32_t budget_ms
+    std::int32_t budget_ms,
+    const std::optional<holder::index::CountedText>& with = std::nullopt
 );
 
 /// The language a project's terms are counted with: [requested]'s primary subtag, so equivalent

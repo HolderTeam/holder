@@ -44,7 +44,8 @@ ProjectTerms lookup_project_terms(
     const std::string& project_id,
     const std::optional<std::string>& requested,
     const std::vector<std::string>& terms,
-    std::int32_t budget_ms
+    std::int32_t budget_ms,
+    const std::optional<holder::index::CountedText>& with
 ) {
   check_term_budget(budget_ms);
   ProjectTerms out;
@@ -59,7 +60,7 @@ ProjectTerms lookup_project_terms(
   };
   const auto& language = out.language;
   if (budget_ms == 0) {
-    out.totals = holder::index::TermCounts(context.db).peek(project_id, key, terms);
+    out.totals = holder::index::TermCounts(context.db).peek(project_id, key, terms, with);
     return out;
   }
   out.totals = holder::index::TermCounts(context.db)
@@ -73,7 +74,8 @@ ProjectTerms lookup_project_terms(
                          return counts;
                        },
                        terms,
-                       std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms)
+                       std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms),
+                       with
                    );
   return out;
 }
