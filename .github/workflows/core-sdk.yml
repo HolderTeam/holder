@@ -5,7 +5,7 @@ name: Core / SDK
 # core-<tree>-<version> release (main's green builds), else by building it. Built SDKs are cached by core/'s
 # Git tree and product version, so unrelated changes reuse them. The archives are uploaded as core-sdk-<platform>-<build type>, and the
 # per-platform core-selection-<platform> artifacts describe them for the fetch action.
-# Published macOS SDKs are verified and uploaded on Linux before asking for a macOS runner.
+# Published macOS and Windows SDKs are verified and uploaded on Linux before booking native runners.
 # The aggregate core-selection artifact remains available to release and staging tooling.
 # Nothing is published: SDKs reach users only with a Holder release.
 
@@ -31,7 +31,10 @@ on:
     outputs:
       commit:
         description: The calling commit, which the core selection records (each SDK records the commit that built it)
-        value: ${{ jobs.index.outputs.commit || jobs.sdk-linux.outputs.commit || jobs.sdk-macos.outputs.commit || jobs.sdk-macos-published.outputs.commit || jobs.sdk-windows.outputs.commit }}
+        value: >-
+          ${{ jobs.index.outputs.commit || jobs.sdk-linux.outputs.commit ||
+              jobs.sdk-macos.outputs.commit || jobs.sdk-macos-published.outputs.commit ||
+              jobs.sdk-windows.outputs.commit || jobs.sdk-windows-published.outputs.commit }}
 
 permissions:
   contents: read
@@ -42,12 +45,13 @@ defaults:
 
 jobs:
   sdk-windows:
-    needs: sdk-linux
+    needs: [sdk-linux, sdk-windows-published]
     if: >-
       ${{ !cancelled() &&
           (needs.sdk-linux.result == 'success' ||
            (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) &&
-          contains(fromJSON(inputs.platforms), 'windows') }}
+          contains(fromJSON(inputs.platforms), 'windows') &&
+          (inputs.measure_cache || needs.sdk-windows-published.outputs.found == 'false') }}
     name: sdk (${{ matrix.platform }})
     outputs: &sdk_outputs
       commit: ${{ steps.tree.outputs.commit }}
@@ -302,15 +306,18 @@ jobs:
           (needs.sdk-linux.result == 'success' ||
            (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) }}
     runs-on: ubuntu-24.04
-    outputs:
+    outputs: &published_outputs
       commit: ${{ steps.tree.outputs.commit }}
       found: ${{ steps.shelf.outputs.found }}
-    steps:
+    env:
+      SDK_PLATFORM: macos
+      SDK_ARCHITECTURE: arm64
+    steps: &published_steps
       - *sdk_checkout
       - *sdk_validate
       - *sdk_tree
       - id: shelf
-        name: Verify the published macOS SDK
+        name: Verify the published SDK
         env:
           BUILD_TYPE: ${{ inputs.build_type }}
           TREE: ${{ steps.tree.outputs.tree }}
@@ -323,8 +330,8 @@ jobs:
 
           shelf = run_path("scripts/core-sdk.py")["shelf"]
           archive = shelf(os.environ["TREE"], os.environ["BUILD_TYPE"], Path("out/sdk-assets"),
-                          "macos", "arm64", version=os.environ["VERSION"])
-          print(f"Verified {archive.name}" if archive else "No published macOS SDK matched this build")
+                          os.environ["SDK_PLATFORM"], os.environ["SDK_ARCHITECTURE"], version=os.environ["VERSION"])
+          print(f"Verified {archive.name}" if archive else "No published SDK matched this build")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
               output.write(f"found={'true' if archive else 'false'}\n")
           PY
@@ -336,14 +343,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: steps.shelf.outputs.found == 'true'
         with:
-          name: core-selection-macos
+          name: core-selection-${{ env.SDK_PLATFORM }}
           path: core/out/core-selection.json
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v7
         if: steps.shelf.outputs.found == 'true'
         with:
-          name: core-sdk-macos-${{ inputs.build_type }}
+          name: core-sdk-${{ env.SDK_PLATFORM }}-${{ inputs.build_type }}
           path: core/out/sdk-assets/*
           if-no-files-found: error
           retention-days: 7
@@ -364,13 +371,27 @@ jobs:
         platform: [macos]
     steps: *sdk_steps
 
+  sdk-windows-published:
+    name: Look up published Windows SDK on Linux
+    needs: sdk-linux
+    if: >-
+      ${{ !cancelled() && !inputs.measure_cache && contains(fromJSON(inputs.platforms), 'windows') &&
+          (needs.sdk-linux.result == 'success' ||
+           (needs.sdk-linux.result == 'skipped' && !contains(fromJSON(inputs.platforms), 'linux'))) }}
+    runs-on: ubuntu-24.04
+    outputs: *published_outputs
+    env:
+      SDK_PLATFORM: windows
+      SDK_ARCHITECTURE: x86_64
+    steps: *published_steps
+
   index:
     if: >-
       ${{ !cancelled() && inputs.aggregate &&
           !contains(needs.*.result, 'failure') &&
           !contains(needs.*.result, 'cancelled') &&
           contains(needs.*.result, 'success') }}
-    needs: [sdk-linux, sdk-macos-published, sdk-macos, sdk-windows]
+    needs: [sdk-linux, sdk-macos-published, sdk-macos, sdk-windows-published, sdk-windows]
     runs-on: ubuntu-24.04
     outputs:
       commit: ${{ steps.index.outputs.commit }}

@@ -45,7 +45,7 @@ class SharedCITests(unittest.TestCase):
                 selected[suite] = output.read_text().strip().split('=')[1] == 'true'
             return {suite for suite, active in selected.items() if active}
 
-    def result(self, suite, selected=True, overrides=None, skip_packages=False):
+    def result(self, suite, selected=True, overrides=None, skip_packages=False, reused=None):
         job = JOBS[f'{suite}-result']
         results = {key: {'result': 'success' if selected else 'skipped'} for key in job['needs']}
         results[f'{suite}-changes']['result'] = 'success'
@@ -55,7 +55,10 @@ class SharedCITests(unittest.TestCase):
                     results[key]['result'] = 'skipped'
         for key, status in (overrides or {}).items():
             results[key]['result'] = status
+        if reused:
+            results[reused + '-reuse'] = {'result': 'success', 'outputs': {'run_id': '123'}}
         env = {**os.environ, 'RESULTS': json.dumps(results), 'SELECTED': str(selected).lower(),
+               'DESKTOP': str(selected).lower(), 'LINUX_INTEGRATION': str(selected).lower(),
                'SKIP_LAUNCHPAD': str(skip_packages).lower(), 'GITHUB_STEP_SUMMARY': os.devnull}
         return subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', job['steps'][0]['run']],
                               env=env, capture_output=True, text=True)
@@ -323,7 +326,7 @@ class SharedCITests(unittest.TestCase):
         self.assertIn('python-sanitizers', JOBS['python-result']['needs'])
         for platform in ('macos', 'windows'):
             self.assertEqual(set(JOBS[f'python-{platform}']['needs']),
-                             {'python-changes', 'python-live', f'sdk-{platform}'})
+                             {'python-changes', 'python-live', f'sdk-{platform}', f'python-{platform}-reuse'})
             self.assertIn(f'python-{platform}', JOBS['python-result']['needs'])
             self.assertIn('core-linux', JOBS[f'core-{platform}']['needs'])
             self.assertIn('linux', CI.read('desktop-ci')['jobs'][platform]['needs'])
@@ -366,13 +369,17 @@ class SharedCITests(unittest.TestCase):
         self.assertEqual(set(native['needs']), {'sdk-linux', 'sdk-macos-published'})
         self.assertIn("inputs.measure_cache || needs.sdk-macos-published.outputs.found == 'false'", native['if'])
         self.assertEqual(native['runs-on'], 'macos-15')
-        self.assertEqual(jobs['sdk-windows']['needs'], 'sdk-linux')
-        self.assertEqual(set(jobs['index']['needs']), {'sdk-linux', 'sdk-macos-published', 'sdk-macos', 'sdk-windows'})
+        self.assertEqual(set(jobs['sdk-windows']['needs']), {'sdk-linux', 'sdk-windows-published'})
+        self.assertEqual(set(jobs['index']['needs']),
+                         {'sdk-linux', 'sdk-macos-published', 'sdk-macos', 'sdk-windows-published', 'sdk-windows'})
+        self.assertEqual(jobs['sdk-windows-published']['runs-on'], 'ubuntu-24.04')
+        self.assertEqual(jobs['sdk-windows-published']['env'],
+                         {'SDK_PLATFORM': 'windows', 'SDK_ARCHITECTURE': 'x86_64'})
         self.assertIn('jobs.sdk-macos-published.outputs.commit',
                       workflow[True]['workflow_call']['outputs']['commit']['value'])
         uploads = [step for step in lookup['steps'] if 'upload-artifact' in step.get('uses', '')]
         self.assertEqual([step['with']['name'] for step in uploads],
-                         ['core-selection-macos', 'core-sdk-macos-${{ inputs.build_type }}'])
+                         ['core-selection-${{ env.SDK_PLATFORM }}', 'core-sdk-${{ env.SDK_PLATFORM }}-${{ inputs.build_type }}'])
         self.assertTrue(all(step['if'] == "steps.shelf.outputs.found == 'true'" for step in uploads))
         command = next(step['run'] for step in lookup['steps'] if step.get('id') == 'shelf')
         with tempfile.TemporaryDirectory() as temporary:
@@ -389,13 +396,27 @@ class SharedCITests(unittest.TestCase):
             )
             output = directory / 'output'
             env = {**os.environ, 'GITHUB_OUTPUT': str(output), 'TREE': 'tree', 'BUILD_TYPE': 'Release',
-                   'VERSION': '0.2.7'}
+                   'VERSION': '0.2.7', 'SDK_PLATFORM': 'macos', 'SDK_ARCHITECTURE': 'arm64'}
             for shelf_result, found in [('hit', 'true'), ('miss', 'false'), ('invalid', None)]:
                 output.write_text('')
                 result = subprocess.run(['bash', '-e', '-c', command], cwd=directory,
                                         env={**env, 'SHELF_RESULT': shelf_result}, capture_output=True)
                 self.assertEqual(result.returncode == 0, found is not None, result.stderr)
                 self.assertEqual(output.read_text(), f'found={found}\n' if found else '')
+
+    def test_main_reuse_skips_native_work_only_with_successful_lookup(self):
+        for suite in CI.SOURCES:
+            for platform in ('macos', 'windows'):
+                key = f'{suite}-{platform}'
+                reuse = key + '-reuse'
+                with self.subTest(suite=suite, platform=platform):
+                    self.assertEqual(set(JOBS[reuse]['needs']), set(JOBS[key]['needs']) - {reuse})
+                    self.assertEqual(JOBS[reuse]['runs-on'], 'ubuntu-24.04')
+                    self.assertIn("github.event_name == 'pull_request'", JOBS[reuse]['if'])
+                    self.assertIn(f"needs.{reuse}.outputs.run_id == ''", JOBS[key]['if'])
+                    self.assertNotEqual(self.result(suite, overrides={key: 'skipped'}).returncode, 0)
+                    self.assertEqual(self.result(suite, overrides={key: 'skipped'}, reused=key).returncode, 0)
+                    self.assertNotEqual(self.result(suite, overrides={key: 'failure'}, reused=key).returncode, 0)
 
     def test_python_release_checks_linux_wheels_first(self):
         workflow = CI.read('release-holder-python-pypi')

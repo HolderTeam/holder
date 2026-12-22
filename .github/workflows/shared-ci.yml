@@ -50,7 +50,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
         fi
         # Changes to the orchestration graph exercise all its consumers.
-        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
@@ -268,7 +268,10 @@ jobs:
     - core-changes
     - core-linux
     - sdk-linux
-    if: needs.core-changes.outputs.core == 'true'
+    - core-macos-reuse
+    if: '!cancelled() && needs.core-changes.result == ''success'' && needs.core-linux.result == ''success'' && needs.sdk-linux.result
+      == ''success'' && (needs.core-macos-reuse.result == ''success'' || needs.core-macos-reuse.result == ''skipped'')
+      && needs.core-macos-reuse.outputs.run_id == '''' && (needs.core-changes.outputs.core == ''true'')'
     runs-on: macos-15
     steps:
     - name: Check out holder
@@ -342,7 +345,10 @@ jobs:
     - core-changes
     - core-linux
     - sdk-linux
-    if: needs.core-changes.outputs.core == 'true'
+    - core-windows-reuse
+    if: '!cancelled() && needs.core-changes.result == ''success'' && needs.core-linux.result == ''success'' && needs.sdk-linux.result
+      == ''success'' && (needs.core-windows-reuse.result == ''success'' || needs.core-windows-reuse.result == ''skipped'')
+      && needs.core-windows-reuse.outputs.run_id == '''' && (needs.core-changes.outputs.core == ''true'')'
     permissions:
       actions: write
       contents: read
@@ -535,6 +541,8 @@ jobs:
     - core-windows
     - core-sdk-ready
     - core-sanitizers
+    - core-macos-reuse
+    - core-windows-reuse
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -545,6 +553,8 @@ jobs:
         SELECTED: ${{ needs.core-changes.outputs.core }}
         RESULTS: ${{ toJSON(needs) }}
       run: |
+        RESULTS=$(jq --arg selected "$SELECTED" 'if (.["core-windows-reuse"].result == "success" and $selected != "true") or (.["core-windows-reuse"].result | IN("failure", "cancelled")) then error("core-windows-reuse did not complete as expected") elif .["core-windows-reuse"].result == "success" and (.["core-windows-reuse"].outputs.run_id // "") != "" and .["core-windows"].result == "skipped" then .["core-windows"].result = "success" else . end' <<< "$RESULTS")
+        RESULTS=$(jq --arg selected "$SELECTED" 'if (.["core-macos-reuse"].result == "success" and $selected != "true") or (.["core-macos-reuse"].result | IN("failure", "cancelled")) then error("core-macos-reuse did not complete as expected") elif .["core-macos-reuse"].result == "success" and (.["core-macos-reuse"].outputs.run_id // "") != "" and .["core-macos"].result == "skipped" then .["core-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"core-changes": "changes", "core-conformance": "conformance", "core-coverage": "coverage", "core-format": "format", "core-linux": "linux", "core-macos": "macos", "core-sdk-ready": "sdk", "core-windows": "windows"}[.key] // .key))' <<< "$RESULTS")
         jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
         jq -e --arg selected "$SELECTED" '
@@ -584,7 +594,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
         fi
         # Changes to the orchestration graph exercise all its consumers.
-        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
@@ -720,6 +730,7 @@ jobs:
     - daemon-linux
     - daemon-conformance
     - sdk-macos
+    - daemon-macos-reuse
     permissions:
       actions: write
       contents: read
@@ -728,11 +739,16 @@ jobs:
       core_commit: ${{ github.sha }}
       daemon_commit: ${{ needs.daemon-resolve.outputs.daemon_commit }}
       build_type: ${{ 'RelWithDebInfo' || 'RelWithDebInfo' }}
+    if: '!cancelled() && needs.daemon-resolve.result == ''success'' && needs.daemon-linux.result == ''success''
+      && needs.daemon-conformance.result == ''success'' && needs.sdk-macos.result == ''success'' && (needs.daemon-macos-reuse.result
+      == ''success'' || needs.daemon-macos-reuse.result == ''skipped'') && needs.daemon-macos-reuse.outputs.run_id
+      == '''' && (true)'
   daemon-windows:
     needs:
     - daemon-resolve
     - daemon-linux
     - sdk-windows
+    - daemon-windows-reuse
     permissions:
       actions: write
       contents: read
@@ -741,6 +757,9 @@ jobs:
       core_commit: ${{ github.sha }}
       daemon_commit: ${{ needs.daemon-resolve.outputs.daemon_commit }}
       build_type: ${{ 'RelWithDebInfo' || 'RelWithDebInfo' }}
+    if: '!cancelled() && needs.daemon-resolve.result == ''success'' && needs.daemon-linux.result == ''success''
+      && needs.sdk-windows.result == ''success'' && (needs.daemon-windows-reuse.result == ''success'' || needs.daemon-windows-reuse.result
+      == ''skipped'') && needs.daemon-windows-reuse.outputs.run_id == '''' && (true)'
   daemon-publish-linux-daemon:
     needs:
     - daemon-linux
@@ -857,6 +876,8 @@ jobs:
     - daemon-windows
     - daemon-ubuntu-packages
     - daemon-sdk-ready
+    - daemon-macos-reuse
+    - daemon-windows-reuse
     runs-on: ubuntu-24.04
     steps:
     - name: Check job results
@@ -866,6 +887,8 @@ jobs:
         SKIP_LAUNCHPAD: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name,
           'ci:skip-launchpad-packages') }}
       run: |
+        RESULTS=$(jq --arg selected "$SELECTED" 'if (.["daemon-windows-reuse"].result == "success" and $selected != "true") or (.["daemon-windows-reuse"].result | IN("failure", "cancelled")) then error("daemon-windows-reuse did not complete as expected") elif .["daemon-windows-reuse"].result == "success" and (.["daemon-windows-reuse"].outputs.run_id // "") != "" and .["daemon-windows"].result == "skipped" then .["daemon-windows"].result = "success" else . end' <<< "$RESULTS")
+        RESULTS=$(jq --arg selected "$SELECTED" 'if (.["daemon-macos-reuse"].result == "success" and $selected != "true") or (.["daemon-macos-reuse"].result | IN("failure", "cancelled")) then error("daemon-macos-reuse did not complete as expected") elif .["daemon-macos-reuse"].result == "success" and (.["daemon-macos-reuse"].outputs.run_id // "") != "" and .["daemon-macos"].result == "skipped" then .["daemon-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"daemon-changes": "changes", "daemon-checks": "checks", "daemon-conformance": "conformance", "daemon-linux": "linux", "daemon-macos": "macos", "daemon-resolve": "resolve", "daemon-sdk-ready": "core-sdk", "daemon-ubuntu-packages": "ubuntu-packages", "daemon-windows": "windows"}[.key] // .key))' <<< "$RESULTS")
         jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
         if [[ "$SKIP_LAUNCHPAD" == true && "$SELECTED" == true ]]; then
@@ -913,7 +936,7 @@ jobs:
           changed=$(git diff --name-only "$BEFORE" HEAD)
         fi
         # Changes to the orchestration graph exercise all its consumers.
-        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/(generate-shared-ci\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
+        if grep -qE '^.github/(workflows/(shared-ci|core-ci|daemon-ci|python-check|core-sdk|core-sanitizers)\.yml$|scripts/((generate-shared-ci|reuse-native-ci)\.py|tests/test_shared_ci\.py)$)' <<< "$changed"; then
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
@@ -1135,7 +1158,11 @@ jobs:
     - python-changes
     - python-live
     - sdk-macos
-    if: needs.python-changes.outputs.python == 'true'
+    - python-macos-reuse
+    if: '!cancelled() && needs.python-changes.result == ''success'' && needs.python-live.result == ''success'' &&
+      needs.sdk-macos.result == ''success'' && (needs.python-macos-reuse.result == ''success'' || needs.python-macos-reuse.result
+      == ''skipped'') && needs.python-macos-reuse.outputs.run_id == '''' && (needs.python-changes.outputs.python
+      == ''true'')'
     name: Holder wheel / macOS 15 / Python 3.12
     runs-on: macos-15
     timeout-minutes: 30
@@ -1201,7 +1228,11 @@ jobs:
     - python-changes
     - python-live
     - sdk-windows
-    if: needs.python-changes.outputs.python == 'true'
+    - python-windows-reuse
+    if: '!cancelled() && needs.python-changes.result == ''success'' && needs.python-live.result == ''success'' &&
+      needs.sdk-windows.result == ''success'' && (needs.python-windows-reuse.result == ''success'' || needs.python-windows-reuse.result
+      == ''skipped'') && needs.python-windows-reuse.outputs.run_id == '''' && (needs.python-changes.outputs.python
+      == ''true'')'
     name: Holder wheel / Windows Server 2025 / Python 3.12
     runs-on: windows-2025
     timeout-minutes: 45
@@ -1259,6 +1290,8 @@ jobs:
     - python-macos
     - python-windows
     - python-sdk-ready
+    - python-macos-reuse
+    - python-windows-reuse
     runs-on: ubuntu-latest
     steps:
     - name: Check job results
@@ -1266,6 +1299,8 @@ jobs:
         SELECTED: ${{ needs.python-changes.outputs.python }}
         RESULTS: ${{ toJSON(needs) }}
       run: |
+        RESULTS=$(jq --arg selected "$SELECTED" 'if (.["python-windows-reuse"].result == "success" and $selected != "true") or (.["python-windows-reuse"].result | IN("failure", "cancelled")) then error("python-windows-reuse did not complete as expected") elif .["python-windows-reuse"].result == "success" and (.["python-windows-reuse"].outputs.run_id // "") != "" and .["python-windows"].result == "skipped" then .["python-windows"].result = "success" else . end' <<< "$RESULTS")
+        RESULTS=$(jq --arg selected "$SELECTED" 'if (.["python-macos-reuse"].result == "success" and $selected != "true") or (.["python-macos-reuse"].result | IN("failure", "cancelled")) then error("python-macos-reuse did not complete as expected") elif .["python-macos-reuse"].result == "success" and (.["python-macos-reuse"].outputs.run_id // "") != "" and .["python-macos"].result == "skipped" then .["python-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"python-changes": "changes", "python-check": "check", "python-live": "live", "python-macos": "macos", "python-sanitizers": "sanitizers", "python-sdk-ready": "core-sdk", "python-windows": "windows"}[.key] // .key))' <<< "$RESULTS")
         jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
         jq -e --arg selected "$SELECTED" '
@@ -1307,7 +1342,7 @@ jobs:
         # Always build on manual runs and pushes with no available base.
         if [[ -v changed ]]; then
           printf '%s\n' "$changed"
-          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/generate-shared-ci\.py)$)' <<< "$changed"; then
+          if ! grep -qE '^(VERSION$|apps/desktop/|\.github/(workflows/(desktop-ci|shared-ci)\.yml|scripts/(generate-shared-ci|reuse-native-ci)\.py)$)' <<< "$changed"; then
             desktop=false
             linux_integration=false
             if grep -qE \
@@ -1651,7 +1686,10 @@ jobs:
     needs:
     - desktop-changes
     - desktop-linux
-    if: needs.desktop-changes.outputs.desktop == 'true'
+    - desktop-macos-reuse
+    if: '!cancelled() && needs.desktop-changes.result == ''success'' && needs.desktop-linux.result == ''success''
+      && (needs.desktop-macos-reuse.result == ''success'' || needs.desktop-macos-reuse.result == ''skipped'') &&
+      needs.desktop-macos-reuse.outputs.run_id == '''' && (needs.desktop-changes.outputs.desktop == ''true'')'
     env:
       HOLDER_TEST_REQUIRE_TIMEZONE: '1'
       MESON_BUILD_TYPE: ${{ '' || 'debug' }}
@@ -1747,7 +1785,10 @@ jobs:
     needs:
     - desktop-changes
     - desktop-linux
-    if: needs.desktop-changes.outputs.desktop == 'true'
+    - desktop-windows-reuse
+    if: '!cancelled() && needs.desktop-changes.result == ''success'' && needs.desktop-linux.result == ''success''
+      && (needs.desktop-windows-reuse.result == ''success'' || needs.desktop-windows-reuse.result == ''skipped'')
+      && needs.desktop-windows-reuse.outputs.run_id == '''' && (needs.desktop-changes.outputs.desktop == ''true'')'
     env:
       HOLDER_TEST_REQUIRE_TIMEZONE: '1'
       MESON_BUILD_TYPE: ${{ '' || 'debug' }}
@@ -1956,6 +1997,8 @@ jobs:
     - desktop-macos
     - desktop-windows
     - ubuntu-packages-resolute
+    - desktop-macos-reuse
+    - desktop-windows-reuse
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -1967,6 +2010,8 @@ jobs:
         LINUX_INTEGRATION: ${{ needs.desktop-changes.outputs.linux_integration }}
         RESULTS: ${{ toJSON(needs) }}
       run: |
+        RESULTS=$(jq --arg selected "$DESKTOP" 'if (.["desktop-windows-reuse"].result == "success" and $selected != "true") or (.["desktop-windows-reuse"].result | IN("failure", "cancelled")) then error("desktop-windows-reuse did not complete as expected") elif .["desktop-windows-reuse"].result == "success" and (.["desktop-windows-reuse"].outputs.run_id // "") != "" and .["desktop-windows"].result == "skipped" then .["desktop-windows"].result = "success" else . end' <<< "$RESULTS")
+        RESULTS=$(jq --arg selected "$DESKTOP" 'if (.["desktop-macos-reuse"].result == "success" and $selected != "true") or (.["desktop-macos-reuse"].result | IN("failure", "cancelled")) then error("desktop-macos-reuse did not complete as expected") elif .["desktop-macos-reuse"].result == "success" and (.["desktop-macos-reuse"].outputs.run_id // "") != "" and .["desktop-macos"].result == "skipped" then .["desktop-macos"].result = "success" else . end' <<< "$RESULTS")
         RESULTS=$(jq 'with_entries(.key = ({"desktop-changes": "changes", "desktop-linux": "linux", "desktop-linux-behave": "linux-behave", "desktop-linux-resolute": "linux-resolute", "desktop-macos": "macos", "desktop-windows": "windows", "ubuntu-packages-resolute": "linux-daemon-resolute"}[.key] // .key))' <<< "$RESULTS")
         jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$RESULTS"
         jq -e --arg desktop "$DESKTOP" --arg integration "$LINUX_INTEGRATION" '
@@ -2117,3 +2162,328 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
     - run: echo "Required SDK producers passed; platform consumers verify their artifacts."
+  core-macos-reuse:
+    name: Look up tested core macos on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.core-changes.outputs.core ==
+      'true')
+    needs:
+    - core-changes
+    - core-linux
+    - sdk-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py core macos --output native-artifact
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "macos" "core"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  core-windows-reuse:
+    name: Look up tested core windows on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.core-changes.outputs.core ==
+      'true')
+    needs:
+    - core-changes
+    - core-linux
+    - sdk-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py core windows --output native-artifact
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "windows" "core"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  daemon-macos-reuse:
+    name: Look up tested daemon macos on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (true)
+    needs:
+    - daemon-resolve
+    - daemon-linux
+    - daemon-conformance
+    - sdk-macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: core-selection-macos
+        path: native-sdk
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py daemon macos --output native-artifact --sdk-selection native-sdk/core-selection.json
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - uses: actions/upload-artifact@v7
+      if: steps.lookup.outputs.run_id != ''
+      with:
+        name: holder-daemon-macos-backend
+        path: native-artifact/**
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "macos" "daemon"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  daemon-windows-reuse:
+    name: Look up tested daemon windows on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (true)
+    needs:
+    - daemon-resolve
+    - daemon-linux
+    - sdk-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: core-selection-windows
+        path: native-sdk
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py daemon windows --output native-artifact --sdk-selection native-sdk/core-selection.json
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - uses: actions/upload-artifact@v7
+      if: steps.lookup.outputs.run_id != ''
+      with:
+        name: holder-daemon-windows-backend
+        path: native-artifact/**
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "windows" "daemon"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  python-macos-reuse:
+    name: Look up tested python macos on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.python-changes.outputs.python
+      == 'true')
+    needs:
+    - python-changes
+    - python-live
+    - sdk-macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: core-selection-macos
+        path: native-sdk
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py python macos --output native-artifact --sdk-selection native-sdk/core-selection.json
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "macos" "python"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  python-windows-reuse:
+    name: Look up tested python windows on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.python-changes.outputs.python
+      == 'true')
+    needs:
+    - python-changes
+    - python-live
+    - sdk-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: core-selection-windows
+        path: native-sdk
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py python windows --output native-artifact --sdk-selection native-sdk/core-selection.json
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "windows" "python"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  desktop-macos-reuse:
+    name: Look up tested desktop macos on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.desktop-changes.outputs.desktop
+      == 'true')
+    needs:
+    - desktop-changes
+    - desktop-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py desktop macos --output native-artifact
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - uses: actions/upload-artifact@v7
+      if: steps.lookup.outputs.run_id != ''
+      with:
+        name: holder-desktop-macos
+        path: native-artifact/**
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "macos" "desktop"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"
+  desktop-windows-reuse:
+    name: Look up tested desktop windows on Linux
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && (needs.desktop-changes.outputs.desktop
+      == 'true')
+    needs:
+    - desktop-changes
+    - desktop-linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - id: lookup
+      name: Match a tested main build
+      run: |-
+        python3 -m venv "$RUNNER_TEMP/native-lookup"
+        timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2
+        timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py desktop windows --output native-artifact
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - uses: actions/upload-artifact@v7
+      if: steps.lookup.outputs.run_id != ''
+      with:
+        name: holder-desktop-windows
+        path: native-artifact/**
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 7
+    - name: Record the source run
+      if: steps.lookup.outputs.run_id != ''
+      env:
+        RUN: ${{ steps.lookup.outputs.run_id }}
+        COMMIT: ${{ steps.lookup.outputs.commit }}
+      run: printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\n" "windows" "desktop"
+        "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" >> "$GITHUB_STEP_SUMMARY"

@@ -203,6 +203,11 @@ blank, keep `backend_repository=HolderTeam/holder`, and leave the Linux
 run/version overrides are rejected. Keep release configuration pins: development
 defaults do not produce a production candidate.
 
+macOS and Windows staging resolve and pin the desktop, backend and SDK-selection
+artifacts on Linux before requesting the native packaging runner. The preflight
+checks that the artifacts are available and that their digests match any pins in
+the manifest.
+
 The Windows example assembles and smoke-tests the unsigned installer without the
 tester-signing environment. If the chosen validation/distribution route needs
 the self-signed tester installer, explicitly dispatch with
