@@ -17,8 +17,8 @@ namespace {
 
 constexpr std::size_t kMaxTerms = 1000;
 constexpr std::size_t kMaxTermBytes = 64 * 1024;
-// Long enough to count a few thousand cards; the rest wait for the next read.
-constexpr auto kBudget = std::chrono::seconds(2);
+// The longest a read may count for: a few thousand cards; the rest wait for the next read.
+constexpr std::int32_t kMaxBudgetMs = 2000;
 
 void count_words(
     const std::string& text,
@@ -43,8 +43,10 @@ ProjectTerms lookup_project_terms(
     holder_context& context,
     const std::string& project_id,
     const std::optional<std::string>& requested,
-    const std::vector<std::string>& terms
+    const std::vector<std::string>& terms,
+    std::int32_t budget_ms
 ) {
+  check_term_budget(budget_ms);
   ProjectTerms out;
   // Counts follow the primary subtag, so equivalent tags share them; anything else is none.
   if (requested) {
@@ -71,9 +73,14 @@ ProjectTerms lookup_project_terms(
                          return counts;
                        },
                        terms,
-                       std::chrono::steady_clock::now() + kBudget
+                       std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms)
                    );
   return out;
+}
+
+void check_term_budget(std::int32_t budget_ms) {
+  if (budget_ms < 1 || budget_ms > kMaxBudgetMs)
+    throw InvalidArgument("budget_ms must be from 1 to 2,000.");
 }
 
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {
@@ -83,11 +90,17 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
   for (const auto& term : request.terms)
     bytes += term.size();
   if (bytes > kMaxTermBytes) throw InvalidArgument("The terms must total at most 64 KiB.");
+  check_term_budget(request.budget_ms);
   if (!holder::project::ProjectRepo(context.db).get(request.project_id))
     throw NotFound("Project not found.");
 
-  const auto found =
-      lookup_project_terms(context, request.project_id, request.language, request.terms);
+  const auto found = lookup_project_terms(
+      context,
+      request.project_id,
+      request.language,
+      request.terms,
+      request.budget_ms
+  );
   const auto& totals = found.totals;
   TermStatistics out;
   out.language = found.language;

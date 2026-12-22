@@ -12831,13 +12831,15 @@ inline json codec<holder::contract::TermStatisticsRequest>::encode(
   result["project_id"] = codec<std::string>::encode(value.project_id);
   result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
   result["terms"] = codec<std::vector<std::string>>::encode(value.terms);
+  result["budget_ms"] = codec<std::int32_t>::encode(value.budget_ms);
   return result;
 }
 inline holder::contract::TermStatisticsRequest codec<
     holder::contract::TermStatisticsRequest>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a TermStatisticsRequest object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "project_id" && it.key() != "language" && it.key() != "terms")
+    if (it.key() != "project_id" && it.key() != "language" && it.key() != "terms" &&
+        it.key() != "budget_ms")
       throw std::invalid_argument("TermStatisticsRequest has no field " + it.key());
   holder::contract::TermStatisticsRequest out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -12868,6 +12870,17 @@ inline holder::contract::TermStatisticsRequest codec<
   } else {
     throw std::invalid_argument("terms is required and must not be null");
   }
+  if (value.contains("budget_ms") && !value.at("budget_ms").is_null()) {
+    const auto& item = value.at("budget_ms");
+    out.budget_ms = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "budget_ms"),
+        "budget_ms",
+        1,
+        2000
+    );
+  } else if (value.contains("budget_ms")) {
+    throw std::invalid_argument("budget_ms must not be null");
+  }
   return out;
 }
 
@@ -12880,6 +12893,7 @@ inline json codec<holder::contract::CardKeyphrasesRequest>::encode(
   result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
   result["limit"] = codec<std::int32_t>::encode(value.limit);
   result["max_words"] = codec<std::int32_t>::encode(value.max_words);
+  result["budget_ms"] = codec<std::int32_t>::encode(value.budget_ms);
   return result;
 }
 inline holder::contract::CardKeyphrasesRequest codec<
@@ -12887,7 +12901,7 @@ inline holder::contract::CardKeyphrasesRequest codec<
   if (!value.is_object()) throw std::invalid_argument("expected a CardKeyphrasesRequest object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "language" &&
-        it.key() != "limit" && it.key() != "max_words")
+        it.key() != "limit" && it.key() != "max_words" && it.key() != "budget_ms")
       throw std::invalid_argument("CardKeyphrasesRequest has no field " + it.key());
   holder::contract::CardKeyphrasesRequest out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -12936,6 +12950,17 @@ inline holder::contract::CardKeyphrasesRequest codec<
         check_range<std::int32_t>(decode_field<std::int32_t>(item, "max_words"), "max_words", 1, 5);
   } else if (value.contains("max_words")) {
     throw std::invalid_argument("max_words must not be null");
+  }
+  if (value.contains("budget_ms") && !value.at("budget_ms").is_null()) {
+    const auto& item = value.at("budget_ms");
+    out.budget_ms = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "budget_ms"),
+        "budget_ms",
+        1,
+        2000
+    );
+  } else if (value.contains("budget_ms")) {
+    throw std::invalid_argument("budget_ms must not be null");
   }
   return out;
 }

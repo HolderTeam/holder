@@ -1086,6 +1086,11 @@ typedef struct holder_term_statistics_request {
                            Required: the caller chooses. May be NULL. */
   holder_string_list terms; /* At most 1,000 terms, together at most 64 KiB, as tokenize's stems
                                scheme normalises them: lookups are exact. */
+  const int32_t*
+      budget_ms; /* How long to spend counting cards that changed, in milliseconds. At least one
+                    card is counted, and a call may pass its budget by one card's counting and one
+                    save. A caller that must keep other writes waiting briefly, such as Android's
+                    save lane, asks for short reads in turn. NULL for the default, 2000. */
 } holder_term_statistics_request;
 
 /* A card to find keyphrases in, weighed against its project. */
@@ -1096,6 +1101,12 @@ typedef struct holder_card_keyphrases_request {
                            chooses. May be NULL. */
   const int32_t* limit; /* The most phrases to return. NULL for the default, 10. */
   const int32_t* max_words; /* The most words in a phrase. NULL for the default, 3. */
+  const int32_t*
+      budget_ms; /* How long to spend counting the project's cards that changed, as
+                    get_term_statistics does, in milliseconds. At least one card is counted, and a
+                    call may pass its budget by one card's counting and one save. A caller that must
+                    keep other writes waiting briefly, such as Android's save lane, asks for short
+                    reads in turn. NULL for the default, 2000. */
 } holder_card_keyphrases_request;
 
 /* A run of the input text, by UTF-8 byte offsets. */
@@ -4783,8 +4794,8 @@ int holder_search_pdf_pages(
  * Counts words and numbers in each card's title and body, as search indexes them, by the
  * forms tokenize's stems scheme gives them in the language; stopwords are counted too.
  * Counts are kept on this device, never in project files, and brought up to date as they
- * are read, so a read may take a while after many changes. It stops counting after a
- * couple of seconds and says so; the work done is kept.
+ * are read, so a read may take a while after many changes. It stops counting when its
+ * budget runs out, two seconds unless asked for less, and says so; the work done is kept.
  * Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_get_term_statistics(

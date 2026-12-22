@@ -3941,6 +3941,15 @@
                 "title": "Max Words",
                 "description": "The most words in a phrase.",
                 "default": 3
+              },
+              "budget_ms": {
+                "type": "integer",
+                "maximum": 2000,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Budget Ms",
+                "description": "How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted,\nand a call may pass its budget by one card's counting and one save. A caller that must keep\nother writes waiting briefly, such as Android's save lane, asks for short reads in turn.",
+                "default": 2000
               }
             },
             "additionalProperties": false,
@@ -4964,7 +4973,7 @@
     },
     {
       "name": "get_term_statistics",
-      "description": "Count how often terms occur across a project's live cards.\n\nCounts words and numbers in each card's title and body, as search indexes them, by the\nforms tokenize's stems scheme gives them in the language; stopwords are counted too.\nCounts are kept on this device, never in project files, and brought up to date as they\nare read, so a read may take a while after many changes. It stops counting after a\ncouple of seconds and says so; the work done is kept.\n\nTerms are compared exactly, as tokenize's stems scheme gives them.",
+      "description": "Count how often terms occur across a project's live cards.\n\nCounts words and numbers in each card's title and body, as search indexes them, by the\nforms tokenize's stems scheme gives them in the language; stopwords are counted too.\nCounts are kept on this device, never in project files, and brought up to date as they\nare read, so a read may take a while after many changes. It stops counting when its\nbudget runs out, two seconds unless asked for less, and says so; the work done is kept.\n\nTerms are compared exactly, as tokenize's stems scheme gives them.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -5001,6 +5010,15 @@
                 "maxItems": 1000,
                 "title": "Terms",
                 "description": "At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them:\nlookups are exact."
+              },
+              "budget_ms": {
+                "type": "integer",
+                "maximum": 2000,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Budget Ms",
+                "description": "How long to spend counting cards that changed, in milliseconds. At least one card is counted,\nand a call may pass its budget by one card's counting and one save. A caller that must keep\nother writes waiting briefly, such as Android's save lane, asks for short reads in turn.",
+                "default": 2000
               }
             },
             "additionalProperties": false,

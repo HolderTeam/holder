@@ -761,6 +761,11 @@ struct TermStatisticsRequest {
                 ///< the caller chooses.
   std::vector<std::string> terms; ///< At most 1,000 terms, together at most 64 KiB, as tokenize's
                                   ///< stems scheme normalises them: lookups are exact.
+  std::int32_t budget_ms =
+      2000; ///< How long to spend counting cards that changed, in milliseconds. At least one card
+            ///< is counted, and a call may pass its budget by one card's counting and one save. A
+            ///< caller that must keep other writes waiting briefly, such as Android's save lane,
+            ///< asks for short reads in turn.
 };
 
 /// A card to find keyphrases in, weighed against its project.
@@ -771,6 +776,11 @@ struct CardKeyphrasesRequest {
                                        ///< Required: the caller chooses.
   std::int32_t limit = 10; ///< The most phrases to return.
   std::int32_t max_words = 3; ///< The most words in a phrase.
+  std::int32_t budget_ms =
+      2000; ///< How long to spend counting the project's cards that changed, as get_term_statistics
+            ///< does, in milliseconds. At least one card is counted, and a call may pass its budget
+            ///< by one card's counting and one save. A caller that must keep other writes waiting
+            ///< briefly, such as Android's save lane, asks for short reads in turn.
 };
 
 /// A run of the input text, by UTF-8 byte offsets.
@@ -3388,8 +3398,8 @@ std::vector<SearchPdfMatch> search_pdf_pages(
 /// Counts words and numbers in each card's title and body, as search indexes them, by the
 /// forms tokenize's stems scheme gives them in the language; stopwords are counted too.
 /// Counts are kept on this device, never in project files, and brought up to date as they
-/// are read, so a read may take a while after many changes. It stops counting after a
-/// couple of seconds and says so; the work done is kept.
+/// are read, so a read may take a while after many changes. It stops counting when its
+/// budget runs out, two seconds unless asked for less, and says so; the work done is kept.
 /// @throws NotFound
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request);
 

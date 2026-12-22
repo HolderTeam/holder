@@ -71,6 +71,30 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
+    fun termStatisticsAndCardKeyphrases_countInShortReadsOnTheSaveLane() {
+        initialize()
+        val project = HolderNative.createProject("Terms")
+        repeat(30) { HolderNative.createCard(project.projectId, "Note $it", "Holder keeps notes. Note $it.") }
+        val quokka = HolderNative.createCard(project.projectId, "Zebra", "Holder quokka.")
+        // A save while counting goes between its reads, and is counted by the next.
+        val counting = Thread { HolderNative.termStatistics(project.projectId, "en", listOf("holder")) }
+        counting.start()
+        val saved = HolderNative.createCard(project.projectId, "Late", "Holder quokka again.")
+        counting.join()
+        val stats = HolderNative.termStatistics(project.projectId, "en-GB", listOf("holder", "quokka", "absent"))
+        assertTrue(stats.complete)
+        assertEquals(32L, stats.liveCards)
+        assertEquals(32L, stats.countedCards)
+        assertEquals(listOf(32L, 2L, 0L), stats.terms.map { it.cards })
+        val keys = HolderNative.cardKeyphrases(project.projectId, quokka.cardId, "en").keyphrases.map { it.key }
+        assertTrue(keys.toString(), keys.indexOf("quokka") in 0 until keys.indexOf("holder"))
+        assertThrows(team.holder.android.contract.NotFoundException::class.java) {
+            HolderNative.cardKeyphrases(project.projectId, "missing", "en")
+        }
+        assertNotNull(saved.cardId)
+    }
+
+    @Test
     fun cardNeighbours_comeFromCoreThroughJni() {
         initialize()
         val project = HolderNative.createProject("Neighbours")

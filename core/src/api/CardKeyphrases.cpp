@@ -19,6 +19,7 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   if (request.project_id.empty()) throw InvalidArgument("project_id must not be empty.");
   if (request.card_id.empty()) throw InvalidArgument("card_id must not be empty.");
   check_keyphrase_request(request.limit, request.max_words);
+  check_term_budget(request.budget_ms);
   if (!holder::project::ProjectRepo(context.db).get(request.project_id))
     throw NotFound("Project not found.");
   auto card = holder::index::indexed_card_text(context.db, request.project_id, request.card_id);
@@ -37,7 +38,8 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   for (const auto& token : read.tokens)
     if (token.unit) distinct.insert(token.normalized);
   const std::vector<std::string> terms(distinct.begin(), distinct.end());
-  const auto found = lookup_project_terms(context, request.project_id, request.language, terms);
+  const auto found =
+      lookup_project_terms(context, request.project_id, request.language, terms, request.budget_ms);
   std::unordered_map<std::string, double> rarity;
   for (std::size_t i = 0; i < terms.size(); ++i)
     rarity.emplace(

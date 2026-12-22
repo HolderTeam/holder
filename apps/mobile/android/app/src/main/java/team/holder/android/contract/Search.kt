@@ -169,6 +169,8 @@ data class TermStatisticsRequest(
     val language: String? = null,
     /** At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them: lookups are exact. */
     val terms: List<String>,
+    /** How long to spend counting cards that changed, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. */
+    val budgetMs: Int = 2000,
 )
 
 /** A card to find keyphrases in, weighed against its project. */
@@ -183,6 +185,8 @@ data class CardKeyphrasesRequest(
     val limit: Int = 10,
     /** The most words in a phrase. */
     val maxWords: Int = 3,
+    /** How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. */
+    val budgetMs: Int = 2000,
 )
 
 /** The search operations of core's C API. Each fails with a [ContractException]. */
@@ -250,8 +254,8 @@ object Search {
      * Counts words and numbers in each card's title and body, as search indexes them, by the
      * forms tokenize's stems scheme gives them in the language; stopwords are counted too.
      * Counts are kept on this device, never in project files, and brought up to date as they
-     * are read, so a read may take a while after many changes. It stops counting after a
-     * couple of seconds and says so; the work done is kept.
+     * are read, so a read may take a while after many changes. It stops counting when its
+     * budget runs out, two seconds unless asked for less, and says so; the work done is kept.
      */
     external fun getTermStatistics(
         contextHandle: Long,

@@ -130,7 +130,7 @@ def test_card_keyphrases_refuse_missing_and_trashed_cards(transport):
 
 
 @pytest.mark.parametrize("fields", [{"limit": 0}, {"limit": 101}, {"max_words": 0}, {"max_words": 6},
-                                    {"language": ""}])
+                                    {"language": ""}, {"budget_ms": 0}, {"budget_ms": 2001}])
 def test_card_keyphrases_refuse_bad_requests(transport, fields):
     project, ids = project_with_cards(transport)
     request = {"project_id": project, "card_id": ids[0], "language": "en", "limit": 10, "max_words": 3, **fields}

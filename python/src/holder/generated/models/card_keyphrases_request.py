@@ -21,6 +21,10 @@ class CardKeyphrasesRequest:
         language (None | str): The card's language, or null to read it without one. Required: the caller chooses.
         limit (int | Unset): The most phrases to return. Default: 10.
         max_words (int | Unset): The most words in a phrase. Default: 3.
+        budget_ms (int | Unset): How long to spend counting the project's cards that changed, as get_term_statistics
+            does, in milliseconds. At least one card is counted,
+            and a call may pass its budget by one card's counting and one save. A caller that must keep
+            other writes waiting briefly, such as Android's save lane, asks for short reads in turn. Default: 2000.
     """
 
     project_id: str
@@ -28,6 +32,7 @@ class CardKeyphrasesRequest:
     language: None | str
     limit: int | Unset = 10
     max_words: int | Unset = 3
+    budget_ms: int | Unset = 2000
 
     def to_dict(self) -> dict[str, Any]:
         project_id = self.project_id
@@ -40,6 +45,8 @@ class CardKeyphrasesRequest:
         limit = self.limit
 
         max_words = self.max_words
+
+        budget_ms = self.budget_ms
 
         field_dict: dict[str, Any] = {}
 
@@ -54,6 +61,8 @@ class CardKeyphrasesRequest:
             field_dict["limit"] = limit
         if max_words is not UNSET:
             field_dict["max_words"] = max_words
+        if budget_ms is not UNSET:
+            field_dict["budget_ms"] = budget_ms
 
         return field_dict
 
@@ -75,12 +84,15 @@ class CardKeyphrasesRequest:
 
         max_words = d.pop("max_words", UNSET)
 
+        budget_ms = d.pop("budget_ms", UNSET)
+
         card_keyphrases_request = cls(
             project_id=project_id,
             card_id=card_id,
             language=language,
             limit=limit,
             max_words=max_words,
+            budget_ms=budget_ms,
         )
 
         return card_keyphrases_request

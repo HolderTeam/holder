@@ -414,6 +414,25 @@ TEST_CASE("Term statistics match a recount after random changes", "[terms]") {
   }
 }
 
+TEST_CASE("Short budgets count a project over several reads", "[terms]") {
+  Fixture f;
+  for (int i = 0; i < 40; ++i)
+    f.create(
+        "Card " + std::to_string(i),
+        "Words to count, a few of them, in card " + std::to_string(i)
+    );
+  // At least one card a read: a one-millisecond budget still finishes, read by read.
+  int reads = 0;
+  TermStatistics stats;
+  do {
+    stats = holder::contract::get_term_statistics(*f.context, {f.project_id, "en", {"card"}, 1});
+    ++reads;
+    REQUIRE(reads <= 40);
+  } while (!stats.complete);
+  CHECK(stats.counted_cards == 40);
+  CHECK(stats.terms[0].cards == 40);
+}
+
 TEST_CASE("Term statistics refuse bad requests", "[terms]") {
   Fixture f;
   CHECK_THROWS_AS(
@@ -423,6 +442,16 @@ TEST_CASE("Term statistics refuse bad requests", "[terms]") {
   CHECK_THROWS_AS(f.stats(std::vector<std::string>(1001, "a")), holder::contract::InvalidArgument);
   CHECK_THROWS_AS(f.stats({std::string(64 * 1024 + 1, 'a')}), holder::contract::InvalidArgument);
   CHECK(f.stats({std::string(64 * 1024, 'a')}).terms[0].cards == 0);
+  for (const std::int32_t budget : {0, -1, 2001}) {
+    CHECK_THROWS_AS(
+        holder::contract::get_term_statistics(*f.context, {f.project_id, "en", {"a"}, budget}),
+        holder::contract::InvalidArgument
+    );
+    CHECK_THROWS_AS(
+        holder::contract::get_card_keyphrases(*f.context, {f.project_id, "c", "en", 10, 3, budget}),
+        holder::contract::InvalidArgument
+    );
+  }
 
   // And over C, where the list is checked too.
   const char* terms[] = {"a", nullptr};

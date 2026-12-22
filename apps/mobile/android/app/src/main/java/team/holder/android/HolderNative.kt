@@ -2,6 +2,10 @@ package team.holder.android
 
 import android.content.Context
 import team.holder.android.contract.Card
+import team.holder.android.contract.CardKeyphrases
+import team.holder.android.contract.CardKeyphrasesRequest
+import team.holder.android.contract.TermStatistics
+import team.holder.android.contract.TermStatisticsRequest
 import team.holder.android.contract.ProjectCardActivity
 import team.holder.android.contract.CardListItem
 import team.holder.android.contract.CardBreadcrumbKind
@@ -1478,6 +1482,45 @@ object HolderNative {
             .sortedBy { it.startAt }
     }
 
+    /** [terms]' counts across [projectId]'s live cards (see get_term_statistics), by
+     * tokenize's stems forms in [language]. Counting writes derived rows, so it runs on the save
+     * lane, in reads of [TERM_READ_BUDGET_MS] each: the user's saves go between them. Stops after
+     * [patienceMs] with the last result, which says whether it is complete. */
+    fun termStatistics(
+        projectId: String,
+        language: String?,
+        terms: List<String>,
+        patienceMs: Long = TERM_PATIENCE_MS,
+    ): TermStatistics = inShortReads(patienceMs, { it.complete }) { handle ->
+        Search.getTermStatistics(handle, TermStatisticsRequest(projectId, language, terms, TERM_READ_BUDGET_MS))
+    }
+
+    /** The phrases that best say what [cardId] is about among [projectId]'s cards (see
+     * get_card_keyphrases), counting the project's terms as [termStatistics] does. */
+    fun cardKeyphrases(
+        projectId: String,
+        cardId: String,
+        language: String?,
+        limit: Int = 10,
+        patienceMs: Long = TERM_PATIENCE_MS,
+    ): CardKeyphrases = inShortReads(patienceMs, { it.complete }) { handle ->
+        Search.getCardKeyphrases(
+            handle,
+            CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = TERM_READ_BUDGET_MS),
+        )
+    }
+
+    /** Repeats [read] on the save lane, each its own call, until [done] or [patienceMs] pass.
+     * Derived rows only, so no call counts as a change for sync. */
+    private fun <T> inShortReads(patienceMs: Long, done: (T) -> Boolean, read: (Long) -> T): T {
+        val until = System.nanoTime() + patienceMs * 1_000_000
+        while (true) {
+            val result = saveLane.callWithoutChange(read)
+            if (done(result) || System.nanoTime() >= until) return result
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        }
+    }
+
     fun searchCards(projectId: String, query: String, limit: Int = 50, includeAttachments: Boolean = false): List<HolderSearchResult> =
         readLane.call { handle ->
             val cards = Search.searchCards(handle, projectId, query, limit)
@@ -2003,3 +2046,10 @@ object HolderNative {
         card.createdAt, card.updatedAt, card.sortKey, card.deletedAt,
     )
 }
+
+/** One term-count read on the save lane: long enough to count a few cards, short enough that a
+ * save waiting behind it isn't noticed. */
+private const val TERM_READ_BUDGET_MS = 50
+
+/** How long [HolderNative.termStatistics] keeps counting before giving what it has. */
+private const val TERM_PATIENCE_MS = 10_000L

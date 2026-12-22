@@ -7772,9 +7772,9 @@ paths:
 
         Counts are kept on this device, never in project files, and brought up to date as they
 
-        are read, so a read may take a while after many changes. It stops counting after a
+        are read, so a read may take a while after many changes. It stops counting when its
 
-        couple of seconds and says so; the work done is kept.'
+        budget runs out, two seconds unless asked for less, and says so; the work done is kept.'
       requestBody:
         content:
           application/json:
@@ -10155,6 +10155,14 @@ components:
             most phrases to return., default: 10}
         max_words: {type: integer, maximum: 5, minimum: 1, format: int32, title: Max Words, description: The
             most words in a phrase., default: 3}
+        budget_ms: {type: integer, maximum: 2000, minimum: 1, format: int32, title: Budget Ms, description: 'How
+            long to spend counting the project''s cards that changed, as get_term_statistics does, in
+            milliseconds. At least one card is counted,
+
+            and a call may pass its budget by one card''s counting and one save. A caller that must keep
+
+            other writes waiting briefly, such as Android''s save lane, asks for short reads in turn.',
+          default: 2000}
       additionalProperties: false
       type: object
       required: [project_id, card_id, language]
@@ -13462,6 +13470,13 @@ components:
             them:
 
             lookups are exact.'
+        budget_ms: {type: integer, maximum: 2000, minimum: 1, format: int32, title: Budget Ms, description: 'How
+            long to spend counting cards that changed, in milliseconds. At least one card is counted,
+
+            and a call may pass its budget by one card''s counting and one save. A caller that must keep
+
+            other writes waiting briefly, such as Android''s save lane, asks for short reads in turn.',
+          default: 2000}
       additionalProperties: false
       type: object
       required: [project_id, language, terms]

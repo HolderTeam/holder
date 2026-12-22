@@ -477,7 +477,8 @@ SCENARIOS = (
     ("test_term_statistics", "test_term_statistics_share_counts_between_equivalent_tags[{transport}]",
      "Keep counts by the primary subtag", ("C", "HTTP"), ("get_term_statistics",)),
     ("test_term_statistics", "test_term_statistics_refuse_unknown_projects_and_too_many_terms[{transport}]",
-     "Refuse an unknown project and more than 1,000 terms", ("C", "HTTP"), ("get_term_statistics",)),
+     "Refuse an unknown project, more than 1,000 terms and a budget out of range", ("C", "HTTP"),
+     ("get_term_statistics",)),
     *(("test_keyphrases", f"test_keyphrases_match_the_reference_for_each_example[{{transport}}-{name}]",
        f"Match the Python reference for {name}", ("C", "HTTP"), ("extract_keyphrases", "tokenize"))
       for name in sorted(path.name for path in TEXTS.glob("*.txt"))),
@@ -506,7 +507,8 @@ SCENARIOS = (
     ("test_card_keyphrases", "test_card_keyphrases_refuse_missing_and_trashed_cards[{transport}]",
      "Refuse a missing project, a missing card and a trashed card", ("C", "HTTP"), ("get_card_keyphrases", "trash_card")),
     *(("test_card_keyphrases", f"test_card_keyphrases_refuse_bad_requests[{{transport}}-fields{i}]",
-       "Refuse a limit, length or language out of range", ("C", "HTTP"), ("get_card_keyphrases",)) for i in range(5)),
+       "Refuse a limit, length, language or budget out of range", ("C", "HTTP"), ("get_card_keyphrases",))
+      for i in range(7)),
     ("test_keyphrases", "test_keyphrases_take_defaults_over_http[HTTP]",
      "Take the default limit and length when left out", ("HTTP",), ("extract_keyphrases",)),
     ("test_keyphrases", "test_the_daemon_limits_keyphrase_bodies[HTTP]",

@@ -3,6 +3,7 @@
 #include "api/Contract.h"
 #include "index/TermCounts.h"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -16,12 +17,16 @@ struct ProjectTerms {
   holder::index::TermTotals totals;
 };
 
-/// [terms]' counts in [project_id], counting changed cards first within a couple of seconds.
+/// [terms]' counts in [project_id], counting changed cards first for up to [budget_ms].
 ProjectTerms lookup_project_terms(
     holder_context& context,
     const std::string& project_id,
     const std::optional<std::string>& language,
-    const std::vector<std::string>& terms
+    const std::vector<std::string>& terms,
+    std::int32_t budget_ms
 );
+
+/// Refuses a budget outside 1 to 2,000 milliseconds.
+void check_term_budget(std::int32_t budget_ms);
 
 } // namespace holder::contract

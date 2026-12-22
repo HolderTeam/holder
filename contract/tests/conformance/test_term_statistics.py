@@ -95,3 +95,11 @@ def test_term_statistics_refuse_unknown_projects_and_too_many_terms(transport):
     with pytest.raises(OperationError) as error:
         transport.call("get_term_statistics", request={"project_id": project, "language": "en", "terms": ["a"] * 1001})
     assert error.value.kind == "InvalidArgument"
+    for budget in (0, 2001):
+        with pytest.raises(OperationError) as error:
+            transport.call("get_term_statistics", request={"project_id": project, "language": "en", "terms": ["a"],
+                                                           "budget_ms": budget})
+        assert error.value.kind == "InvalidArgument"
+    result = transport.call("get_term_statistics", request={"project_id": project, "language": "en", "terms": ["a"],
+                                                            "budget_ms": 1})
+    assert result["complete"]

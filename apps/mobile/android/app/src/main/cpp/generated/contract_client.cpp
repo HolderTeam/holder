@@ -5299,6 +5299,7 @@ bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holde
   static const jfieldID field_project_id = env->GetFieldID(type, "projectId", "Ljava/lang/String;");
   static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
   static const jfieldID field_terms = env->GetFieldID(type, "terms", "Ljava/util/List;");
+  static const jfieldID field_budget_ms = env->GetFieldID(type, "budgetMs", "I");
   out = holder_term_statistics_request{};
   {
     Locals locals(env);
@@ -5321,6 +5322,11 @@ bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holde
                         [&](jobject item, const char*& element) { return c_text(env, static_cast<jstring>(item), keep, element); }))
       return false;
   }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.budget_ms)>>>();
+    *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.budget_ms)>>>(env->GetIntField(object, field_budget_ms));
+    out.budget_ms = held;
+  }
   return !env->ExceptionCheck();
 }
 
@@ -5332,6 +5338,7 @@ bool from_java_holder_card_keyphrases_request(JNIEnv* env, jobject object, holde
   static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
   static const jfieldID field_limit = env->GetFieldID(type, "limit", "I");
   static const jfieldID field_max_words = env->GetFieldID(type, "maxWords", "I");
+  static const jfieldID field_budget_ms = env->GetFieldID(type, "budgetMs", "I");
   out = holder_card_keyphrases_request{};
   {
     Locals locals(env);
@@ -5360,6 +5367,11 @@ bool from_java_holder_card_keyphrases_request(JNIEnv* env, jobject object, holde
     auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.max_words)>>>();
     *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.max_words)>>>(env->GetIntField(object, field_max_words));
     out.max_words = held;
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.budget_ms)>>>();
+    *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.budget_ms)>>>(env->GetIntField(object, field_budget_ms));
+    out.budget_ms = held;
   }
   return !env->ExceptionCheck();
 }

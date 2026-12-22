@@ -91,8 +91,8 @@ def register(contract: Contract) -> None:
         Counts words and numbers in each card's title and body, as search indexes them, by the
         forms tokenize's stems scheme gives them in the language; stopwords are counted too.
         Counts are kept on this device, never in project files, and brought up to date as they
-        are read, so a read may take a while after many changes. It stops counting after a
-        couple of seconds and says so; the work done is kept.
+        are read, so a read may take a while after many changes. It stops counting when its
+        budget runs out, two seconds unless asked for less, and says so; the work done is kept.
         """
 
     @contract.route("POST", "/search/card-keyphrases",

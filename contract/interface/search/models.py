@@ -110,6 +110,10 @@ class TermStatisticsRequest(Record):
     terms: Annotated[list[str], Field(max_length=1000)]
     """At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them:
     lookups are exact."""
+    budget_ms: Annotated[Int32, Field(ge=1, le=2000)] = 2000
+    """How long to spend counting cards that changed, in milliseconds. At least one card is counted,
+    and a call may pass its budget by one card's counting and one save. A caller that must keep
+    other writes waiting briefly, such as Android's save lane, asks for short reads in turn."""
 
 
 class TermStatistic(Record):
@@ -166,6 +170,10 @@ class CardKeyphrasesRequest(Record):
     """The most phrases to return."""
     max_words: Annotated[Int32, Field(ge=1, le=5)] = 3
     """The most words in a phrase."""
+    budget_ms: Annotated[Int32, Field(ge=1, le=2000)] = 2000
+    """How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted,
+    and a call may pass its budget by one card's counting and one save. A caller that must keep
+    other writes waiting briefly, such as Android's save lane, asks for short reads in turn."""
 
 
 class CardKeyphrase(Record):
