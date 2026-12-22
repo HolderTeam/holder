@@ -63,17 +63,31 @@ def local_object(path):
     return subprocess.check_output(['git', 'rev-parse', '--verify', f'HEAD:{path}'], text=True).strip()
 
 
-def recipe(job):
-    # Scheduling can change independently of what the native runner builds and tests.
-    result = {key: value for key, value in job.items() if key not in ('if', 'needs')}
-    if 'steps' in result:
-        # Replacing a same-run artifact on a PR changes publication, not the build or its tests.
-        result['steps'] = [
+def without_upload_overwrite(job):
+    if 'steps' not in job:
+        return job
+    # Replacing a same-run artifact on a PR changes publication, not the build or its tests.
+    return {
+        **job,
+        'steps': [
             {**step, 'with': {key: value for key, value in step['with'].items() if key != 'overwrite'}}
             if step.get('uses', '').startswith('actions/upload-artifact@') and 'overwrite' in step.get('with', {})
-            else step for step in result['steps']
-        ]
-    return result
+            else step for step in job['steps']
+        ],
+    }
+
+
+def recipe(job):
+    # Scheduling can change independently of what the native runner builds and tests.
+    return without_upload_overwrite({key: value for key, value in job.items() if key not in ('if', 'needs')})
+
+
+def reusable_recipe(workflow):
+    return {**workflow, 'jobs': {name: without_upload_overwrite(job) for name, job in workflow['jobs'].items()}}
+
+
+def workflow_at(blob):
+    return yaml.safe_load(base64.b64decode(api(f'git/blobs/{blob}')['content']))
 
 
 def sdk_asset(selection, platform):
@@ -126,10 +140,12 @@ def find_reuse(suite, platform, output, selection_path):
     job = yaml.safe_load(Path(WORKFLOW).read_text())['jobs'][job_id]
     source_recipe = recipe(job)
     name = job.get('name', job_id) + (' / build' if suite == 'daemon' else '')
-    paths = ['VERSION', *SOURCE_INPUTS[suite]]
-    if suite == 'daemon':
-        paths.append(f'.github/workflows/daemon-{platform}-backend.yml')
-    expected = {path: local_object(path) for path in paths}
+    expected = {path: local_object(path) for path in ('VERSION', *SOURCE_INPUTS[suite])}
+    backend_path = f'.github/workflows/daemon-{platform}-backend.yml' if suite == 'daemon' else None
+    if backend_path:
+        backend_blob = local_object(backend_path)
+        backend_file = Path(WORKFLOW).with_name(f'daemon-{platform}-backend.yml')
+        backend_recipe = reusable_recipe(yaml.safe_load(backend_file.read_text()))
     current_sdk = sdk_asset(json.loads(selection_path.read_text()), platform) if selection_path else None
     week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).strftime('%Y-%m-%dT%H:%M:%SZ')
     runs = api('actions/workflows/shared-ci.yml/runs', branch='main', event='push', status='completed',
@@ -142,9 +158,15 @@ def find_reuse(suite, platform, output, selection_path):
         if any(object_at(commit, path) != identity for path, identity in expected.items()):
             continue
         workflow_blob = object_at(commit, WORKFLOW)
-        previous = yaml.safe_load(base64.b64decode(api(f'git/blobs/{workflow_blob}')['content']))
+        previous = workflow_at(workflow_blob)
         if recipe(previous['jobs'].get(job_id, {})) != source_recipe:
             continue
+        if backend_path:
+            prior_backend_blob = object_at(commit, backend_path)
+            if not prior_backend_blob or (
+                prior_backend_blob != backend_blob and reusable_recipe(workflow_at(prior_backend_blob)) != backend_recipe
+            ):
+                continue
         jobs = api(f"actions/runs/{run['id']}/jobs", per_page=100)['jobs']
         if not any(item['name'] == name and item['status'] == 'completed' and
                    item['conclusion'] == 'success' and item.get('runner_name') for item in jobs):

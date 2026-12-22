@@ -1,4 +1,5 @@
 import base64
+from copy import deepcopy
 import importlib.util
 import json
 from pathlib import Path
@@ -74,6 +75,41 @@ class NativeReuseTests(unittest.TestCase):
             self.assertEqual((root / 'good/release/holder-daemon-commit.txt').read_text().strip(), commit)
             with self.assertRaisesRegex(ValueError, 'does not match'):
                 CI.stage_artifact(archive, root / 'bad', 'daemon', commit, {**sdk, 'commit': 'c' * 40})
+
+    def test_daemon_candidates_compare_the_reusable_workflow_without_upload_overwrite(self):
+        shared_path = ROOT / CI.WORKFLOW
+        shared = yaml.safe_load(shared_path.read_text())
+        source = {'id': 12, 'head_sha': 'a' * 40, 'head_branch': 'main', 'event': 'push',
+                  'head_repository': {'full_name': CI.REPOSITORY}, 'path': str(shared_path)}
+        for platform in ('macos', 'windows'):
+            backend_path = f'.github/workflows/daemon-{platform}-backend.yml'
+            current = yaml.safe_load((ROOT / backend_path).read_text())
+            previous = deepcopy(current)
+            upload = next(step for step in previous['jobs']['build']['steps']
+                          if step.get('uses', '').startswith('actions/upload-artifact@'))
+            upload['with'].pop('overwrite')
+            changed = deepcopy(previous)
+            changed['jobs']['build']['if'] = 'false'
+
+            def object_at(commit, path):
+                if path == str(shared_path):
+                    return 'shared'
+                if path == backend_path:
+                    return 'previous-backend'
+                return 'same'
+
+            for workflow, matches in ((previous, True), (changed, False)):
+                workflows = {'shared': shared, 'previous-backend': workflow}
+                with (
+                    self.subTest(platform=platform, matches=matches),
+                    patch.object(CI, 'WORKFLOW', str(shared_path)),
+                    patch.object(CI, 'local_object', return_value='same'),
+                    patch.object(CI, 'object_at', side_effect=object_at),
+                    patch.object(CI, 'workflow_at', side_effect=workflows.__getitem__),
+                    patch.object(CI, 'api', side_effect=[{'workflow_runs': [source]}, {'jobs': []}]) as api,
+                ):
+                    CI.find_reuse('daemon', platform, Path('unused'), None)
+                    self.assertEqual(api.call_count, 2 if matches else 1)
 
     def test_artifact_selection_requires_current_digest_and_rejects_duplicates(self):
         artifact = {'name': 'desktop', 'id': 12, 'expired': False, 'digest': 'sha256:' + '1' * 64}

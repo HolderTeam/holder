@@ -1,6 +1,7 @@
 """SDK selection, cache integrity and provenance checks without network access."""
 
 import hashlib
+from http.client import IncompleteRead
 import importlib.util
 import io
 import json
@@ -125,21 +126,26 @@ class SDKTests(unittest.TestCase):
         with patch.object(sdk, "read_url", side_effect=sdk.urllib.error.URLError("offline")):
             self.assertIsNone(sdk.shelf("b" * 40, "RelWithDebInfo", self.root / "out", "linux", "x86_64"))
 
-    def test_shelf_archive_transport_failures_are_misses(self) -> None:
+    def test_shelf_transport_failures_are_misses_for_both_index_and_archive(self) -> None:
         shelved = self.shelved()
-        url = shelved["asset"]["url"]
-        for error in (HTTPError(url, 503, "Service Unavailable", None, io.BytesIO()),
-                      TimeoutError("read timed out")):
-            with self.subTest(error=error):
-                def read(address: str) -> bytes:
-                    if address == url:
-                        raise error
-                    return shelved["read"](address)
+        archive_url = shelved["asset"]["url"]
+        for url in (archive_url.rsplit("/", 1)[0] + "/sdk-index.json", archive_url):
+            for error in (HTTPError(url, 503, "Service Unavailable", None, io.BytesIO()),
+                          TimeoutError("read timed out"), IncompleteRead(b"partial")):
+                with self.subTest(url=url, error=error):
+                    def read(address: str) -> bytes:
+                        if address == url:
+                            raise error
+                        return shelved["read"](address)
 
-                with patch.object(sdk, "read_url", side_effect=read):
-                    self.assertIsNone(sdk.shelf(shelved["tree"], "RelWithDebInfo", self.root / "out",
-                                                "linux", "x86_64"))
-                    self.assertFalse((self.root / "out").exists())
+                    with patch.object(sdk, "read_url", side_effect=read):
+                        self.assertIsNone(sdk.shelf(shelved["tree"], "RelWithDebInfo", self.root / "out",
+                                                    "linux", "x86_64"))
+                        self.assertFalse((self.root / "out").exists())
+
+    def test_shelf_malformed_index_is_fatal(self) -> None:
+        with patch.object(sdk, "read_url", return_value=b""), self.assertRaises(json.JSONDecodeError):
+            sdk.shelf("b" * 40, "RelWithDebInfo", self.root / "out", "linux", "x86_64")
 
     def test_shelf_archive_access_error_is_fatal(self) -> None:
         shelved = self.shelved()
