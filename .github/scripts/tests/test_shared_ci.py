@@ -316,6 +316,8 @@ class SharedCITests(unittest.TestCase):
                 self.assertNotIn(f'sdk-{other}', needs)
         for platform in ('macos', 'windows'):
             self.assertIn('daemon-linux', JOBS[f'daemon-{platform}']['needs'])
+        self.assertIn('daemon-conformance', JOBS['daemon-macos']['needs'])
+        self.assertIn('conformance', CI.read('daemon-ci')['jobs']['macos']['needs'])
         self.assertIn('sdk-linux', JOBS['python-live']['needs'])
         self.assertEqual(set(JOBS['python-sanitizers']['needs']), {'python-changes', 'sdk-linux'})
         self.assertIn('python-sanitizers', JOBS['python-result']['needs'])
@@ -359,14 +361,31 @@ class SharedCITests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, valid, result.stderr)
 
     def test_python_release_checks_linux_wheels_first(self):
-        jobs = CI.read('release-holder-python-pypi')['jobs']
+        workflow = CI.read('release-holder-python-pypi')
+        jobs = workflow['jobs']
         linux = jobs['native-linux']
         other = jobs['native']
+        self.assertIn('labeled', workflow[True]['pull_request']['types'])
+        self.assertIn("github.event.label.name == 'ci:full-python-wheels'", jobs['portable']['if'])
+        self.assertIn("github.event_name == 'workflow_dispatch'", jobs['portable']['outputs']['full-rehearsal'])
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:full-python-wheels')",
+                      jobs['portable']['outputs']['full-rehearsal'])
+        self.assertEqual(json.loads(jobs['core-sdk']['with']['platforms']), ['linux'])
+        self.assertFalse(jobs['core-sdk']['with']['aggregate'])
+        self.assertEqual(json.loads(jobs['desktop-sdk']['with']['platforms']), ['macos', 'windows'])
+        self.assertTrue(jobs['desktop-sdk']['with']['aggregate'])
+        self.assertEqual(set(jobs['desktop-sdk']['needs']), {'portable', 'native-linux'})
+        self.assertIn("needs.portable.outputs.full-rehearsal == 'true'", jobs['desktop-sdk']['if'])
+        self.assertIn("inputs.release_manifest == ''", jobs['desktop-sdk']['if'])
         self.assertEqual(linux['strategy']['matrix']['platform'], ['linux'])
         self.assertEqual(other['strategy']['matrix']['platform'], ['macos', 'windows'])
         self.assertEqual(linux['strategy']['matrix']['python'], other['strategy']['matrix']['python'])
         self.assertIn('native-linux', other['needs'])
         self.assertIn("needs.native-linux.result == 'success'", other['if'])
+        self.assertIn('desktop-sdk', other['needs'])
+        self.assertIn("needs.portable.outputs.full-rehearsal == 'true'", other['if'])
+        self.assertIn("needs.desktop-sdk.result == 'success'", other['if'])
+        self.assertIn("needs.desktop-sdk.result == 'skipped' && inputs.release_manifest != ''", other['if'])
         self.assertEqual(set(jobs['distributions']['needs']), {'portable', 'native-linux', 'native'})
 
     def test_result_names_manual_release_and_android_paths(self):

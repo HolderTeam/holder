@@ -249,6 +249,10 @@ Standalone build-only inputs remain available when needed:
 | --- | --- | --- |
 | [Holder Python to PyPI](../../.github/workflows/release-holder-python-pypi.yml) | `destination=none`, `preview_number=0` | `holder-python-distributions`, `holder-python-release-manifest` (native wheels, universal wheel and sdist) |
 
+Matching pull requests build the portable distributions and native Linux wheels.
+Add the `ci:full-python-wheels` label to rehearse the macOS and Windows wheels
+and produce the full distribution manifest after the Linux wheels pass.
+
 Retain distribution manifests/digests from whichever runs are used. For Ubuntu
 packaging changes, reuse `Release / Launchpad`'s pull-request checks: they build
 unsigned source packages without uploading. Its manual dispatch uploads to the

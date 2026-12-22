@@ -718,6 +718,7 @@ jobs:
     needs:
     - daemon-resolve
     - daemon-linux
+    - daemon-conformance
     - sdk-macos
     permissions:
       actions: write

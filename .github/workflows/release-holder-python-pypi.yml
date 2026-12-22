@@ -6,6 +6,7 @@ run-name: ${{ inputs.release_request || github.event.pull_request.title || githu
 # previews use a fresh post-release version from main without changing repository versions.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - .github/workflows/release-holder-python-pypi.yml
       - python/**
@@ -58,10 +59,13 @@ defaults:
 
 jobs:
   portable:
-    if: inputs.prepared_release_ref == ''
+    if: inputs.prepared_release_ref == '' && (github.event.action != 'labeled' || github.event.label.name == 'ci:full-python-wheels')
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.config.outputs.version }}
+      full-rehearsal: >-
+        ${{ (github.event_name == 'workflow_dispatch' ||
+             contains(github.event.pull_request.labels.*.name, 'ci:full-python-wheels')) && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -155,7 +159,8 @@ jobs:
     uses: ./.github/workflows/core-sdk.yml
     with:
       build_type: Release
-      platforms: '["linux", "macos", "windows"]'
+      platforms: '["linux"]'
+      aggregate: false
 
   native-linux:
     name: native (${{ matrix.python }}, linux)
@@ -304,13 +309,27 @@ jobs:
           path: out/core-selection.json
           if-no-files-found: error
 
+  desktop-sdk:
+    if: needs.portable.outputs.full-rehearsal == 'true' && inputs.release_manifest == ''
+    needs: [portable, native-linux]
+    permissions:
+      actions: write
+      contents: read
+    uses: ./.github/workflows/core-sdk.yml
+    with:
+      build_type: Release
+      platforms: '["macos", "windows"]'
+      # The SDK index reads all Release SDK artifacts in this run, including Linux.
+      aggregate: true
+
   native:
     name: native (${{ matrix.python }}, ${{ matrix.platform }})
     if: >-
-      ${{ !cancelled() && needs.native-linux.result == 'success' &&
-          (needs.core-sdk.result == 'success' ||
-           (needs.core-sdk.result == 'skipped' && inputs.release_manifest != '')) }}
-    needs: [portable, core-sdk, native-linux]
+      ${{ !cancelled() && needs.portable.outputs.full-rehearsal == 'true' &&
+          needs.native-linux.result == 'success' &&
+          (needs.desktop-sdk.result == 'success' ||
+           (needs.desktop-sdk.result == 'skipped' && inputs.release_manifest != '')) }}
+    needs: [portable, core-sdk, native-linux, desktop-sdk]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false

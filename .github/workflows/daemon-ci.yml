@@ -192,8 +192,8 @@ jobs:
             --link-prefix "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$(git rev-parse HEAD)/" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
   macos:
-    # Run the shared daemon tests on Linux before spending macOS or Windows runner time.
-    needs: [resolve, core-sdk, linux]
+    # Wait for the Linux backend and HTTP conformance before starting the macOS build.
+    needs: [resolve, core-sdk, linux, conformance]
     permissions:
       actions: write
       contents: read
