@@ -342,11 +342,7 @@ class SharedCITests(unittest.TestCase):
         self.assertIn('core-selection-${{ runner.os', downloads[0]['with']['name'])
         producer = yaml.safe_load((CI.WORKFLOWS / 'core-sdk.yml').read_text())
         self.assertTrue(producer[True]['workflow_call']['inputs']['aggregate']['default'])
-        self.assertEqual(producer['jobs']['sdk']['strategy']['fail-fast'], False)
-        self.assertEqual(producer['jobs']['sdk']['needs'], 'sdk-linux')
-        self.assertEqual(producer['jobs']['sdk']['strategy']['matrix']['exclude'], [{'platform': 'linux'}])
         self.assertEqual(producer['jobs']['sdk-linux']['strategy']['matrix']['platform'], ['linux'])
-        self.assertEqual(set(producer['jobs']['index']['needs']), {'sdk-linux', 'sdk'})
         guard = next(step['run'] for step in action['runs']['steps'] if step.get('name') == "Verify the run selection's core tree")
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -359,6 +355,47 @@ class SharedCITests(unittest.TestCase):
                 (directory / 'out/core-selection.json').write_text(json.dumps({'core_tree': tree}))
                 result = subprocess.run(['bash', '-e', '-c', guard], cwd=directory, env=env, capture_output=True)
                 self.assertEqual(result.returncode == 0, valid, result.stderr)
+
+    def test_published_macos_sdk_is_checked_before_requesting_a_mac(self):
+        workflow = CI.read('core-sdk')
+        jobs = workflow['jobs']
+        lookup = jobs['sdk-macos-published']
+        native = jobs['sdk-macos']
+        self.assertEqual(lookup['runs-on'], 'ubuntu-24.04')
+        self.assertIn("!inputs.measure_cache", lookup['if'])
+        self.assertEqual(set(native['needs']), {'sdk-linux', 'sdk-macos-published'})
+        self.assertIn("inputs.measure_cache || needs.sdk-macos-published.outputs.found == 'false'", native['if'])
+        self.assertEqual(native['runs-on'], 'macos-15')
+        self.assertEqual(jobs['sdk-windows']['needs'], 'sdk-linux')
+        self.assertEqual(set(jobs['index']['needs']), {'sdk-linux', 'sdk-macos-published', 'sdk-macos', 'sdk-windows'})
+        self.assertIn('jobs.sdk-macos-published.outputs.commit',
+                      workflow[True]['workflow_call']['outputs']['commit']['value'])
+        uploads = [step for step in lookup['steps'] if 'upload-artifact' in step.get('uses', '')]
+        self.assertEqual([step['with']['name'] for step in uploads],
+                         ['core-selection-macos', 'core-sdk-macos-${{ inputs.build_type }}'])
+        self.assertTrue(all(step['if'] == "steps.shelf.outputs.found == 'true'" for step in uploads))
+        command = next(step['run'] for step in lookup['steps'] if step.get('id') == 'shelf')
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / 'scripts').mkdir()
+            (directory / 'scripts/core-sdk.py').write_text(
+                'import os\n'
+                'def shelf(tree, build_type, output, system, architecture, version=None):\n'
+                '    assert (tree, build_type, system, architecture, version) == '
+                '("tree", "Release", "macos", "arm64", "0.2.7")\n'
+                '    if os.environ["SHELF_RESULT"] == "invalid":\n'
+                '        raise ValueError("checksum mismatch")\n'
+                '    return output / "macos-sdk.tar.gz" if os.environ["SHELF_RESULT"] == "hit" else None\n'
+            )
+            output = directory / 'output'
+            env = {**os.environ, 'GITHUB_OUTPUT': str(output), 'TREE': 'tree', 'BUILD_TYPE': 'Release',
+                   'VERSION': '0.2.7'}
+            for shelf_result, found in [('hit', 'true'), ('miss', 'false'), ('invalid', None)]:
+                output.write_text('')
+                result = subprocess.run(['bash', '-e', '-c', command], cwd=directory,
+                                        env={**env, 'SHELF_RESULT': shelf_result}, capture_output=True)
+                self.assertEqual(result.returncode == 0, found is not None, result.stderr)
+                self.assertEqual(output.read_text(), f'found={found}\n' if found else '')
 
     def test_python_release_checks_linux_wheels_first(self):
         workflow = CI.read('release-holder-python-pypi')
