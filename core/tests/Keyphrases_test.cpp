@@ -185,7 +185,9 @@ TEST_CASE("Markdown keyphrases leave out an autolink within brackets", "[keyphra
         "See www.bracketed.example/?a&b now.\n",
         "See [https://bracketed.example](https://bracketed.example) now.\n",
         "See [www.bracketed.example](http://www.bracketed.example) now.\n",
-        "See [a@bracketed.example](mailto:a@bracketed.example) now.\n"}) {
+        "See [a@bracketed.example](mailto:a@bracketed.example) now.\n",
+        "See <www.bracketed@bracketed.example> now.\n",
+        "See www.bracketed@bracketed.example now.\n"}) {
     CAPTURE(text);
     for (const auto& key : keys(markdown(text))) {
       CHECK(key.find("bracket") == std::string::npos);

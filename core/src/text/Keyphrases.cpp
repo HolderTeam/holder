@@ -526,9 +526,9 @@ bool shows_only_address(std::string_view shown, std::string_view href) {
            href.substr(prefix.size()) == shown;
   };
   if (starts_with_scheme(shown)) return href == shown;
-  if (shown.starts_with("www.")) return prefixed("http://");
-  if (shown.find('@') != std::string_view::npos) return prefixed("mailto:");
-  return false;
+  // An email address may start with www. too, as www.quartz@example.com does.
+  if (shown.starts_with("www.") && prefixed("http://")) return true;
+  return shown.find('@') != std::string_view::npos && prefixed("mailto:");
 }
 
 int leave_span(MD_SPANTYPE type, void*, void* data) {
