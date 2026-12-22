@@ -418,6 +418,25 @@ class SharedCITests(unittest.TestCase):
                     self.assertEqual(self.result(suite, overrides={key: 'skipped'}, reused=key).returncode, 0)
                     self.assertNotEqual(self.result(suite, overrides={key: 'failure'}, reused=key).returncode, 0)
 
+    def test_reused_artifact_must_upload_before_native_job_is_skipped(self):
+        for suite in ('daemon', 'desktop'):
+            for platform in ('macos', 'windows'):
+                with self.subTest(suite=suite, platform=platform):
+                    key = f'{suite}-{platform}'
+                    lookup = JOBS[key + '-reuse']
+                    steps = {step.get('id'): step for step in lookup['steps']}
+                    self.assertTrue(steps['upload']['continue-on-error'])
+                    self.assertIn("steps.lookup.outcome == 'success'", steps['upload']['if'])
+                    self.assertIn("steps.upload.outcome == 'success'", steps['accepted']['if'])
+                    self.assertIn("steps.upload.outputs.artifact-id != ''", steps['accepted']['if'])
+                    self.assertEqual(lookup['outputs']['run_id'], '${{ steps.accepted.outputs.run_id }}')
+                    native = JOBS[key]
+                    if suite == 'daemon':
+                        native = CI.read(f'daemon-{platform}-backend')['jobs']['build']
+                    upload = next(step for step in native['steps'] if 'upload-artifact' in step.get('uses', ''))
+                    self.assertEqual(upload['with']['overwrite'], "${{ github.event_name == 'pull_request' }}")
+                    self.assertEqual(self.result(suite, overrides={key + '-reuse': 'success'}).returncode, 0)
+
     def test_python_release_checks_linux_wheels_first(self):
         workflow = CI.read('release-holder-python-pypi')
         jobs = workflow['jobs']

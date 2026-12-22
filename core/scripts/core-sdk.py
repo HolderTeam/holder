@@ -8,6 +8,7 @@ green builds are published, so a build whose core/ is unchanged needn't build co
 
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -251,7 +252,15 @@ def shelf(tree, build_type, output, system, architecture, version=None):
     require(PurePosixPath(asset["name"]).name == asset["name"], "Invalid SDK asset name")
     require(asset["url"] == base + asset["name"], "Unexpected SDK download URL")
     require(re.fullmatch(r"[0-9a-f]{64}", asset["sha256"]), "Invalid SDK checksum")
-    data = read_url(asset["url"])
+    try:
+        data = read_url(asset["url"])
+    except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.IncompleteRead) as error:
+        if isinstance(error, urllib.error.HTTPError):
+            if not (error.code in (408, 429) or 500 <= error.code < 600):
+                raise
+            error.close()
+        print(f"warning: holder-sdk archive download failed ({error}); SDK unavailable", file=sys.stderr)
+        return None
     require(len(data) == asset["size"] and hashlib.sha256(data).hexdigest() == asset["sha256"],
             "Downloaded SDK checksum or size mismatch")
     output.mkdir(parents=True, exist_ok=True)

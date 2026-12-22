@@ -527,6 +527,7 @@ jobs:
         with:
           name: holder-desktop-macos${{ inputs.build_type == 'release' && '-release' || '' }}
           path: apps/desktop/gtk/out/artifacts/macos-desktop/**
+          overwrite: ${{ github.event_name == 'pull_request' }}
           if-no-files-found: error
           retention-days: 7
 
@@ -746,6 +747,7 @@ jobs:
         with:
           name: holder-desktop-windows${{ inputs.build_type == 'release' && '-release' || '' }}
           path: apps/desktop/gtk/out/artifacts/windows-desktop/**
+          overwrite: ${{ github.event_name == 'pull_request' }}
           if-no-files-found: error
           retention-days: 7
 

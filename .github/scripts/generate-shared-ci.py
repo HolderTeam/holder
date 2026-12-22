@@ -178,24 +178,30 @@ def reuse_native_jobs(jobs):
             command = (f'timeout 180 "$RUNNER_TEMP/native-lookup/bin/python" .github/scripts/reuse-native-ci.py'
                        f' {suite} {platform} --output native-artifact')
             if suite in ('daemon', 'python'):
-                steps.append({'uses': 'actions/download-artifact@v8',
+                steps.append({'id': 'sdk', 'uses': 'actions/download-artifact@v8', 'continue-on-error': True,
                               'with': {'name': f'core-selection-{platform}', 'path': 'native-sdk'}})
                 command += ' --sdk-selection native-sdk/core-selection.json'
             steps.append({'id': 'lookup', 'name': 'Match a tested main build',
                           'run': 'python3 -m venv "$RUNNER_TEMP/native-lookup"\n'
                                  'timeout 60 "$RUNNER_TEMP/native-lookup/bin/pip" install PyYAML==6.0.2\n' + command,
                           'continue-on-error': True, 'env': {'GH_TOKEN': '${{ github.token }}'}})
+            if suite in ('daemon', 'python'):
+                steps[-1]['if'] = "steps.sdk.outcome == 'success'"
+            ready = "steps.lookup.outcome == 'success' && steps.lookup.outputs.run_id != ''"
             artifact = {'daemon': f'holder-daemon-{platform}-backend',
                         'desktop': f'holder-desktop-{platform}'}.get(suite)
             if artifact:
-                steps.append({'uses': 'actions/upload-artifact@v7', 'if': "steps.lookup.outputs.run_id != ''",
+                steps.append({'id': 'upload', 'uses': 'actions/upload-artifact@v7', 'if': ready,
+                              'continue-on-error': True,
                               'with': {'name': artifact, 'path': 'native-artifact/**',
                                        'include-hidden-files': True, 'if-no-files-found': 'error',
-                                       'retention-days': 7}})
+                                       'overwrite': True, 'retention-days': 7}})
+                ready += " && steps.upload.outcome == 'success' && steps.upload.outputs.artifact-id != ''"
             steps.append({
-                'name': 'Record the source run', 'if': "steps.lookup.outputs.run_id != ''",
+                'id': 'accepted', 'name': 'Record the source run', 'if': ready,
                 'env': {'RUN': '${{ steps.lookup.outputs.run_id }}', 'COMMIT': '${{ steps.lookup.outputs.commit }}'},
-                'run': 'printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\\n" '
+                'run': 'printf "run_id=%s\\n" "$RUN" >> "$GITHUB_OUTPUT"\n'
+                       'printf "Reused the tested %s %s result from [main run %s](%s/%s/actions/runs/%s) (%s).\\n" '
                        f'"{platform}" "{suite}" "$RUN" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" "$COMMIT" '
                        '>> "$GITHUB_STEP_SUMMARY"',
             })
@@ -204,7 +210,7 @@ def reuse_native_jobs(jobs):
                 'if': f"github.event_name == 'pull_request' && github.base_ref == 'main' && ({selected})",
                 'needs': parents, 'runs-on': 'ubuntu-24.04', 'timeout-minutes': 6,
                 'permissions': {'actions': 'read', 'contents': 'read'},
-                'outputs': {'run_id': '${{ steps.lookup.outputs.run_id }}'},
+                'outputs': {'run_id': '${{ steps.accepted.outputs.run_id }}'},
                 'steps': steps,
             }
             native['needs'].append(reuse)

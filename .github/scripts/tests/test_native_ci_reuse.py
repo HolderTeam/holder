@@ -17,6 +17,13 @@ SPEC.loader.exec_module(CI)
 
 
 class NativeReuseTests(unittest.TestCase):
+    def test_fallback_overwrite_does_not_change_the_native_recipe(self):
+        upload = {'uses': 'actions/upload-artifact@v7', 'with': {'name': 'desktop', 'path': 'out'}}
+        overwrite = {**upload, 'with': {**upload['with'], 'overwrite': "${{ github.event_name == 'pull_request' }}"}}
+        self.assertEqual(CI.recipe({'steps': [upload]}), CI.recipe({'steps': [overwrite]}))
+        self.assertNotEqual(CI.recipe({'steps': [upload]}),
+                            CI.recipe({'steps': [{**upload, 'with': {**upload['with'], 'path': 'different'}}]}))
+
     def test_reuse_requires_matching_inputs_and_a_successful_native_job_from_main(self):
         current = yaml.safe_load((ROOT / CI.WORKFLOW).read_text())['jobs']['core-macos']
         prior = {**current, 'if': 'different scheduling', 'needs': ['old-gate']}

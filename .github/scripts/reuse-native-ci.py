@@ -65,7 +65,15 @@ def local_object(path):
 
 def recipe(job):
     # Scheduling can change independently of what the native runner builds and tests.
-    return {key: value for key, value in job.items() if key not in ('if', 'needs')}
+    result = {key: value for key, value in job.items() if key not in ('if', 'needs')}
+    if 'steps' in result:
+        # Replacing a same-run artifact on a PR changes publication, not the build or its tests.
+        result['steps'] = [
+            {**step, 'with': {key: value for key, value in step['with'].items() if key != 'overwrite'}}
+            if step.get('uses', '').startswith('actions/upload-artifact@') and 'overwrite' in step.get('with', {})
+            else step for step in result['steps']
+        ]
+    return result
 
 
 def sdk_asset(selection, platform):
