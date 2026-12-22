@@ -48,6 +48,13 @@ groups:
         contribution: >
           utf8proc handles Unicode normalisation and case folding in Holder's text processing.
           This lets search treat equivalent text consistently across different ways of entering it.
+      - name: HTML Standard character references
+        url: https://html.spec.whatwg.org/multipage/named-characters.html
+        licence: CC BY 4.0, © WHATWG (Apple, Google, Mozilla, Microsoft)
+        licence_url: https://creativecommons.org/licenses/by/4.0/
+        contribution: >
+          The WHATWG's list of named character references lets Holder read a word written with
+          one in Markdown, such as café, as the word it shows when it finds what a card is about.
 
   - title: Documents and languages
     projects:

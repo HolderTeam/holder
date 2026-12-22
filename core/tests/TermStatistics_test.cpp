@@ -15,6 +15,7 @@
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
@@ -413,6 +414,76 @@ TEST_CASE("Term statistics match a recount after random changes", "[terms]") {
   }
 }
 
+TEST_CASE("Short budgets count a project over several reads", "[terms]") {
+  Fixture f;
+  for (int i = 0; i < 40; ++i)
+    f.create(
+        "Card " + std::to_string(i),
+        "Words to count, a few of them, in card " + std::to_string(i)
+    );
+  // At least one card a read: a one-millisecond budget still finishes, read by read.
+  int reads = 0;
+  TermStatistics stats;
+  do {
+    stats = holder::contract::get_term_statistics(*f.context, {f.project_id, "en", {"card"}, 1});
+    ++reads;
+    REQUIRE(reads <= 40);
+  } while (!stats.complete);
+  CHECK(stats.counted_cards == 40);
+  CHECK(stats.terms[0].cards == 40);
+}
+
+TEST_CASE("A zero budget counts nothing and writes nothing", "[terms]") {
+  Fixture f;
+  const auto first = f.create("Quokka", "Quokka words here.");
+  f.create("Other", "Other words here.");
+  const auto peek = [&] {
+    return holder::contract::get_term_statistics(
+        *f.context,
+        {f.project_id, "en", {"quokka", "word"}, 0}
+    );
+  };
+  const auto changes = [&] {
+    return sqlite3_total_changes64(f.context->db.handle());
+  };
+
+  // Never counted: no set is made.
+  auto before = changes();
+  auto stats = peek();
+  CHECK(changes() == before);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.live_cards == 2);
+  CHECK(stats.counted_cards == 0);
+  CHECK(f.sets() == 0);
+
+  // Counted: the same counts as a full read, still writing nothing.
+  const auto full = f.stats({"quokka", "word"});
+  REQUIRE(full.complete);
+  before = changes();
+  stats = peek();
+  CHECK(changes() == before);
+  CHECK(stats.complete);
+  CHECK(stats.counted_cards == full.counted_cards);
+  CHECK(stats.terms[0].cards == 1);
+  CHECK(stats.terms[1].cards == 2);
+
+  // Behind: the counts as they stand, incomplete, and the card waits for a read that counts.
+  f.update(first, "Changed text.");
+  before = changes();
+  stats = peek();
+  CHECK(changes() == before);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.terms[0].cards == 1);
+  CHECK(f.stats({"quokka"}).complete);
+
+  // Card keyphrases rank against the counts as they stand, writing nothing.
+  before = changes();
+  const auto keyphrases =
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, first, "en", 10, 3, 0});
+  CHECK(changes() == before);
+  CHECK(keyphrases.complete);
+}
+
 TEST_CASE("Term statistics refuse bad requests", "[terms]") {
   Fixture f;
   CHECK_THROWS_AS(
@@ -422,6 +493,16 @@ TEST_CASE("Term statistics refuse bad requests", "[terms]") {
   CHECK_THROWS_AS(f.stats(std::vector<std::string>(1001, "a")), holder::contract::InvalidArgument);
   CHECK_THROWS_AS(f.stats({std::string(64 * 1024 + 1, 'a')}), holder::contract::InvalidArgument);
   CHECK(f.stats({std::string(64 * 1024, 'a')}).terms[0].cards == 0);
+  for (const std::int32_t budget : {-1, 2001}) {
+    CHECK_THROWS_AS(
+        holder::contract::get_term_statistics(*f.context, {f.project_id, "en", {"a"}, budget}),
+        holder::contract::InvalidArgument
+    );
+    CHECK_THROWS_AS(
+        holder::contract::get_card_keyphrases(*f.context, {f.project_id, "c", "en", 10, 3, budget}),
+        holder::contract::InvalidArgument
+    );
+  }
 
   // And over C, where the list is checked too.
   const char* terms[] = {"a", nullptr};
@@ -572,6 +653,40 @@ TEST_CASE("A save counts the rows it removes, and cards that leave go in chunks"
   bare.db.exec("UPDATE cards SET deleted_at = 2 WHERE card_id != 'card-0';");
   const auto at_once = saves(100000);
   CHECK(left == at_once + 4); // 101 rows a card: two cards a save, over nine cards.
+}
+
+TEST_CASE(
+    "A lookup for text read at a revision is complete only with that text counted",
+    "[terms]"
+) {
+  Bare bare(3);
+  holder::index::TermCounts counts(bare.db);
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  auto read = holder::index::indexed_card_text(bare.db, "p", "card-1");
+  REQUIRE(read);
+  const holder::index::CountedText text{"card-1", read->revision};
+  CHECK(counts.lookup("p", kKey, split, {"T"}, later, text).complete);
+  CHECK(counts.peek("p", kKey, {"T"}, text).complete);
+
+  // Edited after its text was read, and counted again: the counts hold other text.
+  holder::index::FtsIndexer(bare.db).upsert_card("card-1", "p", "T", "changed");
+  CHECK(counts.lookup("p", kKey, split, {"T"}, later).complete);
+  CHECK_FALSE(counts.lookup("p", kKey, split, {"T"}, later, text).complete);
+  CHECK_FALSE(counts.peek("p", kKey, {"T"}, text).complete);
+  read = holder::index::indexed_card_text(bare.db, "p", "card-1");
+  REQUIRE(read);
+  CHECK(read->body == "changed");
+  CHECK(counts.peek("p", kKey, {"T"}, holder::index::CountedText{"card-1", read->revision}).complete
+  );
+
+  // Trashed after its text was read: counted without it, so not complete either.
+  const holder::index::CountedText kept{
+      "card-2",
+      holder::index::indexed_card_text(bare.db, "p", "card-2")->revision
+  };
+  bare.db.exec("UPDATE cards SET deleted_at = 2 WHERE card_id = 'card-2';");
+  CHECK(counts.lookup("p", kKey, split, {"T"}, later).complete);
+  CHECK_FALSE(counts.peek("p", kKey, {"T"}, kept).complete);
 }
 
 TEST_CASE("Totals never count cards that left before cleanup catches up", "[terms]") {
@@ -733,6 +848,23 @@ TEST_CASE("An interrupted count keeps totals in step with its cards", "[terms]")
   CHECK(failures > 8); // Failures before, within and after the chunks.
 }
 
+TEST_CASE("A read with nothing to count writes nothing", "[terms]") {
+  Bare bare(3);
+  holder::index::TermCounts counts(bare.db);
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  auto other = kKey;
+  other.language = "other";
+  counts.lookup("p", kKey, split, {"a"}, later);
+  counts.lookup("p", other, split, {"a"}, later);
+  // Moving back to the first set marks it most recent, once.
+  auto before = sqlite3_total_changes64(bare.db.handle());
+  counts.lookup("p", kKey, split, {"a"}, later);
+  CHECK(sqlite3_total_changes64(bare.db.handle()) == before + 1);
+  before = sqlite3_total_changes64(bare.db.handle());
+  CHECK(counts.lookup("p", kKey, split, {"a"}, later).complete);
+  CHECK(sqlite3_total_changes64(bare.db.handle()) == before);
+}
+
 TEST_CASE("Term statistics keep a few sets per project", "[terms]") {
   Bare bare(1);
   holder::index::TermCounts counts(bare.db);
@@ -756,6 +888,28 @@ TEST_CASE("Term statistics keep a few sets per project", "[terms]") {
   CHECK(
       std::string(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))) ==
       "l2,l3,l4,l5,l6,l7,l8,l9"
+  );
+  sqlite3_finalize(stmt);
+
+  // A set read again is the most recent, so the next new one evicts the one after it.
+  auto again = kKey;
+  again.language = "l2";
+  counts.lookup("p", again, split, {}, later);
+  again.language = "l10";
+  counts.lookup("p", again, split, {}, later);
+  REQUIRE(
+      sqlite3_prepare_v2(
+          bare.db.handle(),
+          "SELECT group_concat(language, ',') FROM (SELECT language FROM term_sets ORDER BY language);",
+          -1,
+          &stmt,
+          nullptr
+      ) == SQLITE_OK
+  );
+  REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
+  CHECK(
+      std::string(reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))) ==
+      "l10,l2,l4,l5,l6,l7,l8,l9"
   );
   sqlite3_finalize(stmt);
 
@@ -784,4 +938,117 @@ TEST_CASE("Term statistics keep a few sets per project", "[terms]") {
   REQUIRE(sqlite3_step(stmt) == SQLITE_ROW);
   CHECK(sqlite3_column_int(stmt, 0) == 0);
   sqlite3_finalize(stmt);
+}
+
+namespace {
+
+holder::contract::CardKeyphrases card_keyphrases(Fixture& f, const std::string& card) {
+  return holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 10, 1});
+}
+
+std::vector<std::string> card_keys(const holder::contract::CardKeyphrases& result) {
+  std::vector<std::string> out;
+  for (const auto& phrase : result.keyphrases)
+    out.push_back(phrase.key);
+  return out;
+}
+
+std::vector<std::pair<std::int32_t, std::int32_t>> offsets(
+    const std::vector<holder::contract::Span>& spans
+) {
+  std::vector<std::pair<std::int32_t, std::int32_t>> out;
+  for (const auto& span : spans)
+    out.emplace_back(span.start, span.end);
+  return out;
+}
+
+std::size_t position(const std::vector<std::string>& keys, const std::string& key) {
+  const auto found = std::find(keys.begin(), keys.end(), key);
+  REQUIRE(found != keys.end());
+  return static_cast<std::size_t>(found - keys.begin());
+}
+
+} // namespace
+
+TEST_CASE("Card keyphrases favour words rare in the project", "[terms][keyphrases]") {
+  Fixture f;
+  for (int i = 0; i < 6; ++i)
+    f.create("Note " + std::to_string(i), "Holder keeps notes. Notes about holder.");
+  const auto card = f.create("Zebra", "Holder quokka.");
+  const auto alone = holder::contract::extract_keyphrases(
+      {"# Zebra\n\nHolder quokka.", "en", holder::contract::KeyphraseRequestFormat::Markdown, 10, 1}
+  );
+  std::vector<std::string> plain;
+  for (const auto& phrase : alone.keyphrases)
+    plain.push_back(phrase.key);
+  CHECK(position(plain, "holder") < position(plain, "quokka"));
+  const auto result = card_keyphrases(f, card);
+  CHECK(result.complete);
+  CHECK(result.counted_cards == 7);
+  const auto keys = card_keys(result);
+  CHECK(position(keys, "quokka") < position(keys, "holder"));
+}
+
+TEST_CASE("Card keyphrases weigh the title and point into title and body", "[terms][keyphrases]") {
+  Fixture f;
+  const auto card = f.create("Search index", "The search index keeps cards. A search index.");
+  const auto result =
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 10, 3});
+  REQUIRE_FALSE(result.keyphrases.empty());
+  const auto& best = result.keyphrases.front();
+  CHECK(best.key == "search index");
+  CHECK(offsets(best.title) == std::vector<std::pair<std::int32_t, std::int32_t>>{{0, 12}});
+  CHECK(
+      offsets(best.body) == std::vector<std::pair<std::int32_t, std::int32_t>>{{4, 16}, {32, 44}}
+  );
+}
+
+TEST_CASE("Card keyphrases read the title as plain text", "[terms][keyphrases]") {
+  Fixture f;
+  // Markup in a title is its text: <iostream> is no HTML, and `code` no code span.
+  for (const auto& [title, key] : std::vector<std::pair<std::string, std::string>>{
+           {"<iostream>", "iostream"},
+           {"Use `rustup` *now*", "rustup"},
+           {"# Hashes", "hash"}
+       }) {
+    CAPTURE(title);
+    const auto card = f.create(title, "");
+    const auto result =
+        holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 10, 3});
+    bool found = false;
+    for (const auto& phrase : result.keyphrases)
+      if (phrase.key.find(key) != std::string::npos) {
+        found = true;
+        REQUIRE_FALSE(phrase.title.empty());
+        const auto& span = phrase.title.front();
+        CHECK(
+            title.substr(
+                static_cast<std::size_t>(span.start),
+                static_cast<std::size_t>(span.end - span.start)
+            ) == phrase.text.substr(0, static_cast<std::size_t>(span.end - span.start))
+        );
+      }
+    CHECK(found);
+  }
+}
+
+TEST_CASE("Card keyphrases refuse missing and trashed cards", "[terms][keyphrases]") {
+  Fixture f;
+  const auto card = f.create("Gone", "Soon trashed.");
+  using holder::contract::NotFound;
+  CHECK_THROWS_AS(card_keyphrases(f, "missing"), NotFound);
+  CHECK_THROWS_AS(
+      holder::contract::get_card_keyphrases(*f.context, {"missing", card, "en", 10, 3}),
+      NotFound
+  );
+  f.trash(card);
+  CHECK_THROWS_AS(card_keyphrases(f, card), NotFound);
+  CHECK_THROWS_AS(
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, "", "en", 10, 3}),
+      holder::contract::InvalidArgument
+  );
+  CHECK_THROWS_AS(
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, card, "en", 0, 3}),
+      holder::contract::InvalidArgument
+  );
 }

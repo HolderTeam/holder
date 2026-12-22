@@ -112,14 +112,19 @@ std::int64_t find_set(sqlite3* db, const std::string& project_id, const TermSetK
   std::optional<std::int64_t> set;
   if (find.step()) set = find.integer(0);
   find.reset();
-  const auto used = next_use(db);
   if (set) {
-    Statement(db, "UPDATE term_sets SET used = ? WHERE set_id = ?;")
-        .bind(1, used)
-        .bind(2, *set)
+    // Only when another set is more recent: a repeat read then writes nothing, and on a phone
+    // a write to commit is a flash sync.
+    Statement(
+        db,
+        "UPDATE term_sets SET used = (SELECT max(used) + 1 FROM term_sets) "
+        "WHERE set_id = ? AND used < (SELECT max(used) FROM term_sets);"
+    )
+        .bind(1, *set)
         .run();
     return *set;
   }
+  const auto used = next_use(db);
   Statement oldest(
       db,
       "SELECT set_id FROM term_sets WHERE project_id = ? ORDER BY used DESC LIMIT -1 OFFSET ?;"
@@ -261,6 +266,84 @@ struct CountedCard {
   std::map<std::string, std::int64_t> terms;
 };
 
+// [terms]' counts in [found], or none for no set. Checked in the same snapshot as the totals.
+// Complete only when the counted cards are the live ones at their revisions: a card changed after
+// its chunk was saved makes the result partial. Totals are given only when every counted card is
+// live: until cleanup catches up, they would count cards that have left, so they are held back.
+TermTotals totals(
+    holder::platform::Db& handle,
+    const std::string& project_id,
+    std::optional<std::int64_t> found,
+    const std::vector<std::string>& terms,
+    const std::optional<CountedText>& with
+) {
+  sqlite3* db = handle.handle();
+  const std::int64_t set = found.value_or(0);
+  TermTotals out;
+  holder::platform::Tx tx(handle, holder::platform::Tx::Mode::Read);
+  bool usable = false;
+  if (found && set_exists(db, set)) {
+    Statement differ(
+        db,
+        "SELECT (SELECT count(*) FROM cards c "
+        "  LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
+        "  LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
+        "  WHERE c.project_id = ?2 AND c.deleted_at IS NULL "
+        "  AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0))), "
+        "(SELECT count(*) FROM term_set_cards s WHERE s.set_id = ?1 AND NOT EXISTS ("
+        "  SELECT 1 FROM cards c WHERE c.card_id = s.card_id AND c.project_id = ?2 "
+        "  AND c.deleted_at IS NULL));"
+    );
+    differ.bind(1, set).bind(2, project_id);
+    if (differ.step()) {
+      usable = differ.integer(1) == 0;
+      out.complete = usable && differ.integer(0) == 0;
+    }
+    if (out.complete && with) {
+      Statement holds(
+          db,
+          "SELECT 1 FROM term_set_cards WHERE set_id = ? AND card_id = ? AND revision = ?;"
+      );
+      holds.bind(1, set).bind(2, with->card_id).bind(3, with->revision);
+      out.complete = holds.step();
+    }
+  }
+  {
+    Statement read(db, "SELECT count(*) FROM cards WHERE project_id = ? AND deleted_at IS NULL;");
+    read.bind(1, project_id);
+    if (read.step()) out.live_cards = read.integer(0);
+    read.reset();
+  }
+  if (!usable) {
+    out.terms.resize(terms.size());
+    tx.commit();
+    return out;
+  }
+  {
+    Statement read(
+        db,
+        "SELECT card_count, term_count, occurrences FROM term_sets WHERE set_id = ?;"
+    );
+    read.bind(1, set);
+    if (read.step()) {
+      out.counted_cards = read.integer(0);
+      out.distinct_terms = read.integer(1);
+      out.occurrences = read.integer(2);
+    }
+    read.reset();
+  }
+  Statement read(db, "SELECT cards, occurrences FROM term_totals WHERE set_id = ? AND term = ?;");
+  for (const auto& term : terms) {
+    read.bind(1, set).bind(2, term);
+    TermCount count;
+    if (read.step()) count = {read.integer(0), read.integer(1)};
+    read.reset();
+    out.terms.push_back(count);
+  }
+  tx.commit();
+  return out;
+}
+
 } // namespace
 
 TermCounts::TermCounts(holder::platform::Db& db, std::size_t chunk, std::size_t chunk_terms)
@@ -273,7 +356,8 @@ TermTotals TermCounts::lookup(
     const TermSetKey& key,
     const CardTermCounter& count,
     const std::vector<std::string>& terms,
-    std::chrono::steady_clock::time_point deadline
+    std::chrono::steady_clock::time_point deadline,
+    const std::optional<CountedText>& with
 ) {
   sqlite3* db = db_.handle();
   std::int64_t set = 0;
@@ -427,63 +511,55 @@ TermTotals TermCounts::lookup(
     }
   }
 
-  // Checked in the same snapshot as the totals. Complete only when the counted cards are the
-  // live ones at their revisions: a card changed after its chunk was saved makes the result
-  // partial. Totals are given only when every counted card is live: until cleanup catches up,
-  // they would count cards that have left, so they are held back.
-  TermTotals out;
-  holder::platform::Tx tx(db_, holder::platform::Tx::Mode::Read);
-  bool usable = false;
-  if (!dropped && set_exists(db, set)) {
-    Statement differ(
-        db,
-        "SELECT (SELECT count(*) FROM cards c "
-        "  LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
-        "  LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
-        "  WHERE c.project_id = ?2 AND c.deleted_at IS NULL "
-        "  AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0))), "
-        "(SELECT count(*) FROM term_set_cards s WHERE s.set_id = ?1 AND NOT EXISTS ("
-        "  SELECT 1 FROM cards c WHERE c.card_id = s.card_id AND c.project_id = ?2 "
-        "  AND c.deleted_at IS NULL));"
-    );
-    differ.bind(1, set).bind(2, project_id);
-    if (differ.step()) {
-      usable = differ.integer(1) == 0;
-      out.complete = usable && differ.integer(0) == 0;
-    }
-  }
+  return totals(db_, project_id, dropped ? std::nullopt : std::optional{set}, terms, with);
+}
+
+TermTotals TermCounts::peek(
+    const std::string& project_id,
+    const TermSetKey& key,
+    const std::vector<std::string>& terms,
+    const std::optional<CountedText>& with
+) {
+  std::optional<std::int64_t> set;
   {
-    Statement read(db, "SELECT count(*) FROM cards WHERE project_id = ? AND deleted_at IS NULL;");
-    read.bind(1, project_id);
-    if (read.step()) out.live_cards = read.integer(0);
-    read.reset();
-  }
-  if (!usable) {
-    out.terms.resize(terms.size());
+    holder::platform::Tx tx(db_, holder::platform::Tx::Mode::Read);
+    Statement find(
+        db_.handle(),
+        "SELECT set_id FROM term_sets WHERE project_id = ? AND segmenter = ? AND language = ? "
+        "AND version = ? AND unicode_version = ?;"
+    );
+    find.bind(1, project_id)
+        .bind(2, key.segmenter)
+        .bind(3, key.language)
+        .bind(4, std::int64_t{key.version})
+        .bind(5, key.unicode_version);
+    if (find.step()) set = find.integer(0);
+    find.reset();
     tx.commit();
-    return out;
   }
-  {
-    Statement read(
-        db,
-        "SELECT card_count, term_count, occurrences FROM term_sets WHERE set_id = ?;"
-    );
-    read.bind(1, set);
-    if (read.step()) {
-      out.counted_cards = read.integer(0);
-      out.distinct_terms = read.integer(1);
-      out.occurrences = read.integer(2);
-    }
-    read.reset();
-  }
-  Statement read(db, "SELECT cards, occurrences FROM term_totals WHERE set_id = ? AND term = ?;");
-  for (const auto& term : terms) {
-    read.bind(1, set).bind(2, term);
-    TermCount found;
-    if (read.step()) found = {read.integer(0), read.integer(1)};
-    read.reset();
-    out.terms.push_back(found);
-  }
+  return totals(db_, project_id, set, terms, with);
+}
+
+std::optional<IndexedCardText> indexed_card_text(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& card_id
+) {
+  sqlite3* handle = db.handle();
+  holder::platform::Tx tx(db, holder::platform::Tx::Mode::Read);
+  Statement live(
+      handle,
+      "SELECT title FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS NULL;"
+  );
+  live.bind(1, card_id).bind(2, project_id);
+  if (!live.step()) return std::nullopt;
+  IndexedCardText out{live.text(0), {}, 0};
+  Statement row(handle, "SELECT title, body FROM cards_fts WHERE card_id = ? LIMIT 1;");
+  row.bind(1, card_id);
+  if (row.step()) out = {row.text(0), row.text(1), 0};
+  Statement current(handle, "SELECT revision FROM card_text_revisions WHERE card_id = ?;");
+  current.bind(1, card_id);
+  if (current.step()) out.revision = current.integer(0);
   tx.commit();
   return out;
 }

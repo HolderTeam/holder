@@ -43,12 +43,38 @@ TEST_CASE("ICU divides text into tokens and sentences by UTF-8 byte offsets", "[
 }
 
 TEST_CASE("ICU keeps each emoji sequence and punctuation mark whole", "[text]") {
-  // As core's own segmenter does: ❤️, a skin tone, a flag, a joined family, a keycap, then "!?".
-  const std::string text = "I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?";
+  // As core's own segmenter does: ❤️, a skin tone, flags, a joined family, a keycap, then "!?".
+  const std::string england = "🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F";
+  const std::string text = "I ❤️ those 👍🏽 🇬🇧 " + england + " 👨‍👩‍👧 😀 1️⃣!?";
   CHECK(
       pieces(text, holder::text::make_icu_text_segmenter()->segment(text, std::nullopt).tokens) ==
-      std::vector<std::string>{"I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"}
+      std::vector<std::string>{
+          "I",
+          "❤️",
+          "those",
+          "👍🏽",
+          "🇬🇧",
+          england,
+          "👨‍👩‍👧",
+          "😀",
+          "1️⃣",
+          "!",
+          "?"
+      }
   );
+}
+
+TEST_CASE("ICU divides emoji, symbols and other numbers from words, as core does", "[text]") {
+  const auto segmenter = holder::text::make_icu_text_segmenter();
+  const auto divide = [&](const std::string& text) {
+    return pieces(text, segmenter->segment(text, std::nullopt).tokens);
+  };
+  CHECK(divide("shoes❤️ love😀you") == std::vector<std::string>{"shoes", "❤️", "love", "😀", "you"});
+  CHECK(divide("#hashtag @name") == std::vector<std::string>{"#", "hashtag", "@", "name"});
+  CHECK(divide("C++ C# word™") == std::vector<std::string>{"C", "+", "+", "C", "#", "word", "™"});
+  CHECK(divide("x² 10² H₂O") == std::vector<std::string>{"x", "²", "10", "²", "H", "₂", "O"});
+  CHECK(divide("½cup ①②") == std::vector<std::string>{"½", "cup", "①", "②"});
+  CHECK(divide("a٣b ३४ Ⅻth") == std::vector<std::string>{"a٣b", "३४", "Ⅻth"});
 }
 
 TEST_CASE("Through core, each keycap ICU joins to its neighbours is a token of its own", "[text]") {

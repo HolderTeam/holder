@@ -1,6 +1,12 @@
 #include "text/Segment.h"
 
+#include "text/Emoji.h"
+
 #include <utf8proc.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <iterator>
 
 namespace holder::text {
 namespace {
@@ -48,10 +54,12 @@ bool prepends(utf8proc_int32_t code) {
   return utf8proc_get_property(code)->boundclass == UTF8PROC_BOUNDCLASS_PREPEND;
 }
 
-// A digit, or a sign written before one and counted with it, such as U+0600 ARABIC NUMBER SIGN
-// (UAX #29's Numeric: the Prepend characters that aren't letters).
+// A digit or letter number that words hold, or a sign written before one and counted with it,
+// such as U+0600 ARABIC NUMBER SIGN (UAX #29's Numeric, with the Prepend characters that aren't
+// letters). Other numbers, such as ², ½ and ①, stand alone, as in ICU: "x²" is "x" and "²".
 bool numeric(const Character& c) {
-  return digit(c.category) || (c.category == UTF8PROC_CATEGORY_CF && prepends(c.code));
+  return c.category == UTF8PROC_CATEGORY_ND || c.category == UTF8PROC_CATEGORY_NL ||
+         (c.category == UTF8PROC_CATEGORY_CF && prepends(c.code));
 }
 
 // An invisible formatting character a word looks past, as in "co\u00ADoperate" with a soft
@@ -297,12 +305,27 @@ std::size_t letter_count(std::string_view text) {
   return count;
 }
 
+bool emoji_presentation(std::uint32_t code) {
+  const auto ranges = emoji_presentation_ranges();
+  const auto found = std::upper_bound(
+      ranges.begin(),
+      ranges.end(),
+      code,
+      [](std::uint32_t value, const CodeRange& range) {
+        return value < range.first;
+      }
+  );
+  return found != ranges.begin() && code <= std::prev(found)->last;
+}
+
 TokenKind token_kind(std::string_view token) {
   bool has_letter = false;
   bool has_digit = false;
   bool has_punctuation = false;
   bool pictograph = false;
   bool presentation = false;
+  bool shown_as_emoji = false; // By default, without a variation selector.
+  bool text_selector = false;
   bool keycap = false;
   int regional = 0;
   for (const auto& c : characters(token)) {
@@ -325,8 +348,12 @@ TokenKind token_kind(std::string_view token) {
     presentation = presentation || c.code == 0xFE0F || c.code == 0x200D ||
                    (c.code >= 0x1F3FB && c.code <= 0x1F3FF);
     keycap = keycap || c.code == 0x20E3;
+    shown_as_emoji = shown_as_emoji || emoji_presentation(static_cast<std::uint32_t>(c.code));
+    text_selector = text_selector || c.code == 0xFE0E;
   }
-  if (keycap || regional >= 2 || (pictograph && presentation)) return TokenKind::Emoji;
+  if (keycap || regional >= 2 ||
+      (pictograph && (presentation || (shown_as_emoji && !text_selector))))
+    return TokenKind::Emoji;
   if (has_letter) return TokenKind::Word;
   if (has_digit) return TokenKind::Number;
   if (has_punctuation) return TokenKind::Punctuation;

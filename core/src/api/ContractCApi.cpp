@@ -728,6 +728,7 @@ contract::Action from_c(const holder_action& value);
 contract::PlanningRequest from_c(const holder_planning_request& value);
 contract::TokenizeRequest from_c(const holder_tokenize_request& value);
 contract::SegmentRequest from_c(const holder_segment_request& value);
+contract::KeyphraseRequest from_c(const holder_keyphrase_request& value);
 contract::NewStorageLocation from_c(const holder_new_storage_location& value);
 contract::StorageLocationUpdate from_c(const holder_storage_location_update& value);
 contract::CardReferenceResolveRequest from_c(const holder_card_reference_resolve_request& value);
@@ -776,6 +777,7 @@ contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_reque
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
+contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value);
 contract::Span from_c(const holder_span& value);
 contract::Segmentation from_c(const holder_segmentation& value);
 contract::Fact from_c(const holder_fact& value);
@@ -792,6 +794,12 @@ holder_span to_c(holder_arena* arena, const contract::Span& value);
 holder_span_list to_c_list(holder_arena* arena, const std::vector<contract::Span>& values);
 holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value);
 holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& value);
+holder_keyphrase to_c(holder_arena* arena, const contract::Keyphrase& value);
+holder_keyphrase_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::Keyphrase>& values
+);
+holder_keyphrases to_c(holder_arena* arena, const contract::Keyphrases& value);
 holder_project_storage_location to_c(
     holder_arena* arena,
     const contract::ProjectStorageLocation& value
@@ -1194,6 +1202,12 @@ holder_term_statistic_list to_c_list(
     const std::vector<contract::TermStatistic>& values
 );
 holder_term_statistics to_c(holder_arena* arena, const contract::TermStatistics& value);
+holder_card_keyphrase to_c(holder_arena* arena, const contract::CardKeyphrase& value);
+holder_card_keyphrase_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::CardKeyphrase>& values
+);
+holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases& value);
 
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value) {
   holder_core_version out{};
@@ -1284,6 +1298,38 @@ holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& valu
   out.segmenter = copy(arena, value.segmenter);
   out.tokens = to_c_list(arena, value.tokens);
   out.sentences = to_c_list(arena, value.sentences);
+  return out;
+}
+
+holder_keyphrase to_c(holder_arena* arena, const contract::Keyphrase& value) {
+  holder_keyphrase out{};
+  out.text = copy(arena, value.text);
+  out.key = copy(arena, value.key);
+  out.score = value.score;
+  out.occurrences = to_c_list(arena, value.occurrences);
+  return out;
+}
+
+holder_keyphrase_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::Keyphrase>& values
+) {
+  auto* items = make<holder_keyphrase>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_keyphrases to_c(holder_arena* arena, const contract::Keyphrases& value) {
+  holder_keyphrases out{};
+  out.language = copy_text(arena, value.language);
+  out.stemmer = copy_text(arena, value.stemmer);
+  out.stopwords = copy_text(arena, value.stopwords);
+  out.segmenter = copy(arena, value.segmenter);
+  out.version = value.version;
+  out.text_version = value.text_version;
+  out.unicode_version = copy(arena, value.unicode_version);
+  out.keyphrases = to_c_list(arena, value.keyphrases);
   return out;
 }
 
@@ -3048,6 +3094,42 @@ holder_term_statistics to_c(holder_arena* arena, const contract::TermStatistics&
   return out;
 }
 
+holder_card_keyphrase to_c(holder_arena* arena, const contract::CardKeyphrase& value) {
+  holder_card_keyphrase out{};
+  out.text = copy(arena, value.text);
+  out.key = copy(arena, value.key);
+  out.score = value.score;
+  out.title = to_c_list(arena, value.title);
+  out.body = to_c_list(arena, value.body);
+  return out;
+}
+
+holder_card_keyphrase_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::CardKeyphrase>& values
+) {
+  auto* items = make<holder_card_keyphrase>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases& value) {
+  holder_card_keyphrases out{};
+  out.language = copy_text(arena, value.language);
+  out.stemmer = copy_text(arena, value.stemmer);
+  out.stopwords = copy_text(arena, value.stopwords);
+  out.segmenter = copy(arena, value.segmenter);
+  out.version = value.version;
+  out.text_version = value.text_version;
+  out.unicode_version = copy(arena, value.unicode_version);
+  out.live_cards = value.live_cards;
+  out.counted_cards = value.counted_cards;
+  out.complete = value.complete;
+  out.keyphrases = to_c_list(arena, value.keyphrases);
+  return out;
+}
+
 contract::Fact from_c(const holder_fact& value) {
   switch (value.tag) {
   case HOLDER_FACT_LANGUAGE_SAMPLE:
@@ -3346,6 +3428,30 @@ contract::SegmentRequest from_c(const holder_segment_request& value) {
   contract::SegmentRequest out;
   out.text = text(value.text, "segment_request.text", 0, SIZE_MAX);
   out.language = optional_text(value.language, "segment_request.language", 1, SIZE_MAX);
+  return out;
+}
+
+contract::KeyphraseRequest from_c(const holder_keyphrase_request& value) {
+  contract::KeyphraseRequest out;
+  out.text = text(value.text, "keyphrase_request.text", 0, SIZE_MAX);
+  out.language = optional_text(value.language, "keyphrase_request.language", 1, SIZE_MAX);
+  switch (value.format) {
+  case HOLDER_KEYPHRASE_REQUEST_FORMAT_PLAIN:
+    out.format = contract::KeyphraseRequestFormat::Plain;
+    break;
+  case HOLDER_KEYPHRASE_REQUEST_FORMAT_MARKDOWN:
+    out.format = contract::KeyphraseRequestFormat::Markdown;
+    break;
+  default:
+    throw ArgumentError("keyphrase_request.format is not a holder_keyphrase_request_format value");
+  }
+  out.limit =
+      (value.limit ? in_range<std::int32_t>(*value.limit, "keyphrase_request.limit", 1, 100)
+                   : std::int32_t{10});
+  out.max_words =
+      (value.max_words
+           ? in_range<std::int32_t>(*value.max_words, "keyphrase_request.max_words", 1, 5)
+           : std::int32_t{3});
   return out;
 }
 
@@ -4128,6 +4234,29 @@ contract::TermStatisticsRequest from_c(const holder_term_statistics_request& val
   out.project_id = text(value.project_id, "term_statistics_request.project_id", 1, SIZE_MAX);
   out.language = optional_text(value.language, "term_statistics_request.language", 1, SIZE_MAX);
   out.terms = strings(value.terms, "term_statistics_request.terms", 1000, 0, SIZE_MAX);
+  out.budget_ms =
+      (value.budget_ms
+           ? in_range<std::int32_t>(*value.budget_ms, "term_statistics_request.budget_ms", 0, 2000)
+           : std::int32_t{2000});
+  return out;
+}
+
+contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value) {
+  contract::CardKeyphrasesRequest out;
+  out.project_id = text(value.project_id, "card_keyphrases_request.project_id", 1, SIZE_MAX);
+  out.card_id = text(value.card_id, "card_keyphrases_request.card_id", 1, SIZE_MAX);
+  out.language = optional_text(value.language, "card_keyphrases_request.language", 1, SIZE_MAX);
+  out.limit =
+      (value.limit ? in_range<std::int32_t>(*value.limit, "card_keyphrases_request.limit", 1, 100)
+                   : std::int32_t{10});
+  out.max_words =
+      (value.max_words
+           ? in_range<std::int32_t>(*value.max_words, "card_keyphrases_request.max_words", 1, 5)
+           : std::int32_t{3});
+  out.budget_ms =
+      (value.budget_ms
+           ? in_range<std::int32_t>(*value.budget_ms, "card_keyphrases_request.budget_ms", 0, 2000)
+           : std::int32_t{2000});
   return out;
 }
 
@@ -4299,6 +4428,23 @@ int holder_segment(
     auto* out = make<holder_segmentation>(arena);
     *out = to_c(arena, contract::segment(request_value));
     *out_segmentation = out;
+  });
+}
+
+int holder_extract_keyphrases(
+    const holder_keyphrase_request* request,
+    holder_arena* arena,
+    const holder_keyphrases** out_keyphrases,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_keyphrases != nullptr, "out_keyphrases must not be null");
+    *out_keyphrases = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_keyphrases>(arena);
+    *out = to_c(arena, contract::extract_keyphrases(request_value));
+    *out_keyphrases = out;
   });
 }
 
@@ -7177,6 +7323,25 @@ int holder_get_term_statistics(
     auto* out = make<holder_term_statistics>(arena);
     *out = to_c(arena, contract::get_term_statistics(*context, request_value));
     *out_term_statistics = out;
+  });
+}
+
+int holder_get_card_keyphrases(
+    holder_context* context,
+    const holder_card_keyphrases_request* request,
+    holder_arena* arena,
+    const holder_card_keyphrases** out_card_keyphrases,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_card_keyphrases != nullptr, "out_card_keyphrases must not be null");
+    *out_card_keyphrases = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_card_keyphrases>(arena);
+    *out = to_c(arena, contract::get_card_keyphrases(*context, request_value));
+    *out_card_keyphrases = out;
   });
 }
 

@@ -113,6 +113,10 @@ from .card_history_save import CardHistorySave
 from .card_history_snapshot import CardHistorySnapshot
 from .card_history_snapshot_response import CardHistorySnapshotResponse
 from .card_history_version import CardHistoryVersion
+from .card_keyphrase import CardKeyphrase
+from .card_keyphrases import CardKeyphrases
+from .card_keyphrases_request import CardKeyphrasesRequest
+from .card_keyphrases_response import CardKeyphrasesResponse
 from .card_link import CardLink
 from .card_link_create_request import CardLinkCreateRequest
 from .card_link_create_response import CardLinkCreateResponse
@@ -229,6 +233,10 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .keyphrase import Keyphrase
+from .keyphrase_request import KeyphraseRequest
+from .keyphrases import Keyphrases
+from .keyphrases_response import KeyphrasesResponse
 from .last_pull_changes import LastPullChanges
 from .link import Link
 from .link_kind_labels import LinkKindLabels
@@ -374,6 +382,7 @@ from .term_statistic import TermStatistic
 from .term_statistics import TermStatistics
 from .term_statistics_request import TermStatisticsRequest
 from .term_statistics_response import TermStatisticsResponse
+from .text_format import TextFormat
 from .token import Token
 from .token_kind import TokenKind
 from .token_scheme import TokenScheme
@@ -515,6 +524,10 @@ __all__ = (
     "CardHistorySnapshot",
     "CardHistorySnapshotResponse",
     "CardHistoryVersion",
+    "CardKeyphrase",
+    "CardKeyphrases",
+    "CardKeyphrasesRequest",
+    "CardKeyphrasesResponse",
     "CardLink",
     "CardLinkCreateRequest",
     "CardLinkCreateResponse",
@@ -619,6 +632,10 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "Keyphrase",
+    "KeyphraseRequest",
+    "Keyphrases",
+    "KeyphrasesResponse",
     "LastPullChanges",
     "Link",
     "LinkKindLabels",
@@ -754,6 +771,7 @@ __all__ = (
     "TermStatistics",
     "TermStatisticsRequest",
     "TermStatisticsResponse",
+    "TextFormat",
     "Token",
     "TokenKind",
     "TokenScheme",

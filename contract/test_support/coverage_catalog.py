@@ -1,5 +1,9 @@
 """Reviewed behavior dispositions. Each operation must appear exactly once."""
 
+from pathlib import Path
+
+TEXTS = Path(__file__).resolve().parents[1] / "data" / "texts"
+
 # State-machine tests assert both result shape and an independent behavioral model.
 STATE_MACHINE = [
     "get_card",
@@ -67,6 +71,14 @@ NATIVE = {
     "get_term_statistics": (
         "C", "core/tests/TermStatistics_test.cpp",
         "Match a full recount through edits, trash, deletion, reindex and rebuild; count in chunks within a budget; keep totals in step when interrupted",
+    ),
+    "get_card_keyphrases": (
+        "C", "core/tests/TermStatistics_test.cpp",
+        "Weigh the title as a top heading, favour words rare in the project, and refuse missing or trashed cards",
+    ),
+    "extract_keyphrases": (
+        "C", "core/tests/Keyphrases_test.cpp",
+        "Weigh Markdown's headings, emphasis and links, leave out code and autolinks, and point spans into the source",
     ),
     "segment": (
         "C", "core/tests/Segment_test.cpp",
@@ -465,5 +477,43 @@ SCENARIOS = (
     ("test_term_statistics", "test_term_statistics_share_counts_between_equivalent_tags[{transport}]",
      "Keep counts by the primary subtag", ("C", "HTTP"), ("get_term_statistics",)),
     ("test_term_statistics", "test_term_statistics_refuse_unknown_projects_and_too_many_terms[{transport}]",
-     "Refuse an unknown project and more than 1,000 terms", ("C", "HTTP"), ("get_term_statistics",)),
+     "Refuse an unknown project, more than 1,000 terms and a budget out of range", ("C", "HTTP"),
+     ("get_term_statistics",)),
+    ("test_term_statistics", "test_term_statistics_with_a_zero_budget_count_nothing[{transport}]",
+     "With a zero budget, count nothing and give the counts as they stand", ("C", "HTTP"),
+     ("get_term_statistics",)),
+    *(("test_keyphrases", f"test_keyphrases_match_the_reference_for_each_example[{{transport}}-{name}]",
+       f"Match the Python reference for {name}", ("C", "HTTP"), ("extract_keyphrases", "tokenize"))
+      for name in sorted(path.name for path in TEXTS.glob("*.txt"))),
+    ("test_keyphrases", "test_keyphrases_match_the_reference_for_generated_texts[{transport}]",
+     "Match the Python reference for generated texts, limits and lengths", ("C", "HTTP"),
+     ("extract_keyphrases", "tokenize")),
+    ("test_keyphrases", "test_keyphrases_merge_stems_and_show_the_usual_spelling[{transport}]",
+     "Merge phrases by stem and show the most common spelling", ("C", "HTTP"), ("extract_keyphrases",)),
+    ("test_keyphrases", "test_keyphrases_never_begin_or_end_with_a_stopword[{transport}]",
+     "Never begin or end with a stopword, and let a repeated phrase hold its words", ("C", "HTTP"),
+     ("extract_keyphrases",)),
+    ("test_keyphrases", "test_keyphrases_of_markdown_point_into_the_source[{transport}]",
+     "Weigh a Markdown heading, leave out code and links, and point into the source", ("C", "HTTP"),
+     ("extract_keyphrases",)),
+    ("test_keyphrases", "test_keyphrases_of_nothing_are_none[{transport}]",
+     "Find none in empty text, stopwords, numbers or punctuation", ("C", "HTTP"), ("extract_keyphrases",)),
+    *(("test_keyphrases", f"test_keyphrases_refuse_bad_requests[{{transport}}-request_fields{i}]",
+       "Refuse a limit, length or language out of range, and NUL", ("C", "HTTP"), ("extract_keyphrases",))
+      for i in range(6)),
+    *(("test_card_keyphrases", f"test_card_keyphrases_match_the_reference[{{transport}}-{language}]",
+       f"Match the Python reference with project rarity, in {language}", ("C", "HTTP"),
+       ("get_card_keyphrases", "get_term_statistics", "tokenize")) for language in ("en", "fr", "None")),
+    ("test_card_keyphrases", "test_card_keyphrases_favour_words_rare_in_the_project[{transport}]",
+     "Rank a word rare in the project above one on every card", ("C", "HTTP"),
+     ("get_card_keyphrases", "extract_keyphrases")),
+    ("test_card_keyphrases", "test_card_keyphrases_refuse_missing_and_trashed_cards[{transport}]",
+     "Refuse a missing project, a missing card and a trashed card", ("C", "HTTP"), ("get_card_keyphrases", "trash_card")),
+    *(("test_card_keyphrases", f"test_card_keyphrases_refuse_bad_requests[{{transport}}-fields{i}]",
+       "Refuse a limit, length, language or budget out of range", ("C", "HTTP"), ("get_card_keyphrases",))
+      for i in range(7)),
+    ("test_keyphrases", "test_keyphrases_take_defaults_over_http[HTTP]",
+     "Take the default limit and length when left out", ("HTTP",), ("extract_keyphrases",)),
+    ("test_keyphrases", "test_the_daemon_limits_keyphrase_bodies[HTTP]",
+     "Refuse a body over 100,000 bytes", ("HTTP",), ("extract_keyphrases",)),
 )

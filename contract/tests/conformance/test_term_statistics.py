@@ -95,3 +95,28 @@ def test_term_statistics_refuse_unknown_projects_and_too_many_terms(transport):
     with pytest.raises(OperationError) as error:
         transport.call("get_term_statistics", request={"project_id": project, "language": "en", "terms": ["a"] * 1001})
     assert error.value.kind == "InvalidArgument"
+    for budget in (-1, 2001):
+        with pytest.raises(OperationError) as error:
+            transport.call("get_term_statistics", request={"project_id": project, "language": "en", "terms": ["a"],
+                                                           "budget_ms": budget})
+        assert error.value.kind == "InvalidArgument"
+    result = transport.call("get_term_statistics", request={"project_id": project, "language": "en", "terms": ["a"],
+                                                            "budget_ms": 1})
+    assert result["complete"]
+
+
+def test_term_statistics_with_a_zero_budget_count_nothing(transport):
+    project = transport.create_project("Term statistics peek")
+    for title in ("One", "Two"):
+        transport.call("create_card", project_id=project, card={"title": title, "content": "Quokka words."})
+
+    def read(budget):
+        return transport.call("get_term_statistics", request={"project_id": project, "language": "en",
+                                                              "terms": ["quokka"], "budget_ms": budget})
+
+    cold = read(0)
+    assert (cold["complete"], cold["live_cards"], cold["counted_cards"]) == (False, 2, 0)
+    assert cold["terms"][0]["cards"] == 0
+    full = read(2000)
+    assert full["complete"]
+    assert read(0) == full

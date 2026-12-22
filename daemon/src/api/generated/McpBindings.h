@@ -575,6 +575,14 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (name == "extract_keyphrases") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto request = codec<holder::contract::KeyphraseRequest>::decode(arguments.at("request"));
+    return json{{"data", encode(holder::contract::extract_keyphrases(request))}};
+  }
   if (name == "get_calendar") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "first_day" && it.key() != "last_day" &&
@@ -719,6 +727,19 @@ inline nlohmann::json invoke_tool(
              std::move(oid)
          ))}
     };
+  }
+  if (name == "get_card_keyphrases") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "request") throw std::invalid_argument("unknown tool argument");
+    }
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required");
+    auto scoped_body = arguments.at("request");
+    if (scoped_body.is_object() && !scoped_body.contains("project_id"))
+      scoped_body["project_id"] = default_project;
+    auto request = codec<holder::contract::CardKeyphrasesRequest>::decode(scoped_body);
+    const auto& project_id = request.project_id;
+    authorize_project(project_id);
+    return json{{"data", encode(holder::contract::get_card_keyphrases(context, request))}};
   }
   if (name == "get_card_metadata") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {

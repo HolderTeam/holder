@@ -46,18 +46,35 @@ class AndroidTextSegmenterTest {
     @Test
     fun androidsIcuKeepsEachEmojiSequenceWholeAndCoreGivesKinds() {
         AndroidTextSegmenter.register()
-        // As the daemon's ICU and core's own segmenter divide them.
-        val text = "I ❤️ those 👍🏽 🇬🇧 👨‍👩‍👧 1️⃣!?"
+        // As the daemon's ICU and core's own segmenter divide them, a tag-sequence flag included.
+        val england = "\uD83C\uDFF4\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F"
+        val text = "I ❤️ those 👍🏽 🇬🇧 $england 👨‍👩‍👧 😀 1️⃣!?"
         assertEquals(
-            listOf("I", "❤️", "those", "👍🏽", "🇬🇧", "👨‍👩‍👧", "1️⃣", "!", "?"),
+            listOf("I", "❤️", "those", "👍🏽", "🇬🇧", england, "👨‍👩‍👧", "😀", "1️⃣", "!", "?"),
             pieces(text, Text.segment(SegmentRequest(text, null)).tokens),
         )
         val kinds = Text.tokenize(TokenizeRequest(text, null, TokenizeRequestScheme.SEGMENTS)).tokens.map { it.kind }
         assertEquals(
             listOf(TokenKind.WORD, TokenKind.EMOJI, TokenKind.WORD, TokenKind.EMOJI, TokenKind.EMOJI,
-                TokenKind.EMOJI, TokenKind.EMOJI, TokenKind.PUNCTUATION, TokenKind.PUNCTUATION),
+                TokenKind.EMOJI, TokenKind.EMOJI, TokenKind.EMOJI, TokenKind.EMOJI, TokenKind.PUNCTUATION,
+                TokenKind.PUNCTUATION),
             kinds,
         )
+    }
+
+    @Test
+    fun androidsIcuDividesEmojiSymbolsAndOtherNumbersFromWordsAsCoreDoes() {
+        AndroidTextSegmenter.register()
+        for ((text, expected) in listOf(
+            "shoes❤️ love😀you" to listOf("shoes", "❤️", "love", "😀", "you"),
+            "#hashtag @name" to listOf("#", "hashtag", "@", "name"),
+            "C++ C# word™" to listOf("C", "+", "+", "C", "#", "word", "™"),
+            "x² 10² H₂O" to listOf("x", "²", "10", "²", "H", "₂", "O"),
+            "½cup ①②" to listOf("½", "cup", "①", "②"),
+            "a٣b ३४ Ⅻth" to listOf("a٣b", "३४", "Ⅻth"),
+        )) {
+            assertEquals(text, expected, pieces(text, Text.segment(SegmentRequest(text, null)).tokens))
+        }
     }
 
     @Test

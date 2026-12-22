@@ -152,6 +152,7 @@ add_executable(holder_core_tests
   Segment_test.cpp
   Stopwords_test.cpp
   Tokenize_test.cpp
+  Keyphrases_test.cpp
   ContractAssets_test.cpp
   TimeZones_test.cpp
   CardFrontMatter_test.cpp

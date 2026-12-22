@@ -7582,6 +7582,50 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /search/card-keyphrases:
+    post:
+      summary: Find the phrases that best say what a card is about, among its project's cards.
+      description: 'Reads the card''s title and body as search indexes them, the body as Markdown and
+        the title
+
+        weighed as a top heading, and finds phrases as extract_keyphrases does. Each word then
+
+        counts for more the rarer it is across the project''s cards, by term statistics: a word
+
+        on every card says little about this one. Rarity covers the cards counted so far, as
+
+        get_term_statistics counts them. A missing or trashed card is not found.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CardKeyphrasesRequest'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CardKeyphrasesResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /search/cards:
     get:
       summary: Search a project's cards, ordered by relevance, best first.
@@ -7728,9 +7772,9 @@ paths:
 
         Counts are kept on this device, never in project files, and brought up to date as they
 
-        are read, so a read may take a while after many changes. It stops counting after a
+        are read, so a read may take a while after many changes. It stops counting when its
 
-        couple of seconds and says so; the work done is kept.'
+        budget runs out, two seconds unless asked for less, and says so; the work done is kept.'
       requestBody:
         content:
           application/json:
@@ -7754,6 +7798,58 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /text/keyphrases:
+    post:
+      summary: Find the phrases that best say what a text is about.
+      description: 'Reads the text alone: nothing about other texts or a project. Candidates are runs
+        of up
+
+        to max_words words and numbers within a sentence, beginning and ending with a word that
+
+        is not a stopword, so "bank of England" can be one. Each word is scored from the text
+
+        itself, after YAKE''s published description (Campos et al., 2020): how often it occurs,
+
+        how early, how often capitalised, how many sentences hold it and how varied its
+
+        neighbours are. A phrase scores from its words and how often it occurs. Phrases with the
+
+        same key are one; a phrase that only occurs within a longer one, which occurs at least
+
+        twice, gives way to it; one that shares at least 80% of its character trigrams with a
+
+        better phrase, or occurs once and contains one, is left out.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KeyphraseRequest'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyphrasesResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '413':
+          description: The body exceeds 100,000 bytes. Send one document at a time, or its first part.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -9969,6 +10065,121 @@ components:
       title: CardHistoryVersion
       description: A card's saved state at one commit, including an explicit absent state.
     CardId: {type: string, minLength: 1}
+    CardKeyphrase:
+      properties:
+        text: {type: string, title: Text, description: 'The phrase as written most often, its words joined
+            by single spaces: what to show people,
+
+            never a stem.'}
+        key: {type: string, title: Key, description: 'The phrase''s words as tokenize''s stems scheme
+            normalises them, joined by single spaces.'}
+        score: {type: number, format: double, title: Score, description: 'How well the phrase describes
+            the card, above 0 and below 1, higher being better.
+
+            Comparable within one result, not across cards.'}
+        title:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Title
+          description: Where the phrase occurs in the card's title, in order.
+        body:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Body
+          description: Where the phrase occurs in the card's body, in order.
+      additionalProperties: false
+      type: object
+      required: [text, key, score, title, body]
+      title: CardKeyphrase
+      description: One phrase that says what a card is about.
+    CardKeyphrases:
+      properties:
+        language:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Language
+          description: The primary subtag the card and the project's cards were tokenised with, or null
+            for none.
+        stemmer:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stemmer
+          description: The code that chose the stemmer keys use, as tokenize's stems scheme reports it.
+        stopwords:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stopwords
+          description: The stopword list phrases may not begin or end with, as tokenize's stems scheme
+            reports it.
+        segmenter: {type: string, minLength: 1, title: Segmenter, description: 'What divided the text,
+            as segment reports it.'}
+        version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: 'Holder''s
+            version of keyphrase extraction, as extract_keyphrases reports it.'}
+        text_version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Text Version,
+          description: 'The version of the stems scheme keys come from, as tokenize reports it.'}
+        unicode_version: {type: string, minLength: 1, title: Unicode Version, description: The Unicode
+            version core's character data follows.}
+        live_cards: {type: integer, maximum: 9223372036854775807, minimum: 0, format: int64, title: Live
+            Cards, description: 'How many live cards the project has, as term statistics report it.'}
+        counted_cards: {type: integer, maximum: 9223372036854775807, minimum: 0, format: int64, title: Counted
+            Cards, description: 'How many of them rarity was measured across, as term statistics report
+            it.'}
+        complete: {type: boolean, title: Complete, description: 'Whether every live card was counted,
+            as term statistics report it. When false, ask again for
+
+            rarity across more of the project.'}
+        keyphrases:
+          items: {$ref: '#/components/schemas/CardKeyphrase'}
+          type: array
+          title: Keyphrases
+          description: The phrases, best first; equal scores in text order.
+      additionalProperties: false
+      type: object
+      required: [language, stemmer, stopwords, segmenter, version, text_version, unicode_version, live_cards,
+        counted_cards, complete, keyphrases]
+      title: CardKeyphrases
+      description: The best phrases of one card, best first.
+    CardKeyphrasesRequest:
+      properties:
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The card's project.}
+        card_id: {$ref: '#/components/schemas/CardId', description: The card.}
+        language:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Language
+          description: 'The card''s language, or null to read it without one. Required: the caller chooses.'
+        limit: {type: integer, maximum: 100, minimum: 1, format: int32, title: Limit, description: The
+            most phrases to return., default: 10}
+        max_words: {type: integer, maximum: 5, minimum: 1, format: int32, title: Max Words, description: The
+            most words in a phrase., default: 3}
+        budget_ms: {type: integer, maximum: 2000, minimum: 0, format: int32, title: Budget Ms, description: 'How
+            long to spend counting the project''s cards that changed, as get_term_statistics does, in
+            milliseconds. At least one card is counted,
+
+            and a call may pass its budget by one card''s counting and one save. A caller that must keep
+
+            other writes waiting briefly, such as Android''s save lane, asks for short reads in turn.
+            With
+
+            0, nothing is counted and nothing is written, for a caller that may not write: counts that
+
+            are behind, or were never made, are incomplete.', default: 2000}
+      additionalProperties: false
+      type: object
+      required: [project_id, card_id, language]
+      title: CardKeyphrasesRequest
+      description: A card to find keyphrases in, weighed against its project.
+    CardKeyphrasesResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/CardKeyphrases'}
+      type: object
+      required: [ok, data]
+      title: CardKeyphrasesResponse
     CardLink:
       properties:
         from_card_id: {type: string, title: From Card Id, description: The from card id.}
@@ -11161,6 +11372,103 @@ components:
       type: string
       enum: [recovery.key, device.request]
     JsonValue: {}
+    Keyphrase:
+      properties:
+        text: {type: string, title: Text, description: 'The phrase as written most often, its words joined
+            by single spaces: what to show people,
+
+            never a stem.'}
+        key: {type: string, title: Key, description: 'The phrase''s words as tokenize''s stems scheme
+            normalises them, joined by single spaces:
+
+            the same for "Search indexes" and "search index", and comparable with term statistics.'}
+        score: {type: number, format: double, title: Score, description: 'How well the phrase describes
+            the text, above 0 and below 1, higher being better.
+
+            Comparable within one result, not across texts.'}
+        occurrences:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Occurrences
+          description: 'Where the phrase occurs, in text order, from its first word''s start to its last
+            word''s
+
+            end.'
+      additionalProperties: false
+      type: object
+      required: [text, key, score, occurrences]
+      title: Keyphrase
+      description: One phrase that says what the text is about.
+    KeyphraseRequest:
+      properties:
+        text: {type: string, title: Text, description: The text to read.}
+        language:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Language
+          description: 'The text''s language, or null to read it without one. Required: the caller chooses.'
+        format: {$ref: '#/components/schemas/TextFormat', description: 'How the text is written. For markdown,
+            headings, emphasis and link text weigh more; code,
+
+            HTML, link targets and markup are left out.'}
+        limit: {type: integer, maximum: 100, minimum: 1, format: int32, title: Limit, description: The
+            most phrases to return., default: 10}
+        max_words: {type: integer, maximum: 5, minimum: 1, format: int32, title: Max Words, description: The
+            most words in a phrase., default: 3}
+      additionalProperties: false
+      type: object
+      required: [text, language, format]
+      title: KeyphraseRequest
+      description: Text to find keyphrases in, and how many.
+    Keyphrases:
+      properties:
+        language:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Language
+          description: The language the request gave.
+        stemmer:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stemmer
+          description: The code that chose the stemmer keys use, as tokenize's stems scheme reports it.
+        stopwords:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Stopwords
+          description: The stopword list phrases may not begin or end with, as tokenize's stems scheme
+            reports it.
+        segmenter: {type: string, minLength: 1, title: Segmenter, description: 'What divided the text,
+            as segment reports it.'}
+        version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: 'Holder''s
+            version of keyphrase extraction, raised whenever its candidates, scoring or
+
+            merging change.'}
+        text_version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Text Version,
+          description: 'The version of the stems scheme keys come from, as tokenize reports it.'}
+        unicode_version: {type: string, minLength: 1, title: Unicode Version, description: 'The Unicode
+            version core''s character data follows, such as 16.0.0.'}
+        keyphrases:
+          items: {$ref: '#/components/schemas/Keyphrase'}
+          type: array
+          title: Keyphrases
+          description: The phrases, best first; equal scores in text order.
+      additionalProperties: false
+      type: object
+      required: [language, stemmer, stopwords, segmenter, version, text_version, unicode_version, keyphrases]
+      title: Keyphrases
+      description: The best phrases of one input text, best first.
+    KeyphrasesResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/Keyphrases'}
+      type: object
+      required: [ok, data]
+      title: KeyphrasesResponse
     LastPullChanges:
       properties:
         merged_card_ids:
@@ -12844,7 +13152,14 @@ components:
 
             and emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token becomes a token
 
-            of its own, as does a punctuation mark beside it. Only whitespace lies between them.'
+            of its own, as does a punctuation mark beside it. Only whitespace lies between them. Emoji
+            and
+
+            symbols beside a word are tokens of their own, as in "shoes" and "❤️", or "#" and "hashtag":
+
+            a card''s tags come from its tag operations, not from here. So are numbers words don''t hold,
+
+            such as ², ½ and ①.'
         sentences:
           items: {$ref: '#/components/schemas/Span'}
           type: array
@@ -13160,6 +13475,17 @@ components:
             them:
 
             lookups are exact.'
+        budget_ms: {type: integer, maximum: 2000, minimum: 0, format: int32, title: Budget Ms, description: 'How
+            long to spend counting cards that changed, in milliseconds. At least one card is counted,
+
+            and a call may pass its budget by one card''s counting and one save. A caller that must keep
+
+            other writes waiting briefly, such as Android''s save lane, asks for short reads in turn.
+            With
+
+            0, nothing is counted and nothing is written, for a caller that may not write: counts that
+
+            are behind, or were never made, are incomplete.', default: 2000}
       additionalProperties: false
       type: object
       required: [project_id, language, terms]
@@ -13172,6 +13498,9 @@ components:
       type: object
       required: [ok, data]
       title: TermStatisticsResponse
+    TextFormat:
+      type: string
+      enum: [plain, markdown]
     Token:
       properties:
         start: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: Start, description: Offset

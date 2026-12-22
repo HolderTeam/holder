@@ -108,6 +108,18 @@ TEST_CASE("core's segmenter keeps each emoji sequence and punctuation mark whole
   );
 }
 
+TEST_CASE("core's segmenter divides emoji, symbols and other numbers from words", "[text]") {
+  // As ICU does: emoji, # and @ beside a word are tokens of their own, and so are numbers words
+  // don't hold, such as superscripts, fractions and circled digits.
+  CHECK(tokens("shoes❤️ love😀you") == std::vector<std::string>{"shoes", "❤️", "love", "😀", "you"});
+  CHECK(tokens("#hashtag @name") == std::vector<std::string>{"#", "hashtag", "@", "name"});
+  CHECK(tokens("C++ C# word™") == std::vector<std::string>{"C", "+", "+", "C", "#", "word", "™"});
+  CHECK(tokens("x² 10² H₂O") == std::vector<std::string>{"x", "²", "10", "²", "H", "₂", "O"});
+  CHECK(tokens("½cup ①②") == std::vector<std::string>{"½", "cup", "①", "②"});
+  // Decimal digits in any script, and letter numbers such as Roman numerals, join words.
+  CHECK(tokens("a٣b ३४ Ⅻth") == std::vector<std::string>{"a٣b", "३४", "Ⅻth"});
+}
+
 TEST_CASE("each keycap is a token of its own", "[text]") {
   // Word segmentation looks past a keycap's marks, joining it to the digits and letters around it.
   CHECK(

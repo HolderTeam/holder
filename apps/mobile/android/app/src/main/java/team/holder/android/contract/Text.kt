@@ -24,6 +24,12 @@ enum class TokenizeRequestScheme(val value: String) {
     STEMS("stems"),
 }
 
+/** How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML, link targets and markup are left out. */
+enum class KeyphraseRequestFormat(val value: String) {
+    PLAIN("plain"),
+    MARKDOWN("markdown"),
+}
+
 /** One token of the input text. */
 data class Token(
     /** Offset of the token's first byte in the UTF-8 input. */
@@ -74,10 +80,42 @@ data class Tokenization(
 data class Segmentation(
     /** What divided the text: the host's segmenter, such as ICU's, or core's own fallback. */
     val segmenter: String,
-    /** Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol and emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token becomes a token of its own, as does a punctuation mark beside it. Only whitespace lies between them. */
+    /** Every run of the text that isn't whitespace: each word, number, punctuation mark, symbol and emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token becomes a token of its own, as does a punctuation mark beside it. Only whitespace lies between them. Emoji and symbols beside a word are tokens of their own, as in "shoes" and "❤️", or "#" and "hashtag": a card's tags come from its tag operations, not from here. So are numbers words don't hold, such as ², ½ and ①. */
     val tokens: List<Span>,
     /** Each sentence, without the spaces around it. */
     val sentences: List<Span>,
+)
+
+/** One phrase that says what the text is about. */
+data class Keyphrase(
+    /** The phrase as written most often, its words joined by single spaces: what to show people, never a stem. */
+    val text: String,
+    /** The phrase's words as tokenize's stems scheme normalises them, joined by single spaces: the same for "Search indexes" and "search index", and comparable with term statistics. */
+    val key: String,
+    /** How well the phrase describes the text, above 0 and below 1, higher being better. Comparable within one result, not across texts. */
+    val score: Double,
+    /** Where the phrase occurs, in text order, from its first word's start to its last word's end. */
+    val occurrences: List<Span>,
+)
+
+/** The best phrases of one input text, best first. */
+data class Keyphrases(
+    /** The language the request gave. */
+    val language: String? = null,
+    /** The code that chose the stemmer keys use, as tokenize's stems scheme reports it. */
+    val stemmer: String? = null,
+    /** The stopword list phrases may not begin or end with, as tokenize's stems scheme reports it. */
+    val stopwords: String? = null,
+    /** What divided the text, as segment reports it. */
+    val segmenter: String,
+    /** Holder's version of keyphrase extraction, raised whenever its candidates, scoring or merging change. */
+    val version: Int,
+    /** The version of the stems scheme keys come from, as tokenize reports it. */
+    val textVersion: Int,
+    /** The Unicode version core's character data follows, such as 16.0.0. */
+    val unicodeVersion: String,
+    /** The phrases, best first; equal scores in text order. */
+    val keyphrases: List<Keyphrase>,
 )
 
 /** Text to split into tokens, and how. */
@@ -96,6 +134,20 @@ data class SegmentRequest(
     val text: String,
     /** The text's language, or null to divide it without one. Required: the caller chooses. */
     val language: String? = null,
+)
+
+/** Text to find keyphrases in, and how many. */
+data class KeyphraseRequest(
+    /** The text to read. */
+    val text: String,
+    /** The text's language, or null to read it without one. Required: the caller chooses. */
+    val language: String? = null,
+    /** How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML, link targets and markup are left out. */
+    val format: KeyphraseRequestFormat,
+    /** The most phrases to return. */
+    val limit: Int = 10,
+    /** The most words in a phrase. */
+    val maxWords: Int = 3,
 )
 
 /** The text operations of core's C API. Each fails with a [ContractException]. */
@@ -130,4 +182,20 @@ object Text {
     external fun segment(
         request: SegmentRequest,
     ): Segmentation
+
+    /**
+     * Find the phrases that best say what a text is about.
+     * Reads the text alone: nothing about other texts or a project. Candidates are runs of up
+     * to max_words words and numbers within a sentence, beginning and ending with a word that
+     * is not a stopword, so "bank of England" can be one. Each word is scored from the text
+     * itself, after YAKE's published description (Campos et al., 2020): how often it occurs,
+     * how early, how often capitalised, how many sentences hold it and how varied its
+     * neighbours are. A phrase scores from its words and how often it occurs. Phrases with the
+     * same key are one; a phrase that only occurs within a longer one, which occurs at least
+     * twice, gives way to it; one that shares at least 80% of its character trigrams with a
+     * better phrase, or occurs once and contains one, is left out.
+     */
+    external fun extractKeyphrases(
+        request: KeyphraseRequest,
+    ): Keyphrases
 }

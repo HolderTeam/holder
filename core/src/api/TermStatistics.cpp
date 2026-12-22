@@ -1,4 +1,4 @@
-#include "api/Contract.h"
+#include "api/ProjectTerms.h"
 
 #include "capi/Context.h"
 #include "index/TermCounts.h"
@@ -17,8 +17,8 @@ namespace {
 
 constexpr std::size_t kMaxTerms = 1000;
 constexpr std::size_t kMaxTermBytes = 64 * 1024;
-// Long enough to count a few thousand cards; the rest wait for the next read.
-constexpr auto kBudget = std::chrono::seconds(2);
+// The longest a read may count for: a few thousand cards; the rest wait for the next read.
+constexpr std::int32_t kMaxBudgetMs = 2000;
 
 void count_words(
     const std::string& text,
@@ -39,6 +39,59 @@ void count_words(
 
 } // namespace
 
+ProjectTerms lookup_project_terms(
+    holder_context& context,
+    const std::string& project_id,
+    const std::optional<std::string>& requested,
+    const std::vector<std::string>& terms,
+    std::int32_t budget_ms,
+    const std::optional<holder::index::CountedText>& with
+) {
+  check_term_budget(budget_ms);
+  ProjectTerms out;
+  out.language = counted_language(requested);
+  // What tokenize would use for this language, without any text.
+  out.scheme = tokenize({"", out.language, TokenizeRequestScheme::Stems});
+  const holder::index::TermSetKey key{
+      out.scheme.segmenter.value_or(""),
+      out.language.value_or(""),
+      out.scheme.version,
+      out.scheme.unicode_version
+  };
+  const auto& language = out.language;
+  if (budget_ms == 0) {
+    out.totals = holder::index::TermCounts(context.db).peek(project_id, key, terms, with);
+    return out;
+  }
+  out.totals = holder::index::TermCounts(context.db)
+                   .lookup(
+                       project_id,
+                       key,
+                       [&](const std::string& title, const std::string& body) {
+                         std::map<std::string, std::int64_t> counts;
+                         count_words(title, language, counts);
+                         count_words(body, language, counts);
+                         return counts;
+                       },
+                       terms,
+                       std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms),
+                       with
+                   );
+  return out;
+}
+
+std::optional<std::string> counted_language(const std::optional<std::string>& requested) {
+  if (!requested) return std::nullopt;
+  auto code = holder::text::primary_subtag(*requested);
+  if (code.empty()) return std::nullopt;
+  return code;
+}
+
+void check_term_budget(std::int32_t budget_ms) {
+  if (budget_ms < 0 || budget_ms > kMaxBudgetMs)
+    throw InvalidArgument("budget_ms must be from 0 to 2,000.");
+}
+
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {
   if (request.project_id.empty()) throw InvalidArgument("project_id must not be empty.");
   if (request.terms.size() > kMaxTerms) throw InvalidArgument("At most 1,000 terms at a time.");
@@ -46,43 +99,24 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
   for (const auto& term : request.terms)
     bytes += term.size();
   if (bytes > kMaxTermBytes) throw InvalidArgument("The terms must total at most 64 KiB.");
+  check_term_budget(request.budget_ms);
   if (!holder::project::ProjectRepo(context.db).get(request.project_id))
     throw NotFound("Project not found.");
 
-  // Counts follow the primary subtag, so equivalent tags share them; anything else is none.
-  std::optional<std::string> language;
-  if (request.language) {
-    auto code = holder::text::primary_subtag(*request.language);
-    if (!code.empty()) language = std::move(code);
-  }
-  // What tokenize would use for this language, without any text.
-  const auto scheme = tokenize({"", language, TokenizeRequestScheme::Stems});
-  const holder::index::TermSetKey key{
-      scheme.segmenter.value_or(""),
-      language.value_or(""),
-      scheme.version,
-      scheme.unicode_version
-  };
-  const auto totals = holder::index::TermCounts(context.db)
-                          .lookup(
-                              request.project_id,
-                              key,
-                              [&](const std::string& title, const std::string& body) {
-                                std::map<std::string, std::int64_t> out;
-                                count_words(title, language, out);
-                                count_words(body, language, out);
-                                return out;
-                              },
-                              request.terms,
-                              std::chrono::steady_clock::now() + kBudget
-                          );
-
+  const auto found = lookup_project_terms(
+      context,
+      request.project_id,
+      request.language,
+      request.terms,
+      request.budget_ms
+  );
+  const auto& totals = found.totals;
   TermStatistics out;
-  out.language = language;
-  out.segmenter = key.segmenter;
-  out.stemmer = scheme.stemmer;
-  out.version = scheme.version;
-  out.unicode_version = scheme.unicode_version;
+  out.language = found.language;
+  out.segmenter = found.scheme.segmenter.value_or("");
+  out.stemmer = found.scheme.stemmer;
+  out.version = found.scheme.version;
+  out.unicode_version = found.scheme.unicode_version;
   out.live_cards = totals.live_cards;
   out.counted_cards = totals.counted_cards;
   out.distinct_terms = totals.distinct_terms;

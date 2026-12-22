@@ -169,6 +169,8 @@ set(HOLDER_CORE_SOURCES
   src/api/Locations.cpp
   src/api/Planning.cpp
   src/api/TermStatistics.cpp
+  src/api/CardKeyphrases.cpp
+  src/api/Keyphrases.cpp
   src/api/Text.cpp
   src/api/Search.cpp
   src/api/ContractCApi.cpp
@@ -223,6 +225,10 @@ set(HOLDER_CORE_SOURCES
   src/platform/Fs.cpp
   src/platform/AtomicFileWrite.cpp
   src/text/Segment.cpp
+  src/text/EmojiData.cpp
+  src/text/HtmlEntities.cpp
+  src/text/HtmlEntityData.cpp
+  src/text/Keyphrases.cpp
   src/text/Stem.cpp
   src/text/StopwordData.cpp
   src/text/Stopwords.cpp

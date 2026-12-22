@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,13 @@ using CardTermCounter = std::function<
 
 /// Term statistics over each project's live cards, as search indexes them: derived tables in
 /// SQLite, brought up to date when read.
+/// A card's text as read at [revision]: a lookup given one is complete only when its counts hold
+/// that card at that revision, so they count the very text read.
+struct CountedText {
+  std::string card_id;
+  std::int64_t revision = 0;
+};
+
 class TermCounts {
  public:
   static constexpr std::size_t kMaxSets = 8; ///< Per project; the least recently used goes.
@@ -64,7 +72,17 @@ class TermCounts {
       const TermSetKey& key,
       const CardTermCounter& count,
       const std::vector<std::string>& terms,
-      std::chrono::steady_clock::time_point deadline
+      std::chrono::steady_clock::time_point deadline,
+      const std::optional<CountedText>& with = std::nullopt
+  );
+
+  /// [terms]' counts as [lookup] would give them, counting nothing and writing nothing: a set
+  /// never made, or behind its cards, is incomplete. For a caller that may not write.
+  TermTotals peek(
+      const std::string& project_id,
+      const TermSetKey& key,
+      const std::vector<std::string>& terms,
+      const std::optional<CountedText>& with = std::nullopt
   );
 
  private:
@@ -72,5 +90,20 @@ class TermCounts {
   std::size_t chunk_;
   std::size_t chunk_terms_;
 };
+
+/// A card's title and body as search indexes them.
+struct IndexedCardText {
+  std::string title;
+  std::string body;
+  std::int64_t revision = 0; ///< The text's revision, as term counts record it.
+};
+
+/// [card_id]'s indexed text, or none when it is not a live card in [project_id]. A live card
+/// without an indexed row, such as one that could not be read, has its title and no body.
+std::optional<IndexedCardText> indexed_card_text(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& card_id
+);
 
 } // namespace holder::index

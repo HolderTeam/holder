@@ -69,3 +69,10 @@ def test_the_reference_needs_only_the_standard_library():
     result = subprocess.run([sys.executable, "-S", "-c", code], cwd=CONTRACT, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "3"
+
+
+def test_pictographs_shown_as_emoji_by_default_are_emoji():
+    england = "🏴\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F"
+    assert tokens(f"😀 ⌚ {england}") == [("😀", "emoji"), ("⌚", "emoji"), (england, "emoji")]
+    # Shown as text by default, or asked to be by U+FE0E.
+    assert tokens("© ❤ ™ 😀\ufe0e") == [("©", "symbol"), ("❤", "symbol"), ("™", "symbol"), ("😀\ufe0e", "symbol")]

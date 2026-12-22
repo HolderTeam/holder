@@ -35,9 +35,10 @@ std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<Tex
 enum class TokenKind { Word, Number, Punctuation, Symbol, Emoji };
 
 /// What a token is, from its characters: a word has a letter; a number has a digit and no letter;
-/// an emoji is a pictograph with emoji presentation (a variation selector, a zero-width joiner or
-/// a skin tone), a keycap such as 1️⃣ or a flag; punctuation has a punctuation mark; anything
-/// else is a symbol, including a lone pictograph such as © or ❤ without a variation selector.
+/// an emoji is a pictograph shown as one: by default, as 😀, unless U+FE0E asks for text, or with a
+/// variation selector, a zero-width joiner or a skin tone; or a keycap such as 1️⃣, or a flag;
+/// punctuation has a punctuation mark; anything else is a symbol, including a pictograph shown as
+/// text by default, such as © or ❤ without a variation selector.
 TokenKind token_kind(std::string_view token);
 
 /// Whether [text] is valid UTF-8 without NUL characters.

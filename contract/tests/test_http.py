@@ -283,7 +283,8 @@ def test_generate_command_writes_all_targets(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == sorted([
         "DaemonTypes.h", "DaemonJson.h", "DaemonRoutes.h", "DaemonBoundaries.md", "Contract.h", "ContractCApi.cpp", "HostCApi.cpp", "ContractJson.h", "ContractRoutes.h",
         "holder_api.h", "openapi.json", "_workspace_contract.py", "workspace-adapters.json",
-        "McpTools.json", "McpBindings.h", "McpAssetPolicy.h", "StopwordData.cpp", *client])
+        "McpTools.json", "McpBindings.h", "McpAssetPolicy.h", "StopwordData.cpp", "EmojiData.cpp",
+        "HtmlEntityData.cpp", *client])
 
 
 def daemon_document(paths):

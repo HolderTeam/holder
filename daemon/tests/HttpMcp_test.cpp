@@ -86,7 +86,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
   const auto& tools = listed.at("tools");
-  CHECK(tools.size() == 39);
+  CHECK(tools.size() == 41);
   const auto tool_named = [&](std::string_view name) {
     return std::ranges::find_if(tools, [name](const json& tool) {
       return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
@@ -133,6 +133,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(tokenize->at("annotations").at("readOnlyHint") == true);
   CHECK_FALSE(tokenize->at("inputSchema").at("properties").contains("project_id"));
   REQUIRE(tool_named("segment") != tools.end());
+  REQUIRE(tool_named("extract_keyphrases") != tools.end());
   const auto call_text = [&](std::string name, json arguments) {
     return result(
         exchange(bound.port, mcp_request("tools/call", {{"name", name}, {"arguments", arguments}}))
@@ -144,8 +145,16 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
             json{{"text", "The cats ran."}, {"language", "en"}, {"scheme", "stems"}},
             "/text/tokenize"
         },
-        std::tuple{"segment", json{{"text", "The cats ran."}, {"language", "en"}}, "/text/segment"}
-       }) {
+        std::tuple{"segment", json{{"text", "The cats ran."}, {"language", "en"}}, "/text/segment"},
+        std::tuple{
+            "extract_keyphrases",
+            json{
+                {"text", "The cats ran. Cats ran again."},
+                {"language", "en"},
+                {"format", "plain"}
+            },
+            "/text/keyphrases"
+        }}) {
     INFO(name);
     const auto rest = holder::test::http_json_request(
         bound.bind,

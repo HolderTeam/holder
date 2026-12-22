@@ -514,6 +514,10 @@ Tokenization tokenize(const TokenizeRequest&) {
 
 Segmentation segment(const SegmentRequest&) { return {"stub", {}, {}}; }
 
+Keyphrases extract_keyphrases(const KeyphraseRequest&) {
+  return {std::nullopt, std::nullopt, std::nullopt, "stub", 1, 1, "16.0.0", {}};
+}
+
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {
   (void)context;
   TermStatistics out;
@@ -522,6 +526,17 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
   out.unicode_version = "16.0.0";
   out.complete = true;
   for (const auto& term : request.terms) out.terms.push_back({term, 0, 0});
+  return out;
+}
+
+CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrasesRequest&) {
+  (void)context;
+  CardKeyphrases out;
+  out.segmenter = "stub";
+  out.version = 1;
+  out.text_version = 1;
+  out.unicode_version = "16.0.0";
+  out.complete = true;
   return out;
 }
 

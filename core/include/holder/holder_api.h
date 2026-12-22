@@ -489,6 +489,27 @@ typedef struct holder_segment_request {
                            caller chooses. May be NULL. */
 } holder_segment_request;
 
+/* How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML,
+ * link targets and markup are left out. */
+typedef enum holder_keyphrase_request_format {
+  HOLDER_KEYPHRASE_REQUEST_FORMAT_PLAIN = 1,
+  HOLDER_KEYPHRASE_REQUEST_FORMAT_MARKDOWN = 2,
+  HOLDER_KEYPHRASE_REQUEST_FORMAT_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_keyphrase_request_format;
+
+/* Text to find keyphrases in, and how many. */
+typedef struct holder_keyphrase_request {
+  const char* text; /* The text to read. */
+  const char* language; /* The text's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  holder_keyphrase_request_format
+      format; /* How the text is written. For markdown, headings, emphasis and link text weigh more;
+                 code, HTML, link targets and markup are left out. */
+  const int32_t* limit; /* The most phrases to return. NULL for the default, 10. */
+  const int32_t* max_words; /* The most words in a phrase. NULL for the default, 3. */
+} holder_keyphrase_request;
+
 /* Storage provider kind. */
 typedef enum holder_new_storage_location_provider {
   HOLDER_NEW_STORAGE_LOCATION_PROVIDER_LOCAL_DIRECTORY = 1,
@@ -1065,7 +1086,32 @@ typedef struct holder_term_statistics_request {
                            Required: the caller chooses. May be NULL. */
   holder_string_list terms; /* At most 1,000 terms, together at most 64 KiB, as tokenize's stems
                                scheme normalises them: lookups are exact. */
+  const int32_t*
+      budget_ms; /* How long to spend counting cards that changed, in milliseconds. At least one
+                    card is counted, and a call may pass its budget by one card's counting and one
+                    save. A caller that must keep other writes waiting briefly, such as Android's
+                    save lane, asks for short reads in turn. With 0, nothing is counted and nothing
+                    is written, for a caller that may not write: counts that are behind, or were
+                    never made, are incomplete. NULL for the default, 2000. */
 } holder_term_statistics_request;
+
+/* A card to find keyphrases in, weighed against its project. */
+typedef struct holder_card_keyphrases_request {
+  const char* project_id; /* The card's project. */
+  const char* card_id; /* The card. */
+  const char* language; /* The card's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  const int32_t* limit; /* The most phrases to return. NULL for the default, 10. */
+  const int32_t* max_words; /* The most words in a phrase. NULL for the default, 3. */
+  const int32_t*
+      budget_ms; /* How long to spend counting the project's cards that changed, as
+                    get_term_statistics does, in milliseconds. At least one card is counted, and a
+                    call may pass its budget by one card's counting and one save. A caller that must
+                    keep other writes waiting briefly, such as Android's save lane, asks for short
+                    reads in turn. With 0, nothing is counted and nothing is written, for a caller
+                    that may not write: counts that are behind, or were never made, are incomplete.
+                    NULL for the default, 2000. */
+} holder_card_keyphrases_request;
 
 /* A run of the input text, by UTF-8 byte offsets. */
 typedef struct holder_span {
@@ -1082,10 +1128,13 @@ typedef struct holder_span_list {
 typedef struct holder_segmentation {
   const char* segmenter; /* What divided the text: the host's segmenter, such as ICU's, or core's
                             own fallback. */
-  holder_span_list tokens; /* Every run of the text that isn't whitespace: each word, number,
-                              punctuation mark, symbol and emoji, as the segmenter divides them. A
-                              keycap such as 1️⃣ within a token becomes a token of its own, as does a
-                              punctuation mark beside it. Only whitespace lies between them. */
+  holder_span_list
+      tokens; /* Every run of the text that isn't whitespace: each word, number, punctuation mark,
+                 symbol and emoji, as the segmenter divides them. A keycap such as 1️⃣ within a token
+                 becomes a token of its own, as does a punctuation mark beside it. Only whitespace
+                 lies between them. Emoji and symbols beside a word are tokens of their own, as in
+                 "shoes" and "❤️", or "#" and "hashtag": a card's tags come from its tag operations,
+                 not from here. So are numbers words don't hold, such as ², ½ and ①. */
   holder_span_list sentences; /* Each sentence, without the spaces around it. */
 } holder_segmentation;
 
@@ -1195,6 +1244,41 @@ typedef struct holder_tokenization {
   const holder_span_list*
       sentences; /* Each sentence, as segment finds them, or null for index. May be NULL. */
 } holder_tokenization;
+
+/* One phrase that says what the text is about. */
+typedef struct holder_keyphrase {
+  const char* text; /* The phrase as written most often, its words joined by single spaces: what to
+                       show people, never a stem. */
+  const char* key; /* The phrase's words as tokenize's stems scheme normalises them, joined by
+                      single spaces: the same for "Search indexes" and "search index", and
+                      comparable with term statistics. */
+  double score; /* How well the phrase describes the text, above 0 and below 1, higher being better.
+                   Comparable within one result, not across texts. */
+  holder_span_list occurrences; /* Where the phrase occurs, in text order, from its first word's
+                                   start to its last word's end. */
+} holder_keyphrase;
+
+typedef struct holder_keyphrase_list {
+  const holder_keyphrase* items;
+  size_t count;
+} holder_keyphrase_list;
+
+/* The best phrases of one input text, best first. */
+typedef struct holder_keyphrases {
+  const char* language; /* The language the request gave. May be NULL. */
+  const char* stemmer; /* The code that chose the stemmer keys use, as tokenize's stems scheme
+                          reports it. May be NULL. */
+  const char* stopwords; /* The stopword list phrases may not begin or end with, as tokenize's stems
+                            scheme reports it. May be NULL. */
+  const char* segmenter; /* What divided the text, as segment reports it. */
+  int32_t version; /* Holder's version of keyphrase extraction, raised whenever its candidates,
+                      scoring or merging change. */
+  int32_t
+      text_version; /* The version of the stems scheme keys come from, as tokenize reports it. */
+  const char*
+      unicode_version; /* The Unicode version core's character data follows, such as 16.0.0. */
+  holder_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
+} holder_keyphrases;
 
 /* Storage provider kind. */
 typedef enum holder_project_storage_location_provider {
@@ -2728,6 +2812,44 @@ typedef struct holder_term_statistics {
   holder_term_statistic_list terms; /* Each term asked for, in the same order. */
 } holder_term_statistics;
 
+/* One phrase that says what a card is about. */
+typedef struct holder_card_keyphrase {
+  const char* text; /* The phrase as written most often, its words joined by single spaces: what to
+                       show people, never a stem. */
+  const char* key; /* The phrase's words as tokenize's stems scheme normalises them, joined by
+                      single spaces. */
+  double score; /* How well the phrase describes the card, above 0 and below 1, higher being better.
+                   Comparable within one result, not across cards. */
+  holder_span_list title; /* Where the phrase occurs in the card's title, in order. */
+  holder_span_list body; /* Where the phrase occurs in the card's body, in order. */
+} holder_card_keyphrase;
+
+typedef struct holder_card_keyphrase_list {
+  const holder_card_keyphrase* items;
+  size_t count;
+} holder_card_keyphrase_list;
+
+/* The best phrases of one card, best first. */
+typedef struct holder_card_keyphrases {
+  const char* language; /* The primary subtag the card and the project's cards were tokenised with,
+                           or null for none. May be NULL. */
+  const char* stemmer; /* The code that chose the stemmer keys use, as tokenize's stems scheme
+                          reports it. May be NULL. */
+  const char* stopwords; /* The stopword list phrases may not begin or end with, as tokenize's stems
+                            scheme reports it. May be NULL. */
+  const char* segmenter; /* What divided the text, as segment reports it. */
+  int32_t version; /* Holder's version of keyphrase extraction, as extract_keyphrases reports it. */
+  int32_t
+      text_version; /* The version of the stems scheme keys come from, as tokenize reports it. */
+  const char* unicode_version; /* The Unicode version core's character data follows. */
+  int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
+  int64_t counted_cards; /* How many of them rarity was measured across, as term statistics report
+                            it. */
+  bool complete; /* Whether every live card was counted, as term statistics report it. When false,
+                    ask again for rarity across more of the project. */
+  holder_card_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
+} holder_card_keyphrases;
+
 /* The version of the core library loaded. */
 int holder_version(
     holder_arena* arena,
@@ -2885,6 +3007,24 @@ int holder_segment(
     const holder_segment_request* request,
     holder_arena* arena,
     const holder_segmentation** out_segmentation,
+    holder_error** out_error
+);
+
+/* Find the phrases that best say what a text is about.
+ * Reads the text alone: nothing about other texts or a project. Candidates are runs of up
+ * to max_words words and numbers within a sentence, beginning and ending with a word that
+ * is not a stopword, so "bank of England" can be one. Each word is scored from the text
+ * itself, after YAKE's published description (Campos et al., 2020): how often it occurs,
+ * how early, how often capitalised, how many sentences hold it and how varied its
+ * neighbours are. A phrase scores from its words and how often it occurs. Phrases with the
+ * same key are one; a phrase that only occurs within a longer one, which occurs at least
+ * twice, gives way to it; one that shares at least 80% of its character trigrams with a
+ * better phrase, or occurs once and contains one, is left out.
+ */
+int holder_extract_keyphrases(
+    const holder_keyphrase_request* request,
+    holder_arena* arena,
+    const holder_keyphrases** out_keyphrases,
     holder_error** out_error
 );
 
@@ -4659,8 +4799,8 @@ int holder_search_pdf_pages(
  * Counts words and numbers in each card's title and body, as search indexes them, by the
  * forms tokenize's stems scheme gives them in the language; stopwords are counted too.
  * Counts are kept on this device, never in project files, and brought up to date as they
- * are read, so a read may take a while after many changes. It stops counting after a
- * couple of seconds and says so; the work done is kept.
+ * are read, so a read may take a while after many changes. It stops counting when its
+ * budget runs out, two seconds unless asked for less, and says so; the work done is kept.
  * Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_get_term_statistics(
@@ -4668,6 +4808,22 @@ int holder_get_term_statistics(
     const holder_term_statistics_request* request,
     holder_arena* arena,
     const holder_term_statistics** out_term_statistics,
+    holder_error** out_error
+);
+
+/* Find the phrases that best say what a card is about, among its project's cards.
+ * Reads the card's title and body as search indexes them, the body as Markdown and the title
+ * weighed as a top heading, and finds phrases as extract_keyphrases does. Each word then
+ * counts for more the rarer it is across the project's cards, by term statistics: a word
+ * on every card says little about this one. Rarity covers the cards counted so far, as
+ * get_term_statistics counts them. A missing or trashed card is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_get_card_keyphrases(
+    holder_context* context,
+    const holder_card_keyphrases_request* request,
+    holder_arena* arena,
+    const holder_card_keyphrases** out_card_keyphrases,
     holder_error** out_error
 );
 
