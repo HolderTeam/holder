@@ -1,0 +1,25 @@
+name: macOS runner acquisition probe
+
+on:
+  push:
+    branches: [ci/macos-runner-probe-913]
+
+permissions: {}
+
+jobs:
+  probe:
+    name: Probe ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 2
+    steps:
+      - name: Record the acquired runner
+        shell: bash
+        run: |
+          date -u +'%Y-%m-%dT%H:%M:%SZ'
+          sw_vers
+          uname -m
+          xcodebuild -version
