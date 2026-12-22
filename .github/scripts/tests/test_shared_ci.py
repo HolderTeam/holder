@@ -174,19 +174,23 @@ class SharedCITests(unittest.TestCase):
                 if key != f'{suite}-changes':
                     self.assertNotEqual(self.result(suite, False, {key: 'success'}).returncode, 0)
 
-    def test_only_confirmed_macos_cancellations_pass(self):
+    def test_only_confirmed_macos_cancellations_and_abandonments_pass(self):
         for suite in CI.SOURCES:
             macos = f'{suite}-macos'
             with self.subTest(suite=suite):
-                self.assertNotEqual(self.result(suite, overrides={macos: 'cancelled'}).returncode, 0)
-                result = self.result(suite, overrides={macos: 'cancelled'}, capacity=('macos',))
-                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-                for key, status in [(macos, 'failure'), (f'{suite}-windows', 'cancelled')]:
+                for status in ('cancelled', 'abandoned'):
+                    self.assertNotEqual(self.result(suite, overrides={macos: status}).returncode, 0)
+                    result = self.result(suite, overrides={macos: status}, capacity=('macos',))
+                    self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                for key, status in [(macos, 'failure'), (f'{suite}-windows', 'cancelled'),
+                                    (f'{suite}-windows', 'abandoned')]:
                     self.assertNotEqual(self.result(suite, overrides={key: status}, capacity=('macos',)).returncode, 0)
                 checkout = JOBS[f'{suite}-result']['steps'][0]
                 self.assertIn("github.event_name == 'pull_request'", checkout['if'])
                 self.assertIn("!contains(github.event.pull_request.labels.*.name, 'ci:full-python-wheels')", checkout['if'])
                 self.assertIn('!cancelled()', checkout['if'])
+                self.assertIn(f'''contains(fromJSON('["cancelled", "abandoned"]'), needs.{macos}.result)''',
+                              checkout['if'])
 
     def test_sdk_capacity_only_excuses_jobs_that_need_the_missing_macos_sdk(self):
         for suite in CI.SDK_SUITES:
@@ -199,6 +203,10 @@ class SharedCITests(unittest.TestCase):
             with self.subTest(suite=suite):
                 self.assertNotEqual(self.result(suite, overrides=overrides).returncode, 0)
                 result = self.result(suite, overrides=overrides, capacity=('sdk',))
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                abandoned = {**overrides, 'sdk-macos': 'abandoned'}
+                self.assertNotEqual(self.result(suite, overrides=abandoned).returncode, 0)
+                result = self.result(suite, overrides=abandoned, capacity=('sdk',))
                 self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
                 failures = ['sdk-linux', 'sdk-macos', 'sdk-windows', macos, f'{suite}-sdk-ready']
                 if suite != 'python':

@@ -49,7 +49,7 @@ def main():
     candidates = {'macos': (os.environ['MACOS_RESULT'], os.environ['MACOS_JOB']),
                   'sdk': (os.environ.get('SDK_RESULT'), MACOS_SDK_JOB)}
     unavailable = {key: unavailable_job(jobs, name, annotations) for key, (result, name) in candidates.items()
-                   if result == 'cancelled'}
+                   if result in ('cancelled', 'abandoned')}
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output, open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
         for key, job in unavailable.items():
             if job is None:
