@@ -68,6 +68,14 @@ class TermCounts {
       std::chrono::steady_clock::time_point deadline
   );
 
+  /// [terms]' counts as [lookup] would give them, counting nothing and writing nothing: a set
+  /// never made, or behind its cards, is incomplete. For a caller that may not write.
+  TermTotals peek(
+      const std::string& project_id,
+      const TermSetKey& key,
+      const std::vector<std::string>& terms
+  );
+
  private:
   holder::platform::Db& db_;
   std::size_t chunk_;

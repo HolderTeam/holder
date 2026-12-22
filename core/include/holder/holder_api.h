@@ -1090,7 +1090,9 @@ typedef struct holder_term_statistics_request {
       budget_ms; /* How long to spend counting cards that changed, in milliseconds. At least one
                     card is counted, and a call may pass its budget by one card's counting and one
                     save. A caller that must keep other writes waiting briefly, such as Android's
-                    save lane, asks for short reads in turn. NULL for the default, 2000. */
+                    save lane, asks for short reads in turn. With 0, nothing is counted and nothing
+                    is written, for a caller that may not write: counts that are behind, or were
+                    never made, are incomplete. NULL for the default, 2000. */
 } holder_term_statistics_request;
 
 /* A card to find keyphrases in, weighed against its project. */
@@ -1106,7 +1108,9 @@ typedef struct holder_card_keyphrases_request {
                     get_term_statistics does, in milliseconds. At least one card is counted, and a
                     call may pass its budget by one card's counting and one save. A caller that must
                     keep other writes waiting briefly, such as Android's save lane, asks for short
-                    reads in turn. NULL for the default, 2000. */
+                    reads in turn. With 0, nothing is counted and nothing is written, for a caller
+                    that may not write: counts that are behind, or were never made, are incomplete.
+                    NULL for the default, 2000. */
 } holder_card_keyphrases_request;
 
 /* A run of the input text, by UTF-8 byte offsets. */

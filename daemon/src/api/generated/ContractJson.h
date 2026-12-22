@@ -12875,7 +12875,7 @@ inline holder::contract::TermStatisticsRequest codec<
     out.budget_ms = check_range<std::int32_t>(
         decode_field<std::int32_t>(item, "budget_ms"),
         "budget_ms",
-        1,
+        0,
         2000
     );
   } else if (value.contains("budget_ms")) {
@@ -12956,7 +12956,7 @@ inline holder::contract::CardKeyphrasesRequest codec<
     out.budget_ms = check_range<std::int32_t>(
         decode_field<std::int32_t>(item, "budget_ms"),
         "budget_ms",
-        1,
+        0,
         2000
     );
   } else if (value.contains("budget_ms")) {

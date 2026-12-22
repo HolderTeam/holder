@@ -1496,9 +1496,10 @@ object HolderNative {
     }
 
     /** The phrases that best say what [cardId] is about among [projectId]'s cards (see
-     * get_card_keyphrases). One short read checks the request and, when the project's counts are
-     * up to date, answers it; otherwise the counts catch up as [termStatistics] does, as far as
-     * [patienceMs] allows, and the card is ranked again against them. */
+     * get_card_keyphrases). Ranking writes nothing with a zero budget, so it runs on the read
+     * lane and saves never wait for it: once to check the request and, when the project's counts
+     * are up to date, to answer it; otherwise the counts catch up on the save lane as
+     * [termStatistics] does, as far as [patienceMs] allows, and the card is ranked again. */
     fun cardKeyphrases(
         projectId: String,
         cardId: String,
@@ -1506,11 +1507,11 @@ object HolderNative {
         limit: Int = 10,
         patienceMs: Long = TERM_PATIENCE_MS,
     ): CardKeyphrases {
-        val request = CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = TERM_READ_BUDGET_MS)
-        val first = saveLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
+        val request = CardKeyphrasesRequest(projectId, cardId, language, limit, budgetMs = 0)
+        val first = readLane.call { Search.getCardKeyphrases(it, request) }
         if (first.complete) return first
         termStatistics(projectId, language, emptyList(), patienceMs)
-        return saveLane.callWithoutChange { Search.getCardKeyphrases(it, request) }
+        return readLane.call { Search.getCardKeyphrases(it, request) }
     }
 
     /** Repeats [read] on the save lane, each its own call, until [done] or [patienceMs] pass.

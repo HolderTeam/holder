@@ -765,7 +765,9 @@ struct TermStatisticsRequest {
       2000; ///< How long to spend counting cards that changed, in milliseconds. At least one card
             ///< is counted, and a call may pass its budget by one card's counting and one save. A
             ///< caller that must keep other writes waiting briefly, such as Android's save lane,
-            ///< asks for short reads in turn.
+            ///< asks for short reads in turn. With 0, nothing is counted and nothing is written,
+            ///< for a caller that may not write: counts that are behind, or were never made, are
+            ///< incomplete.
 };
 
 /// A card to find keyphrases in, weighed against its project.
@@ -780,7 +782,9 @@ struct CardKeyphrasesRequest {
       2000; ///< How long to spend counting the project's cards that changed, as get_term_statistics
             ///< does, in milliseconds. At least one card is counted, and a call may pass its budget
             ///< by one card's counting and one save. A caller that must keep other writes waiting
-            ///< briefly, such as Android's save lane, asks for short reads in turn.
+            ///< briefly, such as Android's save lane, asks for short reads in turn. With 0, nothing
+            ///< is counted and nothing is written, for a caller that may not write: counts that are
+            ///< behind, or were never made, are incomplete.
 };
 
 /// A run of the input text, by UTF-8 byte offsets.

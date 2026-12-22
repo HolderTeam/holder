@@ -479,6 +479,9 @@ SCENARIOS = (
     ("test_term_statistics", "test_term_statistics_refuse_unknown_projects_and_too_many_terms[{transport}]",
      "Refuse an unknown project, more than 1,000 terms and a budget out of range", ("C", "HTTP"),
      ("get_term_statistics",)),
+    ("test_term_statistics", "test_term_statistics_with_a_zero_budget_count_nothing[{transport}]",
+     "With a zero budget, count nothing and give the counts as they stand", ("C", "HTTP"),
+     ("get_term_statistics",)),
     *(("test_keyphrases", f"test_keyphrases_match_the_reference_for_each_example[{{transport}}-{name}]",
        f"Match the Python reference for {name}", ("C", "HTTP"), ("extract_keyphrases", "tokenize"))
       for name in sorted(path.name for path in TEXTS.glob("*.txt"))),

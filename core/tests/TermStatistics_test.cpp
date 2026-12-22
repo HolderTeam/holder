@@ -433,6 +433,57 @@ TEST_CASE("Short budgets count a project over several reads", "[terms]") {
   CHECK(stats.terms[0].cards == 40);
 }
 
+TEST_CASE("A zero budget counts nothing and writes nothing", "[terms]") {
+  Fixture f;
+  const auto first = f.create("Quokka", "Quokka words here.");
+  f.create("Other", "Other words here.");
+  const auto peek = [&] {
+    return holder::contract::get_term_statistics(
+        *f.context,
+        {f.project_id, "en", {"quokka", "word"}, 0}
+    );
+  };
+  const auto changes = [&] {
+    return sqlite3_total_changes64(f.context->db.handle());
+  };
+
+  // Never counted: no set is made.
+  auto before = changes();
+  auto stats = peek();
+  CHECK(changes() == before);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.live_cards == 2);
+  CHECK(stats.counted_cards == 0);
+  CHECK(f.sets() == 0);
+
+  // Counted: the same counts as a full read, still writing nothing.
+  const auto full = f.stats({"quokka", "word"});
+  REQUIRE(full.complete);
+  before = changes();
+  stats = peek();
+  CHECK(changes() == before);
+  CHECK(stats.complete);
+  CHECK(stats.counted_cards == full.counted_cards);
+  CHECK(stats.terms[0].cards == 1);
+  CHECK(stats.terms[1].cards == 2);
+
+  // Behind: the counts as they stand, incomplete, and the card waits for a read that counts.
+  f.update(first, "Changed text.");
+  before = changes();
+  stats = peek();
+  CHECK(changes() == before);
+  CHECK_FALSE(stats.complete);
+  CHECK(stats.terms[0].cards == 1);
+  CHECK(f.stats({"quokka"}).complete);
+
+  // Card keyphrases rank against the counts as they stand, writing nothing.
+  before = changes();
+  const auto keyphrases =
+      holder::contract::get_card_keyphrases(*f.context, {f.project_id, first, "en", 10, 3, 0});
+  CHECK(changes() == before);
+  CHECK(keyphrases.complete);
+}
+
 TEST_CASE("Term statistics refuse bad requests", "[terms]") {
   Fixture f;
   CHECK_THROWS_AS(
@@ -442,7 +493,7 @@ TEST_CASE("Term statistics refuse bad requests", "[terms]") {
   CHECK_THROWS_AS(f.stats(std::vector<std::string>(1001, "a")), holder::contract::InvalidArgument);
   CHECK_THROWS_AS(f.stats({std::string(64 * 1024 + 1, 'a')}), holder::contract::InvalidArgument);
   CHECK(f.stats({std::string(64 * 1024, 'a')}).terms[0].cards == 0);
-  for (const std::int32_t budget : {0, -1, 2001}) {
+  for (const std::int32_t budget : {-1, 2001}) {
     CHECK_THROWS_AS(
         holder::contract::get_term_statistics(*f.context, {f.project_id, "en", {"a"}, budget}),
         holder::contract::InvalidArgument

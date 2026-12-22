@@ -58,6 +58,10 @@ ProjectTerms lookup_project_terms(
       out.scheme.unicode_version
   };
   const auto& language = out.language;
+  if (budget_ms == 0) {
+    out.totals = holder::index::TermCounts(context.db).peek(project_id, key, terms);
+    return out;
+  }
   out.totals = holder::index::TermCounts(context.db)
                    .lookup(
                        project_id,
@@ -82,8 +86,8 @@ std::optional<std::string> counted_language(const std::optional<std::string>& re
 }
 
 void check_term_budget(std::int32_t budget_ms) {
-  if (budget_ms < 1 || budget_ms > kMaxBudgetMs)
-    throw InvalidArgument("budget_ms must be from 1 to 2,000.");
+  if (budget_ms < 0 || budget_ms > kMaxBudgetMs)
+    throw InvalidArgument("budget_ms must be from 0 to 2,000.");
 }
 
 TermStatistics get_term_statistics(holder_context& context, const TermStatisticsRequest& request) {

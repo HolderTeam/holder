@@ -169,7 +169,7 @@ data class TermStatisticsRequest(
     val language: String? = null,
     /** At most 1,000 terms, together at most 64 KiB, as tokenize's stems scheme normalises them: lookups are exact. */
     val terms: List<String>,
-    /** How long to spend counting cards that changed, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. */
+    /** How long to spend counting cards that changed, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. With 0, nothing is counted and nothing is written, for a caller that may not write: counts that are behind, or were never made, are incomplete. */
     val budgetMs: Int = 2000,
 )
 
@@ -185,7 +185,7 @@ data class CardKeyphrasesRequest(
     val limit: Int = 10,
     /** The most words in a phrase. */
     val maxWords: Int = 3,
-    /** How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. */
+    /** How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. With 0, nothing is counted and nothing is written, for a caller that may not write: counts that are behind, or were never made, are incomplete. */
     val budgetMs: Int = 2000,
 )
 

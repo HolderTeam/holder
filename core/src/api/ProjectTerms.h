@@ -17,7 +17,8 @@ struct ProjectTerms {
   holder::index::TermTotals totals;
 };
 
-/// [terms]' counts in [project_id], counting changed cards first for up to [budget_ms].
+/// [terms]' counts in [project_id], counting changed cards first for up to [budget_ms]; with 0,
+/// counting nothing and writing nothing.
 ProjectTerms lookup_project_terms(
     holder_context& context,
     const std::string& project_id,
@@ -30,7 +31,7 @@ ProjectTerms lookup_project_terms(
 /// tags share counts, or none.
 std::optional<std::string> counted_language(const std::optional<std::string>& requested);
 
-/// Refuses a budget outside 1 to 2,000 milliseconds.
+/// Refuses a budget outside 0 to 2,000 milliseconds.
 void check_term_budget(std::int32_t budget_ms);
 
 } // namespace holder::contract

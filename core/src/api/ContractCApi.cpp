@@ -4236,7 +4236,7 @@ contract::TermStatisticsRequest from_c(const holder_term_statistics_request& val
   out.terms = strings(value.terms, "term_statistics_request.terms", 1000, 0, SIZE_MAX);
   out.budget_ms =
       (value.budget_ms
-           ? in_range<std::int32_t>(*value.budget_ms, "term_statistics_request.budget_ms", 1, 2000)
+           ? in_range<std::int32_t>(*value.budget_ms, "term_statistics_request.budget_ms", 0, 2000)
            : std::int32_t{2000});
   return out;
 }
@@ -4255,7 +4255,7 @@ contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& val
            : std::int32_t{3});
   out.budget_ms =
       (value.budget_ms
-           ? in_range<std::int32_t>(*value.budget_ms, "card_keyphrases_request.budget_ms", 1, 2000)
+           ? in_range<std::int32_t>(*value.budget_ms, "card_keyphrases_request.budget_ms", 0, 2000)
            : std::int32_t{2000});
   return out;
 }
