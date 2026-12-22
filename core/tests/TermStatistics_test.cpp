@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -10,6 +11,7 @@
 #include "core_test_helpers.h"
 #include "index/FtsIndexer.h"
 #include "index/TermCounts.h"
+#include "platform/UserWork.h"
 
 #include <holder/holder_api.h>
 
@@ -18,6 +20,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -575,6 +579,73 @@ TEST_CASE("Term statistics count in chunks within a time budget", "[terms]") {
   CHECK(stats.distinct_terms == 4);
   CHECK(stats.terms[0].cards == 10);
   CHECK(stats.terms[1].cards == 4);
+}
+
+namespace {
+
+// People's work as a test sets it, registered through the C ABI as a host registers it.
+struct TestWork {
+  bool waiting = false;
+  bool fails = false;
+  int asked = 0;
+};
+
+void register_test_work(TestWork* work) {
+  const holder_user_work_callbacks callbacks{[](void* data, int* out_value, char** out_error) {
+    auto* work = static_cast<TestWork*>(data);
+    ++work->asked;
+    if (work->fails) {
+      *out_error = static_cast<char*>(std::malloc(7));
+      std::memcpy(*out_error, "failed", 7);
+      return 1;
+    }
+    *out_value = work->waiting ? 1 : 0;
+    return 0;
+  }};
+  holder_error* error = nullptr;
+  REQUIRE(holder_register_user_work(&callbacks, work, nullptr, &error) == HOLDER_OK);
+}
+
+// Leaves the test's work registered for no longer than the test.
+struct UnregisterWork {
+  ~UnregisterWork() { holder::platform::set_user_work(nullptr); }
+};
+
+} // namespace
+
+TEST_CASE("Term statistics give way to people's work", "[terms]") {
+  Bare bare(10);
+  holder::index::TermCounts counts(bare.db, 3);
+  const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+  TestWork work;
+  const UnregisterWork unregister;
+  register_test_work(&work);
+
+  SECTION("Work waiting stops a read after one card, as the deadline does, and keeps it") {
+    work.waiting = true;
+    auto stats = counts.lookup("p", kKey, split, {"T"}, later);
+    CHECK_FALSE(stats.complete);
+    CHECK(stats.counted_cards == 1);
+    CHECK(stats.terms[0].cards == 1);
+    CHECK(work.asked > 0);
+    // Once the work is done, the next read finishes from there.
+    work.waiting = false;
+    stats = counts.lookup("p", kKey, split, {"T"}, later);
+    CHECK(stats.complete);
+    CHECK(stats.counted_cards == 10);
+  }
+  SECTION("Nothing waiting, or a check that fails, never stops a read") {
+    work.fails = GENERATE(false, true);
+    const auto stats = counts.lookup("p", kKey, split, {"T"}, later);
+    CHECK(stats.complete);
+    CHECK(stats.counted_cards == 10);
+    CHECK(work.asked > 0);
+  }
+  SECTION("Without a check, nothing waits") {
+    holder::platform::set_user_work(nullptr);
+    CHECK_FALSE(holder::platform::user_work_waiting());
+    CHECK(counts.lookup("p", kKey, split, {"T"}, later).complete);
+  }
 }
 
 TEST_CASE("A chunk ends once it holds enough terms", "[terms]") {

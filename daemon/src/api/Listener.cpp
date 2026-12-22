@@ -1,10 +1,12 @@
 #include "api/Listener.h"
 #include "api/AssetImportWrite.h"
 
+#include "api/Contract.h"
 #include "api/TranslationPreviewJobs.h"
 #include "api/support/HttpResponses.h"
 #include "core/ActivityTracker.h"
 #include "extraction/PdfExtractionWorker.h"
+#include "platform/ThreadPriority.h"
 #include "translation/BackgroundPdfTranslation.h"
 #include "translation/LanguageDetection.h"
 
@@ -67,8 +69,21 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // - reserved save workers consume save_queue only
 // - general workers consume foreground_queue, then background_queue
 // - background work never runs on reserved save workers
+// - derived workers consume derived_queue only, at low priority, and derived work in core stops
+//   between pieces while a save is queued or running
 //
 // Initial worker counts stay conservative until more shared subsystems are audited.
+
+// Core's view of this listener's saves, for derived work to give way to.
+class ListenerUserWork final : public holder::contract::UserWork {
+ public:
+  explicit ListenerUserWork(const Listener& listener)
+      : listener_(listener) {}
+  bool waiting() override { return listener_.user_work_waiting(); }
+
+ private:
+  const Listener& listener_;
+};
 
 bool client_disconnected(Session::tcp::socket& socket) {
   if (!socket.is_open()) {
@@ -334,8 +349,12 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   ingress_workers_.clear();
   save_workers_.clear();
   general_workers_.clear();
+  derived_workers_.clear();
   writer_workers_.clear();
   io_workers_.clear();
+
+  // Core's derived work gives way to this listener's saves until it stops.
+  holder::contract::register_user_work(std::make_shared<ListenerUserWork>(*this));
 
   std::mutex failure_mutex;
   std::exception_ptr worker_failure;
@@ -369,6 +388,11 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   general_workers_.reserve(concurrency_.general_workers);
   for (std::size_t i = 0; i < concurrency_.general_workers; ++i) {
     general_workers_.emplace_back(database_worker(&Listener::run_general_worker));
+  }
+
+  derived_workers_.reserve(concurrency_.derived_workers);
+  for (std::size_t i = 0; i < concurrency_.derived_workers; ++i) {
+    derived_workers_.emplace_back(database_worker(&Listener::run_derived_worker));
   }
 
   writer_workers_.reserve(concurrency_.writer_workers);
@@ -409,6 +433,12 @@ void Listener::run(const holder::core::SignalHandler& signals) {
       worker.join();
     }
   }
+  for (auto& worker : derived_workers_) {
+    if (worker.joinable()) {
+      worker.join();
+    }
+  }
+  holder::contract::register_user_work(nullptr);
   for (auto& worker : writer_workers_) {
     if (worker.joinable()) {
       worker.join();
@@ -430,6 +460,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   ingress_workers_.clear();
   save_workers_.clear();
   general_workers_.clear();
+  derived_workers_.clear();
   writer_workers_.clear();
   io_workers_.clear();
   spdlog::info("listener shutdown requested");
@@ -494,6 +525,17 @@ std::size_t Listener::response_queue_count() const {
 std::size_t Listener::background_queue_count() const {
   std::lock_guard<std::mutex> lock(lane_queue_mutex_);
   return background_queue_.size();
+}
+
+std::size_t Listener::derived_queue_count() const {
+  std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+  return derived_queue_.size();
+}
+
+bool Listener::user_work_waiting() const {
+  if (saves_running_.load() > 0) return true;
+  std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+  return !save_queue_.empty();
 }
 
 std::size_t Listener::dropped_socket_count_for_test() const {
@@ -615,6 +657,8 @@ void Listener::run_ingress_worker() {
         target_queue = &save_queue_;
       } else if (prepared->lane == Session::RequestLane::Background) {
         target_queue = &background_queue_;
+      } else if (prepared->lane == Session::RequestLane::Derived) {
+        target_queue = &derived_queue_;
       }
 
       if (target_queue->size() < kMaxPreparedRequestsPerLane) {
@@ -647,7 +691,18 @@ void Listener::run_ingress_worker() {
   }
 }
 
-void Listener::run_save_worker() {
+void Listener::run_save_worker() { run_lane_worker(save_queue_, Session::RequestLane::Save); }
+
+void Listener::run_derived_worker() {
+  // Derived work is never waited on, so it runs below the threads that serve people.
+  holder::platform::lower_current_thread_priority();
+  run_lane_worker(derived_queue_, Session::RequestLane::Derived);
+}
+
+void Listener::run_lane_worker(
+    std::deque<Session::PreparedRequest>& queue,
+    Session::RequestLane lane
+) {
   auto context = make_worker_context(
       db_,
       fts_,
@@ -658,21 +713,22 @@ void Listener::run_save_worker() {
   );
 
   while (true) {
-    Session::PreparedRequest
-        prepared{tcp::socket(ioc_), {}, {}, "", "", Session::RequestLane::Save};
+    Session::PreparedRequest prepared{tcp::socket(ioc_), {}, {}, "", "", lane};
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
-      lane_queue_cv_.wait(lock, [this]() {
-        return stop_requested_.load() || !save_queue_.empty();
+      lane_queue_cv_.wait(lock, [this, &queue]() {
+        return stop_requested_.load() || !queue.empty();
       });
-      if (save_queue_.empty()) {
+      if (queue.empty()) {
         if (stop_requested_.load()) {
           return;
         }
         continue; // LCOV_EXCL_LINE
       }
-      prepared = std::move(save_queue_.front());
-      save_queue_.pop_front();
+      prepared = std::move(queue.front());
+      queue.pop_front();
+      // Counted before the queue lock is released, so a save is never neither queued nor running.
+      if (lane == Session::RequestLane::Save) saves_running_.fetch_add(1);
     }
 
     // Executing the request is work: keep the daemon from going idle until it is done.
@@ -694,6 +750,7 @@ void Listener::run_save_worker() {
         translation_jobs_
     );
     auto response = session.execute();
+    if (lane == Session::RequestLane::Save) saves_running_.fetch_sub(1);
     if (response.has_value()) {
       if (stop_requested_.load()) {
         close_socket(response->socket); // LCOV_EXCL_LINE
@@ -846,9 +903,13 @@ void Listener::shutdown_queued_work() {
     for (auto& prepared : background_queue_) {
       close_socket(prepared.socket);
     }
+    for (auto& prepared : derived_queue_) {
+      close_socket(prepared.socket);
+    }
     save_queue_.clear();
     foreground_queue_.clear();
     background_queue_.clear();
+    derived_queue_.clear();
   }
 
   {

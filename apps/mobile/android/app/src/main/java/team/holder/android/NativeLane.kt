@@ -1,10 +1,12 @@
 package team.holder.android
 
 import android.os.Looper
+import android.os.Process
 import android.util.Log
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /** One thread that owns one native holder context and runs every call on it in order.
  * holder-core's contexts are not safe to use from two threads at once (see holder_api.h): a read
@@ -14,17 +16,26 @@ import java.util.concurrent.Executors
  *
  * [call] blocks the calling thread (normally Dispatchers.IO) until the call is done, so
  * HolderNative's functions keep their blocking signatures. A callback on this lane cannot
- * start another call on its busy context. */
-internal class NativeLane(private val name: String) {
+ * start another call on its busy context. [priority] is the lane thread's Linux priority, such
+ * as Process.THREAD_PRIORITY_BACKGROUND for work nobody waits on. */
+internal class NativeLane(private val name: String, private val priority: Int? = null) {
     @Volatile
     private var thread: Thread? = null
 
     private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, name).also {
+        Thread({
+            priority?.let { runCatching { Process.setThreadPriority(it) } }
+            runnable.run()
+        }, name).also {
             it.isDaemon = true
             thread = it
         }
     }
+
+    private val pending = AtomicInteger()
+
+    /** Whether a call is queued or running on this lane. */
+    val busy: Boolean get() = pending.get() > 0
 
     /** Only touched on the lane's own thread, by [attach], [detach] and the calls in between. */
     private var handle = 0L
@@ -59,6 +70,15 @@ internal class NativeLane(private val name: String) {
     }
 
     private fun <T> onLane(block: () -> T): T {
+        pending.incrementAndGet()
+        try {
+            return queueOnLane(block)
+        } finally {
+            pending.decrementAndGet()
+        }
+    }
+
+    private fun <T> queueOnLane(block: () -> T): T {
         if (Thread.currentThread() === thread) return runOnLane(block)
         reportMainThreadCall()
         val queuedAt = System.nanoTime()

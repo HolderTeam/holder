@@ -64,6 +64,9 @@ class Listener {
   std::size_t save_queue_count() const;
   std::size_t response_queue_count() const;
   std::size_t background_queue_count() const;
+  std::size_t derived_queue_count() const;
+  // Whether a save is queued or running, so derived work gives way.
+  bool user_work_waiting() const;
   std::size_t dropped_socket_count_for_test() const;
   void enqueue_pending_socket_for_test();
   // Applies SO_SNDBUF to sockets accepted after this call, so a test can hold a response in
@@ -105,6 +108,9 @@ class Listener {
   std::deque<Session::PreparedRequest> save_queue_;
   std::deque<Session::PreparedRequest> foreground_queue_;
   std::deque<Session::PreparedRequest> background_queue_;
+  std::deque<Session::PreparedRequest> derived_queue_;
+  // Saves being served: with those queued, what derived work gives way to.
+  std::atomic<std::size_t> saves_running_{0};
   mutable std::mutex response_queue_mutex_;
   std::condition_variable response_queue_cv_;
   std::deque<Session::PreparedResponse> response_queue_;
@@ -117,12 +123,15 @@ class Listener {
   std::vector<std::thread> ingress_workers_;
   std::vector<std::thread> save_workers_;
   std::vector<std::thread> general_workers_;
+  std::vector<std::thread> derived_workers_;
   std::vector<std::thread> writer_workers_;
   std::vector<std::thread> io_workers_;
 
   void start_accept_loop();
   void run_ingress_worker();
   void run_save_worker();
+  void run_derived_worker();
+  void run_lane_worker(std::deque<Session::PreparedRequest>& queue, Session::RequestLane lane);
   void run_general_worker();
   void run_writer_worker();
   void close_socket(tcp::socket& socket);

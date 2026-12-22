@@ -75,6 +75,14 @@ def generate_android_hosts(types: CoreTypes) -> dict[str, str]:
             files["apps/mobile/android/app/src/main/cpp/generated/text_segmenter_host.cpp"] = \
                 TEMPLATES.get_template("segmenter.cpp.j2").render()
             continue
+        if interface.name == "UserWork":
+            if {name: method_shape(method) for name, method in methods.items()} != {"waiting": ((), "bool")} or \
+                    op.parameters or op.context != "none":
+                raise Unsupported("Android host adapter does not support UserWork's callback shapes")
+            files[f"{KOTLIN_DIR}/UserWork.kt"] = TEMPLATES.get_template("user_work.kt.j2").render()
+            files["apps/mobile/android/app/src/main/cpp/generated/user_work_host.cpp"] = \
+                TEMPLATES.get_template("user_work.cpp.j2").render()
+            continue
         # The pilot's supported shape is checked here as well as in CoreTypes: JNI needs an
         # explicit lowering for every method shape before another host interface can use it.
         if interface.name != "TimeZoneProvider" or {

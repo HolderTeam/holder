@@ -460,6 +460,25 @@ TEST_CASE("Session prepare_request classifies forced sync as background lane", "
   }
 }
 
+TEST_CASE("Session prepare_request classifies term statistics as derived lane", "[session]") {
+  for (const auto* path : {"/search/term-statistics", "/search/card-keyphrases"}) {
+    SocketPair pair;
+    const std::string req = "POST " + std::string(path) +
+                            " HTTP/1.1\r\n"
+                            "Host: localhost\r\n"
+                            "Content-Length: 2\r\n"
+                            "Connection: close\r\n"
+                            "\r\n"
+                            "{}";
+    boost::asio::write(pair.client, boost::asio::buffer(req));
+
+    auto prepared = holder::api::Session::prepare_request(std::move(pair.server));
+    REQUIRE(prepared.has_value());
+    REQUIRE(prepared->lane == holder::api::Session::RequestLane::Derived);
+    CHECK(std::string(holder::api::Session::lane_name(prepared->lane)) == "derived");
+  }
+}
+
 TEST_CASE("Session prepare_request classifies project reads as foreground lane", "[session]") {
   SocketPair pair;
 

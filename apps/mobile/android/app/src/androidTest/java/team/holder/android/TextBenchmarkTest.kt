@@ -108,7 +108,7 @@ class TextBenchmarkTest {
         timed("card keyphrases x10 (warm counts)") {
             repeat(10) { HolderNative.cardKeyphrases(project.projectId, cards[it].cardId, "en") }
         }
-        // A large card: its ranking holds the save lane.
+        // A large card, ranked on the derived lane.
         val large = HolderNative.createCard(project.projectId, "Large", body(random, 138_000))
         HolderNative.termStatistics(project.projectId, "en", emptyList())
         HolderNative.cardKeyphrases(project.projectId, large.cardId, "en")
@@ -118,6 +118,25 @@ class TextBenchmarkTest {
             ms(started)
         }.sorted()
         report("card keyphrases 138 KB (warm counts)", "median ${times[2]} ms, max ${times.last()} ms")
+
+        // Saves and reads while it ranks: neither waits behind ranking on the derived lane.
+        val ranking = Thread { repeat(3) { HolderNative.cardKeyphrases(project.projectId, large.cardId, "en") } }
+        val saveWaits = mutableListOf<Long>()
+        val readWaits = mutableListOf<Long>()
+        ranking.start()
+        while (ranking.isAlive) {
+            var started = System.nanoTime()
+            HolderNative.getCardContent(project.projectId, cards[random.nextInt(cards.size)].cardId)
+            readWaits += ms(started)
+            started = System.nanoTime()
+            val saved = cards[random.nextInt(cards.size)]
+            HolderNative.updateCard(project.projectId, saved.cardId, saved.title, body(random, 1_500))
+            saveWaits += ms(started)
+            Thread.sleep(50)
+        }
+        ranking.join()
+        report("read while ranking 138 KB", "${readWaits.size} reads: median ${readWaits.sorted()[readWaits.size / 2]} ms, max ${readWaits.max()} ms")
+        report("save while ranking 138 KB", "${saveWaits.size} saves: median ${saveWaits.sorted()[saveWaits.size / 2]} ms, max ${saveWaits.max()} ms")
     }
 
     private fun <T> timed(name: String, block: () -> T): T {

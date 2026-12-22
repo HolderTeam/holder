@@ -1,6 +1,7 @@
 #include "index/TermCounts.h"
 
 #include "platform/Tx.h"
+#include "platform/UserWork.h"
 
 #include <sqlite3.h>
 
@@ -404,13 +405,15 @@ TermTotals TermCounts::lookup(
         pending.emplace_back(card_id, found->second.second);
     }
   }
-  // A save ends at chunk_ cards or chunk_terms_ rows removed and written, so each stays short;
-  // the deadline is checked between saves and between cards, after at least one card.
+  // A save ends at chunk_ cards or chunk_terms_ rows removed and written, so each stays short.
+  // Between saves and between cards, after at least one card, counting stops at the deadline or
+  // when people's work is waiting, so a save waits at most one save of this.
   bool dropped = false; // The set went meanwhile: nothing more is written to it.
   bool out_of_time = false;
   bool progressed = false;
   const auto past_deadline = [&] {
-    return progressed && std::chrono::steady_clock::now() >= deadline;
+    return progressed &&
+           (std::chrono::steady_clock::now() >= deadline || holder::platform::user_work_waiting());
   };
   for (std::size_t i = 0; i < gone.size() && !dropped;) {
     if (past_deadline()) {
@@ -456,7 +459,8 @@ TermTotals TermCounts::lookup(
       std::vector<CountedCard> chunk;
       std::size_t chunk_terms = 0;
       for (; i < pending.size() && chunk.size() < chunk_ && chunk_terms < chunk_terms_; ++i) {
-        if ((i > 0 || progressed) && std::chrono::steady_clock::now() >= deadline) {
+        if ((i > 0 || progressed) && (std::chrono::steady_clock::now() >= deadline ||
+                                      holder::platform::user_work_waiting())) {
           out_of_time = true;
           break;
         }

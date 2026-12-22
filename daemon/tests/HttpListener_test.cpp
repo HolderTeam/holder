@@ -823,6 +823,72 @@ TEST_CASE("Listener rejects background requests when lane queue is full", "[list
   run_future.get();
 }
 
+TEST_CASE("Derived requests queue on a lane of their own, and saves are user work", "[listener]") {
+  const auto dir = make_temp_dir();
+  auto db = open_db_with_schema(dir / "holder.db");
+
+  // No save or derived workers: requests stay queued where the listener put them.
+  holder::api::ConcurrencyProfile concurrency;
+  concurrency.save_workers = 0;
+  concurrency.general_workers = 1;
+  concurrency.derived_workers = 0;
+
+  const std::string token = "testtoken";
+  holder::api::Listener listener(
+      "127.0.0.1",
+      0,
+      db,
+      token,
+      std::chrono::steady_clock::now(),
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      concurrency
+  );
+  holder::api::Listener::BoundInfo bound;
+  try {
+    bound = listener.start();
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket bind not available in test environment: ") + ex.what());
+  }
+
+  holder::core::SignalHandler signals;
+  auto run_future = std::async(std::launch::async, [&listener, &signals]() {
+    listener.run(signals);
+  });
+  REQUIRE(wait_for_http_listener(bound.bind, bound.port));
+
+  const auto request = [&](const std::string& line) {
+    return line + " HTTP/1.1\r\nHost: " + bound.bind + "\r\nAuthorization: Bearer " + token +
+           "\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: "
+           "close\r\n\r\n{}";
+  };
+  boost::asio::io_context ioc;
+  auto derived = connect_test_socket(ioc, bound.bind, bound.port);
+  write_raw_request(derived, request("POST /search/term-statistics"));
+  for (int i = 0; i < 50 && listener.derived_queue_count() < 1; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  REQUIRE(listener.derived_queue_count() == 1);
+  CHECK(listener.background_queue_count() == 0);
+  // Derived work waiting is not people's work.
+  CHECK_FALSE(listener.user_work_waiting());
+
+  auto save = connect_test_socket(ioc, bound.bind, bound.port);
+  write_raw_request(save, request("PATCH /projects/proj-1/cards/save-test"));
+  for (int i = 0; i < 50 && listener.save_queue_count() < 1; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  REQUIRE(listener.save_queue_count() == 1);
+  CHECK(listener.user_work_waiting());
+
+  listener.stop();
+  REQUIRE(run_future.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
+  run_future.get();
+}
+
 TEST_CASE("Listener stop closes queued save requests and queued responses", "[listener]") {
   namespace http = boost::beast::http;
 

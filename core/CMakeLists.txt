@@ -236,6 +236,7 @@ set(HOLDER_CORE_SOURCES
   src/text/Unicode.cpp
   src/platform/Migrations.cpp
   src/platform/Tx.cpp
+  src/platform/UserWork.cpp
   src/platform/time_zone/TimeZones.cpp
   src/privacy/CryptoService.cpp
   src/privacy/PlatformKeyring.cpp

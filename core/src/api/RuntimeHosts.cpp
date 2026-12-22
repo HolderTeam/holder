@@ -2,6 +2,7 @@
 #include "capi/Context.h"
 #include "capi/StorageProviders.h"
 #include "git/EcdsaDerSigningCredentialProvider.h"
+#include "platform/UserWork.h"
 #include "platform/time_zone/TimeZones.h"
 #include "privacy/PlatformKeyring.h"
 #include "resource/LocalDirectoryProvider.h"
@@ -117,6 +118,14 @@ void register_time_zone_provider(std::shared_ptr<TimeZoneProvider> provider) {
   holder::platform::set_time_zone_provider(
       std::make_shared<RegisteredTimeZoneProvider>(std::move(provider))
   );
+}
+
+void register_user_work(std::shared_ptr<UserWork> provider) {
+  // The provider is released with the check, after calls in progress finish. None clears it.
+  if (!provider) return holder::platform::set_user_work(nullptr);
+  holder::platform::set_user_work([provider = std::move(provider)] {
+    return provider->waiting();
+  });
 }
 
 void register_keyring_provider(std::shared_ptr<KeyringProvider> provider) {

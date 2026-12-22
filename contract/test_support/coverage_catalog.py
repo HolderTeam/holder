@@ -88,6 +88,10 @@ NATIVE = {
         "C", "core/tests/Segment_test.cpp",
         "A C host's segmenter answers holder_segment, and is destroyed when replaced",
     ),
+    "register_user_work": (
+        "C", "core/tests/TermStatistics_test.cpp",
+        "A C host's waiting work stops term counting after one card, and a failing check never stops it",
+    ),
     "get_card_neighbours": (
         "C", "core/tests/ContractCardNeighbours_test.cpp",
         "Edit-order and sibling neighbours, ties, live cards only, and not-found cards",

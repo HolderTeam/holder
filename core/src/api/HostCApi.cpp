@@ -68,6 +68,37 @@ class CTimeZoneProviderCallbacks final : public holder::contract::TimeZoneProvid
   holder_destroy_fn destroy_;
 };
 
+class CUserWorkCallbacks final : public holder::contract::UserWork {
+ public:
+  CUserWorkCallbacks(
+      holder_user_work_callbacks callbacks,
+      void* user_data,
+      holder_destroy_fn destroy
+  )
+      : callbacks_(callbacks),
+        user_data_(user_data),
+        destroy_(destroy) {}
+  ~CUserWorkCallbacks() override {
+    if (destroy_) destroy_(user_data_);
+  }
+
+  bool waiting() override {
+    int value_ = 0;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.waiting(user_data_, &value_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "user_work waiting failed");
+    if (value_ != 0 && value_ != 1)
+      throw std::runtime_error("UserWork.waiting: invalid boolean result");
+    return value_ == 1;
+  }
+
+ private:
+  holder_user_work_callbacks callbacks_;
+  void* user_data_;
+  holder_destroy_fn destroy_;
+};
+
 class CKeyringProviderCallbacks final : public holder::contract::KeyringProvider {
  public:
   CKeyringProviderCallbacks(
@@ -357,6 +388,48 @@ extern "C" int holder_register_time_zone_provider(
     );
   try {
     holder::contract::register_time_zone_provider(provider);
+    return HOLDER_OK;
+  } catch (const std::bad_alloc&) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");
+  } catch (const std::invalid_argument& error) {
+    // LCOV_EXCL_START - defensive registration fallback; see core coverage audit.
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_INVALID_ARGUMENT, error.what());
+    // LCOV_EXCL_STOP
+  } catch (const std::exception& error) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, error.what());
+  } catch (...) {
+    // LCOV_EXCL_START - defensive registration fallback; see core coverage audit.
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, "unknown holder error");
+  }
+  // LCOV_EXCL_STOP
+}
+
+extern "C" int holder_register_user_work(
+    const holder_user_work_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
+    holder_error** out_error
+) {
+  if (out_error) *out_error = nullptr;
+  std::shared_ptr<CUserWorkCallbacks> provider;
+  try {
+    provider = std::make_shared<CUserWorkCallbacks>(
+        callbacks ? *callbacks : holder_user_work_callbacks{},
+        user_data,
+        destroy_user_data
+    );
+  } catch (const std::bad_alloc&) {
+    if (destroy_user_data) destroy_user_data(user_data);
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");
+  }
+  if (!callbacks || callbacks->waiting == nullptr)
+    return holder::contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_INVALID_ARGUMENT,
+        "UserWork callbacks are required"
+    );
+  try {
+    holder::contract::register_user_work(provider);
     return HOLDER_OK;
   } catch (const std::bad_alloc&) {
     return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");

@@ -102,6 +102,17 @@ typedef struct holder_time_zone_provider_callbacks {
  * Null strings mean absence only for nullable results.
  * A null numeric result sets *out_present=0. */
 
+/* Whether people's work is waiting on this device, so derived work can give way to it. */
+typedef struct holder_user_work_callbacks {
+  /* Whether a save, or other work someone is waiting for, is queued or running. */
+  int (*waiting)(void* user_data, int* out_value, char** out_error);
+} holder_user_work_callbacks;
+
+/* Each callback returns zero on success; nonzero may set malloc-owned *out_error.
+ * String and byte results must be malloc-allocated; core frees them after copying.
+ * Null strings mean absence only for nullable results.
+ * A null numeric result sets *out_present=0. */
+
 /* A process-wide secure store for device secrets and project encryption keys. */
 typedef struct holder_keyring_provider_callbacks {
   /* Return a secret, or null when absent. Failure is distinct from absence. */
@@ -2864,6 +2875,21 @@ int holder_version(
  */
 int holder_register_time_zone_provider(
     const holder_time_zone_provider_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
+    holder_error** out_error
+);
+
+/* Install this process's view of people's work, so derived work gives way to it.
+ * Term statistics and card keyphrases ask it between cards and saves, and stop early when
+ * work is waiting, as when their budget runs out: the work done is kept, at least one card
+ * is counted, and the result says it is incomplete. Without one, derived work never stops
+ * early for it. Registration takes ownership even when validation fails; a replacement
+ * releases the previous one after active callbacks finish. A callback failure counts as no
+ * work waiting.
+ */
+int holder_register_user_work(
+    const holder_user_work_callbacks* callbacks,
     void* user_data,
     holder_destroy_fn destroy_user_data,
     holder_error** out_error

@@ -5,7 +5,7 @@ from typing import Annotated
 from authoring import Bytes, Contract, Field
 
 from ..locations.models import HostedStorageProvider
-from .hosts import KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider
+from .hosts import KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider, UserWork
 from .models import CoreVersion, DatabaseRebuildReport
 
 
@@ -21,6 +21,18 @@ def register(contract: Contract) -> None:
         Registration takes ownership of the provider even when validation fails. A replacement
         releases the previous provider after active callbacks finish. Callbacks may run on any
         thread. Null offset means an unknown zone; a callback failure is an unexpected error.
+        """
+
+    @contract.runtime_operation(context="none", host=UserWork)
+    def register_user_work() -> None:
+        """Install this process's view of people's work, so derived work gives way to it.
+
+        Term statistics and card keyphrases ask it between cards and saves, and stop early when
+        work is waiting, as when their budget runs out: the work done is kept, at least one card
+        is counted, and the result says it is incomplete. Without one, derived work never stops
+        early for it. Registration takes ownership even when validation fails; a replacement
+        releases the previous one after active callbacks finish. A callback failure counts as no
+        work waiting.
         """
 
     @contract.runtime_operation(context="none", host=KeyringProvider)
