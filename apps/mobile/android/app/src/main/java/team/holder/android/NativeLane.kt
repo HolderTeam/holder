@@ -4,9 +4,12 @@ import android.os.Looper
 import android.os.Process
 import android.util.Log
 import java.util.concurrent.Callable
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /** One thread that owns one native holder context and runs every call on it in order.
  * holder-core's contexts are not safe to use from two threads at once (see holder_api.h): a read
@@ -32,10 +35,29 @@ internal class NativeLane(private val name: String, private val priority: Int? =
         }
     }
 
-    private val pending = AtomicInteger()
+    /** Calls queued or running here, guarded by [lock]; [idle] is signalled when none are left. */
+    private var pending = 0
+    private val lock = ReentrantLock()
+    private val idle = lock.newCondition()
 
     /** Whether a call is queued or running on this lane. */
-    val busy: Boolean get() = pending.get() > 0
+    val busy: Boolean get() = lock.withLock { pending > 0 }
+
+    /** Waits until no call is queued or running here, for at most [timeoutMs]; whether none is. */
+    fun awaitIdle(timeoutMs: Long): Boolean = lock.withLock {
+        var leftNs = timeoutMs * 1_000_000
+        while (pending > 0) {
+            if (leftNs <= 0) return false
+            leftNs = idle.awaitNanos(leftNs)
+        }
+        true
+    }
+
+    private fun enter() = lock.withLock { pending++ }
+
+    private fun leave() = lock.withLock {
+        if (--pending == 0) idle.signalAll()
+    }
 
     /** Only touched on the lane's own thread, by [attach], [detach] and the calls in between. */
     private var handle = 0L
@@ -70,34 +92,47 @@ internal class NativeLane(private val name: String, private val priority: Int? =
     }
 
     private fun <T> onLane(block: () -> T): T {
-        pending.incrementAndGet()
-        try {
-            return queueOnLane(block)
-        } finally {
-            pending.decrementAndGet()
+        if (Thread.currentThread() === thread) {
+            enter()
+            try {
+                return runOnLane(block)
+            } finally {
+                leave()
+            }
         }
-    }
-
-    private fun <T> queueOnLane(block: () -> T): T {
-        if (Thread.currentThread() === thread) return runOnLane(block)
         reportMainThreadCall()
         val queuedAt = System.nanoTime()
         val caller = if (BuildConfig.DEBUG) callerName() else null
-        val future = executor.submit(Callable {
-            val startedAt = System.nanoTime()
-            try {
-                runOnLane(block)
-            } finally {
-                caller?.let { reportSlowCall(it, queuedAt, startedAt) }
-            }
-        })
+        // Counted from here until the lane finishes it, even if the caller stops waiting. The
+        // lane and an interrupted caller race to claim it: the lane runs it only if it wins.
+        enter()
+        val claimed = AtomicBoolean(false)
+        val future = try {
+            executor.submit(Callable {
+                if (!claimed.compareAndSet(false, true)) throw CancellationException()
+                val startedAt = System.nanoTime()
+                try {
+                    runOnLane(block)
+                } finally {
+                    leave()
+                    caller?.let { reportSlowCall(it, queuedAt, startedAt) }
+                }
+            })
+        } catch (rejected: Throwable) {
+            leave()
+            throw rejected
+        }
         try {
             return future.get()
         } catch (failure: ExecutionException) {
             throw failure.cause ?: failure
         } catch (interrupted: InterruptedException) {
-            // Drop the call if it hasn't started; one already running finishes on the lane.
-            future.cancel(false)
+            // Drop the call if it hasn't started; one already running finishes on the lane, and
+            // stays counted until it does.
+            if (claimed.compareAndSet(false, true)) {
+                future.cancel(false)
+                leave()
+            }
             Thread.currentThread().interrupt()
             throw interrupted
         }

@@ -634,6 +634,28 @@ TEST_CASE("Term statistics give way to people's work", "[terms]") {
     CHECK(stats.complete);
     CHECK(stats.counted_cards == 10);
   }
+  SECTION("Work that arrives just after a save takes no write lock for nothing") {
+    struct Probe {
+      TestWork* work;
+      int commits = 0;
+    } probe{&work};
+    // Finding the set commits first, then the first chunk's save: work arrives with that.
+    sqlite3_commit_hook(
+        bare.db.handle(),
+        [](void* data) {
+          auto* probe = static_cast<Probe*>(data);
+          if (++probe->commits == 2) probe->work->waiting = true;
+          return 0;
+        },
+        &probe
+    );
+    const auto stats = counts.lookup("p", kKey, split, {"T"}, later);
+    sqlite3_commit_hook(bare.db.handle(), nullptr, nullptr);
+    CHECK_FALSE(stats.complete);
+    CHECK(stats.counted_cards == 3);
+    // Finding the set and the chunk: no save of an empty chunk after giving way.
+    CHECK(probe.commits == 2);
+  }
   SECTION("Nothing waiting, or a check that fails, never stops a read") {
     work.fails = GENERATE(false, true);
     const auto stats = counts.lookup("p", kKey, split, {"T"}, later);

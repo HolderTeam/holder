@@ -493,6 +493,8 @@ TermTotals TermCounts::lookup(
         chunk_terms += card.old_terms + card.terms.size();
         chunk.push_back(std::move(card));
       }
+      // Stopped before counting a card: nothing to write, so no write lock to take.
+      if (chunk.empty()) break;
 
       holder::platform::Tx tx(db_);
       if (!set_exists(db, set)) {

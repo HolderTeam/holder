@@ -1530,12 +1530,16 @@ object HolderNative {
     }
 
     /** Repeats [read] on the derived lane, each its own call, until [done] or [patienceMs] pass.
-     * Derived rows only, so no call counts as a change for sync. */
+     * A read that stopped early may have given way to a save: the next waits until the save
+     * lane is idle, so the save goes first. Derived rows only, so no call counts as a change
+     * for sync. */
     private fun <T> inShortReads(patienceMs: Long, done: (T) -> Boolean, read: (Long) -> T): T {
         val until = System.nanoTime() + patienceMs * 1_000_000
         while (true) {
             val result = derivedLane.callWithoutChange(read)
-            if (done(result) || System.nanoTime() >= until) return result
+            if (done(result)) return result
+            val leftMs = (until - System.nanoTime()) / 1_000_000
+            if (leftMs <= 0 || !saveLane.awaitIdle(leftMs)) return result
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
         }
     }

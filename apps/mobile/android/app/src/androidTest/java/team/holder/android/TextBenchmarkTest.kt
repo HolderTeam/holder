@@ -56,6 +56,7 @@ class TextBenchmarkTest {
 
         // Cold: every card counted, in 50 ms reads, while saves arrive.
         val waits = mutableListOf<Long>()
+        val searches = mutableListOf<Long>()
         val counting = Thread {
             val started = System.nanoTime()
             var stats = HolderNative.termStatistics(project.projectId, "en", listOf("garden"), patienceMs = 600_000)
@@ -69,13 +70,14 @@ class TextBenchmarkTest {
             val card = cards[random.nextInt(cards.size)]
             HolderNative.updateCard(project.projectId, card.cardId, card.title, body(random, 1_500))
             waits += ms(started)
+            val searched = System.nanoTime()
+            HolderNative.searchCards(project.projectId, WORDS[random.nextInt(WORDS.size)])
+            searches += ms(searched)
             Thread.sleep(200)
         }
         counting.join()
-        val sorted = waits.sorted()
-        report("save while counting",
-            "${waits.size} saves: median ${sorted[sorted.size / 2]} ms, " +
-                "95th ${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)]} ms, max ${sorted.last()} ms")
+        report("save while counting", spread(waits, "saves"))
+        report("search while counting", spread(searches, "searches"))
         val quiet = (0 until 20).map {
             val started = System.nanoTime()
             HolderNative.updateCard(project.projectId, cards[it].cardId, cards[it].title, body(random, 1_500))
@@ -135,8 +137,8 @@ class TextBenchmarkTest {
             Thread.sleep(50)
         }
         ranking.join()
-        report("read while ranking 138 KB", "${readWaits.size} reads: median ${readWaits.sorted()[readWaits.size / 2]} ms, max ${readWaits.max()} ms")
-        report("save while ranking 138 KB", "${saveWaits.size} saves: median ${saveWaits.sorted()[saveWaits.size / 2]} ms, max ${saveWaits.max()} ms")
+        report("read while ranking 138 KB", spread(readWaits, "reads"))
+        report("save while ranking 138 KB", spread(saveWaits, "saves"))
     }
 
     private fun <T> timed(name: String, block: () -> T): T {
@@ -145,6 +147,12 @@ class TextBenchmarkTest {
     }
 
     private fun report(name: String, value: String) = Log.i("HolderBenchmark", "$name: $value")
+
+    private fun spread(times: List<Long>, what: String): String {
+        val sorted = times.sorted()
+        return "${sorted.size} $what: median ${sorted[sorted.size / 2]} ms, " +
+            "95th ${sorted[(sorted.size * 95 / 100).coerceAtMost(sorted.size - 1)]} ms, max ${sorted.last()} ms"
+    }
 
     private fun ms(started: Long) = (System.nanoTime() - started) / 1_000_000
 

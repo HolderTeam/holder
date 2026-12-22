@@ -479,6 +479,29 @@ TEST_CASE("Session prepare_request classifies term statistics as derived lane", 
   }
 }
 
+TEST_CASE("Session prepare_request classifies MCP derived tools as derived lane", "[session]") {
+  const auto lane_for = [](const std::string& tool) {
+    SocketPair pair;
+    const std::string req = "POST /mcp HTTP/1.1\r\n"
+                            "Host: localhost\r\n"
+                            "Mcp-Name: " +
+                            tool +
+                            "\r\n"
+                            "Content-Length: 2\r\n"
+                            "Connection: close\r\n"
+                            "\r\n"
+                            "{}";
+    boost::asio::write(pair.client, boost::asio::buffer(req));
+    auto prepared = holder::api::Session::prepare_request(std::move(pair.server));
+    REQUIRE(prepared.has_value());
+    return prepared->lane;
+  };
+  using Lane = holder::api::Session::RequestLane;
+  CHECK(lane_for("get_term_statistics") == Lane::Derived);
+  CHECK(lane_for("get_card_keyphrases") == Lane::Derived);
+  CHECK(lane_for("search_cards") == Lane::Foreground);
+}
+
 TEST_CASE("Session prepare_request classifies project reads as foreground lane", "[session]") {
   SocketPair pair;
 

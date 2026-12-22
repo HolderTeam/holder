@@ -533,9 +533,9 @@ std::size_t Listener::derived_queue_count() const {
 }
 
 bool Listener::user_work_waiting() const {
-  if (saves_running_.load() > 0) return true;
+  // Both under the queue lock, which a save holds as it moves from queued to running.
   std::lock_guard<std::mutex> lock(lane_queue_mutex_);
-  return !save_queue_.empty();
+  return saves_running_.load() > 0 || !save_queue_.empty();
 }
 
 std::size_t Listener::dropped_socket_count_for_test() const {
