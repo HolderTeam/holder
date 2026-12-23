@@ -2370,10 +2370,31 @@ private void test_a_suggested_tag_that_cannot_be_one_says_so() {
     MainControllerFakeApi api;
     var f = tag_window(out api);
     var workspace = f.window.workspace_for_tests;
-    var text = "# Card 1\n\n```\ncode\n\n#worms";
+    var text = "# Card 1\n\n```\ncode";
     workspace.editor_buffer.set_text(text, -1);
     workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
-    assert(wait_for_condition(() => f.has_toast("Couldn’t tag the card: its text ends inside a code block.")));
+    assert(wait_for_condition(() => f.has_toast("Couldn’t add the tag: the card ends inside a code block.")));
+    assert(f.editor_text() == text);
+    f.destroy();
+}
+
+private void test_a_suggested_tag_waits_for_unsaved_changes() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    var text = "# Card 1\n\nBody\n\n#worms";
+    api.fail_update_card = true;
+    workspace.editor_buffer.set_text(text, -1);
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    // Toasts show one at a time, and the save's own errors may come first.
+    bool said = false;
+    for (int shown = 0; shown < 5 && !said; shown++) {
+        said = f.has_toast("Couldn’t add the tag: the card has unsaved changes.");
+        if (!said) {
+            dismiss_toast(f);
+        }
+    }
+    assert(said);
     assert(f.editor_text() == text);
     f.destroy();
 }
@@ -3686,6 +3707,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/suggested_tag_cursor", test_typing_after_a_suggested_tag_leaves_it_whole);
     av_add_test("/app_views/window/suggested_tag_code", test_a_suggested_tag_only_in_code_is_added);
     av_add_test("/app_views/window/suggested_tag_unclosed_code", test_a_suggested_tag_that_cannot_be_one_says_so);
+    av_add_test("/app_views/window/suggested_tag_unsaved", test_a_suggested_tag_waits_for_unsaved_changes);
     av_add_test("/app_views/window/suggested_tag_unread", test_a_suggested_tag_reports_a_card_it_cannot_read);
     av_add_test("/app_views/window/toast_plain_text", test_toasts_show_titles_as_they_are);
     av_add_test("/app_views/window/suggested_tag_present", test_a_suggested_tag_the_text_has_changes_nothing);

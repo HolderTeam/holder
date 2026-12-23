@@ -158,6 +158,26 @@ private void test_a_card_linked_in_the_text_is_left_out() {
     assert(cvm_row_texts(h, 0)[0] == "Card Three");
 }
 
+private void test_cards_linked_in_the_text_leave_room_for_others() {
+    var api = new SuggestionFakeApi();
+    var text = new StringBuilder("# Card 1\n\n");
+    for (int i = 0; i < 12; i++) {
+        text.append("[[Linked %d]] ".printf(i));
+        api.suggestions.links.add(new HolderLinux.SuggestedLink(cv_card("l%d".printf(i), "p1", "Linked %d".printf(i)), false));
+    }
+    for (int i = 0; i < 12; i++) {
+        api.suggestions.links.add(new HolderLinux.SuggestedLink(cv_card("o%d".printf(i), "p1", "Other %d".printf(i)), false));
+    }
+    api.reflect_update_in_get_card = true;
+    api.update_card_calls = 1;
+    api.last_updated_title = "Card 1";
+    api.last_updated_content = text.str;
+    var h = cvm_harness(api);
+    assert(h.wait(() => cvm_shown(h)));
+    assert(cvm_rows(h) == 10);
+    assert(cvm_row_texts(h, 0)[0] == "Other 0");
+}
+
 private void test_mentions_leave_with_their_card() {
     var api = new SuggestionFakeApi();
     var h = cvm_harness(api);
@@ -239,6 +259,7 @@ public void register_connections_view_mentions_tests() {
     Test.add_func("/holder/connections-tool-view/mentions/link-fails", test_a_failed_link_keeps_the_row);
     Test.add_func("/holder/connections-tool-view/mentions/save", test_mentions_stay_put_when_a_save_refills_the_list);
     Test.add_func("/holder/connections-tool-view/mentions/text-link", test_a_card_linked_in_the_text_is_left_out);
+    Test.add_func("/holder/connections-tool-view/mentions/text-links-many", test_cards_linked_in_the_text_leave_room_for_others);
     Test.add_func("/holder/connections-tool-view/mentions/card-change", test_mentions_leave_with_their_card);
     Test.add_func("/holder/connections-tool-view/mentions/no-api", test_mentions_need_the_suggestion_api);
 }

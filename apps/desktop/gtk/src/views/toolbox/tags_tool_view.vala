@@ -306,7 +306,7 @@ public class TagsToolView : Object, IToolShellAdapter {
         try {
             var language = yield CardSuggestionsPresenter.primary_language((!) current_api);
             var found = yield CardSuggestionsPresenter.suggest(
-                suggestions, project_id, card.card_id, language, () => serial == suggestions_serial
+                suggestions, project_id, card.card_id, language, 10, () => serial == suggestions_serial
             );
             if (serial != suggestions_serial || api != current_api) {
                 return;

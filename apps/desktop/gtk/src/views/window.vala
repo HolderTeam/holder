@@ -2320,6 +2320,11 @@ public class MainWindow : Adw.ApplicationWindow {
         // Core says whether the card has the tag: a #tag in code or a link isn't one. It reads
         // the saved card, so the editor's text is saved first.
         yield controller.save_before_navigation();
+        if (controller.has_unsaved_editor_changes()) {
+            add_toast("Couldn’t add the tag: the card has unsaved changes.");
+            toolbox.refresh_card_tags();
+            return;
+        }
         string[] card_tags;
         try {
             card_tags = (yield ((!) controller.get_api_client()).get_card(project_id, card_id)).tags;
@@ -2337,11 +2342,13 @@ public class MainWindow : Adw.ApplicationWindow {
         Gtk.TextIter end;
         buffer.get_bounds(out start, out end);
         var text = buffer.get_text(start, end, false);
+        if (CardSuggestionsPresenter.ends_in_open_code(text)) {
+            add_toast("Couldn’t add the tag: the card ends inside a code block.");
+            toolbox.refresh_card_tags();
+            return;
+        }
         var insertion = CardSuggestionsPresenter.tag_insertion(text, tag);
-        if (insertion == null) {
-            // On the last line, yet not a tag to core.
-            add_toast("Couldn’t tag the card: its text ends inside a code block.");
-        } else {
+        if (insertion != null) {
             // Only the tag goes in: the text around it stays exactly as it was.
             var place = workspace.iter_at_text_offset(text.substring(0, ((!) insertion).byte_offset).char_count());
             buffer.begin_user_action();

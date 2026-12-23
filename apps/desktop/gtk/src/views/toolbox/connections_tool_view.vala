@@ -34,6 +34,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gtk.ListBox connections_mentions_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint mentions_serial = 0;
     private string? mentions_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private const int MAX_MENTIONS = 10;
+    // The most core gives: cards the text links to are left out of them.
+    private const int ASKED_MENTIONS = 50;
     private string? shown_mentions = null; // What the rows show. LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button connections_add_graph_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -775,7 +778,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         try {
             var language = yield CardSuggestionsPresenter.primary_language(current_api);
             var found = yield CardSuggestionsPresenter.suggest(
-                suggestions, project_id, card_id, language, () => serial == mentions_serial
+                suggestions, project_id, card_id, language, ASKED_MENTIONS, () => serial == mentions_serial
             );
             var mentions = new Gee.ArrayList<CardMention>();
             if (found.links.size > 0) {
@@ -788,6 +791,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
                 var kept = new Gee.ArrayList<SuggestedLink>();
                 var linked = new InternalLinkController().extract_internal_links(card.content);
                 foreach (var link in found.links) {
+                    if (kept.size == MAX_MENTIONS) {
+                        break;
+                    }
                     if (CardSuggestionsPresenter.is_linked_in_text(linked, link.card)) {
                         continue;
                     }

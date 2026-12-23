@@ -63,8 +63,9 @@ public class CardSuggestionsPresenter : Object {
                                                 string project_id,
                                                 string card_id,
                                                 string? language,
+                                                int limit,
                                                 owned SuggestionsWanted wanted) throws Error {
-        var found = yield api.suggest_card_connections(project_id, card_id, language);
+        var found = yield api.suggest_card_connections(project_id, card_id, language, limit);
         for (int i = 0; i < INCOMPLETE_RETRIES && !found.complete && wanted(); i++) {
             Timeout.add(INCOMPLETE_RETRY_MS, () => {
                 suggest.callback();
@@ -72,7 +73,7 @@ public class CardSuggestionsPresenter : Object {
             });
             yield;
             if (wanted()) {
-                found = yield api.suggest_card_connections(project_id, card_id, language);
+                found = yield api.suggest_card_connections(project_id, card_id, language, limit);
             }
         }
         return found;
@@ -200,6 +201,37 @@ public class CardSuggestionsPresenter : Object {
         return new TagInsertion(end, "\n\n#" + tag);
     }
 
+    // Whether [text] ends inside a ``` or ~~~ code block that was never closed: a tag added after
+    // it would be code. Errs towards yes: one left open inside a list item really ends with the
+    // item, but is counted when it's indented by less than four spaces.
+    public static bool ends_in_open_code(string text) {
+        char fence = 0;
+        int fence_length = 0;
+        foreach (var line in text.split("\n")) {
+            int start = 0;
+            while (start < line.length && line[start] == ' ') {
+                start++;
+            }
+            if (start > 3 || start == line.length || (line[start] != '`' && line[start] != '~')) {
+                continue;
+            }
+            int end = start;
+            while (end < line.length && line[end] == line[start]) {
+                end++;
+            }
+            var rest = line.substring(end);
+            if (fence == 0) {
+                if (end - start >= 3 && (line[start] == '~' || !rest.contains("`"))) {
+                    fence = line[start];
+                    fence_length = end - start;
+                }
+            } else if (line[start] == fence && end - start >= fence_length && rest.strip() == "") {
+                fence = 0;
+            }
+        }
+        return fence != 0;
+    }
+
     // [text] with [tag] added, as tag_insertion places it.
     public static string with_tag(string text, string tag) {
         var insertion = tag_insertion(text, tag);
@@ -233,8 +265,12 @@ public class CardSuggestionsPresenter : Object {
         return !(hex && (tag.length == 3 || tag.length == 4 || tag.length == 6 || tag.length == 8));
     }
 
-    // A line of one or more #tags and nothing else.
+    // A line of one or more #tags and nothing else. Not one indented as code may be.
     private static bool is_tag_line(string line) {
+        var indent = line.substring(0, line.length - line.chug().length);
+        if (indent.length > 3 || indent.contains("\t")) {
+            return false;
+        }
         var tags = 0;
         foreach (var token in line.replace("\t", " ").replace("\r", " ").split(" ")) {
             if (token == "") {

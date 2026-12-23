@@ -102,6 +102,22 @@ private void test_with_tag_follows_cores_tag_line() {
     assert(P("a#worms") == "a#worms\n\n#worms");
 }
 
+private void test_open_code_is_a_fence_never_closed() {
+    foreach (var open in new string[] {
+        "```\ncode", "Body\n\n   ~~~ sh\ncode\n```\n", "````\n```\n", "```\n``` more", "```\na\n```\n```\n#worms"
+    }) {
+        assert(HolderLinux.CardSuggestionsPresenter.ends_in_open_code(open));
+    }
+    foreach (var closed in new string[] {
+        "", "Body", "```\ncode\n```", "```\ncode\n  `````  \n\nBody", "``` a `b` ```", "    ```\n    code", "> ```\n> code", "``\na"
+    }) {
+        assert(!HolderLinux.CardSuggestionsPresenter.ends_in_open_code(closed));
+    }
+    // Indented code isn't a tag line: the tag gets a line of its own.
+    assert(P("Body\n\n    #heap") == "Body\n\n    #heap\n\n#worms");
+    assert(P("Body\n\n\t#heap") == "Body\n\n\t#heap\n\n#worms");
+}
+
 private void test_text_links_name_a_card_by_title_or_id() {
     var targets = new Gee.ArrayList<string>();
     targets.add("quartz garden");
@@ -192,6 +208,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/card-suggestions/place", test_place_names_the_parents_or_the_top_level);
     Test.add_func("/holder/card-suggestions/opening", test_opening_skips_the_title_heading_and_is_cut_between_words);
     Test.add_func("/holder/card-suggestions/with-tag", test_with_tag_follows_cores_tag_line);
+    Test.add_func("/holder/card-suggestions/open-code", test_open_code_is_a_fence_never_closed);
     Test.add_func("/holder/card-suggestions/text-links", test_text_links_name_a_card_by_title_or_id);
     Test.add_func("/holder/card-suggestions/duplicates", test_duplicates_are_cards_another_matches_exactly);
     Test.add_func("/holder/card-suggestions/tags-to-show", test_tags_to_show_leave_out_the_cards_own);

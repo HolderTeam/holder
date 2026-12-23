@@ -1382,7 +1382,11 @@ public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggest
             incomplete_answers--;
             return new HolderLinux.CardSuggestions();
         }
-        return suggestions;
+        var given = new HolderLinux.CardSuggestions();
+        given.complete = suggestions.complete;
+        given.tags.add_all(suggestions.tags.slice(0, int.min(limit, suggestions.tags.size)));
+        given.links.add_all(suggestions.links.slice(0, int.min(limit, suggestions.links.size)));
+        return given;
     }
 
     public async void link_card_if_absent(string project_id, string from_card_id, string to_card_id) throws Error {
