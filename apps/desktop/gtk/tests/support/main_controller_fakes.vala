@@ -1352,6 +1352,59 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     }
 }
 
+// MainControllerFakeApi with suggestions: what suggest_card_connections answers, and the calls
+// that accept them.
+public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggestionApi {
+    public HolderLinux.CardSuggestions suggestions = new HolderLinux.CardSuggestions();
+    public Gee.HashMap<string, Gee.ArrayList<string>> paths = new Gee.HashMap<string, Gee.ArrayList<string>>();
+    public bool fail_suggestions = false;
+    public bool fail_add_tag = false;
+    public bool fail_link = false;
+    public int suggest_calls = 0;
+    public string? last_language = null;
+    public Gee.ArrayList<string> added_tags = new Gee.ArrayList<string>();
+    public Gee.ArrayList<string> linked = new Gee.ArrayList<string>();
+
+    public async HolderLinux.CardSuggestions suggest_card_connections(string project_id,
+                                                                     string card_id,
+                                                                     string? language,
+                                                                     int limit = 10) throws Error {
+        suggest_calls++;
+        last_language = language;
+        if (fail_suggestions) {
+            throw new IOError.FAILED("suggestions failed");
+        }
+        return suggestions;
+    }
+
+    public async HolderLinux.CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error {
+        if (fail_add_tag) {
+            throw new IOError.FAILED("tag failed");
+        }
+        added_tags.add(tag);
+        return new HolderLinux.CardDetail(card_id, project_id, "Card 1", "# Card 1\n\nBody\n\n#" + tag, 30, {tag}, {});
+    }
+
+    public async void link_card_if_absent(string project_id, string from_card_id, string to_card_id) throws Error {
+        if (fail_link) {
+            throw new IOError.FAILED("link failed");
+        }
+        linked.add("%s>%s".printf(from_card_id, to_card_id));
+        // As core does: a card already linked to is no longer suggested.
+        var kept = new Gee.ArrayList<HolderLinux.SuggestedLink>();
+        foreach (var link in suggestions.links) {
+            if (link.card.card_id != to_card_id) {
+                kept.add(link);
+            }
+        }
+        suggestions.links = kept;
+    }
+
+    public async Gee.ArrayList<string> card_path_titles(string project_id, string card_id) throws Error {
+        return paths.has_key(card_id) ? paths[card_id] : new Gee.ArrayList<string>();
+    }
+}
+
 public class MainControllerFakeApiFactory : Object, HolderLinux.IApiFactory {
     private HolderLinux.IHolderApi api;
     private MainControllerFakeApi? fake_api;

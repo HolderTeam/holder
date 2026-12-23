@@ -478,6 +478,9 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.set_activity_log_store(activity_log_store);
         toolbox.bind_connections_context(project_selection, card_store, card_selection);
         toolbox.bind_flowboard_controller(flowboard_controller);
+        toolbox.tag_suggestion_chosen.connect((project_id, card_id, tag) => {
+            add_suggested_tag.begin(project_id, card_id, tag);
+        });
         toolbox.git_project_pulled.connect((project_id) => {
             refresh_cards_after_git_change.begin(project_id);
             check_pull_report.begin(project_id, false);
@@ -2302,6 +2305,46 @@ public class MainWindow : Adw.ApplicationWindow {
                 show_error(error_title, e.message);
             }
         }
+    }
+
+    // Adds a suggested tag with add_card_tag, which writes the card's tag line. The card is open
+    // in the editor, whose saves send its whole text: so the editor saves first and stays
+    // read-only until the stored card, tag and all, is back in it.
+    internal async void add_suggested_tag(string project_id, string card_id, string tag) {
+        var api = controller.get_api_client() as ICardSuggestionApi;
+        if (api == null) {
+            return;
+        }
+        var current = controller.get_current_card();
+        bool open = current != null && current.card_id == card_id && current.project_id == project_id;
+        bool was_editable = workspace.is_editor_editable();
+        if (open) {
+            yield controller.save_before_navigation();
+            if (controller.get_current_card() != current ||
+                controller.has_unsaved_editor_changes() || controller.is_editor_save_in_flight()) {
+                add_toast("Holder couldn't add the tag: the card's changes aren't saved yet.");
+                toolbox.refresh_card_tags();
+                return;
+            }
+            workspace.set_editor_editable(false);
+        }
+        try {
+            var tagged = yield api.add_card_tag(project_id, card_id, tag);
+            if (open && controller.get_current_card() == current) {
+                controller.current_card = tagged;
+                controller.set_loaded_card_editor_state(tagged);
+                controller.update_selected_card_summary(tagged.title, tagged.updated_at);
+            }
+            add_toast("Tagged %s.".printf(tag));
+        } catch (Error e) {
+            show_error("Could not add tag", e.message);
+        } finally {
+            var now = controller.get_current_card();
+            if (open && now != null && now.card_id == card_id) {
+                workspace.set_editor_editable(was_editable);
+            }
+        }
+        toolbox.refresh_card_tags();
     }
 
     internal async void on_trash_item_restored(string? card_id) {

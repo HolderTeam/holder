@@ -32,6 +32,7 @@ public class ToolboxPane : Object {
     public signal void flowboard_card_open_requested(string card_id);
     public signal void connections_card_open_requested(string card_id);
     public signal void tags_card_open_requested(string card_id);
+    public signal void tag_suggestion_chosen(string project_id, string card_id, string tag);
     public signal void resources_card_open_requested(string card_id);
     public signal void milestones_card_open_requested(string card_id);
     public signal void git_conflict_card_open_requested(string project_id, string card_id);
@@ -206,6 +207,12 @@ public class ToolboxPane : Object {
         });
     }
 
+    public void refresh_card_tags() {
+        if (tags_tool != null) {
+            tags_tool.refresh_card_tags();
+        }
+    }
+
     public void refresh_trash() {
         if (trash_tool != null) {
             trash_tool.refresh();
@@ -335,6 +342,9 @@ public class ToolboxPane : Object {
         });
         tags_tool.card_open_requested.connect((card_id) => {
             tags_card_open_requested(card_id);
+        });
+        tags_tool.tag_suggestion_chosen.connect((project_id, card_id, tag) => {
+            tag_suggestion_chosen(project_id, card_id, tag);
         });
         tags_tool.set_api_client(api);
         if (project_selection != null && card_selection != null) {

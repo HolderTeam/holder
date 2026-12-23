@@ -150,6 +150,32 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         return "/projects/%s/cards/%s".printf(Uri.escape_string(project_id), Uri.escape_string(card_id));
     }
 
+    public static async CardDetail add_card_tag(ApiClient client, string project_id, string card_id, string tag) throws Error {
+        var root = yield client.request_json(
+            "PUT", card_path(project_id, card_id) + "/tags/" + Uri.escape_string(tag), null, null
+        );
+        return ApiParsersCards.parse_card_detail(root);
+    }
+
+    public static async Gee.ArrayList<string> card_path_titles(ApiClient client,
+                                                              string project_id,
+                                                              string card_id) throws Error {
+        var root = yield client.request_json("GET", card_path(project_id, card_id) + "/breadcrumbs", null, null);
+        var data = root.get_member("data");
+        if (data == null || data.get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PROTOCOL("Missing breadcrumbs data");
+        }
+        var titles = new Gee.ArrayList<string>();
+        var crumbs = data.get_array();
+        for (uint i = 0; i < crumbs.get_length(); i++) {
+            var crumb = crumbs.get_object_element(i);
+            if (crumb.get_string_member_with_default("kind", "") == "card") {
+                titles.add(crumb.get_string_member_with_default("title", ""));
+            }
+        }
+        return titles;
+    }
+
     public static async CardDetail get_card(ApiClient client, string project_id, string card_id) throws Error { // LCOV_EXCL_BR_LINE: async declaration branch artifact
         var root = yield client.request_json("GET", card_path(project_id, card_id), null, null); // LCOV_EXCL_BR_LINE: yield resume edge artifact
         return ApiParsersCards.parse_card_detail(root); // LCOV_EXCL_BR_LINE: call/return branch artifact
@@ -446,7 +472,8 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
                                                   string to_card_id,
                                                   string kind = "ref",
                                                   string? label = null,
-                                                  string to_type = "card") throws Error {
+                                                  string to_type = "card",
+                                                  bool if_absent = false) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("target_type");
@@ -460,6 +487,10 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         if (label != null && label.strip().length > 0) {
             body.set_member_name("label");
             body.add_string_value(label.strip());
+        }
+        if (if_absent) {
+            body.set_member_name("if_absent");
+            body.add_boolean_value(true);
         }
         body.end_object();
 

@@ -1,0 +1,160 @@
+namespace HolderLinux {
+
+// Where a suggestion was found: the matched words, with a little of the text either side.
+public class MentionExcerpt : Object {
+    public string before { get; construct; }
+    public string match { get; construct; }
+    public string after { get; construct; }
+
+    public MentionExcerpt(string before, string match, string after) {
+        Object(before: before, match: match, after: after);
+    }
+
+    public string to_plain() {
+        return before + match + after;
+    }
+
+    // to_plain() with the matched words in bold: attributes rather than markup, so the text is
+    // shown as it is.
+    public Pango.AttrList bold_match() {
+        var attributes = new Pango.AttrList();
+        var bold = Pango.attr_weight_new(Pango.Weight.BOLD);
+        bold.start_index = before.length;
+        bold.end_index = before.length + match.length;
+        attributes.insert((owned) bold);
+        return attributes;
+    }
+}
+
+// A card the open card mentions by title, as "Mentioned here" lists it.
+public class CardMention : Object {
+    public string card_id { get; construct; }
+    public string title { get; construct; }
+    public MentionExcerpt? excerpt { get; construct; }
+    public string? place { get; construct; }
+
+    public CardMention(string card_id, string title, MentionExcerpt? excerpt, string? place) {
+        Object(card_id: card_id, title: title, excerpt: excerpt, place: place);
+    }
+}
+
+// How suggest_card_connections' answers are shown: pure, so it can be tested without widgets.
+public class CardSuggestionsPresenter : Object {
+    // The language to read cards in: the primary language, or English when it can't be read.
+    public static async string primary_language(Object api) {
+        var translation = api as IPrimaryTranslationApi;
+        if (translation != null) {
+            try {
+                return (yield ((!) translation).get_primary_translation_settings()).language;
+            } catch (Error e) {
+                // Fall back below: suggestions still help in the default language.
+            }
+        }
+        return "en";
+    }
+
+    // The words [span] covers in [text], with up to [context] characters either side, cut between
+    // words and on one line. Null when the span doesn't fit the text, as when the card changed
+    // since it was matched.
+    public static MentionExcerpt? excerpt(string text, PdfSearchRange span, int context = 40) {
+        if (!span.fits_utf8(text) || !text.validate()) {
+            return null;
+        }
+        var before = text.substring(0, span.start_byte);
+        var match = text.substring(span.start_byte, span.end_byte - span.start_byte);
+        var after = text.substring(span.end_byte);
+
+        var before_chars = before.char_count();
+        if (before_chars > context) {
+            before = before.substring(before.index_of_nth_char(before_chars - context));
+            before = "…" + after_first_space(before);
+        }
+        if (after.char_count() > context) {
+            after = after.substring(0, after.index_of_nth_char(context));
+            after = before_last_space(after) + "…";
+        }
+        return new MentionExcerpt(one_line(before).chug(), one_line(match), one_line(after).chomp());
+    }
+
+    // Where a card sits, to tell apart cards with the same title: the titles above it from the
+    // top, or "Top level". Null when its place isn't known. [path] ends with the card itself.
+    public static string? place(Gee.List<string>? path) {
+        if (path == null || path.size == 0) {
+            return null;
+        }
+        if (path.size == 1) {
+            return "Top level";
+        }
+        var parents = new string[0];
+        for (int i = 0; i < path.size - 1; i++) {
+            var title = path[i].strip();
+            parents += title != "" ? title : "Untitled";
+        }
+        return string.joinv(" › ", parents);
+    }
+
+    // The suggested tags to show: not on the card already, in the order suggested.
+    public static Gee.ArrayList<string> tags_to_show(Gee.List<SuggestedTag> suggested,
+                                                     string[] card_tags,
+                                                     int limit = 8) {
+        var shown = new Gee.ArrayList<string>();
+        foreach (var suggestion in suggested) {
+            if (shown.size >= limit) {
+                break;
+            }
+            if (!(suggestion.tag in card_tags) && !shown.contains(suggestion.tag)) {
+                shown.add(suggestion.tag);
+            }
+        }
+        return shown;
+    }
+
+    private static string one_line(string text) {
+        var lines = new StringBuilder();
+        bool space = false;
+        unichar c;
+        int index = 0;
+        while (text.get_next_char(ref index, out c)) {
+            if (c.isspace()) {
+                space = true;
+                continue;
+            }
+            if (space) {
+                lines.append_c(' ');
+            }
+            space = false;
+            lines.append_unichar(c);
+        }
+        if (space) {
+            lines.append_c(' ');
+        }
+        return lines.str;
+    }
+
+    private static string after_first_space(string text) {
+        unichar c;
+        int index = 0;
+        while (text.get_next_char(ref index, out c)) {
+            if (c.isspace()) {
+                return text.substring(index);
+            }
+        }
+        return text;
+    }
+
+    private static string before_last_space(string text) {
+        int last = -1;
+        unichar c;
+        int index = 0;
+        int start = 0;
+        while (text.get_next_char(ref index, out c)) {
+            if (c.isspace()) {
+                last = start;
+            }
+            start = index;
+        }
+        return last >= 0 ? text.substring(0, last) : text;
+    }
+}
+
+}

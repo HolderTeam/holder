@@ -105,6 +105,14 @@ public class WorkspacePane : Object {
         }
     }
 
+    public bool is_editor_editable() {
+        return editor_view.get_editable();
+    }
+
+    public void set_editor_editable(bool editable) {
+        editor_view.set_editable(editable);
+    }
+
     public bool tidy_editor_text(string canonical_text) {
         return EditorWhitespaceCleaner.apply(editor_buffer, canonical_text);
     }

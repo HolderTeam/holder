@@ -701,8 +701,59 @@ private void test_milestone_endpoints_report_missing_data_and_trim_update_text()
     assert(undated_protocol);
 }
 
+private void test_suggestion_calls_tag_link_and_place() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"Heap\",\"content\":\"Worms\\n\\n#worms\",\"updated_at\":9,\"tags\":[\"worms\"]}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"source_id\":\"c1\",\"target_type\":\"card\",\"target_id\":\"c2\",\"kind\":\"ref\",\"created_at\":1}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":[{\"kind\":\"project\",\"id\":\"p1\",\"title\":\"P\"},{\"kind\":\"card\",\"id\":\"c0\",\"title\":\"Notes\"},{\"kind\":\"card\",\"id\":\"c2\",\"title\":\"Garden\"}]}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
+    var client = make_client(transport);
+
+    bool done = false;
+    HolderLinux.CardDetail? tagged = null;
+    client.add_card_tag.begin("p1", "c1", "garden/roses", (obj, res) => {
+        try { tagged = client.add_card_tag.end(res); } catch (Error e) { tagged = null; }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(tagged != null && tagged.content == "Worms\n\n#worms");
+    assert(transport.last_method == "PUT");
+    assert(transport.last_uri.has_suffix("/projects/p1/cards/c1/tags/garden%2Froses"));
+
+    done = false;
+    bool linked = false;
+    client.link_card_if_absent.begin("p1", "c1", "c2", (obj, res) => {
+        try { client.link_card_if_absent.end(res); linked = true; } catch (Error e) { linked = false; }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(linked);
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/projects/p1/cards/c1/links"));
+
+    done = false;
+    Gee.ArrayList<string>? path = null;
+    client.card_path_titles.begin("p1", "c2", (obj, res) => {
+        try { path = client.card_path_titles.end(res); } catch (Error e) { path = null; }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(path != null && path.size == 2 && path[0] == "Notes" && path[1] == "Garden");
+    assert(transport.last_uri.has_suffix("/projects/p1/cards/c2/breadcrumbs"));
+
+    done = false;
+    bool protocol = false;
+    client.card_path_titles.begin("p1", "c2", (obj, res) => {
+        try { client.card_path_titles.end(res); } catch (Error e) { protocol = e is HolderLinux.ApiError.PROTOCOL; }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(protocol);
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/api_client_cards/suggestion_calls", test_suggestion_calls_tag_link_and_place);
 
     Test.add_func("/api_client_cards/milestone_body_keeps_other_dates", test_milestone_body_keeps_other_dates);
     Test.add_func("/api_client_cards/list_cards_and_context_and_get_card",

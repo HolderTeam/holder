@@ -62,7 +62,8 @@ private void test_cloud_card_tags_and_results() {
 
     var flow_boxes = new Gee.ArrayList<Gtk.FlowBox>();
     collect_flow_boxes(view.widget, flow_boxes);
-    assert(flow_boxes.size == 2);
+    // On this card, Suggested and the project's tags.
+    assert(flow_boxes.size == 3);
     foreach (var flow_box in flow_boxes) {
         assert(flow_box.get_orientation() == Gtk.Orientation.HORIZONTAL);
         assert(flow_box.get_halign() == Gtk.Align.FILL);
@@ -649,6 +650,112 @@ private void test_a_tag_waiting_for_a_project_survives_that_project_being_select
     assert(h.page() == "results");
 }
 
+// The tool with suggestions: c1 is tagged alpha and mentions alpha, garden/roses and worms.
+private class TagsSuggestionHarness : Object {
+    public SuggestionFakeApi api = new SuggestionFakeApi();
+    public HolderLinux.TagsToolView view = new HolderLinux.TagsToolView();
+    public GLib.ListStore projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    public GLib.ListStore cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    public Gtk.SingleSelection project_selection;
+    public Gtk.SingleSelection card_selection;
+    public Gee.ArrayList<string> chosen = new Gee.ArrayList<string>();
+
+    public TagsSuggestionHarness() {
+        projects.append(new HolderLinux.Project("p1", "Project 1", "plain", "/tmp/p1", 1, 1));
+        cards.append(tg_card("c1", "Current card"));
+        cards.append(tg_card("c2", "Other card"));
+        project_selection = new Gtk.SingleSelection(projects);
+        card_selection = new Gtk.SingleSelection(cards);
+        api.current_card_tags = {"alpha"};
+        foreach (var tag in new string[] {"alpha", "garden/roses", "worms"}) {
+            api.suggestions.tags.add(new HolderLinux.SuggestedTag(tag));
+        }
+        view.tag_suggestion_chosen.connect((project_id, card_id, tag) => {
+            chosen.add("%s/%s/%s".printf(project_id, card_id, tag));
+        });
+        view.set_api_client(api);
+        view.bind_context(project_selection, card_selection);
+        view.set_tool_visible(true);
+    }
+
+    // The suggested chips' labels, when the row is shown.
+    public Gee.ArrayList<string> suggested() {
+        var shown = new Gee.ArrayList<string>();
+        Gtk.Widget? heading = null;
+        foreach (var widget in tg_descendants(view.widget)) {
+            var label = widget as Gtk.Label;
+            if (label != null && ((!) label).get_text() == "Suggested") {
+                heading = label;
+            }
+        }
+        assert(heading != null);
+        var box = ((!) heading).get_next_sibling() as Gtk.FlowBox;
+        assert(box != null);
+        if (!((!) heading).get_visible() || !((!) box).get_visible()) {
+            return shown;
+        }
+        foreach (var widget in tg_descendants((!) box)) {
+            var button = widget as Gtk.Button;
+            if (button != null) {
+                shown.add(((!) button).get_label());
+            }
+        }
+        return shown;
+    }
+
+    public Gtk.Button chip(string tag) {
+        foreach (var widget in tg_descendants(view.widget)) {
+            var button = widget as Gtk.Button;
+            if (button != null && ((!) button).get_label() == tag) {
+                return (!) button;
+            }
+        }
+        assert_not_reached();
+    }
+}
+
+private void test_suggested_tags_leave_out_the_cards_own_and_are_chosen() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    assert(h.suggested()[0] == "#garden/roses");
+    assert(h.suggested()[1] == "#worms");
+    assert(h.api.last_language == "en");
+
+    var worms = h.chip("#worms");
+    worms.clicked();
+    assert(!worms.get_sensitive());
+    assert(h.chosen.size == 1 && h.chosen[0] == "p1/c1/worms");
+
+    var calls = h.api.suggest_calls;
+    h.view.refresh_card_tags();
+    assert(wait_for_condition(() => h.api.suggest_calls > calls));
+}
+
+private void test_suggested_tags_go_with_their_card_and_on_failure() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+
+    h.api.fail_suggestions = true;
+    h.card_selection.set_selected(1);
+    assert(wait_for_condition(() => h.suggested().size == 0));
+
+    h.api.fail_suggestions = false;
+    h.card_selection.set_selected(0);
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    h.project_selection.set_autoselect(false);
+    h.project_selection.set_can_unselect(true);
+    h.project_selection.unselect_all();
+    h.view.refresh_card_tags();
+    assert(wait_for_condition(() => h.suggested().size == 0));
+}
+
+private void test_suggested_tags_need_the_suggestion_api() {
+    var h = new TagsViewHarness();
+    assert(h.wait_for_tags_loaded());
+    assert(!tg_label_texts(h.view.widget).contains("garden/roses"));
+}
+
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -657,6 +764,9 @@ public static int main(string[] args) {
     }
     Adw.init();
     Test.add_func("/holder/tags-tool/cloud-card-tags-and-results", test_cloud_card_tags_and_results);
+    Test.add_func("/holder/tags-tool/suggested", test_suggested_tags_leave_out_the_cards_own_and_are_chosen);
+    Test.add_func("/holder/tags-tool/suggested-leave", test_suggested_tags_go_with_their_card_and_on_failure);
+    Test.add_func("/holder/tags-tool/suggested-needs-api", test_suggested_tags_need_the_suggestion_api);
     Test.add_func("/holder/tags-tool/cloud-chips", test_the_cloud_chips_carry_counts_and_singular_or_plural_tooltips);
     Test.add_func("/holder/tags-tool/card-tags", test_the_current_cards_tags_are_offered_and_an_untagged_card_says_so);
     Test.add_func("/holder/tags-tool/filter", test_typing_in_the_filter_narrows_the_cloud_and_explains_an_empty_result);

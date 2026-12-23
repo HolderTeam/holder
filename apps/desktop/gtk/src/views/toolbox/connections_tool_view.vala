@@ -30,6 +30,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gtk.Label connections_relations_backlinks_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box connections_relations_internal_section; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label connections_relations_internal_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Box connections_mentions_section; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.ListBox connections_mentions_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private uint mentions_serial = 0;
+    private string? mentions_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button connections_add_graph_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GLib.ListStore? card_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -342,6 +346,26 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_internal_section.append(connections_relations_internal_label);
         connections_relations_column.append(connections_relations_internal_section);
 
+        // Cards this one mentions but doesn't link to: they arrive after the rest and go last,
+        // so nothing above them moves.
+        connections_mentions_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        var mentions_title = new Gtk.Label("Mentioned here") { xalign = 0.0f };
+        mentions_title.add_css_class("heading");
+        connections_mentions_section.append(mentions_title);
+        connections_mentions_list = new Gtk.ListBox();
+        connections_mentions_list.set_selection_mode(Gtk.SelectionMode.NONE);
+        connections_mentions_list.add_css_class("boxed-list");
+        connections_mentions_list.row_activated.connect((row) => {
+            var card_id = row.get_data<string>("card-id");
+            if (card_id != null) {
+                card_open_requested(card_id);
+            }
+        });
+        connections_mentions_list.update_property(Gtk.AccessibleProperty.LABEL, "Mentioned here", -1);
+        connections_mentions_section.append(connections_mentions_list);
+        connections_mentions_section.set_visible(false);
+        connections_relations_column.append(connections_mentions_section);
+
         connections_relations_scroller = new Gtk.ScrolledWindow();
         connections_relations_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
         connections_relations_scroller.set_min_content_width(320);
@@ -396,6 +420,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         queue_connections_graph_refresh();
     }
     private void set_graph_empty_state(string message) {
+        clear_mentions();
         clear_fixed_children(connections_board_nodes_layer);
         board_nodes.clear();
         board_edges.clear();
@@ -707,11 +732,145 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         );
         render_board(model.nodes, model.edges, model.summary);
         set_relations_for_card(project, selected_card, outgoing, backlinks);
+        load_mentions.begin(project.project_id, selected_card.card_id);
+    }
+
+    private void clear_mentions() {
+        mentions_serial++;
+        mentions_card_id = null;
+        if (connections_mentions_list == null) {
+            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: widget is assigned in the constructor before any caller can run
+        }
+        connections_mentions_list.remove_all();
+        connections_mentions_section.set_visible(false);
+    }
+
+    // Asks for the cards [card_id] mentions and shows them, unless another card or project is
+    // shown by the time they arrive. The same card's rows stay until the new ones replace them.
+    private async void load_mentions(string project_id, string card_id) {
+        if (mentions_card_id != card_id) {
+            clear_mentions();
+        }
+        var serial = ++mentions_serial;
+        mentions_card_id = card_id;
+        var current_api = api;
+        var suggestions = current_api as ICardSuggestionApi;
+        if (current_api == null || suggestions == null) {
+            return;
+        }
+        try {
+            var language = yield CardSuggestionsPresenter.primary_language(current_api);
+            var found = yield suggestions.suggest_card_connections(project_id, card_id, language);
+            var mentions = new Gee.ArrayList<CardMention>();
+            if (found.links.size > 0) {
+                var card = yield current_api.get_card(project_id, card_id);
+                foreach (var link in found.links) {
+                    MentionExcerpt? excerpt = null;
+                    if (link.body.length > 0) {
+                        excerpt = CardSuggestionsPresenter.excerpt(card.content, link.body[0]);
+                    }
+                    if (excerpt == null && link.title.length > 0) {
+                        excerpt = CardSuggestionsPresenter.excerpt(card.title, link.title[0]);
+                    }
+                    string? place = null;
+                    if (link.ambiguous) {
+                        place = CardSuggestionsPresenter.place(
+                            yield suggestions.card_path_titles(project_id, link.card.card_id)
+                        );
+                    }
+                    mentions.add(new CardMention(link.card.card_id, link.card.title, excerpt, place));
+                }
+            }
+            if (serial != mentions_serial || api != current_api) {
+                return;
+            }
+            show_mentions(project_id, card_id, mentions);
+        } catch (Error e) {
+            if (serial == mentions_serial) {
+                debug_log_requested("Mentioned here failed: %s".printf(e.message));
+            }
+        }
+    }
+
+    private void show_mentions(string project_id, string card_id, Gee.ArrayList<CardMention> mentions) {
+        connections_mentions_list.remove_all();
+        foreach (var mention in mentions) {
+            connections_mentions_list.append(build_mention_row(project_id, card_id, mention));
+        }
+        connections_mentions_section.set_visible(mentions.size > 0);
+    }
+
+    private Gtk.Widget build_mention_row(string project_id, string card_id, CardMention mention) {
+        var row = new Gtk.ListBoxRow();
+        row.set_data<string>("card-id", mention.card_id);
+        var box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
+        box.set_margin_top(6);
+        box.set_margin_bottom(6);
+        box.set_margin_start(8);
+        box.set_margin_end(8);
+        var text = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
+        text.set_hexpand(true);
+        var title = mention.title.strip() != "" ? mention.title : "Untitled";
+        var heading = new Gtk.Label(title) { xalign = 0.0f };
+        heading.add_css_class("heading");
+        heading.set_ellipsize(Pango.EllipsizeMode.END);
+        text.append(heading);
+        row.set_tooltip_text("Open %s".printf(title));
+        if (mention.place != null) {
+            var place = new Gtk.Label((!) mention.place) { xalign = 0.0f };
+            place.add_css_class("caption");
+            place.add_css_class("dim-label");
+            place.set_ellipsize(Pango.EllipsizeMode.END);
+            text.append(place);
+        }
+        if (mention.excerpt != null) {
+            var excerpt = new Gtk.Label(((!) mention.excerpt).to_plain()) { xalign = 0.0f };
+            excerpt.set_attributes(((!) mention.excerpt).bold_match());
+            excerpt.set_wrap(true);
+            excerpt.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
+            excerpt.set_lines(2);
+            excerpt.set_ellipsize(Pango.EllipsizeMode.END);
+            text.append(excerpt);
+        }
+        box.append(text);
+        var link = new Gtk.Button.with_label("Link");
+        link.set_valign(Gtk.Align.CENTER);
+        link.set_tooltip_text("Link to %s".printf(title));
+        link.clicked.connect(() => { link_mention.begin(project_id, card_id, mention, row, link); });
+        box.append(link);
+        row.set_child(box);
+        return row;
+    }
+
+    private async void link_mention(string project_id,
+                                    string card_id,
+                                    CardMention mention,
+                                    Gtk.ListBoxRow row,
+                                    Gtk.Button button) {
+        var suggestions = api as ICardSuggestionApi;
+        if (suggestions == null) {
+            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: rows are only built while the API offers suggestions
+        }
+        button.set_sensitive(false);
+        try {
+            yield suggestions.link_card_if_absent(project_id, card_id, mention.card_id);
+            if (row.get_parent() == connections_mentions_list) {
+                connections_mentions_list.remove(row);
+                connections_mentions_section.set_visible(connections_mentions_list.get_first_child() != null);
+            }
+            toast_requested("Linked to %s.".printf(mention.title));
+            note_graph_refresh_content_changed();
+            queue_connections_graph_refresh();
+        } catch (Error e) {
+            button.set_sensitive(true);
+            error_reported("Failed to link card", e.message);
+        }
     }
 
     private void render_project_mode_board(Project project,
                                            Gee.ArrayList<CardSummary> cards,
                                            Gee.ArrayList<CardLink> project_links) {
+        clear_mentions();
         var project_cards = ConnectionsBoardBuilder.cards_in_project(project, cards);
         switch (ConnectionsEmptyStatePolicy.plan_for_project_cards(project, project_cards.size, has_committed_board)) {
         case ConnectionsProjectRenderPlan.SHOW_EMPTY_NOW:
@@ -744,6 +903,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     private void render_projects_root_board() {
+        clear_mentions();
         if (project_selection == null) {
             set_graph_empty_state("No projects available.");
             return;

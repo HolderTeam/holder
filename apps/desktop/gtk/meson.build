@@ -233,6 +233,7 @@ sources = [
   'src/views/adapters/window_workspace_events.vala',
   'src/views/adapters/window_state_events.vala',
   'src/views/toolbox.vala',
+  'src/controllers/card_suggestions.vala',
   'src/views/toolbox/tags_tool_view.vala',
   'src/views/toolbox/tool_shell.vala',
   'src/views/toolbox/tool_adapter.vala',
@@ -1008,6 +1009,7 @@ connections_tool_view_test_exe = executable(
     'src/controllers/connections_board_builder.vala',
     'src/controllers/tool_scope_presenter.vala',
     'src/views/toolbox/tool_adapter.vala',
+    'src/controllers/card_suggestions.vala',
     'src/views/toolbox/connections_tool_view.vala',
     'src/views/components/signal_scope.vala',
     'tests/support/connections_view_support.vala',
@@ -1015,6 +1017,7 @@ connections_tool_view_test_exe = executable(
     'tests/connections_tool_view_addlink_test.vala',
     'tests/connections_tool_view_board_test.vala',
     'tests/connections_tool_view_test.vala',
+    'tests/connections_tool_view_mentions_test.vala',
   ],
   dependencies: [
     dependency('gtk4'),
@@ -5319,6 +5322,7 @@ tags_tool_view_test_exe = executable(
     'src/controllers/tags_presenter.vala',
     'src/views/toolbox/tool_adapter.vala',
     'src/controllers/tool_scope_presenter.vala',
+    'src/controllers/card_suggestions.vala',
     'src/views/toolbox/tags_tool_view.vala',
     'tests/tags_tool_view_test.vala',
   ],
@@ -5337,6 +5341,39 @@ tags_tool_view_test_exe = executable(
 )
 
 test('holder-gtk-tags-tool-view-tests', tags_tool_view_test_exe)
+
+card_suggestions_test_exe = executable(
+  'holder-gtk-card-suggestions-tests',
+  [
+    'src/models/server.vala',
+    'src/models/project.vala',
+    'src/models/card.vala',
+    'src/models/flowboard.vala',
+    'src/models/ai.vala',
+    'src/models/git.vala',
+    'src/models/recovery.vala',
+    'src/models/card_context.vala',
+    'src/models/activity_details.vala',
+    'src/models/nudges.vala',
+    'src/models/toolbox_nav.vala',
+    'src/services/core_interfaces.vala',
+    'src/controllers/card_suggestions.vala',
+    'tests/card_suggestions_test.vala',
+  ],
+  dependencies: [
+    dependency('gtk4'),
+    dependency('gio-2.0'),
+    dependency('gee-0.8'),
+    dependency('json-glib-1.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-card-suggestions-tests', card_suggestions_test_exe)
 endif
 
 tags_presenter_test_exe = executable(

@@ -9,6 +9,9 @@ public class TagsToolView : Object, IToolShellAdapter {
     private Gtk.Stack content_stack; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.FlowBox card_tags_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.FlowBox cloud_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Label suggested_heading; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.FlowBox suggested_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private uint suggestions_serial = 0;
     private Gtk.Label card_tags_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label cloud_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label results_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -28,6 +31,8 @@ public class TagsToolView : Object, IToolShellAdapter {
 
     public signal void card_open_requested(string card_id);
     public signal void error_reported(string title, string details);
+    // A suggested tag was chosen for the card: the window adds it, as the card is open in the editor.
+    public signal void tag_suggestion_chosen(string project_id, string card_id, string tag);
 
     public TagsToolView() {
         widget = build_ui();
@@ -65,6 +70,11 @@ public class TagsToolView : Object, IToolShellAdapter {
         if (visible) {
             queue_refresh();
         }
+    }
+
+    // Reads the card's tags and suggestions again, as after a tag is added.
+    public void refresh_card_tags() {
+        queue_refresh();
     }
 
     public void show_tag(string tag) {
@@ -140,6 +150,15 @@ public class TagsToolView : Object, IToolShellAdapter {
         card_tags_empty = new Gtk.Label("This card has no tags.") { xalign = 0.0f };
         card_tags_empty.add_css_class("dim-label");
         content.append(card_tags_empty);
+        // Project tags the card mentions: they arrive after the rest, below them.
+        suggested_heading = new Gtk.Label("Suggested") { xalign = 0.0f };
+        suggested_heading.add_css_class("caption-heading");
+        suggested_heading.add_css_class("dim-label");
+        suggested_heading.set_visible(false);
+        content.append(suggested_heading);
+        suggested_box = new_flow_box();
+        suggested_box.set_visible(false);
+        content.append(suggested_box);
 
         var separator = new Gtk.Separator(Gtk.Orientation.HORIZONTAL);
         content.append(separator);
@@ -219,6 +238,7 @@ public class TagsToolView : Object, IToolShellAdapter {
             all_tags.clear();
             rebuild_cloud();
             rebuild_card_tags(null);
+            clear_suggested_tags();
             leave_stale_results();
             return;
         }
@@ -236,6 +256,11 @@ public class TagsToolView : Object, IToolShellAdapter {
             TagsPresenter.sort_tags(all_tags);
             rebuild_cloud();
             rebuild_card_tags(detail);
+            if (detail != null) {
+                load_suggested_tags.begin(project.project_id, (!) detail);
+            } else {
+                clear_suggested_tags();
+            }
             if (pending_tag != null) {
                 var selected = (!) pending_tag;
                 pending_tag = null;
@@ -246,6 +271,54 @@ public class TagsToolView : Object, IToolShellAdapter {
                 error_reported("Could not load tags", e.message);
             }
         }
+    }
+
+    private void clear_suggested_tags() {
+        suggestions_serial++;
+        clear_flow_box(suggested_box);
+        suggested_heading.set_visible(false);
+        suggested_box.set_visible(false);
+    }
+
+    // Asks for the tags [card] mentions, and shows them unless another card is shown by then.
+    private async void load_suggested_tags(string project_id, CardDetail card) {
+        var serial = ++suggestions_serial;
+        var current_api = api;
+        var suggestions = current_api as ICardSuggestionApi;
+        if (current_api == null || suggestions == null) {
+            clear_suggested_tags();
+            return;
+        }
+        try {
+            var language = yield CardSuggestionsPresenter.primary_language((!) current_api);
+            var found = yield suggestions.suggest_card_connections(project_id, card.card_id, language);
+            if (serial != suggestions_serial || api != current_api) {
+                return;
+            }
+            clear_flow_box(suggested_box);
+            var tags = CardSuggestionsPresenter.tags_to_show(found.tags, card.tags);
+            foreach (var tag in tags) {
+                suggested_box.append(build_suggested_tag_button(project_id, card.card_id, tag));
+            }
+            suggested_heading.set_visible(tags.size > 0);
+            suggested_box.set_visible(tags.size > 0);
+        } catch (Error e) {
+            if (serial == suggestions_serial) {
+                clear_suggested_tags();
+            }
+        }
+    }
+
+    private Gtk.Widget build_suggested_tag_button(string project_id, string card_id, string tag) {
+        var button = new Gtk.Button.with_label("#" + tag);
+        button.add_css_class("pill");
+        button.set_tooltip_text("Add tag %s".printf(tag));
+        button.update_property(Gtk.AccessibleProperty.LABEL, "Add tag %s".printf(tag), -1);
+        button.clicked.connect(() => {
+            button.set_sensitive(false);
+            tag_suggestion_chosen(project_id, card_id, tag);
+        });
+        return button;
     }
 
     private void rebuild_card_tags(CardDetail? detail) {
