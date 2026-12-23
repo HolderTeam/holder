@@ -712,6 +712,26 @@ holder_trash_item_type to_c_enum(contract::TrashItemType value) {
   // LCOV_EXCL_STOP
 }
 
+holder_suggested_tag_found_by to_c_enum(contract::SuggestedTagFoundBy value) {
+  switch (value) {
+  case contract::SuggestedTagFoundBy::Vocabulary:
+    return HOLDER_SUGGESTED_TAG_FOUND_BY_VOCABULARY;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::SuggestedTagFoundBy value");
+  // LCOV_EXCL_STOP
+}
+
+holder_suggested_link_found_by to_c_enum(contract::SuggestedLinkFoundBy value) {
+  switch (value) {
+  case contract::SuggestedLinkFoundBy::Vocabulary:
+    return HOLDER_SUGGESTED_LINK_FOUND_BY_VOCABULARY;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::SuggestedLinkFoundBy value");
+  // LCOV_EXCL_STOP
+}
+
 contract::LanguageSample from_c(const holder_language_sample& value);
 contract::SourceLanguage from_c(const holder_source_language& value);
 contract::OcrConfiguration from_c(const holder_ocr_configuration& value);
@@ -778,6 +798,7 @@ contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
 contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value);
+contract::CardConnectionsRequest from_c(const holder_card_connections_request& value);
 contract::Span from_c(const holder_span& value);
 contract::Segmentation from_c(const holder_segmentation& value);
 contract::Fact from_c(const holder_fact& value);
@@ -1208,6 +1229,17 @@ holder_card_keyphrase_list to_c_list(
     const std::vector<contract::CardKeyphrase>& values
 );
 holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases& value);
+holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& value);
+holder_suggested_tag_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SuggestedTag>& values
+);
+holder_suggested_link to_c(holder_arena* arena, const contract::SuggestedLink& value);
+holder_suggested_link_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SuggestedLink>& values
+);
+holder_card_connections to_c(holder_arena* arena, const contract::CardConnections& value);
 
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value) {
   holder_core_version out{};
@@ -3130,6 +3162,61 @@ holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases&
   return out;
 }
 
+holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& value) {
+  holder_suggested_tag out{};
+  out.tag = copy(arena, value.tag);
+  out.found_by = to_c_enum(value.found_by);
+  out.exact = value.exact;
+  out.score = value.score;
+  out.title = to_c_list(arena, value.title);
+  out.body = to_c_list(arena, value.body);
+  return out;
+}
+
+holder_suggested_tag_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SuggestedTag>& values
+) {
+  auto* items = make<holder_suggested_tag>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_suggested_link to_c(holder_arena* arena, const contract::SuggestedLink& value) {
+  holder_suggested_link out{};
+  out.card = to_c(arena, value.card);
+  out.ambiguous = value.ambiguous;
+  out.found_by = to_c_enum(value.found_by);
+  out.exact = value.exact;
+  out.score = value.score;
+  out.title = to_c_list(arena, value.title);
+  out.body = to_c_list(arena, value.body);
+  return out;
+}
+
+holder_suggested_link_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SuggestedLink>& values
+) {
+  auto* items = make<holder_suggested_link>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_card_connections to_c(holder_arena* arena, const contract::CardConnections& value) {
+  holder_card_connections out{};
+  out.language = copy_text(arena, value.language);
+  out.version = value.version;
+  out.live_cards = value.live_cards;
+  out.counted_cards = value.counted_cards;
+  out.complete = value.complete;
+  out.tags = to_c_list(arena, value.tags);
+  out.links = to_c_list(arena, value.links);
+  return out;
+}
+
 contract::Fact from_c(const holder_fact& value) {
   switch (value.tag) {
   case HOLDER_FACT_LANGUAGE_SAMPLE:
@@ -3646,6 +3733,7 @@ contract::NewLink from_c(const holder_new_link& value) {
   out.kind = optional_text(value.kind, "new_link.kind", 1, SIZE_MAX).value_or("ref");
   out.label = optional_text(value.label, "new_link.label", 0, SIZE_MAX);
   out.created_at = (value.created_at ? std::optional<long long>(*value.created_at) : std::nullopt);
+  out.if_absent = (value.if_absent ? std::optional<bool>(*value.if_absent) : std::nullopt);
   return out;
 }
 
@@ -4256,6 +4344,21 @@ contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& val
   out.budget_ms =
       (value.budget_ms
            ? in_range<std::int32_t>(*value.budget_ms, "card_keyphrases_request.budget_ms", 0, 2000)
+           : std::int32_t{2000});
+  return out;
+}
+
+contract::CardConnectionsRequest from_c(const holder_card_connections_request& value) {
+  contract::CardConnectionsRequest out;
+  out.project_id = text(value.project_id, "card_connections_request.project_id", 1, SIZE_MAX);
+  out.card_id = text(value.card_id, "card_connections_request.card_id", 1, SIZE_MAX);
+  out.language = optional_text(value.language, "card_connections_request.language", 1, SIZE_MAX);
+  out.limit =
+      (value.limit ? in_range<std::int32_t>(*value.limit, "card_connections_request.limit", 1, 50)
+                   : std::int32_t{10});
+  out.budget_ms =
+      (value.budget_ms
+           ? in_range<std::int32_t>(*value.budget_ms, "card_connections_request.budget_ms", 0, 2000)
            : std::int32_t{2000});
   return out;
 }
@@ -7342,6 +7445,25 @@ int holder_get_card_keyphrases(
     auto* out = make<holder_card_keyphrases>(arena);
     *out = to_c(arena, contract::get_card_keyphrases(*context, request_value));
     *out_card_keyphrases = out;
+  });
+}
+
+int holder_suggest_card_connections(
+    holder_context* context,
+    const holder_card_connections_request* request,
+    holder_arena* arena,
+    const holder_card_connections** out_card_connections,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_card_connections != nullptr, "out_card_connections must not be null");
+    *out_card_connections = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_card_connections>(arena);
+    *out = to_c(arena, contract::suggest_card_connections(*context, request_value));
+    *out_card_connections = out;
   });
 }
 

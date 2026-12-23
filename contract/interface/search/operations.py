@@ -12,6 +12,8 @@ from ..errors import NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import Resource
 from .models import (
+    CardConnections,
+    CardConnectionsRequest,
     CardKeyphrases,
     CardKeyphrasesRequest,
     SearchCard,
@@ -108,4 +110,22 @@ def register(contract: Contract) -> None:
         counts for more the rarer it is across the project's cards, by term statistics: a word
         on every card says little about this one. Rarity covers the cards counted so far, as
         get_term_statistics counts them. A missing or trashed card is not found.
+        """
+
+    @contract.route("POST", "/search/card-connections",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound],
+                    mcp=McpTool(description_note="Accept a suggestion with add_card_tag, or add_card_link with if_absent."))
+    def suggest_card_connections(
+        request: Annotated[CardConnectionsRequest, Body()],
+    ) -> CardConnections:
+        """Suggest tags and links for a card from its project's own tags and card titles.
+
+        Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
+        scheme, run as a project tag's words or another live card's title does, next to each
+        other within a sentence. A tag's words are its last part, split at - and _; a title has
+        at most eight words. Words within the card's own tags are left out, as are tags it
+        carries, itself, and cards it already links to. A title of one word matches only as
+        written, ignoring case. Exact matches come first, then those whose words are rarer across
+        the project, by term statistics, and that occur more often and earlier, the title
+        counting three times. A missing or trashed card is not found.
         """

@@ -461,7 +461,8 @@ TEST_CASE("Session prepare_request classifies forced sync as background lane", "
 }
 
 TEST_CASE("Session prepare_request classifies term statistics as derived lane", "[session]") {
-  for (const auto* path : {"/search/term-statistics", "/search/card-keyphrases"}) {
+  for (const auto* path :
+       {"/search/term-statistics", "/search/card-keyphrases", "/search/card-connections"}) {
     SocketPair pair;
     const std::string req = "POST " + std::string(path) +
                             " HTTP/1.1\r\n"
@@ -499,6 +500,7 @@ TEST_CASE("Session prepare_request classifies MCP derived tools as derived lane"
   using Lane = holder::api::Session::RequestLane;
   CHECK(lane_for("get_term_statistics") == Lane::Derived);
   CHECK(lane_for("get_card_keyphrases") == Lane::Derived);
+  CHECK(lane_for("suggest_card_connections") == Lane::Derived);
   CHECK(lane_for("search_cards") == Lane::Foreground);
   // Encoded as the endpoint also accepts them.
   CHECK(lane_for("=?base64?Z2V0X3Rlcm1fc3RhdGlzdGljcw==?=") == Lane::Derived);
