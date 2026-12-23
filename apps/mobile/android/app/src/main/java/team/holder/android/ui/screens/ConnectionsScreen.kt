@@ -37,10 +37,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,10 @@ import team.holder.android.R
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.ConnectionsGraphView
 import team.holder.android.ui.LoadState
+import team.holder.android.ui.MentionExcerpt
+import team.holder.android.ui.mentionExcerpt
+import team.holder.android.ui.mentionPlace
+import team.holder.android.language.PrimaryLanguage
 import team.holder.android.ui.buildConnectionGraphNodes
 import team.holder.android.ui.cardSequenceLinks
 
@@ -64,7 +70,8 @@ import team.holder.android.ui.cardSequenceLinks
  * (parent/children, shown automatically like desktop Holder's Connections tool) and explicit
  * front-matter links, with add/remove for outgoing links. Parent/children and backlinks are
  * read-only here -- hierarchy moves through parent_card_id (not this screen), and a backlink's
- * own from-card owns that connection.
+ * own from-card owns that connection. "Mentioned here" follows: cards whose titles this card
+ * mentions but doesn't link to yet, each with a Link button.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -99,6 +106,11 @@ fun ConnectionsScreen(
     // The centre's links and neighbours, loaded together and for one card, so the Map never
     // shows a new centre with the last one's connections.
     var mapLoad by remember(cardId) { mutableStateOf<MapLoad?>(null) }
+    // Cards this one mentions, from the derived lane: they arrive after the rest and go last, so
+    // nothing above them moves. Linking one takes its row away; the rest stay where they are.
+    var mentions by remember(cardId) { mutableStateOf<List<Mention>>(emptyList()) }
+    var linking by remember(cardId) { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
 
     suspend fun refresh() {
         linksState = runCatching {
@@ -126,6 +138,25 @@ fun ConnectionsScreen(
     }
 
     LaunchedEffect(cardId, projectId, refreshKey) { neighbours = loadNeighbours(projectId, cardId) }
+
+    LaunchedEffect(cardId, projectId, refreshKey) {
+        mentions = loadMentions(projectId, cardId, cardTitle, PrimaryLanguage.get(context))
+    }
+
+    fun link(mention: Mention) {
+        if (linking != null) return
+        linking = mention.cardId
+        scope.launch {
+            val linked = runCatching {
+                withContext(Dispatchers.IO) {
+                    HolderNative.addCardLink(projectId, cardId, mention.cardId, "ref", ifAbsent = true)
+                }
+            }
+            linking = null
+            if (linked.isSuccess) mentions = mentions.filter { it.cardId != mention.cardId }
+            refresh()
+        }
+    }
 
     fun remove(link: HolderOutgoingLink) {
         if (isSubmitting) return
@@ -329,6 +360,17 @@ fun ConnectionsScreen(
                                     )
                                 }
                             }
+                            if (mentions.isNotEmpty()) {
+                                item { SectionHeader("Mentioned here") }
+                                items(mentions, key = { "mention:${it.cardId}" }) { mention ->
+                                    MentionRow(
+                                        mention = mention,
+                                        linking = linking == mention.cardId,
+                                        onOpen = { onNavigateToCard(mention.cardId, mention.title) },
+                                        onLink = { link(mention) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -399,6 +441,69 @@ private fun connectionHeadline(kindLabel: String, title: String, label: String?,
             }
         }
     }
+
+/** A card this one mentions by title: where it is mentioned, and, when other cards share its
+ * title, where it sits, so the right one is linked. */
+internal data class Mention(
+    val cardId: String,
+    val title: String,
+    val excerpt: MentionExcerpt?,
+    val place: String?,
+)
+
+/** The cards [cardId] mentions and doesn't link to, best first, or none when they can't be
+ * found. The card's text is read once, for every excerpt. */
+private suspend fun loadMentions(
+    projectId: String,
+    cardId: String,
+    cardTitle: String,
+    language: String,
+): List<Mention> {
+    val result = runCatching {
+        withContext(Dispatchers.IO) {
+            val links = HolderNative.cardConnections(projectId, cardId, language).links
+            if (links.isEmpty()) return@withContext emptyList()
+            val content = HolderNative.getCardContent(projectId, cardId)
+            links.map { link ->
+                val excerpt = link.body.firstOrNull()?.let { mentionExcerpt(content, it.start, it.end) }
+                    ?: link.title.firstOrNull()?.let { mentionExcerpt(cardTitle, it.start, it.end) }
+                val place = if (link.ambiguous) mentionPlace(HolderNative.cardPath(projectId, link.card.cardId)) else null
+                Mention(link.card.cardId, link.card.title, excerpt, place)
+            }
+        }
+    }
+    result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+    return result.getOrDefault(emptyList())
+}
+
+/** One "Mentioned here" card: its title, where this card mentions it, and Link. */
+@Composable
+private fun MentionRow(mention: Mention, linking: Boolean, onOpen: () -> Unit, onLink: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    ListItem(
+        content = { Text(mention.title.ifBlank { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+            Column {
+                mention.place?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                mention.excerpt?.let { excerpt ->
+                    Text(
+                        buildAnnotatedString {
+                            append(excerpt.before)
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(excerpt.match) }
+                            append(excerpt.after)
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        trailingContent = {
+            TextButton(onClick = onLink, enabled = !linking) { Text("Link") }
+        },
+        modifier = Modifier.combinedClickable(onClick = onOpen, onLongClick = {}),
+    )
+}
 
 /** [cardId]'s neighbours, or null when they couldn't be read. */
 private suspend fun loadNeighbours(projectId: String, cardId: String): HolderCardNeighbours? {

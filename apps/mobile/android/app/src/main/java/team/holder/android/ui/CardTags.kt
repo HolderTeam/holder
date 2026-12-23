@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,17 +34,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.language.PrimaryLanguage
 
-/** A card's tags as chips, with Add tag and suggestions from the project's tags. Shown on the
- * card itself and on its Details page. [onMessage] reports a tag that couldn't be added or
- * removed. */
+/** A card's tags as chips, with Add tag and suggestions from the project's tags: those whose
+ * words the card mentions arrive once Add tag opens. Shown on the card itself and on its Details
+ * page. [onMessage] reports a tag that couldn't be added or removed. */
 @Composable
 fun CardTags(
     projectId: String,
@@ -61,6 +65,11 @@ fun CardTags(
     var removableTags by remember(cardId) { mutableStateOf<List<String>>(emptyList()) }
     var projectTags by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     var tagRefreshKey by remember { mutableStateOf(0) }
+    // Asked for when Add tag first opens, on the derived lane; null until they arrive. Kept per
+    // card, so another card's never show.
+    var suggestedTags by remember(projectId, cardId) { mutableStateOf<List<String>?>(null) }
+    var wantSuggestions by remember(projectId, cardId) { mutableStateOf(false) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     suspend fun refreshTags() {
@@ -73,6 +82,15 @@ fun CardTags(
     }
 
     LaunchedEffect(cardId, refreshKey) { refreshTags() }
+    LaunchedEffect(projectId, cardId, wantSuggestions) {
+        if (!wantSuggestions || suggestedTags != null) return@LaunchedEffect
+        val language = PrimaryLanguage.get(context)
+        val found = runCatching {
+            withContext(Dispatchers.IO) { HolderNative.cardConnections(projectId, cardId, language) }
+        }
+        found.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+        suggestedTags = found.getOrNull()?.tags?.map { it.tag } ?: emptyList()
+    }
     LaunchedEffect(projectId, refreshKey, tagRefreshKey) {
         projectTags = runCatching {
             withContext(Dispatchers.IO) { HolderNative.listProjectTags(projectId) }
@@ -83,6 +101,8 @@ fun CardTags(
         tags = tags,
         removableTags = removableTags,
         suggestions = projectTags,
+        suggested = suggestedTags.orEmpty(),
+        onStartAdding = { wantSuggestions = true },
         onAdd = { tag ->
             if (tag.isNotBlank()) scope.launch {
                 runCatching { withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) } }
@@ -131,6 +151,10 @@ internal fun TagsRow(
     tags: List<String>,
     removableTags: List<String>,
     suggestions: List<String>,
+    // Tags the card mentions, best first: shown in a row of their own below [suggestions], so
+    // arriving late moves nothing already shown.
+    suggested: List<String> = emptyList(),
+    onStartAdding: () -> Unit = {},
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
     onTagClick: (String) -> Unit,
@@ -186,13 +210,19 @@ internal fun TagsRow(
         } else {
             if (compact) {
                 TextButton(
-                    onClick = { adding = true },
+                    onClick = {
+                        adding = true
+                        onStartAdding()
+                    },
                     contentPadding = PaddingValues(end = 8.dp),
                     modifier = Modifier.heightIn(min = 32.dp).defaultMinSize(minWidth = 1.dp).semantics { contentDescription = "Add tag" },
                 ) { Text("+ Tag", style = MaterialTheme.typography.labelLarge) }
             } else {
                 AssistChip(
-                    onClick = { adding = true },
+                    onClick = {
+                        adding = true
+                        onStartAdding()
+                    },
                     label = { Text("Add tag") },
                     leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
@@ -211,6 +241,23 @@ internal fun TagsRow(
                 modifier = modifier.fillMaxWidth(),
             ) {
                 matches.forEach { suggestion ->
+                    AssistChip(onClick = { submit(suggestion) }, label = { Text(suggestion) })
+                }
+            }
+        }
+        val mentioned = suggestedTagsToShow(suggested, tags, matches, input)
+        if (mentioned.isNotEmpty()) {
+            Text(
+                "Suggested",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = modifier.fillMaxWidth(),
+            ) {
+                mentioned.forEach { suggestion ->
                     AssistChip(onClick = { submit(suggestion) }, label = { Text(suggestion) })
                 }
             }
