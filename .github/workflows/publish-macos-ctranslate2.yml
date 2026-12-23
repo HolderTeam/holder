@@ -1,0 +1,141 @@
+name: SDK / Publish macOS CTranslate2
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-macos-ctranslate2.yml
+      - daemon/packaging/macos-ctranslate2.py
+      - daemon/packaging/prepare-ctranslate2-source.sh
+      - daemon/packaging/build-ctranslate2.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-ctranslate2-publisher
+  cancel-in-progress: false
+
+jobs:
+  lookup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      found: ${{ steps.runtime.outputs.found }}
+      tag: ${{ steps.runtime.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check holder-sdk for the exact runtime
+        id: runtime
+        run: |
+          tag=$(python3 daemon/packaging/macos-ctranslate2.py tag)
+          found=$(python3 daemon/packaging/macos-ctranslate2.py restore "$RUNNER_TEMP/holder-ctranslate2")
+          {
+            echo "tag=$tag"
+            echo "found=$found"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: lookup
+    if: needs.lookup.outputs.found == 'false'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install build tools
+        run: brew install cmake ninja
+      - name: Build and package the runtime
+        run: |
+          root="$RUNNER_TEMP/holder-ctranslate2"
+          python3 daemon/packaging/macos-ctranslate2.py build "$root"
+          mkdir -p "$root/relocated" "$root/smoke"
+          mv "$root/install" "$root/relocated/install"
+          prefix="$root/relocated/install"
+          lipo -verify_arch arm64 "$prefix/lib/libctranslate2.4.dylib"
+          cat > "$root/smoke/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.20)
+          project(holder_ctranslate2_smoke LANGUAGES CXX)
+          find_package(ctranslate2 CONFIG REQUIRED)
+          add_executable(smoke main.cpp)
+          target_link_libraries(smoke PRIVATE CTranslate2::ctranslate2)
+          EOF
+          cat > "$root/smoke/main.cpp" <<'EOF'
+          #include <ctranslate2/devices.h>
+          int main() {
+            return ctranslate2::device_to_str(ctranslate2::Device::CPU) == "cpu" ? 0 : 1;
+          }
+          EOF
+          cmake -S "$root/smoke" -B "$root/smoke-build" -G Ninja \
+            -Dctranslate2_DIR="$prefix/lib/cmake/ctranslate2"
+          cmake --build "$root/smoke-build"
+          "$root/smoke-build/smoke"
+          python3 daemon/packaging/macos-ctranslate2.py pack "$root/relocated" out/ctranslate2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-ctranslate2
+          path: out/ctranslate2/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [lookup, build]
+    runs-on: ubuntu-24.04
+    environment: holder-sdk-publish
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-ctranslate2
+          path: out/ctranslate2
+      - id: token
+        name: Get a token for holder-sdk
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.HOLDER_SDK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOLDER_SDK_APP_PRIVATE_KEY }}
+          owner: HolderTeam
+          repositories: holder-sdk
+          permission-contents: write
+      - name: Publish the verified runtime
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ needs.lookup.outputs.tag }}
+        run: |
+          set -euo pipefail
+          repo=HolderTeam/holder-sdk
+          index=out/ctranslate2/ctranslate2-index.json
+          archive=out/ctranslate2/ctranslate2-macos-arm64.tar.gz
+          test "$(jq -r .tag "$index")" = "$TAG"
+          test "$(jq -r .archive "$index")" = "${archive##*/}"
+          test "$(jq -r .size "$index")" = "$(stat -c %s "$archive")"
+          echo "$(jq -r .sha256 "$index")  $archive" | sha256sum --check
+
+          releases() {
+            gh api "repos/$repo/releases" --paginate \
+              --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\""
+          }
+          existing=$(releases)
+          while read -r id draft; do
+            [[ -n "$id" ]] || continue
+            if [[ "$draft" == false ]]; then
+              echo "$repo already has $TAG"
+              exit 0
+            fi
+            gh api -X DELETE "repos/$repo/releases/$id"
+          done <<< "$existing"
+          gh release create "$TAG" --repo "$repo" --target main --draft --prerelease --latest=false \
+            --title 'CTranslate2 runtime for macOS ARM64' \
+            --notes "Built from HolderTeam/holder at $GITHUB_SHA by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID." \
+            "$archive" "$index"
+          created=$(releases)
+          read -r id draft <<< "$created"
+          test -n "$id"
+          test "$draft" = true
+          gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false > /dev/null
