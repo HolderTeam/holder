@@ -19,7 +19,7 @@ import yaml
 
 REPOSITORY = 'HolderTeam/holder'
 WORKFLOW = '.github/workflows/shared-ci.yml'
-SDK_INPUTS = ('core', '.github/actions/core-sdk')
+SDK_INPUTS = ('core', '.github/actions/core-sdk', '.github/actions/msvc-env')
 SOURCE_INPUTS = {
     'core': SDK_INPUTS,
     'daemon': (*SDK_INPUTS, 'daemon', 'api', 'common', 'cli', 'contract', '.gitmodules',

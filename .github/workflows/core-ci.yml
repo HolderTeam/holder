@@ -56,7 +56,7 @@ jobs:
           # These conformance modules only exercise holderd over HTTP. Keep shared
           # helpers and mixed C API/HTTP tests in both selections.
           changed=$(grep -vE '^contract/tests/conformance/(holder_http|test_(backlinks|extractions|location_binding|recovery_retry|schemathesis|searchable))\.py$' <<< "$changed" || true)
-          if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/core-sdk/)' <<< "$changed"; then
+          if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/(core-sdk|msvc-env)/)' <<< "$changed"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
           else
             echo "core=false" >> "$GITHUB_OUTPUT"

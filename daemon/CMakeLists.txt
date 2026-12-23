@@ -573,9 +573,11 @@ endif()
 # basic_memory_buffer growth code (reached through spdlog) when optimising, in whichever file
 # happens to inline it; they are false positives in the library
 # (https://github.com/fmtlib/fmt/issues/3533), and GCC 14 does not report them. Only those
-# compilers are told to skip the checks, so newer GCC and Clang keep them.
+# compilers, with fmt 9 (found through spdlog), are told to skip the checks, so newer GCC and
+# Clang keep them.
 set(HOLDER_GCC_FMT_FALSE_POSITIVE "")
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14
+   AND fmt_VERSION VERSION_GREATER_EQUAL 9 AND fmt_VERSION VERSION_LESS 10)
   set(HOLDER_GCC_FMT_FALSE_POSITIVE -Wno-array-bounds -Wno-stringop-overflow)
 endif()
 
@@ -768,8 +770,7 @@ endif()
 add_executable(holder-mcp ${HOLDER_CLI_DIR}/src/holder-mcp.cpp)
 target_link_libraries(holder-mcp PRIVATE Boost::headers Threads::Threads nlohmann_json::nlohmann_json)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(holder-mcp PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion
-    ${HOLDER_GCC_FMT_FALSE_POSITIVE})
+  target_compile_options(holder-mcp PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
   if(HOLDER_WARNINGS_AS_ERRORS)
     target_compile_options(holder-mcp PRIVATE -Werror)
   endif()
@@ -855,4 +856,3 @@ if(BUILD_TESTING)
   enable_testing()
   add_subdirectory(tests)
 endif()
-

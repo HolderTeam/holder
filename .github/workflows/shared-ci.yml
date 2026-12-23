@@ -57,7 +57,7 @@ jobs:
         # These conformance modules only exercise holderd over HTTP. Keep shared
         # helpers and mixed C API/HTTP tests in both selections.
         changed=$(grep -vE '^contract/tests/conformance/(holder_http|test_(backlinks|extractions|location_binding|recovery_retry|schemathesis|searchable))\.py$' <<< "$changed" || true)
-        if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/core-sdk/)' <<< "$changed"; then
+        if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/(core-sdk|msvc-env)/)' <<< "$changed"; then
           echo "core=true" >> "$GITHUB_OUTPUT"
         else
           echo "core=false" >> "$GITHUB_OUTPUT"
@@ -636,7 +636,7 @@ jobs:
         # don't select the daemon jobs. The contract's conformance tests run here over HTTP.
         # These exclusions also apply in the generated automatic graph.
         changed=$(grep -vE '^(core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)|contract/tests/conformance/test_capi_maps\.py$)' <<< "$changed" || true)
-        if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/core-sdk/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
+        if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/(core-sdk|msvc-env)/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
           echo "daemon=true" >> "$GITHUB_OUTPUT"
         else
           echo "daemon=false" >> "$GITHUB_OUTPUT"
@@ -1006,7 +1006,7 @@ jobs:
           changed+=$'\nVERSION'
         fi
         printf '%s\n' "$changed"
-        if grep -qE '^(VERSION$|python/|core/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/actions/core-sdk/|\.github/scripts/(check-core-boundary\.py|fetch-daemon-build\.sh)$)' <<< "$changed"; then
+        if grep -qE '^(VERSION$|python/|core/|api/openapi\.yaml$|\.github/workflows/python-check\.yml$|\.github/actions/(core-sdk|msvc-env)/|\.github/scripts/(check-core-boundary\.py|fetch-daemon-build\.sh)$)' <<< "$changed"; then
           echo "python=true" >> "$GITHUB_OUTPUT"
         else
           echo "python=false" >> "$GITHUB_OUTPUT"
