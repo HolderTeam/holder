@@ -24,8 +24,16 @@ private void test_excerpt_is_cut_between_words_on_one_line() {
     var text = "one two three four five\nsix seven EIGHT nine ten eleven twelve";
     var excerpt = HolderLinux.CardSuggestionsPresenter.excerpt(text, span_of(text, "EIGHT"), 12);
     assert(excerpt != null);
-    assert(excerpt.before == "…six seven ");
+    assert(excerpt.before == "six seven ");
     assert(excerpt.after == " nine ten…");
+}
+
+private void test_excerpt_stays_on_the_mentions_line() {
+    var text = "# Saturday walk\n\nWe started at Elizabeth Quay.\nThen the river.";
+    var excerpt = HolderLinux.CardSuggestionsPresenter.excerpt(text, span_of(text, "Elizabeth Quay"));
+    assert(excerpt != null);
+    assert(excerpt.before == "We started at ");
+    assert(excerpt.after == ".");
 }
 
 private void test_excerpt_drops_part_words() {
@@ -139,6 +147,7 @@ public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/card-suggestions/excerpt-utf8", test_excerpt_finds_the_match_by_utf8_bytes);
     Test.add_func("/holder/card-suggestions/excerpt-cut", test_excerpt_is_cut_between_words_on_one_line);
+    Test.add_func("/holder/card-suggestions/excerpt-own-line", test_excerpt_stays_on_the_mentions_line);
     Test.add_func("/holder/card-suggestions/excerpt-part-words", test_excerpt_drops_part_words);
     Test.add_func("/holder/card-suggestions/excerpt-outside", test_excerpt_outside_the_text_is_none);
     Test.add_func("/holder/card-suggestions/place", test_place_names_the_parents_or_the_top_level);

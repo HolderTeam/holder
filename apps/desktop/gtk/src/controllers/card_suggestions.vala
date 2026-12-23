@@ -53,8 +53,8 @@ public class CardSuggestionsPresenter : Object {
         return "en";
     }
 
-    // The words [span] covers in [text], with up to [context] characters either side, cut between
-    // words and on one line. Null when the span doesn't fit the text, as when the card changed
+    // The words [span] covers in [text], with up to [context] characters either side from the same
+    // line, cut between words, so the card's title heading or the next paragraph never runs in. Null when the span doesn't fit the text, as when the card changed
     // since it was matched.
     public static MentionExcerpt? excerpt(string text, PdfSearchRange span, int context = 40) {
         if (!span.fits_utf8(text) || !text.validate()) {
@@ -63,6 +63,14 @@ public class CardSuggestionsPresenter : Object {
         var before = text.substring(0, span.start_byte);
         var match = text.substring(span.start_byte, span.end_byte - span.start_byte);
         var after = text.substring(span.end_byte);
+        var line_start = before.last_index_of("\n");
+        if (line_start >= 0) {
+            before = before.substring(line_start + 1);
+        }
+        var line_end = after.index_of("\n");
+        if (line_end >= 0) {
+            after = after.substring(0, line_end);
+        }
 
         var before_chars = before.char_count();
         if (before_chars > context) {
