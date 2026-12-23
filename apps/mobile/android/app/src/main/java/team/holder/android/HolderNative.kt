@@ -1542,7 +1542,9 @@ object HolderNative {
     /** Tags and links to suggest for [cardId] from [projectId]'s own tags and titles (see
      * suggest_card_connections), on the derived lane. As [cardKeyphrases]: matched first without
      * counting; when the counts are behind or matching gave way to a save, the counts catch up as
-     * [termStatistics] does and the card is matched again, all within [patienceMs]. */
+     * [termStatistics] does and the card is matched again. [patienceMs] limits the counting and
+     * whether to match again, not a match itself: matching isn't budgeted, and takes about
+     * 0.7 s for 10,000 cards on a moto g6. */
     fun cardConnections(
         projectId: String,
         cardId: String,
