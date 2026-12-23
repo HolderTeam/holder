@@ -50,6 +50,11 @@ internal fun mentionOpening(content: String, title: String, limit: Int = 60): St
     return (if (space > 0) cut.substring(0, space) else cut).trimEnd() + "…"
 }
 
+/** The cards in [cards] that another one matches exactly, by the key given for each, such as
+ * title, parent and text: the same card twice, as far as anyone can tell. */
+internal fun duplicateCards(cards: Map<String, Any>): Set<String> =
+    cards.entries.groupBy({ it.value }, { it.key }).values.filter { it.size > 1 }.flatten().toSet()
+
 /** The suggested tags to show beside those already listed: not on the card, not shown above, and
  * starting with what has been typed, in the order suggested. */
 internal fun suggestedTagsToShow(

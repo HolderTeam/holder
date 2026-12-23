@@ -60,6 +60,7 @@ import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.ConnectionsGraphView
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.MentionExcerpt
+import team.holder.android.ui.duplicateCards
 import team.holder.android.ui.mentionExcerpt
 import team.holder.android.ui.mentionOpening
 import team.holder.android.ui.mentionPlace
@@ -459,27 +460,37 @@ internal data class Mention(
 
 /** The cards [cardId] mentions and doesn't link to, best first, or none when they can't be
  * found. The card's text is read once, for every excerpt. */
-private suspend fun loadMentions(
+internal suspend fun loadMentions(
     projectId: String,
     cardId: String,
     cardTitle: String,
     language: String,
+    readCard: (projectId: String, cardId: String) -> SameTitled = ::readSameTitled,
 ): List<Mention> {
     val result = runCatching {
         withContext(Dispatchers.IO) {
             val links = HolderNative.cardConnections(projectId, cardId, language).links
             if (links.isEmpty()) return@withContext emptyList()
             val content = HolderNative.getCardContent(projectId, cardId)
-            links.map { link ->
+            // A card that shares its title is read to tell it apart. One that can't be read, as
+            // when it went to the trash since it was matched, is left out on its own.
+            val found = links.mapNotNull { link ->
+                if (!link.ambiguous) return@mapNotNull link to null
+                val read = runCatching { readCard(projectId, link.card.cardId) }
+                read.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+                read.getOrNull()?.let { link to it }
+            }
+            val duplicates = duplicateCards(
+                found.mapNotNull { (link, card) -> card?.let { link.card.cardId to listOf(it.title, it.parentCardId, it.content) } }.toMap(),
+            )
+            found.map { (link, card) ->
                 val excerpt = link.body.firstOrNull()?.let { mentionExcerpt(content, it.start, it.end) }
                     ?: link.title.firstOrNull()?.let { mentionExcerpt(cardTitle, it.start, it.end) }
-                val place = if (link.ambiguous) {
-                    val opening = mentionOpening(HolderNative.getCardContent(projectId, link.card.cardId), link.card.title)
-                        ?: "Edited ${editedLabel(HolderNative.getCard(projectId, link.card.cardId).updatedAt).replaceFirstChar { it.lowercase() }}"
-                    listOfNotNull(mentionPlace(HolderNative.cardPath(projectId, link.card.cardId)), opening)
-                        .joinToString(" · ")
-                } else {
-                    null
+                val place = card?.let {
+                    val opening = mentionOpening(it.content, it.title)
+                        ?: "Edited ${editedLabel(it.updatedAt).replaceFirstChar { c -> c.lowercase() }}"
+                    val duplicate = if (link.card.cardId in duplicates) " (duplicate)" else ""
+                    listOfNotNull(mentionPlace(it.path), opening).joinToString(" · ") + duplicate
                 }
                 Mention(link.card.cardId, link.card.title, excerpt, place)
             }
@@ -487,6 +498,26 @@ private suspend fun loadMentions(
     }
     result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
     return result.getOrDefault(emptyList())
+}
+
+/** What tells a card apart from others with its title. */
+internal class SameTitled(
+    val title: String,
+    val parentCardId: String?,
+    val content: String,
+    val updatedAt: Long,
+    val path: List<Pair<String, String>>?,
+)
+
+internal fun readSameTitled(projectId: String, cardId: String): SameTitled {
+    val card = HolderNative.getCard(projectId, cardId)
+    return SameTitled(
+        card.title,
+        card.parentCardId,
+        HolderNative.getCardContent(projectId, cardId),
+        card.updatedAt,
+        HolderNative.cardPath(projectId, cardId),
+    )
 }
 
 /** One "Mentioned here" card: its title, where this card mentions it, and Link. */

@@ -45,6 +45,18 @@ class MentionsTest {
     }
 
     @Test
+    fun duplicatesAreCardsAnotherMatchesExactly() {
+        val cards = mapOf(
+            "a" to listOf("Garden", "p", "Roses"),
+            "b" to listOf("Garden", "p", "Roses"),
+            "c" to listOf("Garden", "p", "Roses and more"),
+            "d" to listOf("Garden", null, "Roses"),
+        )
+        assertEquals(setOf("a", "b"), duplicateCards(cards))
+        assertEquals(emptySet<String>(), duplicateCards(mapOf("a" to listOf("Garden"))))
+    }
+
+    @Test
     fun suggestedTagsLeaveOutTheCardsAndThoseShown() {
         val shown = suggestedTagsToShow(
             suggested = listOf("compost", "garden/roses", "poetry", "worms"),

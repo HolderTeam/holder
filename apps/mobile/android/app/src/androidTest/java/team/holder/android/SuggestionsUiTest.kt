@@ -11,6 +11,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
+import team.holder.android.ui.screens.loadMentions
+import team.holder.android.ui.screens.readSameTitled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -189,5 +192,40 @@ class SuggestionsUiTest {
         composeRule.waitUntil(suggestionTimeoutMs) {
             composeRule.onAllNodes(hasText("wasps")).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    @Test
+    fun mentionedHere_marksExactDuplicates() {
+        val places = HolderNative.createCard(project.projectId, "Places", "Where we go.")
+        repeat(2) { HolderNative.createCard(project.projectId, "Quartz Garden", "The rose garden.", places.cardId) }
+        HolderNative.createCard(project.projectId, "Quartz Garden", "The allotment.", places.cardId)
+        val card = HolderNative.createCard(project.projectId, "Walk", "We went to the Quartz Garden.")
+
+        val mentions = runBlocking { loadMentions(project.projectId, card.cardId, "Walk", "en") }
+
+        assertEquals(
+            listOf("Places · The allotment.", "Places · The rose garden. (duplicate)", "Places · The rose garden. (duplicate)"),
+            mentions.map { it.place }.sortedBy { it },
+        )
+    }
+
+    @Test
+    fun mentionedHere_leavesOutOnlyACardTrashedWhileReading() {
+        val places = HolderNative.createCard(project.projectId, "Places", "Where we go.")
+        val gone = HolderNative.createCard(project.projectId, "Quartz Garden", "The rose garden.", places.cardId)
+        HolderNative.createCard(project.projectId, "Quartz Garden", "The allotment.", places.cardId)
+        HolderNative.createCard(project.projectId, "Kings Park", "A park.")
+        val card = HolderNative.createCard(project.projectId, "Walk", "The Quartz Garden, then Kings Park.")
+
+        val mentions = runBlocking {
+            loadMentions(project.projectId, card.cardId, "Walk", "en") { projectId, cardId ->
+                if (cardId == gone.cardId) HolderNative.deleteCard(projectId, cardId)
+                readSameTitled(projectId, cardId)
+            }
+        }
+
+        assertEquals(setOf("Quartz Garden", "Kings Park"), mentions.map { it.title }.toSet())
+        assertEquals(2, mentions.size)
+        assertTrue(mentions.none { it.cardId == gone.cardId })
     }
 }
