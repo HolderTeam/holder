@@ -54,7 +54,7 @@ class TextBenchmarkTest {
         val cards = (0 until CARDS).map { HolderNative.createCard(project.projectId, title(random), body(random, 1_500)) }
         report("device", "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
 
-        // Cold: every card counted, in 50 ms reads, while saves arrive.
+        // Cold: every card counted, in short reads, while saves arrive.
         val waits = mutableListOf<Long>()
         val searches = mutableListOf<Long>()
         val counting = Thread {
@@ -89,7 +89,7 @@ class TextBenchmarkTest {
         var reads = 0
         val coldStarted = System.nanoTime()
         while (!HolderNative.termStatistics(project.projectId, "de", listOf("garden"), patienceMs = 0).complete) reads++
-        report("cold count, quiet", "${ms(coldStarted)} ms in ${reads + 1} reads of 50 ms")
+        report("cold count, quiet", "${ms(coldStarted)} ms in ${reads + 1} reads")
         timed("one read, 2 s budget, 1 card pending") {
             HolderNative.updateCard(project.projectId, cards[0].cardId, cards[0].title, body(random, 1_500))
             HolderNative.onContract {

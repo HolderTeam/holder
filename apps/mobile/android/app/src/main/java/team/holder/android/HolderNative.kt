@@ -2103,9 +2103,11 @@ object HolderNative {
     )
 }
 
-/** One term-count read on the save lane: long enough to count a few cards, short enough that a
- * save waiting behind it isn't noticed. */
-private const val TERM_READ_BUDGET_MS = 50
+/** One term-count read on the derived lane. Saves don't wait for it: counting stops after the
+ * card it is on whenever one is waiting. So it can be long, and each read's setup, which grows
+ * with the project, is paid rarely: with 50 ms, a 10,000-card project took 35 minutes on a
+ * moto g6. */
+private const val TERM_READ_BUDGET_MS = 1_000
 
 /** How long [HolderNative.termStatistics] keeps counting before giving what it has. */
 private const val TERM_PATIENCE_MS = 10_000L

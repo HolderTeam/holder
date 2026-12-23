@@ -370,40 +370,33 @@ TermTotals TermCounts::lookup(
 
   // What to change: counted cards no longer live here, and live ones not counted at their
   // current revision. Checked against cards both ways, so removals that bypass the search index,
-  // such as quarantine, still leave.
-  std::map<std::string, std::int64_t> live;
-  {
-    Statement read(
-        db,
-        "SELECT c.card_id, coalesce(r.revision, 0) FROM cards c "
-        "LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
-        "WHERE c.project_id = ? AND c.deleted_at IS NULL;"
-    );
-    read.bind(1, project_id);
-    while (read.step())
-      live.emplace(read.text(0), read.integer(1));
-  }
-  // Each card with the rows it holds now, which a save removes.
+  // such as quarantine, still leave. Each with the rows it holds now, which a save removes. Found
+  // in SQL, by index, so a call costs little more when nothing has changed.
   std::vector<std::pair<std::string, std::size_t>> gone;
   std::vector<std::pair<std::string, std::size_t>> pending;
   {
-    std::map<std::string, std::pair<std::int64_t, std::size_t>> counted;
-    Statement read(db, "SELECT card_id, revision, terms FROM term_set_cards WHERE set_id = ?;");
-    read.bind(1, set);
+    Statement read(
+        db,
+        "SELECT s.card_id, s.terms FROM term_set_cards s WHERE s.set_id = ?1 AND NOT EXISTS ("
+        "  SELECT 1 FROM cards c WHERE c.card_id = s.card_id AND c.project_id = ?2 "
+        "  AND c.deleted_at IS NULL) ORDER BY s.card_id;"
+    );
+    read.bind(1, set).bind(2, project_id);
     while (read.step())
-      counted.emplace(
-          read.text(0),
-          std::pair{read.integer(1), static_cast<std::size_t>(read.integer(2))}
-      );
-    for (const auto& [card_id, row] : counted)
-      if (!live.contains(card_id)) gone.emplace_back(card_id, row.second);
-    for (const auto& [card_id, revision] : live) {
-      const auto found = counted.find(card_id);
-      if (found == counted.end())
-        pending.emplace_back(card_id, 0);
-      else if (found->second.first != revision)
-        pending.emplace_back(card_id, found->second.second);
-    }
+      gone.emplace_back(read.text(0), static_cast<std::size_t>(read.integer(1)));
+  }
+  {
+    Statement read(
+        db,
+        "SELECT c.card_id, coalesce(s.terms, 0) FROM cards c "
+        "LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
+        "LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
+        "WHERE c.project_id = ?2 AND c.deleted_at IS NULL "
+        "AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0)) ORDER BY c.card_id;"
+    );
+    read.bind(1, set).bind(2, project_id);
+    while (read.step())
+      pending.emplace_back(read.text(0), static_cast<std::size_t>(read.integer(1)));
   }
   // A save ends at chunk_ cards or chunk_terms_ rows removed and written, so each stays short.
   // Between saves and between cards, after at least one card, counting stops at the deadline or
