@@ -39,6 +39,16 @@ public class CardMention : Object {
 }
 
 // How suggest_card_connections' answers are shown: pure, so it can be tested without widgets.
+// Text to insert into a card's text, at a UTF-8 byte offset.
+public class TagInsertion : Object {
+    public int byte_offset { get; construct; }
+    public string text { get; construct; }
+
+    public TagInsertion(int byte_offset, string text) {
+        Object(byte_offset: byte_offset, text: text);
+    }
+}
+
 public class CardSuggestionsPresenter : Object {
     // The language to read cards in: the primary language, or English when it can't be read.
     public static async string primary_language(Object api) {
@@ -126,29 +136,38 @@ public class CardSuggestionsPresenter : Object {
         return null;
     }
 
-    // [text] with [tag] (lower case, no #) added as core's add_card_tag adds it: unchanged when
-    // the text already has the tag; else on the last line, when that holds only tags; else on a
-    // line of its own after a blank line. Blank lines and spaces at the end stay where they are.
-    public static string with_tag(string text, string tag) {
+    // Where to add [tag] (lower case, no #) to [text], and what to insert there: null when the
+    // text already has the tag; else at the end of the last line, when that holds only tags; else
+    // on a line of its own after a blank line. As core's add_card_tag places it, except that the
+    // text around it is left exactly as it was: core also rewrites an existing tag line's tags
+    // in lower case, one space apart.
+    public static TagInsertion? tag_insertion(string text, string tag) {
         if (has_tag(text, tag)) {
-            return text;
+            return null;
         }
         int end = text.length;
         while (end > 0 && (text[end - 1] == '\n' || is_line_space(text[end - 1]))) {
             end--;
         }
+        if (end == 0) {
+            return new TagInsertion(0, "#" + tag);
+        }
         var content = text.substring(0, end);
-        var trailing = text.substring(end);
-        if (content == "") {
-            return "#" + tag;
-        }
         var line_start = content.last_index_of_char('\n') + 1;
-        var line = tag_line(content.substring(line_start));
-        if (line != null) {
-            // As core rewrites it: its tags in lower case, one space apart, the new one last.
-            return content.substring(0, line_start) + (!) line + " #" + tag + trailing;
+        if (is_tag_line(content.substring(line_start))) {
+            return new TagInsertion(end, " #" + tag);
         }
-        return content + "\n\n#" + tag + trailing;
+        return new TagInsertion(end, "\n\n#" + tag);
+    }
+
+    // [text] with [tag] added, as tag_insertion places it.
+    public static string with_tag(string text, string tag) {
+        var insertion = tag_insertion(text, tag);
+        if (insertion == null) {
+            return text;
+        }
+        var at = ((!) insertion).byte_offset;
+        return text.substring(0, at) + ((!) insertion).text + text.substring(at);
     }
 
     private static bool is_line_space(char c) {
@@ -174,19 +193,19 @@ public class CardSuggestionsPresenter : Object {
         return !(hex && (tag.length == 3 || tag.length == 4 || tag.length == 6 || tag.length == 8));
     }
 
-    // A line of one or more #tags and nothing else, rewritten as core writes it; else null.
-    private static string? tag_line(string line) {
-        var tags = new string[0];
+    // A line of one or more #tags and nothing else.
+    private static bool is_tag_line(string line) {
+        var tags = 0;
         foreach (var token in line.replace("\t", " ").replace("\r", " ").split(" ")) {
             if (token == "") {
                 continue;
             }
             if (!token.has_prefix("#") || !is_valid_tag(token.substring(1))) {
-                return null;
+                return false;
             }
-            tags += token.ascii_down();
+            tags++;
         }
-        return tags.length > 0 ? string.joinv(" ", tags) : null;
+        return tags > 0;
     }
 
     // Whether [text] has #[tag] where core reads a tag: at the start or after a space or one of

@@ -2308,6 +2308,17 @@ private void test_a_suggested_tag_is_added_to_the_editors_text_and_saved() {
     f.destroy();
 }
 
+private void test_a_suggested_tag_keeps_the_tag_line_as_written() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    workspace.editor_buffer.set_text("# Card 1\n\nBody\n\n#Heap\t#beds", -1);
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#Heap\t#beds #worms"));
+    assert(wait_for_condition(() => api.last_updated_content == "# Card 1\n\nBody\n\n#Heap\t#beds #worms"));
+    f.destroy();
+}
+
 private void test_a_suggested_tag_the_text_has_changes_nothing() {
     MainControllerFakeApi api;
     var f = tag_window(out api);
@@ -2336,6 +2347,25 @@ private void test_a_suggested_tag_waits_for_its_card_in_an_editable_editor() {
     f.destroy();
 }
 
+// Closes the toast on show, if there is one, and lets the next come up.
+private bool dismiss_toast(WindowFixture f) {
+    av_settle();
+    foreach (var widget in av_descendants(f.window)) {
+        var button = widget as Gtk.Button;
+        if (button == null || !button.is_drawable() || button.get_icon_name() != "window-close-symbolic") {
+            continue;
+        }
+        for (var up = button.get_parent(); up != null; up = ((!) up).get_parent()) {
+            if (((!) up).get_css_name() == "toast") {
+                button.clicked();
+                wait_for_condition(() => false, 400);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 private void test_a_suggested_tag_stays_in_the_editor_when_the_save_fails() {
     MainControllerFakeApi api;
     var f = tag_window(out api);
@@ -2346,6 +2376,11 @@ private void test_a_suggested_tag_stays_in_the_editor_when_the_save_fails() {
     assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms"));
     assert(wait_for_condition(() => f.controller().has_unsaved_editor_changes()));
     assert(workspace.is_editor_editable());
+    // Toasts show one at a time: dismiss each in turn, so none queued behind the save's error hides.
+    for (int shown = 0; shown < 5 && dismiss_toast(f); shown++) {
+        assert(!f.has_toast("Tagged worms."));
+    }
+    assert(!f.has_toast("Tagged worms."));
     f.destroy();
 }
 
@@ -3567,6 +3602,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
     av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_is_added_to_the_editors_text_and_saved);
+    av_add_test("/app_views/window/suggested_tag_line_kept", test_a_suggested_tag_keeps_the_tag_line_as_written);
     av_add_test("/app_views/window/suggested_tag_present", test_a_suggested_tag_the_text_has_changes_nothing);
     av_add_test("/app_views/window/suggested_tag_waits", test_a_suggested_tag_waits_for_its_card_in_an_editable_editor);
     av_add_test("/app_views/window/suggested_tag_save_fails", test_a_suggested_tag_stays_in_the_editor_when_the_save_fails);

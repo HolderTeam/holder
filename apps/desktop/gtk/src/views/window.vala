@@ -2322,20 +2322,19 @@ public class MainWindow : Adw.ApplicationWindow {
         Gtk.TextIter end;
         buffer.get_bounds(out start, out end);
         var text = buffer.get_text(start, end, false);
-        var tagged = CardSuggestionsPresenter.with_tag(text, tag);
-        if (tagged != text) {
-            // The tag is only ever inserted: put in just what's new, where it goes.
-            int at = 0;
-            while (at < text.length && text[at] == tagged[at]) {
-                at++;
-            }
+        var insertion = CardSuggestionsPresenter.tag_insertion(text, tag);
+        if (insertion != null) {
+            // Only the tag goes in: the text around it stays exactly as it was.
             Gtk.TextIter place;
-            buffer.get_iter_at_offset(out place, text.substring(0, at).char_count());
+            buffer.get_iter_at_offset(out place, text.substring(0, ((!) insertion).byte_offset).char_count());
             buffer.begin_user_action();
-            buffer.insert(ref place, tagged.substring(at, tagged.length - text.length), -1);
+            buffer.insert(ref place, ((!) insertion).text, -1);
             buffer.end_user_action();
             yield controller.save_before_navigation();
-            add_toast("Tagged %s.".printf(tag));
+            // A failed save shows its own error; the tag stays in the editor, as any edit does.
+            if (!controller.has_unsaved_editor_changes()) {
+                add_toast("Tagged %s.".printf(tag));
+            }
         }
         toolbox.refresh_card_tags();
     }

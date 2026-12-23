@@ -81,12 +81,13 @@ private string P(string text) {
 
 private void test_with_tag_follows_cores_tag_line() {
     assert(P("") == "#worms");
-    assert(P("\n\n") == "#worms");
+    assert(P("\n\n") == "#worms\n\n");
     assert(P("Body") == "Body\n\n#worms");
     assert(P("Body\n\n") == "Body\n\n#worms\n\n");
     assert(P("Body\r\n") == "Body\n\n#worms\r\n");
     assert(P("Body\n\n#heap #garden/roses") == "Body\n\n#heap #garden/roses #worms");
-    assert(P("Body\n\n#Heap\t#beds  \n") == "Body\n\n#heap #beds #worms  \n");
+    // An existing tag line is kept as written, case and spacing and all.
+    assert(P("Body\n\n#Heap\t#beds  \n") == "Body\n\n#Heap\t#beds #worms  \n");
     // Not a tag line: prose, a hex colour, or a lone #.
     assert(P("Body\n#heap and more") == "Body\n#heap and more\n\n#worms");
     assert(P("Body\n#fff") == "Body\n#fff\n\n#worms");
