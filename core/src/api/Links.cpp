@@ -245,14 +245,14 @@ Link add(
           request.kind,
           target_project_id
       )) {
-    if (request.if_absent || existing->label == link.label)
+    if (request.if_absent.value_or(false) || existing->label == link.label)
       return to_link(*existing, LinkSourceType::Card);
     link.created_at = existing->created_at;
   }
   std::optional<holder::model::CardLink> kept;
   write_links(context, store, project_id, card_id, [&](holder::card::LinkRepo repo) {
     // Checked again under the project's lock, so a link sync made meanwhile is kept as it is.
-    if (request.if_absent) {
+    if (request.if_absent.value_or(false)) {
       kept = find_link(
           context,
           project_id,

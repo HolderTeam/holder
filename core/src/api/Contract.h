@@ -413,9 +413,9 @@ struct NewLink {
   std::optional<std::string> label; ///< A note on the link; null or omitted for none.
   std::optional<long long> created_at; ///< When the link was made, for imports; omit for now. A
                                        ///< link that already exists keeps its own.
-  bool if_absent =
-      false; ///< Make the link only if it doesn't exist yet, leaving one that does as it is, label
-             ///< and all: for accepting a suggestion that may be out of date.
+  std::optional<bool> if_absent; ///< Make the link only if it doesn't exist yet, leaving one that
+                                 ///< does as it is, label and all: for accepting a suggestion that
+                                 ///< may be out of date. Omit for false.
 };
 
 /// One of a milestone's dates: a role and exactly one of a day or an instant.
@@ -798,10 +798,11 @@ struct CardConnectionsRequest {
                                        ///< Required: the caller chooses.
   std::int32_t limit = 10; ///< The most tags, and the most links, to suggest.
   std::int32_t budget_ms =
-      2000; ///< How long to spend, in milliseconds, counting the project's changed cards as
-            ///< get_term_statistics does and matching the card against its project's tags and
-            ///< titles. Both stop early while people's work is waiting. With 0, nothing is counted
-            ///< or written, and matching still runs.
+      2000; ///< How long to spend counting the project's changed cards, in milliseconds, as
+            ///< get_card_keyphrases does: with 0, nothing is counted and nothing is written.
+            ///< Matching isn't budgeted: it starts afresh each call, so a budget would keep a large
+            ///< project from ever being matched in full. It stops early, between batches of tags
+            ///< and titles, only while people's work is waiting.
 };
 
 /// A run of the input text, by UTF-8 byte offsets.
@@ -2115,8 +2116,9 @@ struct CardConnections {
   long long live_cards{}; ///< How many live cards the project has, as term statistics report it.
   long long counted_cards{
   }; ///< How many of them rarity was measured across, as term statistics report it.
-  bool complete{}; ///< Whether the card was checked against every tag and title, and rarity covers
-                   ///< every live card. When false, ask again for more.
+  bool complete{
+  }; ///< Whether the card was checked against every tag and title, and rarity covers every live
+     ///< card. When false, ask again: once people's work is done, or for rarity across more cards.
   std::vector<SuggestedTag> tags; ///< Tags the card doesn't carry yet, best first.
   std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
 };

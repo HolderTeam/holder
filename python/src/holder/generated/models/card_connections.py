@@ -24,7 +24,7 @@ class CardConnections:
         live_cards (int): How many live cards the project has, as term statistics report it.
         counted_cards (int): How many of them rarity was measured across, as term statistics report it.
         complete (bool): Whether the card was checked against every tag and title, and rarity covers every live
-            card. When false, ask again for more.
+            card. When false, ask again: once people's work is done, or for rarity across more cards.
         tags (list[SuggestedTag]): Tags the card doesn't carry yet, best first.
         links (list[SuggestedLink]): Cards it doesn't link to yet, best first.
     """

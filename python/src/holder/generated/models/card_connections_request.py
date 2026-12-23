@@ -20,10 +20,11 @@ class CardConnectionsRequest:
         card_id (str):
         language (None | str): The card's language, or null to read it without one. Required: the caller chooses.
         limit (int | Unset): The most tags, and the most links, to suggest. Default: 10.
-        budget_ms (int | Unset): How long to spend, in milliseconds, counting the project's changed cards as
-            get_term_statistics does and matching the card against its project's tags and titles. Both
-            stop early while people's work is waiting. With 0, nothing is counted or written, and
-            matching still runs. Default: 2000.
+        budget_ms (int | Unset): How long to spend counting the project's changed cards, in milliseconds, as
+            get_card_keyphrases does: with 0, nothing is counted and nothing is written. Matching isn't
+            budgeted: it starts afresh each call, so a budget would keep a large project from ever being
+            matched in full. It stops early, between batches of tags and titles, only while people's
+            work is waiting. Default: 2000.
     """
 
     project_id: str

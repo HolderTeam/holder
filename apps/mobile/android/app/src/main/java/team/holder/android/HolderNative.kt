@@ -1240,7 +1240,7 @@ object HolderNative {
     ) {
         saveLane.call {
             Links.addCardLink(it, projectId, fromCardId,
-                NewLink(targetType = NewLinkTargetType.CARD, targetId = toCardId, kind = kind, label = label, ifAbsent = ifAbsent))
+                NewLink(targetType = NewLinkTargetType.CARD, targetId = toCardId, kind = kind, label = label, ifAbsent = ifAbsent.takeIf { it }))
         }
     }
 
@@ -1542,7 +1542,7 @@ object HolderNative {
     /** Tags and links to suggest for [cardId] from [projectId]'s own tags and titles (see
      * suggest_card_connections), on the derived lane. As [cardKeyphrases]: matched first without
      * counting; when the counts are behind or matching gave way to a save, the counts catch up as
-     * [termStatistics] does, as far as [patienceMs] allows, and the card is matched again. */
+     * [termStatistics] does and the card is matched again, all within [patienceMs]. */
     fun cardConnections(
         projectId: String,
         cardId: String,
@@ -1552,11 +1552,13 @@ object HolderNative {
     ): CardConnections {
         val request = CardConnectionsRequest(projectId, cardId, language, limit, budgetMs = 0)
         val until = System.nanoTime() + patienceMs * 1_000_000
+        fun leftMs() = ((until - System.nanoTime()) / 1_000_000).coerceAtLeast(0)
         val first = derivedLane.callWithoutChange { Search.suggestCardConnections(it, request) }
         if (first.complete) return first
-        termStatistics(projectId, language, emptyList(), patienceMs)
-        // Matching may have given way to a save rather than the counts being behind.
-        saveLane.awaitIdle(((until - System.nanoTime()) / 1_000_000).coerceAtLeast(0))
+        if (leftMs() > 0) termStatistics(projectId, language, emptyList(), leftMs())
+        // Matching may have given way to a save rather than the counts being behind; out of
+        // patience, or with the save lane still busy, the first answer stands.
+        if (leftMs() == 0L || !saveLane.awaitIdle(leftMs())) return first
         return derivedLane.callWithoutChange { Search.suggestCardConnections(it, request) }
     }
 

@@ -11703,7 +11703,7 @@ inline json codec<holder::contract::NewLink>::encode(const holder::contract::New
   result["kind"] = codec<std::string>::encode(value.kind);
   result["label"] = value.label ? codec<std::string>::encode(*value.label) : json(nullptr);
   if (value.created_at) result["created_at"] = codec<long long>::encode(*value.created_at);
-  result["if_absent"] = codec<bool>::encode(value.if_absent);
+  if (value.if_absent) result["if_absent"] = codec<bool>::encode(*value.if_absent);
   return result;
 }
 inline holder::contract::NewLink codec<holder::contract::NewLink>::decode(const json& value) {

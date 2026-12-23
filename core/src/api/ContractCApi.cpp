@@ -3733,7 +3733,7 @@ contract::NewLink from_c(const holder_new_link& value) {
   out.kind = optional_text(value.kind, "new_link.kind", 1, SIZE_MAX).value_or("ref");
   out.label = optional_text(value.label, "new_link.label", 0, SIZE_MAX);
   out.created_at = (value.created_at ? std::optional<long long>(*value.created_at) : std::nullopt);
-  out.if_absent = (value.if_absent ? *value.if_absent : bool{false});
+  out.if_absent = (value.if_absent ? std::optional<bool>(*value.if_absent) : std::nullopt);
   return out;
 }
 

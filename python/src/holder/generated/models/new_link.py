@@ -26,7 +26,7 @@ class NewLink:
             its own.
         if_absent (bool | Unset): Make the link only if it doesn't exist yet, leaving one that does as it is, label and
             all: for accepting
-            a suggestion that may be out of date. Default: False.
+            a suggestion that may be out of date. Omit for false.
     """
 
     target_type: LinkTargetType
@@ -35,7 +35,7 @@ class NewLink:
     kind: str | Unset = UNSET
     label: None | str | Unset = UNSET
     created_at: int | Unset = UNSET
-    if_absent: bool | Unset = False
+    if_absent: bool | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         target_type = self.target_type.value

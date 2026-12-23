@@ -3424,14 +3424,15 @@ Context_add_card_link(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id, *card_id, *type;
     long long timestamp = 0;
+    int if_absent = 0;
     holder_new_link link = {0};
     static char *keywords[] = {
         "project_id", "card_id", "target_type", "target_id",
-        "target_project_id", "kind", "label", "created_at", NULL
+        "target_project_id", "kind", "label", "created_at", "if_absent", NULL
     };
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssss|$sszL:add_card_link", keywords,
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssss|$sszLp:add_card_link", keywords,
         &project_id, &card_id, &type, &link.target_id, &link.target_project_id,
-        &link.kind, &link.label, &timestamp) || !ensure_context_open(self)) return NULL;
+        &link.kind, &link.label, &timestamp, &if_absent) || !ensure_context_open(self)) return NULL;
 
     const link_target_type *target_type = parse_link_target_type(type);
     if (target_type == NULL) return NULL;
@@ -3440,6 +3441,8 @@ Context_add_card_link(ContextObject *self, PyObject *args, PyObject *kwargs)
     if (kwargs != NULL && PyDict_GetItemString(kwargs, "created_at") != NULL) {
         link.created_at = &created_at;
     }
+    const bool absent_only = if_absent != 0;
+    if (if_absent) link.if_absent = &absent_only;
     return add_card_link(self, project_id, card_id, &link, true);
 }
 

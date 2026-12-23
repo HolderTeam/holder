@@ -215,7 +215,7 @@ data class CardConnections(
     val liveCards: Long,
     /** How many of them rarity was measured across, as term statistics report it. */
     val countedCards: Long,
-    /** Whether the card was checked against every tag and title, and rarity covers every live card. When false, ask again for more. */
+    /** Whether the card was checked against every tag and title, and rarity covers every live card. When false, ask again: once people's work is done, or for rarity across more cards. */
     val complete: Boolean,
     /** Tags the card doesn't carry yet, best first. */
     val tags: List<SuggestedTag>,
@@ -261,7 +261,7 @@ data class CardConnectionsRequest(
     val language: String? = null,
     /** The most tags, and the most links, to suggest. */
     val limit: Int = 10,
-    /** How long to spend, in milliseconds, counting the project's changed cards as get_term_statistics does and matching the card against its project's tags and titles. Both stop early while people's work is waiting. With 0, nothing is counted or written, and matching still runs. */
+    /** How long to spend counting the project's changed cards, in milliseconds, as get_card_keyphrases does: with 0, nothing is counted and nothing is written. Matching isn't budgeted: it starts afresh each call, so a budget would keep a large project from ever being matched in full. It stops early, between batches of tags and titles, only while people's work is waiting. */
     val budgetMs: Int = 2000,
 )
 

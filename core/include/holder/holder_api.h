@@ -669,7 +669,7 @@ typedef struct holder_new_link {
                                 already exists keeps its own. NULL when absent. */
   const bool* if_absent; /* Make the link only if it doesn't exist yet, leaving one that does as it
                             is, label and all: for accepting a suggestion that may be out of date.
-                            NULL for the default, false. */
+                            Omit for false. NULL when absent. */
 } holder_new_link;
 
 /* One of a milestone's dates: a role and exactly one of a day or an instant. */
@@ -1135,11 +1135,12 @@ typedef struct holder_card_connections_request {
                            chooses. May be NULL. */
   const int32_t*
       limit; /* The most tags, and the most links, to suggest. NULL for the default, 10. */
-  const int32_t*
-      budget_ms; /* How long to spend, in milliseconds, counting the project's changed cards as
-                    get_term_statistics does and matching the card against its project's tags and
-                    titles. Both stop early while people's work is waiting. With 0, nothing is
-                    counted or written, and matching still runs. NULL for the default, 2000. */
+  const int32_t* budget_ms; /* How long to spend counting the project's changed cards, in
+                               milliseconds, as get_card_keyphrases does: with 0, nothing is counted
+                               and nothing is written. Matching isn't budgeted: it starts afresh
+                               each call, so a budget would keep a large project from ever being
+                               matched in full. It stops early, between batches of tags and titles,
+                               only while people's work is waiting. NULL for the default, 2000. */
 } holder_card_connections_request;
 
 /* A run of the input text, by UTF-8 byte offsets. */
@@ -2940,7 +2941,8 @@ typedef struct holder_card_connections {
   int64_t counted_cards; /* How many of them rarity was measured across, as term statistics report
                             it. */
   bool complete; /* Whether the card was checked against every tag and title, and rarity covers
-                    every live card. When false, ask again for more. */
+                    every live card. When false, ask again: once people's work is done, or for
+                    rarity across more cards. */
   holder_suggested_tag_list tags; /* Tags the card doesn't carry yet, best first. */
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;

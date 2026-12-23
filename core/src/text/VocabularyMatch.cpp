@@ -94,13 +94,22 @@ std::vector<VocabularyMatch> match_vocabulary(
     }
   }
 
+  std::vector<VocabularyMatch> out;
+  for (auto& match : found)
+    if (match) out.push_back(std::move(*match));
+  for (auto& match : out)
+    for (const auto& occurrence : match.occurrences)
+      match.exact = match.exact || occurrence.exact;
+  return out;
+}
+
+void keep_longest(std::vector<VocabularyMatch>& matches) {
   // Every occurrence's span by start, with the furthest end of those starting earlier and of
   // those starting there, to find in one search those within a longer one.
   std::vector<TextSpan> spans;
-  for (const auto& match : found)
-    if (match)
-      for (const auto& occurrence : match->occurrences)
-        spans.push_back(occurrence.source);
+  for (const auto& match : matches)
+    for (const auto& occurrence : match.occurrences)
+      spans.push_back(occurrence.source);
   std::sort(spans.begin(), spans.end(), [](const TextSpan& a, const TextSpan& b) {
     return a.start < b.start || (a.start == b.start && a.end < b.end);
   });
@@ -125,18 +134,16 @@ std::vector<VocabularyMatch> match_vocabulary(
     const auto last = static_cast<std::size_t>(at - spans.begin()) - 1;
     return spans[last].end > span.end || furthest_before[last] >= span.end;
   };
-  std::vector<VocabularyMatch> out;
-  for (auto& match : found) {
-    if (!match) continue;
-    std::erase_if(match->occurrences, [&](const VocabularyOccurrence& occurrence) {
+  for (auto& match : matches) {
+    std::erase_if(match.occurrences, [&](const VocabularyOccurrence& occurrence) {
       return covered(occurrence.source);
     });
-    if (match->occurrences.empty()) continue;
-    for (const auto& occurrence : match->occurrences)
-      match->exact = match->exact || occurrence.exact;
-    out.push_back(std::move(*match));
+    match.exact = false;
+    for (const auto& occurrence : match.occurrences)
+      match.exact = match.exact || occurrence.exact;
   }
-  return out;
+  std::erase_if(matches, [](const VocabularyMatch& match) {
+    return match.occurrences.empty();
+  });
 }
-
 } // namespace holder::text

@@ -88,8 +88,8 @@ data class NewLink(
     val label: String? = null,
     /** When the link was made, for imports; omit for now. A link that already exists keeps its own. */
     val createdAt: Long? = null,
-    /** Make the link only if it doesn't exist yet, leaving one that does as it is, label and all: for accepting a suggestion that may be out of date. */
-    val ifAbsent: Boolean = false,
+    /** Make the link only if it doesn't exist yet, leaving one that does as it is, label and all: for accepting a suggestion that may be out of date. Omit for false. */
+    val ifAbsent: Boolean? = null,
 )
 
 /** The links operations of core's C API. Each fails with a [ContractException]. */

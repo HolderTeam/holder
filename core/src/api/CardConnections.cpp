@@ -171,8 +171,9 @@ CardConnections suggest_card_connections(
     texts.push_back({{false, i}, cards[i].title});
 
   // Matched in batches, each tokenised in one call; between them, people's work goes first.
-  std::vector<std::pair<Source, holder::text::VocabularyMatch>> matches;
+  std::vector<holder::text::VocabularyMatch> found_matches;
   std::vector<holder::text::VocabularyEntry> entries; // Of the matches, by match.entry.
+  std::vector<Source> sources; // The same.
   bool checked_all = true;
   for (std::size_t from = 0; from < texts.size(); from += kBatch) {
     if (from > 0 && holder::platform::user_work_waiting()) {
@@ -211,12 +212,17 @@ CardConnections suggest_card_connections(
     }
     for (auto& match :
          holder::text::match_vocabulary(read.tokens, read.sentences, left_out, batch)) {
-      const auto source = texts[from + match.entry].first;
+      sources.push_back(texts[from + match.entry].first);
       entries.push_back(std::move(batch[match.entry]));
       match.entry = entries.size() - 1;
-      matches.emplace_back(source, std::move(match));
+      found_matches.push_back(std::move(match));
     }
   }
+  // Across every batch, so where an entry was matched never changes what is suggested.
+  holder::text::keep_longest(found_matches);
+  std::vector<std::pair<Source, holder::text::VocabularyMatch>> matches;
+  for (auto& match : found_matches)
+    matches.emplace_back(sources[match.entry], std::move(match));
 
   // Rarity across the project of each matched word that isn't a stopword.
   std::set<std::string> distinct;

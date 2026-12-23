@@ -35,15 +35,19 @@ struct VocabularyMatch {
 /// Each entry of [vocabulary] that occurs in [tokens], in vocabulary order. An occurrence is the
 /// entry's stems on consecutive words or numbers within one sentence, joined by nothing but
 /// whitespace, -, _, / or an apostrophe, and not divided by Markdown. A token whose source lies
-/// in [left_out], such as a card's own tags, divides words too. An occurrence within a longer
-/// one of another entry gives way to it, so "Quartz Garden" doesn't also mention "Garden". A
-/// match is exact when some occurrence's words are the entry's as written, ignoring case; an
-/// exact_only entry counts only those occurrences.
+/// in [left_out], such as a card's own tags, divides words too. A match is exact when some
+/// occurrence's words are the entry's as written, ignoring case; an exact_only entry counts only
+/// those occurrences.
 std::vector<VocabularyMatch> match_vocabulary(
     const std::vector<KeyphraseToken>& tokens,
     const std::vector<TextSpan>& sentences,
     const std::vector<TextSpan>& left_out,
     const std::vector<VocabularyEntry>& vocabulary
 );
+
+/// Leaves out each occurrence within a longer one of any match, so "Quartz Garden" doesn't also
+/// mention "Garden", and the matches left with none; then sets each one's exact. Run once over
+/// every match of one text, however they were found.
+void keep_longest(std::vector<VocabularyMatch>& matches);
 
 } // namespace holder::text

@@ -237,10 +237,11 @@ class CardConnectionsRequest(Record):
     limit: Annotated[Int32, Field(ge=1, le=50)] = 10
     """The most tags, and the most links, to suggest."""
     budget_ms: Annotated[Int32, Field(ge=0, le=2000)] = 2000
-    """How long to spend, in milliseconds, counting the project's changed cards as
-    get_term_statistics does and matching the card against its project's tags and titles. Both
-    stop early while people's work is waiting. With 0, nothing is counted or written, and
-    matching still runs."""
+    """How long to spend counting the project's changed cards, in milliseconds, as
+    get_card_keyphrases does: with 0, nothing is counted and nothing is written. Matching isn't
+    budgeted: it starts afresh each call, so a budget would keep a large project from ever being
+    matched in full. It stops early, between batches of tags and titles, only while people's
+    work is waiting."""
 
 
 class SuggestedTag(Record):
@@ -295,7 +296,7 @@ class CardConnections(Record):
     """How many of them rarity was measured across, as term statistics report it."""
     complete: bool
     """Whether the card was checked against every tag and title, and rarity covers every live
-    card. When false, ask again for more."""
+    card. When false, ask again: once people's work is done, or for rarity across more cards."""
     tags: list[SuggestedTag]
     """Tags the card doesn't carry yet, best first."""
     links: list[SuggestedLink]

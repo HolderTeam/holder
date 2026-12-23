@@ -4464,7 +4464,7 @@ bool from_java_holder_new_link(JNIEnv* env, jobject object, holder_new_link& out
   static const jfieldID field_kind = env->GetFieldID(type, "kind", "Ljava/lang/String;");
   static const jfieldID field_label = env->GetFieldID(type, "label", "Ljava/lang/String;");
   static const jfieldID field_created_at = env->GetFieldID(type, "createdAt", "Ljava/lang/Long;");
-  static const jfieldID field_if_absent = env->GetFieldID(type, "ifAbsent", "Z");
+  static const jfieldID field_if_absent = env->GetFieldID(type, "ifAbsent", "Ljava/lang/Boolean;");
   out = holder_new_link{};
   {
     Locals locals(env);
@@ -4509,9 +4509,16 @@ bool from_java_holder_new_link(JNIEnv* env, jobject object, holder_new_link& out
     }
   }
   {
-    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.if_absent)>>>();
-    *held = env->GetBooleanField(object, field_if_absent) == JNI_TRUE;
-    out.if_absent = held;
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_if_absent));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.if_absent)>>>>();
+      *held = unbox_bool(env, item);
+      out.if_absent = held;
+    } else {
+      out.if_absent = nullptr;
+    }
   }
   return !env->ExceptionCheck();
 }

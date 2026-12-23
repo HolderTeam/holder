@@ -122,6 +122,11 @@ class HolderNativeIntegrationTest {
         HolderNative.createCard(project.projectId, "Tagged", "#machine-learning #compost")
         val quartz = HolderNative.createCard(project.projectId, "Quartz Garden", "A place.")
         val card = HolderNative.createCard(project.projectId, "Walking", "The quartz garden taught me machine learning.")
+        // Without patience, the first answer stands: matched, but the counts not caught up.
+        val hurried = HolderNative.cardConnections(project.projectId, card.cardId, "en", patienceMs = 0)
+        assertFalse(hurried.complete)
+        assertEquals(0L, hurried.countedCards)
+        assertEquals(listOf(quartz.cardId), hurried.links.map { it.card.cardId })
         val found = HolderNative.cardConnections(project.projectId, card.cardId, "en")
         assertTrue(found.complete)
         assertEquals(listOf("machine-learning"), found.tags.map { it.tag })

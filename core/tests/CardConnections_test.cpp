@@ -264,6 +264,19 @@ TEST_CASE("Card connections give way to people's work between batches", "[connec
   CHECK(f.suggest(card).complete);
 }
 
+TEST_CASE("Card connections let a longer mention win across batches", "[connections]") {
+  Fixture f;
+  // Garden first, so it is matched in a later batch than Quartz Garden, made last.
+  f.create("Garden", "A place.");
+  for (int i = 0; i < 300; ++i)
+    f.create("Place " + std::to_string(i) + " fern", "Somewhere.");
+  f.create("Quartz Garden", "A place.");
+  const auto card = f.create("Walking", "The Quartz Garden.\n");
+  const auto found = f.suggest(card);
+  CHECK(found.complete);
+  CHECK(titles(found) == std::vector<std::string>{"Quartz Garden"});
+}
+
 TEST_CASE("Accepting a link if absent keeps a link made meanwhile as it is", "[connections]") {
   Fixture f;
   const auto from = f.create("From", "One.");
@@ -319,12 +332,17 @@ TEST_CASE("Vocabulary matching joins words only as the rules say", "[connections
       {{"garden"}, {"garden"}, true},
   };
   tokens = std::vector{word("quartz", 0), word("garden", 7), mark(".", 13), word("garden", 15)};
-  const auto found = holder::text::match_vocabulary(tokens, sentences, {}, nested);
+  auto found = holder::text::match_vocabulary(tokens, sentences, {}, nested);
+  REQUIRE(found.size() == 2);
+  CHECK(found[1].occurrences.size() == 2);
+  holder::text::keep_longest(found);
   REQUIRE(found.size() == 2);
   CHECK(found[1].occurrences.size() == 1);
   CHECK(found[1].occurrences[0].source.start == 15);
   tokens = std::vector{word("quartz", 0), word("garden", 7)};
-  CHECK(holder::text::match_vocabulary(tokens, sentences, {}, nested).size() == 1);
+  found = holder::text::match_vocabulary(tokens, sentences, {}, nested);
+  holder::text::keep_longest(found);
+  CHECK(found.size() == 1);
   // Divided by a sentence end.
   tokens = std::vector{word("machine", 0), word("learning", 8)};
   CHECK(holder::text::match_vocabulary(tokens, {{0, 8}, {8, 16}}, {}, vocabulary).empty());
