@@ -88,15 +88,24 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-${{ inputs.build_type }}-
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Restore the published CTranslate2 runtime
+        id: ctranslate2
+        run: |
+          found=$(python3 daemon/packaging/macos-ctranslate2.py restore "$RUNNER_TEMP/holder-ctranslate2")
+          echo "found=$found" >> "$GITHUB_OUTPUT"
+
       - name: Build the pinned CTranslate2 runtime
+        if: steps.ctranslate2.outputs.found == 'false'
         working-directory: daemon
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
         run: |
-          root="$RUNNER_TEMP/holder-ctranslate2"
-          bash packaging/prepare-ctranslate2-source.sh "$root/source"
-          bash packaging/build-ctranslate2.sh "$root/source" "$root/build" "$root/install"
+          python3 packaging/macos-ctranslate2.py build "$RUNNER_TEMP/holder-ctranslate2"
 
       - name: Configure CMake
         working-directory: daemon
@@ -110,7 +119,8 @@ jobs:
             -B build-macos \
             -G Ninja \
             -DCMAKE_BUILD_TYPE="$HOLDER_CORE_BUILD_TYPE" \
-            -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix};${curl_prefix};$(brew --prefix icu4c);$(brew --prefix libarchive);$RUNNER_TEMP/holder-ctranslate2/install" \
+            -DCMAKE_PREFIX_PATH="${brew_prefix};${openssl_prefix};${curl_prefix};$(brew --prefix icu4c);$(brew --prefix libarchive)" \
+            -Dctranslate2_DIR="$RUNNER_TEMP/holder-ctranslate2/install/lib/cmake/ctranslate2" \
             -DOPENSSL_ROOT_DIR="${openssl_prefix}" \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
