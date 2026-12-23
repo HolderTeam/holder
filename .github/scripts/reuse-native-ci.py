@@ -19,7 +19,7 @@ import yaml
 
 REPOSITORY = 'HolderTeam/holder'
 WORKFLOW = '.github/workflows/shared-ci.yml'
-SDK_INPUTS = ('core', '.github/actions/core-sdk', '.github/actions/msvc-env')
+SDK_INPUTS = ('core', '.github/actions/core-sdk')
 SOURCE_INPUTS = {
     'core': SDK_INPUTS,
     'daemon': (*SDK_INPUTS, 'daemon', 'api', 'common', 'cli', 'contract', '.gitmodules',
@@ -28,6 +28,14 @@ SOURCE_INPUTS = {
                 'release/staging/scripts/build-macos-accessible-gtk.sh'),
     'python': (*SDK_INPUTS, 'python'),
 }
+
+
+# Inputs that only one platform's jobs use, such as the MSVC setup on Windows.
+PLATFORM_INPUTS = {'windows': ('.github/actions/msvc-env',)}
+
+
+def source_inputs(suite, platform):
+    return ('VERSION', *SOURCE_INPUTS[suite], *PLATFORM_INPUTS.get(platform, ()))
 
 
 def artifact_name(suite, platform):
@@ -140,7 +148,7 @@ def find_reuse(suite, platform, output, selection_path):
     job = yaml.safe_load(Path(WORKFLOW).read_text())['jobs'][job_id]
     source_recipe = recipe(job)
     name = job.get('name', job_id) + (' / build' if suite == 'daemon' else '')
-    expected = {path: local_object(path) for path in ('VERSION', *SOURCE_INPUTS[suite])}
+    expected = {path: local_object(path) for path in source_inputs(suite, platform)}
     backend_path = f'.github/workflows/daemon-{platform}-backend.yml' if suite == 'daemon' else None
     if backend_path:
         backend_blob = local_object(backend_path)
