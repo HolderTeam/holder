@@ -239,8 +239,8 @@ private void gsu_test_a_failed_replacement_after_head_moves_keeps_the_new_remote
     var h = new GitSyncViewHarness("https://github.com/HolderTeam/working.git");
     h.api.test_project_git_remote_has_head = true;
     h.api.pull_status = "failed";
-    h.api.pull_error_message = "Index rebuild failed";
-    h.api.head_after_sync = "fetched";
+    h.api.pull_error_message = "Histories have no commit in common";
+    h.api.head_after_sync = "autosave";
     gsv_button(h.view.widget, "Change remote").clicked();
     h.remote_entry().set_text(GSU_URL);
     h.setup_button("Save").clicked();
@@ -250,6 +250,57 @@ private void gsu_test_a_failed_replacement_after_head_moves_keeps_the_new_remote
     assert(wait_for_condition(() => h.state_page() == "configured"));
     assert(h.api.project_git_remote_url == GSU_URL);
     assert(h.api.set_project_git_remote_calls == 1);
+    assert(h.errors.size == 1);
+    assert(h.errors[0].contains("Local history changed during setup. The new repository is still saved."));
+    assert(h.named_label("git-configured-remote").get_text() == GSU_URL);
+}
+
+private void gsu_test_a_failed_history_read_restores_the_remote_before_sync() {
+    var previous = "https://github.com/HolderTeam/working.git";
+    var h = new GitSyncViewHarness(previous);
+    h.api.test_project_git_remote_has_head = true;
+    h.api.fail_next_history_read = true;
+    gsv_button(h.view.widget, "Change remote").clicked();
+    h.remote_entry().set_text(GSU_URL);
+    h.setup_button("Save").clicked();
+    assert(h.wait_for_dialog());
+    ((!) h.dialog()).response("change");
+
+    assert(wait_for_condition(() => h.manual_status().get_text().contains("Previous repository restored.")));
+    assert(h.errors.size == 1);
+    assert(h.errors[0].contains("Setup sync was not started."));
+    assert(h.api.project_git_remote_url == previous);
+    assert(h.api.set_project_git_remote_calls == 2);
+    assert(h.api.sync_project_git_calls == 0);
+    assert(h.api.push_project_git_calls == 0);
+}
+
+private void gsu_test_a_failed_restore_still_reports_the_successful_pull() {
+    var h = new GitSyncViewHarness("https://github.com/HolderTeam/working.git");
+    h.api.test_project_git_remote_has_head = true;
+    h.api.stall_next_sync = true;
+    h.api.push_status = "failed";
+    h.api.push_error_message = "Push rejected";
+    string? pulled_project = null;
+    h.view.project_pulled.connect((project_id) => { pulled_project = project_id; });
+    gsv_button(h.view.widget, "Change remote").clicked();
+    h.remote_entry().set_text(GSU_URL);
+    h.setup_button("Save").clicked();
+    assert(h.wait_for_dialog());
+    ((!) h.dialog()).response("change");
+
+    assert(wait_for_condition(() => h.api.has_stalled_sync()));
+    h.api.fail_set_project_git_remote = true;
+    h.api.release_stalled_sync();
+
+    assert(wait_for_condition(() => h.state_page() == "configured"));
+    assert(pulled_project == "p1");
+    assert(h.histories.contains("p1"));
+    assert(h.errors.size == 1);
+    assert(h.errors[0].has_prefix("Git push failed|Pull succeeded."));
+    assert(h.errors[0].contains("Push rejected"));
+    assert(h.errors[0].contains("The new repository is still saved."));
+    assert(h.errors[0].contains("set project git remote failed"));
     assert(h.named_label("git-configured-remote").get_text() == GSU_URL);
 }
 
@@ -274,18 +325,20 @@ private void gsu_test_a_replacement_request_error_shows_the_remote_that_was_save
     assert(!h.setup_button("Cancel changes").get_visible());
 }
 
-private void gsu_test_a_failed_initial_pull_preserves_the_remote_and_skips_push() {
+private void gsu_test_a_failed_initial_pull_clears_the_remote_and_skips_push() {
     var h = gsu_unconfigured();
     h.api.test_project_git_remote_has_head = true;
     h.api.pull_status = "failed";
-    h.api.pull_error_message = "Could not fetch cards";
+    h.api.pull_error_message = "Histories have no commit in common";
     h.remote_entry().set_text(GSU_URL);
     h.setup_button("Save").clicked();
 
-    assert(wait_for_condition(() => h.state_page() == "configured"));
+    assert(wait_for_condition(() => h.manual_status().get_text().contains("The new repository URL was cleared.")));
+    assert(h.state_page() == "setup");
     assert(h.errors.size == 1);
-    assert(h.errors[0].has_prefix("Git pull failed|Could not fetch cards"));
-    assert(h.api.project_git_remote_url == GSU_URL);
+    assert(h.errors[0].has_prefix("Git pull failed|Histories have no commit in common"));
+    assert(h.api.project_git_remote_url == null);
+    assert(h.api.set_project_git_remote_calls == 2);
     assert(h.api.sync_project_git_calls == 1);
     assert(h.api.push_project_git_calls == 0);
     assert(h.manual_status().get_text().contains("Push: not run"));
@@ -579,7 +632,9 @@ public void register_git_sync_view_setup_tests() {
     Test.add_func(prefix + "manual/replacement-pull-failure", gsu_test_a_failed_replacement_pull_restores_the_previous_remote);
     Test.add_func(prefix + "manual/replacement-failure-after-head-moves", gsu_test_a_failed_replacement_after_head_moves_keeps_the_new_remote);
     Test.add_func(prefix + "manual/replacement-request-error", gsu_test_a_replacement_request_error_shows_the_remote_that_was_saved);
-    Test.add_func(prefix + "manual/join-pull-failure", gsu_test_a_failed_initial_pull_preserves_the_remote_and_skips_push);
+    Test.add_func(prefix + "manual/history-read-failure", gsu_test_a_failed_history_read_restores_the_remote_before_sync);
+    Test.add_func(prefix + "manual/restore-failure-keeps-pull", gsu_test_a_failed_restore_still_reports_the_successful_pull);
+    Test.add_func(prefix + "manual/join-pull-failure", gsu_test_a_failed_initial_pull_clears_the_remote_and_skips_push);
     Test.add_func(prefix + "manual/in-flight", gsu_test_manual_setup_shows_progress_while_saving);
     Test.add_func(prefix + "provider/catalog-and-preview", gsu_test_provider_page_loads_the_catalog_and_previews_the_remote);
     Test.add_func(prefix + "provider/transport-and-fields", gsu_test_changing_transport_and_fields_rebuilds_the_preview);

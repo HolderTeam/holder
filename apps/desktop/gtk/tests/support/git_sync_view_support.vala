@@ -16,6 +16,7 @@ public class GitSyncViewFakeApi : MainControllerFakeApi, HolderLinux.IProjectHis
     public string push_next_action = "";
     public string pull_status = "succeeded";
     public string history_head = "local";
+    public bool fail_next_history_read = false;
     public string? head_after_sync = null;
     public string pull_error_message = "";
     public int conflicts_resolved = 0;
@@ -113,6 +114,10 @@ public class GitSyncViewFakeApi : MainControllerFakeApi, HolderLinux.IProjectHis
                                                                     int limit = 50,
                                                                     string? cursor = null,
                                                                     string? kind = null) throws Error {
+        if (fail_next_history_read) {
+            fail_next_history_read = false;
+            throw new IOError.FAILED("history read failed");
+        }
         return new HolderLinux.ProjectHistoryPage(history_head, {}, null);
     }
 

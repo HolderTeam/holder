@@ -1131,7 +1131,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
                 toast_requested(flow_result.toast_message);
             }
             report_setup_sync_outcome(selected_project.project_id, flow_result.sync_outcome);
-            if (flow_result.error_title.strip().length == 0) {
+            if (flow_result.remote_saved) {
                 if (flow_result.sync_outcome == null) {
                     repository_history_changed(selected_project.project_id);
                 }
