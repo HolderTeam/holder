@@ -26,6 +26,9 @@ public class MainController : Object, IAiRunContext {
     internal Settings? settings;
     internal Project? current_project;
     internal CardDetail? current_card;
+    // A card whose tag line is being written outside the editor: it opens read-only meanwhile, so
+    // the editor can't save over the tag with the text from before it.
+    internal string? card_held_for_tag = null;
     internal AiThreadSummary? current_ai_thread;
 
     internal bool create_card_in_flight = false;

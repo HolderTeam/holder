@@ -2323,6 +2323,35 @@ private void test_suggested_tags_chosen_together_are_added_in_turn() {
     f.destroy();
 }
 
+private void test_a_card_opened_again_while_tagged_keeps_the_tag() {
+    var f = new WindowFixture();
+    var api = new SuggestionFakeApi();
+    api.include_card2 = true;
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    api.hold_add_tag = true;
+
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => api.held_add_tag != null));
+    f.open_card("c2");
+    assert(workspace.is_editor_editable());
+    f.open_card("c1");
+    // Opened from before the tag: read-only, so nothing can save over it.
+    assert(!workspace.is_editor_editable());
+    api.release_add_tag();
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms"));
+    assert(workspace.is_editor_editable());
+
+    int saves = api.update_card_calls;
+    workspace.editor_buffer.set_text("# Card 1\n\nAn edit\n\n#worms", -1);
+    f.controller().save_before_navigation.begin();
+    assert(wait_for_condition(() => api.update_card_calls > saves));
+    assert(api.last_updated_content.contains("#worms"));
+    f.destroy();
+}
+
 private void test_a_suggested_tag_that_fails_leaves_the_editor_as_it_was() {
     SuggestionFakeApi api;
     var f = suggestion_window(out api);
@@ -3587,6 +3616,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
     av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_saves_the_editor_first_and_comes_back_in_it);
     av_add_test("/app_views/window/suggested_tags_in_turn", test_suggested_tags_chosen_together_are_added_in_turn);
+    av_add_test("/app_views/window/suggested_tag_reopened", test_a_card_opened_again_while_tagged_keeps_the_tag);
     av_add_test("/app_views/window/suggested_tag_fails", test_a_suggested_tag_that_fails_leaves_the_editor_as_it_was);
     av_add_test("/app_views/window/suggested_tag_unsaved", test_a_suggested_tag_waits_for_unsaved_changes);
     av_add_test("/app_views/window/suggested_tag_needs_api", test_a_suggested_tag_needs_the_suggestion_api);

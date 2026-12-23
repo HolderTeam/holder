@@ -156,11 +156,16 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
         project_selection.notify["selected"].connect(() => {
             show_projects_root = false;
+            clear_mentions();
             refresh_connections_structure();
             queue_connections_graph_refresh();
         });
         card_selection.notify["selected"].connect(() => {
             show_projects_root = false;
+            // The rows are the last card's: they go now, not when the new card's arrive.
+            if (selected_card_id() != mentions_card_id) {
+                clear_mentions();
+            }
             refresh_connections_structure();
             queue_connections_graph_refresh();
         });
@@ -735,6 +740,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         load_mentions.begin(project.project_id, selected_card.card_id);
     }
 
+    private string? selected_card_id() {
+        var selected = card_selection != null ? card_selection.get_selected_item() as CardSummary : null;
+        return selected != null ? ((!) selected).card_id : null;
+    }
+
     private void clear_mentions() {
         mentions_serial++;
         mentions_card_id = null;
@@ -878,6 +888,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var suggestions = api as ICardSuggestionApi;
         if (suggestions == null) {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: rows are only built while the API offers suggestions
+        }
+        // Only from the card the row was for, should that card be left as Link is clicked.
+        if (selected_card_id() != card_id) {
+            return;
         }
         button.set_sensitive(false);
         try {

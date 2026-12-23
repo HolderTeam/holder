@@ -2331,8 +2331,9 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     // Adds a suggested tag with add_card_tag, which writes the card's tag line. The card is open
-    // in the editor, whose saves send its whole text: so the editor saves first and stays
-    // read-only until the stored card, tag and all, is back in it.
+    // in the editor, whose saves send its whole text: so the editor saves first, and the card stays
+    // read-only, even if left and opened again meanwhile, until the stored card, tag and all, is
+    // back in it.
     private async void add_one_suggested_tag(string project_id, string card_id, string tag) {
         var api = controller.get_api_client() as ICardSuggestionApi;
         if (api == null) {
@@ -2351,21 +2352,27 @@ public class MainWindow : Adw.ApplicationWindow {
             }
             workspace.set_editor_editable(false);
         }
+        controller.card_held_for_tag = card_id;
+        CardDetail? tagged = null;
         try {
-            var tagged = yield api.add_card_tag(project_id, card_id, tag);
-            if (open && controller.get_current_card() == current) {
-                controller.current_card = tagged;
-                controller.set_loaded_card_editor_state(tagged);
-                controller.update_selected_card_summary(tagged.title, tagged.updated_at);
-            }
+            tagged = yield api.add_card_tag(project_id, card_id, tag);
             add_toast("Tagged %s.".printf(tag));
         } catch (Error e) {
             show_error("Could not add tag", e.message);
         } finally {
-            var now = controller.get_current_card();
-            if (open && now != null && now.card_id == card_id) {
-                workspace.set_editor_editable(was_editable);
+            controller.card_held_for_tag = null;
+        }
+        // The card open now may be the one tagged, opened again since: it opened read-only, so
+        // nothing typed is lost by putting the tagged card in its place.
+        var now = controller.get_current_card();
+        if (now != null && now.card_id == card_id && now.project_id == project_id) {
+            bool reopened = now != current;
+            if (tagged != null) {
+                controller.current_card = tagged;
+                controller.set_loaded_card_editor_state((!) tagged);
+                controller.update_selected_card_summary(((!) tagged).title, ((!) tagged).updated_at);
             }
+            workspace.set_editor_editable(reopened || was_editable);
         }
         toolbox.refresh_card_tags();
     }

@@ -142,6 +142,19 @@ private void test_mentions_leave_with_their_card() {
     assert(h.wait(() => !cvm_shown(h)));
 }
 
+private void test_a_link_kept_from_the_last_card_links_nothing() {
+    var api = new SuggestionFakeApi();
+    var h = cvm_harness(api);
+    assert(h.wait(() => cvm_shown(h)));
+    var link = cvm_button(h, 1, "Link");
+
+    h.cards.set_selected(1);
+    // Gone before the new card's rows arrive, and a Link kept from before links nothing.
+    assert(cvm_rows(h) == 0);
+    link.clicked();
+    assert(!h.wait(() => api.linked.size > 0, 300));
+}
+
 private void test_mentions_need_the_suggestion_api() {
     var h = new ConnectionsViewHarness();
     h.project_store.append(cv_project("p1", "Project One", 2));
@@ -185,6 +198,7 @@ private void test_a_card_gone_since_matching_is_left_out_alone() {
 
 public void register_connections_view_mentions_tests() {
     Test.add_func("/holder/connections-tool-view/mentions/duplicates", test_exact_duplicates_are_marked);
+    Test.add_func("/holder/connections-tool-view/mentions/stale-link", test_a_link_kept_from_the_last_card_links_nothing);
     Test.add_func("/holder/connections-tool-view/mentions/gone", test_a_card_gone_since_matching_is_left_out_alone);
     Test.add_func("/holder/connections-tool-view/mentions/shown", test_mentions_show_where_cards_are_mentioned);
     Test.add_func("/holder/connections-tool-view/mentions/link", test_link_links_and_takes_the_row_away);
