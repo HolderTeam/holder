@@ -118,6 +118,22 @@ public class CardSuggestionsPresenter : Object {
         return null;
     }
 
+    // The cards in [keys] that another matches exactly, by the key given for each, such as
+    // place and text: the same card twice, as far as anyone can tell.
+    public static Gee.HashSet<string> duplicates(Gee.Map<string, string> keys) {
+        var seen = new Gee.HashMap<string, string>();
+        var found = new Gee.HashSet<string>();
+        foreach (var entry in keys.entries) {
+            if (seen.has_key(entry.value)) {
+                found.add(seen[entry.value]);
+                found.add(entry.key);
+            } else {
+                seen[entry.value] = entry.key;
+            }
+        }
+        return found;
+    }
+
     // The suggested tags to show: not on the card already, in the order suggested.
     public static Gee.ArrayList<string> tags_to_show(Gee.List<SuggestedTag> suggested,
                                                      string[] card_tags,

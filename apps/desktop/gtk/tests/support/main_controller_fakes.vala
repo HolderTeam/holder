@@ -1400,7 +1400,13 @@ public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggest
         suggestions.links = kept;
     }
 
+    // Cards gone since they were suggested, as if trashed.
+    public Gee.HashSet<string> missing = new Gee.HashSet<string>();
+
     public async Gee.ArrayList<string> card_path_titles(string project_id, string card_id) throws Error {
+        if (missing.contains(card_id)) {
+            throw new IOError.NOT_FOUND("card not found");
+        }
         return paths.has_key(card_id) ? paths[card_id] : new Gee.ArrayList<string>();
     }
 }

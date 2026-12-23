@@ -764,7 +764,34 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             var mentions = new Gee.ArrayList<CardMention>();
             if (found.links.size > 0) {
                 var card = yield current_api.get_card(project_id, card_id);
+                // A card that shares its title is read to tell it apart: where it sits and how it
+                // starts. One that can't be read, as when it went to the trash since it was
+                // matched, is left out on its own.
+                var places = new Gee.HashMap<string, string>();
+                var same = new Gee.HashMap<string, string>();
+                var kept = new Gee.ArrayList<SuggestedLink>();
                 foreach (var link in found.links) {
+                    if (!link.ambiguous) {
+                        kept.add(link);
+                        continue;
+                    }
+                    try {
+                        var path = yield suggestions.card_path_titles(project_id, link.card.card_id);
+                        var target = yield current_api.get_card(project_id, link.card.card_id);
+                        var where = CardSuggestionsPresenter.place(path);
+                        var opening = CardSuggestionsPresenter.opening(target.content, target.title)
+                            ?? "Edited %s".printf(TextUtils.format_relative_time(
+                                new DateTime.now_utc().to_unix(), target.updated_at
+                            ));
+                        places[link.card.card_id] = where != null ? "%s · %s".printf((!) where, opening) : opening;
+                        same[link.card.card_id] = string.joinv("\n", path.to_array()) + "\x1f" + target.content;
+                        kept.add(link);
+                    } catch (Error e) {
+                        debug_log_requested("Mentioned here left out a card: %s".printf(e.message));
+                    }
+                }
+                var duplicates = CardSuggestionsPresenter.duplicates(same);
+                foreach (var link in kept) {
                     MentionExcerpt? excerpt = null;
                     if (link.body.length > 0) {
                         excerpt = CardSuggestionsPresenter.excerpt(card.content, link.body[0]);
@@ -772,18 +799,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
                     if (excerpt == null && link.title.length > 0) {
                         excerpt = CardSuggestionsPresenter.excerpt(card.title, link.title[0]);
                     }
-                    string? place = null;
-                    if (link.ambiguous) {
-                        // Cards that share a title, even under one parent, differ in how they start.
-                        var where = CardSuggestionsPresenter.place(
-                            yield suggestions.card_path_titles(project_id, link.card.card_id)
-                        );
-                        var target = yield current_api.get_card(project_id, link.card.card_id);
-                        var opening = CardSuggestionsPresenter.opening(target.content, target.title)
-                            ?? "Edited %s".printf(TextUtils.format_relative_time(
-                                new DateTime.now_utc().to_unix(), target.updated_at
-                            ));
-                        place = where != null ? "%s · %s".printf((!) where, opening) : opening;
+                    string? place = places[link.card.card_id];
+                    if (place != null && duplicates.contains(link.card.card_id)) {
+                        place = (!) place + " (duplicate)";
                     }
                     mentions.add(new CardMention(link.card.card_id, link.card.title, excerpt, place));
                 }

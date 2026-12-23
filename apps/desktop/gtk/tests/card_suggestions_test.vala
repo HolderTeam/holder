@@ -67,6 +67,19 @@ private void test_opening_skips_the_title_heading_and_is_cut_between_words() {
     assert(HolderLinux.CardSuggestionsPresenter.opening("## Quartz Garden\n\n", "Quartz Garden") == null);
 }
 
+private void test_duplicates_are_cards_another_matches_exactly() {
+    var keys = new Gee.HashMap<string, string>();
+    keys["a"] = "Places\x1fRoses";
+    keys["b"] = "Places\x1fRoses";
+    keys["c"] = "Places\x1fRoses and more";
+    keys["d"] = "Places\x1fRoses";
+    var found = HolderLinux.CardSuggestionsPresenter.duplicates(keys);
+    assert(found.size == 3 && found.contains("a") && found.contains("b") && found.contains("d"));
+    keys.unset("b");
+    keys.unset("d");
+    assert(HolderLinux.CardSuggestionsPresenter.duplicates(keys).size == 0);
+}
+
 private void test_tags_to_show_leave_out_the_cards_own() {
     var suggested = new Gee.ArrayList<HolderLinux.SuggestedTag>();
     foreach (var tag in new string[] {"compost", "poetry", "garden/roses", "compost", "worms"}) {
@@ -130,6 +143,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/card-suggestions/excerpt-outside", test_excerpt_outside_the_text_is_none);
     Test.add_func("/holder/card-suggestions/place", test_place_names_the_parents_or_the_top_level);
     Test.add_func("/holder/card-suggestions/opening", test_opening_skips_the_title_heading_and_is_cut_between_words);
+    Test.add_func("/holder/card-suggestions/duplicates", test_duplicates_are_cards_another_matches_exactly);
     Test.add_func("/holder/card-suggestions/tags-to-show", test_tags_to_show_leave_out_the_cards_own);
     Test.add_func("/holder/card-suggestions/primary-language", test_primary_language_falls_back_to_english);
     return Test.run();

@@ -154,7 +154,37 @@ private void test_mentions_need_the_suggestion_api() {
 }
 
 
+private void test_exact_duplicates_are_marked() {
+    var api = new SuggestionFakeApi();
+    var h = cvm_harness(api);
+    assert(h.wait(() => cvm_shown(h)));
+    // Card Three now shares Card Two's title too, with the same place and text.
+    var three = new HolderLinux.SuggestedLink(cv_card("c3", "p1", "Card Two"), true);
+    three.title = {};
+    three.body = {{10, 14}};
+    api.suggestions.links.remove_at(1);
+    api.suggestions.links.add(three);
+    api.paths["c3"] = api.paths["c2"];
+    h.cards.set_selected(1);
+    h.cards.set_selected(0);
+    assert(h.wait(() => cvm_rows(h) == 2 && cvm_row_texts(h, 1)[1] == "Notes · Body (duplicate)"));
+    assert(cvm_row_texts(h, 0)[1] == "Notes · Body (duplicate)");
+    assert(cvm_row_texts(h, 1)[1] == "Notes · Body (duplicate)");
+}
+
+private void test_a_card_gone_since_matching_is_left_out_alone() {
+    var api = new SuggestionFakeApi();
+    api.missing.add("c2");
+    var h = cvm_harness(api);
+    assert(h.wait(() => cvm_shown(h)));
+    assert(cvm_rows(h) == 1);
+    assert(cvm_row_texts(h, 0)[0] == "Card Three");
+    assert(h.logs.any_match((line) => line == "Mentioned here left out a card: card not found"));
+}
+
 public void register_connections_view_mentions_tests() {
+    Test.add_func("/holder/connections-tool-view/mentions/duplicates", test_exact_duplicates_are_marked);
+    Test.add_func("/holder/connections-tool-view/mentions/gone", test_a_card_gone_since_matching_is_left_out_alone);
     Test.add_func("/holder/connections-tool-view/mentions/shown", test_mentions_show_where_cards_are_mentioned);
     Test.add_func("/holder/connections-tool-view/mentions/link", test_link_links_and_takes_the_row_away);
     Test.add_func("/holder/connections-tool-view/mentions/link-fails", test_a_failed_link_keeps_the_row);
