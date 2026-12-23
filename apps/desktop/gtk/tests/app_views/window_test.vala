@@ -1427,11 +1427,10 @@ private void test_translate_saved_pdf_text() {
     f.destroy();
 }
 
-private void test_open_pdf_waits_for_automatic_translation() {
+private void test_open_pdf_waits_for_automatic_translation(bool change_settings) {
     var f = new WindowFixture();
     var api = new WindowAutomaticTranslationApi();
     prepare_pdf_search(api);
-    api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
@@ -1444,12 +1443,15 @@ private void test_open_pdf_waits_for_automatic_translation() {
     w.apply_card_attachments(attachments);
     workspace.asset_preview_toggled(true);
     assert(wait_for_condition(() => f.preview_state() == "pdf"));
-    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    preview_button(pane, "Next page").clicked();
+    assert(wait_for_condition(() => api.pdf_text_reads == 1));
+    assert(api.needs_lookups == 0);
+    api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
     assert(wait_for_condition(() => api.needs_lookups == 1));
 
-    workspace.automatic_translation_settings_changed();
+    if (change_settings) workspace.automatic_translation_settings_changed();
     var read = preview_button(pane, "Open Saved Translation");
-    assert(wait_for_condition(() => api.primary_lookups >= 3));
+    assert(wait_for_condition(() => api.primary_lookups >= (change_settings ? 3 : 2)));
     assert(!read.get_visible());
     var provenance = new Json.Object();
     provenance.set_string_member("instructions", "Preserve headings in the English translation");
@@ -1464,9 +1466,13 @@ private void test_open_pdf_waits_for_automatic_translation() {
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
-    assert(api.needs_lookups == 2);
+    assert(api.needs_lookups == (change_settings ? 2 : 1));
+    assert(read.get_mapped() && f.preview_state() == "pdf");
+    assert(f.shows_label("Page 2 of 11"));
+    assert(api.translation_reads == 0);
     read.clicked();
     assert(wait_for_condition(() => f.shows_label("Saved English translation · Review unchanged page 2")));
+    assert(f.preview_state() == "pdf-text" && f.shows_label("Page 2 of 2"));
     assert(!f.shows_label("Preserve headings in the English translation"));
     f.destroy();
 }
@@ -3398,7 +3404,10 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
     av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
     av_add_test("/app_views/window/translate_saved_pdf_text", test_translate_saved_pdf_text);
-    av_add_test("/app_views/window/automatic_translation_refresh", test_open_pdf_waits_for_automatic_translation);
+    av_add_test("/app_views/window/automatic_translation_refresh",
+                () => test_open_pdf_waits_for_automatic_translation(false));
+    av_add_test("/app_views/window/automatic_translation_settings_refresh",
+                () => test_open_pdf_waits_for_automatic_translation(true));
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
     av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
     av_add_test("/app_views/window/pdf_refresh_during_download",
