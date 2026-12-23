@@ -1,0 +1,25 @@
+name: MSVC environment
+description: >-
+  Set up the x64 MSVC developer environment for the rest of the job, as Visual Studio's
+  vcvarsall.bat does, in place of ilammy/msvc-dev-cmd, which still runs on Node 20.
+runs:
+  using: composite
+  steps:
+    - name: Set up MSVC
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (-not $install) { throw 'No Visual Studio with the x64 C++ tools' }
+        $vcvars = Join-Path $install 'VC\Auxiliary\Build\vcvarsall.bat'
+        $before = @{}
+        Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+        $after = cmd /c "`"$vcvars`" x64 >nul && set"
+        if ($LASTEXITCODE -ne 0) { throw "vcvarsall.bat failed with $LASTEXITCODE" }
+        foreach ($line in $after) {
+          $name, $value = $line -split '=', 2
+          if (-not $name -or $null -eq $value -or $before[$name] -ceq $value) { continue }
+          if ($value.Contains("`n")) { throw "Unexpected newline in $name" }
+          Add-Content -Path $env:GITHUB_ENV -Value "$name=$value"
+        }

@@ -25,6 +25,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 if(HOLDER_CORE_SANITIZE)
   add_compile_options(-fsanitize=${HOLDER_CORE_SANITIZE} -fno-omit-frame-pointer -g)
   add_link_options(-fsanitize=${HOLDER_CORE_SANITIZE})
+  # GCC's manual warns that sanitizers make this one report false positives, such as in
+  # libstdc++'s std::regex; the builds without them still check it.
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options(-Wno-maybe-uninitialized)
+  endif()
 endif()
 
 if(WIN32)

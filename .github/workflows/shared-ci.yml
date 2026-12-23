@@ -357,7 +357,7 @@ jobs:
     - name: Check out holder
       uses: actions/checkout@v7
     - name: Set up MSVC developer environment
-      uses: ilammy/msvc-dev-cmd@v1
+      uses: ./.github/actions/msvc-env
     - name: Set vcpkg paths
       shell: pwsh
       run: |
@@ -1312,7 +1312,7 @@ jobs:
       with:
         python-version: '3.12'
     - name: Set up MSVC developer environment
-      uses: ilammy/msvc-dev-cmd@v1
+      uses: ./.github/actions/msvc-env
     - name: Fetch the core SDK from this run
       uses: ./.github/actions/core-sdk
       with:

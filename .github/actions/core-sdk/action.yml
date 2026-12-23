@@ -22,12 +22,12 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       if: inputs.release-manifest == ''
       with:
         name: core-selection-${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'macos' || 'windows' }}
         path: out
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       if: inputs.release-manifest == ''
       with:
         name: core-sdk-${{ runner.os == 'Linux' && 'linux' || runner.os == 'macOS' && 'macos' || 'windows' }}-${{ inputs.build-type }}

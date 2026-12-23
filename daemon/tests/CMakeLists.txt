@@ -280,6 +280,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Cla
     "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=${CMAKE_SOURCE_DIR}")
 endif()
 
+# The fmt false positives holderd skips on GCC 12 and 13 (see ../CMakeLists.txt).
+target_compile_options(holder_daemon_tests PRIVATE ${HOLDER_GCC_FMT_FALSE_POSITIVE})
+
 set_property(SOURCE DetachedProcess_test.cpp PROPERTY COMPILE_DEFINITIONS
   DETACHED_PROCESS_HELPER_PATH="$<TARGET_FILE:detached_process_helper>"
 )
