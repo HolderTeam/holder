@@ -312,6 +312,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
 private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.IPrimaryTranslationApi {
     public int primary_lookups;
     public int needs_lookups;
+    public bool disconnect_on_first_refresh;
 
     public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
         return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
@@ -333,6 +334,8 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
     ) throws Error {
         assert(language == "en");
         primary_lookups++;
+        if (disconnect_on_first_refresh && primary_lookups == 2)
+            throw new HolderLinux.ApiError.TRANSPORT("Temporary disconnect");
         return yield list_pdf_translations(project_id, extraction_id);
     }
 }
@@ -1433,10 +1436,12 @@ private void test_translate_saved_pdf_text() {
     f.destroy();
 }
 
-private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false) {
+private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false,
+                                                          bool disconnect_on_first_refresh = false) {
     var f = new WindowFixture();
     f.advance_to_slow_pdf_polling = slow_polling;
     var api = new WindowAutomaticTranslationApi();
+    api.disconnect_on_first_refresh = disconnect_on_first_refresh;
     prepare_pdf_search(api);
     f.api = api;
     f.open_loaded();
@@ -3468,6 +3473,8 @@ internal void register_window_tests() {
                 () => test_open_pdf_waits_for_automatic_translation(true));
     av_add_test("/app_views/window/automatic_translation_slow_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false, true));
+    av_add_test("/app_views/window/automatic_translation_retries_after_disconnect",
+                () => test_open_pdf_waits_for_automatic_translation(false, false, true));
     av_add_test("/app_views/window/review_ocr_during_automatic_extraction",
                 test_review_ocr_while_automatic_extraction_is_pending);
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));

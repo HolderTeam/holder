@@ -1574,8 +1574,15 @@ public class MainWindow : Adw.ApplicationWindow {
                 yield;
                 if (generation != pdf_translation_lookup_generation ||
                     !is_translation_source_current(ticket, api, extraction_id)) return;
-                var results = yield primary_api.list_pdf_translations_in_language(
-                    project_id, extraction_id, settings.language);
+                delay_ms = uint.min(delay_ms * 2, 5000);
+                Gee.ArrayList<SavedPdfTranslation> results;
+                try {
+                    results = yield primary_api.list_pdf_translations_in_language(
+                        project_id, extraction_id, settings.language);
+                } catch (ApiError.TRANSPORT e) {
+                    debug("Will retry automatic PDF translation lookup: %s", e.message);
+                    continue;
+                }
                 if (generation != pdf_translation_lookup_generation ||
                     !is_translation_source_current(ticket, api, extraction_id)) return;
                 if (has_current_pdf_translation(results)) {
@@ -1583,7 +1590,6 @@ public class MainWindow : Adw.ApplicationWindow {
                     show_pdf_translations(results);
                     return;
                 }
-                delay_ms = uint.min(delay_ms * 2, 5000);
             }
         } catch (Error e) {
             debug("Could not check automatic translation: %s", e.message);
