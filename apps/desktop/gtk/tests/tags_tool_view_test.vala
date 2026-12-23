@@ -744,7 +744,8 @@ private void test_suggested_tags_go_with_their_card_and_on_failure() {
     assert(wait_for_condition(() => h.suggested().size == 2));
     h.project_selection.set_autoselect(false);
     h.project_selection.set_can_unselect(true);
-    h.project_selection.unselect_all();
+    h.project_selection.set_selected(Gtk.INVALID_LIST_POSITION);
+    assert(h.project_selection.get_selected() == Gtk.INVALID_LIST_POSITION);
     h.view.refresh_card_tags();
     assert(wait_for_condition(() => h.suggested().size == 0));
 }

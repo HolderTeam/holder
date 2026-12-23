@@ -137,7 +137,8 @@ private void test_mentions_leave_with_their_card() {
     api.fail_suggestions = true;
     h.cards.set_selected(0);
     assert(h.wait(() => h.logs.any_match((line) => line == "Mentioned here failed: suggestions failed")));
-    h.cards.unselect_all();
+    h.cards.set_selected(Gtk.INVALID_LIST_POSITION);
+    assert(h.cards.get_selected() == Gtk.INVALID_LIST_POSITION);
     assert(h.wait(() => !cvm_shown(h)));
 }
 
