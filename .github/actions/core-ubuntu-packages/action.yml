@@ -1,8 +1,8 @@
 name: Core Ubuntu packages
 description: >-
   Provide core's libholder0 and libholder-dev packages for one Ubuntu series, for core/ in the
-  checked-out commit: from holder-sdk's core-<tree>-<version> release (main's green builds) when it has them,
-  otherwise built from core/ as the Launchpad upload builds them. Installs them and leaves them,
+  checked-out commit. Downloads a matching package bundle from holder-sdk or builds from core/
+  as the Launchpad upload builds it. Installs the packages and leaves them,
   with a libholder-<series>.sha256, in out/core-debs. Runs as root in an Ubuntu container with
   the packaging tools installed.
 inputs:

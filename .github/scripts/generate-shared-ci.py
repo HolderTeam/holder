@@ -144,7 +144,8 @@ def generate():
             'steps': [{'run': 'echo "Required SDK producers passed; platform consumers verify their artifacts."'}],
         }
     # Include the new essential result in the existing Core result policy.
-    jobs['core-publish-sdk']['needs'].append('core-sanitizers')
+    for publisher in ('core-publish-sdk', 'core-publish-ubuntu-packages'):
+        jobs[publisher]['needs'].append('core-sanitizers')
     result = jobs['core-result']
     result['needs'].append('core-sanitizers')
     for step in result['steps']:

@@ -1,4 +1,4 @@
-"""A root-only version bump must not retrieve the old tree's package bundle."""
+"""Verify Core package release selection and fallback without a network."""
 import hashlib
 import os
 from pathlib import Path
@@ -8,7 +8,7 @@ import unittest
 
 
 class VersionedPackageShelfTests(unittest.TestCase):
-    def test_version_only_change_uses_a_distinct_package_shelf(self):
+    def test_prefers_package_release_and_falls_back_to_matching_sdk_release(self):
         script = Path(__file__).resolve().parents[2] / '.github/scripts/fetch-core-debs.sh'
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -37,3 +37,23 @@ shutil.copyfile(source,args[args.index('-o')+1])
             subprocess.run(['bash', str(script), tree, 'noble', str(root / 'new'), '1.2.4'], env=env, check=True, capture_output=True)
             self.assertIn('found=false', (root / 'result').read_text())
             self.assertEqual(list((root / 'new').iterdir()), [])
+
+            package_shelf = root / ('ubuntu-core-debs-' + tree + '-1.2.3')
+            package_shelf.mkdir()
+            dedicated_data = b'package-only release'
+            (package_shelf / name).write_bytes(dedicated_data)
+            (package_shelf / 'libholder-noble.sha256').write_text(
+                hashlib.sha256(dedicated_data).hexdigest() + '  ' + name + '\n')
+            (root / 'result').write_text('')
+            result = subprocess.run(['bash', str(script), tree, 'noble', str(root / 'dedicated'), '1.2.3'],
+                                    env=env, check=True, capture_output=True)
+            self.assertIn('found=true', (root / 'result').read_text())
+            self.assertIn(package_shelf.name.encode(), result.stdout)
+            self.assertEqual((root / 'dedicated' / name).read_bytes(), dedicated_data)
+
+            (package_shelf / name).write_bytes(b'bad checksum')
+            (root / 'result').write_text('')
+            result = subprocess.run(['bash', str(script), tree, 'noble', str(root / 'bad'), '1.2.3'],
+                                    env=env, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual((root / 'result').read_text(), '')

@@ -468,6 +468,49 @@ jobs:
         path: out/core-debs/*
         if-no-files-found: error
         retention-days: 7
+  core-publish-ubuntu-packages:
+    needs:
+    - core-linux
+    - core-conformance
+    - core-coverage
+    - core-ubuntu-packages
+    - core-sanitizers
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: holder-sdk-publish
+    concurrency:
+      group: holder-sdk-publish-core-ubuntu
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: core-debs-*
+        path: out/core-debs
+        merge-multiple: true
+    - id: token
+      name: Get a token for holder-sdk
+      uses: actions/create-github-app-token@v3
+      with:
+        client-id: ${{ vars.HOLDER_SDK_APP_CLIENT_ID }}
+        private-key: ${{ secrets.HOLDER_SDK_APP_PRIVATE_KEY }}
+        owner: HolderTeam
+        repositories: holder-sdk
+        permission-contents: write
+    - name: Publish Core Ubuntu packages
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: .github/scripts/publish-core-debs.sh out/core-debs
+    - name: Keep the newest 32 Core Ubuntu package releases
+      env:
+        GH_TOKEN: ${{ steps.token.outputs.token }}
+      run: .github/scripts/prune-sdk-releases.sh ubuntu-core-debs- 32
   core-publish-sdk:
     needs:
     - core-linux
@@ -475,7 +518,6 @@ jobs:
     - core-coverage
     - core-macos
     - core-windows
-    - core-ubuntu-packages
     - core-sdk-ready
     - core-sanitizers
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -503,11 +545,6 @@ jobs:
       with:
         name: core-selection
         path: out
-    - uses: actions/download-artifact@v8
-      with:
-        pattern: core-debs-*
-        path: out/core-debs
-        merge-multiple: true
     - id: token
       name: Get a token for holder-sdk
       uses: actions/create-github-app-token@v3
@@ -520,7 +557,6 @@ jobs:
     - name: Publish core-<tree>-<version>
       env:
         GH_TOKEN: ${{ steps.token.outputs.token }}
-        SDK_PACKAGES: out/core-debs
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: .github/scripts/publish-core-sdk.sh out/core-sdk-assets out/core-selection.json "${{ steps.tree.outputs.tree
         }}"

@@ -483,9 +483,7 @@ jobs:
       measure_cache: ${{ inputs.measure_cache || false }}
 
   ubuntu-packages:
-    # Core's libholder0 and libholder-dev packages for both Ubuntu series, built on main for
-    # publish-sdk to add to the core-<tree>-<version> release, so Daemon / CI's package jobs take them
-    # instead of building core (they build them themselves when core/ changes).
+    # Build Core's libholder0 and libholder-dev packages for both Ubuntu series on main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: changes
     strategy:
@@ -522,13 +520,53 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  publish-ubuntu-packages:
+    # The Ubuntu package bundle is reusable after Core's Linux checks pass.
+    needs: [linux, conformance, coverage, ubuntu-packages]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: holder-sdk-publish
+    concurrency:
+      group: holder-sdk-publish-core-ubuntu
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: core-debs-*
+          path: out/core-debs
+          merge-multiple: true
+      - id: token
+        name: Get a token for holder-sdk
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.HOLDER_SDK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOLDER_SDK_APP_PRIVATE_KEY }}
+          owner: HolderTeam
+          repositories: holder-sdk
+          permission-contents: write
+      - name: Publish Core Ubuntu packages
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/publish-core-debs.sh out/core-debs
+      - name: Keep the newest 32 Core Ubuntu package releases
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: .github/scripts/prune-sdk-releases.sh ubuntu-core-debs- 32
+
   publish-sdk:
     # Publishes main's core SDKs to HolderTeam/holder-sdk as the prerelease core-<tree>-<version> once core's
     # tests and SDKs have passed, so pull requests and people building on Holder can take them
     # instead of building core, and keeps the newest 32 such releases. Only main may use the
     # holder-sdk-publish environment, which holds the publishing app's key; pull requests never
     # run this job.
-    needs: [linux, conformance, coverage, macos, windows, sdk, ubuntu-packages]
+    needs: [linux, conformance, coverage, macos, windows, sdk]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
@@ -558,12 +596,6 @@ jobs:
           name: core-selection
           path: out
 
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: core-debs-*
-          path: out/core-debs
-          merge-multiple: true
-
       - id: token
         name: Get a token for holder-sdk
         uses: actions/create-github-app-token@v3
@@ -577,7 +609,6 @@ jobs:
       - name: Publish core-<tree>-<version>
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          SDK_PACKAGES: out/core-debs
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: >-
           .github/scripts/publish-core-sdk.sh out/core-sdk-assets out/core-selection.json
