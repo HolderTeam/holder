@@ -314,11 +314,11 @@ private enum TranslationLookupDisconnect { NONE, SETTINGS, REQUIREMENTS, REFRESH
 private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.IPrimaryTranslationApi {
     public int primary_lookups;
     public int needs_lookups;
-    public TranslationLookupDisconnect disconnect = TranslationLookupDisconnect.NONE;
+    public TranslationLookupDisconnect disconnect_on_request = TranslationLookupDisconnect.NONE;
 
     private void disconnect_once(TranslationLookupDisconnect request) throws Error {
-        if (disconnect != request) return;
-        disconnect = TranslationLookupDisconnect.NONE;
+        if (disconnect_on_request != request) return;
+        disconnect_on_request = TranslationLookupDisconnect.NONE;
         throw new HolderLinux.ApiError.TRANSPORT("Temporary disconnect");
     }
 
@@ -1454,7 +1454,7 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
-    api.disconnect = disconnect;
+    api.disconnect_on_request = disconnect;
     var w = f.window;
     var workspace = w.workspace_for_tests;
     var pane = workspace.asset_preview;
@@ -1491,7 +1491,7 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
     assert(api.needs_lookups == initial_needs_lookups + (change_settings ? 1 : 0));
-    assert(api.disconnect == TranslationLookupDisconnect.NONE);
+    assert(api.disconnect_on_request == TranslationLookupDisconnect.NONE);
     assert(read.get_mapped() && f.preview_state() == "pdf");
     assert(read.label == "English Translation");
     assert(read.get_prev_sibling() == preview_button(pane, "Text"));
