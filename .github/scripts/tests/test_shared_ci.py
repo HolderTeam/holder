@@ -272,6 +272,19 @@ class SharedCITests(unittest.TestCase):
         self.assertFalse(any(step.get('name') == "Run the contract's conformance tests over HTTP"
                              or 'cache/save' in step.get('uses', '') for step in backend))
 
+    def test_core_ubuntu_package_publication_waits_only_for_linux_checks(self):
+        publisher = JOBS['core-publish-ubuntu-packages']
+        self.assertEqual(publisher['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+        self.assertEqual(publisher['environment'], 'holder-sdk-publish')
+        self.assertEqual(set(publisher['needs']), {
+            'core-linux', 'core-conformance', 'core-coverage', 'core-ubuntu-packages', 'core-sanitizers',
+        })
+        pending = list(publisher['needs'])
+        while pending:
+            key = pending.pop()
+            self.assertNotRegex(key, r'macos|windows|sdk-index|sdk-ready')
+            pending.extend(JOBS[key].get('needs', []))
+
     def test_shared_resolute_package_serves_both_suites(self):
         producers = [key for key, job in JOBS.items()
                      if job.get('uses') == './.github/workflows/daemon-ubuntu-packages.yml'
