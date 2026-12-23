@@ -2307,10 +2307,33 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
+    // Suggested tags chosen and not yet added, as {project_id, card_id, tag}.
+    private Gee.ArrayList<string> suggested_tags_waiting = new Gee.ArrayList<string>();
+    private bool adding_suggested_tag = false;
+
+    // Adds suggested tags one at a time, in the order chosen: each saves, tags and reloads the
+    // open card, so the next starts from the card the last one left in the editor.
+    internal async void add_suggested_tag(string project_id, string card_id, string tag) {
+        suggested_tags_waiting.add(project_id);
+        suggested_tags_waiting.add(card_id);
+        suggested_tags_waiting.add(tag);
+        if (adding_suggested_tag) {
+            return;
+        }
+        adding_suggested_tag = true;
+        while (suggested_tags_waiting.size >= 3) {
+            var next_project = suggested_tags_waiting.remove_at(0);
+            var next_card = suggested_tags_waiting.remove_at(0);
+            var next_tag = suggested_tags_waiting.remove_at(0);
+            yield add_one_suggested_tag(next_project, next_card, next_tag);
+        }
+        adding_suggested_tag = false;
+    }
+
     // Adds a suggested tag with add_card_tag, which writes the card's tag line. The card is open
     // in the editor, whose saves send its whole text: so the editor saves first and stays
     // read-only until the stored card, tag and all, is back in it.
-    internal async void add_suggested_tag(string project_id, string card_id, string tag) {
+    private async void add_one_suggested_tag(string project_id, string card_id, string tag) {
         var api = controller.get_api_client() as ICardSuggestionApi;
         if (api == null) {
             return;

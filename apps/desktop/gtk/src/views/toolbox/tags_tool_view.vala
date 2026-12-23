@@ -59,9 +59,14 @@ public class TagsToolView : Object, IToolShellAdapter {
         project_notify_id = project_selection.notify["selected-item"].connect(() => {
             // The listed cards belong to the previous project, so they must not stay on screen.
             leave_stale_results();
+            clear_suggested_tags();
             queue_refresh();
         });
-        card_notify_id = card_selection.notify["selected-item"].connect(() => { queue_refresh(); });
+        card_notify_id = card_selection.notify["selected-item"].connect(() => {
+            // The suggestions are the last card's: they go now, not when the new card loads.
+            clear_suggested_tags();
+            queue_refresh();
+        });
         queue_refresh();
     }
 
@@ -315,6 +320,11 @@ public class TagsToolView : Object, IToolShellAdapter {
         button.set_tooltip_text("Add tag %s".printf(tag));
         button.update_property(Gtk.AccessibleProperty.LABEL, "Add tag %s".printf(tag), -1);
         button.clicked.connect(() => {
+            // Only for the card it was suggested for, should that card be left as it's chosen.
+            var selected = selected_card();
+            if (selected == null || selected.card_id != card_id || selected.project_id != project_id) {
+                return;
+            }
             button.set_sensitive(false);
             tag_suggestion_chosen(project_id, card_id, tag);
         });

@@ -731,6 +731,19 @@ private void test_suggested_tags_leave_out_the_cards_own_and_are_chosen() {
     assert(wait_for_condition(() => h.api.suggest_calls > calls));
 }
 
+private void test_suggested_tags_go_at_once_when_the_card_changes() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    var worms = h.chip("#worms");
+
+    h.card_selection.set_selected(1);
+    // Gone before the new card loads, and a chip kept from before tags nothing.
+    assert(h.suggested().size == 0);
+    worms.clicked();
+    assert(h.chosen.size == 0);
+    assert(wait_for_condition(() => h.suggested().size == 2));
+}
+
 private void test_suggested_tags_go_with_their_card_and_on_failure() {
     var h = new TagsSuggestionHarness();
     assert(wait_for_condition(() => h.suggested().size == 2));
@@ -766,6 +779,7 @@ public static int main(string[] args) {
     Adw.init();
     Test.add_func("/holder/tags-tool/cloud-card-tags-and-results", test_cloud_card_tags_and_results);
     Test.add_func("/holder/tags-tool/suggested", test_suggested_tags_leave_out_the_cards_own_and_are_chosen);
+    Test.add_func("/holder/tags-tool/suggested-card-change", test_suggested_tags_go_at_once_when_the_card_changes);
     Test.add_func("/holder/tags-tool/suggested-leave", test_suggested_tags_go_with_their_card_and_on_failure);
     Test.add_func("/holder/tags-tool/suggested-needs-api", test_suggested_tags_need_the_suggestion_api);
     Test.add_func("/holder/tags-tool/cloud-chips", test_the_cloud_chips_carry_counts_and_singular_or_plural_tooltips);

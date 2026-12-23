@@ -1377,12 +1377,36 @@ public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggest
         return suggestions;
     }
 
+    // Holds the next add_card_tag until the test releases it.
+    public bool hold_add_tag = false;
+    public SourceFunc? held_add_tag = null;
+    public int add_tag_calls = 0;
+
+    public void release_add_tag() {
+        if (held_add_tag != null) {
+            Idle.add((owned) held_add_tag);
+            held_add_tag = null;
+        }
+    }
+
     public async HolderLinux.CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error {
+        add_tag_calls++;
+        if (hold_add_tag) {
+            hold_add_tag = false;
+            held_add_tag = add_card_tag.callback;
+            yield;
+        }
         if (fail_add_tag) {
             throw new IOError.FAILED("tag failed");
         }
         added_tags.add(tag);
-        return new HolderLinux.CardDetail(card_id, project_id, "Card 1", "# Card 1\n\nBody\n\n#" + tag, 30, {tag}, {});
+        // As core does, the tag line gathers every tag added.
+        var line = new string[0];
+        foreach (var added in added_tags) {
+            line += "#" + added;
+        }
+        return new HolderLinux.CardDetail(card_id, project_id, "Card 1",
+            "# Card 1\n\nBody\n\n" + string.joinv(" ", line), 30, added_tags.to_array(), {});
     }
 
     public async void link_card_if_absent(string project_id, string from_card_id, string to_card_id) throws Error {

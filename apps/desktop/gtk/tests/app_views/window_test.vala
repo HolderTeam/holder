@@ -2304,6 +2304,25 @@ private void test_a_suggested_tag_saves_the_editor_first_and_comes_back_in_it() 
     f.destroy();
 }
 
+private void test_suggested_tags_chosen_together_are_added_in_turn() {
+    SuggestionFakeApi api;
+    var f = suggestion_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    api.hold_add_tag = true;
+
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => api.held_add_tag != null));
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "wasps");
+    // The second waits for the first, tag and reload and all.
+    assert(!wait_for_condition(() => api.add_tag_calls > 1, 300));
+    api.release_add_tag();
+    assert(wait_for_condition(() => api.added_tags.size == 2));
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms #wasps"));
+    assert(wait_for_condition(() => workspace.is_editor_editable()));
+    assert(wait_for_condition(() => f.has_toast("Tagged wasps.")));
+    f.destroy();
+}
+
 private void test_a_suggested_tag_that_fails_leaves_the_editor_as_it_was() {
     SuggestionFakeApi api;
     var f = suggestion_window(out api);
@@ -3567,6 +3586,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
     av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_saves_the_editor_first_and_comes_back_in_it);
+    av_add_test("/app_views/window/suggested_tags_in_turn", test_suggested_tags_chosen_together_are_added_in_turn);
     av_add_test("/app_views/window/suggested_tag_fails", test_a_suggested_tag_that_fails_leaves_the_editor_as_it_was);
     av_add_test("/app_views/window/suggested_tag_unsaved", test_a_suggested_tag_waits_for_unsaved_changes);
     av_add_test("/app_views/window/suggested_tag_needs_api", test_a_suggested_tag_needs_the_suggestion_api);
