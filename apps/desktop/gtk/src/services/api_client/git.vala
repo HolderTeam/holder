@@ -239,11 +239,20 @@ public class ApiClientGitEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration 
         return ApiParsersGit.parse_git_test_remote_result(root.get_object_member("data")); // LCOV_EXCL_BR_LINE: return edge artifact
     }
 
-    public static async GitSyncResult sync_project_git(ApiClient client, string project_id) throws Error {
+    public static async GitSyncResult sync_project_git(ApiClient client,
+                                                       string project_id,
+                                                       string branch) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        if (branch.strip().length > 0) {
+            body.set_member_name("branch");
+            body.add_string_value(branch);
+        }
+        body.end_object();
         var root = yield client.request_json(
             "POST",
             "/projects/%s/git/sync".printf(Uri.escape_string(project_id)),
-            "{}",
+            client.json_string_from_builder(body),
             null
         );
         return ApiParsersGit.parse_git_sync_result(root);

@@ -50,10 +50,12 @@ public class GitRepoCreateResult : Object {
 public class GitRemoteApplyResult : Object {
     public GitTestRemoteResult? test_result { get; construct; }
     public GitPushResult? push_result { get; construct; }
+    public GitSyncResult? sync_result { get; construct; }
 
     public GitRemoteApplyResult(GitTestRemoteResult? test_result,
-                                GitPushResult? push_result) {
-        Object(test_result: test_result, push_result: push_result);
+                                GitPushResult? push_result,
+                                GitSyncResult? sync_result = null) {
+        Object(test_result: test_result, push_result: push_result, sync_result: sync_result);
     }
 }
 
@@ -197,11 +199,17 @@ public class GitSyncService : Object {
                                                                          string remote_url,
                                                                          string branch) throws Error {
         var test_result = yield api.test_project_git_remote(project_id, remote_url);
-        GitPushResult? push_result = null;
-        if (test_result.status == "reachable") {
-            yield api.set_project_git_remote(project_id, remote_url);
-            push_result = yield api.push_project_git(project_id, branch, true);
+        if (test_result.status != "reachable") {
+            return new GitRemoteApplyResult(test_result, null);
         }
+
+        yield api.set_project_git_remote(project_id, remote_url);
+        if (test_result.remote_has_head) {
+            var sync_result = yield api.sync_project_git(project_id, branch);
+            return new GitRemoteApplyResult(test_result,
+                sync_result.push_attempted ? sync_result.push : null, sync_result);
+        }
+        var push_result = yield api.push_project_git(project_id, branch, true);
         return new GitRemoteApplyResult(test_result, push_result);
     }
 }

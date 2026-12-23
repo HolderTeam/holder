@@ -107,18 +107,19 @@ public class GitSyncViewFakeApi : MainControllerFakeApi {
         return provider_catalog;
     }
 
-    public override async HolderLinux.GitSyncResult sync_project_git(string project_id) throws Error {
+    public override async HolderLinux.GitSyncResult sync_project_git(string project_id,
+                                                        string branch = "") throws Error {
         if (stall_next_sync) {
             stall_next_sync = false;
             stalled_sync = sync_project_git.callback;
             yield;
         }
-        yield base.sync_project_git(project_id);
+        yield base.sync_project_git(project_id, branch);
         var pulled = pull_status == "succeeded";
         return new HolderLinux.GitSyncResult(
             new HolderLinux.GitPullPhase(true, pull_status, conflicts_resolved, 0, pull_error_message),
             pulled,
-            new HolderLinux.GitPushResult(project_id, "", "", pulled ? push_status : "not_attempted",
+            new HolderLinux.GitPushResult(project_id, "", branch, pulled ? push_status : "not_attempted",
                                          0, 0, push_commit, push_error_message, push_next_action)
         );
     }

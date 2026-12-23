@@ -3,26 +3,34 @@ namespace HolderLinux {
 public class GitSyncApplyFlowResult : Object {
     public string summary_text { get; construct; }
     public string toast_message { get; construct; }
+    public GitSyncNowOutcome? sync_outcome { get; construct; }
     public bool remote_saved { get; construct; }
 
-    public GitSyncApplyFlowResult(string summary_text, string toast_message, bool remote_saved) {
-        Object(summary_text: summary_text, toast_message: toast_message, remote_saved: remote_saved);
+    public GitSyncApplyFlowResult(string summary_text,
+                                  string toast_message,
+                                  bool remote_saved,
+                                  GitSyncNowOutcome? sync_outcome = null) {
+        Object(summary_text: summary_text, toast_message: toast_message, remote_saved: remote_saved,
+               sync_outcome: sync_outcome);
     }
 }
 
 public class GitHubCliAutoSyncFlowResult : Object {
     public string status_text { get; construct; }
     public string toast_message { get; construct; }
+    public GitSyncNowOutcome? sync_outcome { get; construct; }
     public string error_title { get; construct; }
     public string error_details { get; construct; }
 
     public GitHubCliAutoSyncFlowResult(string status_text,
                                        string toast_message = "",
                                        string error_title = "",
-                                       string error_details = "") {
+                                       string error_details = "",
+                                       GitSyncNowOutcome? sync_outcome = null) {
         Object(
             status_text: status_text,
             toast_message: toast_message,
+            sync_outcome: sync_outcome,
             error_title: error_title,
             error_details: error_details
         );
@@ -32,10 +40,15 @@ public class GitHubCliAutoSyncFlowResult : Object {
 public class GitHubGuidedSyncFlowResult : Object {
     public string status_text { get; construct; }
     public string toast_message { get; construct; }
+    public GitSyncNowOutcome? sync_outcome { get; construct; }
     public bool remote_saved { get; construct; }
 
-    public GitHubGuidedSyncFlowResult(string status_text, string toast_message, bool remote_saved) {
-        Object(status_text: status_text, toast_message: toast_message, remote_saved: remote_saved);
+    public GitHubGuidedSyncFlowResult(string status_text,
+                                      string toast_message,
+                                      bool remote_saved,
+                                      GitSyncNowOutcome? sync_outcome = null) {
+        Object(status_text: status_text, toast_message: toast_message, remote_saved: remote_saved,
+               sync_outcome: sync_outcome);
     }
 }
 
@@ -170,6 +183,15 @@ public class GitSyncController : Object {
         return " [local_head_commit=%s]".printf(commit);
     }
 
+    private GitSyncNowOutcome? setup_sync_outcome(GitRemoteApplyResult result, StringBuilder status) {
+        var sync = result.sync_result;
+        if (sync == null) {
+            return null;
+        }
+        status.append("Pull: %s.\n".printf(sync.pull.status));
+        return GitSyncOutcomes.for_sync_result(sync);
+    }
+
     public async GitSyncApplyFlowResult apply_project_git_remote_and_sync(IHolderApi api,
                                                                            Project selected_project,
                                                                            string remote_url,
@@ -200,6 +222,7 @@ public class GitSyncController : Object {
             lines.append("\nRemote test: not run\n");
         }
 
+        var sync_outcome = setup_sync_outcome(apply_result, lines);
         var toast_message = "";
         if (push_result != null) {
             lines.append("Push: %s".printf(push_result.status));
@@ -209,7 +232,8 @@ public class GitSyncController : Object {
             if (push_result.next_action.strip().length > 0) {
                 lines.append("\nNext action: %s".printf(push_result.next_action));
             }
-            if (push_result.status == "pushed" || push_result.status == "up_to_date") {
+            if ((sync_outcome == null || sync_outcome.error_title == "") &&
+                (push_result.status == "pushed" || push_result.status == "up_to_date")) {
                 toast_message = "Git remote configured and synced.";
             }
             activity_requested(
@@ -230,7 +254,8 @@ public class GitSyncController : Object {
             lines.append("Push: not run");
         }
 
-        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message, test_result?.status == "reachable");
+        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message,
+            test_result?.status == "reachable", sync_outcome);
     }
 
     private void require_unconfigured_project(Project project) throws Error {
@@ -287,6 +312,7 @@ public class GitSyncController : Object {
             status.append(". ");
         }
 
+        var sync_outcome = setup_sync_outcome(apply_result, status);
         var toast_message = "";
         if (push_result != null) {
             status.append("Push: %s".printf(push_result.status));
@@ -294,7 +320,8 @@ public class GitSyncController : Object {
                 status.append(" (%s)".printf(push_result.error_message.strip()));
             }
             status.append(".");
-            if (push_result.status == "pushed" || push_result.status == "up_to_date") {
+            if ((sync_outcome == null || sync_outcome.error_title == "") &&
+                (push_result.status == "pushed" || push_result.status == "up_to_date")) {
                 toast_message = "GitHub CLI sync setup completed.";
             }
             activity_requested(
@@ -319,7 +346,7 @@ public class GitSyncController : Object {
             return new GitHubCliAutoSyncFlowResult(status.str, "", "Could not connect to repository",
                 status.str);
         }
-        return new GitHubCliAutoSyncFlowResult(status.str, toast_message);
+        return new GitHubCliAutoSyncFlowResult(status.str, toast_message, "", "", sync_outcome);
     }
 
     public async GitHubGuidedSyncFlowResult run_github_guided_sync_flow(IHolderApi api,
@@ -357,6 +384,7 @@ public class GitSyncController : Object {
             lines.append("Remote test: not run\n");
         }
 
+        var sync_outcome = setup_sync_outcome(apply_result, lines);
         var toast_message = "";
         if (push_result != null) {
             lines.append("Push: %s".printf(push_result.status));
@@ -367,7 +395,8 @@ public class GitSyncController : Object {
             if (push_result.next_action.strip().length > 0) {
                 lines.append("Next action: %s\n".printf(push_result.next_action));
             }
-            if (push_result.status == "pushed" || push_result.status == "up_to_date") {
+            if ((sync_outcome == null || sync_outcome.error_title == "") &&
+                (push_result.status == "pushed" || push_result.status == "up_to_date")) {
                 toast_message = "Git sync setup completed.";
             }
             activity_requested(
@@ -408,7 +437,8 @@ public class GitSyncController : Object {
             }
         }
 
-        return new GitHubGuidedSyncFlowResult(lines.str.strip(), toast_message, test_result?.status == "reachable");
+        return new GitHubGuidedSyncFlowResult(lines.str.strip(), toast_message,
+            test_result?.status == "reachable", sync_outcome);
     }
 
     public async GitHubRepoVerifyFlowResult verify_github_repository_exists_flow(string username,

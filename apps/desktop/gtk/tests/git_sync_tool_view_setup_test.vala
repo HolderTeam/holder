@@ -138,11 +138,85 @@ private void gsu_test_manual_setup_reports_each_failing_api_call() {
         assert(h.errors[0].has_prefix("Git sync failed|"));
         assert(h.manual_status().get_text().has_prefix("Git sync failed: "));
         assert(h.manual_status().get_text().has_suffix(" failed"));
-        assert(h.state_page() == "setup");
+        assert(h.state_page() == (stage == "push" ? "configured" : "setup"));
         assert(h.page() == "start");
         assert(h.toasts.size == 0);
         assert(save.get_sensitive());
     }
+}
+
+private void gsu_test_replacing_saved_remote_after_push_error_requires_confirmation() {
+    var h = gsu_unconfigured();
+    h.api.fail_push_project_git = true;
+    h.remote_entry().set_text(GSU_URL);
+    h.setup_button("Save").clicked();
+    assert(wait_for_condition(() => h.state_page() == "configured"));
+    assert(h.named_label("git-configured-remote").get_text() == GSU_URL);
+    assert(h.errors.size == 1);
+
+    gsv_button(h.view.widget, "Change remote").clicked();
+    var proposed = "https://github.com/HolderTeam/other.git";
+    h.remote_entry().set_text(proposed);
+
+    // The backend has changed since this view entered edit mode.
+    var current = "https://github.com/HolderTeam/current.git";
+    h.api.project_git_remote_url = current;
+    var save = h.setup_button("Save");
+    save.clicked();
+    assert(h.wait_for_dialog());
+    var dialog = (!) h.dialog();
+    assert(dialog.get_body().contains(current));
+    assert(dialog.get_body().contains(proposed));
+    dialog.response("cancel");
+    assert(wait_for_condition(() => save.get_sensitive()));
+    assert(h.api.set_project_git_remote_calls == 1);
+    assert(h.api.project_git_remote_url == current);
+}
+
+private void gsu_test_joining_a_repository_pulls_before_reporting_success() {
+    var h = gsu_unconfigured();
+    h.api.test_project_git_remote_has_head = true;
+    h.api.push_status = "up_to_date";
+    h.api.stall_next_sync = true;
+    h.remote_entry().set_text(GSU_URL);
+    h.branch_entry().set_text("main");
+    string? pulled_project = null;
+    h.view.project_pulled.connect((project_id) => { pulled_project = project_id; });
+    h.setup_button("Save").clicked();
+
+    assert(wait_for_condition(() => h.api.has_stalled_sync()));
+    assert(h.api.project_git_remote_url == GSU_URL);
+    assert(h.api.push_project_git_calls == 0);
+    assert(h.toasts.is_empty);
+    assert(pulled_project == null);
+
+    h.api.release_stalled_sync();
+    assert(h.wait_for_toast("Git remote configured and synced."));
+    assert(h.api.sync_project_git_calls == 1);
+    assert(h.api.last_git_branch == "main");
+    assert(h.api.push_project_git_calls == 0);
+    assert(h.manual_status().get_text().contains("Pull: succeeded"));
+    assert(pulled_project == "p1");
+    assert(h.histories.contains("p1"));
+}
+
+private void gsu_test_a_failed_initial_pull_preserves_the_remote_and_skips_push() {
+    var h = gsu_unconfigured();
+    h.api.test_project_git_remote_has_head = true;
+    h.api.pull_status = "failed";
+    h.api.pull_error_message = "Could not fetch cards";
+    h.remote_entry().set_text(GSU_URL);
+    h.setup_button("Save").clicked();
+
+    assert(wait_for_condition(() => h.state_page() == "configured"));
+    assert(h.errors.size == 1);
+    assert(h.errors[0].has_prefix("Git pull failed|Could not fetch cards"));
+    assert(h.api.project_git_remote_url == GSU_URL);
+    assert(h.api.sync_project_git_calls == 1);
+    assert(h.api.push_project_git_calls == 0);
+    assert(h.manual_status().get_text().contains("Push: not run"));
+    assert(h.toasts.is_empty);
+    assert(h.histories.is_empty);
 }
 
 private void gsu_test_manual_setup_shows_progress_while_saving() {
@@ -425,6 +499,9 @@ public void register_git_sync_view_setup_tests() {
     Test.add_func(prefix + "manual/unreachable", gsu_test_an_unreachable_remote_is_not_saved);
     Test.add_func(prefix + "manual/failed-push", gsu_test_a_failed_push_is_described_without_a_success_toast);
     Test.add_func(prefix + "manual/api-failures", gsu_test_manual_setup_reports_each_failing_api_call);
+    Test.add_func(prefix + "manual/replacement-after-push-error", gsu_test_replacing_saved_remote_after_push_error_requires_confirmation);
+    Test.add_func(prefix + "manual/join-pulls-first", gsu_test_joining_a_repository_pulls_before_reporting_success);
+    Test.add_func(prefix + "manual/join-pull-failure", gsu_test_a_failed_initial_pull_preserves_the_remote_and_skips_push);
     Test.add_func(prefix + "manual/in-flight", gsu_test_manual_setup_shows_progress_while_saving);
     Test.add_func(prefix + "provider/catalog-and-preview", gsu_test_provider_page_loads_the_catalog_and_previews_the_remote);
     Test.add_func(prefix + "provider/transport-and-fields", gsu_test_changing_transport_and_fields_rebuilds_the_preview);
