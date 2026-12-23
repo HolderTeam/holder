@@ -58,6 +58,8 @@ The Python HTTP client has a separate generation step described in its [developm
 
 To exercise real implementations, set `HOLDER_LIBRARY` to a shared `libholder` and/or `HOLDER_DAEMON` to a `holderd`, built from the same checkout, then run `python3 -m pytest contract/tests/conformance`. Without those settings, the corresponding integration tests are skipped.
 
+To see how well suggestions do on your own cards, run [`scripts/evaluate_suggestions.py`](scripts/evaluate_suggestions.py) before and after a change. It works on a temporary copy of a project and prints only scores. It is for your own machine, never CI.
+
 ## Further reading
 
 - [Goal-Oriented Action Planning](PLANNING.md) describes the shared Planner and domain-owned fact declarations.
