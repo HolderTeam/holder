@@ -7,6 +7,7 @@
 #include "holder/holder_api.h"
 #include "identity/Uuid.h"
 #include "llm/LocalModelRunner.h"
+#include "llm/RunnerClient.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
@@ -37,18 +38,24 @@
 
 namespace {
 
-std::filesystem::path make_pdf(const std::filesystem::path& dir, std::string title = {}) {
-  // Match the GTK prototype fixture: Unicode, a page-two phrase, an image-only
-  // page, then a text page to check that the scan does not shift page numbers.
-  const std::vector<std::string> contents = {
-      "BT /F 16 Tf 10 155 Td (R\\351sum\\351) Tj ET",
-      "BT /F 16 Tf 10 40 Td (Phrase on page two) Tj ET",
-      "q 2 0 0 2 10 10 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID 000000> EI Q",
-      "BT /F 16 Tf 10 40 Td (Page four) Tj ET"
-  };
+std::filesystem::path make_pdf(
+    const std::filesystem::path& dir,
+    std::string title = {},
+    // Match the GTK prototype fixture, including an image-only page.
+    const std::vector<std::string>& contents =
+        {"BT /F 16 Tf 10 155 Td (R\\351sum\\351) Tj ET",
+         "BT /F 16 Tf 10 40 Td (Phrase on page two) Tj ET",
+         "q 2 0 0 2 10 10 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID 000000> EI Q",
+         "BT /F 16 Tf 10 40 Td (Page four) Tj ET"}
+) {
+  std::string kids;
+  for (std::size_t page = 0; page < contents.size(); ++page) {
+    if (page > 0) kids += ' ';
+    kids += std::to_string(4 + 2 * page) + " 0 R";
+  }
   std::vector<std::string> objects = {
       "<< /Type /Catalog /Pages 2 0 R >>",
-      "<< /Type /Pages /Kids [4 0 R 6 0 R 8 0 R 10 0 R] /Count 4 >>",
+      "<< /Type /Pages /Kids [" + kids + "] /Count " + std::to_string(contents.size()) + " >>",
       "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
   };
   for (const auto& content : contents) {
@@ -971,9 +978,16 @@ struct RetryFixture {
   }
 
   holder::resource::AssetImportResult import(const std::string& location_id, std::string title) {
-    holder::resource::LocalDirectoryProvider provider(dir / location_id);
     const auto source = dir / (title + ".pdf");
     std::filesystem::rename(make_pdf(dir, title), source);
+    return import_file(location_id, source);
+  }
+
+  holder::resource::AssetImportResult import_file(
+      const std::string& location_id,
+      const std::filesystem::path& source
+  ) {
+    holder::resource::LocalDirectoryProvider provider(dir / location_id);
     return holder::resource::AssetImportService(
                db,
                dir / "staging",
@@ -995,7 +1009,61 @@ struct RetryFixture {
   }
 };
 
+class PdfTitleRunner final : public holder::llm::RunnerClient {
+ public:
+  std::promise<std::optional<std::string>> requested_model;
+
+  void start_background_probe() override {}
+  holder::llm::RunnerStatus status() const override { return {}; }
+  holder::llm::RunnerStatus retry() override { return {}; }
+  holder::llm::RunnerPullJob start_pull(const std::string&) override { return {}; }
+  std::optional<holder::llm::RunnerPullJob> get_pull(const std::string&) const override {
+    return {};
+  }
+  std::vector<holder::llm::RunnerPullJob> list_pulls() const override { return {}; }
+
+  std::optional<std::string> generate_document_title(
+      const std::string&,
+      const std::atomic<bool>&,
+      std::optional<std::string_view> preferred_model
+  ) override {
+    requested_model.set_value(
+        preferred_model ? std::optional<std::string>(*preferred_model) : std::nullopt
+    );
+    return "Library Opening Hours";
+  }
+
+  bool
+  stream_generate(const std::string&, const std::string&, const std::string&, const std::function<void(const std::string&)>&, std::string*)
+      override {
+    return false;
+  }
+};
+
 } // namespace
+
+TEST_CASE("PDF titles honor a legacy bare fast model name", "[extraction][pdf-title]") {
+  using namespace std::chrono_literals;
+  RetryFixture fixture;
+  fixture.add_location("location-1234");
+  // These placeholders leave the PDF without a usable metadata, filename or layout title.
+  const auto source = fixture.dir / "Document.pdf";
+  std::filesystem::rename(
+      make_pdf(fixture.dir, "Document", {"BT /F 16 Tf 10 155 Td (Document) Tj ET"}),
+      source
+  );
+  fixture.import_file("location-1234", source);
+
+  // Insert a legacy row directly. The normal setter already stores a qualified model name.
+  fixture.db.exec("INSERT INTO ai_local_model_config(key, fast_model, updated_at) "
+                  "VALUES('global', 'llama3.2:3b', 7);");
+  const auto runner = std::make_shared<PdfTitleRunner>();
+  auto requested = runner->requested_model.get_future();
+  holder::extraction::PdfExtractionWorker worker(fixture.db.path(), *fixture.secrets, runner);
+  worker.discover();
+  REQUIRE(requested.wait_for(20s) == std::future_status::ready);
+  CHECK(requested.get() == "llama3.2:3b");
+}
 
 TEST_CASE("Daemon retries a failed PDF extraction within seconds", "[extraction][resources]") {
   RetryFixture fixture;
