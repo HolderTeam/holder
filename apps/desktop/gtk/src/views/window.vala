@@ -2325,8 +2325,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var insertion = CardSuggestionsPresenter.tag_insertion(text, tag);
         if (insertion != null) {
             // Only the tag goes in: the text around it stays exactly as it was.
-            Gtk.TextIter place;
-            buffer.get_iter_at_offset(out place, text.substring(0, ((!) insertion).byte_offset).char_count());
+            var place = workspace.iter_at_text_offset(text.substring(0, ((!) insertion).byte_offset).char_count());
             buffer.begin_user_action();
             buffer.insert(ref place, ((!) insertion).text, -1);
             buffer.end_user_action();

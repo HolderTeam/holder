@@ -2319,6 +2319,29 @@ private void test_a_suggested_tag_keeps_the_tag_line_as_written() {
     f.destroy();
 }
 
+private void test_a_suggested_tag_goes_after_an_inline_image() {
+    var f = new WindowFixture();
+    var api = new WindowStorageApi();
+    f.api = api;
+    api.resources.add(window_image_resource("r-inline"));
+    f.settings.set_boolean(HolderLinux.AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS, true);
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    f.window.on_app_state_changed();
+    workspace.editor_buffer.set_text("# Card 1\n\n![Boiler](holder://resource/r-inline)", -1);
+    f.window.on_editor_buffer_changed();
+    assert(wait_for_condition(() => workspace.inline_resource_images.decoration_count() == 1));
+
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    // The preview takes a place in the editor but isn't text: the link stays whole.
+    assert(wait_for_condition(() =>
+        api.last_updated_content == "# Card 1\n\n![Boiler](holder://resource/r-inline)\n\n#worms"));
+    assert(f.editor_text() == "# Card 1\n\n![Boiler](holder://resource/r-inline)\n\n#worms");
+    assert(workspace.inline_resource_images.decoration_count() == 1);
+    f.destroy();
+}
+
 private void test_a_suggested_tag_the_text_has_changes_nothing() {
     MainControllerFakeApi api;
     var f = tag_window(out api);
@@ -3603,6 +3626,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
     av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_is_added_to_the_editors_text_and_saved);
     av_add_test("/app_views/window/suggested_tag_line_kept", test_a_suggested_tag_keeps_the_tag_line_as_written);
+    av_add_test("/app_views/window/suggested_tag_image", test_a_suggested_tag_goes_after_an_inline_image);
     av_add_test("/app_views/window/suggested_tag_present", test_a_suggested_tag_the_text_has_changes_nothing);
     av_add_test("/app_views/window/suggested_tag_waits", test_a_suggested_tag_waits_for_its_card_in_an_editable_editor);
     av_add_test("/app_views/window/suggested_tag_save_fails", test_a_suggested_tag_stays_in_the_editor_when_the_save_fails);
