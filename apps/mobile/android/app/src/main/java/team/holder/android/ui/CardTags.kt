@@ -65,10 +65,12 @@ fun CardTags(
     var removableTags by remember(cardId) { mutableStateOf<List<String>>(emptyList()) }
     var projectTags by remember(projectId) { mutableStateOf<List<String>>(emptyList()) }
     var tagRefreshKey by remember { mutableStateOf(0) }
-    // Asked for when Add tag first opens, on the derived lane; null until they arrive. Kept per
-    // card, so another card's never show.
-    var suggestedTags by remember(projectId, cardId) { mutableStateOf<List<String>?>(null) }
-    var wantSuggestions by remember(projectId, cardId) { mutableStateOf(false) }
+    // Asked for each time Add tag opens, on the derived lane, unless they are already loaded for
+    // the card as it now is: a sync (refreshKey) or a tag added asks again. A failure keeps the
+    // last ones and asks again next time. Kept per card, so another card's never show.
+    var suggestedTags by remember(projectId, cardId) { mutableStateOf<List<String>>(emptyList()) }
+    var suggestedFor by remember(projectId, cardId) { mutableStateOf<Any?>(null) }
+    var suggestionAsks by remember(projectId, cardId) { mutableStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -82,14 +84,18 @@ fun CardTags(
     }
 
     LaunchedEffect(cardId, refreshKey) { refreshTags() }
-    LaunchedEffect(projectId, cardId, wantSuggestions) {
-        if (!wantSuggestions || suggestedTags != null) return@LaunchedEffect
+    LaunchedEffect(projectId, cardId, refreshKey, tagRefreshKey, suggestionAsks) {
+        val wanted = refreshKey to tagRefreshKey
+        if (suggestionAsks == 0 || suggestedFor == wanted) return@LaunchedEffect
         val language = PrimaryLanguage.get(context)
         val found = runCatching {
             withContext(Dispatchers.IO) { HolderNative.cardConnections(projectId, cardId, language) }
         }
         found.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-        suggestedTags = found.getOrNull()?.tags?.map { it.tag } ?: emptyList()
+        found.getOrNull()?.let { connections ->
+            suggestedTags = connections.tags.map { it.tag }
+            suggestedFor = wanted
+        }
     }
     LaunchedEffect(projectId, refreshKey, tagRefreshKey) {
         projectTags = runCatching {
@@ -101,8 +107,8 @@ fun CardTags(
         tags = tags,
         removableTags = removableTags,
         suggestions = projectTags,
-        suggested = suggestedTags.orEmpty(),
-        onStartAdding = { wantSuggestions = true },
+        suggested = suggestedTags,
+        onStartAdding = { suggestionAsks++ },
         onAdd = { tag ->
             if (tag.isNotBlank()) scope.launch {
                 runCatching { withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) } }

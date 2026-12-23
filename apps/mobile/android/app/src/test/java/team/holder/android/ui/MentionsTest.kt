@@ -37,6 +37,14 @@ class MentionsTest {
     }
 
     @Test
+    fun anOpeningSkipsTheTitleHeadingAndIsCutBetweenWords() {
+        assertEquals("The rose garden behind the library.", mentionOpening("# Quartz Garden\n\nThe rose garden behind the library.", "Quartz Garden"))
+        assertEquals("#compost #ferries", mentionOpening("\n#compost #ferries", "Tagged"))
+        assertEquals("one two…", mentionOpening("one two three", "Title", limit = 10))
+        assertNull(mentionOpening("## quartz garden\n\n", "Quartz Garden"))
+    }
+
+    @Test
     fun suggestedTagsLeaveOutTheCardsAndThoseShown() {
         val shown = suggestedTagsToShow(
             suggested = listOf("compost", "garden/roses", "poetry", "worms"),

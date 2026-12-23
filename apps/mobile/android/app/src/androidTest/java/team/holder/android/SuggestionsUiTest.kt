@@ -1,6 +1,16 @@
 package team.holder.android
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -107,6 +117,77 @@ class SuggestionsUiTest {
 
         composeRule.waitUntil(suggestionTimeoutMs) {
             HolderNative.cardTags(project.projectId, card.cardId).tags == listOf("worms")
+        }
+    }
+
+    @Test
+    fun mentionedHere_tellsSameTitledCardsApartAndClearsThePencil() {
+        val places = HolderNative.createCard(project.projectId, "Places", "Where we go.")
+        HolderNative.createCard(project.projectId, "Quartz Garden", "The rose garden.", places.cardId)
+        HolderNative.createCard(project.projectId, "Quartz Garden", "The allotment, plot 14.", places.cardId)
+        val others = listOf("Kings Park", "Swan River", "Bell Tower", "Perth Mint", "Cottesloe Beach", "Elizabeth Quay")
+        others.forEach { HolderNative.createCard(project.projectId, it, "A place.") }
+        val card = HolderNative.createCard(
+            project.projectId, "Walk",
+            "Elizabeth Quay, the Swan River, the Bell Tower, Kings Park, the Perth Mint, Cottesloe Beach, the Quartz Garden.",
+        )
+
+        composeRule.setContent {
+            ConnectionsScreen(
+                cardId = card.cardId,
+                projectId = project.projectId,
+                cardTitle = "Walk",
+                refreshKey = 0,
+                onAddConnection = {},
+                onNavigateToCard = { _, _ -> },
+                onBack = {},
+            )
+        }
+
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            composeRule.onAllNodes(hasText("Mentioned here")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Places · The allotment, plot 14."))
+        composeRule.onNodeWithText("Places · The rose garden.").assertExists()
+
+        // At the end of the list, the last Link sits clear of the pencil.
+        repeat(4) { composeRule.onNode(hasScrollAction()).performTouchInput { swipeUp() } }
+        composeRule.waitForIdle()
+        val pencil = composeRule.onNodeWithContentDescription("Write a connected card").fetchSemanticsNode().boundsInRoot
+        val lastLink = composeRule.onAllNodes(hasText("Link")).fetchSemanticsNodes().maxBy { it.boundsInRoot.bottom }
+        assertTrue(
+            "the last Link (${lastLink.boundsInRoot}) is under the pencil ($pencil)",
+            lastLink.boundsInRoot.bottom <= pencil.top,
+        )
+    }
+
+    @Test
+    fun addTag_asksAgainAfterARefresh() {
+        HolderNative.createCard(project.projectId, "Tagged", "#apple #basil #carrot #daisy #endive #worms #wasps")
+        val card = HolderNative.createCard(project.projectId, "Heap", "Feeding the worms today.")
+        var refreshKey by mutableStateOf(0)
+
+        composeRule.setContent {
+            CardTags(
+                projectId = project.projectId,
+                cardId = card.cardId,
+                refreshKey = refreshKey,
+                onTagClick = {},
+                onMessage = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Add tag").performClick()
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            composeRule.onAllNodes(hasText("worms")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodes(hasText("wasps")).assertCountEquals(0)
+
+        // As a sync would: the card changes, and the screen refreshes.
+        HolderNative.updateCard(project.projectId, card.cardId, "Heap", "Feeding the worms and the wasps today.")
+        composeRule.runOnIdle { refreshKey++ }
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            composeRule.onAllNodes(hasText("wasps")).fetchSemanticsNodes().isNotEmpty()
         }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,6 +61,7 @@ import team.holder.android.ui.ConnectionsGraphView
 import team.holder.android.ui.LoadState
 import team.holder.android.ui.MentionExcerpt
 import team.holder.android.ui.mentionExcerpt
+import team.holder.android.ui.mentionOpening
 import team.holder.android.ui.mentionPlace
 import team.holder.android.language.PrimaryLanguage
 import team.holder.android.ui.buildConnectionGraphNodes
@@ -251,7 +253,11 @@ fun ConnectionsScreen(
                             navigableOutgoing.isEmpty() && links.backlinks.isEmpty() &&
                             sequence.next == null && sequence.previous == null &&
                             sequence.follows == null && sequence.precedes == null
-                        LazyColumn(modifier = Modifier.padding(innerPadding)) {
+                        // Room at the end so the last row's Link clears the pencil.
+                        LazyColumn(
+                            modifier = Modifier.padding(innerPadding),
+                            contentPadding = PaddingValues(bottom = 88.dp),
+                        ) {
                             if (noConnections) {
                                 item {
                                     Text(
@@ -443,7 +449,7 @@ private fun connectionHeadline(kindLabel: String, title: String, label: String?,
     }
 
 /** A card this one mentions by title: where it is mentioned, and, when other cards share its
- * title, where it sits, so the right one is linked. */
+ * title, where it sits and how it starts, so the right one is linked. */
 internal data class Mention(
     val cardId: String,
     val title: String,
@@ -467,7 +473,14 @@ private suspend fun loadMentions(
             links.map { link ->
                 val excerpt = link.body.firstOrNull()?.let { mentionExcerpt(content, it.start, it.end) }
                     ?: link.title.firstOrNull()?.let { mentionExcerpt(cardTitle, it.start, it.end) }
-                val place = if (link.ambiguous) mentionPlace(HolderNative.cardPath(projectId, link.card.cardId)) else null
+                val place = if (link.ambiguous) {
+                    val opening = mentionOpening(HolderNative.getCardContent(projectId, link.card.cardId), link.card.title)
+                        ?: "Edited ${editedLabel(HolderNative.getCard(projectId, link.card.cardId).updatedAt).replaceFirstChar { it.lowercase() }}"
+                    listOfNotNull(mentionPlace(HolderNative.cardPath(projectId, link.card.cardId)), opening)
+                        .joinToString(" · ")
+                } else {
+                    null
+                }
                 Mention(link.card.cardId, link.card.title, excerpt, place)
             }
         }
@@ -484,7 +497,7 @@ private fun MentionRow(mention: Mention, linking: Boolean, onOpen: () -> Unit, o
         content = { Text(mention.title.ifBlank { "Untitled" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column {
-                mention.place?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                mention.place?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 mention.excerpt?.let { excerpt ->
                     Text(
                         buildAnnotatedString {

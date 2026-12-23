@@ -36,6 +36,20 @@ internal fun mentionPlace(path: List<Pair<String, String>>?): String? {
     return if (parents.isEmpty()) "Top level" else parents.joinToString(" › ")
 }
 
+/** The start of a card's own text, to tell it from others with the same title: its first line
+ * that isn't blank or its title as a heading, cut between words. Null when it has none. */
+internal fun mentionOpening(content: String, title: String, limit: Int = 60): String? {
+    val heading = Regex("^#{1,6}\\s+")
+    val line = content.lineSequence()
+        .map { it.trim().replace(heading, "").trim() }
+        .firstOrNull { it.isNotEmpty() && !it.equals(title.trim(), ignoreCase = true) }
+        ?: return null
+    if (line.length <= limit) return line
+    val cut = line.substring(0, limit)
+    val space = cut.lastIndexOf(' ')
+    return (if (space > 0) cut.substring(0, space) else cut).trimEnd() + "…"
+}
+
 /** The suggested tags to show beside those already listed: not on the card, not shown above, and
  * starting with what has been typed, in the order suggested. */
 internal fun suggestedTagsToShow(
