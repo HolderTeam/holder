@@ -84,7 +84,8 @@ private void test_mentions_show_where_cards_are_mentioned() {
     var two = cvm_row_texts(h, 0);
     assert(two.size == 4);
     assert(two[0] == "Card Two");
-    assert(two[1] == "Notes");
+    // Where it sits and how it starts: another card shares its title.
+    assert(two[1] == "Notes · Body");
     assert(two[2] == "# Card 1 Body");
     assert(two[3] == "Link");
     var three = cvm_row_texts(h, 1);

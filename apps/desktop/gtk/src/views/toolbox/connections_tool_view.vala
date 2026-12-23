@@ -774,9 +774,16 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
                     }
                     string? place = null;
                     if (link.ambiguous) {
-                        place = CardSuggestionsPresenter.place(
+                        // Cards that share a title, even under one parent, differ in how they start.
+                        var where = CardSuggestionsPresenter.place(
                             yield suggestions.card_path_titles(project_id, link.card.card_id)
                         );
+                        var target = yield current_api.get_card(project_id, link.card.card_id);
+                        var opening = CardSuggestionsPresenter.opening(target.content, target.title)
+                            ?? "Edited %s".printf(TextUtils.format_relative_time(
+                                new DateTime.now_utc().to_unix(), target.updated_at
+                            ));
+                        place = where != null ? "%s · %s".printf((!) where, opening) : opening;
                     }
                     mentions.add(new CardMention(link.card.card_id, link.card.title, excerpt, place));
                 }
@@ -820,6 +827,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             var place = new Gtk.Label((!) mention.place) { xalign = 0.0f };
             place.add_css_class("caption");
             place.add_css_class("dim-label");
+            place.set_wrap(true);
+            place.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
+            place.set_lines(2);
             place.set_ellipsize(Pango.EllipsizeMode.END);
             text.append(place);
         }

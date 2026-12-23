@@ -93,6 +93,31 @@ public class CardSuggestionsPresenter : Object {
         return string.joinv(" › ", parents);
     }
 
+    // The start of a card's own text, to tell it from others with the same title: its first line
+    // that isn't blank or its title as a heading, cut between words. Null when it has none.
+    public static string? opening(string content, string title, int limit = 60) {
+        foreach (var raw in content.split("\n")) {
+            var line = raw.strip();
+            int hashes = 0;
+            while (hashes < line.length && hashes < 6 && line[hashes] == '#') {
+                hashes++;
+            }
+            if (hashes > 0 && hashes < line.length && line[hashes].isspace()) {
+                line = line.substring(hashes).strip();
+            }
+            if (line == "" || line.casefold() == title.strip().casefold()) {
+                continue;
+            }
+            if (line.char_count() <= limit) {
+                return line;
+            }
+            var cut = line.substring(0, line.index_of_nth_char(limit));
+            var space = cut.last_index_of_char(' ');
+            return (space > 0 ? cut.substring(0, space) : cut).chomp() + "…";
+        }
+        return null;
+    }
+
     // The suggested tags to show: not on the card already, in the order suggested.
     public static Gee.ArrayList<string> tags_to_show(Gee.List<SuggestedTag> suggested,
                                                      string[] card_tags,
