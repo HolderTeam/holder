@@ -18,6 +18,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <future>
@@ -25,6 +26,7 @@
 #include <random>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace holder::api {
 namespace {
@@ -572,8 +574,8 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   // Initial route-to-lane mapping:
   // - save: card writes except link graph mutations
   // - background: AI routes, history reads, links/backlinks refresh work, and forced Git sync
-  // - derived: term statistics and card keyphrases, over HTTP or MCP, which count a project's
-  //   terms
+  // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
+  //   count a project's terms
   // - foreground: everything else
   const auto method = req.method();
   const bool is_get_like = method == http::verb::get || method == http::verb::head;
@@ -591,11 +593,15 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   // MCP names its tool in one header, which the endpoint checks against the call the same way.
   const auto tool = req.count("Mcp-Name") == 1 ? std::string_view(req["Mcp-Name"])
                                                : std::string_view();
-  const bool is_derived_tool = path == "/mcp" && (mcp::name_matches(tool, "get_term_statistics") ||
-                                                  mcp::name_matches(tool, "get_card_keyphrases"));
-  if (path == "/search/term-statistics" || path == "/search/card-keyphrases" || is_derived_tool) {
-    return RequestLane::Derived;
-  }
+  // Derived work: term statistics and what is read through them, by route and by MCP tool.
+  static constexpr std::array<std::pair<std::string_view, std::string_view>, 3> derived{{
+      {"/search/term-statistics", "get_term_statistics"},
+      {"/search/card-keyphrases", "get_card_keyphrases"},
+      {"/search/card-connections", "suggest_card_connections"},
+  }};
+  for (const auto& [route, mcp_tool] : derived)
+    if (path == route || (path == "/mcp" && mcp::name_matches(tool, mcp_tool)))
+      return RequestLane::Derived;
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;
   }

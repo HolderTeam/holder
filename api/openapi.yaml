@@ -3968,8 +3968,8 @@ paths:
       description: 'A link is one target, of one type in one project, with one kind. Making a link that
         already exists sets its
 
-        label and keeps when it was made. A target in the card''s project must exist and not be in the
-        trash; a card in
+        label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the
+        card''s project must exist and not be in the trash; a card in
 
         another project may be one this device does not have. A card in the trash or in another project
         is not found,
@@ -7582,6 +7582,56 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /search/card-connections:
+    post:
+      summary: Suggest tags and links for a card from its project's own tags and card titles.
+      description: 'Reads the card as get_card_keyphrases does and finds where its words, by tokenize''s
+        stems
+
+        scheme, run as a project tag''s words or another live card''s title does, next to each
+
+        other within a sentence. A tag''s words are its last part, split at - and _; a title has
+
+        at most eight words. Words within the card''s own tags are left out, as are tags it
+
+        carries, itself, and cards it already links to. A title of one word matches only as
+
+        written, ignoring case. Exact matches come first, then those whose words are rarer across
+
+        the project, by term statistics, and that occur more often and earlier, the title
+
+        counting three times. A missing or trashed card is not found.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CardConnectionsRequest'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CardConnectionsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /search/card-keyphrases:
     post:
       summary: Find the phrases that best say what a card is about, among its project's cards.
@@ -9863,6 +9913,75 @@ components:
       type: object
       required: [ok, data]
       title: CardBreadcrumbListResponse
+    CardConnections:
+      properties:
+        language:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Language
+          description: The primary subtag the card and its project's vocabulary were tokenised with, or
+            null.
+        version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: Holder's
+            version of vocabulary matching.}
+        live_cards: {type: integer, maximum: 9223372036854775807, minimum: 0, format: int64, title: Live
+            Cards, description: 'How many live cards the project has, as term statistics report it.'}
+        counted_cards: {type: integer, maximum: 9223372036854775807, minimum: 0, format: int64, title: Counted
+            Cards, description: 'How many of them rarity was measured across, as term statistics report
+            it.'}
+        complete: {type: boolean, title: Complete, description: 'Whether the card was checked against
+            every tag and title, and rarity covers every live
+
+            card. When false, ask again: once people''s work is done, or for rarity across more cards.'}
+        tags:
+          items: {$ref: '#/components/schemas/SuggestedTag'}
+          type: array
+          title: Tags
+          description: Tags the card doesn't carry yet, best first.
+        links:
+          items: {$ref: '#/components/schemas/SuggestedLink'}
+          type: array
+          title: Links
+          description: Cards it doesn't link to yet, best first.
+      additionalProperties: false
+      type: object
+      required: [language, version, live_cards, counted_cards, complete, tags, links]
+      title: CardConnections
+      description: Tags and links to suggest for a card, best first. Suggestions are never stored.
+    CardConnectionsRequest:
+      properties:
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The card's project.}
+        card_id: {$ref: '#/components/schemas/CardId', description: The card.}
+        language:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: Language
+          description: 'The card''s language, or null to read it without one. Required: the caller chooses.'
+        limit: {type: integer, maximum: 50, minimum: 1, format: int32, title: Limit, description: 'The
+            most tags, and the most links, to suggest.', default: 10}
+        budget_ms: {type: integer, maximum: 2000, minimum: 0, format: int32, title: Budget Ms, description: 'How
+            long to spend counting the project''s changed cards, in milliseconds, as
+
+            get_card_keyphrases does: with 0, nothing is counted and nothing is written. Matching isn''t
+
+            budgeted: it starts afresh each call, so a budget would keep a large project from ever being
+
+            matched in full. It stops early, between batches of tags and titles, only while people''s
+
+            work is waiting.', default: 2000}
+      additionalProperties: false
+      type: object
+      required: [project_id, card_id, language]
+      title: CardConnectionsRequest
+      description: A card to suggest tags and links for, from its project's own vocabulary.
+    CardConnectionsResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/CardConnections'}
+      type: object
+      required: [ok, data]
+      title: CardConnectionsResponse
     CardHistoryComparison:
       properties:
         before: {$ref: '#/components/schemas/CardHistoryVersion', description: The earlier state.}
@@ -11838,6 +11957,10 @@ components:
         created_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Created At, description: 'When the link was made, for imports; omit for now. A link that
             already exists keeps its own.'}
+        if_absent: {type: boolean, title: If Absent, description: 'Make the link only if it doesn''t exist
+            yet, leaving one that does as it is, label and all: for accepting
+
+            a suggestion that may be out of date. Omit for false.'}
       additionalProperties: false
       type: object
       required: [target_type, target_id]
@@ -13229,6 +13352,62 @@ components:
       type: object
       title: StorageLocationUpdate
       description: Changes to a portable location declaration.
+    SuggestedLink:
+      properties:
+        card: {$ref: '#/components/schemas/CardSummary', description: The card to link to.}
+        ambiguous: {type: boolean, title: Ambiguous, description: 'Whether another live card in the project
+            has the same title, ignoring case: show where
+
+            each one is before linking.'}
+        found_by: {type: string, const: vocabulary, title: Found By, description: 'How it was found: vocabulary,
+            by matching the card''s words against the project''s titles.'}
+        exact: {type: boolean, title: Exact, description: 'Whether the words matched as written, ignoring
+            case; false when only their stems did.'}
+        score: {type: number, format: double, title: Score, description: 'How strongly the card mentions
+            it, above 0 and below 1. For ordering within one result:
+
+            exact matches come first, then by score.'}
+        title:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Title
+          description: Where the card's title mentions it, in order.
+        body:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Body
+          description: Where the card's body mentions it, in order.
+      additionalProperties: false
+      type: object
+      required: [card, ambiguous, found_by, exact, score, title, body]
+      title: SuggestedLink
+      description: Another live card in the project whose title the card's text mentions.
+    SuggestedTag:
+      properties:
+        tag: {$ref: '#/components/schemas/Tag', description: 'The tag, in full, such as garden/roses.'}
+        found_by: {type: string, const: vocabulary, title: Found By, description: 'How it was found: vocabulary,
+            by matching the card''s words against the project''s tags.'}
+        exact: {type: boolean, title: Exact, description: 'Whether the words matched as written, ignoring
+            case; false when only their stems did.'}
+        score: {type: number, format: double, title: Score, description: 'How strongly the card mentions
+            it, above 0 and below 1. For ordering within one result:
+
+            exact matches come first, then by score.'}
+        title:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Title
+          description: Where the card's title mentions it, in order.
+        body:
+          items: {$ref: '#/components/schemas/Span'}
+          type: array
+          title: Body
+          description: Where the card's body mentions it, in order.
+      additionalProperties: false
+      type: object
+      required: [tag, found_by, exact, score, title, body]
+      title: SuggestedTag
+      description: A tag the project already uses that the card's text mentions.
     SyncResult:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project.}

@@ -503,6 +503,10 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   context.invoke("get_card_keyphrases");
   return {};
 }
+CardConnections suggest_card_connections(holder_context& context, const CardConnectionsRequest&) {
+  context.invoke("suggest_card_connections");
+  return {};
+}
 std::vector<SearchMessage> search_ai_messages(
     holder_context& context,
     std::string,
@@ -695,6 +699,17 @@ TEST_CASE(
       {"get_card_keyphrases",
        "POST",
        "/search/card-keyphrases",
+       "{\"project_id\":\"a\",\"card_id\":\"b\",\"language\":\"en\"}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"suggest_card_connections",
+       "POST",
+       "/search/card-connections",
        "{\"project_id\":\"a\",\"card_id\":\"b\",\"language\":\"en\"}",
        {
            {"not_found",

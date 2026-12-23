@@ -110,6 +110,16 @@ class TextBenchmarkTest {
         timed("card keyphrases x10 (warm counts)") {
             repeat(10) { HolderNative.cardKeyphrases(project.projectId, cards[it].cardId, "en") }
         }
+        // Suggestions, as opening the tag chooser asks for them: titles are three common words,
+        // so most cards mention several; tags are the words themselves.
+        HolderNative.createCard(project.projectId, "Tags", WORDS.joinToString(" ") { "#$it" })
+        timed("card connections, cold counts (fr)") { HolderNative.cardConnections(project.projectId, cards[0].cardId, "fr") }
+        timed("card connections x10, warm counts") {
+            repeat(10) { HolderNative.cardConnections(project.projectId, cards[it].cardId, "en") }
+        }
+        val suggested = HolderNative.cardConnections(project.projectId, cards[0].cardId, "en")
+        report("card connections found", "${suggested.tags.size} tags, ${suggested.links.size} links, complete ${suggested.complete}")
+
         // A large card, ranked on the derived lane.
         val large = HolderNative.createCard(project.projectId, "Large", body(random, 138_000))
         HolderNative.termStatistics(project.projectId, "en", emptyList())
@@ -120,6 +130,13 @@ class TextBenchmarkTest {
             ms(started)
         }.sorted()
         report("card keyphrases 138 KB (warm counts)", "median ${times[2]} ms, max ${times.last()} ms")
+        HolderNative.cardConnections(project.projectId, large.cardId, "en")
+        val connectionTimes = (0 until 5).map {
+            val started = System.nanoTime()
+            HolderNative.cardConnections(project.projectId, large.cardId, "en")
+            ms(started)
+        }.sorted()
+        report("card connections 138 KB (warm counts)", "median ${connectionTimes[2]} ms, max ${connectionTimes.last()} ms")
 
         // Saves and reads while it ranks: neither waits behind ranking on the derived lane.
         val ranking = Thread { repeat(3) { HolderNative.cardKeyphrases(project.projectId, large.cardId, "en") } }
@@ -139,6 +156,38 @@ class TextBenchmarkTest {
         ranking.join()
         report("read while ranking 138 KB", spread(readWaits, "reads"))
         report("save while ranking 138 KB", spread(saveWaits, "saves"))
+    }
+
+    /** Suggestions in a large project: matching tokenises every title each call, so its cost
+     * grows with the project. Run alone with -e class ...TextBenchmarkTest#largeProjectConnections. */
+    @Test
+    fun largeProjectConnections() {
+        val random = Random(851)
+        val project = HolderNative.createProject("Large")
+        HolderNative.createCard(project.projectId, "Tags", WORDS.take(200).joinToString(" ") { "#$it" })
+        val started = System.nanoTime()
+        val cards = (0 until LARGE_CARDS).map {
+            HolderNative.createCard(project.projectId, title(random), body(random, 300))
+        }
+        report("large: created $LARGE_CARDS cards", "${ms(started)} ms")
+        // Counted in full first, however long that takes, so what follows times matching alone.
+        val counting = System.nanoTime()
+        var rounds = 0
+        while (!HolderNative.termStatistics(project.projectId, "en", listOf("garden")).complete) rounds++
+        report("large: cold counts", "${ms(counting)} ms in ${rounds + 1} calls")
+        val note = HolderNative.createCard(project.projectId, title(random), body(random, 1_500))
+        HolderNative.termStatistics(project.projectId, "en", listOf("garden"))
+        // With no patience, each call is one match: the counts are complete, so nothing waits.
+        val times = (0 until 10).map {
+            val at = System.nanoTime()
+            val found = HolderNative.cardConnections(
+                project.projectId, if (it == 0) note.cardId else cards[it].cardId, "en", patienceMs = 0)
+            check(found.complete) { "counts or matching incomplete" }
+            ms(at)
+        }.sorted()
+        report("large: card connections x10, matching only", spread(times, "calls"))
+        val found = HolderNative.cardConnections(project.projectId, note.cardId, "en", patienceMs = 0)
+        report("large: found", "${found.tags.size} tags, ${found.links.size} links, complete ${found.complete}")
     }
 
     private fun <T> timed(name: String, block: () -> T): T {
@@ -174,6 +223,7 @@ class TextBenchmarkTest {
 
     private companion object {
         const val CARDS = 500
+        const val LARGE_CARDS = 10_000
 
         /** A vocabulary with common words and rarer ones, so terms repeat as in real notes. */
         val WORDS = (

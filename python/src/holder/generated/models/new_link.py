@@ -24,6 +24,9 @@ class NewLink:
         label (None | str | Unset): A note on the link; null or omitted for none.
         created_at (int | Unset): When the link was made, for imports; omit for now. A link that already exists keeps
             its own.
+        if_absent (bool | Unset): Make the link only if it doesn't exist yet, leaving one that does as it is, label and
+            all: for accepting
+            a suggestion that may be out of date. Omit for false.
     """
 
     target_type: LinkTargetType
@@ -32,6 +35,7 @@ class NewLink:
     kind: str | Unset = UNSET
     label: None | str | Unset = UNSET
     created_at: int | Unset = UNSET
+    if_absent: bool | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         target_type = self.target_type.value
@@ -50,6 +54,8 @@ class NewLink:
 
         created_at = self.created_at
 
+        if_absent = self.if_absent
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -66,6 +72,8 @@ class NewLink:
             field_dict["label"] = label
         if created_at is not UNSET:
             field_dict["created_at"] = created_at
+        if if_absent is not UNSET:
+            field_dict["if_absent"] = if_absent
 
         return field_dict
 
@@ -91,6 +99,8 @@ class NewLink:
 
         created_at = d.pop("created_at", UNSET)
 
+        if_absent = d.pop("if_absent", UNSET)
+
         new_link = cls(
             target_type=target_type,
             target_id=target_id,
@@ -98,6 +108,7 @@ class NewLink:
             kind=kind,
             label=label,
             created_at=created_at,
+            if_absent=if_absent,
         )
 
         return new_link

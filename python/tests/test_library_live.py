@@ -1957,6 +1957,12 @@ def test_shared_card_operations(shared_card_session):
             {"target_type": "card", "target_id": child_id, "label": "Local", "created_at": 1_700_000_001},
         )
         assert updated == {**original, "label": "Local"}
+        kept = cards.add_card_link(
+            project_id,
+            second_id,
+            {"target_type": "card", "target_id": child_id, "label": "Other", "if_absent": True},
+        )
+        assert kept == updated
         foreign = cards.add_card_link(
             other_project_id,
             other_id,

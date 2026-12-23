@@ -101,6 +101,9 @@ from .card import Card
 from .card_breadcrumb import CardBreadcrumb
 from .card_breadcrumb_kind import CardBreadcrumbKind
 from .card_breadcrumb_list_response import CardBreadcrumbListResponse
+from .card_connections import CardConnections
+from .card_connections_request import CardConnectionsRequest
+from .card_connections_response import CardConnectionsResponse
 from .card_history_comparison import CardHistoryComparison
 from .card_history_comparison_response import CardHistoryComparisonResponse
 from .card_history_diff_line import CardHistoryDiffLine
@@ -370,6 +373,8 @@ from .separate_conflict_copy_request import SeparateConflictCopyRequest
 from .span import Span
 from .storage_location_list_response import StorageLocationListResponse
 from .storage_location_update import StorageLocationUpdate
+from .suggested_link import SuggestedLink
+from .suggested_tag import SuggestedTag
 from .sync_result import SyncResult
 from .sync_result_response import SyncResultResponse
 from .sync_result_status import SyncResultStatus
@@ -512,6 +517,9 @@ __all__ = (
     "CardBreadcrumb",
     "CardBreadcrumbKind",
     "CardBreadcrumbListResponse",
+    "CardConnections",
+    "CardConnectionsRequest",
+    "CardConnectionsResponse",
     "CardHistoryComparison",
     "CardHistoryComparisonResponse",
     "CardHistoryDiffLine",
@@ -759,6 +767,8 @@ __all__ = (
     "Span",
     "StorageLocationListResponse",
     "StorageLocationUpdate",
+    "SuggestedLink",
+    "SuggestedTag",
     "SyncResult",
     "SyncResultResponse",
     "SyncResultStatus",

@@ -175,6 +175,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Locations.cpp
   src/api/Planning.cpp
   src/api/TermStatistics.cpp
+  src/api/CardConnections.cpp
   src/api/CardKeyphrases.cpp
   src/api/Keyphrases.cpp
   src/api/Text.cpp
@@ -235,6 +236,7 @@ set(HOLDER_CORE_SOURCES
   src/text/HtmlEntities.cpp
   src/text/HtmlEntityData.cpp
   src/text/Keyphrases.cpp
+  src/text/VocabularyMatch.cpp
   src/text/Stem.cpp
   src/text/StopwordData.cpp
   src/text/Stopwords.cpp

@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <type_traits>
 #include <vector>
 
 namespace holder::contract {
@@ -197,7 +198,15 @@ void write_links(
   const auto mutex = holder::git::repo_mutex_for(project->root_path);
   const std::lock_guard guard(*mutex);
   holder::platform::Tx tx(context.db);
-  change(holder::card::LinkRepo(context.db));
+  // A change that returns false changed nothing, so the card isn't rewritten.
+  if constexpr (std::is_same_v<decltype(change(holder::card::LinkRepo(context.db))), bool>) {
+    if (!change(holder::card::LinkRepo(context.db))) {
+      tx.commit();
+      return;
+    }
+  } else {
+    change(holder::card::LinkRepo(context.db));
+  }
   store.update_links(card_id, now_epoch_seconds());
   tx.commit();
 }
@@ -236,12 +245,29 @@ Link add(
           request.kind,
           target_project_id
       )) {
-    if (existing->label == link.label) return to_link(*existing, LinkSourceType::Card);
+    if (request.if_absent.value_or(false) || existing->label == link.label)
+      return to_link(*existing, LinkSourceType::Card);
     link.created_at = existing->created_at;
   }
+  std::optional<holder::model::CardLink> kept;
   write_links(context, store, project_id, card_id, [&](holder::card::LinkRepo repo) {
+    // Checked again under the project's lock, so a link sync made meanwhile is kept as it is.
+    if (request.if_absent.value_or(false)) {
+      kept = find_link(
+          context,
+          project_id,
+          card_id,
+          type,
+          request.target_id,
+          request.kind,
+          target_project_id
+      );
+      if (kept) return false;
+    }
     repo.upsert_links(project_id, card_id, {link});
+    return true;
   });
+  if (kept) return to_link(*kept, LinkSourceType::Card);
   return to_link(link, LinkSourceType::Card);
 }
 

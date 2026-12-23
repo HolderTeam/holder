@@ -667,6 +667,9 @@ typedef struct holder_new_link {
   const char* label; /* A note on the link; null or omitted for none. May be NULL. */
   const int64_t* created_at; /* When the link was made, for imports; omit for now. A link that
                                 already exists keeps its own. NULL when absent. */
+  const bool* if_absent; /* Make the link only if it doesn't exist yet, leaving one that does as it
+                            is, label and all: for accepting a suggestion that may be out of date.
+                            Omit for false. NULL when absent. */
 } holder_new_link;
 
 /* One of a milestone's dates: a role and exactly one of a day or an instant. */
@@ -1123,6 +1126,22 @@ typedef struct holder_card_keyphrases_request {
                     that may not write: counts that are behind, or were never made, are incomplete.
                     NULL for the default, 2000. */
 } holder_card_keyphrases_request;
+
+/* A card to suggest tags and links for, from its project's own vocabulary. */
+typedef struct holder_card_connections_request {
+  const char* project_id; /* The card's project. */
+  const char* card_id; /* The card. */
+  const char* language; /* The card's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  const int32_t*
+      limit; /* The most tags, and the most links, to suggest. NULL for the default, 10. */
+  const int32_t* budget_ms; /* How long to spend counting the project's changed cards, in
+                               milliseconds, as get_card_keyphrases does: with 0, nothing is counted
+                               and nothing is written. Matching isn't budgeted: it starts afresh
+                               each call, so a budget would keep a large project from ever being
+                               matched in full. It stops early, between batches of tags and titles,
+                               only while people's work is waiting. NULL for the default, 2000. */
+} holder_card_connections_request;
 
 /* A run of the input text, by UTF-8 byte offsets. */
 typedef struct holder_span {
@@ -2861,6 +2880,73 @@ typedef struct holder_card_keyphrases {
   holder_card_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
 } holder_card_keyphrases;
 
+/* How it was found: vocabulary, by matching the card's words against the project's tags. */
+typedef enum holder_suggested_tag_found_by {
+  HOLDER_SUGGESTED_TAG_FOUND_BY_VOCABULARY = 1,
+  HOLDER_SUGGESTED_TAG_FOUND_BY_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_suggested_tag_found_by;
+
+/* A tag the project already uses that the card's text mentions. */
+typedef struct holder_suggested_tag {
+  const char* tag; /* The tag, in full, such as garden/roses. */
+  holder_suggested_tag_found_by found_by; /* How it was found: vocabulary, by matching the card's
+                                             words against the project's tags. */
+  bool exact; /* Whether the words matched as written, ignoring case; false when only their stems
+                 did. */
+  double score; /* How strongly the card mentions it, above 0 and below 1. For ordering within one
+                   result: exact matches come first, then by score. */
+  holder_span_list title; /* Where the card's title mentions it, in order. */
+  holder_span_list body; /* Where the card's body mentions it, in order. */
+} holder_suggested_tag;
+
+typedef struct holder_suggested_tag_list {
+  const holder_suggested_tag* items;
+  size_t count;
+} holder_suggested_tag_list;
+
+/* How it was found: vocabulary, by matching the card's words against the project's titles. */
+typedef enum holder_suggested_link_found_by {
+  HOLDER_SUGGESTED_LINK_FOUND_BY_VOCABULARY = 1,
+  HOLDER_SUGGESTED_LINK_FOUND_BY_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_suggested_link_found_by;
+
+/* Another live card in the project whose title the card's text mentions. */
+typedef struct holder_suggested_link {
+  holder_card_summary card; /* The card to link to. */
+  bool ambiguous; /* Whether another live card in the project has the same title, ignoring case:
+                     show where each one is before linking. */
+  holder_suggested_link_found_by found_by; /* How it was found: vocabulary, by matching the card's
+                                              words against the project's titles. */
+  bool exact; /* Whether the words matched as written, ignoring case; false when only their stems
+                 did. */
+  double score; /* How strongly the card mentions it, above 0 and below 1. For ordering within one
+                   result: exact matches come first, then by score. */
+  holder_span_list title; /* Where the card's title mentions it, in order. */
+  holder_span_list body; /* Where the card's body mentions it, in order. */
+} holder_suggested_link;
+
+typedef struct holder_suggested_link_list {
+  const holder_suggested_link* items;
+  size_t count;
+} holder_suggested_link_list;
+
+/* Tags and links to suggest for a card, best first. Suggestions are never stored. */
+typedef struct holder_card_connections {
+  const char* language; /* The primary subtag the card and its project's vocabulary were tokenised
+                           with, or null. May be NULL. */
+  int32_t version; /* Holder's version of vocabulary matching. */
+  int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
+  int64_t counted_cards; /* How many of them rarity was measured across, as term statistics report
+                            it. */
+  bool complete; /* Whether the card was checked against every tag and title, and rarity covers
+                    every live card. When false, ask again: once people's work is done, or for
+                    rarity across more cards. */
+  holder_suggested_tag_list tags; /* Tags the card doesn't carry yet, best first. */
+  holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
+} holder_card_connections;
+
 /* The version of the core library loaded. */
 int holder_version(
     holder_arena* arena,
@@ -3462,11 +3548,11 @@ int holder_list_card_backlinks(
 
 /* Link a card to something.
  * A link is one target, of one type in one project, with one kind. Making a link that already
- * exists sets its label and keeps when it was made. A target in the card's project must exist and
- * not be in the trash; a card in another project may be one this device does not have. A card in
- * the trash or in another project is not found, and neither is a target that does not exist or is
- * in the trash. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * exists sets its label and keeps when it was made, unless if_absent asks to leave it as it is. A
+ * target in the card's project must exist and not be in the trash; a card in another project may be
+ * one this device does not have. A card in the trash or in another project is not found, and
+ * neither is a target that does not exist or is in the trash. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_add_card_link(
     holder_context* context,
@@ -4850,6 +4936,25 @@ int holder_get_card_keyphrases(
     const holder_card_keyphrases_request* request,
     holder_arena* arena,
     const holder_card_keyphrases** out_card_keyphrases,
+    holder_error** out_error
+);
+
+/* Suggest tags and links for a card from its project's own tags and card titles.
+ * Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
+ * scheme, run as a project tag's words or another live card's title does, next to each
+ * other within a sentence. A tag's words are its last part, split at - and _; a title has
+ * at most eight words. Words within the card's own tags are left out, as are tags it
+ * carries, itself, and cards it already links to. A title of one word matches only as
+ * written, ignoring case. Exact matches come first, then those whose words are rarer across
+ * the project, by term statistics, and that occur more often and earlier, the title
+ * counting three times. A missing or trashed card is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_suggest_card_connections(
+    holder_context* context,
+    const holder_card_connections_request* request,
+    holder_arena* arena,
+    const holder_card_connections** out_card_connections,
     holder_error** out_error
 );
 
