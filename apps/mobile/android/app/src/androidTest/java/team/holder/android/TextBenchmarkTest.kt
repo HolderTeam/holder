@@ -170,19 +170,23 @@ class TextBenchmarkTest {
             HolderNative.createCard(project.projectId, title(random), body(random, 300))
         }
         report("large: created $LARGE_CARDS cards", "${ms(started)} ms")
-        timed("large: cold counts") {
-            var rounds = 0
-            while (!HolderNative.termStatistics(project.projectId, "en", listOf("garden")).complete && rounds++ < 50) Unit
-        }
+        // Counted in full first, however long that takes, so what follows times matching alone.
+        val counting = System.nanoTime()
+        var rounds = 0
+        while (!HolderNative.termStatistics(project.projectId, "en", listOf("garden")).complete) rounds++
+        report("large: cold counts", "${ms(counting)} ms in ${rounds + 1} calls")
         val note = HolderNative.createCard(project.projectId, title(random), body(random, 1_500))
         HolderNative.termStatistics(project.projectId, "en", listOf("garden"))
+        // With no patience, each call is one match: the counts are complete, so nothing waits.
         val times = (0 until 10).map {
             val at = System.nanoTime()
-            HolderNative.cardConnections(project.projectId, if (it == 0) note.cardId else cards[it].cardId, "en")
+            val found = HolderNative.cardConnections(
+                project.projectId, if (it == 0) note.cardId else cards[it].cardId, "en", patienceMs = 0)
+            check(found.complete) { "counts or matching incomplete" }
             ms(at)
         }.sorted()
-        report("large: card connections x10, warm counts", spread(times, "calls"))
-        val found = HolderNative.cardConnections(project.projectId, note.cardId, "en")
+        report("large: card connections x10, matching only", spread(times, "calls"))
+        val found = HolderNative.cardConnections(project.projectId, note.cardId, "en", patienceMs = 0)
         report("large: found", "${found.tags.size} tags, ${found.links.size} links, complete ${found.complete}")
     }
 
