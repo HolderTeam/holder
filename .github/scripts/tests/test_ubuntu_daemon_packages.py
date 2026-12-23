@@ -102,7 +102,8 @@ shutil.copyfile(source, args[args.index("-o") + 1])
     def manifest(self, packages):
         lines = []
         for name, data in packages.items():
-            (self.shelf / name).write_bytes(data)
+            # As GitHub stores release assets: ~ becomes .
+            (self.shelf / name.replace("~", ".")).write_bytes(data)
             lines.append(f"{hashlib.sha256(data).hexdigest()}  {name}\n")
         (self.shelf / "packages.sha256").write_text("".join(lines))
 
@@ -124,6 +125,13 @@ shutil.copyfile(source, args[args.index("-o") + 1])
         self.assertEqual(self.output.read_text(), "found=true\n")
         for name, content in packages.items():
             self.assertEqual((self.dest / name).read_bytes(), content)
+
+    def test_debian_versions_keep_their_tilde(self):
+        packages = {"holder-daemon_0.1.0~noble1_amd64.deb": b"daemon"}
+        self.manifest(packages)
+        result = self.fetch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.dest / "holder-daemon_0.1.0~noble1_amd64.deb").read_bytes(), b"daemon")
 
     def test_corrupt_package_fails_instead_of_rebuilding(self):
         self.manifest({"holder-daemon_1_amd64.deb": b"original"})
