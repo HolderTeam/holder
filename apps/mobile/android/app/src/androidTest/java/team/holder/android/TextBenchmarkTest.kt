@@ -158,6 +158,34 @@ class TextBenchmarkTest {
         report("save while ranking 138 KB", spread(saveWaits, "saves"))
     }
 
+    /** Suggestions in a large project: matching tokenises every title each call, so its cost
+     * grows with the project. Run alone with -e class ...TextBenchmarkTest#largeProjectConnections. */
+    @Test
+    fun largeProjectConnections() {
+        val random = Random(851)
+        val project = HolderNative.createProject("Large")
+        HolderNative.createCard(project.projectId, "Tags", WORDS.take(200).joinToString(" ") { "#$it" })
+        val started = System.nanoTime()
+        val cards = (0 until LARGE_CARDS).map {
+            HolderNative.createCard(project.projectId, title(random), body(random, 300))
+        }
+        report("large: created $LARGE_CARDS cards", "${ms(started)} ms")
+        timed("large: cold counts") {
+            var rounds = 0
+            while (!HolderNative.termStatistics(project.projectId, "en", listOf("garden")).complete && rounds++ < 50) Unit
+        }
+        val note = HolderNative.createCard(project.projectId, title(random), body(random, 1_500))
+        HolderNative.termStatistics(project.projectId, "en", listOf("garden"))
+        val times = (0 until 10).map {
+            val at = System.nanoTime()
+            HolderNative.cardConnections(project.projectId, if (it == 0) note.cardId else cards[it].cardId, "en")
+            ms(at)
+        }.sorted()
+        report("large: card connections x10, warm counts", spread(times, "calls"))
+        val found = HolderNative.cardConnections(project.projectId, note.cardId, "en")
+        report("large: found", "${found.tags.size} tags, ${found.links.size} links, complete ${found.complete}")
+    }
+
     private fun <T> timed(name: String, block: () -> T): T {
         val started = System.nanoTime()
         return block().also { report(name, "${ms(started)} ms") }
@@ -191,6 +219,7 @@ class TextBenchmarkTest {
 
     private companion object {
         const val CARDS = 500
+        const val LARGE_CARDS = 10_000
 
         /** A vocabulary with common words and rarer ones, so terms repeat as in real notes. */
         val WORDS = (
