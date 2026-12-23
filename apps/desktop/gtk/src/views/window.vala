@@ -58,6 +58,8 @@ public class MainWindow : Adw.ApplicationWindow {
     private string? saved_pdf_translation_id;
     private SavedPdfTranslation? preferred_pdf_translation;
     private uint pdf_translation_lookup_generation;
+    private uint pdf_poll_fast_window_ms;
+    private uint pdf_poll_slow_delay_ms;
     private PendingOcrReview? pending_ocr_review;
     private int preview_initial_page = 1;
     private PdfDownloadState pdf_download_state;
@@ -261,6 +263,8 @@ public class MainWindow : Adw.ApplicationWindow {
             activity_log_controller,
             controller
         );
+        pdf_poll_fast_window_ms = services.pdf_poll_fast_window_ms;
+        pdf_poll_slow_delay_ms = services.pdf_poll_slow_delay_ms;
         update_check_service = services.update_check;
         uri_launcher = services.uri_launcher;
         file_picker = services.file_picker;
@@ -1393,7 +1397,7 @@ public class MainWindow : Adw.ApplicationWindow {
         PdfExtractionText? saved = null;
         string? error = null;
         var watch_automatic = match == null && api is IPrimaryTranslationApi;
-        var deadline = get_monotonic_time() + 120 * TimeSpan.SECOND;
+        var fast_until = get_monotonic_time() + pdf_poll_fast_window_ms * TimeSpan.MILLISECOND;
         uint delay_ms = 500;
         while (true) {
             try {
@@ -1402,8 +1406,9 @@ public class MainWindow : Adw.ApplicationWindow {
                 error = e.message;
             }
             if (!is_pdf_text_lookup_current(ticket, api, match, generation)) return;
-            if (saved != null || error != null || !watch_automatic || get_monotonic_time() >= deadline) break;
-            Timeout.add(delay_ms, () => {
+            if (saved != null || error != null || !watch_automatic) break;
+            asset_preview.show_pdf_extraction_pending();
+            Timeout.add(pdf_poll_delay(fast_until, delay_ms), () => {
                 load_saved_pdf_text.callback();
                 return Source.REMOVE;
             });
@@ -1432,6 +1437,10 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.show_saved_pdf_text(pages, null, match);
         update_pdf_translation_source(ticket, saved, watch_automatic);
         asset_preview.set_pdf_title(ticket.attachment.title ?? saved?.title);
+    }
+
+    private uint pdf_poll_delay(int64 fast_until, uint fast_delay_ms) {
+        return get_monotonic_time() < fast_until ? fast_delay_ms : pdf_poll_slow_delay_ms;
     }
 
     private bool is_pdf_text_lookup_current(AttachmentLoadTicket ticket, IPdfTextApi api,
@@ -1475,7 +1484,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void update_pdf_translation_source(AttachmentLoadTicket ticket, PdfExtractionText? saved,
-                                               bool watch_automatic = false) {
+                                               bool watch_automatic) {
         var api = controller.get_api_client() as IPdfTranslationApi;
         var generation = ++pdf_translation_lookup_generation;
         saved_pdf_translation_id = null;
@@ -1555,10 +1564,10 @@ public class MainWindow : Adw.ApplicationWindow {
 
             // Pack installation and settings updates only schedule the daemon's work.
             // Recheck the target list without repeating the full language/model scan.
-            var deadline = get_monotonic_time() + 120 * TimeSpan.SECOND;
+            var fast_until = get_monotonic_time() + pdf_poll_fast_window_ms * TimeSpan.MILLISECOND;
             uint delay_ms = 500;
-            while (get_monotonic_time() < deadline) {
-                Timeout.add(delay_ms, () => {
+            while (true) {
+                Timeout.add(pdf_poll_delay(fast_until, delay_ms), () => {
                     find_pdf_translation.callback();
                     return Source.REMOVE;
                 });
@@ -1764,7 +1773,7 @@ public class MainWindow : Adw.ApplicationWindow {
             saved_pdf_extraction_id = saved.extraction_id;
             preview_pdf_match = null;
             asset_preview.finish_ocr_review(saved);
-            update_pdf_translation_source(ticket, saved);
+            update_pdf_translation_source(ticket, saved, true);
             asset_preview.set_pdf_title(saved.title);
         } catch (Error e) {
             if (is_ocr_review_current(ticket, review.api, generation)) {

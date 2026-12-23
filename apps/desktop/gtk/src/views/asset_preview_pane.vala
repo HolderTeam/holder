@@ -277,6 +277,11 @@ public class AssetPreviewPane : Object {
         update_pdf_view();
     }
 
+    internal void show_pdf_extraction_pending() {
+        review_ocr_button.set_visible(ocr_supported);
+        saved_text_status.set_text("No saved text is available for this PDF yet.");
+    }
+
     private void on_text_toggled() {
         if (!text_button.get_visible()) return;
         if (text_button.get_active() && saved_pages.length == 0 && translation == null && !loading_saved_text &&
@@ -734,7 +739,8 @@ public class AssetPreviewPane : Object {
     public void close_ocr_review() {
         if (!ocr_review_controls.get_visible()) return;
         reset_ocr_review();
-        show_saved_pdf_text(saved_pages);
+        if (loading_saved_text) update_pdf_view();
+        else show_saved_pdf_text(saved_pages);
     }
 
     private void reset_ocr_review() {

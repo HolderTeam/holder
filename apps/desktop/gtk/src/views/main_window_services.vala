@@ -21,6 +21,9 @@ public class MainWindowServices : Object {
     public IFilePicker file_picker;
     // Writes, reads and emails recovery key files.
     public IRecoveryService recovery_service;
+    // Window tests shorten these intervals to exercise the slow polling path.
+    internal uint pdf_poll_fast_window_ms = 120000;
+    internal uint pdf_poll_slow_delay_ms = 15000;
 
     public MainWindowServices() {
         api_factory = new DefaultApiFactory();
