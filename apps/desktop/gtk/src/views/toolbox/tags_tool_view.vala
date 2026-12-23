@@ -12,6 +12,8 @@ public class TagsToolView : Object, IToolShellAdapter {
     private Gtk.Label suggested_heading; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.FlowBox suggested_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint suggestions_serial = 0;
+    private string? suggested_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gee.ArrayList<string> shown_suggestions = new Gee.ArrayList<string>(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label card_tags_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label cloud_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label results_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -63,8 +65,13 @@ public class TagsToolView : Object, IToolShellAdapter {
             queue_refresh();
         });
         card_notify_id = card_selection.notify["selected-item"].connect(() => {
-            // The suggestions are the last card's: they go now, not when the new card loads.
-            clear_suggested_tags();
+            // The suggestions are the last card's: they go now, not when the new card loads. A
+            // save refills the card list, which leaves nothing selected for a moment: that isn't
+            // a change of card, and leaving the card for good clears them in the refresh.
+            var card = selected_card();
+            if (card != null && ((!) card).card_id != suggested_card_id) {
+                clear_suggested_tags();
+            }
             queue_refresh();
         });
         queue_refresh();
@@ -280,6 +287,8 @@ public class TagsToolView : Object, IToolShellAdapter {
 
     private void clear_suggested_tags() {
         suggestions_serial++;
+        suggested_card_id = null;
+        shown_suggestions.clear();
         clear_flow_box(suggested_box);
         suggested_heading.set_visible(false);
         suggested_box.set_visible(false);
@@ -296,12 +305,25 @@ public class TagsToolView : Object, IToolShellAdapter {
         }
         try {
             var language = yield CardSuggestionsPresenter.primary_language((!) current_api);
-            var found = yield suggestions.suggest_card_connections(project_id, card.card_id, language);
+            var found = yield CardSuggestionsPresenter.suggest(
+                suggestions, project_id, card.card_id, language, () => serial == suggestions_serial
+            );
             if (serial != suggestions_serial || api != current_api) {
                 return;
             }
-            clear_flow_box(suggested_box);
             var tags = CardSuggestionsPresenter.tags_to_show(found.tags, card.tags);
+            if (suggested_card_id == card.card_id && shown_suggestions.size == tags.size &&
+                shown_suggestions.contains_all(tags)) {
+                // The same chips stay, so a save doesn't take one from under the pointer. One
+                // that was chosen but not added can be chosen again.
+                for (var child = suggested_box.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+                    ((!) ((Gtk.FlowBoxChild) (!) child).get_child()).set_sensitive(true);
+                }
+                return;
+            }
+            suggested_card_id = card.card_id;
+            shown_suggestions = tags;
+            clear_flow_box(suggested_box);
             foreach (var tag in tags) {
                 suggested_box.append(build_suggested_tag_button(project_id, card.card_id, tag));
             }

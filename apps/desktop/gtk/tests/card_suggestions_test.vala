@@ -92,13 +92,26 @@ private void test_with_tag_follows_cores_tag_line() {
     assert(P("Body\n#heap and more") == "Body\n#heap and more\n\n#worms");
     assert(P("Body\n#fff") == "Body\n#fff\n\n#worms");
     assert(P("Body\n# Heading") == "Body\n# Heading\n\n#worms");
-    // Already there, any case, where core reads a tag.
-    assert(P("The #Worms heap") == "The #Worms heap");
-    assert(P("(#worms)") == "(#worms)");
+    // Already on the tag line, any case.
     assert(P("#worms") == "#worms");
+    assert(P("Body\n\n#heap\t#Worms\n") == "Body\n\n#heap\t#Worms\n");
+    // Elsewhere only core can say: in code it isn't a tag.
+    assert(P("Run `a #worms b`") == "Run `a #worms b`\n\n#worms");
     // Not the tag: part of another, or not at a tag's start.
     assert(P("#wormsy") == "#wormsy #worms");
     assert(P("a#worms") == "a#worms\n\n#worms");
+}
+
+private void test_text_links_name_a_card_by_title_or_id() {
+    var targets = new Gee.ArrayList<string>();
+    targets.add("quartz garden");
+    targets.add("c9");
+    assert(HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
+        new HolderLinux.CardSummary("c1", "p1", "Quartz Garden", "", 0, null, 1, 1)));
+    assert(HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
+        new HolderLinux.CardSummary("c9", "p1", "Ferries", "", 0, null, 1, 1)));
+    assert(!HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
+        new HolderLinux.CardSummary("c2", "p1", "Quartz", "", 0, null, 1, 1)));
 }
 
 private void test_duplicates_are_cards_another_matches_exactly() {
@@ -179,6 +192,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/card-suggestions/place", test_place_names_the_parents_or_the_top_level);
     Test.add_func("/holder/card-suggestions/opening", test_opening_skips_the_title_heading_and_is_cut_between_words);
     Test.add_func("/holder/card-suggestions/with-tag", test_with_tag_follows_cores_tag_line);
+    Test.add_func("/holder/card-suggestions/text-links", test_text_links_name_a_card_by_title_or_id);
     Test.add_func("/holder/card-suggestions/duplicates", test_duplicates_are_cards_another_matches_exactly);
     Test.add_func("/holder/card-suggestions/tags-to-show", test_tags_to_show_leave_out_the_cards_own);
     Test.add_func("/holder/card-suggestions/primary-language", test_primary_language_falls_back_to_english);

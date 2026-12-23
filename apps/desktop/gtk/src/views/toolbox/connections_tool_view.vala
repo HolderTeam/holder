@@ -34,6 +34,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gtk.ListBox connections_mentions_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint mentions_serial = 0;
     private string? mentions_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private string? shown_mentions = null; // What the rows show. LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button connections_add_graph_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GLib.ListStore? card_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -162,8 +163,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         });
         card_selection.notify["selected"].connect(() => {
             show_projects_root = false;
-            // The rows are the last card's: they go now, not when the new card's arrive.
-            if (selected_card_id() != mentions_card_id) {
+            // The rows are the last card's: they go now, not when the new card's arrive. A save
+            // refills the card list, which leaves nothing selected for a moment: that isn't a
+            // change of card, and leaving the card for good clears them when the board redraws.
+            if (selected_card_id() != null && selected_card_id() != mentions_card_id) {
                 clear_mentions();
             }
             refresh_connections_structure();
@@ -748,6 +751,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private void clear_mentions() {
         mentions_serial++;
         mentions_card_id = null;
+        shown_mentions = null;
         if (connections_mentions_list == null) {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: widget is assigned in the constructor before any caller can run
         }
@@ -770,7 +774,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         }
         try {
             var language = yield CardSuggestionsPresenter.primary_language(current_api);
-            var found = yield suggestions.suggest_card_connections(project_id, card_id, language);
+            var found = yield CardSuggestionsPresenter.suggest(
+                suggestions, project_id, card_id, language, () => serial == mentions_serial
+            );
             var mentions = new Gee.ArrayList<CardMention>();
             if (found.links.size > 0) {
                 var card = yield current_api.get_card(project_id, card_id);
@@ -780,7 +786,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
                 var places = new Gee.HashMap<string, string>();
                 var same = new Gee.HashMap<string, string>();
                 var kept = new Gee.ArrayList<SuggestedLink>();
+                var linked = new InternalLinkController().extract_internal_links(card.content);
                 foreach (var link in found.links) {
+                    if (CardSuggestionsPresenter.is_linked_in_text(linked, link.card)) {
+                        continue;
+                    }
                     if (!link.ambiguous) {
                         kept.add(link);
                         continue;
@@ -828,6 +838,19 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     private void show_mentions(string project_id, string card_id, Gee.ArrayList<CardMention> mentions) {
+        // The same rows stay as they are, so a save doesn't take one from under the pointer.
+        var key = new StringBuilder(card_id);
+        foreach (var mention in mentions) {
+            key.append("\x1e%s\x1f%s\x1f%s".printf(mention.card_id, mention.title, mention.place ?? ""));
+            if (mention.excerpt != null) {
+                var excerpt = (!) mention.excerpt;
+                key.append("\x1f%s\x1f%s\x1f%s".printf(excerpt.before, excerpt.match, excerpt.after));
+            }
+        }
+        if (shown_mentions == key.str) {
+            return;
+        }
+        shown_mentions = key.str;
         connections_mentions_list.remove_all();
         foreach (var mention in mentions) {
             connections_mentions_list.append(build_mention_row(project_id, card_id, mention));
@@ -898,6 +921,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             yield suggestions.link_card_if_absent(project_id, card_id, mention.card_id);
             if (row.get_parent() == connections_mentions_list) {
                 connections_mentions_list.remove(row);
+                shown_mentions = null;
                 connections_mentions_section.set_visible(connections_mentions_list.get_first_child() != null);
             }
             toast_requested("Linked to %s.".printf(mention.title));

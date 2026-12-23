@@ -1362,6 +1362,12 @@ public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggest
     public int suggest_calls = 0;
     public string? last_language = null;
     public Gee.ArrayList<string> linked = new Gee.ArrayList<string>();
+    // How many answers stop early, with nothing found, before a complete one.
+    public int incomplete_answers = 0;
+
+    construct {
+        suggestions.complete = true;
+    }
 
     public async HolderLinux.CardSuggestions suggest_card_connections(string project_id,
                                                                      string card_id,
@@ -1371,6 +1377,10 @@ public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggest
         last_language = language;
         if (fail_suggestions) {
             throw new IOError.FAILED("suggestions failed");
+        }
+        if (incomplete_answers > 0) {
+            incomplete_answers--;
+            return new HolderLinux.CardSuggestions();
         }
         return suggestions;
     }

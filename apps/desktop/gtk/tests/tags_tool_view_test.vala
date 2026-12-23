@@ -744,6 +744,41 @@ private void test_suggested_tags_go_at_once_when_the_card_changes() {
     assert(wait_for_condition(() => h.suggested().size == 2));
 }
 
+private void test_suggested_tags_stay_put_when_a_save_refills_the_list() {
+    var h = new TagsSuggestionHarness();
+    h.card_selection.set_autoselect(false);
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    var worms = h.chip("#worms");
+    worms.clicked();
+    assert(!worms.get_sensitive());
+    var calls = h.api.suggest_calls;
+
+    // As StoreSyncController does after each save.
+    h.cards.remove_all();
+    assert(h.card_selection.get_selected_item() == null);
+    assert(h.suggested().size == 2);
+    h.cards.append(tg_card("c1", "Current card"));
+    h.cards.append(tg_card("c2", "Other card"));
+    h.card_selection.set_selected(0);
+    assert(h.suggested().size == 2);
+    assert(wait_for_condition(() => h.api.suggest_calls > calls));
+    // The very same chip, ready to be chosen again as it's still suggested.
+    assert(wait_for_condition(() => worms.get_sensitive()));
+    assert(h.chip("#worms") == worms);
+
+    // Leaving the card for good clears them.
+    h.card_selection.set_can_unselect(true);
+    h.card_selection.set_selected(Gtk.INVALID_LIST_POSITION);
+    assert(wait_for_condition(() => h.suggested().size == 0));
+}
+
+private void test_suggested_tags_are_asked_for_again_when_incomplete() {
+    var h = new TagsSuggestionHarness();
+    h.api.incomplete_answers = 2;
+    h.view.refresh_card_tags();
+    assert(wait_for_condition(() => h.suggested().size == 2 && h.api.incomplete_answers == 0, 5000));
+}
+
 private void test_suggested_tags_go_with_their_card_and_on_failure() {
     var h = new TagsSuggestionHarness();
     assert(wait_for_condition(() => h.suggested().size == 2));
@@ -780,6 +815,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/tags-tool/cloud-card-tags-and-results", test_cloud_card_tags_and_results);
     Test.add_func("/holder/tags-tool/suggested", test_suggested_tags_leave_out_the_cards_own_and_are_chosen);
     Test.add_func("/holder/tags-tool/suggested-card-change", test_suggested_tags_go_at_once_when_the_card_changes);
+    Test.add_func("/holder/tags-tool/suggested-save", test_suggested_tags_stay_put_when_a_save_refills_the_list);
+    Test.add_func("/holder/tags-tool/suggested-incomplete", test_suggested_tags_are_asked_for_again_when_incomplete);
     Test.add_func("/holder/tags-tool/suggested-leave", test_suggested_tags_go_with_their_card_and_on_failure);
     Test.add_func("/holder/tags-tool/suggested-needs-api", test_suggested_tags_need_the_suggestion_api);
     Test.add_func("/holder/tags-tool/cloud-chips", test_the_cloud_chips_carry_counts_and_singular_or_plural_tooltips);

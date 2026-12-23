@@ -75,6 +75,8 @@ internal class WindowActivityFeedback : Object {
     }
 
     public void enqueue_toast(Adw.Toast toast) {
+        // Plain text: a message may hold a card's title, such as "Tom & Jerry".
+        toast.set_use_markup(false);
         toast_overlay.add_toast(toast);
     }
 

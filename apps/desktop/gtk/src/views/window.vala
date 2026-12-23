@@ -2317,17 +2317,49 @@ public class MainWindow : Adw.ApplicationWindow {
             toolbox.refresh_card_tags();
             return;
         }
+        // Core says whether the card has the tag: a #tag in code or a link isn't one. It reads
+        // the saved card, so the editor's text is saved first.
+        yield controller.save_before_navigation();
+        string[] card_tags;
+        try {
+            card_tags = (yield ((!) controller.get_api_client()).get_card(project_id, card_id)).tags;
+        } catch (Error e) {
+            show_error("Could not add the tag", e.message);
+            toolbox.refresh_card_tags();
+            return;
+        }
+        if (controller.get_current_card() != current || !workspace.is_editor_editable() || tag in card_tags) {
+            toolbox.refresh_card_tags();
+            return;
+        }
         var buffer = workspace.editor_buffer;
         Gtk.TextIter start;
         Gtk.TextIter end;
         buffer.get_bounds(out start, out end);
         var text = buffer.get_text(start, end, false);
         var insertion = CardSuggestionsPresenter.tag_insertion(text, tag);
-        if (insertion != null) {
+        if (insertion == null) {
+            // On the last line, yet not a tag to core.
+            add_toast("Couldn’t tag the card: its text ends inside a code block.");
+        } else {
             // Only the tag goes in: the text around it stays exactly as it was.
             var place = workspace.iter_at_text_offset(text.substring(0, ((!) insertion).byte_offset).char_count());
             buffer.begin_user_action();
+            // A cursor right there stays before the tag, so typing carries on the text, not the tag.
+            var offset = place.get_offset();
+            Gtk.TextMark[] at_place = {};
+            foreach (var mark in new Gtk.TextMark[] { buffer.get_insert(), buffer.get_selection_bound() }) {
+                Gtk.TextIter marked;
+                buffer.get_iter_at_mark(out marked, mark);
+                if (marked.get_offset() == offset) {
+                    at_place += mark;
+                }
+            }
             buffer.insert(ref place, ((!) insertion).text, -1);
+            buffer.get_iter_at_offset(out place, offset);
+            foreach (var mark in at_place) {
+                buffer.move_mark(mark, place);
+            }
             buffer.end_user_action();
             yield controller.save_before_navigation();
             // A failed save shows its own error; the tag stays in the editor, as any edit does.

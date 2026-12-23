@@ -2342,9 +2342,65 @@ private void test_a_suggested_tag_goes_after_an_inline_image() {
     f.destroy();
 }
 
+private void test_typing_after_a_suggested_tag_leaves_it_whole() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var buffer = f.window.workspace_for_tests.editor_buffer;
+    Gtk.TextIter end;
+    buffer.get_end_iter(out end);
+    buffer.place_cursor(end);
+    f.window.workspace_for_tests.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms"));
+    buffer.insert_at_cursor(" and more", -1);
+    assert(f.editor_text() == "# Card 1\n\nBody and more\n\n#worms");
+    f.destroy();
+}
+
+private void test_a_suggested_tag_only_in_code_is_added() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    workspace.editor_buffer.set_text("# Card 1\n\nRun `a #worms b`", -1);
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nRun `a #worms b`\n\n#worms"));
+    f.destroy();
+}
+
+private void test_a_suggested_tag_that_cannot_be_one_says_so() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    var text = "# Card 1\n\n```\ncode\n\n#worms";
+    workspace.editor_buffer.set_text(text, -1);
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => f.has_toast("Couldn’t tag the card: its text ends inside a code block.")));
+    assert(f.editor_text() == text);
+    f.destroy();
+}
+
+private void test_a_suggested_tag_reports_a_card_it_cannot_read() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var before = f.editor_text();
+    api.fail_get_card = true;
+    f.window.workspace_for_tests.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    assert(wait_for_condition(() => f.has_toast("Could not add the tag")));
+    assert(f.editor_text() == before);
+    f.destroy();
+}
+
+private void test_toasts_show_titles_as_they_are() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    f.window.add_toast("Linked to Tom & <b>Jerry</b>.");
+    assert(wait_for_condition(() => f.has_toast("Linked to Tom & <b>Jerry</b>.")));
+    f.destroy();
+}
+
 private void test_a_suggested_tag_the_text_has_changes_nothing() {
     MainControllerFakeApi api;
     var f = tag_window(out api);
+    api.current_card_tags = {"worms"};
     var workspace = f.window.workspace_for_tests;
     workspace.editor_buffer.set_text("# Card 1\n\nThe #Worms heap", -1);
     workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
@@ -3627,6 +3683,11 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_is_added_to_the_editors_text_and_saved);
     av_add_test("/app_views/window/suggested_tag_line_kept", test_a_suggested_tag_keeps_the_tag_line_as_written);
     av_add_test("/app_views/window/suggested_tag_image", test_a_suggested_tag_goes_after_an_inline_image);
+    av_add_test("/app_views/window/suggested_tag_cursor", test_typing_after_a_suggested_tag_leaves_it_whole);
+    av_add_test("/app_views/window/suggested_tag_code", test_a_suggested_tag_only_in_code_is_added);
+    av_add_test("/app_views/window/suggested_tag_unclosed_code", test_a_suggested_tag_that_cannot_be_one_says_so);
+    av_add_test("/app_views/window/suggested_tag_unread", test_a_suggested_tag_reports_a_card_it_cannot_read);
+    av_add_test("/app_views/window/toast_plain_text", test_toasts_show_titles_as_they_are);
     av_add_test("/app_views/window/suggested_tag_present", test_a_suggested_tag_the_text_has_changes_nothing);
     av_add_test("/app_views/window/suggested_tag_waits", test_a_suggested_tag_waits_for_its_card_in_an_editable_editor);
     av_add_test("/app_views/window/suggested_tag_save_fails", test_a_suggested_tag_stays_in_the_editor_when_the_save_fails);

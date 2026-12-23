@@ -124,6 +124,40 @@ private void test_a_failed_link_keeps_the_row() {
     assert(cvm_rows(h) == 2);
 }
 
+private void test_mentions_stay_put_when_a_save_refills_the_list() {
+    var api = new SuggestionFakeApi();
+    var h = cvm_harness(api);
+    h.cards.set_autoselect(false);
+    assert(h.wait(() => cvm_shown(h)));
+    var row = cvm_list(h).get_row_at_index(0);
+    var calls = api.suggest_calls;
+
+    // As StoreSyncController does after each save.
+    h.card_store.remove_all();
+    assert(h.cards.get_selected_item() == null);
+    assert(cvm_rows(h) == 2);
+    h.card_store.append(cv_card("c1", "p1", "Card One", 10));
+    h.card_store.append(cv_card("c2", "p1", "Card Two", 20));
+    h.card_store.append(cv_card("c3", "p1", "Card Three", 30));
+    h.cards.set_selected(0);
+    assert(h.wait(() => api.suggest_calls > calls));
+    h.wait(() => false, 200);
+    assert(cvm_list(h).get_row_at_index(0) == row);
+    assert(cvm_rows(h) == 2);
+}
+
+private void test_a_card_linked_in_the_text_is_left_out() {
+    var api = new SuggestionFakeApi();
+    api.reflect_update_in_get_card = true;
+    api.update_card_calls = 1;
+    api.last_updated_title = "Card 1";
+    api.last_updated_content = "# Card 1\n\nSee [[card two]].";
+    var h = cvm_harness(api);
+    assert(h.wait(() => cvm_shown(h)));
+    assert(cvm_rows(h) == 1);
+    assert(cvm_row_texts(h, 0)[0] == "Card Three");
+}
+
 private void test_mentions_leave_with_their_card() {
     var api = new SuggestionFakeApi();
     var h = cvm_harness(api);
@@ -203,6 +237,8 @@ public void register_connections_view_mentions_tests() {
     Test.add_func("/holder/connections-tool-view/mentions/shown", test_mentions_show_where_cards_are_mentioned);
     Test.add_func("/holder/connections-tool-view/mentions/link", test_link_links_and_takes_the_row_away);
     Test.add_func("/holder/connections-tool-view/mentions/link-fails", test_a_failed_link_keeps_the_row);
+    Test.add_func("/holder/connections-tool-view/mentions/save", test_mentions_stay_put_when_a_save_refills_the_list);
+    Test.add_func("/holder/connections-tool-view/mentions/text-link", test_a_card_linked_in_the_text_is_left_out);
     Test.add_func("/holder/connections-tool-view/mentions/card-change", test_mentions_leave_with_their_card);
     Test.add_func("/holder/connections-tool-view/mentions/no-api", test_mentions_need_the_suggestion_api);
 }

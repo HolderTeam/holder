@@ -38,7 +38,6 @@ public class CardMention : Object {
     }
 }
 
-// How suggest_card_connections' answers are shown: pure, so it can be tested without widgets.
 // Text to insert into a card's text, at a UTF-8 byte offset.
 public class TagInsertion : Object {
     public int byte_offset { get; construct; }
@@ -49,7 +48,47 @@ public class TagInsertion : Object {
     }
 }
 
+// Whether an answer still being waited for is still wanted.
+public delegate bool SuggestionsWanted();
+
+// How suggest_card_connections' answers are asked for and shown, without widgets.
 public class CardSuggestionsPresenter : Object {
+    private const int INCOMPLETE_RETRIES = 3;
+    private const uint INCOMPLETE_RETRY_MS = 500;
+
+    // Suggestions for a card. Core stops early while a save is waiting, and may not have counted
+    // a large project yet: it's asked again, a few times, until it has checked everything. The
+    // last answer stands.
+    public static async CardSuggestions suggest(ICardSuggestionApi api,
+                                                string project_id,
+                                                string card_id,
+                                                string? language,
+                                                owned SuggestionsWanted wanted) throws Error {
+        var found = yield api.suggest_card_connections(project_id, card_id, language);
+        for (int i = 0; i < INCOMPLETE_RETRIES && !found.complete && wanted(); i++) {
+            Timeout.add(INCOMPLETE_RETRY_MS, () => {
+                suggest.callback();
+                return Source.REMOVE;
+            });
+            yield;
+            if (wanted()) {
+                found = yield api.suggest_card_connections(project_id, card_id, language);
+            }
+        }
+        return found;
+    }
+
+    // Whether one of a card's [[links]], given by [targets], names [card], by ID or title as the
+    // board reads them.
+    public static bool is_linked_in_text(Gee.List<string> targets, CardSummary card) {
+        foreach (var target in targets) {
+            if (target == card.card_id || target.casefold() == card.title.strip().casefold()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // The language to read cards in: the primary language, or English when it can't be read.
     public static async string primary_language(Object api) {
         var translation = api as IPrimaryTranslationApi;
@@ -136,15 +175,12 @@ public class CardSuggestionsPresenter : Object {
         return null;
     }
 
-    // Where to add [tag] (lower case, no #) to [text], and what to insert there: null when the
-    // text already has the tag; else at the end of the last line, when that holds only tags; else
-    // on a line of its own after a blank line. As core's add_card_tag places it, except that the
+    // Where to add [tag] (lower case, no #) to [text], and what to insert there: at the end of the
+    // last line, when that holds only tags, or null when it holds this one; else on a line of its
+    // own after a blank line. Only core knows whether the rest of the text has the tag. As core's add_card_tag places it, except that the
     // text around it is left exactly as it was: core also rewrites an existing tag line's tags
     // in lower case, one space apart.
     public static TagInsertion? tag_insertion(string text, string tag) {
-        if (has_tag(text, tag)) {
-            return null;
-        }
         int end = text.length;
         while (end > 0 && (text[end - 1] == '\n' || is_line_space(text[end - 1]))) {
             end--;
@@ -154,7 +190,11 @@ public class CardSuggestionsPresenter : Object {
         }
         var content = text.substring(0, end);
         var line_start = content.last_index_of_char('\n') + 1;
-        if (is_tag_line(content.substring(line_start))) {
+        var last_line = content.substring(line_start);
+        if (is_tag_line(last_line)) {
+            if (("#" + tag) in last_line.ascii_down().replace("\t", " ").replace("\r", " ").split(" ")) {
+                return null;
+            }
             return new TagInsertion(end, " #" + tag);
         }
         return new TagInsertion(end, "\n\n#" + tag);
@@ -206,27 +246,6 @@ public class CardSuggestionsPresenter : Object {
             tags++;
         }
         return tags > 0;
-    }
-
-    // Whether [text] has #[tag] where core reads a tag: at the start or after a space or one of
-    // ([{>,.;:!? and not followed by more tag characters. Unlike core, it doesn't skip code.
-    private static bool has_tag(string text, string tag) {
-        var lower = text.ascii_down();
-        var needle = "#" + tag.ascii_down();
-        int from = 0;
-        while (true) {
-            var at = lower.index_of(needle, from);
-            if (at < 0) {
-                return false;
-            }
-            var after = at + needle.length;
-            bool starts = at == 0 || lower[at - 1].isspace() || "([{>,.;:!?".index_of_char(lower[at - 1]) >= 0;
-            bool ends = after >= lower.length || !is_tag_char(lower[after]);
-            if (starts && ends) {
-                return true;
-            }
-            from = at + 1;
-        }
     }
 
     // The cards in [keys] that another matches exactly, by the key given for each, such as
