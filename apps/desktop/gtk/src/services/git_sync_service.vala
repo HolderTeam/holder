@@ -47,15 +47,26 @@ public class GitRepoCreateResult : Object {
     }
 }
 
+public errordomain GitRemoteSetupError {
+    REMOTE_SAVED
+}
+
 public class GitRemoteApplyResult : Object {
     public GitTestRemoteResult? test_result { get; construct; }
     public GitPushResult? push_result { get; construct; }
     public GitSyncResult? sync_result { get; construct; }
+    public bool previous_remote_restored { get; construct; }
+
+    public bool remote_saved {
+        get { return test_result?.status == "reachable" && !previous_remote_restored; }
+    }
 
     public GitRemoteApplyResult(GitTestRemoteResult? test_result,
                                 GitPushResult? push_result,
-                                GitSyncResult? sync_result = null) {
-        Object(test_result: test_result, push_result: push_result, sync_result: sync_result);
+                                GitSyncResult? sync_result = null,
+                                bool previous_remote_restored = false) {
+        Object(test_result: test_result, push_result: push_result, sync_result: sync_result,
+               previous_remote_restored: previous_remote_restored);
     }
 }
 
@@ -194,23 +205,87 @@ public class GitSyncService : Object {
         });
     }
 
+    public static async Project read_setup_project(IHolderApi api, string project_id) throws Error {
+        var projects = yield api.list_projects();
+        foreach (var project in projects) {
+            if (project.project_id == project_id) {
+                return project;
+            }
+        }
+        throw new IOError.NOT_FOUND("The selected project could not be found.");
+    }
+
+    public static async void require_unconfigured_project(IHolderApi api, string project_id) throws Error {
+        var project = yield read_setup_project(api, project_id);
+        if ((project.git_remote_url ?? "").strip() != "") {
+            throw new IOError.EXISTS(
+                "This project already has a repository. Use “Change remote” to choose a different one."
+            );
+        }
+    }
+
     public virtual async GitRemoteApplyResult configure_remote_and_sync(IHolderApi api,
                                                                          string project_id,
                                                                          string remote_url,
-                                                                         string branch) throws Error {
+                                                                         string branch,
+                                                                         string? expected_remote) throws Error {
         var test_result = yield api.test_project_git_remote(project_id, remote_url);
         if (test_result.status != "reachable") {
             return new GitRemoteApplyResult(test_result, null);
         }
 
-        yield api.set_project_git_remote(project_id, remote_url);
-        if (test_result.remote_has_head) {
-            var sync_result = yield api.sync_project_git(project_id, branch);
-            return new GitRemoteApplyResult(test_result,
-                sync_result.push_attempted ? sync_result.push : null, sync_result);
+        // Probe and GitHub setup can take a while. Check the URL again before writing it.
+        var project = yield read_setup_project(api, project_id);
+        var previous_remote = (project.git_remote_url ?? "").strip();
+        if (previous_remote != (expected_remote ?? "").strip()) {
+            throw new IOError.BUSY("The saved repository changed during setup. Review its URL and try again.");
         }
-        var push_result = yield api.push_project_git(project_id, branch, true);
-        return new GitRemoteApplyResult(test_result, push_result);
+
+        var history = api as IProjectHistoryApi;
+        bool replacing = previous_remote != "" && previous_remote != remote_url;
+        ProjectHistoryPage? baseline = null;
+        GitSyncResult? sync_result = null;
+        GitPushResult? push_result = null;
+
+        yield api.set_project_git_remote(project_id, remote_url);
+        try {
+            if (replacing && history != null) {
+                // Saving the URL can itself commit project metadata. Detect history changes
+                // from that point so a failed pull that already integrated commits isn't rolled back.
+                baseline = yield history.list_project_history(project_id, 1);
+            }
+            if (test_result.remote_has_head && branch.strip() == "") {
+                sync_result = yield api.sync_project_git(project_id);
+                push_result = sync_result.push_attempted ? sync_result.push : null;
+            } else {
+                // The daemon's pull follows the remote default. A named branch is a push target.
+                push_result = yield api.push_project_git(project_id, branch, true);
+            }
+        } catch (Error e) {
+            // A transport error doesn't tell us whether the daemon has applied the pull or push.
+            throw new GitRemoteSetupError.REMOTE_SAVED(e.message);
+        }
+
+        bool failed = (sync_result != null && sync_result.pull.status != "succeeded") ||
+                      (push_result?.status != "pushed" && push_result?.status != "up_to_date");
+        bool restored = false;
+        if (failed && history != null && baseline != null) {
+            try {
+                var after_sync = yield history.list_project_history(project_id, 1);
+                var current = yield read_setup_project(api, project_id);
+                if (after_sync.head_oid == baseline.head_oid && current.git_remote_url == remote_url) {
+                    yield api.set_project_git_remote(project_id, previous_remote);
+                    restored = true;
+                }
+            } catch (Error e) {
+                string details = sync_result?.pull.status == "failed"
+                    ? sync_result.pull.error_message
+                    : push_result?.error_message ?? "";
+                throw new IOError.FAILED("%s\nCould not restore the previous repository: %s".printf(
+                    details, e.message).strip());
+            }
+        }
+        return new GitRemoteApplyResult(test_result, push_result, sync_result, restored);
     }
 }
 

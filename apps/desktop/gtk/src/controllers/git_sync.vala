@@ -171,8 +171,9 @@ public class GitSyncController : Object {
     public async GitRemoteApplyResult configure_remote_and_sync(IHolderApi api,
                                                                  string project_id,
                                                                  string remote_url,
-                                                                 string branch) throws Error {
-        return yield service.configure_remote_and_sync(api, project_id, remote_url, branch);
+                                                                 string branch,
+                                                                 string? expected_remote) throws Error {
+        return yield service.configure_remote_and_sync(api, project_id, remote_url, branch, expected_remote);
     }
 
     private static string format_push_commit_suffix(GitPushResult push_result) {
@@ -200,7 +201,8 @@ public class GitSyncController : Object {
             api,
             selected_project.project_id,
             remote_url,
-            branch
+            branch,
+            selected_project.git_remote_url
         );
 
         var test_result = apply_result.test_result;
@@ -234,7 +236,9 @@ public class GitSyncController : Object {
             }
             if ((sync_outcome == null || sync_outcome.error_title == "") &&
                 (push_result.status == "pushed" || push_result.status == "up_to_date")) {
-                toast_message = "Git remote configured and synced.";
+                toast_message = test_result?.remote_has_head == true && branch != ""
+                    ? "Git remote configured."
+                    : "Git remote configured and synced.";
             }
             activity_requested(
                 "result.git.push",
@@ -254,22 +258,16 @@ public class GitSyncController : Object {
             lines.append("Push: not run");
         }
 
-        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message,
-            test_result?.status == "reachable", sync_outcome);
-    }
-
-    private void require_unconfigured_project(Project project) throws Error {
-        if ((project.git_remote_url ?? "").strip() != "") {
-            throw new IOError.FAILED(
-                "This project already has a repository. Use “Change remote” to choose a different one."
-            );
+        if (apply_result.previous_remote_restored) {
+            lines.append("\nPrevious repository restored.");
         }
+        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message, apply_result.remote_saved, sync_outcome);
     }
 
     public async GitHubCliAutoSyncFlowResult run_github_cli_auto_sync_flow(IHolderApi api,
                                                                             Project selected_project,
                                                                             string username) throws Error {
-        require_unconfigured_project(selected_project);
+        yield GitSyncService.require_unconfigured_project(api, selected_project.project_id);
         var repo_name = normalize_repository_name(selected_project.name ?? "");
         if (repo_name.length == 0) {
             throw new IOError.FAILED(
@@ -293,7 +291,8 @@ public class GitSyncController : Object {
             api,
             selected_project.project_id,
             remote_url,
-            ""
+            "",
+            null
         );
         var test_result = apply_result.test_result;
         var push_result = apply_result.push_result;
@@ -353,13 +352,14 @@ public class GitSyncController : Object {
                                                                          Project selected_project,
                                                                          string username,
                                                                          string repo_name) throws Error {
-        require_unconfigured_project(selected_project);
+        yield GitSyncService.require_unconfigured_project(api, selected_project.project_id);
         var remote_url = GitSyncGuided.github_ssh_remote(username, repo_name);
         var apply_result = yield configure_remote_and_sync(
             api,
             selected_project.project_id,
             remote_url,
-            ""
+            "",
+            null
         );
         var test_result = apply_result.test_result;
         var push_result = apply_result.push_result;
@@ -438,7 +438,7 @@ public class GitSyncController : Object {
         }
 
         return new GitHubGuidedSyncFlowResult(lines.str.strip(), toast_message,
-            test_result?.status == "reachable", sync_outcome);
+            apply_result.remote_saved, sync_outcome);
     }
 
     public async GitHubRepoVerifyFlowResult verify_github_repository_exists_flow(string username,
