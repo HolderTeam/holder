@@ -1509,15 +1509,17 @@ object HolderNative {
 
     /** [terms]' counts across [projectId]'s live cards (see get_term_statistics), by
      * tokenize's stems forms in [language]. Counting writes derived rows on the derived lane, in
-     * reads of [TERM_READ_BUDGET_MS] each, and gives way whenever the save lane is busy. Stops
-     * after [patienceMs] with the last result, which says whether it is complete. */
+     * reads of up to [TERM_READ_BUDGET_MS] each, and gives way whenever the save lane is busy.
+     * Each read counts for no longer than the patience left when it starts, so it stops after
+     * [patienceMs] with the last result, which says whether it is complete; with no patience,
+     * after one short read. */
     fun termStatistics(
         projectId: String,
         language: String?,
         terms: List<String>,
         patienceMs: Long = TERM_PATIENCE_MS,
-    ): TermStatistics = inShortReads(patienceMs, { it.complete }) { handle ->
-        Search.getTermStatistics(handle, TermStatisticsRequest(projectId, language, terms, TERM_READ_BUDGET_MS))
+    ): TermStatistics = inShortReads(patienceMs, { it.complete }) { handle, budgetMs ->
+        Search.getTermStatistics(handle, TermStatisticsRequest(projectId, language, terms, budgetMs))
     }
 
     /** The phrases that best say what [cardId] is about among [projectId]'s cards (see
@@ -1566,10 +1568,13 @@ object HolderNative {
      * A read that stopped early may have given way to a save: the next waits until the save
      * lane is idle, so the save goes first. Derived rows only, so no call counts as a change
      * for sync. */
-    private fun <T> inShortReads(patienceMs: Long, done: (T) -> Boolean, read: (Long) -> T): T {
+    private fun <T> inShortReads(patienceMs: Long, done: (T) -> Boolean, read: (Long, Int) -> T): T {
         val until = System.nanoTime() + patienceMs * 1_000_000
         while (true) {
-            val result = derivedLane.callWithoutChange(read)
+            // The budget as the read starts, after any wait for the lane.
+            val result = derivedLane.callWithoutChange { handle ->
+                read(handle, termReadBudgetMs((until - System.nanoTime()) / 1_000_000))
+            }
             if (done(result)) return result
             val leftMs = (until - System.nanoTime()) / 1_000_000
             if (leftMs <= 0 || !saveLane.awaitIdle(leftMs)) return result
@@ -2103,9 +2108,20 @@ object HolderNative {
     )
 }
 
-/** One term-count read on the save lane: long enough to count a few cards, short enough that a
- * save waiting behind it isn't noticed. */
-private const val TERM_READ_BUDGET_MS = 50
+/** One term-count read on the derived lane. Saves don't wait for it: counting stops after the
+ * card it is on whenever one is waiting. So it can be long, and each read's setup, which grows
+ * with the project, is paid rarely: with 50 ms, a 10,000-card project took 35 minutes on a
+ * moto g6. */
+private const val TERM_READ_BUDGET_MS = 1_000
+
+/** A read too short to count is no read; one this long counts a few cards. */
+private const val TERM_READ_MIN_MS = 50
+
+/** The budget of a term-count read starting with [leftMs] of the caller's patience: what is left,
+ * up to [TERM_READ_BUDGET_MS], and never less than [TERM_READ_MIN_MS], so a caller with no
+ * patience still gets one short read. */
+internal fun termReadBudgetMs(leftMs: Long): Int =
+    leftMs.coerceIn(TERM_READ_MIN_MS.toLong(), TERM_READ_BUDGET_MS.toLong()).toInt()
 
 /** How long [HolderNative.termStatistics] keeps counting before giving what it has. */
 private const val TERM_PATIENCE_MS = 10_000L
