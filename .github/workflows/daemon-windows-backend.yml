@@ -42,7 +42,7 @@ jobs:
           build-type: ${{ inputs.build_type }}
 
       - name: Set up MSVC developer environment
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ./.github/actions/msvc-env
 
       - name: Set vcpkg paths
         shell: pwsh

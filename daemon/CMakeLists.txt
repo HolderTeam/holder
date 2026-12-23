@@ -569,12 +569,16 @@ else()
   target_compile_definitions(holderd PRIVATE HOLDER_ENABLE_ENCRYPTED_GIT=0)
 endif()
 
-# GCC 12 and 13 report -Warray-bounds inside fmt v9's basic_memory_buffer growth code (reached
-# through spdlog) when optimising; it is a false positive in the library, and GCC 14 does not
-# report it. Only those compilers are told to skip the check, so newer GCC and Clang keep it.
+# GCC 12 and 13 report -Warray-bounds and -Wstringop-overflow inside fmt v9's
+# basic_memory_buffer growth code (reached through spdlog) when optimising, in whichever file
+# happens to inline it; they are false positives in the library
+# (https://github.com/fmtlib/fmt/issues/3533), and GCC 14 does not report them. Only those
+# compilers, with fmt 9 (found through spdlog), are told to skip the checks, so newer GCC and
+# Clang keep them.
 set(HOLDER_GCC_FMT_FALSE_POSITIVE "")
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14)
-  set(HOLDER_GCC_FMT_FALSE_POSITIVE -Wno-array-bounds)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14
+   AND fmt_VERSION VERSION_GREATER_EQUAL 9 AND fmt_VERSION VERSION_LESS 10)
+  set(HOLDER_GCC_FMT_FALSE_POSITIVE -Wno-array-bounds -Wno-stringop-overflow)
 endif()
 
 # Warnings (GNU/Clang)
@@ -851,21 +855,4 @@ include(CTest)
 if(BUILD_TESTING)
   enable_testing()
   add_subdirectory(tests)
-endif()
-
-# GCC 13 reports a false -Wstringop-overflow in fmt 9's bigint buffer growth.
-# Limit the workaround to the affected source and dependency/compiler versions.
-# https://github.com/fmtlib/fmt/issues/3533
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
-   AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 13
-   AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 14
-   AND fmt_VERSION VERSION_GREATER_EQUAL 9
-   AND fmt_VERSION VERSION_LESS 10)
-  set(HOLDER_FMT_WARNING_TARGETS holderd)
-  if(TARGET holder_daemon_tests)
-    list(APPEND HOLDER_FMT_WARNING_TARGETS holder_daemon_tests)
-  endif()
-  set_property(SOURCE src/api/routes/ai/runs/AiRunPostRoute.cpp
-    TARGET_DIRECTORY ${HOLDER_FMT_WARNING_TARGETS}
-    APPEND PROPERTY COMPILE_OPTIONS -Wno-stringop-overflow)
 endif()

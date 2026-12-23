@@ -135,7 +135,7 @@ jobs:
 
       - name: Set up MSVC
         if: (steps.shelf.outputs.found == 'false' || inputs.measure_cache) && runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ./.github/actions/msvc-env
 
       - name: Set vcpkg paths
         if: (steps.shelf.outputs.found == 'false' || inputs.measure_cache) && runner.os == 'Windows'

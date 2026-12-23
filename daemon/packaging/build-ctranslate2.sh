@@ -8,6 +8,8 @@ shift 3
 cmake_command="${HOLDER_CMAKE_COMMAND:-cmake}"
 packaging_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Pinned upstream code: its warnings are upstream's to fix. As _INIT, -w joins the flags the
+# environment gives, such as Debian's hardening, rather than replacing them.
 platform_options=()
 case "$(uname -s)" in
   Linux|FreeBSD)
@@ -22,6 +24,7 @@ esac
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
   -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DBUILD_SHARED_LIBS=ON -DBUILD_CLI=OFF -DBUILD_TESTS=OFF \
   -DWITH_MKL=OFF -DWITH_RUY=ON -DRUY_MINIMAL_BUILD=ON -DOPENMP_RUNTIME=NONE \
+  -DCMAKE_C_FLAGS_INIT=-w -DCMAKE_CXX_FLAGS_INIT=-w \
   "${platform_options[@]}" "$@"
 "$cmake_command" --build "$build_dir"
 "$cmake_command" --install "$build_dir"

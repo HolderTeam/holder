@@ -25,6 +25,13 @@ class NativeReuseTests(unittest.TestCase):
         self.assertNotEqual(CI.recipe({'steps': [upload]}),
                             CI.recipe({'steps': [{**upload, 'with': {**upload['with'], 'path': 'different'}}]}))
 
+    def test_the_msvc_setup_is_an_input_on_windows_only(self):
+        for suite in ('core', 'daemon', 'python'):
+            with self.subTest(suite=suite):
+                self.assertIn('.github/actions/msvc-env', CI.source_inputs(suite, 'windows'))
+                self.assertNotIn('.github/actions/msvc-env', CI.source_inputs(suite, 'macos'))
+                self.assertIn('.github/actions/core-sdk', CI.source_inputs(suite, 'macos'))
+
     def test_reuse_requires_matching_inputs_and_a_successful_native_job_from_main(self):
         current = yaml.safe_load((ROOT / CI.WORKFLOW).read_text())['jobs']['core-macos']
         prior = {**current, 'if': 'different scheduling', 'needs': ['old-gate']}
