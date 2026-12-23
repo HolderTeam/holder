@@ -59,7 +59,7 @@ jobs:
           mkdir -p "$root/relocated" "$root/smoke"
           mv "$root/install" "$root/relocated/install"
           prefix="$root/relocated/install"
-          lipo -verify_arch arm64 "$prefix/lib/libctranslate2.4.dylib"
+          lipo "$prefix/lib/libctranslate2.4.dylib" -verify_arch arm64
           cat > "$root/smoke/CMakeLists.txt" <<'EOF'
           cmake_minimum_required(VERSION 3.20)
           project(holder_ctranslate2_smoke LANGUAGES CXX)
