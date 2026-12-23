@@ -1525,14 +1525,24 @@ public class MainWindow : Adw.ApplicationWindow {
         PrimaryTranslationSettings? settings = null;
         var other_results = new Gee.ArrayList<SavedPdfTranslation>();
         bool primary_is_current = false;
+        var fast_until = get_monotonic_time() + pdf_poll_fast_window_ms * TimeSpan.MILLISECOND;
+        uint delay_ms = 500;
         try {
-            if (primary_api != null) {
+            while (primary_api != null) {
                 try {
                     settings = yield primary_api.get_primary_translation_settings();
+                    break;
                 } catch (Error e) {
                     debug("Could not read the PDF's Primary language: %s", e.message);
+                    if (!watch_primary || !(e is ApiError.TRANSPORT)) break;
                 }
+                yield wait_for_pdf_translation_lookup(pdf_poll_delay(fast_until, delay_ms));
+                if (generation != pdf_translation_lookup_generation ||
+                    !is_translation_source_current(ticket, api, extraction_id)) return;
+                delay_ms = uint.min(delay_ms * 2, 5000);
             }
+            if (generation != pdf_translation_lookup_generation ||
+                !is_translation_source_current(ticket, api, extraction_id)) return;
             Gee.ArrayList<SavedPdfTranslation> results;
             if (settings == null || primary_api == null) {
                 results = yield api.list_pdf_translations(project_id, extraction_id);
@@ -1555,7 +1565,20 @@ public class MainWindow : Adw.ApplicationWindow {
         if (generation != pdf_translation_lookup_generation ||
             !is_translation_source_current(ticket, api, extraction_id) || primary_api == null) return;
         try {
-            var needs = yield primary_api.get_automatic_pdf_translation_needs(project_id, extraction_id);
+            AutomaticPdfTranslationNeeds needs;
+            while (true) {
+                try {
+                    needs = yield primary_api.get_automatic_pdf_translation_needs(project_id, extraction_id);
+                    break;
+                } catch (ApiError.TRANSPORT e) {
+                    if (!watch_primary) throw e;
+                    debug("Will retry automatic PDF translation requirements: %s", e.message);
+                }
+                yield wait_for_pdf_translation_lookup(pdf_poll_delay(fast_until, delay_ms));
+                if (generation != pdf_translation_lookup_generation ||
+                    !is_translation_source_current(ticket, api, extraction_id)) return;
+                delay_ms = uint.min(delay_ms * 2, 5000);
+            }
             if (generation != pdf_translation_lookup_generation ||
                 !is_translation_source_current(ticket, api, extraction_id)) return;
             asset_preview.show_automatic_translation_needs(needs);
@@ -1564,18 +1587,19 @@ public class MainWindow : Adw.ApplicationWindow {
 
             // Pack installation and settings updates only schedule the daemon's work.
             // Recheck the target list without repeating the full language/model scan.
-            var fast_until = get_monotonic_time() + pdf_poll_fast_window_ms * TimeSpan.MILLISECOND;
-            uint delay_ms = 500;
             while (true) {
-                Timeout.add(pdf_poll_delay(fast_until, delay_ms), () => {
-                    find_pdf_translation.callback();
-                    return Source.REMOVE;
-                });
-                yield;
+                yield wait_for_pdf_translation_lookup(pdf_poll_delay(fast_until, delay_ms));
                 if (generation != pdf_translation_lookup_generation ||
                     !is_translation_source_current(ticket, api, extraction_id)) return;
-                var results = yield primary_api.list_pdf_translations_in_language(
-                    project_id, extraction_id, settings.language);
+                delay_ms = uint.min(delay_ms * 2, 5000);
+                Gee.ArrayList<SavedPdfTranslation> results;
+                try {
+                    results = yield primary_api.list_pdf_translations_in_language(
+                        project_id, extraction_id, settings.language);
+                } catch (ApiError.TRANSPORT e) {
+                    debug("Will retry automatic PDF translation lookup: %s", e.message);
+                    continue;
+                }
                 if (generation != pdf_translation_lookup_generation ||
                     !is_translation_source_current(ticket, api, extraction_id)) return;
                 if (has_current_pdf_translation(results)) {
@@ -1583,11 +1607,18 @@ public class MainWindow : Adw.ApplicationWindow {
                     show_pdf_translations(results);
                     return;
                 }
-                delay_ms = uint.min(delay_ms * 2, 5000);
             }
         } catch (Error e) {
             debug("Could not check automatic translation: %s", e.message);
         }
+    }
+
+    private async void wait_for_pdf_translation_lookup(uint delay_ms) {
+        Timeout.add(delay_ms, () => {
+            wait_for_pdf_translation_lookup.callback();
+            return Source.REMOVE;
+        });
+        yield;
     }
 
     private bool has_current_pdf_translation(Gee.ArrayList<SavedPdfTranslation> results) {
