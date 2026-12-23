@@ -101,14 +101,16 @@ public class PdfTranslation : Object {
 public class SavedPdfTranslation : Object {
     public string resource_id { get; private set; }
     public string? label { get; private set; }
+    public string? target_language { get; private set; }
     public int64? created_at;
     public bool? automatic;
     public bool? source_is_current;
 
     public SavedPdfTranslation(string resource_id, string? label, int64? created_at, bool? automatic,
-                               bool? source_is_current) {
+                               bool? source_is_current, string? target_language = null) {
         this.resource_id = resource_id;
         this.label = label;
+        this.target_language = target_language;
         this.created_at = created_at;
         this.automatic = automatic;
         this.source_is_current = source_is_current;

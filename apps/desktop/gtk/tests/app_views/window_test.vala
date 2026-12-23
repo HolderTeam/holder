@@ -292,7 +292,8 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         }
         var results = new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
         if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
-            stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current));
+            stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current,
+            stored_translation.payload.get_string_member_with_default("target_language", null)));
         if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
             alternative_translation.resource_id, null, null, null, false));
         return results;
@@ -1381,8 +1382,8 @@ private void test_translate_saved_pdf_text() {
     av_settle();
     assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
     assert(api.translation_discards == 2);
-    assert(preview_button(pane, "Open Saved Translation").get_visible());
-    preview_button(pane, "Open Saved Translation").clicked();
+    assert(preview_button(pane, "Translation").get_visible());
+    preview_button(pane, "Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
     assert(f.shows_label("Reviewed copy · Reviewed · Earlier source revision"));
     preview_button(pane, "Back to PDF Text").clicked();
@@ -1400,7 +1401,7 @@ private void test_translate_saved_pdf_text() {
     assert(f.shows_label("Saved English translation") && api.translation_saves == 1);
     preview_button(pane, "Back to PDF Text").clicked();
     assert(reader.buffer.text == "Texte français 2");
-    preview_button(pane, "Open Saved Translation").clicked();
+    preview_button(pane, "Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 2 && reader.buffer.text == "English page 2"));
     preview_button(pane, "Back to PDF Text").clicked();
     Gtk.MenuButton? menu = null;
@@ -1450,7 +1451,7 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings)
     assert(wait_for_condition(() => api.needs_lookups == 1));
 
     if (change_settings) workspace.automatic_translation_settings_changed();
-    var read = preview_button(pane, "Open Saved Translation");
+    var read = preview_button(pane, "Translation");
     assert(wait_for_condition(() => api.primary_lookups >= (change_settings ? 3 : 2)));
     assert(!read.get_visible());
     var provenance = new Json.Object();
@@ -1463,11 +1464,14 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings)
     var payload = new Json.Object();
     payload.set_object_member("provenance", provenance);
     payload.set_array_member("pages", pages);
+    payload.set_string_member("target_language", "en");
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
     assert(api.needs_lookups == (change_settings ? 2 : 1));
     assert(read.get_mapped() && f.preview_state() == "pdf");
+    assert(read.label == "English Translation");
+    assert(read.get_prev_sibling() == preview_button(pane, "Text"));
     assert(f.shows_label("Page 2 of 11"));
     assert(api.translation_reads == 0);
     read.clicked();

@@ -211,7 +211,8 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
                 ApiParsersCommon.nullable_string_member_or_null(fields, "label"),
                 ApiParsersCommon.nullable_int_member_or_null(fields, "created_at"),
                 ApiParsersCommon.nullable_boolean_member_or_null(fields, "automatic"),
-                ApiParsersCommon.nullable_boolean_member_or_null(fields, "source_is_current")));
+                ApiParsersCommon.nullable_boolean_member_or_null(fields, "source_is_current"),
+                target_language));
         }
         return results;
     }
