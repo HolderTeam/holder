@@ -9,12 +9,13 @@ mkdir -p "$dir"
 found=false
 if curl -fsSL --retry 3 -o "$dir/packages.sha256" "$url/packages.sha256"; then
   while read -r sum name; do
-    # A manifest may name only plain .deb filenames inside the bundle.
-    if [[ ! "$sum" =~ ^[0-9a-f]{64}$ || ! "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9.+_-]*\.deb$ ]]; then
+    # A manifest may name only plain .deb filenames inside the bundle; Debian versions use ~.
+    if [[ ! "$sum" =~ ^[0-9a-f]{64}$ || ! "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9.+~_-]*\.deb$ ]]; then
       echo 'Invalid package manifest' >&2
       exit 1
     fi
-    curl -fsSL --retry 3 -o "$dir/$name" "$url/$name"
+    # GitHub stores release assets with ~ as ., so fetch that name and keep the package's own.
+    curl -fsSL --retry 3 -o "$dir/$name" "$url/${name//\~/.}"
   done < "$dir/packages.sha256"
   (cd "$dir" && sha256sum -c packages.sha256)
   found=true
