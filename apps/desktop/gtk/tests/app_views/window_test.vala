@@ -292,7 +292,8 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         }
         var results = new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
         if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
-            stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current));
+            stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current,
+            stored_translation.payload.get_string_member_with_default("target_language", null)));
         if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
             alternative_translation.resource_id, null, null, null, false));
         return results;
@@ -420,6 +421,7 @@ private class WindowFixture : Object {
     public int startup_width = 1400;
     public int startup_height = 900;
     public HolderLinux.MainWindow window;
+    public bool advance_to_slow_pdf_polling = false;
 
     public WindowFixture() {
         // The editor writes recovery drafts under the user state directory a moment after an
@@ -457,6 +459,10 @@ private class WindowFixture : Object {
         services.uri_launcher = launcher;
         services.file_picker = picker;
         services.recovery_service = recovery;
+        if (advance_to_slow_pdf_polling) {
+            services.pdf_poll_fast_window_ms = 100;
+            services.pdf_poll_slow_delay_ms = 75;
+        }
         window = new HolderLinux.MainWindow(app(), startup_width, startup_height, services);
         window.present();
     }
@@ -1381,8 +1387,8 @@ private void test_translate_saved_pdf_text() {
     av_settle();
     assert(reader.buffer.text == "Texte français 2" && api.translation_saves == 0);
     assert(api.translation_discards == 2);
-    assert(preview_button(pane, "Open Saved Translation").get_visible());
-    preview_button(pane, "Open Saved Translation").clicked();
+    assert(preview_button(pane, "Translation").get_visible());
+    preview_button(pane, "Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 1 && reader.buffer.text == "Earlier English page 2"));
     assert(f.shows_label("Reviewed copy · Reviewed · Earlier source revision"));
     preview_button(pane, "Back to PDF Text").clicked();
@@ -1400,7 +1406,7 @@ private void test_translate_saved_pdf_text() {
     assert(f.shows_label("Saved English translation") && api.translation_saves == 1);
     preview_button(pane, "Back to PDF Text").clicked();
     assert(reader.buffer.text == "Texte français 2");
-    preview_button(pane, "Open Saved Translation").clicked();
+    preview_button(pane, "Translation").clicked();
     assert(wait_for_condition(() => api.translation_reads == 2 && reader.buffer.text == "English page 2"));
     preview_button(pane, "Back to PDF Text").clicked();
     Gtk.MenuButton? menu = null;
@@ -1427,11 +1433,11 @@ private void test_translate_saved_pdf_text() {
     f.destroy();
 }
 
-private void test_open_pdf_waits_for_automatic_translation() {
+private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false) {
     var f = new WindowFixture();
+    f.advance_to_slow_pdf_polling = slow_polling;
     var api = new WindowAutomaticTranslationApi();
     prepare_pdf_search(api);
-    api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
@@ -1444,12 +1450,16 @@ private void test_open_pdf_waits_for_automatic_translation() {
     w.apply_card_attachments(attachments);
     workspace.asset_preview_toggled(true);
     assert(wait_for_condition(() => f.preview_state() == "pdf"));
-    ((Gtk.ToggleButton) preview_button(pane, "Show saved PDF text")).set_active(true);
+    preview_button(pane, "Next page").clicked();
+    assert(wait_for_condition(() => api.pdf_text_reads == 1));
+    assert(api.needs_lookups == 0);
+    if (slow_polling) assert(wait_for_condition(() => api.pdf_text_reads >= 3));
+    api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
     assert(wait_for_condition(() => api.needs_lookups == 1));
 
-    workspace.automatic_translation_settings_changed();
-    var read = preview_button(pane, "Open Saved Translation");
-    assert(wait_for_condition(() => api.primary_lookups >= 3));
+    if (change_settings) workspace.automatic_translation_settings_changed();
+    var read = preview_button(pane, "Translation");
+    assert(wait_for_condition(() => api.primary_lookups >= (change_settings || slow_polling ? 3 : 2)));
     assert(!read.get_visible());
     var provenance = new Json.Object();
     provenance.set_string_member("instructions", "Preserve headings in the English translation");
@@ -1461,13 +1471,67 @@ private void test_open_pdf_waits_for_automatic_translation() {
     var payload = new Json.Object();
     payload.set_object_member("provenance", provenance);
     payload.set_array_member("pages", pages);
+    payload.set_string_member("target_language", "en");
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
-    assert(api.needs_lookups == 2);
+    assert(api.needs_lookups == (change_settings ? 2 : 1));
+    assert(read.get_mapped() && f.preview_state() == "pdf");
+    assert(read.label == "English Translation");
+    assert(read.get_prev_sibling() == preview_button(pane, "Text"));
+    assert(f.shows_label("Page 2 of 11"));
+    assert(api.translation_reads == 0);
     read.clicked();
     assert(wait_for_condition(() => f.shows_label("Saved English translation · Review unchanged page 2")));
+    assert(f.preview_state() == "pdf-text" && f.shows_label("Page 2 of 2"));
     assert(!f.shows_label("Preserve headings in the English translation"));
+    f.destroy();
+}
+
+private void test_review_ocr_while_automatic_extraction_is_pending() {
+    var f = new WindowFixture();
+    f.advance_to_slow_pdf_polling = true;
+    var api = new WindowAutomaticTranslationApi();
+    prepare_pdf_search(api);
+    api.ocr_pages = { "Manual OCR preview" };
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    var pane = workspace.asset_preview;
+    var resource = api.picked_resource;
+    var attachments = new Gee.ArrayList<HolderLinux.CardAttachment>();
+    attachments.add(new HolderLinux.CardAttachment("c1", resource, resource.assets[1]));
+    f.window.apply_card_attachments(attachments);
+    workspace.asset_preview_toggled(true);
+    assert(wait_for_condition(() => f.preview_state() == "pdf"));
+    ((Gtk.ToggleButton) preview_button(pane, "Text")).set_active(true);
+
+    var review = preview_button(pane, "Review OCR…");
+    assert(wait_for_condition(() => review.get_mapped() && review.get_sensitive()));
+    assert(api.current_pdf_pages.length == 0);
+    review.clicked();
+    preview_button(pane, "Preview OCR").clicked();
+    assert(wait_for_condition(() => f.shows_label("Unsaved OCR preview")));
+    assert(api.ocr_previews == 1 && api.ocr_extraction_id == null);
+
+    Gtk.TextView? reader = null;
+    foreach (var widget in av_descendants(pane.widget)) {
+        if (widget is Gtk.TextView) reader = (Gtk.TextView) widget;
+    }
+    assert(reader != null && reader.buffer.text == "Manual OCR preview");
+    api.current_pdf_pages = { "Automatic extraction" };
+    assert(wait_for_condition(() => api.needs_lookups == 1));
+    assert(reader.buffer.text == "Manual OCR preview");
+    assert(preview_button(pane, "Save Extracted Text").get_mapped());
+    preview_button(pane, "Cancel Review").clicked();
+    assert(reader.buffer.text == "Automatic extraction");
+    assert(api.ocr_saves == 0 && api.discarded_ocr_previews.size == 1);
+    workspace.asset_preview_toggled(false);
+    var lookups_at_close = api.primary_lookups;
+    var after_poll_interval = get_monotonic_time() + 600 * TimeSpan.MILLISECOND;
+    assert(wait_for_condition(() => get_monotonic_time() >= after_poll_interval));
+    assert(api.primary_lookups == lookups_at_close);
     f.destroy();
 }
 
@@ -3398,7 +3462,14 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
     av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
     av_add_test("/app_views/window/translate_saved_pdf_text", test_translate_saved_pdf_text);
-    av_add_test("/app_views/window/automatic_translation_refresh", test_open_pdf_waits_for_automatic_translation);
+    av_add_test("/app_views/window/automatic_translation_refresh",
+                () => test_open_pdf_waits_for_automatic_translation(false));
+    av_add_test("/app_views/window/automatic_translation_settings_refresh",
+                () => test_open_pdf_waits_for_automatic_translation(true));
+    av_add_test("/app_views/window/automatic_translation_slow_refresh",
+                () => test_open_pdf_waits_for_automatic_translation(false, true));
+    av_add_test("/app_views/window/review_ocr_during_automatic_extraction",
+                test_review_ocr_while_automatic_extraction_is_pending);
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
     av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
     av_add_test("/app_views/window/pdf_refresh_during_download",

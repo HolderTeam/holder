@@ -229,6 +229,13 @@ public class AssetPreviewPane : Object {
         text_button.set_active(true);
     }
 
+    internal void load_pdf_text_for_translation() {
+        if (text_button.get_visible() && saved_pages.length == 0 && !loading_saved_text &&
+            !ocr_review_controls.get_visible() && !translation_controls.get_visible()) {
+            request_saved_text(false);
+        }
+    }
+
     public void show_pdf(CardAttachment attachment, string cached_path, int page_number = 1,
                          SearchPdfResult? match = null) {
         set_header(attachment);
@@ -268,6 +275,11 @@ public class AssetPreviewPane : Object {
         loading_saved_text = false;
         saved_text_status.set_text("Could not load saved PDF text. " + message);
         update_pdf_view();
+    }
+
+    internal void show_pdf_extraction_pending() {
+        review_ocr_button.set_visible(ocr_supported);
+        saved_text_status.set_text("No saved text is available for this PDF yet.");
     }
 
     private void on_text_toggled() {
@@ -440,6 +452,8 @@ public class AssetPreviewPane : Object {
     internal void offer_saved_pdf_translations(Gee.ArrayList<SavedPdfTranslation> results) {
         saved_translation_available = results.size > 0;
         saved_translation_count = results.size;
+        var language = results.is_empty ? null : translation_language_name(results[0].target_language);
+        read_translation_button.set_label(language == null ? "Translation" : "%s Translation".printf(language));
         while (saved_translation_choices.get_first_child() != null) {
             saved_translation_choices.remove(saved_translation_choices.get_first_child());
         }
@@ -467,6 +481,7 @@ public class AssetPreviewPane : Object {
     private void open_saved_translation(SavedPdfTranslation? choice) {
         translation_controls.set_visible(true);
         set_translation_progress("Loading saved translation…");
+        text_button.set_active(true);
         update_pdf_view();
         saved_translation_requested(choice);
     }
@@ -508,7 +523,7 @@ public class AssetPreviewPane : Object {
             set_translation_progress(describe_saved_translation(choice));
         } else {
             var code = result.payload.get_string_member_with_default("target_language", "en");
-            var target = code == "en" ? "English" : code == "fr" ? "French" : code;
+            var target = translation_language_name(code) ?? code;
             set_translation_progress(result.resource_id == null
                 ? "Unsaved %s translation".printf(target)
                 : "Saved %s translation".printf(target));
@@ -612,11 +627,16 @@ public class AssetPreviewPane : Object {
         return index > 0 && index <= source_languages.size ? source_languages[(int) index - 1] : null;
     }
 
+    private static string? translation_language_name(string? code) {
+        if (code == "en") return "English";
+        if (code == "fr") return "French";
+        return null;
+    }
+
     private void build_translation(Gtk.Box text_box) {
         translate_button = new Gtk.Button.with_label("Translate to English") { halign = Gtk.Align.CENTER };
-        read_translation_button = new Gtk.Button.with_label("Open Saved Translation") { halign = Gtk.Align.CENTER };
+        read_translation_button = new Gtk.Button.with_label("Translation");
         text_box.append(translate_button);
-        text_box.append(read_translation_button);
         saved_translations_menu = new Gtk.MenuButton() { label = "Saved Translations", halign = Gtk.Align.CENTER };
         saved_translation_choices = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
         var choices_scroll = new Gtk.ScrolledWindow() {
@@ -719,7 +739,8 @@ public class AssetPreviewPane : Object {
     public void close_ocr_review() {
         if (!ocr_review_controls.get_visible()) return;
         reset_ocr_review();
-        show_saved_pdf_text(saved_pages);
+        if (loading_saved_text) update_pdf_view();
+        else show_saved_pdf_text(saved_pages);
     }
 
     private void reset_ocr_review() {
@@ -956,9 +977,11 @@ public class AssetPreviewPane : Object {
 
         text_button = new Gtk.ToggleButton.with_label("Text");
         text_button.set_tooltip_text("Show saved PDF text");
-        text_button.set_halign(Gtk.Align.CENTER);
         text_button.toggled.connect(on_text_toggled);
-        root.append(text_button);
+        var pdf_view_controls = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6) { halign = Gtk.Align.CENTER };
+        pdf_view_controls.append(text_button);
+        pdf_view_controls.append(read_translation_button);
+        root.append(pdf_view_controls);
 
         var pages = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         pages.set_halign(Gtk.Align.CENTER);
