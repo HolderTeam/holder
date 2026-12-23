@@ -85,7 +85,7 @@ private void gsu_test_manual_setup_without_a_branch_omits_it() {
     assert(!h.manual_status().get_text().contains("Branch:"));
 }
 
-private void gsu_test_an_unreachable_remote_skips_the_push_but_keeps_the_remote() {
+private void gsu_test_an_unreachable_remote_is_not_saved() {
     var h = gsu_unconfigured();
     h.api.test_project_git_remote_status = "unreachable";
     h.remote_entry().set_text(GSU_URL);
@@ -93,15 +93,14 @@ private void gsu_test_an_unreachable_remote_skips_the_push_but_keeps_the_remote(
 
     assert(wait_for_condition(() => h.manual_status().get_text().contains("Push: not run")));
     h.settle();
-    assert(h.api.set_project_git_remote_calls == 1);
+    assert(h.api.set_project_git_remote_calls == 0);
     assert(h.api.test_project_git_remote_calls == 1);
     assert(h.api.push_project_git_calls == 0);
     var summary = h.manual_status().get_text();
     assert(summary.contains("Remote test: unreachable"));
     assert(summary.contains("Push: not run"));
     assert(h.toasts.size == 0);
-    // The remote was saved, so the durable state is the configured card.
-    assert(h.state_page() == "configured");
+    assert(h.state_page() == "setup");
 }
 
 private void gsu_test_a_failed_push_is_described_without_a_success_toast() {
@@ -156,7 +155,7 @@ private void gsu_test_manual_setup_shows_progress_while_saving() {
     // Saving and testing go through the (fake) backend first; the push is what stalls.
     assert(wait_for_condition(() => h.api.has_stalled_push()));
     assert(!save.get_sensitive());
-    assert(h.manual_status().get_text() == "Saving remote and testing connectivity...");
+    assert(h.manual_status().get_text() == "Connecting to repository...");
     assert(h.api.set_project_git_remote_calls == 1);
     assert(h.state_page() == "setup");
 
@@ -423,7 +422,7 @@ public void register_git_sync_view_setup_tests() {
     Test.add_func(prefix + "manual/needs-api", gsu_test_manual_setup_needs_an_api_client);
     Test.add_func(prefix + "manual/success", gsu_test_manual_setup_saves_tests_and_pushes_with_the_branch);
     Test.add_func(prefix + "manual/no-branch", gsu_test_manual_setup_without_a_branch_omits_it);
-    Test.add_func(prefix + "manual/unreachable", gsu_test_an_unreachable_remote_skips_the_push_but_keeps_the_remote);
+    Test.add_func(prefix + "manual/unreachable", gsu_test_an_unreachable_remote_is_not_saved);
     Test.add_func(prefix + "manual/failed-push", gsu_test_a_failed_push_is_described_without_a_success_toast);
     Test.add_func(prefix + "manual/api-failures", gsu_test_manual_setup_reports_each_failing_api_call);
     Test.add_func(prefix + "manual/in-flight", gsu_test_manual_setup_shows_progress_while_saving);

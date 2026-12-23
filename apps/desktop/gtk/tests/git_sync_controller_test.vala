@@ -555,6 +555,29 @@ private void test_run_github_cli_auto_sync_flow_blank_create_failure_uses_defaul
     assert(out_result.status_text == "GitHub CLI setup failed: Repository could not be created.");
 }
 
+private void test_run_github_cli_auto_sync_flow_rejects_configured_projects() {
+    var service = new FakeGitSyncService();
+    var controller = new HolderLinux.GitSyncController(service);
+    var api = new HolderLinuxTests.MainControllerFakeApi();
+    var project = new HolderLinux.Project(
+        "p1", "Demo", "standard", "/tmp/demo", 1, 1, "git@github.com:alice/demo.git"
+    );
+
+    bool done = false;
+    controller.run_github_cli_auto_sync_flow.begin(api, project, "bob", (obj, res) => {
+        try {
+            controller.run_github_cli_auto_sync_flow.end(res);
+            assert_not_reached();
+        } catch (Error e) {
+            assert(e.message.contains("already has a repository"));
+        }
+        done = true;
+    });
+    assert(HolderLinuxTests.wait_for_condition(() => done));
+    assert(service.create_calls == 0);
+    assert(service.apply_calls == 0);
+}
+
 private void test_run_github_cli_auto_sync_flow_invalid_project_name_throws() {
     var controller = new HolderLinux.GitSyncController();
     var api = new HolderLinuxTests.MainControllerFakeApi();
@@ -988,6 +1011,8 @@ int main(string[] args) {
                   test_run_github_cli_auto_sync_flow_create_failure_returns_error_result);
     Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_blank_create_failure_uses_default_details",
                   test_run_github_cli_auto_sync_flow_blank_create_failure_uses_default_details);
+    Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_rejects_configured_projects",
+                  test_run_github_cli_auto_sync_flow_rejects_configured_projects);
     Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_invalid_project_name_throws",
                   test_run_github_cli_auto_sync_flow_invalid_project_name_throws);
     Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_appends_remote_error_and_handles_push_not_run",

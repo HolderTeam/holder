@@ -3,9 +3,10 @@ namespace HolderLinux {
 public class GitSyncApplyFlowResult : Object {
     public string summary_text { get; construct; }
     public string toast_message { get; construct; }
+    public bool remote_saved { get; construct; }
 
-    public GitSyncApplyFlowResult(string summary_text, string toast_message) {
-        Object(summary_text: summary_text, toast_message: toast_message);
+    public GitSyncApplyFlowResult(string summary_text, string toast_message, bool remote_saved) {
+        Object(summary_text: summary_text, toast_message: toast_message, remote_saved: remote_saved);
     }
 }
 
@@ -31,9 +32,10 @@ public class GitHubCliAutoSyncFlowResult : Object {
 public class GitHubGuidedSyncFlowResult : Object {
     public string status_text { get; construct; }
     public string toast_message { get; construct; }
+    public bool remote_saved { get; construct; }
 
-    public GitHubGuidedSyncFlowResult(string status_text, string toast_message = "") {
-        Object(status_text: status_text, toast_message: toast_message);
+    public GitHubGuidedSyncFlowResult(string status_text, string toast_message, bool remote_saved) {
+        Object(status_text: status_text, toast_message: toast_message, remote_saved: remote_saved);
     }
 }
 
@@ -228,12 +230,21 @@ public class GitSyncController : Object {
             lines.append("Push: not run");
         }
 
-        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message);
+        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message, test_result?.status == "reachable");
+    }
+
+    private void require_unconfigured_project(Project project) throws Error {
+        if ((project.git_remote_url ?? "").strip() != "") {
+            throw new IOError.FAILED(
+                "This project already has a repository. Use “Change remote” to choose a different one."
+            );
+        }
     }
 
     public async GitHubCliAutoSyncFlowResult run_github_cli_auto_sync_flow(IHolderApi api,
                                                                             Project selected_project,
                                                                             string username) throws Error {
+        require_unconfigured_project(selected_project);
         var repo_name = normalize_repository_name(selected_project.name ?? "");
         if (repo_name.length == 0) {
             throw new IOError.FAILED(
@@ -304,6 +315,10 @@ public class GitSyncController : Object {
             status.append("Push not run.");
         }
 
+        if (test_result?.status != "reachable") {
+            return new GitHubCliAutoSyncFlowResult(status.str, "", "Could not connect to repository",
+                status.str);
+        }
         return new GitHubCliAutoSyncFlowResult(status.str, toast_message);
     }
 
@@ -311,6 +326,7 @@ public class GitSyncController : Object {
                                                                          Project selected_project,
                                                                          string username,
                                                                          string repo_name) throws Error {
+        require_unconfigured_project(selected_project);
         var remote_url = GitSyncGuided.github_ssh_remote(username, repo_name);
         var apply_result = yield configure_remote_and_sync(
             api,
@@ -392,7 +408,7 @@ public class GitSyncController : Object {
             }
         }
 
-        return new GitHubGuidedSyncFlowResult(lines.str.strip(), toast_message);
+        return new GitHubGuidedSyncFlowResult(lines.str.strip(), toast_message, test_result?.status == "reachable");
     }
 
     public async GitHubRepoVerifyFlowResult verify_github_repository_exists_flow(string username,

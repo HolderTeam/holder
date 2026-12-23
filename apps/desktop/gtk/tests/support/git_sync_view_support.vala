@@ -555,7 +555,7 @@ public class GitSyncProviderUi : Object {
         template_label = (Gtk.Label) gsv_child(page, 8);
         branch = (Gtk.Entry) gsv_child(gsv_child(page, 9), 1);
         status = (Gtk.Label) gsv_child(page, 10);
-        apply = gsv_button(page, "Save + Test + Push");
+        apply = gsv_button(page, "Connect and sync");
         back = gsv_button(page, "Back");
     }
 

@@ -128,7 +128,7 @@ private void test_configure_remote_and_sync_skips_push_when_unreachable() {
     service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", (obj, res) => {
         try {
             var result = service.configure_remote_and_sync.end(res);
-            assert(api.set_project_git_remote_calls == 1);
+            assert(api.set_project_git_remote_calls == 0);
             assert(api.test_project_git_remote_calls == 1);
             assert(api.push_project_git_calls == 0);
             assert(result.test_result != null);
@@ -410,7 +410,7 @@ private void test_configure_remote_and_sync_propagates_set_remote_failure() {
     assert(wait_for_condition(() => done));
     assert(got_error);
     assert(api.set_project_git_remote_calls == 0);
-    assert(api.test_project_git_remote_calls == 0);
+    assert(api.test_project_git_remote_calls == 1);
     assert(api.push_project_git_calls == 0);
 }
 
@@ -432,7 +432,7 @@ private void test_configure_remote_and_sync_propagates_test_remote_failure() {
 
     assert(wait_for_condition(() => done));
     assert(got_error);
-    assert(api.set_project_git_remote_calls == 1);
+    assert(api.set_project_git_remote_calls == 0);
     assert(api.test_project_git_remote_calls == 0);
     assert(api.push_project_git_calls == 0);
 }

@@ -484,7 +484,7 @@ private void gfg_test_pushing_saves_the_remote_and_shows_the_configured_state() 
 
     assert(wait_for_condition(() => h.api.has_stalled_push(), 5000));
     assert(!push.get_sensitive());
-    assert(h.push_status().get_text() == "Saving remote and testing connectivity...");
+    assert(h.push_status().get_text() == "Connecting to repository...");
 
     h.api.release_stalled_push();
     assert(h.wait_for_toast("Git sync setup completed."));
