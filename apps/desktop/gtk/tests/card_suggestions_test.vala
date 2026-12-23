@@ -75,6 +75,31 @@ private void test_opening_skips_the_title_heading_and_is_cut_between_words() {
     assert(HolderLinux.CardSuggestionsPresenter.opening("## Quartz Garden\n\n", "Quartz Garden") == null);
 }
 
+private string P(string text) {
+    return HolderLinux.CardSuggestionsPresenter.with_tag(text, "worms");
+}
+
+private void test_with_tag_follows_cores_tag_line() {
+    assert(P("") == "#worms");
+    assert(P("\n\n") == "#worms");
+    assert(P("Body") == "Body\n\n#worms");
+    assert(P("Body\n\n") == "Body\n\n#worms\n\n");
+    assert(P("Body\r\n") == "Body\n\n#worms\r\n");
+    assert(P("Body\n\n#heap #garden/roses") == "Body\n\n#heap #garden/roses #worms");
+    assert(P("Body\n\n#Heap\t#beds  \n") == "Body\n\n#heap #beds #worms  \n");
+    // Not a tag line: prose, a hex colour, or a lone #.
+    assert(P("Body\n#heap and more") == "Body\n#heap and more\n\n#worms");
+    assert(P("Body\n#fff") == "Body\n#fff\n\n#worms");
+    assert(P("Body\n# Heading") == "Body\n# Heading\n\n#worms");
+    // Already there, any case, where core reads a tag.
+    assert(P("The #Worms heap") == "The #Worms heap");
+    assert(P("(#worms)") == "(#worms)");
+    assert(P("#worms") == "#worms");
+    // Not the tag: part of another, or not at a tag's start.
+    assert(P("#wormsy") == "#wormsy #worms");
+    assert(P("a#worms") == "a#worms\n\n#worms");
+}
+
 private void test_duplicates_are_cards_another_matches_exactly() {
     var keys = new Gee.HashMap<string, string>();
     keys["a"] = "Places\x1fRoses";
@@ -152,6 +177,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/card-suggestions/excerpt-outside", test_excerpt_outside_the_text_is_none);
     Test.add_func("/holder/card-suggestions/place", test_place_names_the_parents_or_the_top_level);
     Test.add_func("/holder/card-suggestions/opening", test_opening_skips_the_title_heading_and_is_cut_between_words);
+    Test.add_func("/holder/card-suggestions/with-tag", test_with_tag_follows_cores_tag_line);
     Test.add_func("/holder/card-suggestions/duplicates", test_duplicates_are_cards_another_matches_exactly);
     Test.add_func("/holder/card-suggestions/tags-to-show", test_tags_to_show_leave_out_the_cards_own);
     Test.add_func("/holder/card-suggestions/primary-language", test_primary_language_falls_back_to_english);

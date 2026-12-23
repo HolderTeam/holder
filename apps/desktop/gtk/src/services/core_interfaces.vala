@@ -257,7 +257,6 @@ public interface ICardSuggestionApi : Object {
                                                                   string card_id,
                                                                   string? language,
                                                                   int limit = 10) throws Error;
-    public abstract async CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error;
     // Links with kind ref, unless the card already links there.
     public abstract async void link_card_if_absent(string project_id,
                                                    string from_card_id,

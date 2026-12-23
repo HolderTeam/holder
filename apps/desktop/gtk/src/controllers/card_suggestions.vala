@@ -126,6 +126,90 @@ public class CardSuggestionsPresenter : Object {
         return null;
     }
 
+    // [text] with [tag] (lower case, no #) added as core's add_card_tag adds it: unchanged when
+    // the text already has the tag; else on the last line, when that holds only tags; else on a
+    // line of its own after a blank line. Blank lines and spaces at the end stay where they are.
+    public static string with_tag(string text, string tag) {
+        if (has_tag(text, tag)) {
+            return text;
+        }
+        int end = text.length;
+        while (end > 0 && (text[end - 1] == '\n' || is_line_space(text[end - 1]))) {
+            end--;
+        }
+        var content = text.substring(0, end);
+        var trailing = text.substring(end);
+        if (content == "") {
+            return "#" + tag;
+        }
+        var line_start = content.last_index_of_char('\n') + 1;
+        var line = tag_line(content.substring(line_start));
+        if (line != null) {
+            // As core rewrites it: its tags in lower case, one space apart, the new one last.
+            return content.substring(0, line_start) + (!) line + " #" + tag + trailing;
+        }
+        return content + "\n\n#" + tag + trailing;
+    }
+
+    private static bool is_line_space(char c) {
+        return c == ' ' || c == '\t' || c == '\r';
+    }
+
+    private static bool is_tag_char(char c) {
+        return c.isalnum() || c == '_' || c == '/' || c == '-';
+    }
+
+    // As core's is_valid_tag: a letter, then letters, digits, _ / -; not a hex colour.
+    private static bool is_valid_tag(string tag) {
+        if (tag.length == 0 || !tag[0].isalpha()) {
+            return false;
+        }
+        bool hex = true;
+        for (int i = 0; i < tag.length; i++) {
+            if (!is_tag_char(tag[i])) {
+                return false;
+            }
+            hex = hex && tag[i].isxdigit();
+        }
+        return !(hex && (tag.length == 3 || tag.length == 4 || tag.length == 6 || tag.length == 8));
+    }
+
+    // A line of one or more #tags and nothing else, rewritten as core writes it; else null.
+    private static string? tag_line(string line) {
+        var tags = new string[0];
+        foreach (var token in line.replace("\t", " ").replace("\r", " ").split(" ")) {
+            if (token == "") {
+                continue;
+            }
+            if (!token.has_prefix("#") || !is_valid_tag(token.substring(1))) {
+                return null;
+            }
+            tags += token.ascii_down();
+        }
+        return tags.length > 0 ? string.joinv(" ", tags) : null;
+    }
+
+    // Whether [text] has #[tag] where core reads a tag: at the start or after a space or one of
+    // ([{>,.;:!? and not followed by more tag characters. Unlike core, it doesn't skip code.
+    private static bool has_tag(string text, string tag) {
+        var lower = text.ascii_down();
+        var needle = "#" + tag.ascii_down();
+        int from = 0;
+        while (true) {
+            var at = lower.index_of(needle, from);
+            if (at < 0) {
+                return false;
+            }
+            var after = at + needle.length;
+            bool starts = at == 0 || lower[at - 1].isspace() || "([{>,.;:!?".index_of_char(lower[at - 1]) >= 0;
+            bool ends = after >= lower.length || !is_tag_char(lower[after]);
+            if (starts && ends) {
+                return true;
+            }
+            from = at + 1;
+        }
+    }
+
     // The cards in [keys] that another matches exactly, by the key given for each, such as
     // place and text: the same card twice, as far as anyone can tell.
     public static Gee.HashSet<string> duplicates(Gee.Map<string, string> keys) {

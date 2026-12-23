@@ -387,10 +387,6 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientSearchEndpoints.suggest_card_connections(this, project_id, card_id, language, limit); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
-    public async CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-        return yield ApiClientCardsEndpoints.add_card_tag(this, project_id, card_id, tag); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-    }
-
     public async void link_card_if_absent(string project_id, string from_card_id, string to_card_id) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         yield ApiClientCardsEndpoints.create_card_link(this, project_id, from_card_id, to_card_id, "ref", null, "card", true); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }

@@ -2276,124 +2276,76 @@ private void test_confirmed_conflict_cleanup_removes_the_preserved_copy() {
     f.destroy();
 }
 
-// A window whose API also suggests, with card c1 open.
-private WindowFixture suggestion_window(out SuggestionFakeApi api) {
+// A window with card c1 ("# Card 1\n\nBody") open.
+private WindowFixture tag_window(out MainControllerFakeApi api) {
     var f = new WindowFixture();
-    api = new SuggestionFakeApi();
+    api = new MainControllerFakeApi();
+    api.include_card2 = true;
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
     return f;
 }
 
-private void test_a_suggested_tag_saves_the_editor_first_and_comes_back_in_it() {
-    SuggestionFakeApi api;
-    var f = suggestion_window(out api);
+private void test_a_suggested_tag_is_added_to_the_editors_text_and_saved() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
     var workspace = f.window.workspace_for_tests;
-    workspace.editor_buffer.set_text("# Card 1\n\nAn edit", -1);
+    workspace.editor_buffer.set_text("# Card 1\n\nAn edit\n", -1);
     int saves = api.update_card_calls;
 
     workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
-    assert(wait_for_condition(() => api.added_tags.size == 1));
-    assert(api.update_card_calls > saves);
-    assert(api.last_updated_content == "# Card 1\n\nAn edit");
-    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms"));
-    assert(workspace.is_editor_editable());
-    assert(!f.controller().has_unsaved_editor_changes());
-    assert(wait_for_condition(() => f.has_toast("Tagged worms.")));
-    f.destroy();
-}
-
-private void test_suggested_tags_chosen_together_are_added_in_turn() {
-    SuggestionFakeApi api;
-    var f = suggestion_window(out api);
-    var workspace = f.window.workspace_for_tests;
-    api.hold_add_tag = true;
-
-    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
-    assert(wait_for_condition(() => api.held_add_tag != null));
-    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "wasps");
-    // The second waits for the first, tag and reload and all.
-    assert(!wait_for_condition(() => api.add_tag_calls > 1, 300));
-    api.release_add_tag();
-    assert(wait_for_condition(() => api.added_tags.size == 2));
-    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms #wasps"));
-    assert(wait_for_condition(() => workspace.is_editor_editable()));
-    assert(wait_for_condition(() => f.has_toast("Tagged wasps.")));
-    f.destroy();
-}
-
-private void test_a_card_opened_again_while_tagged_keeps_the_tag() {
-    var f = new WindowFixture();
-    var api = new SuggestionFakeApi();
-    api.include_card2 = true;
-    f.api = api;
-    f.open_loaded();
-    f.open_card("c1");
-    var workspace = f.window.workspace_for_tests;
-    api.hold_add_tag = true;
-
-    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
-    assert(wait_for_condition(() => api.held_add_tag != null));
-    f.open_card("c2");
-    assert(workspace.is_editor_editable());
-    f.open_card("c1");
-    // Opened from before the tag: read-only, so nothing can save over it.
-    assert(!workspace.is_editor_editable());
-    api.release_add_tag();
-    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms"));
-    assert(workspace.is_editor_editable());
-
-    int saves = api.update_card_calls;
-    workspace.editor_buffer.set_text("# Card 1\n\nAn edit\n\n#worms", -1);
-    f.controller().save_before_navigation.begin();
+    // Added to what's in the editor, edit and all, before the text's last line break.
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nAn edit\n\n#worms\n"));
     assert(wait_for_condition(() => api.update_card_calls > saves));
-    assert(api.last_updated_content.contains("#worms"));
+    assert(api.last_updated_content == "# Card 1\n\nAn edit\n\n#worms\n");
+    assert(wait_for_condition(() => f.has_toast("Tagged worms.")));
+    assert(workspace.is_editor_editable());
+    assert(workspace.editor_buffer.get_can_undo());
+
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "wasps");
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nAn edit\n\n#worms #wasps\n"));
     f.destroy();
 }
 
-private void test_a_suggested_tag_that_fails_leaves_the_editor_as_it_was() {
-    SuggestionFakeApi api;
-    var f = suggestion_window(out api);
+private void test_a_suggested_tag_the_text_has_changes_nothing() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    workspace.editor_buffer.set_text("# Card 1\n\nThe #Worms heap", -1);
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    av_settle();
+    assert(f.editor_text() == "# Card 1\n\nThe #Worms heap");
+    assert(!f.has_toast("Tagged worms."));
+    f.destroy();
+}
+
+private void test_a_suggested_tag_waits_for_its_card_in_an_editable_editor() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
     var workspace = f.window.workspace_for_tests;
     var before = f.editor_text();
-    api.fail_add_tag = true;
-    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
-    assert(wait_for_condition(() => f.reports_error("Could not add tag", "tag failed")));
-    assert(f.editor_text() == before);
-    assert(workspace.is_editor_editable());
-
-    // A card that isn't open is tagged without touching the editor.
-    api.fail_add_tag = false;
+    // Another card's tag, or an editor that can't be edited, changes nothing.
     workspace.toolbox.tag_suggestion_chosen("p1", "c2", "worms");
-    assert(wait_for_condition(() => api.added_tags.size == 1));
-    assert(f.editor_text() == before);
-    f.destroy();
-}
-
-private void test_a_suggested_tag_waits_for_unsaved_changes() {
-    SuggestionFakeApi api;
-    var f = suggestion_window(out api);
-    var workspace = f.window.workspace_for_tests;
-    api.fail_update_card = true;
-    workspace.editor_buffer.set_text("# Card 1\n\nUnsaved", -1);
-    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
-    // The save fails, so the tag isn't added: the card would lose the edit. Its toast queues
-    // behind the save's own error.
-    assert(!wait_for_condition(() => api.added_tags.size > 0, 500));
-    assert(f.editor_text() == "# Card 1\n\nUnsaved");
-    assert(workspace.is_editor_editable());
-    f.destroy();
-}
-
-private void test_a_suggested_tag_needs_the_suggestion_api() {
-    var f = new WindowFixture();
-    f.open_loaded();
-    f.open_card("c1");
-    var before = f.editor_text();
-    f.window.workspace_for_tests.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
     av_settle();
     assert(f.editor_text() == before);
+    workspace.set_editor_editable(false);
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    av_settle();
+    assert(f.editor_text() == before);
+    f.destroy();
+}
+
+private void test_a_suggested_tag_stays_in_the_editor_when_the_save_fails() {
+    MainControllerFakeApi api;
+    var f = tag_window(out api);
+    var workspace = f.window.workspace_for_tests;
+    api.fail_update_card = true;
+    workspace.toolbox.tag_suggestion_chosen("p1", "c1", "worms");
+    // Like any edit: kept in the editor, to be saved later.
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nBody\n\n#worms"));
+    assert(wait_for_condition(() => f.controller().has_unsaved_editor_changes()));
+    assert(workspace.is_editor_editable());
     f.destroy();
 }
 
@@ -3614,12 +3566,10 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/keep_other", test_keeping_the_other_version_moves_the_copy_to_trash);
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
-    av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_saves_the_editor_first_and_comes_back_in_it);
-    av_add_test("/app_views/window/suggested_tags_in_turn", test_suggested_tags_chosen_together_are_added_in_turn);
-    av_add_test("/app_views/window/suggested_tag_reopened", test_a_card_opened_again_while_tagged_keeps_the_tag);
-    av_add_test("/app_views/window/suggested_tag_fails", test_a_suggested_tag_that_fails_leaves_the_editor_as_it_was);
-    av_add_test("/app_views/window/suggested_tag_unsaved", test_a_suggested_tag_waits_for_unsaved_changes);
-    av_add_test("/app_views/window/suggested_tag_needs_api", test_a_suggested_tag_needs_the_suggestion_api);
+    av_add_test("/app_views/window/suggested_tag", test_a_suggested_tag_is_added_to_the_editors_text_and_saved);
+    av_add_test("/app_views/window/suggested_tag_present", test_a_suggested_tag_the_text_has_changes_nothing);
+    av_add_test("/app_views/window/suggested_tag_waits", test_a_suggested_tag_waits_for_its_card_in_an_editable_editor);
+    av_add_test("/app_views/window/suggested_tag_save_fails", test_a_suggested_tag_stays_in_the_editor_when_the_save_fails);
     av_add_test("/app_views/window/sync_refresh_errors", test_pull_refresh_handles_missing_selection_and_errors);
     av_add_test("/app_views/window/startup_api_diagnostic", test_startup_health_error_shows_advice_and_logs_diagnostics);
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);

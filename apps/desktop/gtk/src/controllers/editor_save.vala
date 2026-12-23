@@ -297,7 +297,7 @@ internal class EditorSaveController : Object {
         cancel_autosave_retry();
         cancel_recovery_snapshot();
         owner.editor_draft_state.load_card_state(card.card_id, card.content);
-        owner.editor_state_changed(card.content, card.card_id != owner.card_held_for_tag);
+        owner.editor_state_changed(card.content, true);
         owner.editor_save_state_changed("");
     }
 

@@ -150,13 +150,6 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         return "/projects/%s/cards/%s".printf(Uri.escape_string(project_id), Uri.escape_string(card_id));
     }
 
-    public static async CardDetail add_card_tag(ApiClient client, string project_id, string card_id, string tag) throws Error {
-        var root = yield client.request_json(
-            "PUT", card_path(project_id, card_id) + "/tags/" + Uri.escape_string(tag), null, null
-        );
-        return ApiParsersCards.parse_card_detail(root);
-    }
-
     public static async Gee.ArrayList<string> card_path_titles(ApiClient client,
                                                               string project_id,
                                                               string card_id) throws Error {
