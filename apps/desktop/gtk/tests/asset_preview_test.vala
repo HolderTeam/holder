@@ -278,7 +278,8 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                                                          string? remote_url = null) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
-    public async HolderLinux.GitSyncResult sync_project_git(string project_id) throws Error {
+    public async HolderLinux.GitSyncResult sync_project_git(string project_id,
+                                                        string branch = "") throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
 

@@ -169,7 +169,7 @@ private void test_forced_sync_reads_both_phases() {
     var client = make_client(transport);
     HolderLinux.GitSyncResult? result = null;
     bool done = false;
-    client.sync_project_git.begin("p1", (obj, res) => {
+    client.sync_project_git.begin("p1", "", (obj, res) => {
         try { result = client.sync_project_git.end(res); } catch (Error e) { assert_not_reached(); }
         done = true;
     });
@@ -196,7 +196,7 @@ private void test_sync_result_without_changes_reads_as_empty() {
         "\"push\":{\"attempted\":true,\"status\":\"pushed\"}}}");
     var client = make_client(transport);
     HolderLinux.GitSyncResult? result = null;
-    client.sync_project_git.begin("p1", (obj, res) => {
+    client.sync_project_git.begin("p1", "", (obj, res) => {
         try { result = client.sync_project_git.end(res); } catch (Error e) { assert_not_reached(); }
     });
     assert(wait_for_condition(() => result != null));

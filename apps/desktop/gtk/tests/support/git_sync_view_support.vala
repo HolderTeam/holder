@@ -5,7 +5,7 @@ namespace HolderLinuxTests {
 // MainControllerFakeApi plus the knobs the Git Sync view tests need: a provider catalog, a
 // configurable push result, and stalls that hold an in-flight call open so tests can observe the
 // view mid-flight (and resume it after a newer refresh has already committed).
-public class GitSyncViewFakeApi : MainControllerFakeApi {
+public class GitSyncViewFakeApi : MainControllerFakeApi, HolderLinux.IProjectHistoryApi {
     public Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> provider_catalog =
         new Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>();
     public bool fail_provider_catalog = false;
@@ -15,6 +15,9 @@ public class GitSyncViewFakeApi : MainControllerFakeApi {
     public string push_error_message = "";
     public string push_next_action = "";
     public string pull_status = "succeeded";
+    public string history_head = "local";
+    public bool fail_next_history_read = false;
+    public string? head_after_sync = null;
     public string pull_error_message = "";
     public int conflicts_resolved = 0;
     public HolderLinux.GitConflictCopy? conflict_copy = null;
@@ -107,18 +110,33 @@ public class GitSyncViewFakeApi : MainControllerFakeApi {
         return provider_catalog;
     }
 
-    public override async HolderLinux.GitSyncResult sync_project_git(string project_id) throws Error {
+    public async HolderLinux.ProjectHistoryPage list_project_history(string project_id,
+                                                                    int limit = 50,
+                                                                    string? cursor = null,
+                                                                    string? kind = null) throws Error {
+        if (fail_next_history_read) {
+            fail_next_history_read = false;
+            throw new IOError.FAILED("history read failed");
+        }
+        return new HolderLinux.ProjectHistoryPage(history_head, {}, null);
+    }
+
+    public override async HolderLinux.GitSyncResult sync_project_git(string project_id,
+                                                        string branch = "") throws Error {
         if (stall_next_sync) {
             stall_next_sync = false;
             stalled_sync = sync_project_git.callback;
             yield;
         }
-        yield base.sync_project_git(project_id);
+        yield base.sync_project_git(project_id, branch);
+        if (head_after_sync != null) {
+            history_head = head_after_sync;
+        }
         var pulled = pull_status == "succeeded";
         return new HolderLinux.GitSyncResult(
             new HolderLinux.GitPullPhase(true, pull_status, conflicts_resolved, 0, pull_error_message),
             pulled,
-            new HolderLinux.GitPushResult(project_id, "", "", pulled ? push_status : "not_attempted",
+            new HolderLinux.GitPushResult(project_id, "", branch, pulled ? push_status : "not_attempted",
                                          0, 0, push_commit, push_error_message, push_next_action)
         );
     }
@@ -555,7 +573,7 @@ public class GitSyncProviderUi : Object {
         template_label = (Gtk.Label) gsv_child(page, 8);
         branch = (Gtk.Entry) gsv_child(gsv_child(page, 9), 1);
         status = (Gtk.Label) gsv_child(page, 10);
-        apply = gsv_button(page, "Save + Test + Push");
+        apply = gsv_button(page, "Connect and sync");
         back = gsv_button(page, "Back");
     }
 

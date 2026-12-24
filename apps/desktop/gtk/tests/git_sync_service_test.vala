@@ -98,10 +98,11 @@ private void test_run_command_missing_binary_returns_error_result() {
 private void test_configure_remote_and_sync_pushes_when_reachable() {
     var service = new HolderLinux.GitSyncService();
     var api = new MainControllerFakeApi();
+    api.project_git_remote_url = null;
     api.test_project_git_remote_status = "reachable";
     bool done = false;
 
-    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", (obj, res) => {
+    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", null, (obj, res) => {
         try {
             var result = service.configure_remote_and_sync.end(res);
             assert(api.set_project_git_remote_calls == 1);
@@ -122,13 +123,14 @@ private void test_configure_remote_and_sync_pushes_when_reachable() {
 private void test_configure_remote_and_sync_skips_push_when_unreachable() {
     var service = new HolderLinux.GitSyncService();
     var api = new MainControllerFakeApi();
+    api.project_git_remote_url = null;
     api.test_project_git_remote_status = "unreachable";
     bool done = false;
 
-    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", (obj, res) => {
+    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", null, (obj, res) => {
         try {
             var result = service.configure_remote_and_sync.end(res);
-            assert(api.set_project_git_remote_calls == 1);
+            assert(api.set_project_git_remote_calls == 0);
             assert(api.test_project_git_remote_calls == 1);
             assert(api.push_project_git_calls == 0);
             assert(result.test_result != null);
@@ -394,11 +396,12 @@ private void test_generate_ssh_key_invokes_expected_command() {
 private void test_configure_remote_and_sync_propagates_set_remote_failure() {
     var service = new HolderLinux.GitSyncService();
     var api = new MainControllerFakeApi();
+    api.project_git_remote_url = null;
     api.fail_set_project_git_remote = true;
     bool done = false;
     bool got_error = false;
 
-    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", (obj, res) => {
+    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", null, (obj, res) => {
         try {
             service.configure_remote_and_sync.end(res);
         } catch (Error e) {
@@ -410,18 +413,19 @@ private void test_configure_remote_and_sync_propagates_set_remote_failure() {
     assert(wait_for_condition(() => done));
     assert(got_error);
     assert(api.set_project_git_remote_calls == 0);
-    assert(api.test_project_git_remote_calls == 0);
+    assert(api.test_project_git_remote_calls == 1);
     assert(api.push_project_git_calls == 0);
 }
 
 private void test_configure_remote_and_sync_propagates_test_remote_failure() {
     var service = new HolderLinux.GitSyncService();
     var api = new MainControllerFakeApi();
+    api.project_git_remote_url = null;
     api.fail_test_project_git_remote = true;
     bool done = false;
     bool got_error = false;
 
-    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", (obj, res) => {
+    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", null, (obj, res) => {
         try {
             service.configure_remote_and_sync.end(res);
         } catch (Error e) {
@@ -432,7 +436,7 @@ private void test_configure_remote_and_sync_propagates_test_remote_failure() {
 
     assert(wait_for_condition(() => done));
     assert(got_error);
-    assert(api.set_project_git_remote_calls == 1);
+    assert(api.set_project_git_remote_calls == 0);
     assert(api.test_project_git_remote_calls == 0);
     assert(api.push_project_git_calls == 0);
 }
@@ -440,12 +444,13 @@ private void test_configure_remote_and_sync_propagates_test_remote_failure() {
 private void test_configure_remote_and_sync_propagates_push_failure_when_reachable() {
     var service = new HolderLinux.GitSyncService();
     var api = new MainControllerFakeApi();
+    api.project_git_remote_url = null;
     api.test_project_git_remote_status = "reachable";
     api.fail_push_project_git = true;
     bool done = false;
     bool got_error = false;
 
-    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", (obj, res) => {
+    service.configure_remote_and_sync.begin(api, "p1", "git@github.com:z/u.git", "cards", null, (obj, res) => {
         try {
             service.configure_remote_and_sync.end(res);
         } catch (Error e) {

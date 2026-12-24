@@ -451,7 +451,7 @@ private void gfg_test_a_slow_repository_creation_does_not_pull_the_user_forward(
     gfg_open_the_repository_page(h, "octocat", "runbook");
     h.fake().stall_next_repo_create = true;
     h.create_repo_cli_button().clicked();
-    assert(h.fake().has_stalled_repo_create());
+    assert(wait_for_condition(() => h.fake().has_stalled_repo_create()));
     assert(!h.create_repo_cli_button().get_sensitive());
     h.click("guided-part3", "Back");
     assert(h.page() == "guided-part2");
@@ -484,7 +484,7 @@ private void gfg_test_pushing_saves_the_remote_and_shows_the_configured_state() 
 
     assert(wait_for_condition(() => h.api.has_stalled_push(), 5000));
     assert(!push.get_sensitive());
-    assert(h.push_status().get_text() == "Saving remote and testing connectivity...");
+    assert(h.push_status().get_text() == "Connecting to repository...");
 
     h.api.release_stalled_push();
     assert(h.wait_for_toast("Git sync setup completed."));
@@ -498,7 +498,43 @@ private void gfg_test_pushing_saves_the_remote_and_shows_the_configured_state() 
     assert(h.named_label("git-configured-remote").get_text() == "git@github.com:octocat/runbook.git");
 }
 
-private void gfg_test_a_backend_failure_while_pushing_is_reported_and_can_be_retried() {
+private void gfg_test_guided_setup_rechecks_before_creating_and_saving() {
+    string remote = "git@github.com:alice/shared.git";
+    var h = gfg_harness();
+    gfg_open_the_repository_page(h, "octocat", "runbook");
+    h.api.project_git_remote_url = remote;
+    h.create_repo_cli_button().clicked();
+    assert(wait_for_condition(() => h.page() == "start" && h.state_page() == "configured"));
+    assert(h.fake().count("create") == 0);
+
+    var ready = gfg_ready_to_push();
+    ready.api.project_git_remote_url = remote;
+    ready.click("guided-part4", "Push Cards");
+    assert(wait_for_condition(() => ready.page() == "start" && ready.state_page() == "configured"));
+    assert(ready.api.set_project_git_remote_calls == 0);
+    assert(ready.named_label("git-configured-remote").get_text() == remote);
+}
+
+private void gfg_test_status_read_failure_does_not_hide_a_successful_sync() {
+    var h = gfg_ready_to_push();
+    h.api.test_project_git_remote_has_head = true;
+    h.api.stall_next_sync = true;
+    string? pulled_project = null;
+    h.view.project_pulled.connect((project_id) => { pulled_project = project_id; });
+    h.click("guided-part4", "Push Cards");
+
+    assert(wait_for_condition(() => h.api.has_stalled_sync()));
+    h.api.fail_list_projects_once = true;
+    h.api.release_stalled_sync();
+
+    assert(h.wait_for_toast("Git sync setup completed."));
+    assert(pulled_project == "p1");
+    assert(h.errors.is_empty);
+    assert(h.push_status().get_text().contains("Pull: succeeded"));
+    assert(h.state_page() == "configured");
+}
+
+private void gfg_test_a_backend_failure_after_saving_returns_to_configured_sync() {
     var h = gfg_ready_to_push();
     h.api.fail_push_project_git = true;
     var push = gsv_button(h.child_page("guided-part4"), "Push Cards");
@@ -509,7 +545,10 @@ private void gfg_test_a_backend_failure_while_pushing_is_reported_and_can_be_ret
     h.settle();
     assert(push.get_sensitive());
     assert(h.histories.size == 0);
-    assert(h.page() == "guided-part4");
+    assert(h.push_status().get_text() == "Git sync failed: push project git failed");
+    assert(h.page() == "start");
+    assert(h.state_page() == "configured");
+    assert(h.named_label("git-configured-remote").get_text() == "git@github.com:octocat/runbook.git");
 }
 
 private void gfg_test_pushing_needs_a_project() {
@@ -586,6 +625,7 @@ private void gfg_test_a_repository_checked_before_any_project_was_selected_can_b
 
 public void register_git_sync_view_service_guided_tests() {
     var prefix = "/holder/git-sync-view/fake-service/guided/";
+    Test.add_func(prefix + "push/recheck-before-mutation", gfg_test_guided_setup_rechecks_before_creating_and_saving);
     Test.add_func(prefix + "ssh/no-key", gfg_test_no_key_offers_to_generate_one);
     Test.add_func(prefix + "ssh/key-accepted", gfg_test_a_key_github_accepts_is_reported_as_ready);
     Test.add_func(prefix + "ssh/key-rejected", gfg_test_a_key_github_rejects_is_shown_for_copying);
@@ -617,7 +657,8 @@ public void register_git_sync_view_service_guided_tests() {
     Test.add_func(prefix + "repo/create-needs-input", gfg_test_creating_a_repository_needs_a_username_and_a_name);
     Test.add_func(prefix + "repo/create-after-going-back", gfg_test_a_slow_repository_creation_does_not_pull_the_user_forward);
     Test.add_func(prefix + "push/success", gfg_test_pushing_saves_the_remote_and_shows_the_configured_state);
-    Test.add_func(prefix + "push/backend-failure", gfg_test_a_backend_failure_while_pushing_is_reported_and_can_be_retried);
+    Test.add_func(prefix + "push/status-read-failure", gfg_test_status_read_failure_does_not_hide_a_successful_sync);
+    Test.add_func(prefix + "push/backend-failure", gfg_test_a_backend_failure_after_saving_returns_to_configured_sync);
     Test.add_func(prefix + "push/needs-project", gfg_test_pushing_needs_a_project);
     Test.add_func(prefix + "push/needs-api", gfg_test_pushing_needs_the_backend);
     Test.add_func(prefix + "push/needs-repository", gfg_test_pushing_without_a_repository_goes_back_to_the_repository_page);

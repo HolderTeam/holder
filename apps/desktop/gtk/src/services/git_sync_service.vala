@@ -47,13 +47,27 @@ public class GitRepoCreateResult : Object {
     }
 }
 
+public errordomain GitRemoteSetupError {
+    REMOTE_SAVED
+}
+
 public class GitRemoteApplyResult : Object {
     public GitTestRemoteResult? test_result { get; construct; }
     public GitPushResult? push_result { get; construct; }
+    public GitSyncResult? sync_result { get; construct; }
+    public bool remote_saved { get; construct; }
+    public string remote_note { get; construct; }
+    public string setup_error { get; construct; }
 
     public GitRemoteApplyResult(GitTestRemoteResult? test_result,
-                                GitPushResult? push_result) {
-        Object(test_result: test_result, push_result: push_result);
+                                GitPushResult? push_result,
+                                GitSyncResult? sync_result = null,
+                                bool retain_remote = true,
+                                string remote_note = "",
+                                string setup_error = "") {
+        Object(test_result: test_result, push_result: push_result, sync_result: sync_result,
+               remote_saved: retain_remote && test_result?.status == "reachable",
+               remote_note: remote_note, setup_error: setup_error);
     }
 }
 
@@ -192,17 +206,140 @@ public class GitSyncService : Object {
         });
     }
 
+    public static async Project read_setup_project(IHolderApi api, string project_id) throws Error {
+        var projects = yield api.list_projects();
+        foreach (var project in projects) {
+            if (project.project_id == project_id) {
+                return project;
+            }
+        }
+        throw new IOError.NOT_FOUND("The selected project could not be found.");
+    }
+
+    public static async void require_unconfigured_project(IHolderApi api, string project_id) throws Error {
+        var project = yield read_setup_project(api, project_id);
+        if ((project.git_remote_url ?? "").strip() != "") {
+            throw new IOError.EXISTS(
+                "This project already has a repository. Use “Change remote” to choose a different one."
+            );
+        }
+    }
+
+    private async string restore_setup_remote(IHolderApi api,
+                                              string project_id,
+                                              string remote_url,
+                                              string? previous_remote,
+                                              out bool remote_saved) {
+        remote_saved = true;
+        try {
+            var current = yield read_setup_project(api, project_id);
+            if (current.git_remote_url != remote_url) {
+                remote_saved = false;
+                return "The project's saved repository changed during setup. Check the current URL.";
+            }
+        } catch (Error e) {
+            return "Could not verify the saved URL before restoring the previous setting. " +
+                   "The new URL may still be saved.\n" + e.message;
+        }
+
+        try {
+            yield api.set_project_git_remote(project_id, previous_remote);
+            remote_saved = false;
+            return previous_remote != null
+                ? "Previous repository restored."
+                : "The new repository URL was cleared.";
+        } catch (Error e) {
+            try {
+                var current = yield read_setup_project(api, project_id);
+                remote_saved = current.git_remote_url == remote_url;
+                if (current.git_remote_url == previous_remote) {
+                    return previous_remote != null
+                        ? "Previous repository restored."
+                        : "The new repository URL was cleared.";
+                }
+                if (remote_saved) {
+                    return "Could not restore the previous setting. The new repository is still saved.\n" + e.message;
+                }
+                return "Could not restore the previous setting. The saved URL changed during setup.\n" + e.message;
+            } catch (Error read_error) {
+                return "Could not confirm the restore. The new repository may still be saved.\n" + e.message;
+            }
+        }
+    }
+
     public virtual async GitRemoteApplyResult configure_remote_and_sync(IHolderApi api,
                                                                          string project_id,
                                                                          string remote_url,
-                                                                         string branch) throws Error {
-        yield api.set_project_git_remote(project_id, remote_url);
+                                                                         string branch,
+                                                                         string? expected_remote) throws Error {
         var test_result = yield api.test_project_git_remote(project_id, remote_url);
-        GitPushResult? push_result = null;
-        if (test_result.status == "reachable") {
-            push_result = yield api.push_project_git(project_id, branch, true);
+        if (test_result.status != "reachable") {
+            return new GitRemoteApplyResult(test_result, null);
         }
-        return new GitRemoteApplyResult(test_result, push_result);
+
+        // Probe and GitHub setup can take a while. Check the URL again before writing it.
+        var project = yield read_setup_project(api, project_id);
+        var previous_remote = (project.git_remote_url ?? "").strip();
+        if (previous_remote != (expected_remote ?? "").strip()) {
+            throw new IOError.BUSY("The saved repository changed during setup. Review its URL and try again.");
+        }
+
+        var history = api as IProjectHistoryApi;
+        bool pulling = test_result.remote_has_head && branch.strip() == "";
+        bool replacing = previous_remote != "" && previous_remote != remote_url;
+        bool can_revert = replacing || (previous_remote == "" && pulling);
+        string? previous_setting = previous_remote != "" ? previous_remote : null;
+        ProjectHistoryPage? baseline = null;
+
+        yield api.set_project_git_remote(project_id, remote_url);
+        if (can_revert && history != null) {
+            try {
+                // The URL save can itself commit project metadata. Compare from the saved state.
+                baseline = yield history.list_project_history(project_id, 1);
+            } catch (Error e) {
+                bool remote_saved;
+                var note = yield restore_setup_remote(api, project_id, remote_url, previous_setting, out remote_saved);
+                return new GitRemoteApplyResult(test_result, null, null, remote_saved, note,
+                    "Could not read project history. Setup sync was not started.\n" + e.message);
+            }
+        }
+
+        GitSyncResult? sync_result = null;
+        GitPushResult? push_result = null;
+        try {
+            if (pulling) {
+                sync_result = yield api.sync_project_git(project_id);
+                push_result = sync_result.push_attempted ? sync_result.push : null;
+            } else {
+                // The daemon's pull follows the remote default. A named branch is a push target.
+                push_result = yield api.push_project_git(project_id, branch, true);
+            }
+        } catch (Error e) {
+            // A transport error doesn't tell us whether the daemon has applied the pull or push.
+            throw new GitRemoteSetupError.REMOTE_SAVED(e.message);
+        }
+
+        bool pull_failed = sync_result != null && sync_result.pull.status != "succeeded";
+        bool push_failed = push_result?.status != "pushed" && push_result?.status != "up_to_date";
+        bool remote_saved = true;
+        string note = "";
+        if (can_revert && (pull_failed || (replacing && push_failed))) {
+            if (history == null || baseline == null) {
+                note = "Could not verify local history. The new repository is still saved.";
+            } else {
+                try {
+                    var after_sync = yield history.list_project_history(project_id, 1);
+                    if (after_sync.head_oid == baseline.head_oid) {
+                        note = yield restore_setup_remote(api, project_id, remote_url, previous_setting, out remote_saved);
+                    } else {
+                        note = "Local history changed during setup. The new repository is still saved.";
+                    }
+                } catch (Error e) {
+                    note = "Could not verify local history after syncing. The new repository is still saved.\n" + e.message;
+                }
+            }
+        }
+        return new GitRemoteApplyResult(test_result, push_result, sync_result, remote_saved, note);
     }
 }
 

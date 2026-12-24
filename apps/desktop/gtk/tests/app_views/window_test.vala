@@ -1754,8 +1754,9 @@ private class WindowSyncApi : MainControllerFakeApi {
         resume();
     }
 
-    public override async HolderLinux.GitSyncResult sync_project_git(string project_id) throws Error {
-        var result = yield base.sync_project_git(project_id);
+    public override async HolderLinux.GitSyncResult sync_project_git(string project_id,
+                                                        string branch = "") throws Error {
+        var result = yield base.sync_project_git(project_id, branch);
         if (!reject_push) {
             return result;
         }
