@@ -17,6 +17,7 @@ interface CardWriter {
     /** Creates the card and returns its id. */
     suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String
     suspend fun update(projectId: String, cardId: String, title: String, content: String)
+    suspend fun addTag(projectId: String, cardId: String, tag: String)
     suspend fun countChildren(projectId: String, cardId: String): Int
     suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren)
 }
@@ -27,6 +28,10 @@ object HolderCardWriter : CardWriter {
 
     override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
         withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, title, content) }
+    }
+
+    override suspend fun addTag(projectId: String, cardId: String, tag: String) {
+        withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) }
     }
 
     override suspend fun countChildren(projectId: String, cardId: String): Int =
@@ -57,7 +62,9 @@ data class EditorSnapshot(
  *     update, so card history groups the run of autosaves into one entry and any earlier
  *     version can be restored from there.
  *
- * A new card (null [initialCardId]) is created by its first save that has any text in it.
+ * A new card (null [initialCardId]) is created by its first save that has any text in it, and
+ * given [newCardTag] by the same save: it isn't in the text, so until the card has it the save
+ * hasn't succeeded, and the recovery copy keeps it.
  * Saves never overlap; a change during a save is picked up by a follow-up save. A failed save
  * keeps the recovery copy and retries with backoff.
  */
@@ -72,6 +79,7 @@ class CardAutosaver(
     initialRecoveryKey: String? = null,
     /** The text as it was when the editor opened; equal snapshots aren't saved. */
     initialSaved: EditorSnapshot?,
+    newCardTag: String? = null,
     private val onCardCreated: (String) -> Unit = {},
     private val onStatus: (Status) -> Unit = {},
     private val autosaveDelayMs: Long = AUTOSAVE_DELAY_MS,
@@ -95,6 +103,9 @@ class CardAutosaver(
         ?: initialCardId?.let { EditorRecoveryStore.keyFor(projectId, it) }
         ?: EditorRecoveryStore.newCardKey()
         private set
+    /** The tag the card still has to be given, if any; a recreated editor finds it in the copy. */
+    private var pendingTag: String? =
+        if (initialCardId == null) newCardTag else runCatching { store.read(recoveryKey)?.tag }.getOrNull()
     private var saveJob: Job? = null
     private var retryAttempt = 0
     // Set by discardEmpty: the card is gone, so nothing after that may write it again.
@@ -147,7 +158,7 @@ class CardAutosaver(
      * written on every change, so this only re-writes it; kept for the lifecycle hooks.
      */
     fun writeRecoveryNow() {
-        if (latest?.let { !sameText(it, lastSaved) } == true) writeRecovery()
+        if (latest?.let { !sameText(it, lastSaved) || (cardId != null && pendingTag != null) } == true) writeRecovery()
     }
 
     /**
@@ -192,6 +203,8 @@ class CardAutosaver(
                     content = snap.content,
                     cursor = snap.cursor,
                     updatedAt = now(),
+                    tag = pendingTag,
+                    textSaved = cardId != null && sameText(snap, lastSaved),
                 ),
             )
         }
@@ -203,7 +216,8 @@ class CardAutosaver(
     private suspend fun saveNow(): Boolean = withContext(NonCancellable) { mutex.withLock {
         if (discarded) return@withLock true
         val snap = latest ?: return@withLock true
-        if (sameText(snap, lastSaved)) {
+        val textSaved = sameText(snap, lastSaved)
+        if (textSaved && (cardId == null || pendingTag == null)) {
             runCatching { store.remove(recoveryKey) }
             onStatus(Status.Saved)
             return@withLock true
@@ -216,16 +230,26 @@ class CardAutosaver(
                 val created = writer.create(projectId, snap.title, snap.content, parentCardId)
                 cardId = created
                 // The copy so far was keyed as a new card; from now on it's keyed by the card.
-                val newKey = EditorRecoveryStore.keyFor(projectId, created)
-                runCatching { store.remove(recoveryKey) }
-                recoveryKey = newKey
+                // The old one first learns which card that is: if Android stops the app before it's
+                // removed, the next start must not create the card again.
+                lastSaved = snap
+                writeRecovery()
+                val oldKey = recoveryKey
+                recoveryKey = EditorRecoveryStore.keyFor(projectId, created)
+                if (pendingTag != null || latest != snap) writeRecovery()
+                runCatching { store.remove(oldKey) }
                 onCardCreated(created)
-            } else {
+            } else if (!textSaved) {
                 writer.update(projectId, existing, snap.title, snap.content)
+                lastSaved = snap
+            }
+            pendingTag?.let { tag ->
+                runCatching { writer.addTag(projectId, checkNotNull(cardId), tag) }
+                    .onFailure { throw IllegalStateException("couldn't add #$tag", it) }
+                pendingTag = null
             }
         }
         if (result.isSuccess) {
-            lastSaved = snap
             retryAttempt = 0
             if (latest == snap) {
                 runCatching { store.remove(recoveryKey) }

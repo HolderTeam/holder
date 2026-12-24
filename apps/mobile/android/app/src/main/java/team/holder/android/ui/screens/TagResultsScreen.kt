@@ -38,7 +38,7 @@ import team.holder.android.ui.LoadState
 fun TagResultsScreen(
     projectId: String,
     tag: String,
-    // The pencil: write a card with this tag already in it.
+    // The pencil: write a card with this tag.
     onWriteCard: () -> Unit = {},
     onNavigateToCard: (cardId: String, title: String) -> Unit,
     onBack: () -> Unit,

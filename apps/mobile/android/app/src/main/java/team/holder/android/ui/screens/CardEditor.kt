@@ -117,6 +117,8 @@ fun rememberCardEditor(
     parentCardId: String? = null,
     cardId: String? = null,
     onDeleted: () -> Unit = {},
+    // Given to a new card once it's created; kept out of its text.
+    newCardTag: String? = null,
     onCardCreated: (cardId: String) -> Unit = {},
     writer: CardWriter = HolderCardWriter,
     recoveryStore: EditorRecoveryStore? = null,
@@ -201,6 +203,7 @@ fun rememberCardEditor(
             initialCardId = currentCardId,
             initialRecoveryKey = recoveryKey,
             initialSaved = null,
+            newCardTag = newCardTag,
             onCardCreated = { id ->
                 currentCardId = id
                 recoveryKey = EditorRecoveryStore.keyFor(projectId, id)

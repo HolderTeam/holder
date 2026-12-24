@@ -32,10 +32,13 @@ object RecoveryReplay {
         writer: CardWriter,
         currentContent: suspend (projectId: String, cardId: String) -> String?,
     ): List<Outcome> = store.all().map { draft ->
+        var copy = draft
         val result = runCatching {
             val existing = draft.cardId
             val stored = existing?.let { currentContent(draft.projectId, it) }
-            when {
+            val cardId = when {
+                // Only the tag is missing: whatever the card says now stays, or it's gone.
+                draft.textSaved -> existing.takeIf { stored != null }
                 existing != null && stored != null -> {
                     if (stored != draft.content) writer.update(draft.projectId, existing, draft.title, draft.content)
                     existing
@@ -43,13 +46,31 @@ object RecoveryReplay {
                 draft.content.isBlank() && draft.title.isBlank() -> null
                 else -> writer.create(draft.projectId, draft.title, draft.content, draft.parentCardId)
             }
+            if (cardId != null && draft.tag != null) {
+                if (!draft.textSaved) copy = keepOnlyTag(store, draft, cardId)
+                writer.addTag(draft.projectId, cardId, draft.tag)
+            }
+            cardId
         }
         if (result.isSuccess) {
+            runCatching { store.remove(copy.key) }
             runCatching { store.remove(draft.key) }
             Outcome(draft.key, draft.projectId, result.getOrNull(), saved = true)
         } else {
             // Left in place for the next start; never dropped on a failure.
-            Outcome(draft.key, draft.projectId, draft.cardId, saved = false)
+            Outcome(draft.key, draft.projectId, copy.cardId, saved = false)
         }
+    }
+
+    /** Now that the text is in [cardId], keeps the copy only for its tag, where that card's editor
+     * looks for it. The old copy is marked first, in case Android stops the app before it's removed.
+     * If the new one can't be written the old one goes too: a lost tag is better than the text
+     * being saved again, over later edits or as a second card. */
+    private fun keepOnlyTag(store: EditorRecoveryStore, draft: EditorRecoveryStore.Draft, cardId: String): EditorRecoveryStore.Draft {
+        val copy = draft.copy(key = EditorRecoveryStore.keyFor(draft.projectId, cardId), cardId = cardId, textSaved = true)
+        if (copy.key != draft.key) runCatching { store.write(copy.copy(key = draft.key)) }
+        val written = runCatching { store.write(copy) }.isSuccess
+        if (!written || copy.key != draft.key) runCatching { store.remove(draft.key) }
+        return copy
     }
 }

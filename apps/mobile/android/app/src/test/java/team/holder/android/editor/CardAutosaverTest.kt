@@ -45,6 +45,9 @@ class CardAutosaverTest {
         cardId: String? = "c1",
         autosaveMs: Long = 50,
         retry: List<Long> = listOf(30),
+        tag: String? = null,
+        recoveryKey: String? = null,
+        store: EditorRecoveryStore = this.store,
     ) = CardAutosaver(
         scope = scope,
         writer = writer,
@@ -52,7 +55,9 @@ class CardAutosaverTest {
         projectId = "p1",
         parentCardId = null,
         initialCardId = cardId,
+        initialRecoveryKey = recoveryKey,
         initialSaved = null,
+        newCardTag = tag,
         autosaveDelayMs = autosaveMs,
         retryDelaysMs = retry,
     )
@@ -238,9 +243,148 @@ class CardAutosaverTest {
         assertNotNull(store.read("k1"))
     }
 
+    @Test
+    fun aNewCardsTagIsAddedOnceAsPartOfItsFirstSave() = runBlocking {
+        val saver = autosaver(cardId = null, tag = "soil")
+        saver.onEdited(snap("Worms"))
+        assertEquals("soil", store.all().single().tag)
+        assertTrue(saver.flush())
+        saver.onEdited(snap("Worms again"))
+        assertTrue(saver.flush())
+        assertEquals(listOf("create: Worms", "tag new-1: soil", "update new-1: Worms again"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aTagThatCouldNotBeAddedIsReportedKeptAndRetriedOnTheSameCard() = runBlocking {
+        writer.failTags = 1
+        val statuses = java.util.Collections.synchronizedList(mutableListOf<CardAutosaver.Status>())
+        val saver = CardAutosaver(
+            scope = scope, writer = writer, store = store, projectId = "p1", parentCardId = null,
+            initialCardId = null, initialSaved = null, newCardTag = "soil",
+            onStatus = { statuses += it }, retryDelaysMs = listOf(200),
+        )
+        saver.onEdited(snap("Worms"))
+        assertFalse(saver.flush())
+        assertEquals(CardAutosaver.Status.Failed("couldn't add #soil"), statuses.last())
+        val copy = store.all().single()
+        assertEquals("new-1", copy.cardId)
+        assertEquals("soil", copy.tag)
+        delay(500) // the retry
+        assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
+        assertEquals(CardAutosaver.Status.Saved, statuses.last())
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aRecreatedEditorFindsTheTagStillToAdd() = runBlocking {
+        writer.failTags = 1
+        val first = autosaver(cardId = null, tag = "soil", retry = listOf(60_000))
+        first.onEdited(snap("Worms"))
+        assertFalse(first.flush())
+        val second = autosaver(cardId = "new-1", tag = "soil", recoveryKey = first.recoveryKey)
+        second.markSaved(snap("Worms"))
+        assertTrue(second.flush())
+        // With the tag added, one more like it adds nothing.
+        val third = autosaver(cardId = "new-1", tag = "soil", recoveryKey = first.recoveryKey)
+        third.markSaved(snap("Worms"))
+        assertTrue(third.flush())
+        assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
+    }
+
+    @Test
+    fun replayAddsTheTagAndNeverCreatesTheCardTwice() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, tag = "soil"))
+        writer.failTags = 1
+        val failed = RecoveryReplay.replay(store, writer) { _, _ -> null }.single()
+        assertFalse(failed.saved)
+        assertEquals("k1", failed.key)
+        assertEquals("new-1", failed.cardId)
+        // Kept where the new card's editor looks for it.
+        assertEquals("soil", store.read(EditorRecoveryStore.keyFor("p", "new-1"))?.tag)
+        assertNull(store.read("k1"))
+        val outcome = RecoveryReplay.replay(store, writer) { _, cardId -> "Worms".takeIf { cardId == "new-1" } }.single()
+        assertTrue(outcome.saved)
+        assertEquals("new-1", outcome.cardId)
+        assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aCopyKeptForItsTagNeverChangesTheText() = runBlocking {
+        writer.failTags = 1
+        val saver = autosaver(cardId = null, tag = "soil", retry = listOf(60_000))
+        saver.onEdited(snap("Worms"))
+        assertFalse(saver.flush())
+        assertTrue(store.all().single().textSaved)
+        // The card was edited since.
+        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
+        assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun stoppingBeforeTheOldCopyIsRemovedNeverCreatesTheCardTwice() = runBlocking {
+        // An old copy that can't be removed is what stopping there leaves behind.
+        val stuck = object : EditorRecoveryStore(dir) {
+            override fun remove(key: String) {
+                if (!key.startsWith("new_") && key != "k1") super.remove(key)
+            }
+        }
+        writer.failTags = 1
+        val saver = autosaver(cardId = null, tag = "soil", retry = listOf(60_000), store = stuck)
+        saver.onEdited(snap("Worms"))
+        assertFalse(saver.flush())
+        assertEquals(2, store.all().size)
+        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.all { it.saved })
+        assertEquals(listOf("create: Worms", "tag new-1: soil", "tag new-1: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+
+        // The same while replaying.
+        writer.calls.clear()
+        store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, "soil"))
+        writer.failTags = 1
+        RecoveryReplay.replay(stuck, writer) { _, _ -> null }
+        assertEquals(2, store.all().size)
+        RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }
+        assertEquals(listOf("create: Worms", "tag new-2: soil", "tag new-2: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aCopyKeptForItsTagIsDroppedWithItsCard() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", "gone", null, "Worms", "Worms", 0, 1, "soil", textSaved = true))
+        assertNull(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().cardId)
+        assertTrue(writer.calls.isEmpty())
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun replayWritesTextOnceWhenOnlyTheTagFails() = runBlocking {
+        store.write(EditorRecoveryStore.Draft(EditorRecoveryStore.keyFor("p", "c"), "p", "c", null, "Worms", "Worms", 0, 1, "soil"))
+        writer.failTags = 1
+        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> "older" }.single().saved)
+        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
+        assertEquals(listOf("update c: Worms", "tag c: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun replayNeverCreatesTheCardTwiceWhenTheCopyCannotBeWritten() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, "soil"))
+        writer.failTags = 1
+        // A folder in its place stops the new copy being written.
+        val blocked = File(dir, EditorRecoveryStore.keyFor("p", "new-1") + ".json").apply { mkdirs() }
+        File(blocked, "in-the-way").writeText("")
+        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().saved)
+        RecoveryReplay.replay(store, writer) { _, _ -> null }
+        assertEquals(listOf("create: Worms"), writer.calls)
+    }
+
     private class FakeWriter : CardWriter {
         val calls = mutableListOf<String>()
         var failNext = 0
+        var failTags = 0
         private var created = 0
 
         private fun maybeFail() {
@@ -259,6 +403,14 @@ class CardAutosaverTest {
         override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
             maybeFail()
             calls += "update $cardId: $content"
+        }
+
+        override suspend fun addTag(projectId: String, cardId: String, tag: String) {
+            if (failTags > 0) {
+                failTags--
+                throw IllegalStateException("backend unavailable")
+            }
+            calls += "tag $cardId: $tag"
         }
 
         override suspend fun countChildren(projectId: String, cardId: String): Int = 0

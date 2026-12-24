@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,8 @@ fun CardEditScreen(
     // empty-card confirmation below -- unlike onDone, this needs to pop back past the
     // now-nonexistent card's own view, not just one level.
     onDeleted: () -> Unit = {},
+    // A tag for a new card, given to it once it's created; kept out of its text.
+    newCardTag: String? = null,
     // Fired the moment a "new card" screen's card is first created (first autosave with text in
     // it, or an attach action).
     onCardCreated: (cardId: String) -> Unit = {},
@@ -105,6 +108,7 @@ fun CardEditScreen(
         parentCardId = parentCardId,
         cardId = cardId,
         onDeleted = onDeleted,
+        newCardTag = newCardTag,
         onCardCreated = onCardCreated,
         writer = writer,
         recoveryStore = recoveryStore,
@@ -183,7 +187,7 @@ fun CardEditScreen(
             } else TopAppBar(
                 title = {
                     Column {
-                        Text(screenTitle)
+                        Text(screenTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         editor.status?.let { SaveStatusLine(it) }
                     }
                 },

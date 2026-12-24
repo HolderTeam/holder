@@ -19,6 +19,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.UUID
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -186,6 +188,42 @@ class WholeAppSmokeTest {
             composeRule.onNode(hasSetTextAction()).performTextInput("recovery test password")
             composeRule.onNode(hasText("Export recovery key") and hasClickAction()).performClick()
             awaitContentDescription("Copy recovery key")
+        } finally {
+            HolderNative.deleteProject(project.projectId)
+        }
+    }
+
+    @Test
+    fun aCardWrittenFromATagsPageIsTaggedAndListedThere() {
+        val title = "Tagged ${UUID.randomUUID()}"
+        awaitContentDescription("Projects")
+        val project = HolderNative.createProject("Tag smoke ${UUID.randomUUID()}", "plain")
+        try {
+            val first = HolderNative.createCard(project.projectId, "Compost", "Turning the heap.")
+            HolderNative.addCardTag(project.projectId, first.cardId, "garden/roses")
+            composeRule.onNodeWithContentDescription("Projects").performClick()
+            awaitText(project.name)
+            composeRule.onNodeWithText(project.name).performClick()
+            awaitCardListRow("Compost")
+            composeRule.onNodeWithText("Compost").performClick()
+            awaitText("garden/roses")
+            composeRule.onNodeWithText("garden/roses").performClick()
+
+            awaitContentDescription("Write a card tagged #garden/roses")
+            composeRule.onNodeWithContentDescription("Write a card tagged #garden/roses").performClick()
+            awaitTextFields()
+            composeRule.onNodeWithText("#garden/roses").assertExists() // The new card's tag, above it.
+            val fields = composeRule.onAllNodes(hasSetTextAction())
+            fields[0].performTextInput(title)
+            fields[1].performTextInput("Pruning in winter.")
+            awaitContentDescription("Done")
+            composeRule.onNodeWithContentDescription("Done").performClick()
+
+            awaitText(title)
+            awaitContentDescription("Write a card tagged #garden/roses")
+            val card = HolderNative.listCards(project.projectId).single { it.title == title }
+            assertFalse("#garden" in HolderNative.getCardContent(project.projectId, card.cardId))
+            assertEquals(listOf("garden/roses"), HolderNative.cardTags(project.projectId, card.cardId).removable)
         } finally {
             HolderNative.deleteProject(project.projectId)
         }
