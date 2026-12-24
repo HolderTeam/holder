@@ -18,6 +18,10 @@
 #include <optional>
 #include <string>
 
+namespace holder::auth::chadjeopardy {
+class SessionManager;
+}
+
 namespace holder::api {
 
 class TranslationPreviewJobs;
@@ -74,7 +78,8 @@ class Session {
       holder::llm::RunnerRegistry* runner_registry = nullptr,
       holder::api::support::EventService* events = nullptr,
       const mcp::Access* mcp_access = nullptr,
-      TranslationPreviewJobs* translation_jobs = nullptr
+      TranslationPreviewJobs* translation_jobs = nullptr,
+      auth::chadjeopardy::SessionManager* provider_sessions = nullptr
   );
   Session(
       PreparedRequest prepared,
@@ -88,7 +93,8 @@ class Session {
       holder::llm::RunnerRegistry* runner_registry = nullptr,
       holder::api::support::EventService* events = nullptr,
       const mcp::Access* mcp_access = nullptr,
-      TranslationPreviewJobs* translation_jobs = nullptr
+      TranslationPreviewJobs* translation_jobs = nullptr,
+      auth::chadjeopardy::SessionManager* provider_sessions = nullptr
   );
 
   void run();
@@ -122,6 +128,7 @@ class Session {
   holder::api::support::EventService* events_ = nullptr;
   const mcp::Access* mcp_access_;
   TranslationPreviewJobs* translation_jobs_;
+  auth::chadjeopardy::SessionManager* provider_sessions_;
   Request req_;
   std::chrono::steady_clock::time_point request_started_;
   std::string path_;

@@ -4,6 +4,43 @@
 
 namespace holder::api {
 
+using auth::chadjeopardy::SessionManager;
+
+AiProviderSignInResponse start_provider_sign_in(
+    SessionManager*, std::string provider, std::optional<std::string> account
+) {
+  assert(provider == "example" && account == "account+id");
+  return {true, {"fixture-attempt", "pending", "https://example.test", std::nullopt}};
+}
+
+AiProviderSignInResponse get_provider_sign_in(
+    SessionManager*, std::string, std::string
+) {
+  throw ProviderSignInNotFound("Unknown sign-in attempt.");
+}
+
+AiProviderSignInResponse cancel_provider_sign_in(
+    SessionManager*, std::string, std::string
+) {
+  return {true, {"fixture-attempt", "cancelled", std::nullopt, std::nullopt}};
+}
+
+AiProviderAccountsResponse list_provider_accounts(SessionManager*, std::string) {
+  return {true, {{"account+id", "test@example.test", true, true}}};
+}
+
+AiProviderAccountsResponse select_provider_account(
+    SessionManager*, std::string, std::string
+) {
+  throw ProviderSignInUnavailable("Provider unavailable.");
+}
+
+AiProviderAccountsResponse disconnect_provider_account(
+    SessionManager*, std::string, std::string
+) {
+  return {true, {}};
+}
+
 AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
   return {true, {"fast", std::nullopt, std::nullopt, 5000000000LL}};
 }
@@ -609,7 +646,14 @@ int main() {
     std::optional<std::string> host = "localhost:1234";
     holder::api::support::RequestSocket* socket = nullptr;
     holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
+    holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
   } context;
+  const auto signin = daemon_http::dispatch(
+      "POST", "/ai/providers/example/sign-in?account=account%2Bid", "", context
+  );
+  assert(signin && signin->status == 200 && signin->body["data"]["id"] == "fixture-attempt");
+  const auto accounts = daemon_http::dispatch("GET", "/ai/providers/example/accounts", "", context);
+  assert(accounts && accounts->status == 200 && accounts->body["data"][0]["active"] == true);
   const auto primary = daemon_http::dispatch("GET", "/translation/primary-language", "", context);
   assert(primary && primary->status == 200 && primary->body["language"] == "en");
   const auto set_primary = daemon_http::dispatch(

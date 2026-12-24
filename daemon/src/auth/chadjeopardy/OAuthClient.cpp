@@ -139,7 +139,8 @@ SignInAttempt make_attempt(
   auto pkce = oauth::generate_pkce_challenge();
   SignInAttempt attempt{
       .authorization_url = {},
-      .redirect_uri = "http://127.0.0.1:" + std::to_string(loopback_port) + "/auth/callback",
+      .redirect_uri = "http://127.0.0.1:" + std::to_string(loopback_port) +
+                      std::string(kCallbackPath),
       .state = oauth::generate_state(),
       .nonce = oauth::generate_state(),
       .code_verifier = std::move(pkce.code_verifier),
@@ -176,6 +177,13 @@ bool Tokens::allows_plan_use() const {
 OAuthClient::OAuthClient(Transport transport)
     : request_(transport ? std::move(transport) : https_request) {}
 
+bool SignInAttempt::accepts_state(std::string_view received) const {
+  return !state.empty() && state.size() == received.size() &&
+         CRYPTO_memcmp(state.data(), received.data(), state.size()) == 0;
+}
+
+bool SignInAttempt::is_registration() const { return client_id == kDynamicClient; }
+
 SignInAttempt OAuthClient::begin(
     std::uint16_t loopback_port,
     const std::string& host_id,
@@ -203,8 +211,7 @@ SignInResult OAuthClient::exchange(
     const SignInAttempt& attempt,
     const AuthorizationCallback& callback
 ) const {
-  if (attempt.state.empty() || attempt.state.size() != callback.state.size() ||
-      CRYPTO_memcmp(attempt.state.data(), callback.state.data(), attempt.state.size()) != 0) {
+  if (!attempt.accepts_state(callback.state)) {
     throw OAuthError(OAuthErrorCode::InvalidCallback, "Could not verify the sign-in callback");
   }
   if (callback.error == "access_denied") {
@@ -213,8 +220,7 @@ SignInResult OAuthClient::exchange(
   if (!callback.error.empty() || callback.code.empty()) {
     throw OAuthError(OAuthErrorCode::InvalidCallback, "Sign-in did not return a usable code");
   }
-  const auto& client_id = attempt.client_id == kDynamicClient ? callback.client_id
-                                                              : attempt.client_id;
+  const auto& client_id = attempt.is_registration() ? callback.client_id : attempt.client_id;
   if (!issued_client(client_id) ||
       (!callback.client_id.empty() && callback.client_id != client_id)) {
     throw OAuthError(OAuthErrorCode::InvalidCallback, "Sign-in returned an unexpected client");

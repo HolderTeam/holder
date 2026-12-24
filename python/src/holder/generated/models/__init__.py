@@ -28,6 +28,8 @@ from .ai_nudge_evaluate_response import AiNudgeEvaluateResponse
 from .ai_nudge_list_data import AiNudgeListData
 from .ai_nudge_list_response import AiNudgeListResponse
 from .ai_nudge_meta_json import AiNudgeMetaJson
+from .ai_provider_account import AiProviderAccount
+from .ai_provider_accounts_response import AiProviderAccountsResponse
 from .ai_provider_catalog_api import AiProviderCatalogApi
 from .ai_provider_catalog_auth import AiProviderCatalogAuth
 from .ai_provider_catalog_model import AiProviderCatalogModel
@@ -51,6 +53,8 @@ from .ai_provider_setting_response import AiProviderSettingResponse
 from .ai_provider_setting_update_request import AiProviderSettingUpdateRequest
 from .ai_provider_settings_data import AiProviderSettingsData
 from .ai_provider_settings_response import AiProviderSettingsResponse
+from .ai_provider_sign_in import AiProviderSignIn
+from .ai_provider_sign_in_response import AiProviderSignInResponse
 from .ai_run_create_request import AiRunCreateRequest
 from .ai_run_create_request_context_type_0 import AiRunCreateRequestContextType0
 from .ai_run_event_data import AiRunEventData
@@ -448,6 +452,8 @@ __all__ = (
     "AiNudgeListData",
     "AiNudgeListResponse",
     "AiNudgeMetaJson",
+    "AiProviderAccount",
+    "AiProviderAccountsResponse",
     "AiProviderCatalogApi",
     "AiProviderCatalogAuth",
     "AiProviderCatalogModel",
@@ -469,6 +475,8 @@ __all__ = (
     "AiProviderSettingUpdateRequest",
     "AiProviderSettingsData",
     "AiProviderSettingsResponse",
+    "AiProviderSignIn",
+    "AiProviderSignInResponse",
     "AiRunCreateRequest",
     "AiRunCreateRequestContextType0",
     "AiRunEventData",

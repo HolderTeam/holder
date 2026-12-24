@@ -23,6 +23,7 @@ from .models import (
     AiNudgeDismissResponse,
     AiNudgeEvaluateResponse,
     AiNudgeListResponse,
+    AiProviderAccountsResponse,
     AiProviderCatalogResponse,
     AiProviderCredentialDeleteResponse,
     AiProviderCredentialsListResponse,
@@ -32,6 +33,7 @@ from .models import (
     AiProviderSettingResponse,
     AiProviderSettingsResponse,
     AiProviderSettingUpdateRequest,
+    AiProviderSignInResponse,
     AiRunCreateRequest,
     AiRunEventData,
     AiRunGetResponse,
@@ -99,6 +101,47 @@ def register(contract: Contract) -> None:
         """Delete a configured cloud provider API key
 
         Removes the stored key and disables the provider. Deleting a provider with no key succeeds."""
+
+    @contract.route("POST", "/ai/providers/{provider}/sign-in", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    def start_provider_sign_in(
+        provider: Annotated[str, Path()],
+        account: Annotated[str | None, Query()] = None,
+    ) -> AiProviderSignInResponse:
+        """Start or resume a provider sign-in using the system browser."""
+
+    @contract.route("GET", "/ai/providers/{provider}/sign-in/{attempt}", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    def get_provider_sign_in(
+        provider: Annotated[str, Path()],
+        attempt: Annotated[str, Path()],
+    ) -> AiProviderSignInResponse:
+        """Read progress and any updated authorization URL for a sign-in attempt."""
+
+    @contract.route("DELETE", "/ai/providers/{provider}/sign-in/{attempt}", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    def cancel_provider_sign_in(
+        provider: Annotated[str, Path()],
+        attempt: Annotated[str, Path()],
+    ) -> AiProviderSignInResponse:
+        """Cancel a pending provider sign-in."""
+
+    @contract.route("GET", "/ai/providers/{provider}/accounts", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    def list_provider_accounts(
+        provider: Annotated[str, Path()],
+    ) -> AiProviderAccountsResponse:
+        """List the provider accounts connected to this daemon."""
+
+    @contract.route("PUT", "/ai/providers/{provider}/accounts/{account}/active", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    def select_provider_account(
+        provider: Annotated[str, Path()],
+        account: Annotated[str, Path()],
+    ) -> AiProviderAccountsResponse:
+        """Select the active connected account for this provider."""
+
+    @contract.route("DELETE", "/ai/providers/{provider}/accounts/{account}", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    def disconnect_provider_account(
+        provider: Annotated[str, Path()],
+        account: Annotated[str, Path()],
+    ) -> AiProviderAccountsResponse:
+        """Revoke the renewable session and remove the connected provider account locally."""
 
 
     contract.device_setting(

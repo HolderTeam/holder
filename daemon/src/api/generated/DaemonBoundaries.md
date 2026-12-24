@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-81 complete daemon-only HTTP boundaries.
+87 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -11,6 +11,12 @@ Public record fields, handler parameter declarations, route/parameter validation
 
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
+| `start_provider_sign_in` | `POST /ai/providers/{provider}/sign-in` | `holder::api::start_provider_sign_in` | provider_sessions |
+| `get_provider_sign_in` | `GET /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::get_provider_sign_in` | provider_sessions |
+| `cancel_provider_sign_in` | `DELETE /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::cancel_provider_sign_in` | provider_sessions |
+| `list_provider_accounts` | `GET /ai/providers/{provider}/accounts` | `holder::api::list_provider_accounts` | provider_sessions |
+| `select_provider_account` | `PUT /ai/providers/{provider}/accounts/{account}/active` | `holder::api::select_provider_account` | provider_sessions |
+| `disconnect_provider_account` | `DELETE /ai/providers/{provider}/accounts/{account}` | `holder::api::disconnect_provider_account` | provider_sessions |
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |
 | `put_local_model_config` | `PUT /ai/local-models/config` | `holder::api::put_local_model_config` | db |
 | `list_provider_settings` | `GET /ai/providers/settings` | `holder::api::list_provider_settings` | db |

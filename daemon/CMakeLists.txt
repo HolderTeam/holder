@@ -387,13 +387,17 @@ target_include_directories(holder_oauth_request PRIVATE src)
 target_link_libraries(holder_oauth_request PRIVATE OpenSSL::Crypto)
 
 add_library(holder_chadjeopardy_auth STATIC
+  src/auth/LoopbackListener.cpp
   src/auth/chadjeopardy/IdToken.cpp
   src/auth/chadjeopardy/OAuthClient.cpp
+  src/auth/chadjeopardy/SessionManager.cpp
+  src/auth/chadjeopardy/SessionStore.cpp
 )
 target_include_directories(holder_chadjeopardy_auth PRIVATE src)
 target_include_directories(holder_chadjeopardy_auth SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
 target_link_libraries(holder_chadjeopardy_auth PRIVATE
-  holder_oauth_request CURL::libcurl OpenSSL::Crypto nlohmann_json::nlohmann_json
+  holder_oauth_request ${HOLDER_CORE_TARGET} Boost::headers CURL::libcurl OpenSSL::Crypto
+  nlohmann_json::nlohmann_json Threads::Threads
 )
 
 add_library(holder_translation_text STATIC
@@ -474,6 +478,7 @@ add_executable(holderd
   src/api/AiThreadWrite.cpp
   src/api/AssetImportWrite.cpp
   src/api/ProviderCredentials.cpp
+  src/api/ProviderSignIn.cpp
   src/api/ProviderSettings.cpp
   src/api/Listener.cpp
   src/api/AiNudges.cpp
@@ -741,6 +746,7 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Support.cpp
+  ${HOLDER_CLI_DIR}/src/commands/ai.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp
   ${HOLDER_CLI_DIR}/src/commands/history.cpp

@@ -330,7 +330,8 @@ Session::Session(
     holder::llm::RunnerRegistry* runner_registry,
     holder::api::support::EventService* events,
     const mcp::Access* mcp_access,
-    TranslationPreviewJobs* translation_jobs
+    TranslationPreviewJobs* translation_jobs,
+    auth::chadjeopardy::SessionManager* provider_sessions
 )
     : socket_(std::move(socket)),
       db_(db),
@@ -343,7 +344,8 @@ Session::Session(
       runner_registry_(runner_registry),
       events_(events),
       mcp_access_(mcp_access),
-      translation_jobs_(translation_jobs) {}
+      translation_jobs_(translation_jobs),
+      provider_sessions_(provider_sessions) {}
 
 Session::Session(
     PreparedRequest prepared,
@@ -357,7 +359,8 @@ Session::Session(
     holder::llm::RunnerRegistry* runner_registry,
     holder::api::support::EventService* events,
     const mcp::Access* mcp_access,
-    TranslationPreviewJobs* translation_jobs
+    TranslationPreviewJobs* translation_jobs,
+    auth::chadjeopardy::SessionManager* provider_sessions
 )
     : socket_(std::move(prepared.socket)),
       db_(db),
@@ -371,6 +374,7 @@ Session::Session(
       events_(events),
       mcp_access_(mcp_access),
       translation_jobs_(translation_jobs),
+      provider_sessions_(provider_sessions),
       req_(std::move(prepared.req)),
       request_started_(prepared.request_started),
       path_(std::move(prepared.path)),
@@ -508,7 +512,8 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  &stream,
                  &socket_,
                  &file,
-                 translation_jobs_
+                 translation_jobs_,
+                 provider_sessions_
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated
     // route has checked is written here, on this request's socket.

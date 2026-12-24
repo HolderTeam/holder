@@ -7,8 +7,11 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace holder::auth::chadjeopardy {
+
+inline constexpr std::string_view kCallbackPath = "/auth/callback";
 
 struct Registration {
   std::string client_id;
@@ -23,6 +26,9 @@ struct SignInAttempt {
   std::string code_verifier;
   std::string client_id;
   std::string expected_subject;
+
+  bool accepts_state(std::string_view received) const;
+  bool is_registration() const;
 };
 
 struct AuthorizationCallback {

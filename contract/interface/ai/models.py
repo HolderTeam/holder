@@ -686,6 +686,50 @@ class AiProviderCredentialDeleteResponse(OpenRecord):
     """The data."""
 
 
+class AiProviderSignIn(OpenRecord):
+    """Progress of a provider sign-in without exposing OAuth credentials."""
+
+    id: str
+    """The opaque sign-in attempt identifier."""
+    status: str
+    """One of pending, connected, cancelled, expired, or failed."""
+    authorization_url: str | None
+    """The URL to open in the system browser while sign-in is pending."""
+    message: str | None
+    """An optional message describing the sign-in outcome."""
+
+
+class AiProviderSignInResponse(OpenRecord):
+    """Provider sign-in progress."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: AiProviderSignIn
+    """The current state of the attempt."""
+
+
+class AiProviderAccount(OpenRecord):
+    """A provider account registered on this device."""
+
+    id: str
+    """The opaque account identifier within this provider."""
+    email: str
+    """The verified email address if provided."""
+    active: bool
+    """Whether the daemon selected this account for inference."""
+    allows_plan_use: bool
+    """Whether this account granted permission to use its plan."""
+
+
+class AiProviderAccountsResponse(OpenRecord):
+    """Provider accounts registered on this device."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: list[AiProviderAccount]
+    """The connected accounts."""
+
+
 class AiLocalModelConfigResponse(OpenRecord):
     """AI LocalModelConfig response."""
 

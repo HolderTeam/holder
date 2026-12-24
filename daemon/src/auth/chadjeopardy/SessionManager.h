@@ -1,0 +1,66 @@
+#pragma once
+
+#include "auth/LoopbackListener.h"
+#include "auth/chadjeopardy/SessionStore.h"
+
+#include <mutex>
+#include <optional>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+namespace holder::auth::chadjeopardy {
+
+enum class SignInStatus { Pending, Connected, Cancelled, Expired, Failed };
+
+struct SignInProgress {
+  std::string id;
+  SignInStatus status;
+  std::string authorization_url;
+  std::string message;
+};
+
+struct ConnectedAccount {
+  std::string client_id;
+  std::string email;
+  bool active;
+  bool allows_plan_use;
+};
+
+class SessionManager {
+ public:
+  explicit SessionManager(SessionStore store, OAuthClient client = OAuthClient{});
+
+  SignInProgress start(const std::optional<std::string>& client_id = std::nullopt);
+  std::optional<SignInProgress> progress(std::string_view id) const;
+  bool cancel(std::string_view id);
+  std::vector<ConnectedAccount> accounts();
+  bool select(std::string_view client_id);
+  bool disconnect(std::string_view client_id);
+  std::string access_token();
+
+ private:
+  SavedSessions& load_locked();
+  void persist_locked(SavedSessions sessions, bool keep_on_failure = false);
+  oauth::CallbackReply receive(
+      std::string_view id,
+      SignInAttempt& attempt,
+      std::string_view target,
+      std::uint16_t port,
+      const std::string& host_id
+  );
+  void finish_locked(SignInStatus status, std::string message = {});
+
+  // Only start/cancel operate on the thread itself, and neither joins it with
+  // state_mutex_ held. The worker is destroyed before the state it uses.
+  std::mutex worker_mutex_;
+  mutable std::mutex state_mutex_;
+  SessionStore store_;
+  OAuthClient client_;
+  std::optional<SavedSessions> saved_;
+  std::optional<SignInProgress> progress_;
+  bool unsaved_ = false;
+  std::jthread worker_;
+};
+
+} // namespace holder::auth::chadjeopardy

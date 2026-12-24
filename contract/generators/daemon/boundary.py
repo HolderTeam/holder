@@ -33,7 +33,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs",
+    "translation_jobs", "provider_sessions",
 ]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
@@ -47,6 +47,7 @@ SERVICE_TYPES = {
     "uuid_v4": "const std::function<std::string()>&",
     "socket": "holder::api::support::RequestSocket*",
     "translation_jobs": "holder::api::TranslationPreviewJobs*",
+    "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
 }
 CORE_RECORDS = frozenset({"Extraction", "NewTranslation", "ProjectStorageLocation"})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
@@ -90,6 +91,27 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     message_errors = {"holder::api::AiMessageNotFound": 404}
     return {
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/ProviderSignIn.h",
+                services=("provider_sessions",),
+                arguments=arguments,
+                exceptions={
+                    "holder::api::ProviderSignInNotFound": 404,
+                    "holder::api::ProviderSignInUnavailable": 503,
+                },
+                preserve_status_error_codes=True,
+            )
+            for name, arguments in {
+                "start_provider_sign_in": ("provider", "account"),
+                "get_provider_sign_in": ("provider", "attempt"),
+                "cancel_provider_sign_in": ("provider", "attempt"),
+                "list_provider_accounts": ("provider",),
+                "select_provider_account": ("provider", "account"),
+                "disconnect_provider_account": ("provider", "account"),
+            }.items()
+        },
         "get_local_model_config": BoundaryBinding(
             handler="holder::api::get_local_model_config",
             header="api/AiLocalModelConfig.h",

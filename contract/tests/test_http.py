@@ -254,6 +254,9 @@ def test_yaml_and_json_describe_the_same_document():
 def test_generated_routes_compile_and_answer_requests(tmp_path):
     # Laid out as the daemon includes them, with core's C++ declarations from generate.py.
     (tmp_path / "api" / "generated").mkdir(parents=True)
+    support = tmp_path / "api" / "support"
+    support.mkdir()
+    shutil.copyfile(CONTRACT.parent / "daemon/src/api/support/UrlQuery.h", support / "UrlQuery.h")
     (tmp_path / "api" / "Contract.h").write_text(generate(holder_ir())["Contract.h"], encoding="utf-8")
     for name, text in generate_daemon(holder_ir()).items():
         (tmp_path / "api" / "generated" / name).write_text(text, encoding="utf-8")

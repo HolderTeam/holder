@@ -87,6 +87,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "namespace holder::llm { class RunnerRegistry; }",
         "namespace holder::platform { class Db; }",
         "namespace holder::privacy { class SecretStore; }",
+        "namespace holder::auth::chadjeopardy { class SessionManager; }",
         "",
         "namespace holder::api::support { class EventService; struct RequestSocket; }",
         "",

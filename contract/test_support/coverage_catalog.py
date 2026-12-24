@@ -289,6 +289,10 @@ get_docs get_docs_file
 list_provider_credentials upsert_provider_credential delete_provider_credential get_local_model_config
 put_local_model_config get_ai_provider_catalog list_provider_settings set_provider_setting delete_provider_setting
 """,
+    "Exercise browser sign-in with a real provider grant and change or disconnect the resulting account.": """
+start_provider_sign_in get_provider_sign_in cancel_provider_sign_in list_provider_accounts
+select_provider_account disconnect_provider_account
+""",
     "Exercise seeded project/thread/message state and assert changes and scope independently.": """
 get_ai_messages get_ai_message get_ai_message_links get_ai_message_backlinks post_ai_messages
 patch_ai_messages_message_id delete_ai_messages_message_id post_ai_messages_message_id_restore
@@ -340,6 +344,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
+     "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),
+     ("start_provider_sign_in", "get_provider_sign_in", "cancel_provider_sign_in", "list_provider_accounts")),
     ("test_text", "test_tokenize_gives_the_search_index_terms_with_utf8_spans[{transport}]",
      "Search index terms with UTF-8 spans, and no language reported", ("C", "HTTP"), ("tokenize",)),
     ("test_text", "test_tokenize_rejects_an_empty_language[{transport}]",

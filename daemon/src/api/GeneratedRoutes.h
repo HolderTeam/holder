@@ -9,6 +9,10 @@
 #include <optional>
 #include <string>
 
+namespace holder::auth::chadjeopardy {
+class SessionManager;
+}
+
 namespace holder::platform {
 class Db;
 }
@@ -60,7 +64,8 @@ bool dispatch_generated_routes(
     support::StreamServer* stream = nullptr,
     boost::asio::ip::tcp::socket* socket = nullptr,
     std::optional<GeneratedFileResponse>* file = nullptr,
-    TranslationPreviewJobs* translation_jobs = nullptr
+    TranslationPreviewJobs* translation_jobs = nullptr,
+    auth::chadjeopardy::SessionManager* provider_sessions = nullptr
 );
 
 } // namespace holder::api

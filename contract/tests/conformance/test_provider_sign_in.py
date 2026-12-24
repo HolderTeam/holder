@@ -1,0 +1,49 @@
+"""Exercise provider sign-in against a disposable daemon without contacting the provider."""
+
+import os
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import urlopen
+
+import pytest
+
+from holder_http import Daemon
+from interface.ai.models import AiProviderAccountsResponse, AiProviderSignInResponse
+
+
+def test_provider_sign_in_cancellation_and_account_list():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to exercise the provider sign-in flow")
+    daemon = Daemon(binary)
+    provider = "/ai/providers/chadjeopardy"
+    try:
+        def sign_in(method, path):
+            status, response = daemon.request(method, path)
+            assert status == 200, response
+            return AiProviderSignInResponse.model_validate(response, strict=True).data
+
+        pending = sign_in("POST", f"{provider}/sign-in")
+        assert pending.status == "pending"
+        assert pending.authorization_url
+        attempt = f"{provider}/sign-in/{pending.id}"
+        assert sign_in("GET", attempt) == pending
+
+        params = parse_qs(urlsplit(pending.authorization_url).query)
+        callback = urlsplit(params["redirect_uri"][0])
+        assert callback.hostname == "127.0.0.1" and callback.path == "/auth/callback"
+        query = urlencode({"state": params["state"][0], "error": "access_denied"})
+        with urlopen(f"{callback.geturl()}?{query}", timeout=5) as returned:
+            assert returned.status == 200
+            assert returned.headers["Cache-Control"] == "no-store"
+        cancelled = sign_in("GET", attempt)
+        assert cancelled.status == "cancelled"
+        assert cancelled.authorization_url is None
+
+        pending = sign_in("POST", f"{provider}/sign-in")
+        cancelled = sign_in("DELETE", f"{provider}/sign-in/{pending.id}")
+        assert cancelled.status == "cancelled"
+        status, response = daemon.request("GET", f"{provider}/accounts")
+        assert status == 200, response
+        assert AiProviderAccountsResponse.model_validate(response, strict=True).data == []
+    finally:
+        daemon.close()
