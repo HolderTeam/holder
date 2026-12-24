@@ -1,0 +1,402 @@
+#if __has_include(<catch2/catch_test_macros.hpp>)
+#include <catch2/catch_test_macros.hpp>
+#else
+#include <catch2/catch.hpp>
+#endif
+
+#include "github/Contributors.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <map>
+#include <set>
+#include <stdexcept>
+
+namespace github = holder::github;
+using github::CancelOutcome;
+using github::DeviceRemoval;
+using github::ErrorKind;
+using github::InviteOutcome;
+using github::LeftoverRemoval;
+using github::RemovalStatus;
+using nlohmann::json;
+
+namespace {
+
+const std::string kRepo = "alice/notes";
+const std::string kBase = "/repos/alice/notes";
+
+// alice/notes as Alice, its owner, sees it. Bob (2) and Carol (3) are contributors with devices.
+struct Fixture {
+  std::map<long long, std::string> accounts{{1, "alice"}, {2, "bob"}, {3, "carol"}, {4, "dave"}};
+  std::set<long long> members{3, 1, 2};
+  std::map<std::string, std::string> elsewhere; // permission through an organization
+  std::map<long long, std::string> invited; // by invitation ID
+  std::map<long long, std::string> keys{
+      {20, "Holder — alice/notes — Pixel 6 (bob, #2)"},
+      {21, "Holder — alice/notes — Laptop (bob, #2)"},
+      {30, "Holder — alice/notes — Phone (carol, #3)"},
+      {90, "bob's build server"},
+  };
+  std::map<std::string, int> failures; // by "METHOD /path", without its query; 0 is offline
+  std::set<std::string> ignored; // answered as done, but not done
+  std::vector<std::string> requests;
+  std::vector<long long> forgotten;
+  int forget_fails = 0; // 1 not recorded, 2 can't be written
+
+  std::string permission(const std::string& login) const {
+    for (const auto id : members)
+      if (accounts.at(id) == login) return id == 1 ? "admin" : "write";
+    const auto found = elsewhere.find(login);
+    return found == elsewhere.end() ? "none" : found->second;
+  }
+
+  github::HttpResponse respond(const github::HttpRequest& request) {
+    const auto path = request.target.substr(0, request.target.find('?'));
+    const auto name = request.method + " " + path;
+    requests.push_back(name);
+    const auto answer = [](int status, const json& body = json::object()) {
+      return github::HttpResponse{status, body.dump(), {}, false};
+    };
+    if (const auto failure = failures.find(name); failure != failures.end()) {
+      if (failure->second == 0) throw github::TransportError("no connection");
+      return answer(failure->second);
+    }
+    if (ignored.contains(name)) return answer(204);
+    for (const auto& [id, login] : accounts) {
+      const json account{{"id", id}, {"login", login}};
+      if (name == "GET /user/" + std::to_string(id)) return answer(200, account);
+      if (name == "GET /users/" + login) return answer(200, account);
+      const auto at = kBase + "/collaborators/" + login;
+      if (name == "GET " + at + "/permission")
+        return answer(200, {{"permission", permission(login)}});
+      if (name == "PUT " + at) {
+        if (elsewhere.contains(login)) return answer(204);
+        invited[500] = login;
+        return answer(201, {{"id", 500}});
+      }
+      if (name == "DELETE " + at) return answer(members.erase(id) ? 204 : 404);
+    }
+    json list = json::array();
+    if (name == "GET " + kBase + "/collaborators") {
+      for (const auto id : members)
+        list.push_back({{"id", id}, {"login", accounts.at(id)}});
+      return answer(200, list);
+    }
+    if (name == "GET " + kBase + "/invitations") {
+      for (const auto& [id, login] : invited)
+        list.push_back({{"id", id}, {"invitee", {{"id", 9}, {"login", login}}}});
+      return answer(200, list);
+    }
+    if (name == "GET " + kBase + "/keys") {
+      for (const auto& [id, title] : keys)
+        list.push_back({{"id", id}, {"title", title}, {"key", "ssh-ed25519 AAAA"}});
+      return answer(200, list);
+    }
+    for (const auto& [id, title] : keys)
+      if (name == "DELETE " + kBase + "/keys/" + std::to_string(id)) {
+        keys.erase(id);
+        return answer(204);
+      }
+    for (const auto& [id, login] : invited)
+      if (name == "DELETE " + kBase + "/invitations/" + std::to_string(id)) {
+        invited.erase(id);
+        return answer(204);
+      }
+    return answer(404);
+  }
+
+  github::GitHubClient client = github::GitHubClient(
+      [this](const github::HttpRequest& request, const std::string&) {
+        return respond(request);
+      },
+      [] {
+        return std::string("token");
+      }
+  );
+  github::ForgetDevice forget = [this](long long key_id) {
+    if (forget_fails == 1) throw holder::contract::NotFound("no device recorded");
+    if (forget_fails == 2) throw std::runtime_error("project is locked");
+    forgotten.push_back(key_id);
+  };
+
+  bool sent(const std::string& name) const {
+    return std::ranges::find(requests, name) != requests.end();
+  }
+  // Whether anything was sent that could change the repository.
+  bool changed_anything() const {
+    return std::ranges::any_of(requests, [](const std::string& name) {
+      return !name.starts_with("GET ");
+    });
+  }
+};
+
+ErrorKind error_of(const std::function<void()>& action) {
+  try {
+    action();
+  } catch (const github::GitHubError& error) {
+    return error.kind;
+  }
+  FAIL("it didn't throw");
+  return ErrorKind::Unexpected;
+}
+
+} // namespace
+
+TEST_CASE("Contributors are listed with the owner first", "[github][contributors]") {
+  Fixture f;
+  f.accounts = {{1, "Zoe"}, {2, "bob"}, {3, "Alice"}};
+  f.invited = {{7, "dave"}, {8, "Carol"}};
+  // The owner's login in the repository's name may differ in case.
+  const auto found = github::list_contributors(f.client, kRepo);
+  REQUIRE(found.members.size() == 3);
+  CHECK(found.members[0].account.login == "Alice");
+  CHECK(found.members[0].owner);
+  CHECK(found.members[1].account.login == "bob");
+  CHECK_FALSE(found.members[1].owner);
+  CHECK(found.members[2].account.id == 1);
+  REQUIRE(found.invited.size() == 2);
+  CHECK(found.invited[0].login == "Carol");
+}
+
+TEST_CASE("Inviting someone says how it stands", "[github][contributors]") {
+  Fixture f;
+  SECTION("invited, once") {
+    CHECK(github::invite_contributor(f.client, kRepo, "dave") == InviteOutcome::Invited);
+    f.requests.clear();
+    CHECK(github::invite_contributor(f.client, kRepo, "Dave") == InviteOutcome::AlreadyInvited);
+    CHECK_FALSE(f.changed_anything());
+  }
+  SECTION("already able to push: their role isn't touched") {
+    CHECK(github::invite_contributor(f.client, kRepo, "bob") == InviteOutcome::AlreadyContributor);
+    f.elsewhere["dave"] = "admin";
+    CHECK(github::invite_contributor(f.client, kRepo, "dave") == InviteOutcome::AlreadyContributor);
+    CHECK_FALSE(f.changed_anything());
+  }
+  SECTION("could read, and can now push") {
+    f.elsewhere["dave"] = "read";
+    CHECK(github::invite_contributor(f.client, kRepo, "dave") == InviteOutcome::GrantedPush);
+  }
+  SECTION("no such account") {
+    CHECK(github::invite_contributor(f.client, kRepo, "nobody") == InviteOutcome::NoSuchAccount);
+  }
+  SECTION("refused for another reason") {
+    f.failures["PUT " + kBase + "/collaborators/dave"] = 403;
+    const auto invite = [&] {
+      github::invite_contributor(f.client, kRepo, "dave");
+    };
+    CHECK(error_of(invite) == ErrorKind::Forbidden);
+    f.failures["GET /users/dave"] = 500;
+    CHECK(error_of(invite) == ErrorKind::Forbidden);
+  }
+  SECTION("not sent when what they can do now isn't known") {
+    f.failures["GET " + kBase + "/collaborators/dave/permission"] = 500;
+    CHECK(error_of([&] {
+            github::invite_contributor(f.client, kRepo, "dave");
+          }) == ErrorKind::Unexpected);
+    CHECK_FALSE(f.changed_anything());
+  }
+}
+
+TEST_CASE("Cancelling an invitation checks that it went", "[github][contributors]") {
+  Fixture f;
+  f.invited[7] = "dave";
+  SECTION("cancelled") {
+    CHECK(github::cancel_invitation(f.client, kRepo, {7, "dave"}) == CancelOutcome::Cancelled);
+    CHECK(f.invited.empty());
+  }
+  SECTION("accepted first") {
+    f.invited.clear();
+    f.members.insert(4);
+    CHECK(github::cancel_invitation(f.client, kRepo, {7, "Dave"}) == CancelOutcome::AcceptedFirst);
+    CHECK(f.members.contains(4));
+  }
+  SECTION("still there") {
+    f.ignored.insert("DELETE " + kBase + "/invitations/7");
+    CHECK(github::cancel_invitation(f.client, kRepo, {7, "dave"}) == CancelOutcome::StillThere);
+  }
+}
+
+TEST_CASE("Removing someone removes their devices and nobody else's", "[github][contributors]") {
+  Fixture f;
+  auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+  CHECK(removal.status == RemovalStatus::Removed);
+  CHECK(removal.devices_removed == 2);
+  CHECK(removal.devices_left == 0);
+  CHECK_FALSE(removal.error.has_value());
+  CHECK(f.members == std::set<long long>{1, 3});
+  CHECK(f.forgotten == std::vector<long long>{20, 21});
+  CHECK(f.keys.size() == 2);
+  CHECK(f.keys.contains(30));
+  // Added by hand: it only mentions bob, so it isn't Holder's to judge.
+  CHECK(f.keys.contains(90));
+}
+
+TEST_CASE("Removal goes to the account's login now", "[github][contributors]") {
+  Fixture f;
+  // Bob renamed, and someone else took the login.
+  f.accounts[2] = "robert";
+  f.accounts[4] = "bob";
+  f.members.insert(4);
+  CHECK(github::remove_contributor(f.client, kRepo, 2, f.forget).devices_removed == 2);
+  CHECK(f.members == std::set<long long>{1, 3, 4});
+}
+
+TEST_CASE("A removal that can't start changes nothing", "[github][contributors]") {
+  Fixture f;
+  SECTION("the owner") {
+    CHECK(
+        github::remove_contributor(f.client, "Alice/notes", 1, f.forget).status ==
+        RemovalStatus::IsOwner
+    );
+  }
+  SECTION("GitHub can't say who the account is") {
+    f.failures["GET /user/2"] = 500;
+    CHECK(error_of([&] {
+            github::remove_contributor(f.client, kRepo, 2, f.forget);
+          }) == ErrorKind::Unexpected);
+  }
+  CHECK_FALSE(f.changed_anything());
+  CHECK(f.keys.size() == 4);
+}
+
+TEST_CASE("Devices are kept while their person may still have access", "[github][contributors]") {
+  Fixture f;
+  auto status = RemovalStatus::Removed;
+  SECTION("GitHub still lists them") {
+    f.ignored.insert("DELETE " + kBase + "/collaborators/bob");
+    status = RemovalStatus::StillThere;
+  }
+  SECTION("they can push through an organization") {
+    f.elsewhere["bob"] = "write";
+    status = RemovalStatus::AccessElsewhere;
+  }
+  SECTION("the list can't be read again") {
+    f.failures["GET " + kBase + "/collaborators"] = 0;
+    status = RemovalStatus::Unconfirmed;
+  }
+  SECTION("what they can do now can't be read") {
+    f.failures["GET " + kBase + "/collaborators/bob/permission"] = 404;
+  }
+  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+  CHECK(removal.status == status);
+  CHECK(removal.devices_removed == 0);
+  CHECK(
+      removal.error.has_value() ==
+      (status == RemovalStatus::Unconfirmed || status == RemovalStatus::Removed)
+  );
+  CHECK(f.keys.size() == 4);
+  CHECK(f.forgotten.empty());
+}
+
+TEST_CASE("A removal says which devices are left", "[github][contributors]") {
+  Fixture f;
+  SECTION("one key won't go, and the other still does") {
+    f.failures["DELETE " + kBase + "/keys/20"] = 500;
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+    CHECK(removal.devices_removed == 1);
+    CHECK(removal.devices_left == 1);
+    CHECK(removal.error->kind == ErrorKind::Unexpected);
+    CHECK(f.forgotten == std::vector<long long>{21});
+    // It then shows up as a device that can still sync.
+    const auto left = github::devices_still_syncing(f.client, kRepo);
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].deploy_key_id == 20);
+    CHECK(left[0].login == "bob");
+    CHECK(left[0].device_name == "Pixel 6");
+  }
+  SECTION("the connection drops: the rest aren't tried") {
+    f.failures["DELETE " + kBase + "/keys/20"] = 0;
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+    CHECK(removal.devices_left == 2);
+    CHECK(removal.error->kind == ErrorKind::Offline);
+    CHECK_FALSE(f.sent("DELETE " + kBase + "/keys/21"));
+  }
+  SECTION("their records can't be removed") {
+    f.forget_fails = 2;
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+    CHECK(removal.devices_removed == 2);
+    CHECK(removal.devices_not_forgotten == 2);
+  }
+  SECTION("a deleted account's keys outlive it") {
+    f.accounts.erase(2);
+    f.members.erase(2);
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+    CHECK(removal.status == RemovalStatus::Removed);
+    CHECK(removal.account_gone);
+    CHECK(removal.devices_removed == 2);
+  }
+}
+
+TEST_CASE("Removing one device leaves the person's others", "[github][contributors]") {
+  Fixture f;
+  SECTION("removed") {
+    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::Removed);
+    CHECK(f.forgotten == std::vector<long long>{20});
+    CHECK(f.keys.contains(21));
+    CHECK(f.members.contains(2));
+  }
+  SECTION("its key was already gone, so its record goes") {
+    f.keys.erase(20);
+    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::Removed);
+    CHECK(f.forgotten == std::vector<long long>{20});
+  }
+  SECTION("GitHub answers not found, but still lists the key") {
+    f.failures["DELETE " + kBase + "/keys/20"] = 404;
+    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::StillThere);
+    CHECK(f.forgotten.empty());
+  }
+  SECTION("not recorded") {
+    f.forget_fails = 1;
+    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::Removed);
+  }
+  SECTION("its record can't be removed") {
+    f.forget_fails = 2;
+    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::NotForgotten);
+  }
+}
+
+TEST_CASE("Devices that can still sync are found and checked again", "[github][contributors]") {
+  Fixture f;
+  CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+  f.members.erase(2); // removed on GitHub's own site
+  REQUIRE(github::devices_still_syncing(f.client, kRepo).size() == 2);
+
+  SECTION("not when they can push through an organization") {
+    f.elsewhere["bob"] = "write";
+    CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+  }
+  SECTION("not when GitHub can't say") {
+    f.failures["GET /user/2"] = 500;
+    CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+    f.failures["GET /user/2"] = 0;
+    CHECK(error_of([&] {
+            github::devices_still_syncing(f.client, kRepo);
+          }) == ErrorKind::Offline);
+  }
+  SECTION("removed while their person still can't push") {
+    CHECK(
+        github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::Removed
+    );
+    CHECK_FALSE(f.keys.contains(20));
+    CHECK(github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::Gone);
+    f.forget_fails = 2;
+    CHECK(
+        github::remove_leftover_device(f.client, kRepo, 21, f.forget) ==
+        LeftoverRemoval::NotForgotten
+    );
+  }
+  SECTION("kept when access was given back, or the key names nobody") {
+    f.members.insert(2);
+    CHECK(github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::Kept);
+    CHECK(github::remove_leftover_device(f.client, kRepo, 90, f.forget) == LeftoverRemoval::Kept);
+    CHECK_FALSE(f.changed_anything());
+  }
+  SECTION("still there when GitHub won't delete it") {
+    f.failures["DELETE " + kBase + "/keys/20"] = 404;
+    CHECK(
+        github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::StillThere
+    );
+  }
+}
