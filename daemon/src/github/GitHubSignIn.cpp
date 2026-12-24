@@ -347,8 +347,9 @@ std::string GitHubSignIn::access_token() {
   throw unreadable();
 }
 
-GitHubClient GitHubSignIn::client() {
-  return {options_.api, [this] {
+GitHubClient GitHubSignIn::client(std::function<void()> before_each) {
+  return {options_.api, [this, before_each = std::move(before_each)] {
+            if (before_each) before_each();
             return access_token();
           }};
 }
