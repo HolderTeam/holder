@@ -6,3 +6,9 @@ updates:
       interval: weekly
     commit-message:
       prefix: "ci"
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: daemon/submodules/jwt-cpp
