@@ -421,6 +421,50 @@ TEST_CASE(
   REQUIRE(parsed.body == raw);
 }
 
+TEST_CASE("Front matter is read as other editors may leave it", "[card_front_matter]") {
+  for (const std::string raw :
+       {"\xEF\xBB\xBF---\ncard_id: c1\n---\nBody\n",
+        "--- \t\ncard_id: c1\n---  \nBody\n",
+        "---\r\ncard_id: c1\r\n---\nBody\n",
+        "---\n\ncard_id: c1\n---\nBody\n"}) {
+    INFO(raw);
+    const auto parsed = holder::core::parse_card_file(raw);
+    CHECK(parsed.has_front_matter);
+    CHECK_FALSE(parsed.unreadable_front_matter);
+    CHECK(parsed.card.card_id == "c1");
+    CHECK(parsed.body == "Body\n");
+  }
+  const auto no_body = holder::core::parse_card_file("---\ncard_id: c1\n---");
+  CHECK(no_body.has_front_matter);
+  CHECK(no_body.body.empty());
+}
+
+TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]") {
+  for (const std::string raw :
+       {"---",
+        "---\n",
+        "---\n\n# Notes\n",
+        "---\r\n\r\n# Notes\r\n",
+        "---\n\n# Notes\n\n---\n\nMore",
+        "---\n\nNote: [\n\n---\n",
+        "\n---\ncard_id: c1\n---\n",
+        "----\ncard_id: c1\n---\n"}) {
+    INFO(raw);
+    const auto parsed = holder::core::parse_card_file(raw);
+    CHECK_FALSE(parsed.has_front_matter);
+    CHECK_FALSE(parsed.unreadable_front_matter);
+    CHECK(parsed.body == raw);
+  }
+  for (const std::string raw :
+       {"---\ntitle: [\n---\nBody", "---\ntitle: Cut off\n", "\xEF\xBB\xBF---\ntitle: [\n---\n"}) {
+    INFO(raw);
+    const auto parsed = holder::core::parse_card_file(raw);
+    CHECK_FALSE(parsed.has_front_matter);
+    CHECK(parsed.unreadable_front_matter);
+    CHECK(parsed.body == raw);
+  }
+}
+
 TEST_CASE("Card front matter keeps tags", "[frontmatter]") {
   using Tags = std::vector<std::string>;
   holder::model::Card card;

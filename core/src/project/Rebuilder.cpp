@@ -372,8 +372,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     const auto actual_rel = relative_path_string(root, path);
     const auto plain = decode_blob_for_project(project, fs.read_file(path));
     const auto parsed = holder::core::parse_card_file(plain);
-    const bool has_header = plain.rfind("---\n", 0) == 0 || plain.rfind("---\r\n", 0) == 0;
-    if (has_header && !parsed.has_front_matter) {
+    if (parsed.unreadable_front_matter) {
       throw std::runtime_error(actual_rel + ": invalid card front matter");
     }
     holder::model::Card card = parsed.card;
