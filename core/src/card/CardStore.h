@@ -240,7 +240,8 @@ class CardStore {
   HierarchyRepairPlan plan_hierarchy_repair(const std::string& project_id);
   // Applies the plan above, recomputed under the project lock, in one journalled operation and
   // Git commit. Idempotent: once applied, a second call finds nothing and writes nothing. Cards
-  // in parent cycles are reported, not moved.
+  // in parent cycles are reported, not moved. A card whose file is damaged stays hidden, with the
+  // cards under it, until the file is fixed; if that leaves nothing to move, throws CardFileError.
   HierarchyRepairPlan repair_hierarchy(const std::string& project_id, long long updated_at);
   // Restore only this card, with a reachable parent; promoted children stay put.
   void restore(const std::string& card_id, long long updated_at);

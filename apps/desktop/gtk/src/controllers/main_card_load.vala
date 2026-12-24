@@ -34,12 +34,8 @@ internal class MainCardLoadController : Object {
             if (owner.selected_card_id() != requested_card_id) {
                 return;
             }
-            owner.current_card = card;
-            owner.set_loaded_card_editor_state(card);
-            owner.inspect_recovery_draft(card);
+            open_loaded_card(card);
             owner.show_editor_requested();
-            owner.window_title_changed(card.title);
-            owner.status_changed("Loaded %s".printf(card.title));
         } catch (Error e) {
             if (owner.card_loading_status_id != 0) {
                 owner.scheduler.cancel(owner.card_loading_status_id);
@@ -56,6 +52,37 @@ internal class MainCardLoadController : Object {
             owner.status_changed("Failed to load card.");
             owner.error_reported("Failed to load card", e.message);
         }
+    }
+
+    // The selected card couldn't be loaded, but a pull may have repaired it. If not, that has been
+    // said already.
+    public async void retry_failed_card() {
+        var api = owner.api;
+        var project_id = owner.selected_project_id();
+        var card_id = owner.selected_card_id();
+        if (api == null || project_id == null || card_id == null || owner.current_card != null) {
+            return;
+        }
+        CardDetail card;
+        try {
+            card = yield ((!) api).get_card((!) project_id, (!) card_id);
+        } catch (Error e) {
+            return;
+        }
+        // Another load may have opened it meanwhile, and it may have been typed into since.
+        if (owner.api != api || owner.selected_project_id() != project_id
+            || owner.selected_card_id() != card_id || owner.current_card != null) {
+            return;
+        }
+        open_loaded_card(card);
+    }
+
+    private void open_loaded_card(CardDetail card) {
+        owner.current_card = card;
+        owner.set_loaded_card_editor_state(card);
+        owner.inspect_recovery_draft(card);
+        owner.window_title_changed(card.title);
+        owner.status_changed("Loaded %s".printf(card.title));
     }
 
     // The selected card didn't load, so don't leave another one open to type into. Text of it that

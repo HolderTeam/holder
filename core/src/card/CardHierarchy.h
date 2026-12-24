@@ -2,6 +2,8 @@
 
 #include "card/CardRepo.h"
 
+#include <set>
+
 namespace holder::card {
 
 // Sibling order: sort key, then ID, the order list_cards pages through by sort key.
@@ -44,10 +46,12 @@ struct HierarchyRepairPlan {
   // Live cards whose parent chain loops. Repair leaves them alone; they need a decision.
   std::vector<std::string> cycle_card_ids;
 };
+// The branches headed by `skipped_card_ids` stay as they are.
 HierarchyRepairPlan plan_hierarchy_repair(
     CardRepo& repo,
     const std::string& project_id,
-    long long updated_at
+    long long updated_at,
+    const std::set<std::string>& skipped_card_ids = {}
 );
 std::vector<holder::model::Card> restored_card_placement(
     CardRepo& repo,

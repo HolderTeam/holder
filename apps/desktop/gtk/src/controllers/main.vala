@@ -385,6 +385,10 @@ public class MainController : Object, IAiRunContext {
         yield main_card_load_controller.load_card_by_id(requested_card_id, allow_retry);
     }
 
+    internal async void retry_failed_card() {
+        yield main_card_load_controller.retry_failed_card();
+    }
+
     internal void replace_projects(Gee.ArrayList<Project> projects) {
         store_sync_controller.replace_projects(projects);
     }

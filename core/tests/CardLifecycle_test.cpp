@@ -11,6 +11,7 @@
 #include "card/CardPaths.h"
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
+#include "model/CardFileError.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
@@ -1630,6 +1631,57 @@ TEST_CASE(
   REQUIRE(repaired.moved_card_ids == std::vector<std::string>{child_id});
   REQUIRE(f.order() == std::vector<std::string>{before_id, child_id});
   REQUIRE_FALSE(f.cards.get(child_id)->parent_card_id);
+}
+
+TEST_CASE("Repair skips a damaged card and moves the others", "[cardstore][repair]") {
+  Fixture f;
+  f.add(before_id, {}, 1);
+  f.add(parent_id, {}, 2);
+  // The next double leaves no room, so moving cards here re-spaces this one too.
+  f.add(after_id, {}, std::nextafter(2.0, 3.0));
+  f.add(child_a_id, parent_id, 1);
+  f.add(child_b_id, parent_id, 2);
+  f.add(grandchild_id, child_a_id);
+  legacy_trash(f, parent_id, 5);
+  const auto damage = [&](const std::string& id) {
+    f.git.real.write_file(holder::core::card_rel_path(id), "---\ntitle: [broken\n---\nKeep me\n");
+    f.git.real.stage_path(holder::core::card_rel_path(id));
+    f.git.real.commit("Damage " + id);
+  };
+  damage(child_a_id);
+  const auto damaged = f.bytes(child_a_id);
+
+  SECTION("among the hidden cards") {
+    const auto good = f.bytes(grandchild_id);
+    const auto repaired = f.store.repair_hierarchy(f.project.project_id, 20);
+    REQUIRE(repaired.moved_card_ids == std::vector<std::string>{child_b_id});
+    REQUIRE(f.order() == std::vector<std::string>{before_id, child_b_id, after_id});
+    // It keeps its place, its file and the cards under it.
+    REQUIRE(f.cards.get(child_a_id)->parent_card_id == parent_id);
+    REQUIRE(f.cards.get(grandchild_id)->parent_card_id == child_a_id);
+    REQUIRE(f.bytes(grandchild_id) == good);
+
+    // Only the damaged one is left: say so, and write nothing.
+    const auto head = f.head();
+    REQUIRE_THROWS_AS(
+        f.store.repair_hierarchy(f.project.project_id, 21),
+        holder::model::CardFileError
+    );
+    REQUIRE(f.head() == head);
+  }
+
+  SECTION("among the hidden cards and their new siblings") {
+    damage(after_id);
+    const auto sibling = f.bytes(after_id);
+    const auto repaired = f.store.repair_hierarchy(f.project.project_id, 20);
+    REQUIRE(repaired.moved_card_ids == std::vector<std::string>{child_b_id});
+    for (const auto& card : repaired.placements)
+      REQUIRE(card.card_id != after_id);
+    REQUIRE_FALSE(f.cards.get(child_b_id)->parent_card_id);
+    REQUIRE(f.order().size() == 3);
+    REQUIRE(f.bytes(after_id) == sibling);
+  }
+  REQUIRE(f.bytes(child_a_id) == damaged);
 }
 
 TEST_CASE("Repair reports parent cycles and leaves them alone", "[cardstore][repair]") {

@@ -213,7 +213,8 @@ std::vector<Card> placed_card_changes(
 HierarchyRepairPlan plan_hierarchy_repair(
     CardRepo& repo,
     const std::string& project_id,
-    long long updated_at
+    long long updated_at,
+    const std::set<std::string>& skipped_card_ids
 ) {
   std::map<std::string, Card> by_id;
   for (auto& card : repo.list_all(project_id))
@@ -241,6 +242,7 @@ HierarchyRepairPlan plan_hierarchy_repair(
     const auto* parent = find(*card.parent_card_id);
     // A card under a live parent moves, if at all, with that parent's branch.
     if (parent && !parent->deleted_at) continue;
+    if (skipped_card_ids.contains(id)) continue;
     // Anchor on the hidden ancestor that sits among the destination's children, so the branch
     // returns to the place it held there.
     std::optional<Card> anchor;

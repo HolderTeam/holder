@@ -52,6 +52,15 @@ private void run_card_selected(HolderLinux.SelectionController controller, strin
     assert(wait_for_condition(() => done));
 }
 
+private void run_retry(HolderLinux.MainController controller) {
+    bool done = false;
+    controller.retry_failed_card.begin((obj, res) => {
+        controller.retry_failed_card.end(res);
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+}
+
 private void test_project_selected_with_no_api_is_noop() {
     var api = new MainControllerFakeApi();
     var harness = make_harness(api, false);
@@ -246,6 +255,24 @@ private void test_a_card_that_fails_to_load_closes_the_previous_one() {
     assert(harness.controller.get_current_card() == null);
     assert(shown == "This card could not be loaded.");
     assert(!editable);
+
+    // Trying again after a pull says nothing while it still fails, and opens it once it's repaired.
+    var errors = 0;
+    harness.controller.error_reported.connect(() => { errors++; });
+    run_retry(harness.controller);
+    assert(harness.controller.get_current_card() == null);
+    assert(errors == 0);
+    api.fail_get_card = false;
+    run_retry(harness.controller);
+    var card = harness.controller.get_current_card();
+    assert(card != null);
+    assert(shown == ((!) card).content);
+    assert(editable);
+
+    // An open card is left alone.
+    var calls = api.get_card_calls;
+    run_retry(harness.controller);
+    assert(api.get_card_calls == calls);
 }
 
 int main(string[] args) {
