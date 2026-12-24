@@ -970,6 +970,50 @@ TEST_CASE(
   );
 }
 
+TEST_CASE("A resource stays when a card linking to it can't be read", "[resource]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  holder::model::Project project;
+  project.project_id = "project-1234";
+  project.name = "Damaged card";
+  project.privacy_mode = "plain";
+  project.root_path = (dir / "project").string();
+  project.created_at = project.updated_at = 1;
+  holder::project::ProjectRepo(db).create(project);
+  holder::resource::LocationRepo(db).put(sample_location());
+  holder::resource::ResourceRepo(db).put_bundle(sample_bundle());
+  holder::model::Card card;
+  card.card_id = "card-1234";
+  card.project_id = project.project_id;
+  card.title = "Card";
+  card.rel_path = holder::core::card_rel_path(card.card_id);
+  card.created_at = card.updated_at = 1;
+  holder::card::CardRepo(db).create(card);
+  holder::model::CardLink link;
+  link.project_id = project.project_id;
+  link.from_card_id = card.card_id;
+  link.to_card_id = "resource-1234";
+  link.to_type = "resource";
+  link.kind = "attachment";
+  link.created_at = 1;
+  holder::card::LinkRepo(db).upsert_links(project.project_id, card.card_id, {link});
+  const auto card_path = std::filesystem::path(project.root_path) / card.rel_path;
+  const std::string bad = "---\ntags: [soil\n---\nBody";
+  write_text(card_path, bad);
+
+  holder::git::RealGitOps git;
+  CHECK_THROWS_WITH(
+      holder::resource::ResourceStore(db, nullptr, &git).remove("resource-1234"),
+      Catch::Matchers::ContainsSubstring(card.rel_path + ": the YAML at the top can't be read")
+  );
+  CHECK(holder::resource::ResourceRepo(db).get("resource-1234").has_value());
+  CHECK(holder::card::LinkRepo(db).list_outgoing(project.project_id, card.card_id).size() == 1);
+  std::ifstream after(card_path, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(after), {}) == bad);
+}
+
 TEST_CASE(
     "Resource and Location stores rebuild after projection writes fail",
     "[resource][rebuild]"

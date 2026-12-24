@@ -19,6 +19,7 @@
 #include "index/FtsIndexer.h"
 #include "index/Reindexer.h"
 #include "model/Card.h"
+#include "model/CardFileError.h"
 #include "model/CardLink.h"
 #include "model/Project.h"
 #include "platform/Db.h"
@@ -31,6 +32,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -2297,6 +2299,161 @@ TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cards
     CHECK_THROWS(f.store.add_milestone(milestone, 4));
     CHECK(read() == bad);
   }
+}
+
+TEST_CASE("No change rewrites a card file whose front matter can't be read", "[cardstore]") {
+  TagFixture f("Body");
+  holder::model::Card other;
+  other.card_id = kOther;
+  other.project_id = "proj-1";
+  other.title = "Other";
+  other.created_at = other.updated_at = 1;
+  f.store.create(other, "Other body");
+  const auto repo = f.dir / "project_repo";
+  auto path = repo / holder::core::card_rel_path(kTagged);
+  const std::string bad = GENERATE(
+      "---\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+      "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+      "---\ncard_id: 22222222-2222-4222-8222-222222222222\n---\nBody"
+  );
+  const auto damage = [&] {
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << bad;
+  };
+  std::function<void()> change;
+  SECTION("opening it to edit") {
+    damage();
+    change = [&] {
+      f.store.get_text(*f.store.get(kTagged));
+    };
+  }
+  SECTION("text") {
+    damage();
+    change = [&] {
+      f.store.update_content(kTagged, "New", std::nullopt, 5);
+    };
+  }
+  SECTION("title") {
+    damage();
+    change = [&] {
+      f.store.update_content(kTagged, bad, "New title", 5);
+    };
+  }
+  SECTION("move") {
+    damage();
+    change = [&] {
+      f.store.move(kTagged, true, kOther, std::nullopt, 5);
+    };
+  }
+  SECTION("reorder") {
+    damage();
+    change = [&] {
+      f.store.move(kTagged, false, std::nullopt, 9.0, 5);
+    };
+  }
+  SECTION("placement") {
+    damage();
+    change = [&] {
+      holder::card::CardPlacementRequest into;
+      into.intent = holder::card::CardPlacementIntent::Into;
+      into.target_card_id = kOther;
+      f.store.move_to("proj-1", kTagged, into, 5);
+    };
+  }
+  SECTION("links") {
+    damage();
+    change = [&] {
+      f.store.update_links(kTagged, 5);
+    };
+  }
+  SECTION("milestones") {
+    damage();
+    change = [&] {
+      f.store.update_milestones(kTagged, 5);
+    };
+  }
+  SECTION("conflict resolution") {
+    damage();
+    change = [&] {
+      f.store.save_conflict_resolution("proj-1", kTagged, "New", "New", 5);
+    };
+  }
+  SECTION("conflict copy") {
+    damage();
+    change = [&] {
+      f.store.separate_conflict_copy("proj-1", kTagged, "New", 5);
+    };
+  }
+  SECTION("Trash") {
+    damage();
+    change = [&] {
+      f.store.trash(kTagged, 5);
+    };
+  }
+  SECTION("its parent to Trash") {
+    f.store.move(kTagged, true, kOther, std::nullopt, 4);
+    damage();
+    change = [&] {
+      f.store.trash(kOther, 5);
+    };
+  }
+  SECTION("restore") {
+    f.store.trash(kTagged, 4);
+    path = repo / holder::core::card_trash_rel_path(kTagged);
+    damage();
+    change = [&] {
+      f.store.restore(kTagged, 5);
+    };
+  }
+
+  const auto before = *f.store.get(kTagged);
+  holder::git::GitRepo git;
+  git.open_existing(repo.string());
+  const auto head = git.head_oid();
+  // The message says which file to fix.
+  CHECK_THROWS_WITH(
+      change(),
+      Catch::Matchers::StartsWith(std::filesystem::relative(path, repo).generic_string() + ": ")
+  );
+  CHECK_THROWS_AS(change(), holder::model::CardFileError);
+  std::ifstream in(path, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == bad);
+  CHECK(git.head_oid() == head);
+  const auto after = *f.store.get(kTagged);
+  CHECK(after.title == before.title);
+  CHECK(after.updated_at == before.updated_at);
+  CHECK(after.parent_card_id == before.parent_card_id);
+  CHECK(after.deleted_at == before.deleted_at);
+}
+
+TEST_CASE("An earlier version replaces a card file that can't be read", "[cardstore][history]") {
+  TagFixture f("Body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  holder::git::GitRepo git;
+  git.open_existing((f.dir / "project_repo").string());
+  const auto version = *git.head_oid();
+  // Text that was never committed goes too, as when a card is saved over its file.
+  std::ofstream(path, std::ios::binary | std::ios::trunc) << "---\ntags: [\n---\nNot committed";
+  f.store.restore_version(kTagged, version, 5);
+  CHECK(f.content() == "Body");
+  std::ifstream in(path, std::ios::binary);
+  const auto parsed = holder::core::parse_card_file(
+      std::string(std::istreambuf_iterator<char>(in), {})
+  );
+  CHECK(parsed.has_front_matter);
+  CHECK(parsed.body == "Body");
+}
+
+TEST_CASE("Saving a card's text gives a plain Markdown file front matter", "[cardstore]") {
+  TagFixture f("Body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  std::ofstream(path, std::ios::binary | std::ios::trunc) << "# Moved here\n";
+  f.store.update_content(kTagged, "# Moved here\n\nMore", std::nullopt, 5);
+  std::ifstream in(path, std::ios::binary);
+  const auto parsed = holder::core::parse_card_file(
+      std::string(std::istreambuf_iterator<char>(in), {})
+  );
+  CHECK(parsed.card.card_id == kTagged);
+  CHECK(parsed.body == "# Moved here\n\nMore");
 }
 
 TEST_CASE("Tags and milestones keep what a file edited elsewhere holds", "[cardstore][tags]") {

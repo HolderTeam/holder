@@ -479,6 +479,14 @@ private void test_a_failed_tag_load_and_a_failed_cards_load_are_reported() {
     assert(h.result_rows() == 0);
 }
 
+private void test_a_card_that_cannot_be_read_does_not_hide_the_projects_tags() {
+    var h = new TagsViewHarness();
+    h.api.fail_get_card = true;
+    assert(h.wait_for_tags_loaded());
+    assert(tg_visible(h.view.widget, "This card has no tags."));
+    assert(h.errors.size == 0);
+}
+
 private void test_without_an_api_or_a_project_the_tool_shows_nothing_to_pick() {
     var h = new TagsViewHarness();
     h.api.current_card_tags = { "alpha" };
@@ -908,6 +916,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/tags-tool/pending-until-context", test_a_tag_asked_for_without_an_api_or_project_waits_for_them);
     Test.add_func("/holder/tags-tool/navigation-drops-pending", test_going_back_or_navigating_drops_a_tag_that_was_still_waiting);
     Test.add_func("/holder/tags-tool/failures", test_a_failed_tag_load_and_a_failed_cards_load_are_reported);
+    Test.add_func("/holder/tags-tool/unreadable-card", test_a_card_that_cannot_be_read_does_not_hide_the_projects_tags);
     Test.add_func("/holder/tags-tool/no-context", test_without_an_api_or_a_project_the_tool_shows_nothing_to_pick);
     Test.add_func("/holder/tags-tool/hidden-tool", test_a_hidden_tool_does_not_reload_until_it_is_shown);
     Test.add_func("/holder/tags-tool/shell", test_the_tool_describes_itself_for_the_shell);

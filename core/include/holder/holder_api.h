@@ -56,8 +56,9 @@ typedef struct holder_arena holder_arena;
 /* A card cannot go where it was asked to: under itself or one of its descendants, beside a card
  * that cannot be its sibling, or up a level from the top. */
 #define HOLDER_ERROR_INVALID_MOVE 4220
-/* A project's stored data is damaged or unsafe: an encrypted file does not decrypt, or holds
- * plaintext. */
+/* A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds
+ * plaintext, or the YAML at the top of a card's file cannot be read.
+ */
 #define HOLDER_ERROR_DATA_CORRUPTED 5002
 /* The keyring that holds an encrypted project's key cannot be used: it is locked, or this device
  * has none. */
@@ -4668,8 +4669,8 @@ int holder_get_card_history_snapshot(
  * Restores the complete snapshot as a new commit, preserving the old history. Lifecycle rules still
  * apply: restoring a trashed snapshot promotes live children, and restoring a live snapshot places
  * the card under a reachable parent. oid: The revision containing the snapshot to restore. Errors:
- * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE,
- * HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE, HOLDER_ERROR_HISTORY_UNAVAILABLE.
  */
 int holder_restore_card_history_snapshot(
     holder_context* context,

@@ -8,7 +8,7 @@ from authoring import Contract, Int32, McpTool, ProjectAuthority
 from authoring.routes import ResourceOperation
 
 from ..cards.models import Card
-from ..errors import NotFound
+from ..errors import DataCorrupted, NotFound
 from ..projects.ids import ProjectId
 from ..resources.models import Resource
 from .errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
@@ -56,7 +56,7 @@ def register(contract: Contract) -> None:
         errors=(HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable),
         ambiguous=RevisionAmbiguous,
         restore=CardHistoryRestoreResult,
-        restore_errors=(HistoryKeyUnavailable, HistoryUnavailable),
+        restore_errors=(DataCorrupted, HistoryKeyUnavailable, HistoryUnavailable),
     )
 
     contract.resource(

@@ -13,5 +13,8 @@ class KeyringUnavailableException(message: String) : ContractException(5030, mes
 /** An encrypted project's key is not on this device; the project's recovery token restores it. */
 class KeyMissingException(message: String) : ContractException(4091, message)
 
-/** A project's stored data is damaged or unsafe: an encrypted file does not decrypt, or holds plaintext. */
+/**
+ * A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds
+ * plaintext, or the YAML at the top of a card's file cannot be read.
+ */
 class DataCorruptedException(message: String) : ContractException(5002, message)

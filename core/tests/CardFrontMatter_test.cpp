@@ -449,6 +449,8 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
         "---\n\nNote: [\n\n---\n",
         "---\n\n# Notes\n\n---\ncard_id: c1\n",
         "---\n\n# Notes\n\n```yaml\ncard_id: example\n```\n",
+        "---\n\n# Notes\n\nReference: c1\n",
+        "---\n\n# Notes\n\nSee [this card](holder://card/c1) or c1.\n",
         "---\n\n\n",
         "\n---\ncard_id: c1\n---\n",
         "----\ncard_id: c1\n---\n"}) {
@@ -463,6 +465,9 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
         "---\n\n\ncard_id: c1\ntags: [soil\n---\nBody",
         "---\n\n\"card_id\": c1\ntags: [soil\n---\nBody",
         "---\n\ncard_id : c1\ntags: [soil\n---\nBody",
+        "---\n\ncard_id c1\ntitle: No colon\n---\nBody",
+        "---\n\n{card_id: 'c1', tags: [soil\n---\nBody",
+        "---\n\ntitle: No ID\nrel_path: cards/c1.md\ntags: [soil\n---\nBody",
         "---\n\ntitle: Card\n\ncard_id: c1\ntags: [soil\n---\nBody",
         "---\n\n\"card_id\": c1\nupdated_at: soon\n---\nBody",
         "---\n\ncard_id : c1\nupdated_at: soon\n---\nBody",

@@ -324,7 +324,8 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         var kinds = card_link_kinds(root.get_array_member("data"));
         var references = new Gee.ArrayList<ResourceCardReference>();
         foreach (var entry in kinds.entries) {
-            var card = yield client.get_card(project_id, entry.key);
+            // Its details only, so a card whose file is damaged is still listed.
+            var card = yield ApiClientCardsEndpoints.get_card_metadata(client, project_id, entry.key);
             var link_kinds = new Gee.ArrayList<string>();
             link_kinds.add_all(entry.value);
             references.add(new ResourceCardReference(entry.key, card.title, card.updated_at, link_kinds));

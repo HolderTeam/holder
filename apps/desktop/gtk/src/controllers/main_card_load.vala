@@ -52,9 +52,23 @@ internal class MainCardLoadController : Object {
                 yield load_card_by_id(requested_card_id, false);
                 return;
             }
+            leave_previous_card(requested_card_id);
             owner.status_changed("Failed to load card.");
             owner.error_reported("Failed to load card", e.message);
         }
+    }
+
+    // The selected card didn't load, so don't leave another one open to type into. Text of it that
+    // couldn't be saved stays: this may be the only copy.
+    private void leave_previous_card(string requested_card_id) {
+        var previous = owner.current_card;
+        if (previous == null || ((!) previous).card_id == requested_card_id
+            || owner.has_unsaved_editor_changes()) {
+            return;
+        }
+        owner.current_card = null;
+        owner.set_editor_view_state("This card could not be loaded.", false);
+        if (owner.current_project != null) owner.window_title_changed(((!) owner.current_project).name);
     }
 }
 

@@ -2585,6 +2585,8 @@ inline std::optional<response> dispatch(
       return failure(404, "not_found", error.what(), "restore_card_history_snapshot");
     } catch (const holder::contract::RevisionAmbiguous& error) {
       return failure(409, "revision_ambiguous", error.what(), "restore_card_history_snapshot");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "restore_card_history_snapshot");
     } catch (const holder::contract::HistoryKeyUnavailable& error) {
       return failure(409, "history_key_unavailable", error.what(), "restore_card_history_snapshot");
     } catch (const holder::contract::HistoryUnavailable& error) {

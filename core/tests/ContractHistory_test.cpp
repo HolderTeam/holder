@@ -7,8 +7,14 @@
 
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardPaths.h"
+#include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
+
+#include <filesystem>
+#include <fstream>
 
 TEST_CASE(
     "Contract project history reads activity and validates its cursor",
@@ -168,4 +174,52 @@ TEST_CASE("Contract card history lists, compares, snapshots, and restores", "[co
   );
   REQUIRE(restored.restored_from_oid == oid);
   REQUIRE(restored.result_oid != oid);
+}
+
+TEST_CASE(
+    "Restoring a card's version says which other card file is damaged",
+    "[contract][history]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts{db};
+  holder::git::RealGitOps git;
+  holder_context context{db, fts, &git};
+  context.projects_root = dir / "projects";
+  holder::contract::NewProject request;
+  request.name = "History";
+  request.privacy_mode = holder::contract::NewProjectPrivacyMode::Plain;
+  const auto project = holder::contract::create_project(context, request);
+  holder::card::CardStore store(db, &fts);
+  const auto create = [&](const std::string& id) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = project.project_id;
+    card.title = id;
+    card.created_at = card.updated_at = 1;
+    store.create(card, "Body");
+  };
+  create("parent-card");
+  create("child-card");
+  store.trash("parent-card", 2);
+  holder::git::GitRepo repo;
+  repo.open_existing(project.root_path);
+  const auto in_trash = *repo.head_oid();
+  store.restore("parent-card", 3);
+  store.move("child-card", true, "parent-card", std::nullopt, 4);
+  // Going back to the version in Trash moves the child out from under it.
+  const auto child = holder::core::card_rel_path("child-card");
+  std::ofstream(std::filesystem::path(project.root_path) / child, std::ios::trunc)
+      << "---\ntags: [\n---\nBody";
+  try {
+    holder::contract::restore_card_history_snapshot(
+        context,
+        project.project_id,
+        "parent-card",
+        in_trash
+    );
+    FAIL("the damaged child was rewritten");
+  } catch (const holder::contract::DataCorrupted& error) {
+    CHECK(std::string(error.what()).find(child) != std::string::npos);
+  }
 }

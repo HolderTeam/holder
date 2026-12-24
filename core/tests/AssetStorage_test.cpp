@@ -754,6 +754,32 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
     REQUIRE(imported_bundle->assets.front().media_type == media_type);
   }
 
+  // An edit made elsewhere while the file is copied is kept.
+  const std::string edited_body = "Checked the boiler.\n";
+  holder::resource::AssetImportService slow_importer(
+      db,
+      dir / "staging",
+      [&] {
+        return "generated-" + std::to_string(++sequence) + "-1234";
+      },
+      nullptr,
+      &git,
+      [&](holder::resource::AssetImportStage stage) {
+        if (stage == holder::resource::AssetImportStage::Storing)
+          std::ofstream(project_root / card.rel_path, std::ios::binary | std::ios::trunc)
+              << holder::core::render_card_front_matter(card, {}, {}, {"checked"}) << edited_body;
+      }
+  );
+  request.source_file = dir / "large.bin";
+  write_pattern(request.source_file, 70001);
+  slow_importer.import_file(request, provider);
+  std::ifstream edited_file(project_root / card.rel_path, std::ios::binary);
+  const auto edited = holder::core::parse_card_file(
+      std::string{std::istreambuf_iterator<char>(edited_file), std::istreambuf_iterator<char>()}
+  );
+  CHECK(edited.body == edited_body);
+  CHECK(edited.tags == std::vector<std::string>{"checked"});
+
   auto invalid_request = request;
   invalid_request.source_file = dir / "missing.bin";
   REQUIRE_THROWS_WITH(
@@ -802,6 +828,26 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
   git.fail_writes = false;
   REQUIRE(invisible.put_called);
   REQUIRE(invisible.remove_called);
+
+  // A card whose file can't be read is refused before anything is staged or stored.
+  {
+    std::ifstream saved_file(project_root / card.rel_path, std::ios::binary);
+    const std::string saved{std::istreambuf_iterator<char>(saved_file), {}};
+    saved_file.close();
+    const std::string bad = "---\ntags: [soil\n---\nBody";
+    std::ofstream(project_root / card.rel_path, std::ios::binary | std::ios::trunc) << bad;
+    InvisibleAfterPutProvider untouched;
+    CHECK_THROWS_WITH(
+        importer.import_file(request, untouched),
+        Catch::Matchers::ContainsSubstring(card.rel_path + ": the YAML at the top can't be read")
+    );
+    CHECK_FALSE(untouched.put_called);
+    CHECK(std::filesystem::is_empty(dir / "staging"));
+    std::ifstream after(project_root / card.rel_path, std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(after), {}) == bad);
+    after.close();
+    std::ofstream(project_root / card.rel_path, std::ios::binary | std::ios::trunc) << saved;
+  }
 
   db.exec("UPDATE cards SET rel_path = 'cards/wrong.md' WHERE card_id = "
           "'card-1234';");

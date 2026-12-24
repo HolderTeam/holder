@@ -2607,6 +2607,7 @@ private void test_request_json_gives_recovery_advice_for_backend_errors() {
     assert_api_error_advice(503, "keyring_unavailable", "Unlock it or check its permissions");
     assert_api_error_advice(409, "key_missing", "Import its recovery key");
     assert_api_error_advice(500, "data_corrupted", "restore it from a known good copy");
+    assert_api_error_advice(500, "data_corrupted", "raw details");
     assert_api_error_advice(500, "history_unavailable", "Check that the project folder is accessible");
     assert_api_error_advice(401, "unauthorized", "Reopen Holder to reconnect");
     assert_api_error_advice(504, "timeout", "Check whether the action completed");

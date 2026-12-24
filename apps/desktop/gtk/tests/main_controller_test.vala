@@ -1705,7 +1705,7 @@ private void test_load_selected_card_stale_failure_is_ignored() {
     assert(!got_error);
 }
 
-private void test_load_selected_card_failure_keeps_previous_editor_content() {
+private void test_load_selected_card_failure_closes_the_previous_card() {
     var api = new MainControllerFakeApi();
     api.include_card2 = true;
     var scheduler = new TestScheduler();
@@ -1738,7 +1738,8 @@ private void test_load_selected_card_failure_keeps_previous_editor_content() {
     harness.card_selection.set_selected_index(1);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => got_error));
-    assert(last_editor_text == committed_text);
+    assert(last_editor_text != committed_text);
+    assert(controller.get_current_card() == null);
 }
 
 private void test_reload_cards_failure_keeps_previous_committed_state() {
@@ -3618,8 +3619,8 @@ int main(string[] args) {
         test_load_selected_card_stale_failure_is_ignored
     );
     Test.add_func(
-        "/main_controller/load_selected_card_failure_keeps_previous_editor_content",
-        test_load_selected_card_failure_keeps_previous_editor_content
+        "/main_controller/load_selected_card_failure_closes_the_previous_card",
+        test_load_selected_card_failure_closes_the_previous_card
     );
     Test.add_func(
         "/main_controller/reload_cards_failure_keeps_previous_committed_state",

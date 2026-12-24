@@ -1,6 +1,8 @@
 #include "card/CardFrontMatter.h"
 
+#include "card/CardPaths.h"
 #include "card/TagExtractor.h"
+#include "model/CardFileError.h"
 
 #include <yaml-cpp/yaml.h>
 
@@ -25,13 +27,22 @@ Line line_at(std::string_view raw, std::size_t start) {
   return {text, end == std::string_view::npos ? raw.size() : end + 1};
 }
 
+// Whether a line is the card's own card_id or rel_path field, however broken: with a quote, a brace
+// or its colon missing. The ID anywhere else, as in a link or a reference, is only text.
+bool gives_card_id(std::string_view line, std::string_view card_id) {
+  line.remove_prefix(std::min(line.find_first_not_of(" \t\"'{"), line.size()));
+  return !card_id.empty() && (line.starts_with("card_id") || line.starts_with("rel_path")) &&
+         line.find(card_id) != std::string_view::npos;
+}
+
 // Whether the text after an opening "---" is a Markdown divider's rather than front matter too
-// broken to load: it starts with a blank line, and the card's ID isn't in it before the next "---".
+// broken to load: it starts with a blank line, and no line before the next "---" gives the card's
+// ID.
 bool follows_divider(std::string_view raw, std::size_t start, std::string_view card_id) {
   auto line = line_at(raw, start);
   if (!line.text.empty()) return false;
   while (line.text != "---") {
-    if (!card_id.empty() && line.text.find(card_id) != std::string_view::npos) return false;
+    if (gives_card_id(line.text, card_id)) return false;
     if (line.next == raw.size()) break;
     line = line_at(raw, line.next);
   }
@@ -130,6 +141,18 @@ std::string render_card_front_matter(
   out << YAML::EndMap;
 
   return std::string("---\n") + out.c_str() + "\n---\n";
+}
+
+ParsedCardFile parse_card_for_change(const std::string& raw, const holder::model::Card& card) {
+  auto parsed = parse_card_file(raw, card.card_id);
+  // A card in Trash still records its live path.
+  const auto path = card.deleted_at ? card_trash_rel_path(card.card_id) : card.rel_path;
+  if (parsed.unreadable_front_matter)
+    throw holder::model::CardFileError(path, "the YAML at the top can't be read");
+  if (parsed.has_front_matter && parsed.card.card_id != card.card_id)
+    throw holder::model::CardFileError(path, "the YAML at the top doesn't have this card's ID");
+  assign_to_card(parsed, card);
+  return parsed;
 }
 
 void assign_to_card(ParsedCardFile& parsed, const holder::model::Card& card) {

@@ -20,7 +20,8 @@ struct ParsedCardFile {
   std::string body;
   bool has_front_matter = false;
   // The file opens with front matter that can't be read, so the body holds it. Not set for a
-  // Markdown divider: "---" and then a blank line, without the card's ID before the next "---".
+  // Markdown divider: "---" and then a blank line, with no line giving the card's ID before the
+  // next "---".
   bool unreadable_front_matter = false;
   bool has_created_at = false;
   bool has_updated_at = false;
@@ -34,6 +35,12 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id 
 // Makes the file's links and milestones the card's own, whatever IDs the file gives, and dates any
 // that have no date from the card's creation.
 void assign_to_card(ParsedCardFile& parsed, const holder::model::Card& card);
+// Reads a card's file to write it again, or to be edited: use this wherever a card file is
+// rewritten. A file with no front matter, such as Markdown added with Git, is all body and gets
+// some when it is written. Front matter that can't be read, or is another card's, throws
+// CardFileError: writing would leave it in the body and lose what it holds. The card's own project
+// is used whatever the file says.
+ParsedCardFile parse_card_for_change(const std::string& raw, const holder::model::Card& card);
 std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,

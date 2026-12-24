@@ -257,7 +257,12 @@ public class TagsToolView : Object, IToolShellAdapter {
             CardDetail? detail = null;
             var card = selected_card();
             if (card != null) {
-                detail = yield current_api.get_card(card.project_id, card.card_id);
+                try {
+                    detail = yield current_api.get_card(card.project_id, card.card_id);
+                } catch (Error e) {
+                    // The editor says the card can't be read; the project still has its tags.
+                    debug("Could not read the card's tags: %s", e.message);
+                }
             }
             if (serial != refresh_serial) {
                 return;

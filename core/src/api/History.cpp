@@ -8,6 +8,7 @@
 #include "git/RevisionReferenceResolver.h"
 #include "history/CardHistory.h"
 #include "history/ProjectHistory.h"
+#include "model/CardFileError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceManifest.h"
@@ -223,6 +224,8 @@ template <class Operation> auto object_history_guard(Operation operation) {
     throw;
   } catch (const std::invalid_argument& error) {
     throw InvalidArgument(error.what());
+  } catch (const holder::model::CardFileError& error) {
+    throw DataCorrupted(error.what());
   } catch (const holder::privacy::PrivacyError& error) {
     using Code = holder::privacy::PrivacyErrorCode;
     if (error.code() == Code::KeyMaterialMissing || error.code() == Code::KeyringUnavailable)

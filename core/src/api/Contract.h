@@ -83,8 +83,8 @@ struct KeyMissing : Error {
   using Error::Error;
 };
 
-/// A project's stored data is damaged or unsafe: an encrypted file does not decrypt, or holds
-/// plaintext.
+/// A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds
+/// plaintext, or the YAML at the top of a card's file cannot be read.
 struct DataCorrupted : Error {
   using Error::Error;
 };
@@ -3330,7 +3330,7 @@ CardHistorySnapshot get_card_history_snapshot(
 /// still apply: restoring a trashed snapshot promotes live children, and restoring a live snapshot
 /// places the card under a reachable parent.
 /// @param oid The revision containing the snapshot to restore.
-/// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable
+/// @throws NotFound, RevisionAmbiguous, DataCorrupted, HistoryKeyUnavailable, HistoryUnavailable
 CardHistoryRestoreResult restore_card_history_snapshot(
     holder_context& context,
     std::string project_id,

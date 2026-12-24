@@ -1,5 +1,7 @@
 package team.holder.android.editor
 
+import team.holder.android.contract.NotFoundException
+
 /**
  * Saves every recovery copy left behind by a previous process (issue #447): text typed into the
  * editor that Android took away before the autosave could put it in the card.
@@ -15,6 +17,11 @@ object RecoveryReplay {
 
     /** What happened to one copy. [cardId] is where the text now lives, if anywhere. */
     data class Outcome(val key: String, val projectId: String, val cardId: String?, val saved: Boolean)
+
+    /** What [read] returns, or null if the card no longer exists. Any other error means the card is
+     * still there but can't be read now, so its copy is kept rather than saved as a new card. */
+    inline fun contentUnlessGone(read: () -> String): String? =
+        try { read() } catch (_: NotFoundException) { null }
 
     /**
      * @param currentContent the card's stored content, or null if it no longer exists (deleted
