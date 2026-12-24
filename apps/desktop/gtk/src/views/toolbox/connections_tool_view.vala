@@ -794,7 +794,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
                     if (kept.size == MAX_MENTIONS) {
                         break;
                     }
-                    if (CardSuggestionsPresenter.is_linked_in_text(linked, link.card)) {
+                    if (CardSuggestionsPresenter.is_linked_in_text(linked, link.card, link.ambiguous)) {
                         continue;
                     }
                     if (!link.ambiguous) {

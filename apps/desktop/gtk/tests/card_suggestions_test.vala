@@ -80,11 +80,14 @@ private void test_text_links_name_a_card_by_title_or_id() {
     targets.add("quartz garden");
     targets.add("c9");
     assert(HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
-        new HolderLinux.CardSummary("c1", "p1", "Quartz Garden", "", 0, null, 1, 1)));
-    assert(HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
-        new HolderLinux.CardSummary("c9", "p1", "Ferries", "", 0, null, 1, 1)));
+        new HolderLinux.CardSummary("c1", "p1", "Quartz Garden", "", 0, null, 1, 1), false));
+    // Another card has that title too, so the link doesn't say which it means. An ID always does.
     assert(!HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
-        new HolderLinux.CardSummary("c2", "p1", "Quartz", "", 0, null, 1, 1)));
+        new HolderLinux.CardSummary("c1", "p1", "Quartz Garden", "", 0, null, 1, 1), true));
+    assert(HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
+        new HolderLinux.CardSummary("c9", "p1", "Ferries", "", 0, null, 1, 1), true));
+    assert(!HolderLinux.CardSuggestionsPresenter.is_linked_in_text(targets,
+        new HolderLinux.CardSummary("c2", "p1", "Quartz", "", 0, null, 1, 1), false));
 }
 
 private void test_duplicates_are_cards_another_matches_exactly() {

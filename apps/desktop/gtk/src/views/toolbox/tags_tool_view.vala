@@ -12,6 +12,7 @@ public class TagsToolView : Object, IToolShellAdapter {
     private Gtk.Label suggested_heading; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.FlowBox suggested_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint suggestions_serial = 0;
+    private string? tagged_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private string? suggested_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gee.ArrayList<string> shown_suggestions = new Gee.ArrayList<string>(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label card_tags_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -60,15 +61,19 @@ public class TagsToolView : Object, IToolShellAdapter {
             // The listed cards belong to the previous project, so they must not stay on screen.
             leave_stale_results();
             clear_suggested_tags();
+            clear_card_tags();
             queue_refresh();
         });
         card_notify_id = card_selection.notify["selected-item"].connect(() => {
-            // The suggestions are the last card's: they go now, not when the new card loads. A
-            // save refills the card list, which leaves nothing selected for a moment: that isn't
-            // a change of card, and leaving the card for good clears them in the refresh.
+            // The tags and suggestions are the last card's: they go now, not when the new card
+            // loads. A save refills the card list, which leaves nothing selected for a moment:
+            // that isn't a change of card, and leaving the card for good clears them in the refresh.
             var card = selected_card();
             if (card != null && ((!) card).card_id != suggested_card_id) {
                 clear_suggested_tags();
+            }
+            if (card != null && ((!) card).card_id != tagged_card_id) {
+                clear_card_tags();
             }
             queue_refresh();
         });
@@ -335,17 +340,20 @@ public class TagsToolView : Object, IToolShellAdapter {
         button.set_tooltip_text("Add tag %s".printf(tag));
         button.update_property(Gtk.AccessibleProperty.LABEL, "Add tag %s".printf(tag), -1);
         button.clicked.connect(() => {
-            // Only for the card it was suggested for, should that card be left as it's chosen.
-            var selected = selected_card();
-            if (selected == null || selected.card_id != card_id || selected.project_id != project_id) {
-                return;
-            }
             change_card_tag.begin(project_id, card_id, tag, true, button);
         });
         return button;
     }
 
+    private void clear_card_tags() {
+        tagged_card_id = null;
+        clear_flow_box(card_tags_box);
+        // Not "no tags": the next card's aren't known yet.
+        card_tags_empty.set_visible(false);
+    }
+
     private void rebuild_card_tags(CardDetail? detail) {
+        tagged_card_id = detail != null ? ((!) detail).card_id : null;
         clear_flow_box(card_tags_box);
         var has_tags = detail != null && detail.tags.length > 0;
         card_tags_empty.set_visible(!has_tags);
@@ -385,6 +393,11 @@ public class TagsToolView : Object, IToolShellAdapter {
         var tag_api = api as ICardTagApi;
         if (tag_api == null) {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the real API client always has it
+        }
+        // Only for the card the button was shown for, should that card be left as it's clicked.
+        var selected = selected_card();
+        if (selected == null || selected.card_id != card_id || selected.project_id != project_id) {
+            return;
         }
         button.set_sensitive(false);
         try {

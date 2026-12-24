@@ -822,6 +822,36 @@ private void test_suggested_tags_are_asked_for_again_when_incomplete() {
     assert(wait_for_condition(() => h.suggested().size == 2 && h.api.incomplete_answers == 0, 5000));
 }
 
+private void test_a_failed_second_ask_keeps_the_first_answer() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    var calls = h.api.suggest_calls;
+    h.api.suggestions.complete = false;
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => h.api.suggest_calls == calls + 1));
+    h.api.fail_suggestions = true;
+    assert(wait_for_condition(() => h.api.suggest_calls == calls + 2, 5000));
+    h.settle();
+    assert(h.suggested().size == 2);
+}
+
+private void test_a_card_left_as_its_tag_is_removed_keeps_it() {
+    var h = new TagsSuggestionHarness();
+    h.api.current_card_tags = {"heap"};
+    h.api.removable_card_tags = {"heap"};
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => tg_button_with_tooltip(h.view.widget, "Remove tag heap") != null));
+    var remove = (!) tg_button_with_tooltip(h.view.widget, "Remove tag heap");
+
+    h.card_selection.set_selected(1);
+    // Gone before the new card loads, and a button kept from before removes nothing.
+    assert(tg_button_with_tooltip(h.view.widget, "Remove tag heap") == null);
+    remove.clicked();
+    h.settle();
+    assert(h.api.tag_changes.size == 0);
+    assert(h.errors.size == 0);
+}
+
 private void test_suggested_tags_go_with_their_card_and_on_failure() {
     var h = new TagsSuggestionHarness();
     assert(wait_for_condition(() => h.suggested().size == 2));
@@ -857,6 +887,8 @@ public static int main(string[] args) {
     Adw.init();
     Test.add_func("/holder/tags-tool/cloud-card-tags-and-results", test_cloud_card_tags_and_results);
     Test.add_func("/holder/tags-tool/suggested", test_a_suggested_tag_is_added_to_the_card);
+    Test.add_func("/holder/tags-tool/suggested-retry-fails", test_a_failed_second_ask_keeps_the_first_answer);
+    Test.add_func("/holder/tags-tool/remove-tag-stale", test_a_card_left_as_its_tag_is_removed_keeps_it);
     Test.add_func("/holder/tags-tool/remove-tag", test_a_tag_holder_keeps_can_be_removed);
     Test.add_func("/holder/tags-tool/tag-change-fails", test_a_tag_change_that_fails_says_so_and_can_be_retried);
     Test.add_func("/holder/tags-tool/suggested-card-change", test_suggested_tags_go_at_once_when_the_card_changes);

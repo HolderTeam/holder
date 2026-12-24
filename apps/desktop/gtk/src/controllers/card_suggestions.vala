@@ -48,7 +48,7 @@ public class CardSuggestionsPresenter : Object {
 
     // Suggestions for a card. Core stops early while a save is waiting, and may not have counted
     // a large project yet: it's asked again, a few times, until it has checked everything. The
-    // last answer stands.
+    // last answer stands, also when asking again fails.
     public static async CardSuggestions suggest(ICardSuggestionApi api,
                                                 string project_id,
                                                 string card_id,
@@ -63,17 +63,22 @@ public class CardSuggestionsPresenter : Object {
             });
             yield;
             if (wanted()) {
-                found = yield api.suggest_card_connections(project_id, card_id, language, limit);
+                try {
+                    found = yield api.suggest_card_connections(project_id, card_id, language, limit);
+                } catch (Error e) {
+                    break;
+                }
             }
         }
         return found;
     }
 
     // Whether one of a card's [[links]], given by [targets], names [card], by ID or title as the
-    // board reads them.
-    public static bool is_linked_in_text(Gee.List<string> targets, CardSummary card) {
+    // board reads them. A title that other cards share, [shares_title], doesn't say which it means.
+    public static bool is_linked_in_text(Gee.List<string> targets, CardSummary card, bool shares_title) {
         foreach (var target in targets) {
-            if (target == card.card_id || target.casefold() == card.title.strip().casefold()) {
+            if (target == card.card_id ||
+                (!shares_title && target.casefold() == card.title.strip().casefold())) {
                 return true;
             }
         }
@@ -94,8 +99,8 @@ public class CardSuggestionsPresenter : Object {
     }
 
     // The words [span] covers in [text], with up to [context] characters either side from the same
-    // line, cut between words, so the card's title heading or the next paragraph never runs in. Null when the span doesn't fit the text, as when the card changed
-    // since it was matched.
+    // line, cut between words, so the card's title heading or the next paragraph never runs in.
+    // Null when the span doesn't fit the text, as when the card changed since it was matched.
     public static MentionExcerpt? excerpt(string text, PdfSearchRange span, int context = 40) {
         if (!span.fits_utf8(text) || !text.validate()) {
             return null;

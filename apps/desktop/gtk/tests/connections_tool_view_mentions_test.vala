@@ -151,11 +151,24 @@ private void test_a_card_linked_in_the_text_is_left_out() {
     api.reflect_update_in_get_card = true;
     api.update_card_calls = 1;
     api.last_updated_title = "Card 1";
-    api.last_updated_content = "# Card 1\n\nSee [[card two]].";
+    api.last_updated_content = "# Card 1\n\nSee [[card three]].";
     var h = cvm_harness(api);
     assert(h.wait(() => cvm_shown(h)));
     assert(cvm_rows(h) == 1);
-    assert(cvm_row_texts(h, 0)[0] == "Card Three");
+    assert(cvm_row_texts(h, 0)[0] == "Card Two");
+}
+
+private void test_a_text_link_to_a_shared_title_hides_nothing() {
+    var api = new SuggestionFakeApi();
+    // Card Two shares its title with another card; Card Three does not.
+    api.reflect_update_in_get_card = true;
+    api.update_card_calls = 1;
+    api.last_updated_title = "Card 1";
+    api.last_updated_content = "# Card 1\n\n[[Card Two]] [[Card Three]]";
+    var h = cvm_harness(api);
+    assert(h.wait(() => cvm_shown(h)));
+    assert(cvm_rows(h) == 1);
+    assert(cvm_row_texts(h, 0)[0] == "Card Two");
 }
 
 private void test_cards_linked_in_the_text_leave_room_for_others() {
@@ -259,6 +272,7 @@ public void register_connections_view_mentions_tests() {
     Test.add_func("/holder/connections-tool-view/mentions/link-fails", test_a_failed_link_keeps_the_row);
     Test.add_func("/holder/connections-tool-view/mentions/save", test_mentions_stay_put_when_a_save_refills_the_list);
     Test.add_func("/holder/connections-tool-view/mentions/text-link", test_a_card_linked_in_the_text_is_left_out);
+    Test.add_func("/holder/connections-tool-view/mentions/text-link-shared", test_a_text_link_to_a_shared_title_hides_nothing);
     Test.add_func("/holder/connections-tool-view/mentions/text-links-many", test_cards_linked_in_the_text_leave_room_for_others);
     Test.add_func("/holder/connections-tool-view/mentions/card-change", test_mentions_leave_with_their_card);
     Test.add_func("/holder/connections-tool-view/mentions/no-api", test_mentions_need_the_suggestion_api);
