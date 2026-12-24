@@ -19,4 +19,12 @@ struct CardLink {
   std::optional<std::string> target_project_id;
 };
 
+// Whether a link means nothing once the card it points to is deleted for good. Files can keep such
+// links: removing them there would look like an edit to a device that syncs. A conflict copy still
+// says which card it was a copy of, and a card in another project can't be checked.
+inline bool needs_its_target(const CardLink& link) {
+  return link.to_type == "card" && link.kind != kConflictCopyLinkKind &&
+         link.target_project_id.value_or(link.project_id) == link.project_id;
+}
+
 } // namespace holder::model

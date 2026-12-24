@@ -709,10 +709,10 @@ TEST_CASE(
     f.store.restore(parent_id, 8);
     REQUIRE(f.cards.get(child_id)->parent_card_id == ancestor_id);
   }
-  SECTION("nearest live ancestor once the parent is deleted for good") {
+  SECTION("missing parent falls back to roots") {
     f.store.hard_delete(parent_id);
     f.store.restore(child_id, 7);
-    REQUIRE(f.cards.get(child_id)->parent_card_id == ancestor_id);
+    REQUIRE_FALSE(f.cards.get(child_id)->parent_card_id);
   }
   SECTION("no live ancestor falls back to roots") {
     f.store.trash(ancestor_id, 7);

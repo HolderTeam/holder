@@ -1119,6 +1119,18 @@ void CardStore::apply_card_changes(
     std::vector<CardChange> changes,
     const std::string& message
 ) {
+  // An existing card's links come from its file, which can name cards deleted for good.
+  std::set<std::string> saved;
+  for (const auto& change : changes)
+    saved.insert(change.target.card.card_id);
+  for (auto& change : changes) {
+    if (!change.current) continue;
+    std::erase_if(change.target.links, [&](const auto& link) {
+      return needs_its_target(link) && !saved.contains(link.to_card_id) &&
+             !card_repo_.get(link.to_card_id);
+    });
+  }
+
   std::vector<std::pair<std::string, std::string>> renames;
   std::set<std::string> path_set;
   for (auto& change : changes) {
@@ -1435,103 +1447,28 @@ void CardStore::purge(
   git_->open_or_init(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
 
-  std::set<std::string> purged;
+  // Other cards' files stay as they are, even if they name a purged card: see needs_its_target.
   std::vector<std::string> deletions;
   for (const auto& card : cards) {
-    purged.insert(card.card_id);
     const auto path = holder::core::card_trash_rel_path(card.card_id);
     holder::core::require_no_link_below(git_->repo_dir(), path);
     if (fs_->exists(git_->repo_dir() / path)) deletions.push_back(path);
   }
 
-  // Links to a purged card go from the files of the cards that stay, live or in Trash. A conflict
-  // copy still records what it was a copy of.
-  const auto dangling = [&](const holder::model::CardLink& link) {
-    return link.to_type == "card" && purged.contains(link.to_card_id) &&
-           link.target_project_id.value_or(project.project_id) == project.project_id &&
-           link.kind != holder::model::kConflictCopyLinkKind;
-  };
-  std::set<std::string> sources;
-  for (const auto& card : cards)
-    for (const auto& link :
-         link_repo_.list_backlinks_typed(project.project_id, card.card_id, "card"))
-      if (dangling(link) && !purged.contains(link.from_card_id)) sources.insert(link.from_card_id);
-
-  // The children that stay go under the nearest parent that does too. Usually they are in Trash
-  // themselves: live ones moved out when their parent went there.
-  std::map<std::string, std::optional<std::string>> parents;
-  for (const auto& card : cards)
-    parents.emplace(card.card_id, card.parent_card_id);
-  std::map<std::string, std::optional<std::string>> moved;
-  for (const auto& card : cards) {
-    for (const auto& child : card_repo_.list_children(project.project_id, card.card_id)) {
-      if (purged.contains(child.card_id)) continue;
-      auto parent = card.parent_card_id;
-      // Bounded, in case the parents form a loop.
-      for (std::size_t steps = 0; parent && purged.contains(*parent); ++steps)
-        parent = steps < cards.size() ? parents.at(*parent) : std::nullopt;
-      if (parent && (*parent == child.card_id || !card_repo_.get(*parent))) parent.reset();
-      moved.emplace(child.card_id, parent);
-      sources.insert(child.card_id);
-    }
-  }
-
-  const auto now = std::chrono::duration_cast<std::chrono::seconds>(
-                       std::chrono::system_clock::now().time_since_epoch()
-  )
-                       .count();
-  std::vector<std::string> changed;
-  std::vector<std::pair<std::string, std::string>> writes;
-  for (const auto& source_id : sources) {
-    auto source = card_repo_.get(source_id);
-    if (!source) continue;
-    const auto path = source->deleted_at ? holder::core::card_trash_rel_path(source_id)
-                                         : holder::core::card_rel_path(source_id);
-    if (!fs_->exists(git_->repo_dir() / path)) continue;
-    auto parsed = holder::core::parse_card_for_change(
-        decode_card_blob(project, fs_->read_file(git_->repo_dir() / path)),
-        *source
-    );
-    const auto move = moved.find(source_id);
-    if (std::erase_if(parsed.links, dangling) == 0 && move == moved.end()) continue;
-    if (move != moved.end()) source->parent_card_id = move->second;
-    source->rel_path = path;
-    source->updated_at = now;
-    writes.emplace_back(
-        path,
-        render_card_bytes(
-            project,
-            *source,
-            parsed.links,
-            parsed.milestones,
-            parsed.tags,
-            parsed.body
-        )
-    );
-    changed.push_back(source_id);
-  }
-
-  auto paths = deletions;
-  for (const auto& [path, bytes] : writes)
-    paths.push_back(path);
-  // Card history looks for the start of this message.
   auto message = "Permanently delete card " + cards.front().title;
   if (cards.size() > 1) message += " and " + std::to_string(cards.size() - 1) + " more";
 
   holder::platform::Tx tx(db_);
-  for (const auto& [child_id, parent] : moved)
-    if (const auto child = card_repo_.get(child_id))
-      card_repo_.move(child_id, parent, child->sort_key, child->updated_at);
   for (const auto& card : cards) {
     link_repo_.delete_links_from(project.project_id, card.card_id);
     link_repo_.delete_links_to_typed(project.project_id, card.card_id, "card");
     tag_repo_.delete_tags_for_card(project.project_id, card.card_id);
     milestone_repo_.delete_for_card(project.project_id, card.card_id);
+    for (const auto& child : card_repo_.list_children(project.project_id, card.card_id))
+      card_repo_.move(child.card_id, std::nullopt, child.sort_key, child.updated_at);
     card_repo_.remove(card.card_id);
   }
-  for (const auto& source_id : changed)
-    card_repo_.touch_updated(source_id, now);
-  commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, message, deletions);
+  commit_project_mutation(*fs_, *git_, project, tx, deletions, {}, {}, message, deletions);
 }
 
 std::optional<holder::model::Card> CardStore::get(const std::string& card_id) const {

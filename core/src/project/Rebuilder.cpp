@@ -436,6 +436,21 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     load_card_file(path, true);
   }
 
+  // A file can still name a card that was deleted for good, here or on another device.
+  std::unordered_set<std::string> known_cards;
+  for (const auto& record : card_records)
+    known_cards.insert(record.card.card_id);
+  const auto drop_missing_targets = [&](std::vector<holder::model::CardLink>& links) {
+    std::erase_if(links, [&](const auto& link) {
+      return needs_its_target(link) && !known_cards.contains(link.to_card_id);
+    });
+  };
+  for (auto& record : card_records) {
+    auto& parent = record.card.parent_card_id;
+    if (parent && !known_cards.contains(*parent)) parent.reset();
+    drop_missing_targets(record.links);
+  }
+
   std::unordered_set<std::string> inserted_cards;
   std::vector<bool> inserted(card_records.size(), false);
   std::size_t remaining_cards = card_records.size();
@@ -582,6 +597,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       if (link.kind.empty()) link.kind = "ref";
       if (link.created_at <= 0) link.created_at = record.message.created_at;
     }
+    drop_missing_targets(record.links);
     records.push_back(std::move(record));
   };
 

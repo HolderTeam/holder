@@ -1,6 +1,5 @@
 #include "ai/AiMessageRepo.h"
 #include "ai/AiThreadRepo.h"
-#include "api/Contract.h"
 #include "capi/Context.h"
 #include "capi/StorageProviders.h"
 #include "card/CardPaths.h"
@@ -356,39 +355,6 @@ TEST_CASE("Trash purge preserves items restored after selection", "[capi][mainte
     CHECK_FALSE(row->deleted_at);
     CHECK(row->content == "Restored message");
   }
-}
-
-TEST_CASE("Empty Trash deletes AI messages when a card can't be deleted", "[capi][trash]") {
-  Host host;
-  const auto project = host.project();
-  const auto linked = host.card(project, "Linked");
-  const auto discarded = host.card(project, "Discarded");
-  holder::contract::NewLink link;
-  link.target_type = holder::contract::NewLinkTargetType::Card;
-  link.target_id = discarded;
-  link.kind = "see";
-  holder::contract::add_card_link(host.context, project, linked, link);
-  holder::contract::trash_card(
-      host.context,
-      project,
-      discarded,
-      holder::contract::TrashCardChildren::Promote
-  );
-  host.message(project, "discarded-message", "Discard this");
-  holder::ai::AiMessageRepo messages(host.db, &host.fts);
-  messages.trash("discarded-message", 5);
-  const auto root = holder::project::ProjectRepo(host.db).get(project)->root_path;
-  std::ofstream(
-      std::filesystem::path(root) / holder::core::card_rel_path(linked),
-      std::ios::binary | std::ios::trunc
-  ) << "---\ntags: [\n---\nBody";
-
-  CHECK_THROWS_AS(
-      holder::contract::empty_trash(host.context, project, holder::contract::EmptyTrashType::All),
-      holder::contract::DataCorrupted
-  );
-  CHECK_FALSE(messages.get("discarded-message"));
-  CHECK(holder::card::CardRepo(host.db).get(discarded));
 }
 
 TEST_CASE("Generated API aliases preserve their documented behavior", "[capi][broad-api-aliases]") {

@@ -612,23 +612,9 @@ CardHistoryPage CardHistoryService::list(
       entry.started_at = commit.committed_at;
       entry.ended_at = commit.committed_at;
       entry.kind = kind_for(commit);
-      // The message is about one card, but deleting that one changes others too: its children move
-      // out when it goes to Trash, and links to it go when it is deleted for good.
-      const auto still_at = [&](const std::string& path) {
-        return repo.read_blob_at(commit.oid, path).has_value();
-      };
-      if (entry.kind == "deleted" && still_at(card_paths_list[0])) {
+      // The message is about one card, but trashing that one moves its children out.
+      if (entry.kind == "deleted" && repo.read_blob_at(commit.oid, card_paths_list[0]))
         entry.kind = "moved";
-      } else if (entry.kind == "permanently_deleted" &&
-                 (still_at(card_paths_list[0]) || still_at(card_paths_list[1]))) {
-        // A child that stays when its parent goes moves out from under it.
-        const auto before = commit.parent_oids.empty()
-                                ? Snapshot{}
-                                : snapshot_at(repo, project, card_id, commit.parent_oids.front());
-        const auto after = snapshot_at(repo, project, card_id, commit.oid);
-        entry.kind = before.card.card.parent_card_id != after.card.card.parent_card_id ? "moved"
-                                                                                       : "links";
-      }
       entry.commit_count = 1;
       entry.is_merge = commit.parent_oids.size() > 1;
       if (event && !entry.is_merge) {
