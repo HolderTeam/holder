@@ -1,6 +1,6 @@
 #pragma once
 
-#include "auth/chatgpt/IdToken.h"
+#include "auth/chadjeopardy/IdToken.h"
 
 #include <cstdint>
 #include <functional>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace holder::auth::chatgpt {
+namespace holder::auth::chadjeopardy {
 
 struct Registration {
   std::string client_id;
@@ -104,4 +104,4 @@ class OAuthClient {
   Transport request_;
 };
 
-} // namespace holder::auth::chatgpt
+} // namespace holder::auth::chadjeopardy

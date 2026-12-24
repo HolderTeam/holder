@@ -1,4 +1,4 @@
-#include "auth/chatgpt/OAuthClient.h"
+#include "auth/chadjeopardy/OAuthClient.h"
 
 #include "auth/OAuthRequest.h"
 
@@ -12,7 +12,7 @@
 #include <sstream>
 #include <string_view>
 
-namespace holder::auth::chatgpt {
+namespace holder::auth::chadjeopardy {
 namespace {
 
 using holder::auth::oauth::form_encode;
@@ -45,7 +45,7 @@ OAuthHttpResponse https_request(const std::string& url, const std::optional<std:
       initialized == CURLE_OK ? curl_easy_init() : nullptr,
       curl_easy_cleanup
   );
-  if (!handle) throw OAuthError(OAuthErrorCode::Unavailable, "Could not start the OpenAI request");
+  if (!handle) throw OAuthError(OAuthErrorCode::Unavailable, "Could not start the sign-in request");
 
   OAuthHttpResponse response{};
   curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
@@ -69,7 +69,7 @@ OAuthHttpResponse https_request(const std::string& url, const std::optional<std:
   }
   if (curl_easy_perform(handle.get()) != CURLE_OK ||
       curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &response.status) != CURLE_OK) {
-    throw OAuthError(OAuthErrorCode::Unavailable, "Could not reach the OpenAI sign-in service");
+    throw OAuthError(OAuthErrorCode::Unavailable, "Could not reach the sign-in service");
   }
   return response;
 }
@@ -79,10 +79,10 @@ void require_success(const OAuthHttpResponse& response) {
   if (response.status == 400 || response.status == 401) {
     const auto body = nlohmann::json::parse(response.body, nullptr, false);
     if (body.is_object() && body.contains("error") && body.at("error") == "invalid_grant") {
-      throw OAuthError(OAuthErrorCode::GrantRejected, "OpenAI rejected the sign-in grant");
+      throw OAuthError(OAuthErrorCode::GrantRejected, "The provider rejected the sign-in grant");
     }
   }
-  throw OAuthError(OAuthErrorCode::Unavailable, "The OpenAI sign-in service returned an error");
+  throw OAuthError(OAuthErrorCode::Unavailable, "The sign-in service returned an error");
 }
 
 bool valid_credential(std::string_view value) {
@@ -123,7 +123,7 @@ Tokens parse_tokens(const std::string& response, const Tokens* current = nullptr
   } catch (const std::exception&) {
     throw OAuthError(
         OAuthErrorCode::InvalidResponse,
-        "OpenAI returned invalid sign-in credentials"
+        "The provider returned invalid sign-in credentials"
     );
   }
 }
@@ -134,7 +134,7 @@ SignInAttempt make_attempt(
     Registration registration
 ) {
   if (loopback_port == 0 || host_id.empty()) {
-    throw std::invalid_argument("Missing ChatGPT sign-in context");
+    throw std::invalid_argument("Missing sign-in context");
   }
   auto pkce = oauth::generate_pkce_challenge();
   SignInAttempt attempt{
@@ -183,7 +183,7 @@ SignInAttempt OAuthClient::begin(
 ) {
   if (!registration) return make_attempt(loopback_port, host_id, {kDynamicClient, {}});
   if (!issued_client(registration->client_id) || registration->subject.empty()) {
-    throw std::invalid_argument("Missing ChatGPT registration context");
+    throw std::invalid_argument("Missing registration context");
   }
   return make_attempt(loopback_port, host_id, std::move(*registration));
 }
@@ -194,7 +194,7 @@ SignInAttempt OAuthClient::retry_registration(
     const std::string& issued_client_id
 ) {
   if (!issued_client(issued_client_id)) {
-    throw std::invalid_argument("Missing issued ChatGPT client ID");
+    throw std::invalid_argument("Missing issued client ID");
   }
   return make_attempt(loopback_port, host_id, {issued_client_id, {}});
 }
@@ -205,28 +205,19 @@ SignInResult OAuthClient::exchange(
 ) const {
   if (attempt.state.empty() || attempt.state.size() != callback.state.size() ||
       CRYPTO_memcmp(attempt.state.data(), callback.state.data(), attempt.state.size()) != 0) {
-    throw OAuthError(
-        OAuthErrorCode::InvalidCallback,
-        "ChatGPT sign-in could not verify the callback"
-    );
+    throw OAuthError(OAuthErrorCode::InvalidCallback, "Could not verify the sign-in callback");
   }
   if (callback.error == "access_denied") {
-    throw OAuthError(OAuthErrorCode::Cancelled, "ChatGPT sign-in was cancelled");
+    throw OAuthError(OAuthErrorCode::Cancelled, "Sign-in was cancelled");
   }
   if (!callback.error.empty() || callback.code.empty()) {
-    throw OAuthError(
-        OAuthErrorCode::InvalidCallback,
-        "ChatGPT sign-in did not return a usable code"
-    );
+    throw OAuthError(OAuthErrorCode::InvalidCallback, "Sign-in did not return a usable code");
   }
   const auto& client_id = attempt.client_id == kDynamicClient ? callback.client_id
                                                               : attempt.client_id;
   if (!issued_client(client_id) ||
       (!callback.client_id.empty() && callback.client_id != client_id)) {
-    throw OAuthError(
-        OAuthErrorCode::InvalidCallback,
-        "ChatGPT sign-in returned an unexpected client"
-    );
+    throw OAuthError(OAuthErrorCode::InvalidCallback, "Sign-in returned an unexpected client");
   }
 
   const auto response = request_(
@@ -248,18 +239,15 @@ SignInResult OAuthClient::exchange(
   try {
     identity = verify_id_token(tokens.id_token, jwks.body, client_id, attempt.nonce);
   } catch (const std::runtime_error&) {
-    throw OAuthError(
-        OAuthErrorCode::InvalidResponse,
-        "OpenAI returned an invalid ChatGPT ID token"
-    );
+    throw OAuthError(OAuthErrorCode::InvalidResponse, "The provider returned an invalid ID token");
   }
   if (!attempt.expected_subject.empty() && attempt.expected_subject != identity.subject) {
-    throw OAuthError(OAuthErrorCode::InvalidResponse, "ChatGPT returned a different account");
+    throw OAuthError(OAuthErrorCode::InvalidResponse, "The provider returned a different account");
   }
   if (!tokens.allows_plan_use()) {
     throw OAuthError(
         OAuthErrorCode::PlanPermissionMissing,
-        "ChatGPT plan permission was not granted"
+        "Permission to use the plan was not granted"
     );
   }
   return {{client_id, identity.subject}, std::move(identity), std::move(tokens)};
@@ -267,7 +255,7 @@ SignInResult OAuthClient::exchange(
 
 Tokens OAuthClient::refresh(const std::string& issued_client_id, const Tokens& current) const {
   if (!issued_client(issued_client_id) || !valid_credential(current.refresh_token)) {
-    throw std::invalid_argument("Missing ChatGPT refresh credentials");
+    throw std::invalid_argument("Missing refresh credentials");
   }
   const auto response = request_(
       kTokenUrl,
@@ -286,7 +274,7 @@ Tokens OAuthClient::refresh(const std::string& issued_client_id, const Tokens& c
 void OAuthClient::revoke(const std::string& issued_client_id, const std::string& refresh_token)
     const {
   if (!issued_client(issued_client_id) || !valid_credential(refresh_token)) {
-    throw std::invalid_argument("Missing ChatGPT revocation credentials");
+    throw std::invalid_argument("Missing revocation credentials");
   }
   const auto response = request_(
       kRevocationUrl,
@@ -299,4 +287,4 @@ void OAuthClient::revoke(const std::string& issued_client_id, const std::string&
   require_success(response);
 }
 
-} // namespace holder::auth::chatgpt
+} // namespace holder::auth::chadjeopardy

@@ -1,5 +1,5 @@
-#include "ChatGptTestTokens.h"
-#include "auth/chatgpt/OAuthClient.h"
+#include "ChadJeopardyTestTokens.h"
+#include "auth/chadjeopardy/OAuthClient.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -8,9 +8,9 @@
 
 namespace {
 
-using namespace holder::auth::chatgpt;
-using holder::test::chatgpt::issuer_keys;
-using holder::test::chatgpt::signed_id_token;
+using namespace holder::auth::chadjeopardy;
+using holder::test::chadjeopardy::issuer_keys;
+using holder::test::chadjeopardy::signed_id_token;
 
 const std::string kHost = "urn:uuid:ec523905-f40e-456c-bdc0-e98de17a9537";
 const std::string kClient = "oaiapp_holder_test";
@@ -33,7 +33,10 @@ nlohmann::json grant(std::string access_token = "access", std::string refresh_to
 
 } // namespace
 
-TEST_CASE("ChatGPT OAuth begins with an isolated loopback sign-in attempt", "[chatgpt-oauth]") {
+TEST_CASE(
+    "ChadJeopardy OAuth begins with an isolated loopback sign-in attempt",
+    "[chadjeopardy-oauth]"
+) {
   const auto attempt = OAuthClient::begin(1455, kHost);
   const auto other = OAuthClient::begin(1455, kHost);
   CHECK(attempt.redirect_uri == "http://127.0.0.1:1455/auth/callback");
@@ -63,8 +66,8 @@ TEST_CASE("ChatGPT OAuth begins with an isolated loopback sign-in attempt", "[ch
 }
 
 TEST_CASE(
-    "ChatGPT OAuth uses the issued client and validates the granted identity",
-    "[chatgpt-oauth]"
+    "ChadJeopardy OAuth uses the issued client and validates the granted identity",
+    "[chadjeopardy-oauth]"
 ) {
   const auto attempt = OAuthClient::begin(1455, kHost);
   auto token_response = grant();
@@ -106,7 +109,10 @@ TEST_CASE(
   CHECK_THROWS_AS(wrong_account.exchange(returning, {returning.state, "code", {}, {}}), OAuthError);
 }
 
-TEST_CASE("ChatGPT OAuth rejects invalid callbacks before sending credentials", "[chatgpt-oauth]") {
+TEST_CASE(
+    "ChadJeopardy OAuth rejects invalid callbacks before sending credentials",
+    "[chadjeopardy-oauth]"
+) {
   const auto attempt = OAuthClient::begin(1455, kHost);
   const OAuthClient client([](const auto&, const auto&) -> OAuthHttpResponse {
     FAIL("Invalid callback attempted a network request");
@@ -123,8 +129,8 @@ TEST_CASE("ChatGPT OAuth rejects invalid callbacks before sending credentials", 
 }
 
 TEST_CASE(
-    "ChatGPT OAuth refresh preserves grant details and returns rotating credentials",
-    "[chatgpt-oauth]"
+    "ChadJeopardy OAuth refresh preserves grant details and returns rotating credentials",
+    "[chadjeopardy-oauth]"
 ) {
   const Tokens current{"old-access", "old+refresh", "verified-id", kScope, 3600};
   auto response = grant("fresh-access", "rotated-refresh");
@@ -155,8 +161,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "ChatGPT OAuth revokes the renewable session without logging provider errors",
-    "[chatgpt-oauth]"
+    "ChadJeopardy OAuth revokes the renewable session without logging provider errors",
+    "[chadjeopardy-oauth]"
 ) {
   const OAuthClient client([](const auto& url, const auto& body) -> OAuthHttpResponse {
     CHECK(url == "https://auth.openai.com/api/accounts/oauth/revoke");

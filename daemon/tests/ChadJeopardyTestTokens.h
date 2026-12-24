@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace holder::test::chatgpt {
+namespace holder::test::chadjeopardy {
 
 std::string issuer_keys();
 std::string signed_id_token(
@@ -11,4 +11,4 @@ std::string signed_id_token(
     const std::string& subject
 );
 
-} // namespace holder::test::chatgpt
+} // namespace holder::test::chadjeopardy

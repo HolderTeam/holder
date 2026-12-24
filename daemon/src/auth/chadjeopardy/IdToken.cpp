@@ -1,10 +1,10 @@
-#include "auth/chatgpt/IdToken.h"
+#include "auth/chadjeopardy/IdToken.h"
 
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
 
 #include <stdexcept>
 
-namespace holder::auth::chatgpt {
+namespace holder::auth::chadjeopardy {
 namespace {
 
 nlohmann::json find_signing_key(const std::string& issuer_jwks, const std::string& key_id) {
@@ -72,8 +72,8 @@ AccountIdentity verify_id_token(
     return verified_identity(id_token, issuer_jwks, client_id, nonce);
   } catch (const std::exception&) {
     // Parser errors can include token or key material. Keep them out of client responses and logs.
-    throw std::runtime_error("Could not verify the ChatGPT ID token");
+    throw std::runtime_error("Could not verify the sign-in ID token");
   }
 }
 
-} // namespace holder::auth::chatgpt
+} // namespace holder::auth::chadjeopardy

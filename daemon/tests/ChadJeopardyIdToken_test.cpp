@@ -1,5 +1,5 @@
-#include "ChatGptTestTokens.h"
-#include "auth/chatgpt/IdToken.h"
+#include "ChadJeopardyTestTokens.h"
+#include "auth/chadjeopardy/IdToken.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
@@ -12,7 +12,7 @@
 
 namespace {
 
-using holder::auth::chatgpt::verify_id_token;
+using holder::auth::chadjeopardy::verify_id_token;
 using namespace std::chrono_literals;
 
 const nlohmann::json kSigningKey{
@@ -53,7 +53,7 @@ std::string sign(const jwt::builder<jwt::default_clock, jwt::traits::nlohmann_js
 
 } // namespace
 
-namespace holder::test::chatgpt {
+namespace holder::test::chadjeopardy {
 
 std::string issuer_keys() { return jwks(); }
 
@@ -69,16 +69,16 @@ std::string signed_id_token(
                   .set_expires_at(jwt::default_clock{}.now() + 5min));
 }
 
-} // namespace holder::test::chatgpt
+} // namespace holder::test::chadjeopardy
 
-TEST_CASE("ChatGPT ID token validates against the issuer's RSA JWK", "[chatgpt-auth]") {
+TEST_CASE("ChadJeopardy ID token validates against the issuer's RSA JWK", "[chadjeopardy-auth]") {
   const auto token = sign(claims().set_expires_at(jwt::default_clock{}.now() + 5min));
   const auto identity = verify_id_token(token, jwks(), "oaiapp_holder_test", "expected-nonce");
   CHECK(identity.subject == "verified-account");
   CHECK(identity.email == "account@example.test");
 }
 
-TEST_CASE("ChatGPT ID token rejects invalid sign-in context", "[chatgpt-auth]") {
+TEST_CASE("ChadJeopardy ID token rejects invalid sign-in context", "[chadjeopardy-auth]") {
   const auto expiry = jwt::default_clock{}.now() + 5min;
   const auto token = sign(claims().set_expires_at(expiry));
   const auto wrong_issuer = sign(claims().set_expires_at(expiry).set_issuer("https://other.test"));
@@ -104,7 +104,7 @@ TEST_CASE("ChatGPT ID token rejects invalid sign-in context", "[chatgpt-auth]") 
   }
 }
 
-TEST_CASE("ChatGPT ID token rejects untrusted keys and signatures", "[chatgpt-auth]") {
+TEST_CASE("ChadJeopardy ID token rejects untrusted keys and signatures", "[chadjeopardy-auth]") {
   const auto token = sign(claims().set_expires_at(jwt::default_clock{}.now() + 5min));
   auto corrupted = token;
   const auto signature = token.rfind('.') + 1;
