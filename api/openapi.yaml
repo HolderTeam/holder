@@ -3175,8 +3175,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3268,8 +3270,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3498,8 +3502,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3553,8 +3559,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3605,8 +3613,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3676,8 +3686,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3742,8 +3754,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3797,8 +3811,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4017,8 +4033,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4096,8 +4114,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4234,8 +4254,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4301,8 +4323,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4359,8 +4383,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4431,8 +4457,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4576,8 +4604,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4637,8 +4667,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4701,8 +4733,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4763,8 +4797,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4827,8 +4863,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5171,8 +5209,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5226,8 +5266,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5295,8 +5337,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5362,8 +5406,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5434,8 +5480,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5488,8 +5536,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5547,8 +5597,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5600,8 +5652,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -5667,8 +5721,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6488,8 +6544,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6550,8 +6608,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6604,8 +6664,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6660,8 +6722,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6755,8 +6819,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6852,8 +6918,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -6906,8 +6974,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7221,8 +7291,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7270,8 +7342,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7320,8 +7394,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7414,8 +7490,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8200,8 +8278,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8252,8 +8332,10 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt,
-            or holds plaintext. Unexpected failure.'
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}

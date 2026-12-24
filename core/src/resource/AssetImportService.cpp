@@ -148,6 +148,12 @@ AssetImportResult AssetImportService::import_file(
   auto operation = git_->lock_operation(project->root_path);
   git_->open_or_init(project->root_path);
   if (project->git_remote_url.has_value()) git_->set_remote("origin", *project->git_remote_url);
+  const auto card_path = holder::core::card_rel_path(card->card_id);
+  if (card->rel_path != card_path) throw std::runtime_error("card rel_path does not match card_id");
+  const auto parsed_card = holder::core::parse_card_for_change(
+      decode_project_blob(*project, fs_->read_file(git_->repo_dir() / card_path)),
+      *card
+  );
   std::filesystem::create_directories(staging_root_);
   const auto provisional_resource_id = uuid_v4_();
   const auto provisional_asset_id = uuid_v4_();
@@ -183,13 +189,6 @@ AssetImportResult AssetImportService::import_file(
     links.push_back(std::move(link));
   }
 
-  const auto card_path = holder::core::card_rel_path(card->card_id);
-  if (card->rel_path != card_path) {
-    remove_quietly(staging_file);
-    throw std::runtime_error("card rel_path does not match card_id");
-  }
-  const auto raw_card = fs_->read_file(git_->repo_dir() / card_path);
-  const auto parsed_card = holder::core::parse_card_file(decode_project_blob(*project, raw_card));
   auto updated_card = *card;
   updated_card.updated_at = request.now;
   const auto updated_card_blob = encode_project_blob(

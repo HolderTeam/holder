@@ -183,7 +183,7 @@ TEST_CASE(
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     REQUIRE(output.is_open());
     output << wrong;
-    expected = "card front matter identity mismatch";
+    expected = "doesn't have this card's ID";
   }
   holder::git::GitRepo git;
   git.open_existing(project.root_path);

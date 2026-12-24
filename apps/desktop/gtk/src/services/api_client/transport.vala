@@ -123,7 +123,9 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         case "key_missing":
             return "This device is missing the project's encryption key. Import its recovery key, then try again.";
         case "data_corrupted":
-            return "Holder could not read this data. Check the project or restore it from a known good copy.";
+            // The details name the file to fix, when it is a card's.
+            return "Holder could not read this data. Check the project or restore it from a known good copy.\n\n%s"
+                .printf(details).strip();
         case "history_unavailable":
             return "Holder could not read the project's Git history. Check that the project folder is accessible.";
         }

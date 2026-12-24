@@ -125,22 +125,6 @@ std::string decode_card_blob(const holder::model::Project& project, const std::s
   return holder::privacy::decrypt_project_blob(project.project_id, project_key_id, blob);
 }
 
-// Reads a card's file to change its front matter. A file with none, such as Markdown added with
-// Git, is all body and gets front matter when it is written. Front matter that can't be read, or is
-// another card's, is refused: writing would leave it in the body and lose what it holds. The card's
-// own project is used whatever the file says, as when the project is rebuilt.
-holder::core::ParsedCardFile parse_for_change(
-    const std::string& plain,
-    const holder::model::Card& card
-) {
-  auto parsed = holder::core::parse_card_file(plain, card.card_id);
-  if (parsed.unreadable_front_matter) throw std::runtime_error("card front matter cannot be read");
-  if (parsed.has_front_matter && parsed.card.card_id != card.card_id)
-    throw std::runtime_error("card front matter identity mismatch");
-  holder::core::assign_to_card(parsed, card);
-  return parsed;
-}
-
 void assert_project_staged_blobs_safe(
     const holder::model::Project& project,
     const std::vector<std::string>& relative_paths
@@ -552,7 +536,7 @@ void CardStore::update_content(
   std::vector<std::string> existing_tags;
   if (fs_->exists(full_path)) {
     const auto plain = decode_card_blob(project, fs_->read_file(full_path));
-    const auto parsed = holder::core::parse_card_file(plain);
+    const auto parsed = holder::core::parse_card_for_change(plain, card);
     body_unchanged = (parsed.body == content);
     existing_milestones = parsed.milestones;
     existing_tags = parsed.tags;
@@ -624,10 +608,7 @@ void CardStore::save_conflict_resolution(
 
   git_->open_or_init(project.root_path);
   const auto raw = fs_->read_file(git_->repo_dir() / relative_path);
-  auto target = holder::core::parse_card_file(decode_card_blob(project, raw));
-  if (!target.has_front_matter || target.card.card_id != card_id ||
-      target.card.project_id != project_id)
-    throw std::runtime_error("card front matter identity mismatch");
+  auto target = holder::core::parse_card_for_change(decode_card_blob(project, raw), *card);
   if (card->title == title && target.body == content) return;
 
   target.card = *card;
@@ -655,10 +636,7 @@ void CardStore::separate_conflict_copy(
 
   git_->open_or_init(project.root_path);
   const auto raw = fs_->read_file(git_->repo_dir() / relative_path);
-  auto target = holder::core::parse_card_file(decode_card_blob(project, raw));
-  if (!target.has_front_matter || target.card.card_id != copy_id ||
-      target.card.project_id != project_id)
-    throw std::runtime_error("card front matter identity mismatch");
+  auto target = holder::core::parse_card_for_change(decode_card_blob(project, raw), *card);
 
   target.card = *card;
   target.card.title = title;
@@ -722,7 +700,7 @@ void CardStore::move(
 
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  const auto parsed = holder::core::parse_card_file(plain);
+  const auto parsed = holder::core::parse_card_for_change(plain, card);
   const auto links = link_repo_.list_outgoing(card.project_id, card.card_id);
 
   if (!placements.empty()) {
@@ -797,7 +775,8 @@ CardMoveResult CardStore::move_to(
   validate_card_parent(card_repo_, destination);
   const auto source = git_->repo_dir() / card->rel_path;
   if (!fs_->exists(source)) throw std::runtime_error("card content missing");
-  auto parsed = holder::core::parse_card_file(decode_card_blob(project, fs_->read_file(source)));
+  auto parsed =
+      holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(source)), *card);
   parsed.card = *card;
   parsed.card.parent_card_id = placement.parent_card_id;
   parsed.card.sort_key = placement.sort_key;
@@ -836,7 +815,7 @@ void CardStore::update_links(const std::string& card_id, long long updated_at) {
 
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  const auto parsed = holder::core::parse_card_file(plain);
+  const auto parsed = holder::core::parse_card_for_change(plain, card);
   const auto links = link_repo_.list_outgoing(card.project_id, card.card_id);
 
   card.updated_at = updated_at;
@@ -885,7 +864,7 @@ void CardStore::update_milestones(const std::string& card_id, long long updated_
 
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  const auto parsed = holder::core::parse_card_file(plain);
+  const auto parsed = holder::core::parse_card_for_change(plain, card);
   const auto milestones = milestone_repo_.list_for_card(card.project_id, card.card_id);
 
   card.updated_at = updated_at;
@@ -938,7 +917,8 @@ bool CardStore::change_milestones(
     throw std::runtime_error("card rel_path does not match card_id");
   const auto path = git_->repo_dir() / card->rel_path;
   if (!fs_->exists(path)) throw std::runtime_error("card content missing");
-  auto target = parse_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
+  auto target =
+      holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
   target.card = *card;
   // Even an absent remove must surface a broken projection rather than claim success.
   milestone_repo_.list_for_card(project_id, card_id);
@@ -1110,7 +1090,8 @@ CardStore::CardChange CardStore::placement_change(
   }
   const auto path = git_->repo_dir() / placed.rel_path;
   if (!fs_->exists(path)) throw std::runtime_error("card content missing");
-  auto parsed = holder::core::parse_card_file(decode_card_blob(project, fs_->read_file(path)));
+  auto parsed =
+      holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(path)), placed);
   parsed.card = placed;
   parsed.links = link_repo_.list_outgoing(placed.project_id, placed.card_id);
   return {placed, std::move(parsed)};
@@ -1321,7 +1302,8 @@ void CardStore::restore(const std::string& card_id, long long updated_at) {
     throw std::runtime_error("card rel_path does not match card_id");
   const auto source = git_->repo_dir() / holder::core::card_trash_rel_path(card_id);
   if (!fs_->exists(source)) throw std::runtime_error("card content missing");
-  auto parsed = holder::core::parse_card_file(decode_card_blob(project, fs_->read_file(source)));
+  auto parsed =
+      holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(source)), *card);
   parsed.card = *card;
   parsed.card.deleted_at.reset();
   parsed.card.updated_at = updated_at;
@@ -1588,7 +1570,8 @@ TagResult CardStore::change_tag(
     throw std::runtime_error("card rel_path does not match card_id");
   const auto path = git_->repo_dir() / card->rel_path;
   if (!fs_->exists(path)) return TagResult::ContentMissing;
-  auto target = parse_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
+  auto target =
+      holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
 
   const auto normalized = holder::core::normalize_tag(tag);
   const auto written = holder::core::extract_tags(target.body);

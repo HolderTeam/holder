@@ -803,6 +803,26 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
   REQUIRE(invisible.put_called);
   REQUIRE(invisible.remove_called);
 
+  // A card whose file can't be read is refused before anything is staged or stored.
+  {
+    std::ifstream saved_file(project_root / card.rel_path, std::ios::binary);
+    const std::string saved{std::istreambuf_iterator<char>(saved_file), {}};
+    saved_file.close();
+    const std::string bad = "---\ntags: [soil\n---\nBody";
+    std::ofstream(project_root / card.rel_path, std::ios::binary | std::ios::trunc) << bad;
+    InvisibleAfterPutProvider untouched;
+    CHECK_THROWS_WITH(
+        importer.import_file(request, untouched),
+        Catch::Matchers::ContainsSubstring(card.rel_path + ": the YAML at the top can't be read")
+    );
+    CHECK_FALSE(untouched.put_called);
+    CHECK(std::filesystem::is_empty(dir / "staging"));
+    std::ifstream after(project_root / card.rel_path, std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(after), {}) == bad);
+    after.close();
+    std::ofstream(project_root / card.rel_path, std::ios::binary | std::ios::trunc) << saved;
+  }
+
   db.exec("UPDATE cards SET rel_path = 'cards/wrong.md' WHERE card_id = "
           "'card-1234';");
   REQUIRE_THROWS_WITH(

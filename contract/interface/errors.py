@@ -26,4 +26,5 @@ class KeyMissing(HolderError):
 
 
 class DataCorrupted(HolderError):
-    """A project's stored data is damaged or unsafe: an encrypted file does not decrypt, or holds plaintext."""
+    """A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds
+    plaintext, or the YAML at the top of a card's file cannot be read."""

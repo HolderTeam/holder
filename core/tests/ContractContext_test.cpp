@@ -177,6 +177,12 @@ TEST_CASE("Core's failures become the contract's error kinds", "[contract]") {
   translated_as<holder::contract::DataCorrupted>(PrivacyErrorCode::EnvelopeMetadataMismatch);
   translated_as<holder::contract::DataCorrupted>(PrivacyErrorCode::CryptMetadataMissing);
   translated_as<holder::contract::DataCorrupted>(PrivacyErrorCode::EncryptionSafetyCheckFailed);
+  CHECK_THROWS_AS(
+      holder::contract::with_contract_errors([] {
+        throw holder::model::CardFileError("cards/a.md", "the YAML at the top can't be read");
+      }),
+      holder::contract::DataCorrupted
+  );
   // Failures the contract does not name stay unexpected.
   translated_as<holder::privacy::PrivacyError>(PrivacyErrorCode::PrivacyCryptoFailed);
   translated_as<holder::privacy::PrivacyError>(PrivacyErrorCode::RecoveryTokenInvalid);
