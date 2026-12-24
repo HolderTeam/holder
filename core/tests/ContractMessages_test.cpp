@@ -231,6 +231,9 @@ TEST_CASE("A device request's key must be complete for its type", "[messages]") 
   CHECK(refuses(key_of("ecdsa-sha2-nistp256", {"nistp256"})));
   CHECK(accepts(key_of("sk-ssh-ed25519@openssh.com", {ed, "ssh:"})));
   CHECK(refuses(key_of("sk-ssh-ed25519@openssh.com", {ed})));
+  CHECK(accepts(key_of("sk-ecdsa-sha2-nistp256@openssh.com", {"nistp256", point(65), "ssh:"})));
+  CHECK(refuses(key_of("sk-ecdsa-sha2-nistp256@openssh.com", {"nistp256", point(65)})));
+  CHECK(refuses(key_of("ssh-rsa", {"\x01\x00\x01", std::string(64, '\x05')})));
 }
 
 TEST_CASE("A message whose format isn't text isn't a Holder Message", "[messages]") {

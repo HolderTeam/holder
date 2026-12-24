@@ -1,15 +1,13 @@
 #include "message/HolderMessage.h"
 
 #include "identity/Uuid.h"
+#include "message/SshPublicKey.h"
 
-#include <sodium.h>
-
-#include <array>
+#include <algorithm>
 #include <cctype>
 #include <chrono>
-#include <cstdint>
 #include <sstream>
-#include <vector>
+#include <string_view>
 
 namespace holder::message {
 namespace {
@@ -55,96 +53,15 @@ std::optional<std::string> tidy(const std::optional<std::string>& text, std::siz
   return out;
 }
 
-std::uint32_t read_u32(const std::vector<unsigned char>& blob, std::size_t& at) {
-  if (at + 4 > blob.size()) throw MessageInvalid("its key is cut off");
-  const std::uint32_t value = (std::uint32_t{blob[at]} << 24) |
-                              (std::uint32_t{blob[at + 1]} << 16) |
-                              (std::uint32_t{blob[at + 2]} << 8) | std::uint32_t{blob[at + 3]};
-  at += 4;
-  return value;
-}
-
-std::vector<unsigned char> read_field(const std::vector<unsigned char>& blob, std::size_t& at) {
-  const auto length = read_u32(blob, at);
-  if (length > blob.size() - at) throw MessageInvalid("its key is cut off");
-  std::vector<unsigned char> field(
-      blob.begin() + static_cast<long>(at),
-      blob.begin() + static_cast<long>(at + length)
-  );
-  at += length;
-  return field;
-}
-
 // [line]'s key as "type base64", or MessageInvalid when it isn't a complete OpenSSH key.
 std::string complete_key(const std::string& line) {
   std::istringstream words(line);
   std::string type, data;
   words >> type >> data;
-  static const std::array<const char*, 6> types{
-      "ssh-ed25519",
-      "ssh-rsa",
-      "ecdsa-sha2-nistp256",
-      "ecdsa-sha2-nistp384",
-      "ecdsa-sha2-nistp521",
-      "sk-ssh-ed25519@openssh.com",
-  };
-  bool known = false;
-  for (const auto* each : types)
-    known = known || type == each;
-  if (!known || data.empty()) throw MessageInvalid("it doesn't hold an SSH public key");
-  if (sodium_init() < 0) throw MessageInvalid("its key can't be checked"); // LCOV_EXCL_LINE
-  std::vector<unsigned char> blob(data.size());
-  std::size_t length = 0;
-  if (sodium_base642bin(
-          blob.data(),
-          blob.size(),
-          data.c_str(),
-          data.size(),
-          nullptr,
-          &length,
-          nullptr,
-          sodium_base64_VARIANT_ORIGINAL
-      ) != 0)
-    throw MessageInvalid("its key is damaged");
-  blob.resize(length);
-  std::size_t at = 0;
-  const auto text = [](const std::vector<unsigned char>& field) {
-    return std::string(field.begin(), field.end());
-  };
-  const auto require = [](bool ok) {
-    if (!ok) throw MessageInvalid("its key is damaged");
-  };
-  require(text(read_field(blob, at)) == type);
-  if (type == "ssh-ed25519") {
-    require(read_field(blob, at).size() == 32);
-  } else if (type == "sk-ssh-ed25519@openssh.com") {
-    require(read_field(blob, at).size() == 32);
-    require(!read_field(blob, at).empty()); // the application, such as ssh:
-  } else if (type == "ssh-rsa") {
-    require(!read_field(blob, at).empty()); // exponent
-    require(!read_field(blob, at).empty()); // modulus
-  } else {
-    // ecdsa-sha2-<curve>: the curve's name again, then an uncompressed point of its size.
-    const auto curve = type.substr(std::string("ecdsa-sha2-").size());
-    require(text(read_field(blob, at)) == curve);
-    const auto point = read_field(blob, at);
-    const std::size_t size = curve == "nistp256" ? 65 : curve == "nistp384" ? 97 : 133;
-    require(point.size() == size && point[0] == 4);
-  }
-  // Nothing may follow the key's own fields.
-  require(at == blob.size());
+  if (std::ranges::find(kSshKeyTypes, type) == kSshKeyTypes.end() || data.empty())
+    throw MessageInvalid("it doesn't hold an SSH public key");
+  if (!is_complete_ssh_key(type, data)) throw MessageInvalid("its key is cut off or damaged");
   return type + " " + data;
-}
-
-bool is_repository(const std::string& text) {
-  const auto slash = text.find('/');
-  if (slash == std::string::npos || slash == 0 || slash + 1 == text.size()) return false;
-  if (text.find('/', slash + 1) != std::string::npos) return false;
-  for (const char ch : text) {
-    const auto c = static_cast<unsigned char>(ch);
-    if (!std::isalnum(c) && c != '-' && c != '_' && c != '.' && c != '/') return false;
-  }
-  return true;
 }
 
 } // namespace
@@ -213,6 +130,22 @@ Envelope read(const std::string& text) {
   if (payload == body.end() || !payload->is_object()) throw MessageInvalid("it has no contents");
   envelope.payload = *payload;
   return envelope;
+}
+
+bool is_repository(const std::string& text) {
+  const auto slash = text.find('/');
+  if (slash == std::string::npos || slash == 0 || slash + 1 == text.size()) return false;
+  if (text.find('/', slash + 1) != std::string::npos) return false;
+  for (const char ch : text) {
+    const auto c = static_cast<unsigned char>(ch);
+    if (!std::isalnum(c) && c != '-' && c != '_' && c != '.' && c != '/') return false;
+  }
+  // It goes into paths on the host, so neither part may be one that moves around in them.
+  const auto moves = [](std::string_view part) {
+    return part == "." || part == "..";
+  };
+  return !moves(std::string_view(text).substr(0, slash)) &&
+         !moves(std::string_view(text).substr(slash + 1));
 }
 
 DeviceRequest checked(DeviceRequest request) {

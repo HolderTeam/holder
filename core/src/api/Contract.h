@@ -679,6 +679,65 @@ struct DeviceRequestMessageRequest {
       project_name; ///< The project's name, shown to whoever opens the message.
 };
 
+/// Text that may hold a device request, such as a pasted message.
+struct DeviceRequestText {
+  std::string text; ///< The text.
+};
+
+/// A device request's issue, as the Git host reports it now.
+struct DeviceRequestIssue {
+  long long author_id{}; ///< The numeric ID of the account that filed it, which never changes.
+  bool open{}; ///< Whether it is open.
+  std::vector<std::string> labels; ///< Its labels' names.
+  std::string body; ///< Its body.
+};
+
+/// What a decision to add a device rests on.
+struct DeviceRequestCheck {
+  std::string repository; ///< The repository the issue is on, as owner/repo.
+  long long shown_author_id{}; ///< The account that filed the request, as the owner was shown it.
+  DeviceRequest shown_request; ///< The request, as the owner was shown it.
+  DeviceRequestIssue issue; ///< The issue, fetched again for this decision.
+  bool automatic{}; ///< Whether the device would be added without the owner looking. An edited
+                    ///< issue is then left for them.
+  std::optional<bool> edited; ///< Whether the issue was edited after it was filed; null when that
+                              ///< couldn't be confirmed. Only an automatic decision uses it.
+  std::optional<std::string> permission; ///< The author's permission on the repository now, as the
+                                         ///< host names it; null when it couldn't be confirmed.
+};
+
+/// An account on the Git host.
+struct GitHostAccount {
+  long long account_id{}; ///< Its numeric ID, which never changes.
+  std::string login; ///< Its login now.
+};
+
+/// A device's key to describe.
+struct DeviceKeyDescriptionRequest {
+  DeviceRequest request; ///< The device's request. Its own repository is not used.
+  std::string repository; ///< The repository the key is for, as owner/repo.
+  std::optional<GitHostAccount> account; ///< The account that asked, as the host reports it; null
+                                         ///< for a key that came without one, such as in a file.
+};
+
+/// A deploy key as the Git host lists it.
+struct RepositoryDeviceKey {
+  long long deploy_key_id{}; ///< Its ID on the host.
+  std::string title; ///< Its title.
+};
+
+/// A repository's deploy keys.
+struct RepositoryDeviceKeys {
+  std::vector<RepositoryDeviceKey> keys; ///< The keys, as the host lists them.
+};
+
+/// What a search for leftover keys compares.
+struct LeftoverDeviceKeySearch {
+  std::vector<RepositoryDeviceKey> keys; ///< The repository's deploy keys, as the host lists them.
+  std::vector<GitHostAccount> members; ///< The repository's direct collaborators, with its owner.
+                                       ///< Only their IDs are compared, as logins can change.
+};
+
 /// Title and body to keep on the original card.
 struct ConflictResolution {
   std::string review_token; ///< The token returned with the reviewed comparison.
@@ -1543,6 +1602,65 @@ struct HolderMessageFile {
   std::string id; ///< The message's ID.
   std::string message; ///< The message as its file holds it.
   std::string file_name; ///< A name for its file, ending .holder.
+};
+
+/// What was found.
+enum class DeviceRequestReadingStatus { Found, NoKey, Ambiguous, Incomplete, InvalidDetails };
+
+/// What a text holds.
+struct DeviceRequestReading {
+  DeviceRequestReadingStatus status; ///< What was found.
+  std::optional<DeviceRequest> request; ///< The request, when status is found.
+};
+
+/// A device request written as text, and as the issue that carries it.
+struct DeviceRequestIssueText {
+  std::string text; ///< The request as plain text, for sending by hand.
+  std::string title; ///< The issue's title.
+  std::string body; ///< The issue's body: the text, and an ID of its own.
+  std::string label; ///< The label that marks the issue as a device request. It proves nothing
+                     ///< about who made it.
+};
+
+/// The decision. Only approve means the device may be added.
+enum class DeviceRequestVerdictDecision {
+  Approve,
+  Unreadable,
+  Changed,
+  Edited,
+  NotAllowed,
+  Unconfirmed
+};
+
+/// Whether to add a device.
+struct DeviceRequestVerdict {
+  DeviceRequestVerdictDecision
+      decision; ///< The decision. Only approve means the device may be added.
+};
+
+/// What a collaborator's permission allows.
+struct PushPermission {
+  bool can_push{}; ///< Whether it lets them push.
+};
+
+/// How a device's key is named on the Git host and recognised.
+struct DeviceKeyDescription {
+  std::string title; ///< The deploy key's title. It ends with the account's login and ID when there
+                     ///< is one: only the repository's admins can set a key's title, so that says
+                     ///< whose device it is.
+  std::string
+      key_fingerprint; ///< The key's fingerprint, SHA256:..., as ssh-keygen and GitHub show it.
+};
+
+/// Whose device a deploy key is for, from its title.
+struct DeviceKeyOwner {
+  long long deploy_key_id{}; ///< The key's ID on the host.
+  std::optional<long long> account_id; ///< The account Holder added it for; null for a key Holder
+                                       ///< didn't title for one, such as one added by hand.
+  std::optional<std::string>
+      login; ///< That account's login when the key was added; null with account_id.
+  std::optional<std::string>
+      device_name; ///< The device's name; null with account_id, or when its request gave none.
 };
 
 /// What a pull changed on this device to bring two devices' versions of the same cards together.
@@ -3158,6 +3276,41 @@ HolderMessageFile write_device_request_message(
     holder_context& context,
     const DeviceRequestMessageRequest& request
 );
+
+/// Find the device request in a text, such as an issue's body or a pasted message.
+/// A bare public key is a request without details. Quoting and line wrapping by a mail client are
+/// undone, and a key's comment is dropped. Only a complete key counts, and every key in the text
+/// must be the same one, so the details can only belong to it.
+DeviceRequestReading read_device_request_text(const DeviceRequestText& request);
+
+/// Write a device request as text, and as an issue for the repository's owner to find.
+/// read_device_request_text reads either back. A key that isn't complete, a repository that isn't
+/// owner/repo or a name that is too long is InvalidArgument.
+DeviceRequestIssueText write_device_request_issue(const DeviceRequest& request);
+
+/// Decide whether a device that asked through an issue may be added.
+/// The issue must still be the request the owner was shown: open, labelled, from the same account
+/// and asking for the same thing, for this repository. Its author must be able to push now. An
+/// automatic decision also needs the issue never to have been edited. Anything unconfirmed is never
+/// approved.
+DeviceRequestVerdict check_device_request(const DeviceRequestCheck& check);
+
+/// Whether a collaborator's permission, as GitHub names it (admin, write, read or none), lets them
+/// push.
+PushPermission read_push_permission(std::string permission);
+
+/// Give the title to add a device's key under, and its fingerprint.
+DeviceKeyDescription describe_device_key(const DeviceKeyDescriptionRequest& request);
+
+/// Say whose device each of a repository's deploy keys is for, in the order given.
+/// Only the end of a title that describe_device_key wrote counts: the device's name before it is
+/// the requester's.
+std::vector<DeviceKeyOwner> read_device_key_owners(const RepositoryDeviceKeys& request);
+
+/// Find the keys Holder added for accounts that are not among a repository's direct collaborators.
+/// These are only candidates: an organization's team can give access too, so check each account's
+/// permission before removing its key. Keys added by hand are left out.
+std::vector<DeviceKeyOwner> find_leftover_device_keys(const LeftoverDeviceKeySearch& request);
 
 /// What this device last recorded about a project's sync.
 /// @throws NotFound

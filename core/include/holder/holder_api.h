@@ -980,6 +980,77 @@ typedef struct holder_device_request_message_request {
       project_name; /* The project's name, shown to whoever opens the message. NULL when absent. */
 } holder_device_request_message_request;
 
+/* Text that may hold a device request, such as a pasted message. */
+typedef struct holder_device_request_text {
+  const char* text; /* The text. */
+} holder_device_request_text;
+
+/* A device request's issue, as the Git host reports it now. */
+typedef struct holder_device_request_issue {
+  int64_t author_id; /* The numeric ID of the account that filed it, which never changes. */
+  bool open; /* Whether it is open. */
+  holder_string_list labels; /* Its labels' names. */
+  const char* body; /* Its body. */
+} holder_device_request_issue;
+
+/* What a decision to add a device rests on. */
+typedef struct holder_device_request_check {
+  const char* repository; /* The repository the issue is on, as owner/repo. */
+  int64_t shown_author_id; /* The account that filed the request, as the owner was shown it. */
+  holder_device_request shown_request; /* The request, as the owner was shown it. */
+  holder_device_request_issue issue; /* The issue, fetched again for this decision. */
+  bool automatic; /* Whether the device would be added without the owner looking. An edited issue is
+                     then left for them. */
+  const bool* edited; /* Whether the issue was edited after it was filed; null when that couldn't be
+                         confirmed. Only an automatic decision uses it. May be NULL. */
+  const char* permission; /* The author's permission on the repository now, as the host names it;
+                             null when it couldn't be confirmed. May be NULL. */
+} holder_device_request_check;
+
+/* An account on the Git host. */
+typedef struct holder_git_host_account {
+  int64_t account_id; /* Its numeric ID, which never changes. */
+  const char* login; /* Its login now. */
+} holder_git_host_account;
+
+typedef struct holder_git_host_account_list {
+  const holder_git_host_account* items;
+  size_t count;
+} holder_git_host_account_list;
+
+/* A device's key to describe. */
+typedef struct holder_device_key_description_request {
+  holder_device_request request; /* The device's request. Its own repository is not used. */
+  const char* repository; /* The repository the key is for, as owner/repo. */
+  const holder_git_host_account*
+      account; /* The account that asked, as the host reports it; null for a key that came without
+                  one, such as in a file. May be NULL. */
+} holder_device_key_description_request;
+
+/* A deploy key as the Git host lists it. */
+typedef struct holder_repository_device_key {
+  int64_t deploy_key_id; /* Its ID on the host. */
+  const char* title; /* Its title. */
+} holder_repository_device_key;
+
+typedef struct holder_repository_device_key_list {
+  const holder_repository_device_key* items;
+  size_t count;
+} holder_repository_device_key_list;
+
+/* A repository's deploy keys. */
+typedef struct holder_repository_device_keys {
+  holder_repository_device_key_list keys; /* The keys, as the host lists them. */
+} holder_repository_device_keys;
+
+/* What a search for leftover keys compares. */
+typedef struct holder_leftover_device_key_search {
+  holder_repository_device_key_list
+      keys; /* The repository's deploy keys, as the host lists them. */
+  holder_git_host_account_list members; /* The repository's direct collaborators, with its owner.
+                                           Only their IDs are compared, as logins can change. */
+} holder_leftover_device_key_search;
+
 /* Title and body to keep on the original card. */
 typedef struct holder_conflict_resolution {
   const char* review_token; /* The token returned with the reviewed comparison. */
@@ -2205,6 +2276,80 @@ typedef struct holder_holder_message_file {
   const char* message; /* The message as its file holds it. */
   const char* file_name; /* A name for its file, ending .holder. */
 } holder_holder_message_file;
+
+/* What was found. */
+typedef enum holder_device_request_reading_status {
+  HOLDER_DEVICE_REQUEST_READING_STATUS_FOUND = 1,
+  HOLDER_DEVICE_REQUEST_READING_STATUS_NO_KEY = 2,
+  HOLDER_DEVICE_REQUEST_READING_STATUS_AMBIGUOUS = 3,
+  HOLDER_DEVICE_REQUEST_READING_STATUS_INCOMPLETE = 4,
+  HOLDER_DEVICE_REQUEST_READING_STATUS_INVALID_DETAILS = 5,
+  HOLDER_DEVICE_REQUEST_READING_STATUS_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_device_request_reading_status;
+
+/* What a text holds. */
+typedef struct holder_device_request_reading {
+  holder_device_request_reading_status status; /* What was found. */
+  const holder_device_request* request; /* The request, when status is found. NULL when absent. */
+} holder_device_request_reading;
+
+/* A device request written as text, and as the issue that carries it. */
+typedef struct holder_device_request_issue_text {
+  const char* text; /* The request as plain text, for sending by hand. */
+  const char* title; /* The issue's title. */
+  const char* body; /* The issue's body: the text, and an ID of its own. */
+  const char* label; /* The label that marks the issue as a device request. It proves nothing about
+                        who made it. */
+} holder_device_request_issue_text;
+
+/* The decision. Only approve means the device may be added. */
+typedef enum holder_device_request_verdict_decision {
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_APPROVE = 1,
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_UNREADABLE = 2,
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_CHANGED = 3,
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_EDITED = 4,
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_NOT_ALLOWED = 5,
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_UNCONFIRMED = 6,
+  HOLDER_DEVICE_REQUEST_VERDICT_DECISION_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_device_request_verdict_decision;
+
+/* Whether to add a device. */
+typedef struct holder_device_request_verdict {
+  holder_device_request_verdict_decision
+      decision; /* The decision. Only approve means the device may be added. */
+} holder_device_request_verdict;
+
+/* What a collaborator's permission allows. */
+typedef struct holder_push_permission {
+  bool can_push; /* Whether it lets them push. */
+} holder_push_permission;
+
+/* How a device's key is named on the Git host and recognised. */
+typedef struct holder_device_key_description {
+  const char* title; /* The deploy key's title. It ends with the account's login and ID when there
+                        is one: only the repository's admins can set a key's title, so that says
+                        whose device it is. */
+  const char*
+      key_fingerprint; /* The key's fingerprint, SHA256:..., as ssh-keygen and GitHub show it. */
+} holder_device_key_description;
+
+/* Whose device a deploy key is for, from its title. */
+typedef struct holder_device_key_owner {
+  int64_t deploy_key_id; /* The key's ID on the host. */
+  const int64_t* account_id; /* The account Holder added it for; null for a key Holder didn't title
+                                for one, such as one added by hand. May be NULL. */
+  const char*
+      login; /* That account's login when the key was added; null with account_id. May be NULL. */
+  const char* device_name; /* The device's name; null with account_id, or when its request gave
+                              none. May be NULL. */
+} holder_device_key_owner;
+
+typedef struct holder_device_key_owner_list {
+  const holder_device_key_owner* items;
+  size_t count;
+} holder_device_key_owner_list;
 
 /* The most recent pull that changed anything, kept until a later pull changes something. This
  * device only; a rebuilt database starts without it.
@@ -4413,6 +4558,81 @@ int holder_write_device_request_message(
     const holder_device_request_message_request* request,
     holder_arena* arena,
     const holder_holder_message_file** out_holder_message_file,
+    holder_error** out_error
+);
+
+/* Find the device request in a text, such as an issue's body or a pasted message.
+ * A bare public key is a request without details. Quoting and line wrapping by a mail client are
+ * undone, and a key's comment is dropped. Only a complete key counts, and every key in the text
+ * must be the same one, so the details can only belong to it.
+ */
+int holder_read_device_request_text(
+    const holder_device_request_text* request,
+    holder_arena* arena,
+    const holder_device_request_reading** out_device_request_reading,
+    holder_error** out_error
+);
+
+/* Write a device request as text, and as an issue for the repository's owner to find.
+ * read_device_request_text reads either back. A key that isn't complete, a repository that isn't
+ * owner/repo or a name that is too long is InvalidArgument.
+ */
+int holder_write_device_request_issue(
+    const holder_device_request* request,
+    holder_arena* arena,
+    const holder_device_request_issue_text** out_device_request_issue_text,
+    holder_error** out_error
+);
+
+/* Decide whether a device that asked through an issue may be added.
+ * The issue must still be the request the owner was shown: open, labelled, from the same account
+ * and asking for the same thing, for this repository. Its author must be able to push now. An
+ * automatic decision also needs the issue never to have been edited. Anything unconfirmed is never
+ * approved.
+ */
+int holder_check_device_request(
+    const holder_device_request_check* check,
+    holder_arena* arena,
+    const holder_device_request_verdict** out_device_request_verdict,
+    holder_error** out_error
+);
+
+/* Whether a collaborator's permission, as GitHub names it (admin, write, read or none), lets them
+ * push. */
+int holder_read_push_permission(
+    const char* permission,
+    holder_arena* arena,
+    const holder_push_permission** out_push_permission,
+    holder_error** out_error
+);
+
+/* Give the title to add a device's key under, and its fingerprint. */
+int holder_describe_device_key(
+    const holder_device_key_description_request* request,
+    holder_arena* arena,
+    const holder_device_key_description** out_device_key_description,
+    holder_error** out_error
+);
+
+/* Say whose device each of a repository's deploy keys is for, in the order given.
+ * Only the end of a title that describe_device_key wrote counts: the device's name before it is the
+ * requester's.
+ */
+int holder_read_device_key_owners(
+    const holder_repository_device_keys* request,
+    holder_arena* arena,
+    const holder_device_key_owner_list** out_device_key_owner_list,
+    holder_error** out_error
+);
+
+/* Find the keys Holder added for accounts that are not among a repository's direct collaborators.
+ * These are only candidates: an organization's team can give access too, so check each account's
+ * permission before removing its key. Keys added by hand are left out.
+ */
+int holder_find_leftover_device_keys(
+    const holder_leftover_device_key_search* request,
+    holder_arena* arena,
+    const holder_device_key_owner_list** out_device_key_owner_list,
     holder_error** out_error
 );
 

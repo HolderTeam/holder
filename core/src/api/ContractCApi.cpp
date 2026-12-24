@@ -573,6 +573,44 @@ holder_holder_message_summary_type to_c_enum(contract::HolderMessageSummaryType 
   // LCOV_EXCL_STOP
 }
 
+holder_device_request_reading_status to_c_enum(contract::DeviceRequestReadingStatus value) {
+  switch (value) {
+  case contract::DeviceRequestReadingStatus::Found:
+    return HOLDER_DEVICE_REQUEST_READING_STATUS_FOUND;
+  case contract::DeviceRequestReadingStatus::NoKey:
+    return HOLDER_DEVICE_REQUEST_READING_STATUS_NO_KEY;
+  case contract::DeviceRequestReadingStatus::Ambiguous:
+    return HOLDER_DEVICE_REQUEST_READING_STATUS_AMBIGUOUS;
+  case contract::DeviceRequestReadingStatus::Incomplete:
+    return HOLDER_DEVICE_REQUEST_READING_STATUS_INCOMPLETE;
+  case contract::DeviceRequestReadingStatus::InvalidDetails:
+    return HOLDER_DEVICE_REQUEST_READING_STATUS_INVALID_DETAILS;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::DeviceRequestReadingStatus value");
+  // LCOV_EXCL_STOP
+}
+
+holder_device_request_verdict_decision to_c_enum(contract::DeviceRequestVerdictDecision value) {
+  switch (value) {
+  case contract::DeviceRequestVerdictDecision::Approve:
+    return HOLDER_DEVICE_REQUEST_VERDICT_DECISION_APPROVE;
+  case contract::DeviceRequestVerdictDecision::Unreadable:
+    return HOLDER_DEVICE_REQUEST_VERDICT_DECISION_UNREADABLE;
+  case contract::DeviceRequestVerdictDecision::Changed:
+    return HOLDER_DEVICE_REQUEST_VERDICT_DECISION_CHANGED;
+  case contract::DeviceRequestVerdictDecision::Edited:
+    return HOLDER_DEVICE_REQUEST_VERDICT_DECISION_EDITED;
+  case contract::DeviceRequestVerdictDecision::NotAllowed:
+    return HOLDER_DEVICE_REQUEST_VERDICT_DECISION_NOT_ALLOWED;
+  case contract::DeviceRequestVerdictDecision::Unconfirmed:
+    return HOLDER_DEVICE_REQUEST_VERDICT_DECISION_UNCONFIRMED;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::DeviceRequestVerdictDecision value");
+  // LCOV_EXCL_STOP
+}
+
 holder_conflict_comparison_original_edited_on to_c_enum(
     contract::ConflictComparisonOriginalEditedOn value
 ) {
@@ -786,6 +824,14 @@ contract::RecoveryTokenImportRequest from_c(const holder_recovery_token_import_r
 contract::HolderMessageRead from_c(const holder_holder_message_read& value);
 contract::DeviceRequest from_c(const holder_device_request& value);
 contract::DeviceRequestMessageRequest from_c(const holder_device_request_message_request& value);
+contract::DeviceRequestText from_c(const holder_device_request_text& value);
+contract::DeviceRequestIssue from_c(const holder_device_request_issue& value);
+contract::DeviceRequestCheck from_c(const holder_device_request_check& value);
+contract::GitHostAccount from_c(const holder_git_host_account& value);
+contract::DeviceKeyDescriptionRequest from_c(const holder_device_key_description_request& value);
+contract::RepositoryDeviceKey from_c(const holder_repository_device_key& value);
+contract::RepositoryDeviceKeys from_c(const holder_repository_device_keys& value);
+contract::LeftoverDeviceKeySearch from_c(const holder_leftover_device_key_search& value);
 contract::ConflictResolution from_c(const holder_conflict_resolution& value);
 contract::SeparateConflictCopyRequest from_c(const holder_separate_conflict_copy_request& value);
 contract::ConflictCopyLinkTarget from_c(const holder_conflict_copy_link_target& value);
@@ -1090,6 +1136,28 @@ holder_holder_message_summary to_c(
     const contract::HolderMessageSummary& value
 );
 holder_holder_message_file to_c(holder_arena* arena, const contract::HolderMessageFile& value);
+holder_device_request_reading to_c(
+    holder_arena* arena,
+    const contract::DeviceRequestReading& value
+);
+holder_device_request_issue_text to_c(
+    holder_arena* arena,
+    const contract::DeviceRequestIssueText& value
+);
+holder_device_request_verdict to_c(
+    holder_arena* arena,
+    const contract::DeviceRequestVerdict& value
+);
+holder_push_permission to_c(holder_arena* arena, const contract::PushPermission& value);
+holder_device_key_description to_c(
+    holder_arena* arena,
+    const contract::DeviceKeyDescription& value
+);
+holder_device_key_owner to_c(holder_arena* arena, const contract::DeviceKeyOwner& value);
+holder_device_key_owner_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::DeviceKeyOwner>& values
+);
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value);
 holder_conflict_copy to_c(holder_arena* arena, const contract::ConflictCopy& value);
 holder_conflict_copy_list to_c_list(
@@ -2488,6 +2556,71 @@ holder_holder_message_file to_c(holder_arena* arena, const contract::HolderMessa
   out.message = copy(arena, value.message);
   out.file_name = copy(arena, value.file_name);
   return out;
+}
+
+holder_device_request_reading to_c(
+    holder_arena* arena,
+    const contract::DeviceRequestReading& value
+) {
+  holder_device_request_reading out{};
+  out.status = to_c_enum(value.status);
+  out.request = copy_optional<holder_device_request>(arena, value.request, [&](const auto& item) {
+    return to_c(arena, item);
+  });
+  return out;
+}
+
+holder_device_request_issue_text to_c(
+    holder_arena* arena,
+    const contract::DeviceRequestIssueText& value
+) {
+  holder_device_request_issue_text out{};
+  out.text = copy(arena, value.text);
+  out.title = copy(arena, value.title);
+  out.body = copy(arena, value.body);
+  out.label = copy(arena, value.label);
+  return out;
+}
+
+holder_device_request_verdict to_c(holder_arena*, const contract::DeviceRequestVerdict& value) {
+  holder_device_request_verdict out{};
+  out.decision = to_c_enum(value.decision);
+  return out;
+}
+
+holder_push_permission to_c(holder_arena*, const contract::PushPermission& value) {
+  holder_push_permission out{};
+  out.can_push = value.can_push;
+  return out;
+}
+
+holder_device_key_description to_c(
+    holder_arena* arena,
+    const contract::DeviceKeyDescription& value
+) {
+  holder_device_key_description out{};
+  out.title = copy(arena, value.title);
+  out.key_fingerprint = copy(arena, value.key_fingerprint);
+  return out;
+}
+
+holder_device_key_owner to_c(holder_arena* arena, const contract::DeviceKeyOwner& value) {
+  holder_device_key_owner out{};
+  out.deploy_key_id = value.deploy_key_id;
+  out.account_id = copy_value<int64_t>(arena, value.account_id);
+  out.login = copy_text(arena, value.login);
+  out.device_name = copy_text(arena, value.device_name);
+  return out;
+}
+
+holder_device_key_owner_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::DeviceKeyOwner>& values
+) {
+  auto* items = make<holder_device_key_owner>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
 }
 
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value) {
@@ -4119,6 +4252,120 @@ contract::DeviceRequestMessageRequest from_c(const holder_device_request_message
       optional_text(value.project_id, "device_request_message_request.project_id", 1, SIZE_MAX);
   out.project_name =
       optional_text(value.project_name, "device_request_message_request.project_name", 0, SIZE_MAX);
+  return out;
+}
+
+contract::DeviceRequestText from_c(const holder_device_request_text& value) {
+  contract::DeviceRequestText out;
+  out.text = text(value.text, "device_request_text.text", 0, SIZE_MAX);
+  return out;
+}
+
+contract::DeviceRequestIssue from_c(const holder_device_request_issue& value) {
+  contract::DeviceRequestIssue out;
+  out.author_id = in_range<long long>(
+      value.author_id,
+      "device_request_issue.author_id",
+      1,
+      std::numeric_limits<long long>::max()
+  );
+  out.open = value.open;
+  out.labels = strings(value.labels, "device_request_issue.labels", SIZE_MAX, 0, SIZE_MAX);
+  out.body = text(value.body, "device_request_issue.body", 0, SIZE_MAX);
+  return out;
+}
+
+contract::DeviceRequestCheck from_c(const holder_device_request_check& value) {
+  contract::DeviceRequestCheck out;
+  out.repository = text(value.repository, "device_request_check.repository", 1, SIZE_MAX);
+  out.shown_author_id = in_range<long long>(
+      value.shown_author_id,
+      "device_request_check.shown_author_id",
+      1,
+      std::numeric_limits<long long>::max()
+  );
+  out.shown_request = from_c(value.shown_request);
+  out.issue = from_c(value.issue);
+  out.automatic = value.automatic;
+  out.edited = (value.edited ? std::optional<bool>(*value.edited) : std::nullopt);
+  out.permission = optional_text(value.permission, "device_request_check.permission", 0, SIZE_MAX);
+  return out;
+}
+
+contract::GitHostAccount from_c(const holder_git_host_account& value) {
+  contract::GitHostAccount out;
+  out.account_id = in_range<long long>(
+      value.account_id,
+      "git_host_account.account_id",
+      1,
+      std::numeric_limits<long long>::max()
+  );
+  out.login = text(value.login, "git_host_account.login", 1, SIZE_MAX);
+  return out;
+}
+
+std::vector<contract::GitHostAccount> from_c_list(
+    const holder_git_host_account_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::GitHostAccount> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::DeviceKeyDescriptionRequest from_c(const holder_device_key_description_request& value) {
+  contract::DeviceKeyDescriptionRequest out;
+  out.request = from_c(value.request);
+  out.repository = text(value.repository, "device_key_description_request.repository", 1, SIZE_MAX);
+  out.account =
+      (value.account ? std::optional<contract::GitHostAccount>(from_c(*value.account))
+                     : std::nullopt);
+  return out;
+}
+
+contract::RepositoryDeviceKey from_c(const holder_repository_device_key& value) {
+  contract::RepositoryDeviceKey out;
+  out.deploy_key_id = in_range<long long>(
+      value.deploy_key_id,
+      "repository_device_key.deploy_key_id",
+      1,
+      std::numeric_limits<long long>::max()
+  );
+  out.title = text(value.title, "repository_device_key.title", 0, SIZE_MAX);
+  return out;
+}
+
+std::vector<contract::RepositoryDeviceKey> from_c_list(
+    const holder_repository_device_key_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::RepositoryDeviceKey> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::RepositoryDeviceKeys from_c(const holder_repository_device_keys& value) {
+  contract::RepositoryDeviceKeys out;
+  out.keys = from_c_list(value.keys, "repository_device_keys.keys");
+  return out;
+}
+
+contract::LeftoverDeviceKeySearch from_c(const holder_leftover_device_key_search& value) {
+  contract::LeftoverDeviceKeySearch out;
+  out.keys = from_c_list(value.keys, "leftover_device_key_search.keys");
+  out.members = from_c_list(value.members, "leftover_device_key_search.members");
   return out;
 }
 
@@ -6552,6 +6799,127 @@ int holder_write_device_request_message(
     auto* out = make<holder_holder_message_file>(arena);
     *out = to_c(arena, contract::write_device_request_message(*context, request_value));
     *out_holder_message_file = out;
+  });
+}
+
+int holder_read_device_request_text(
+    const holder_device_request_text* request,
+    holder_arena* arena,
+    const holder_device_request_reading** out_device_request_reading,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_device_request_reading != nullptr, "out_device_request_reading must not be null");
+    *out_device_request_reading = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_device_request_reading>(arena);
+    *out = to_c(arena, contract::read_device_request_text(request_value));
+    *out_device_request_reading = out;
+  });
+}
+
+int holder_write_device_request_issue(
+    const holder_device_request* request,
+    holder_arena* arena,
+    const holder_device_request_issue_text** out_device_request_issue_text,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(
+        out_device_request_issue_text != nullptr,
+        "out_device_request_issue_text must not be null"
+    );
+    *out_device_request_issue_text = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_device_request_issue_text>(arena);
+    *out = to_c(arena, contract::write_device_request_issue(request_value));
+    *out_device_request_issue_text = out;
+  });
+}
+
+int holder_check_device_request(
+    const holder_device_request_check* check,
+    holder_arena* arena,
+    const holder_device_request_verdict** out_device_request_verdict,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_device_request_verdict != nullptr, "out_device_request_verdict must not be null");
+    *out_device_request_verdict = nullptr;
+    require(check != nullptr, "check must not be null");
+    const auto check_value = from_c(*check);
+    auto* out = make<holder_device_request_verdict>(arena);
+    *out = to_c(arena, contract::check_device_request(check_value));
+    *out_device_request_verdict = out;
+  });
+}
+
+int holder_read_push_permission(
+    const char* permission,
+    holder_arena* arena,
+    const holder_push_permission** out_push_permission,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_push_permission != nullptr, "out_push_permission must not be null");
+    *out_push_permission = nullptr;
+    const auto permission_value = text(permission, "permission", 0, SIZE_MAX);
+    auto* out = make<holder_push_permission>(arena);
+    *out = to_c(arena, contract::read_push_permission(permission_value));
+    *out_push_permission = out;
+  });
+}
+
+int holder_describe_device_key(
+    const holder_device_key_description_request* request,
+    holder_arena* arena,
+    const holder_device_key_description** out_device_key_description,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_device_key_description != nullptr, "out_device_key_description must not be null");
+    *out_device_key_description = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_device_key_description>(arena);
+    *out = to_c(arena, contract::describe_device_key(request_value));
+    *out_device_key_description = out;
+  });
+}
+
+int holder_read_device_key_owners(
+    const holder_repository_device_keys* request,
+    holder_arena* arena,
+    const holder_device_key_owner_list** out_device_key_owner_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_device_key_owner_list != nullptr, "out_device_key_owner_list must not be null");
+    *out_device_key_owner_list = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_device_key_owner_list>(arena);
+    *out = to_c_list(arena, contract::read_device_key_owners(request_value));
+    *out_device_key_owner_list = out;
+  });
+}
+
+int holder_find_leftover_device_keys(
+    const holder_leftover_device_key_search* request,
+    holder_arena* arena,
+    const holder_device_key_owner_list** out_device_key_owner_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_device_key_owner_list != nullptr, "out_device_key_owner_list must not be null");
+    *out_device_key_owner_list = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_device_key_owner_list>(arena);
+    *out = to_c_list(arena, contract::find_leftover_device_keys(request_value));
+    *out_device_key_owner_list = out;
   });
 }
 
