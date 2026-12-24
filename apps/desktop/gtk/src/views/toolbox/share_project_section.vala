@@ -1,0 +1,366 @@
+namespace HolderLinux {
+
+// Share project: invites someone by GitHub username, then makes the project's file to send them.
+// Sending the file works for any Git host, and without a GitHub sign-in.
+public class ShareProjectSection : Object {
+    private IHolderApi? api;
+    private IGitHubSharingApi? github;
+    private IFilePicker file_picker;
+    private ITextClipboard clipboard;
+    private IRecoveryService files;
+    private Project? project;
+    private GitHubProjectSharing? sharing;
+    private string sharing_error = "";
+    private bool checking = false;
+    private bool working = false;
+    private uint generation = 0;
+
+    // What was last done: the access GitHub gave, kept even when the file then couldn't be made,
+    // and the file, so that it can be saved again without inviting again or retyping the password.
+    private string sent_login = "";
+    private string sent_outcome = "";
+    private string sent_file = "";
+    private string note = "";
+
+    internal GitHubAccountBox account_box;
+    private Gtk.Label explanation;
+    private Gtk.Button retry_btn;
+    private Gtk.Box form;
+    private Gtk.Entry login_entry;
+    private Gtk.PasswordEntry password_entry;
+    private Gtk.Label password_note;
+    private Gtk.Button send_btn;
+    private Gtk.Label result_label;
+    private Gtk.Box again_box;
+    private Gtk.Button contributors_btn;
+
+    public Gtk.Widget widget { get; private set; }
+
+    public signal void contributors_requested();
+    public signal void toast_requested(string message);
+
+    public ShareProjectSection(IFilePicker? file_picker = null,
+                               ITextClipboard? clipboard = null,
+                               GitHubAccountBox? account_box = null) {
+        this.file_picker = file_picker ?? new GtkFilePicker();
+        this.clipboard = clipboard ?? new GtkTextClipboard();
+        this.files = new RecoveryService();
+        this.account_box = account_box ?? new GitHubAccountBox();
+        this.account_box.account_changed.connect(() => { refresh.begin(); });
+        widget = build_ui();
+        render();
+    }
+
+    public void set_api_client(IHolderApi? api) {
+        this.api = api;
+        github = api as IGitHubSharingApi;
+        account_box.set_api_client(github);
+        generation++;
+        working = false;
+        sharing = null;
+        sharing_error = "";
+        checking = false;
+        forget_sent();
+        render();
+    }
+
+    // Returns whether it is another project, or the same one shared another way.
+    public bool set_project(Project? selected) {
+        var same = project != null && selected != null &&
+            ((!) project).project_id == ((!) selected).project_id &&
+            remote_of(project) == remote_of(selected) &&
+            ((!) project).privacy_mode == ((!) selected).privacy_mode;
+        var unchanged = same || (project == null && selected == null);
+        project = selected;
+        if (unchanged) {
+            return false;
+        }
+        generation++;
+        working = false;
+        sharing = null;
+        sharing_error = "";
+        checking = false;
+        login_entry.set_text("");
+        password_entry.set_text("");
+        forget_sent();
+        render();
+        return true;
+    }
+
+    public async void refresh() {
+        if (project == null || github == null || remote_of(project) == "") {
+            render();
+            return;
+        }
+        var current = generation;
+        checking = sharing == null;
+        render();
+        yield account_box.refresh();
+        if (current != generation || project == null || github == null) return;
+        try {
+            var read = yield ((!) github).get_github_sharing(((!) project).project_id);
+            if (current != generation) return;
+            sharing = read;
+            sharing_error = "";
+        } catch (Error e) {
+            if (current != generation) return;
+            sharing = null;
+            sharing_error = e.message;
+        }
+        checking = false;
+        render();
+    }
+
+    // Invites the person named when this account can, then makes and saves the project's file:
+    // never the file for someone who couldn't be invited.
+    internal async void send() {
+        if (working || project == null || api == null) {
+            return;
+        }
+        var target = (!) project;
+        var current = generation;
+        var encrypted = is_encrypted(target);
+        var password = encrypted ? RecoveryDialogPin.normalize(password_entry.get_text()) : "";
+        var login = "";
+        if (can_invite()) {
+            var typed = GitHubSharingText.login_name(login_entry.get_text());
+            if (typed == null) {
+                note = "That isn't a GitHub username.";
+                render();
+                return;
+            }
+            login = (!) typed;
+        }
+        // A file still owed after an invitation needs only the file.
+        var owed = login != "" && sent_file == "" && sent_outcome != "" && sent_login.down() == login.down();
+        if (!owed) {
+            forget_sent();
+        }
+        note = "";
+        working = true;
+        render();
+
+        if (login != "" && !owed) {
+            string outcome;
+            try {
+                outcome = yield ((!) github).invite_github_contributor(target.project_id, login);
+            } catch (Error e) {
+                if (current != generation) return;
+                working = false;
+                note = "Couldn't invite %s: %s".printf(login, e.message);
+                render();
+                return;
+            }
+            var said = GitHubSharingText.invited(login, outcome);
+            if (current != generation) {
+                // GitHub has changed who can push, so it's said wherever they are now.
+                if (said != "") toast_requested("%s: %s".printf(target.name, said));
+                return;
+            }
+            if (said == "") {
+                working = false;
+                note = "GitHub has no account called %s.".printf(login);
+                render();
+                return;
+            }
+            sent_login = login;
+            sent_outcome = outcome;
+            render();
+        }
+
+        string file;
+        try {
+            var exported = yield ((!) api).export_project_recovery_token(target.project_id, password);
+            file = exported.recovery_token;
+            if (file.strip() == "") {
+                throw new IOError.FAILED("The file was empty.");
+            }
+        } catch (Error e) {
+            if (current != generation) return;
+            working = false;
+            note = "Couldn't make the project's file, so there is nothing to send yet. Try again. (%s)".printf(e.message);
+            render();
+            return;
+        }
+        if (current != generation) return;
+        working = false;
+        sent_file = file;
+        login_entry.set_text("");
+        password_entry.set_text("");
+        render();
+        yield save_file();
+    }
+
+    internal async void save_file() {
+        var window = widget.get_root() as Gtk.Window;
+        if (sent_file == "" || project == null || window == null) {
+            return;
+        }
+        var current = generation;
+        // Taken first: they can pick another project while the file chooser is open.
+        var file = sent_file;
+        var saved = "";
+        var problem = "";
+        try {
+            var chosen = yield file_picker.save_file((!) window, "Save project file",
+                                                     GitHubSharingText.share_filename(((!) project).name));
+            if (chosen == null) return;
+            files.save_payload_to_path(((!) chosen).get_path() ?? "", file);
+            saved = ((!) chosen).get_basename() ?? "the file";
+        } catch (Gtk.DialogError.DISMISSED e) {
+            problem = "The file wasn't saved. Save it when you're ready to send it.";
+        } catch (IOError.CANCELLED e) {
+            problem = "The file wasn't saved. Save it when you're ready to send it.";
+        } catch (Error e) {
+            problem = "Couldn't save the file: %s".printf(e.message);
+        }
+        if (saved != "") {
+            toast_requested("Saved %s. Send it to them.".printf(saved));
+        }
+        if (current != generation) return;
+        note = problem;
+        render();
+    }
+
+    private void copy_message() {
+        if (project == null) {
+            return;
+        }
+        var repository = sharing != null && GitHubSharingText.has_to_accept(sent_outcome)
+            ? ((!) sharing).repository : "";
+        var copied = clipboard.set_text(GitHubSharingText.share_message(
+            ((!) project).name, repository, is_encrypted((!) project)));
+        toast_requested(copied ? "Copied the message." : "Couldn't copy the message.");
+    }
+
+    private void forget_sent() {
+        sent_login = "";
+        sent_outcome = "";
+        sent_file = "";
+        note = "";
+    }
+
+    private bool can_invite() {
+        return sharing != null && ((!) sharing).can_manage;
+    }
+
+    private static string remote_of(Project? project) {
+        return project != null ? (((!) project).git_remote_url ?? "").strip() : "";
+    }
+
+    private static bool is_encrypted(Project project) {
+        return project.privacy_mode == "encrypted_git";
+    }
+
+    private Gtk.Widget build_ui() {
+        var root = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+        var heading = new Gtk.Label("Share project") { xalign = 0.0f };
+        heading.add_css_class("heading");
+        root.append(heading);
+        root.append(account_box.widget);
+
+        explanation = new Gtk.Label("") { xalign = 0.0f, wrap = true };
+        explanation.add_css_class("dim-label");
+        root.append(explanation);
+        retry_btn = new Gtk.Button.with_label("Try again") { halign = Gtk.Align.START };
+        retry_btn.clicked.connect(() => { refresh.begin(); });
+        root.append(retry_btn);
+
+        form = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) { halign = Gtk.Align.START };
+        login_entry = new Gtk.Entry() { placeholder_text = "GitHub username", width_chars = 32 };
+        login_entry.update_property(Gtk.AccessibleProperty.LABEL, "GitHub username", -1);
+        login_entry.changed.connect(() => { render_send_button(); });
+        login_entry.activate.connect(() => { send_if_ready(); });
+        form.append(login_entry);
+        password_entry = new Gtk.PasswordEntry() { placeholder_text = "Password for the file", show_peek_icon = true };
+        password_entry.update_property(Gtk.AccessibleProperty.LABEL, "Password for the file", -1);
+        password_entry.changed.connect(() => { render_send_button(); });
+        password_entry.activate.connect(() => { send_if_ready(); });
+        form.append(password_entry);
+        password_note = new Gtk.Label("A few unrelated words are harder to guess than a short number.") {
+            xalign = 0.0f, wrap = true
+        };
+        password_note.add_css_class("caption");
+        password_note.add_css_class("dim-label");
+        form.append(password_note);
+        send_btn = new Gtk.Button() { halign = Gtk.Align.START };
+        send_btn.add_css_class("suggested-action");
+        send_btn.clicked.connect(() => { send.begin(); });
+        form.append(send_btn);
+        root.append(form);
+
+        result_label = new Gtk.Label("") { xalign = 0.0f, wrap = true, selectable = true };
+        root.append(result_label);
+        again_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        var save_btn = new Gtk.Button.with_label("Save the file again");
+        save_btn.clicked.connect(() => { save_file.begin(); });
+        again_box.append(save_btn);
+        var copy_btn = new Gtk.Button.with_label("Copy message to send with it");
+        copy_btn.clicked.connect(() => { copy_message(); });
+        again_box.append(copy_btn);
+        root.append(again_box);
+
+        contributors_btn = new Gtk.Button.with_label("See contributors") { halign = Gtk.Align.START };
+        contributors_btn.clicked.connect(() => { contributors_requested(); });
+        root.append(contributors_btn);
+        return root;
+    }
+
+    private void send_if_ready() {
+        if (send_btn.get_sensitive() && form.get_visible()) {
+            send.begin();
+        }
+    }
+
+    private void render_send_button() {
+        var needs_password = project != null && is_encrypted((!) project);
+        var ready = !needs_password || RecoveryDialogPin.is_submittable(password_entry.get_text());
+        send_btn.set_sensitive(!working && api != null && ready &&
+                               (!can_invite() || login_entry.get_text().strip() != ""));
+    }
+
+    private void render() {
+        var has_remote = remote_of(project) != "";
+        var on_github = sharing == null || ((!) sharing).repository != "";
+        account_box.widget.set_visible(has_remote && github != null && !checking && on_github);
+        if (project == null) {
+            explanation.set_text("Select a project to share it.");
+        } else if (!has_remote) {
+            explanation.set_text(GitHubSharingText.NO_REMOTE);
+        } else if (checking) {
+            explanation.set_text("Checking what you can do with this repository…");
+        } else if (sharing_error != "") {
+            explanation.set_text(("Couldn't check whether you can invite someone: %s\n" +
+                "You can still send this project to someone who can already push to it.").printf(sharing_error));
+        } else {
+            explanation.set_text(GitHubSharingText.share_explanation(sharing ?? new GitHubProjectSharing()));
+        }
+        retry_btn.set_visible(sharing_error != "" ||
+                              (sharing != null && ((!) sharing).access == "unknown"));
+
+        // Nothing is offered while it's checked, so the form doesn't change under someone typing.
+        form.set_visible(has_remote && !checking);
+        login_entry.set_visible(can_invite());
+        login_entry.set_sensitive(!working);
+        var encrypted = project != null && is_encrypted((!) project);
+        password_entry.set_visible(encrypted);
+        password_entry.set_sensitive(!working);
+        password_note.set_visible(encrypted);
+        send_btn.set_label(working ? "Working…" : can_invite() ? "Invite" : "Save project file");
+        render_send_button();
+
+        var said = new Gee.ArrayList<string>();
+        var summary = GitHubSharingText.invited(sent_login, sent_outcome);
+        if (summary != "") said.add(summary);
+        if (sent_file != "" && encrypted) {
+            said.add("Send the password some other way, such as by text or in person: never with the file.");
+        }
+        if (note != "") said.add(note);
+        result_label.set_text(string.joinv("\n", said.to_array()));
+        result_label.set_visible(said.size > 0);
+        again_box.set_visible(sent_file != "");
+        contributors_btn.set_visible(can_invite());
+    }
+}
+
+}

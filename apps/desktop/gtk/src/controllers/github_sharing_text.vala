@@ -1,0 +1,250 @@
+namespace HolderLinux {
+
+// What Desktop says about sharing over GitHub. The words match Holder on Android, so that someone
+// following instructions from a person on the other finds the same things.
+public class GitHubSharingText : Object {
+    public const string NO_REMOTE =
+        "This project is stored on this device. Set up sync before sharing it with someone.";
+
+    // Who can invite, and what someone who can't is still able to do.
+    public static string share_explanation(GitHubProjectSharing sharing) {
+        if (sharing.repository == "") {
+            return "Send this project to someone who can already reach its repository. They open the file in Holder.";
+        }
+        switch (sharing.access) {
+        case "admin":
+            return "Invite a contributor by GitHub username. Contributors can read, write and delete cards and " +
+                "other project data. Only you can invite or remove contributors.";
+        case "":
+            return "Sign in to GitHub to invite someone from Holder. You can still send this project to someone " +
+                "who can already push to it.";
+        case "not_visible":
+            return ("GitHub doesn't show %s to this account. If it's yours, install Holder's GitHub App on it. " +
+                "You can still send this project to someone who can already push to it.").printf(sharing.repository);
+        case "unknown":
+            return "Couldn't check what this account can do with %s. You can still send this project to someone who can already push to it."
+                .printf(sharing.repository);
+        default:
+            return "Only the repository's owner can invite someone. You can send this project to someone who can already push to it.";
+        }
+    }
+
+    public static string contributors_explanation(GitHubProjectSharing sharing) {
+        if (sharing.repository == "") {
+            return "This project isn't on GitHub, so its contributors are managed where it's hosted.";
+        }
+        switch (sharing.access) {
+        case "admin":
+            return "";
+        case "":
+            return "Sign in to GitHub to see who can work on this project.";
+        case "not_visible":
+            return "GitHub doesn't show %s to this account. If it's yours, install Holder's GitHub App on it."
+                .printf(sharing.repository);
+        case "unknown":
+            return "Couldn't check what this account can do with %s. Try again.".printf(sharing.repository);
+        default:
+            return "Only the owner of %s can manage its contributors.".printf(sharing.repository);
+        }
+    }
+
+    // What inviting did. Empty for an account that doesn't exist, as nothing was done.
+    public static string invited(string login, string outcome) {
+        switch (outcome) {
+        case "invited":
+            return "Invited %s.".printf(login);
+        case "already_invited":
+            return "%s already has an invitation.".printf(login);
+        case "already_contributor":
+            return "%s can already push.".printf(login);
+        case "granted_push":
+            return "%s can now push.".printf(login);
+        default:
+            return "";
+        }
+    }
+
+    // Whether the person has an invitation to accept before they can sync.
+    public static bool has_to_accept(string outcome) {
+        return outcome == "invited" || outcome == "already_invited";
+    }
+
+    // What to send with the project's file: the recipient's steps, in order.
+    public static string share_message(string project_name, string invitation_repository, bool encrypted) {
+        var open_file = "Open the attached file in Holder." +
+            (encrypted ? " I'll send you its password separately." : "");
+        var steps = invitation_repository == ""
+            ? open_file
+            : "1. Accept the invitation: https://github.com/%s/invitations\n2. %s"
+                .printf(invitation_repository, open_file);
+        return "I've shared my Holder project \"%s\" with you.\n%s".printf(project_name, steps);
+    }
+
+    // A project's name as a file's, without what some systems don't allow there.
+    public static string share_filename(string project_name) {
+        var name = new StringBuilder();
+        unichar c;
+        int i = 0;
+        while (project_name.get_next_char(ref i, out c)) {
+            name.append_unichar(c < 0x20 || "/\\:*?\"<>|".index_of_char(c) >= 0 ? '-' : c);
+        }
+        var safe = name.str.strip();
+        while (safe.has_prefix(".")) {
+            safe = safe.substring(1).strip();
+        }
+        return (safe == "" ? "project" : safe) + ".holder";
+    }
+
+    // A username as typed or pasted, without an @ or a link before it; null when GitHub has none like it.
+    public static string? login_name(string typed) {
+        var name = typed.strip();
+        foreach (var prefix in new string[] { "https://", "http://", "www.", "github.com/", "@" }) {
+            if (name.down().has_prefix(prefix)) {
+                name = name.substring(prefix.length);
+            }
+        }
+        if (name.has_suffix("/")) {
+            name = name.substring(0, name.length - 1);
+        }
+        return Regex.match_simple("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$", name) ? name : null;
+    }
+
+    public static string cancelled(string login, string outcome) {
+        switch (outcome) {
+        case "cancelled":
+            return "Cancelled %s's invitation.".printf(login);
+        case "accepted_first":
+            return "%s had already accepted, so they're now a contributor. Remove them if you meant to.".printf(login);
+        case "still_there":
+            return "%s's invitation is still open. Try again.".printf(login);
+        default:
+            return "Couldn't check with GitHub that %s's invitation was cancelled. Check the list again.".printf(login);
+        }
+    }
+
+    public static string removed(string login, GitHubRemovalResult result) {
+        switch (result.outcome) {
+        case "removed":
+            break;
+        case "is_owner":
+            return "%s owns the repository, so can't be removed.".printf(login);
+        case "is_yourself":
+            return "You can't remove yourself here.";
+        case "still_there":
+            return "%s is still a contributor. Try again.".printf(login);
+        case "access_elsewhere":
+            return ("Removed %s as a collaborator, but they still have access through an organization, so their " +
+                "devices were left as they are.").printf(login);
+        default:
+            return "Couldn't check with GitHub that %s was removed. Check the list again.".printf(login);
+        }
+        var lead = result.account_gone
+            ? "%s's GitHub account no longer exists".printf(login) : "Removed %s".printf(login);
+        if (result.devices_left > 0) {
+            return "%s, but %s of theirs can still sync. Remove %s below.".printf(
+                lead, devices(result.devices_left), result.devices_left == 1 ? "it" : "them");
+        }
+        if (!result.devices_checked) {
+            return "%s, but couldn't check all of their devices. Check the list again.".printf(lead);
+        }
+        if (result.devices_removed == 0) {
+            return lead + ".";
+        }
+        return result.account_gone
+            ? "%s. Removed their %s.".printf(lead, devices(result.devices_removed))
+            : "%s and their %s.".printf(lead, devices(result.devices_removed));
+    }
+
+    public static string device_label(string device_name) {
+        return device_name != "" ? device_name : "a device";
+    }
+
+    public static string device_removed(string device_name, string outcome) {
+        var name = device_name != "" ? device_name : "the device";
+        switch (outcome) {
+        case "removed":
+        case "gone":
+            return "Removed %s.".printf(name);
+        case "not_forgotten":
+            return "Removed %s, but this project still lists it.".printf(name);
+        case "kept":
+            return "Kept %s: its owner can push to the repository again.".printf(name);
+        default:
+            return "Couldn't remove %s. Try again.".printf(name);
+        }
+    }
+
+    public static string asks(GitHubDeviceRequest request) {
+        return request.request == null
+            ? "%s's request #%d can't be read.".printf(request.author_login, request.issue_number)
+            : "%s asks to add %s.".printf(request.author_login, device_label(request.device_name));
+    }
+
+    public static string approved(GitHubDeviceRequest request, GitHubApprovalResult result) {
+        var device = device_label(request.device_name);
+        var login = result.login != "" ? result.login : request.author_login;
+        switch (result.outcome) {
+        case "added":
+            return "Added %s for %s. It can sync now.".printf(device, login);
+        case "added_not_recorded":
+            return ("Added %s for %s, but couldn't record it in this project, so Holder can't remove it later. " +
+                "Add it again to retry.").printf(device, login);
+        case "added_not_closed":
+            return "Added %s for %s, but couldn't close the request on GitHub. Add it again to retry."
+                .printf(device, login);
+        case "key_conflict":
+            return "%s's key is already on the repository, but read-only or for someone else, so it wasn't added."
+                .printf(device);
+        }
+        switch (result.decision) {
+        case "not_allowed":
+            return "%s can't push to %s, so %s wasn't added.".printf(login, request.repository, device);
+        case "unreadable":
+            return "That request isn't for %s.".printf(request.repository);
+        case "edited":
+            return "That request was edited after it was filed, so %s wasn't added.".printf(device);
+        case "changed":
+            return "That request was closed or changed on GitHub since it was shown, so %s wasn't added.".printf(device);
+        default:
+            return "Couldn't check that request with GitHub, so %s wasn't added. Try again.".printf(device);
+        }
+    }
+
+    public static string declined(GitHubDeviceRequest request, string outcome) {
+        var device = device_label(request.device_name);
+        switch (outcome) {
+        case "declined":
+            return "Declined %s.".printf(device);
+        case "not_open":
+            return "That request was already dealt with.";
+        case "has_access":
+            return "%s can already sync, so its request can't be declined.".printf(device);
+        default:
+            return "Couldn't decline %s. Try again.".printf(device);
+        }
+    }
+
+    public static string problem(string code) {
+        switch (code) {
+        case "github_sign_in_required":
+            return "Sign in to GitHub again.";
+        case "github_rate_limited":
+            return "GitHub is limiting requests. Try again later.";
+        case "github_offline":
+            return "Couldn't reach GitHub. Check your connection, then try again.";
+        case "github_forbidden":
+        case "github_not_found":
+            return "GitHub doesn't let this account see everything it needs to.";
+        case "keyring_unavailable":
+            return "Holder could not access your keyring. Unlock it, then try again.";
+        default:
+            return "GitHub gave an unexpected answer. Try again.";
+        }
+    }
+
+    private static string devices(int count) {
+        return count == 1 ? "1 device" : "%d devices".printf(count);
+    }
+}
+
+}

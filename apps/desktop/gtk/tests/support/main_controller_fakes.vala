@@ -490,10 +490,15 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return "p-created";
     }
 
+    public string? last_export_pin = null;
+    public string? export_failure = null;
+
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id,
         string pin
     ) throws Error {
+        last_export_pin = pin;
+        if (export_failure != null) throw new IOError.FAILED((!) export_failure);
         return new HolderLinux.ProjectRecoveryTokenExport(project_id, "key-1", "{\"token\":\"fake\"}");
     }
 

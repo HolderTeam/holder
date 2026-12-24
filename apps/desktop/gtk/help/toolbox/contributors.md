@@ -1,0 +1,23 @@
+# Contributors
+
+See who can work on a project that is on GitHub, and which of their devices are asking to join. Only the repository's owner can make changes here.
+
+## People
+
+Contributors can read, write and delete cards and other project data. **Remove** stops someone, and the devices Holder added for them, from syncing. It can't delete what they have already downloaded.
+
+An invitation that hasn't been accepted can be cancelled. You can invite the person again from **Sharing**.
+
+## Device requests
+
+Each device needs your permission once. Compare the code below the request with the one on their device, then choose **Add**, or **Decline** if you don't recognize it.
+
+Turn on **Add contributors' devices automatically** to skip this for people you have already invited. Holder still asks you about a request that was changed after it was sent.
+
+## Devices that can still sync
+
+A device is listed here when its owner is no longer a contributor, for example because you removed them on GitHub's own site. Choose **Remove** to stop it syncing.
+
+## Projects on other Git hosts
+
+Manage who has access on the site that hosts the repository. Syncing works the same way.

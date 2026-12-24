@@ -1,0 +1,228 @@
+using GLib;
+
+namespace HolderLinuxTests {
+
+private const string REQUEST = "{\"public_key\":\"ssh-ed25519 AAAA\",\"device_name\":\"Bob's phone\",\"repository\":\"alice/notes\"}";
+
+private class GitHubClientFixture : Object {
+    public FakeApiHttpTransport transport = new FakeApiHttpTransport();
+    public HolderLinux.ApiClient client;
+
+    public GitHubClientFixture() {
+        client = new HolderLinux.ApiClient("http://127.0.0.1:8080", "token", transport);
+    }
+
+    public void answer(string data, int status = 200) {
+        transport.enqueue_read(status, "{\"ok\":true,\"data\":%s}".printf(data));
+    }
+
+    public void sent(string method, string path) {
+        assert(transport.last_method == method);
+        assert(transport.last_uri == "http://127.0.0.1:8080" + path);
+    }
+}
+
+private void wait_until(ref bool done) {
+    while (!done) MainContext.default().iteration(true);
+}
+
+private void test_account_and_sign_in() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    f.answer("{\"account\":{\"account_id\":1,\"login\":\"alice\"},\"needs_sign_in\":false}");
+    f.client.get_github_account.begin((o, r) => {
+        try {
+            var account = f.client.get_github_account.end(r);
+            assert(account.login == "alice" && account.signed_in);
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("GET", "/github/account");
+
+    done = false;
+    f.answer("{\"account\":null,\"needs_sign_in\":true}");
+    f.client.get_github_account.begin((o, r) => {
+        try {
+            var account = f.client.get_github_account.end(r);
+            assert(account.login == "" && !account.signed_in && account.needs_sign_in);
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+
+    done = false;
+    f.answer("{\"attempt_id\":\"a 1\",\"status\":\"pending\",\"user_code\":\"WDJB-MJHT\"," +
+             "\"verification_url\":\"https://github.com/login/device\",\"expires_at\":9,\"message\":null}");
+    f.client.start_github_sign_in.begin((o, r) => {
+        try {
+            var attempt = f.client.start_github_sign_in.end(r);
+            assert(attempt.status == "pending" && attempt.user_code == "WDJB-MJHT" && attempt.message == "");
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/github/sign-in");
+
+    done = false;
+    f.answer("{\"attempt_id\":\"a 1\",\"status\":\"cancelled\",\"user_code\":null,\"verification_url\":\"\",\"expires_at\":9}");
+    f.client.cancel_github_sign_in.begin("a 1", (o, r) => {
+        try { assert(f.client.cancel_github_sign_in.end(r).status == "cancelled"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("DELETE", "/github/sign-in/a%201");
+}
+
+private void test_people() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    f.answer("{\"members\":[{\"account_id\":1,\"login\":\"alice\",\"owner\":true}]," +
+             "\"invitations\":[{\"invitation_id\":5,\"login\":\"carol\",\"expired\":true}]," +
+             "\"devices_still_syncing\":[{\"deploy_key_id\":10,\"account_id\":2,\"login\":\"bob\",\"device_name\":null}]}");
+    f.client.list_github_contributors.begin("p1", (o, r) => {
+        try {
+            var list = f.client.list_github_contributors.end(r);
+            assert(list.members[0].owner && list.invitations[0].expired);
+            assert(list.leftover[0].deploy_key_id == 10 && list.leftover[0].device_name == "");
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("GET", "/projects/p1/github/contributors");
+
+    done = false;
+    f.answer("{\"outcome\":\"invited\"}");
+    f.client.invite_github_contributor.begin("p1", "carol", (o, r) => {
+        try { assert(f.client.invite_github_contributor.end(r) == "invited"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/invitations");
+
+    done = false;
+    f.answer("{\"outcome\":\"cancelled\"}");
+    f.client.cancel_github_invitation.begin("p1", new HolderLinux.GitHubInvitation(5, "carol"), (o, r) => {
+        try { assert(f.client.cancel_github_invitation.end(r) == "cancelled"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("DELETE", "/projects/p1/github/invitations/5?login=carol");
+
+    done = false;
+    f.answer("{\"outcome\":\"removed\",\"account_gone\":false,\"records_unread\":false,\"problem\":null,\"devices\":[" +
+             "{\"deploy_key_id\":1,\"outcome\":\"removed\"},{\"deploy_key_id\":2,\"outcome\":\"still_there\"}," +
+             "{\"deploy_key_id\":3,\"outcome\":\"gone\"}]}");
+    f.client.remove_github_contributor.begin("p1", 2, (o, r) => {
+        try {
+            var result = f.client.remove_github_contributor.end(r);
+            assert(result.devices_removed == 2 && result.devices_left == 1 && result.devices_checked);
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("DELETE", "/projects/p1/github/contributors/2");
+
+    done = false;
+    f.answer("{\"deploy_key_id\":10,\"outcome\":\"kept\"}");
+    f.client.remove_github_leftover_device.begin("p1", 10, (o, r) => {
+        try { assert(f.client.remove_github_leftover_device.end(r) == "kept"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("DELETE", "/projects/p1/github/devices/10?only_if_left_over=true");
+}
+
+private void test_device_requests_are_sent_back_as_shown() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    HolderLinux.GitHubDeviceRequests? found = null;
+    f.answer("{\"pending\":[{\"project_id\":\"p1\",\"repository\":\"alice/notes\",\"issue_number\":3," +
+             "\"author\":{\"account_id\":2,\"login\":\"bob\"},\"request\":" + REQUEST + "," +
+             "\"key_fingerprint\":\"SHA256:x\",\"has_access\":false}," +
+             "{\"project_id\":\"p1\",\"repository\":\"alice/notes\",\"issue_number\":4," +
+             "\"author\":{\"account_id\":2,\"login\":\"bob\"},\"request\":null,\"key_fingerprint\":null,\"has_access\":false}]," +
+             "\"added\":[],\"hidden\":[{\"project_id\":\"p2\",\"repository\":\"alice/other\"}]," +
+             "\"checked_at\":null,\"problem\":\"github_offline\"}");
+    f.client.check_github_device_requests.begin((o, r) => {
+        try { found = f.client.check_github_device_requests.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/github/device-requests/check");
+    assert(found.problem == "github_offline" && found.hidden_projects.contains("p2"));
+    assert(found.pending[0].device_name == "Bob's phone" && found.pending[1].request == null);
+
+    done = false;
+    f.answer("{\"outcome\":\"added\",\"decision\":\"approve\",\"login\":\"bob\",\"message\":null}");
+    f.client.approve_github_device_request.begin(found.pending[0], (o, r) => {
+        try { assert(f.client.approve_github_device_request.end(r).outcome == "added"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/device-requests/3/approve");
+    try {
+        assert(HolderLinux.ApiClientGitHubEndpoints.approval_body(f.client, found.pending[0]) ==
+            "{\"author_id\":2,\"request\":" + REQUEST + "}");
+    } catch (Error e) { assert_not_reached(); }
+    try {
+        HolderLinux.ApiClientGitHubEndpoints.approval_body(f.client, found.pending[1]);
+        assert_not_reached();
+    } catch (Error e) {}
+
+    done = false;
+    f.answer("{\"outcome\":\"declined\"}");
+    f.client.decline_github_device_request.begin(found.pending[1], (o, r) => {
+        try { assert(f.client.decline_github_device_request.end(r) == "declined"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/device-requests/4/decline");
+    assert(HolderLinux.ApiClientGitHubEndpoints.decline_body(f.client, found.pending[1]) == "{\"request\":null}");
+}
+
+private void test_settings_and_errors() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    f.answer("{\"repository\":null,\"access\":null,\"automatic_approval\":false}");
+    f.client.get_github_sharing.begin("p 1", (o, r) => {
+        try {
+            var sharing = f.client.get_github_sharing.end(r);
+            assert(sharing.repository == "" && sharing.access == "" && !sharing.can_manage);
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("GET", "/projects/p%201/github");
+
+    done = false;
+    f.answer("{\"enabled\":true}");
+    f.client.set_github_automatic_approval.begin("p1", true, (o, r) => {
+        try { f.client.set_github_automatic_approval.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("PUT", "/projects/p1/github/automatic-approval");
+
+    // A 503 that says what is wrong with GitHub isn't the backend being unavailable.
+    done = false;
+    var message = "";
+    f.transport.enqueue_read(503, "{\"ok\":false,\"error\":{\"code\":\"github_offline\",\"message\":\"GitHub couldn't be reached.\"}}");
+    f.client.get_github_sharing.begin("p1", (o, r) => {
+        try { f.client.get_github_sharing.end(r); assert_not_reached(); } catch (Error e) { message = e.message; }
+        done = true;
+    });
+    wait_until(ref done);
+    assert(message == "GitHub couldn't be reached.");
+}
+
+public static int main(string[] args) {
+    Test.init(ref args);
+    Test.add_func("/api-client-github/account", test_account_and_sign_in);
+    Test.add_func("/api-client-github/people", test_people);
+    Test.add_func("/api-client-github/device-requests", test_device_requests_are_sent_back_as_shown);
+    Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);
+    return Test.run();
+}
+
+}

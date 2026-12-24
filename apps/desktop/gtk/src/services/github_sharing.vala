@@ -1,0 +1,161 @@
+namespace HolderLinux {
+
+// Sharing a project over GitHub. The daemon signs in and talks to GitHub; these are its answers.
+// Outcomes and states keep the contract's names.
+
+public class GitHubAccountState : Object {
+    public string login { get; construct; }
+    public bool needs_sign_in { get; construct; }
+    public bool signed_in { get { return login != "" && !needs_sign_in; } }
+
+    public GitHubAccountState(string login = "", bool needs_sign_in = false) {
+        Object(login: login, needs_sign_in: needs_sign_in);
+    }
+}
+
+public class GitHubSignInState : Object {
+    public string attempt_id { get; construct; }
+    public string status { get; construct; }
+    public string user_code { get; construct; }
+    public string verification_url { get; construct; }
+    public string message { get; construct; }
+
+    public GitHubSignInState(string attempt_id, string status, string user_code = "",
+                             string verification_url = "", string message = "") {
+        Object(attempt_id: attempt_id, status: status, user_code: user_code,
+               verification_url: verification_url, message: message);
+    }
+}
+
+public class GitHubProjectSharing : Object {
+    // Empty when the project isn't on GitHub.
+    public string repository { get; construct; }
+    // Empty when nobody is signed in.
+    public string access { get; construct; }
+    public bool automatic_approval { get; construct; }
+    public bool can_manage { get { return repository != "" && access == "admin"; } }
+
+    public GitHubProjectSharing(string repository = "", string access = "", bool automatic_approval = false) {
+        Object(repository: repository, access: access, automatic_approval: automatic_approval);
+    }
+}
+
+public class GitHubContributor : Object {
+    public int64 account_id { get; construct; }
+    public string login { get; construct; }
+    public bool owner { get; construct; }
+
+    public GitHubContributor(int64 account_id, string login, bool owner = false) {
+        Object(account_id: account_id, login: login, owner: owner);
+    }
+}
+
+public class GitHubInvitation : Object {
+    public int64 invitation_id { get; construct; }
+    public string login { get; construct; }
+    public bool expired { get; construct; }
+
+    public GitHubInvitation(int64 invitation_id, string login, bool expired = false) {
+        Object(invitation_id: invitation_id, login: login, expired: expired);
+    }
+}
+
+// A device that can still sync although its person can't push any more.
+public class GitHubLeftoverDevice : Object {
+    public int64 deploy_key_id { get; construct; }
+    public string login { get; construct; }
+    public string device_name { get; construct; }
+
+    public GitHubLeftoverDevice(int64 deploy_key_id, string login = "", string device_name = "") {
+        Object(deploy_key_id: deploy_key_id, login: login, device_name: device_name);
+    }
+}
+
+public class GitHubContributorList : Object {
+    public Gee.ArrayList<GitHubContributor> members = new Gee.ArrayList<GitHubContributor>();
+    public Gee.ArrayList<GitHubInvitation> invitations = new Gee.ArrayList<GitHubInvitation>();
+    public Gee.ArrayList<GitHubLeftoverDevice> leftover = new Gee.ArrayList<GitHubLeftoverDevice>();
+}
+
+public class GitHubRemovalResult : Object {
+    public string outcome { get; construct; }
+    public bool account_gone { get; construct; }
+    public int devices_removed { get; construct; }
+    public int devices_left { get; construct; }
+    // Whether every one of their devices could be looked for.
+    public bool devices_checked { get; construct; }
+
+    public GitHubRemovalResult(string outcome, bool account_gone = false, int devices_removed = 0,
+                               int devices_left = 0, bool devices_checked = true) {
+        Object(outcome: outcome, account_gone: account_gone, devices_removed: devices_removed,
+               devices_left: devices_left, devices_checked: devices_checked);
+    }
+}
+
+public class GitHubDeviceRequest : Object {
+    public string project_id { get; construct; }
+    public string repository { get; construct; }
+    public int issue_number { get; construct; }
+    public int64 author_id { get; construct; }
+    public string author_login { get; construct; }
+    public string device_name { get; construct; }
+    public string key_fingerprint { get; construct; }
+    public bool has_access { get; construct; }
+    // The request exactly as the daemon gave it, sent back so that it only acts on what the
+    // owner was shown. Null when it couldn't be read, so it can only be declined.
+    public Json.Node? request { get; construct; }
+
+    public GitHubDeviceRequest(string project_id, string repository, int issue_number,
+                               int64 author_id, string author_login, string device_name,
+                               string key_fingerprint, bool has_access, Json.Node? request) {
+        Object(project_id: project_id, repository: repository, issue_number: issue_number,
+               author_id: author_id, author_login: author_login, device_name: device_name,
+               key_fingerprint: key_fingerprint, has_access: has_access, request: request);
+    }
+}
+
+public class GitHubDeviceRequests : Object {
+    public Gee.ArrayList<GitHubDeviceRequest> pending = new Gee.ArrayList<GitHubDeviceRequest>();
+    // Why the latest check couldn't finish; empty when it did.
+    public string problem = "";
+    // Projects whose repository GitHub doesn't show this account.
+    public Gee.HashSet<string> hidden_projects = new Gee.HashSet<string>();
+}
+
+public class GitHubApprovalResult : Object {
+    public string outcome { get; construct; }
+    public string decision { get; construct; }
+    public string login { get; construct; }
+    public string message { get; construct; }
+
+    public GitHubApprovalResult(string outcome, string decision = "approve", string login = "",
+                                string message = "") {
+        Object(outcome: outcome, decision: decision, login: login, message: message);
+    }
+}
+
+public interface IGitHubSharingApi : Object {
+    public abstract async GitHubAccountState get_github_account() throws Error;
+    public abstract async void sign_out_of_github() throws Error;
+    public abstract async GitHubSignInState start_github_sign_in() throws Error;
+    public abstract async GitHubSignInState get_github_sign_in(string attempt_id) throws Error;
+    public abstract async GitHubSignInState cancel_github_sign_in(string attempt_id) throws Error;
+    public abstract async GitHubProjectSharing get_github_sharing(string project_id) throws Error;
+    public abstract async void set_github_automatic_approval(string project_id, bool enabled) throws Error;
+    public abstract async GitHubContributorList list_github_contributors(string project_id) throws Error;
+    public abstract async string invite_github_contributor(string project_id, string login) throws Error;
+    public abstract async string cancel_github_invitation(string project_id,
+                                                          GitHubInvitation invitation) throws Error;
+    public abstract async GitHubRemovalResult remove_github_contributor(string project_id,
+                                                                        int64 account_id) throws Error;
+    // Kept if its person can push again since the list was read.
+    public abstract async string remove_github_leftover_device(string project_id,
+                                                               int64 deploy_key_id) throws Error;
+    // Asks GitHub now, for every project the account manages.
+    public abstract async GitHubDeviceRequests check_github_device_requests() throws Error;
+    public abstract async GitHubApprovalResult approve_github_device_request(
+        GitHubDeviceRequest request) throws Error;
+    public abstract async string decline_github_device_request(GitHubDeviceRequest request) throws Error;
+}
+
+}
