@@ -25,6 +25,19 @@ Line line_at(std::string_view raw, std::size_t start) {
   return {text, end == std::string_view::npos ? raw.size() : end + 1};
 }
 
+// Whether text after an opening "---" is a Markdown divider's rather than front matter: it starts
+// with a blank line, and has no card_id before the next "---".
+bool follows_divider(std::string_view raw, std::size_t start) {
+  auto line = line_at(raw, start);
+  if (!line.text.empty()) return false;
+  while (line.next < raw.size()) {
+    line = line_at(raw, line.next);
+    if (line.text == "---") break;
+    if (line.text.starts_with("card_id:")) return false;
+  }
+  return true;
+}
+
 // Whether a YAML reader may take a tag for a boolean unless it is quoted. The emitter quotes null.
 bool reads_as_boolean(const std::string& tag) {
   static const std::set<std::string> words{"true", "false", "yes", "no", "on", "off", "y", "n"};
@@ -125,7 +138,7 @@ ParsedCardFile parse_card_file(const std::string& raw) {
 
   const auto opening = line_at(raw, raw.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0);
   if (opening.text != "---") return parsed;
-  const bool divider = line_at(raw, opening.next).text.empty();
+  const bool divider = follows_divider(raw, opening.next);
   parsed.unreadable_front_matter = !divider;
 
   auto end = opening.next;

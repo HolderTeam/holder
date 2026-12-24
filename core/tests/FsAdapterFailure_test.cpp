@@ -662,7 +662,12 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
   create_project(db, project_id, root.string());
 
   const auto rel = holder::core::card_rel_path("abcd1234");
-  write_file(root / rel, "---\nnot: [valid\n---\nbody\n");
+  std::string content;
+  SECTION("broken YAML") { content = "---\nnot: [valid\n---\nbody\n"; }
+  SECTION("broken YAML after a blank line") {
+    content = "---\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n";
+  }
+  write_file(root / rel, content);
 
   holder::index::FtsIndexer fts(db);
   holder::store::Rebuilder rebuilder(db, &fts);

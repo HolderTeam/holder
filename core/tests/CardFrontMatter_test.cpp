@@ -447,6 +447,7 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
         "---\r\n\r\n# Notes\r\n",
         "---\n\n# Notes\n\n---\n\nMore",
         "---\n\nNote: [\n\n---\n",
+        "---\n\n# Notes\n\n---\ncard_id: in the text\n",
         "\n---\ncard_id: c1\n---\n",
         "----\ncard_id: c1\n---\n"}) {
     INFO(raw);
@@ -456,7 +457,12 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
     CHECK(parsed.body == raw);
   }
   for (const std::string raw :
-       {"---\ntitle: [\n---\nBody", "---\ntitle: Cut off\n", "\xEF\xBB\xBF---\ntitle: [\n---\n"}) {
+       {"---\n\ncard_id: c1\ntags: [soil\n---\nBody",
+        "---\n\ncard_id: c1\nmilestones:\n  - {milestone_id: m1, dates: [{role: due, date: x}]}\n---\n",
+        "---\r\n\r\ntitle: Cut off\r\ncard_id: c1\r\n",
+        "---\ntitle: [\n---\nBody",
+        "---\ntitle: Cut off\n",
+        "\xEF\xBB\xBF---\ntitle: [\n---\n"}) {
     INFO(raw);
     const auto parsed = holder::core::parse_card_file(raw);
     CHECK_FALSE(parsed.has_front_matter);
