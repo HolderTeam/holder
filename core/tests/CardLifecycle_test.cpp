@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -11,6 +12,7 @@
 #include "card/CardPaths.h"
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
+#include "model/CardFileError.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
@@ -1630,6 +1632,67 @@ TEST_CASE(
   REQUIRE(repaired.moved_card_ids == std::vector<std::string>{child_id});
   REQUIRE(f.order() == std::vector<std::string>{before_id, child_id});
   REQUIRE_FALSE(f.cards.get(child_id)->parent_card_id);
+}
+
+TEST_CASE("Repair skips a damaged card and moves the others", "[cardstore][repair]") {
+  Fixture f;
+  f.add(before_id, {}, 1);
+  f.add(parent_id, {}, 2);
+  f.add(after_id, {}, 3);
+  f.add(child_a_id, parent_id, 1);
+  f.add(child_b_id, parent_id, 2);
+  f.add(grandchild_id, child_a_id);
+  legacy_trash(f, parent_id, 5);
+  const auto damage = [&](const std::string& id) {
+    f.git.real.write_file(holder::core::card_rel_path(id), "---\ntitle: [broken\n---\nKeep me\n");
+    f.git.real.stage_path(holder::core::card_rel_path(id));
+    f.git.real.commit("Damage " + id);
+  };
+  damage(child_a_id);
+  const auto damaged = f.bytes(child_a_id);
+
+  SECTION("among the hidden cards") {
+    const auto good = f.bytes(grandchild_id);
+    const auto repaired = f.store.repair_hierarchy(f.project.project_id, 20);
+    REQUIRE(repaired.moved_card_ids == std::vector<std::string>{child_b_id});
+    REQUIRE(f.order() == std::vector<std::string>{before_id, child_b_id, after_id});
+    // It keeps its place, its file and the cards under it.
+    REQUIRE(f.cards.get(child_a_id)->parent_card_id == parent_id);
+    REQUIRE(f.cards.get(grandchild_id)->parent_card_id == child_a_id);
+    REQUIRE(f.bytes(grandchild_id) == good);
+
+    // Only the damaged one is left: say so, and write nothing.
+    const auto head = f.head();
+    REQUIRE_THROWS_AS(
+        f.store.repair_hierarchy(f.project.project_id, 21),
+        holder::model::CardFileError
+    );
+    REQUIRE(f.head() == head);
+  }
+  REQUIRE(f.bytes(child_a_id) == damaged);
+}
+
+TEST_CASE("Repair never reorders the siblings of a damaged card", "[cardstore][repair]") {
+  Fixture f;
+  // Ties leave no room where the hidden card belongs, so its siblings would be re-spaced.
+  std::vector<std::string> ids{before_id, parent_id, after_id};
+  std::ranges::sort(ids);
+  const auto& hiding = ids[1];
+  for (const auto& id : ids)
+    f.add(id, {}, 100);
+  f.add(child_a_id, hiding, 1);
+  legacy_trash(f, hiding, 5);
+  const auto damaged = GENERATE(0, 2);
+  const auto path = holder::core::card_rel_path(ids[damaged]);
+  f.git.real.write_file(path, "---\ntitle: [broken\n---\nKeep me\n");
+  f.git.real.stage_path(path);
+  f.git.real.commit("Damage");
+
+  const auto repaired = f.store.repair_hierarchy(f.project.project_id, 20);
+  REQUIRE(repaired.moved_card_ids == std::vector<std::string>{child_a_id});
+  REQUIRE(repaired.placements.size() == 1);
+  REQUIRE(f.order() == std::vector<std::string>{ids[0], ids[2], child_a_id});
+  REQUIRE(f.bytes(ids[damaged]) == "---\ntitle: [broken\n---\nKeep me\n");
 }
 
 TEST_CASE("Repair reports parent cycles and leaves them alone", "[cardstore][repair]") {

@@ -10,6 +10,7 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "identity/Uuid.h"
+#include "model/CardFileError.h"
 #include "model/ConflictError.h"
 #include "model/TrashPurgeError.h"
 #include "platform/Fs.h"
@@ -18,6 +19,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
 
+#include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
@@ -1289,9 +1291,29 @@ HierarchyRepairPlan CardStore::repair_hierarchy(
   if (plan.placements.empty()) return plan;
   git_->open_or_init(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
+
+  // Plan again around each damaged card found, as its file can't be given a new place.
+  std::set<std::string> damaged;
   std::vector<CardChange> changes;
-  for (const auto& card : plan.placements)
-    changes.push_back(placement_change(project, card));
+  for (bool complete = false; !complete;) {
+    complete = true;
+    changes.clear();
+    std::optional<holder::model::CardFileError> problem;
+    for (const auto& card : plan.placements) {
+      try {
+        changes.push_back(placement_change(project, card));
+      } catch (const holder::model::CardFileError& error) {
+        // Planned around already, so there is no other place to try.
+        if (!damaged.insert(card.card_id).second) throw;
+        spdlog::warn("Hierarchy repair works around a damaged card: {}", error.what());
+        if (!problem) problem = error;
+        complete = false;
+      }
+    }
+    if (complete) break;
+    plan = holder::card::plan_hierarchy_repair(card_repo_, project_id, updated_at, damaged);
+    if (plan.moved_card_ids.empty()) throw *problem;
+  }
   const auto moved = plan.moved_card_ids.size();
   apply_card_changes(
       project,

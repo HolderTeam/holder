@@ -2307,6 +2307,11 @@ public class MainWindow : Adw.ApplicationWindow {
             }
 
             var current = controller.get_current_card();
+            if (card_id != null && current == null) {
+                yield controller.retry_failed_card();
+                refresh_current_card_attachments();
+                return;
+            }
             if (card_id == null || current == null || current.card_id != card_id ||
                 controller.has_unsaved_editor_changes() || controller.is_editor_save_in_flight()) {
                 return;
