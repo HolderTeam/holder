@@ -100,6 +100,7 @@ class GitHubClient {
   // Both of those, by the account's ID. An app's account, such as name[bot], has no permission of
   // its own that could be asked about, so it counts as none.
   AccountAccess account_access(const std::string& repository, long long account_id);
+  bool account_exists(const std::string& login);
   // Gives push access. It also changes an existing collaborator's role, so only for someone who
   // can't push yet.
   InviteResult invite(const std::string& repository, const std::string& login);
