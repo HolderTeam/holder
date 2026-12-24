@@ -96,9 +96,11 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(WIN32)
+  # NOMINMAX: windows.h otherwise defines min and max as macros, which break std::min and std::max.
   add_compile_definitions(
     _WIN32_WINNT=0x0A00
     WINVER=0x0A00
+    NOMINMAX
   )
 endif()
 
