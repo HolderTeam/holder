@@ -2322,6 +2322,10 @@ history_comparison_record(const holder_card_history_comparison *comparison)
     record = Py_BuildValue("{s:O,s:O,s:s,s:O,s:O}",
         "before", before, "after", after, "summary", comparison->summary, "lines", lines,
         "truncated", comparison->truncated ? Py_True : Py_False);
+    if (record != NULL && (put_string_list(record, "added_tags", comparison->added_tags) < 0 ||
+                           put_string_list(record, "removed_tags", comparison->removed_tags) < 0)) {
+        Py_CLEAR(record);
+    }
 
 finish:
     Py_XDECREF(before);

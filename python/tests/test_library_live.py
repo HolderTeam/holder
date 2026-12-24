@@ -1097,6 +1097,21 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         _ = parent.parent
 
 
+def test_card_history_names_changed_tags_on_both_backends(shared_card_session):
+    with shared_card_session as holder:
+        project = holder.projects.create(name="Tag history", privacy_mode="plain")
+        card = project.cards.create(title="Heap", content="Turned today")
+        card.tags.add("worms")
+        added = card.history[0]
+        change = holder.card_operations.compare_card_history(project.id, card.id, added.revision, mode="change")
+        assert change["summary"] == "Added #worms"
+        assert (change["added_tags"], change["removed_tags"]) == (["worms"], [])
+        card.tags.remove("worms")
+        head = holder.card_operations.list_card_history(project.id, card.id)["head_oid"]
+        removed = holder.card_operations.compare_card_history(project.id, card.id, head, from_oid=added.revision)
+        assert (removed["added_tags"], removed["removed_tags"]) == ([], ["worms"])
+
+
 def test_resource_metadata_history_on_both_backends(shared_card_session):
     with shared_card_session as holder:
         project = holder.projects.create(name="Reading resource history", privacy_mode="plain")

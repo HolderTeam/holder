@@ -119,7 +119,7 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
             lines += new HolderLinux.CardHistoryDiffLine("-", "Old wording", 1, null);
             lines += new HolderLinux.CardHistoryDiffLine("+", "New wording", null, 1);
         }
-        return new HolderLinux.CardHistoryComparison(
+        var comparison = new HolderLinux.CardHistoryComparison(
             new HolderLinux.CardHistoryVersion(
                 from_oid != null, from_oid ?? "", "Card", "Old wording"
             ),
@@ -128,6 +128,8 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
             lines,
             false
         );
+        if (!return_empty_comparison) comparison.removed_tags = {"soil"};
+        return comparison;
     }
 
     public async bool restore_card_history(string project_id, string card_id, string oid) throws Error {
@@ -506,7 +508,9 @@ private void test_history_loads_timeline_and_selected_comparison() {
     ((!) copy_as_card_button).clicked();
     assert(copied_card_title != null && ((!) copied_card_title).contains("Copy of Card from Home"));
     assert(copied_card_title != null && ((!) copied_card_title).contains("saved-oi"));
-    assert(copied_card_content == text_view_contents((!) text_view));
+    // The tags that changed are shown, but would become tags of the new card.
+    assert(text_view_contents((!) text_view).has_prefix("- Tags: #soil\n"));
+    assert(copied_card_content == "- Old wording\n+ New wording\n");
     assert(debug_lines.any_match((line) => line.contains(
         "History copy as card requested from saved-oi"
     )));

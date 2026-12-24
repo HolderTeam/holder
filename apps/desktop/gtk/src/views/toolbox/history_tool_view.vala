@@ -185,6 +185,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private Gtk.Label git_authored_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label git_committed_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label git_message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // How many characters of the comparison are about tags, not the card's text.
+    private int tag_text_length = 0;
     private Gtk.Button copy_as_card_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button copy_text_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button copy_commit_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -718,9 +720,14 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private void render_diff(CardHistoryComparison comparison) {
         var buffer = diff_view.get_buffer();
         buffer.set_text("");
-        copy_as_card_button.set_sensitive(true);
-        copy_text_button.set_sensitive(true);
         var lines = HistoryPresenter.shown_lines(comparison);
+        var tag_lines = lines.length - comparison.lines.length;
+        tag_text_length = 0;
+        for (var i = 0; i < tag_lines; i++) {
+            tag_text_length += HistoryPresenter.diff_line_text(lines[i]).char_count();
+        }
+        copy_as_card_button.set_sensitive(tag_lines == 0 || comparison.lines.length > 0);
+        copy_text_button.set_sensitive(true);
         if (lines.length == 0) {
             buffer.set_text(HistoryPresenter.DIFF_EMPTY_TEXT);
             return;
@@ -744,6 +751,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     }
 
     private void render_version(CardHistoryVersion version) {
+        tag_text_length = 0;
         copy_as_card_button.set_sensitive(true);
         copy_text_button.set_sensitive(true);
         diff_view.get_buffer().set_text(HistoryPresenter.version_text(version));
@@ -826,18 +834,20 @@ public class HistoryToolView : Object, IToolShellAdapter {
         var card = selected_card();
         var entry = controller.detail_entry;
         if (project == null || card == null || entry == null) return;
-        var text = detail_text();
+        // A "#tag" in a card's text is a tag of that card, so the ones that changed aren't copied.
+        var text = detail_text(tag_text_length);
         if (text.length == 0) return;
         var title = HistoryPresenter.copied_card_title(project, card, (!) entry);
         copy_as_card_requested(title, text);
         debug_log_requested(HistoryPresenter.copy_as_card_debug(((!) entry).last_oid, text.length));
     }
 
-    private string detail_text() {
+    private string detail_text(int skip = 0) {
         var buffer = diff_view.get_buffer();
         Gtk.TextIter start;
         Gtk.TextIter end;
         buffer.get_bounds(out start, out end);
+        buffer.get_iter_at_offset(out start, skip);
         return buffer.get_text(start, end, false);
     }
 
