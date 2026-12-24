@@ -2,7 +2,7 @@
 
 import pytest
 
-from test_support.suggestion_evaluation import Overlap, Ranking, opening, sample, without_title
+from test_support.suggestion_evaluation import Overlap, Ranking, opening, sample, without_tag_line, without_title
 
 
 def test_a_ranking_counts_hidden_tags_among_the_first_shown():
@@ -39,6 +39,18 @@ def test_nothing_to_score_scores_nothing():
 ])
 def test_only_a_first_heading_that_repeats_the_title_goes(content, left):
     assert without_title(content, "Quartz Garden") == left
+
+
+@pytest.mark.parametrize("content, left", [
+    ("Roses.\n\n#garden/roses  #Worms\n", "Roses."),
+    ("#worms", ""),
+    ("Roses.\n\nAbout #worms", "Roses.\n\nAbout #worms"),
+    ("#worms\n\nRoses.\n", "#worms\n\nRoses.\n"),
+    ("# Roses", "# Roses"),
+    ("", ""),
+])
+def test_only_a_last_line_of_nothing_but_tags_goes(content, left):
+    assert without_tag_line(content) == left
 
 
 def test_the_opening_is_the_first_line_with_words():

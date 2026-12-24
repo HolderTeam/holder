@@ -13,15 +13,16 @@ from test_support.suggestion_evaluation import evaluate
 IR = extract(Path(__file__).resolve().parents[2], "interface")
 
 CARDS = [
-    # Says its tags in words, so both are found.
-    ("Allotment", "# Allotment\n\nThe compost heap is full of worms. Turn the compost heap weekly.\n\n#compost #worms"),
+    # Says its tags in words, so both are found: one Holder keeps, one on both its list and its last line.
+    ("Allotment", "# Allotment\n\nThe compost heap is full of worms. Turn the compost heap weekly.\n\n#worms",
+     ["compost", "worms"]),
     # Never mentions its tag, which only the most used finds.
-    ("Saturday", "# Saturday\n\nTook the ferry to the island.\n\n#compost"),
+    ("Saturday", "# Saturday\n\nTook the ferry to the island.\n\n#compost", []),
     # Its tag is on no other card.
-    ("Ledger", "Totals for the year.\n\n#accounts"),
+    ("Ledger", "Totals for the year.", ["accounts"]),
     # Written in prose, so it isn't hidden.
-    ("Heap", "Ask about #compost and #worms again."),
-    ("Bins", "Three bins behind the shed."),
+    ("Heap", "Ask about #compost and #worms again.", []),
+    ("Bins", "Three bins behind the shed.", []),
 ]
 
 
@@ -40,13 +41,17 @@ def core(tmp_path):
 def contents(core, project):
     rows = core.call("list_cards", project_id=project)["items"]
     cards = [core.call("get_card", project_id=project, card_id=row["card_id"]) for row in rows]
-    return sorted((card["title"], card["content"]) for card in cards)
+    return sorted((card["title"], card["content"], card["tags"], card["removable_tags"]) for card in cards)
 
 
 def test_hidden_tags_and_titles_are_scored_and_put_back(core):
     project = core.create_project("Evaluated")
-    for title, content in CARDS:
-        core.call("create_card", project_id=project, card={"title": title, "content": content})
+    for title, content, tags in CARDS:
+        # Tagged before the text says so too, as a tag already written isn't added.
+        card = core.call("create_card", project_id=project, card={"title": title, "content": ""})["card_id"]
+        for tag in tags:
+            core.call("add_card_tag", project_id=project, card_id=card, tag=tag)
+        core.call("update_card", project_id=project, card_id=card, update={"content": content})
     before = contents(core, project)
 
     report = evaluate(core.call, project, "en")

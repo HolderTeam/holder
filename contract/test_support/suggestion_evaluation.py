@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from .vocabulary_reference import caseless, tag_words
+from .vocabulary_reference import TAG, caseless, tag_words
 
 CUTOFFS = (1, 3, 5, 10)
 SUGGESTIONS = 50
@@ -93,6 +93,17 @@ def without_title(content: str, title: str) -> str:
     return "\n".join(lines[first + 1:]).lstrip("\n")
 
 
+def without_tag_line(content: str) -> str:
+    """The content less its last line, when that holds only tags."""
+    text = content.rstrip()
+    rest, _, last = text.rpartition("\n")
+    return rest.rstrip() if last.strip() and all(map(TAG.fullmatch, last.split())) else content
+
+
+def has_tags_to_hide(card: dict[str, Any]) -> bool:
+    return bool(card["removable_tags"]) or without_tag_line(card["content"]) != card["content"]
+
+
 def opening(content: str) -> str:
     """The first line with any words, without its Markdown markers."""
     lines = (line.strip().lstrip("#>*-+ \t") for line in content.split("\n"))
@@ -153,17 +164,21 @@ class Evaluation:
                   update={"title": card["title"], "content": card["content"]})
 
     def tags(self, cards: list[dict[str, Any]]) -> dict[str, Any]:
-        """Hides the tags on each card's tag line. A tag also written in its prose stays: there it's
-        part of what the card says."""
+        """Hides the tags Holder keeps for each card, and those on a last line of nothing but tags.
+        A tag also written in the card's prose stays: there it's part of what the card says."""
         rankings = {name: Ranking() for name in ("vocabulary", "keyphrases", "most_used")}
         only_here = 0
         for card in cards:
-            hidden = set(card["removable_tags"])
-            if not hidden:
-                continue
+            target = {"project_id": self.project_id, "card_id": card["card_id"]}
+            listed: list[str] = []
             try:
-                for tag in card["removable_tags"]:
-                    self.call("remove_card_tag", project_id=self.project_id, card_id=card["card_id"], tag=tag)
+                self.call("update_card", **target, update={"content": without_tag_line(card["content"])})
+                listed = self.call("get_card", **target)["removable_tags"]
+                for tag in listed:
+                    self.call("remove_card_tag", **target, tag=tag)
+                hidden = set(card["tags"]) - set(self.call("get_card", **target)["tags"])
+                if not hidden:
+                    continue
                 counts = {row["tag"]: row["card_count"]
                           for row in self.call("list_project_tags", project_id=self.project_id)}
                 # A tag no other card has can't be suggested from the project's own.
@@ -173,6 +188,9 @@ class Evaluation:
                     for name, suggested in self.suggested_tags(card, counts).items():
                         rankings[name].add(suggested, hidden)
             finally:
+                # Before the text: a tag that's written there isn't added.
+                for tag in listed:
+                    self.call("add_card_tag", **target, tag=tag)
                 self.restore(card)
         any_ranking = rankings["vocabulary"]
         return {"cards": any_ranking.cards, "hidden": any_ranking.hidden, "on_no_other_card": only_here,
@@ -222,6 +240,6 @@ def evaluate(call: Call, project_id: str, language: str | None, count: int | Non
     cards = evaluation.cards()
     return {
         "language": language, "seed": seed, "live_cards": len(cards),
-        "tags": evaluation.tags(sample((card for card in cards if card["removable_tags"]), count, seed)),
+        "tags": evaluation.tags(sample((card for card in cards if has_tags_to_hide(card)), count, seed)),
         "titles": evaluation.titles(sample(cards, count, seed)),
     }
