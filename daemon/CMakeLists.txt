@@ -498,6 +498,9 @@ add_executable(holderd
   src/storage/google/DriveApi.cpp
   src/storage/google/GoogleNetwork.cpp
   src/storage/google/GoogleDriveProvider.cpp
+  src/github/GitHubTransport.cpp
+  src/github/GitHubClient.cpp
+  src/github/DeviceApproval.cpp
   # add more sources as you create them, e.g.:
   # src/api/router.cpp
   # src/store/sqlite_store.cpp
