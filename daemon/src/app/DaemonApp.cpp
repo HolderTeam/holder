@@ -185,14 +185,25 @@ holder::github::DeviceRequestMonitorOptions device_request_options(
       if (project.git_remote_url) shared.push_back({project.project_id, *project.git_remote_url});
     return shared;
   };
-  options.record =
-      [db_path](const std::string& project_id, const holder::contract::ProjectDevice& device) {
-        holder::platform::Db db;
-        db.open(db_path, holder::platform::DbOpen::ExistingOnly);
-        holder::index::FtsIndexer fts(db);
-        holder_context context(db, fts);
-        (void)holder::contract::record_project_device(context, project_id, device);
-      };
+  options.record = [db_path](
+                       const std::string& project_id,
+                       const holder::contract::ProjectDevice& device,
+                       std::optional<long long> replaced_key_id
+                   ) {
+    holder::platform::Db db;
+    db.open(db_path, holder::platform::DbOpen::ExistingOnly);
+    holder::index::FtsIndexer fts(db);
+    holder_context context(db, fts);
+    (void)holder::contract::record_project_device(context, project_id, device);
+    if (!replaced_key_id) return;
+    try {
+      holder::contract::remove_project_device(context, project_id, *replaced_key_id);
+    } catch (const holder::contract::NotFound&) {
+      // The key it replaced was never recorded.
+    } catch (const std::exception& error) {
+      spdlog::warn("couldn't remove the record of a replaced device key: {}", error.what());
+    }
+  };
   return options;
 }
 

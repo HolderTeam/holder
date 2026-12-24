@@ -1,7 +1,6 @@
 #include "github/DeviceRequestMonitor.h"
 
 #include "api/support/Time.h"
-#include "core/ActivityTracker.h"
 #include "github/DeviceApproval.h"
 #include "message/DeviceRequestText.h"
 #include "message/HolderMessage.h"
@@ -86,24 +85,28 @@ int DeviceRequestMonitor::check() {
     return kCheckIntervalSeconds;
   }
 
-  // A daemon started with --idle-exit must not stop in the middle of an approval.
-  const auto activity_scope = holder::core::activity().begin();
   const auto before = requests().pending;
   std::vector<PendingRequest> pending;
   std::optional<ErrorKind> problem;
   int wait = kCheckIntervalSeconds;
   bool stopped = false;
+  const auto failed = [&](const std::string& repository, const GitHubError& error) {
+    spdlog::warn("couldn't check {} for device requests: {}", repository, error.what());
+    problem = error.kind;
+    wait = std::max(wait, error.retry_after_seconds.value_or(0));
+    stopped = stops_everything(error.kind);
+  };
   for (const auto& [project_id, repository] : shared) {
     if (!stopped) {
       try {
         auto found = check_project(*client, project_id, repository);
-        std::ranges::move(found, std::back_inserter(pending));
+        std::ranges::move(found.pending, std::back_inserter(pending));
+        if (found.stopped) failed(repository, *found.stopped);
         continue;
       } catch (const GitHubError& error) {
-        spdlog::warn("couldn't check {} for device requests: {}", repository, error.what());
-        problem = error.kind;
-        wait = std::max(wait, error.retry_after_seconds.value_or(0));
-        stopped = stops_everything(error.kind);
+        failed(repository, error);
+      } catch (const std::exception& error) {
+        failed(repository, {ErrorKind::Unexpected, error.what()});
       }
     }
     // Not checked this time, so what was waiting there still is, as far as anyone knows.
@@ -119,63 +122,97 @@ int DeviceRequestMonitor::check() {
   return wait;
 }
 
-std::vector<PendingRequest> DeviceRequestMonitor::check_project(
+DeviceRequestMonitor::ProjectCheck DeviceRequestMonitor::check_project(
     GitHubClient& client,
     const std::string& project_id,
     const std::string& repository
 ) {
+  ProjectCheck check;
   // Only an admin can add a device, so nobody else is asked to.
-  if (client.repository_access(repository) != RepositoryAccess::Admin) return {};
+  if (client.repository_access(repository) != RepositoryAccess::Admin) return check;
   const bool automatic = settings_.automatic_approval(project_id, repository);
-  std::vector<PendingRequest> pending;
   for (const auto& issue : client.open_issues(repository, holder::message::kDeviceRequestLabel)) {
     PendingRequest request{project_id, repository, issue.number, issue.author, std::nullopt};
     request.request = holder::contract::read_device_request_text({issue.body}).request;
-    if (automatic && request.request && approved(client, request)) continue;
-    pending.push_back(std::move(request));
+    if (automatic && request.request && !check.stopped && approved(client, request, check.stopped))
+      continue;
+    check.pending.push_back(std::move(request));
   }
-  return pending;
+  if (check.pending.empty() || check.stopped) return check;
+
+  try {
+    const auto keys = client.deploy_keys(repository);
+    for (auto& request : check.pending)
+      request.has_access = request.request && std::ranges::any_of(keys, [&](const DeployKey& key) {
+                             return same_key(key.key, request.request->public_key);
+                           });
+  } catch (const GitHubError& error) {
+    check.stopped = error;
+  }
+  return check;
 }
 
-bool DeviceRequestMonitor::approved(GitHubClient& client, const PendingRequest& pending) {
-  const auto key = pending.repository + "#" + std::to_string(pending.issue_number);
-  // Trying again would comment on the issue every few minutes.
-  if (left_open_.contains(key)) return false;
-
-  Approval approval;
+bool DeviceRequestMonitor::approved(
+    GitHubClient& client,
+    PendingRequest& pending,
+    std::optional<GitHubError>& stopped
+) {
+  const auto name = pending.repository + "#" + std::to_string(pending.issue_number);
   try {
-    approval = approve_device(
+    if (const auto left = left_open_.find(name);
+        left != left_open_.end() && left->second == pending.request->public_key) {
+      // Added and recorded already, so only the closing is left.
+      pending.has_access = true;
+      client.close_issue(
+          pending.repository,
+          pending.issue_number,
+          "Added this device. It can sync now.",
+          true
+      );
+      left_open_.erase(left);
+      return true;
+    }
+
+    const auto approval = approve_device(
         client,
         {pending.repository, pending.issue_number, pending.author.id, *pending.request},
         true,
-        [&](const holder::contract::ProjectDevice& device) {
-          options_.record(pending.project_id, device);
+        [&](const holder::contract::ProjectDevice& device, std::optional<long long> replaced) {
+          options_.record(pending.project_id, device, replaced);
         }
     );
+    if (approval.status == ApprovalStatus::AddedNotRecorded) {
+      spdlog::warn("added the device in {} but couldn't record it: {}", name, approval.error);
+      pending.has_access = true;
+      return false;
+    }
+    if (approval.status == ApprovalStatus::AddedNotClosed) {
+      left_open_[name] = pending.request->public_key;
+      pending.has_access = true;
+      if (stops_everything(approval.not_closed->kind)) stopped = approval.not_closed;
+    } else if (approval.status != ApprovalStatus::Added) {
+      return false;
+    }
+
+    std::lock_guard lock(state_mutex_);
+    state_.added.push_back({
+        pending.project_id,
+        pending.repository,
+        pending.issue_number,
+        approval.login,
+        pending.request->device_name,
+        options_.now(),
+    });
+    if (state_.added.size() > kMaxAdded) state_.added.erase(state_.added.begin());
+    return approval.status == ApprovalStatus::Added;
   } catch (const GitHubError& error) {
-    if (stops_everything(error.kind)) throw;
-    // One request's trouble shouldn't hide the others: this one waits for the owner.
-    spdlog::warn("couldn't add the device in {}: {}", key, error.what());
-    return false;
+    if (stops_everything(error.kind)) stopped = error;
+    spdlog::warn("couldn't approve {}: {}", name, error.what());
+  } catch (const std::exception& error) {
+    spdlog::warn("couldn't approve {}: {}", name, error.what());
   }
-
-  if (approval.status == ApprovalStatus::AddedNotRecorded)
-    spdlog::warn("added the device in {} but couldn't record it: {}", key, approval.error);
-  if (approval.status == ApprovalStatus::AddedNotClosed) left_open_.insert(key);
-  if (approval.status != ApprovalStatus::Added && approval.status != ApprovalStatus::AddedNotClosed)
-    return false;
-
-  std::lock_guard lock(state_mutex_);
-  state_.added.push_back({
-      pending.project_id,
-      pending.repository,
-      pending.issue_number,
-      approval.login,
-      pending.request->device_name,
-      options_.now(),
-  });
-  if (state_.added.size() > kMaxAdded) state_.added.erase(state_.added.begin());
-  return approval.status == ApprovalStatus::Added;
+  // One request's trouble shouldn't hide the others: this one waits for the owner.
+  return false;
 }
 
 DeviceRequests DeviceRequestMonitor::requests() const {
