@@ -1,5 +1,8 @@
 #include "github/DeviceApproval.h"
 
+#include "message/DeviceRequestText.h"
+
+#include <algorithm>
 #include <chrono>
 #include <optional>
 
@@ -8,11 +11,9 @@ namespace {
 
 using Decision = holder::contract::DeviceRequestVerdictDecision;
 
-// Whether a key that was already on the repository gives this account's device what it asked for.
-bool serves(const DeployKey& key, long long account_id) {
-  if (key.read_only) return false;
-  const auto owners = holder::contract::read_device_key_owners({{{key.id, key.title}}});
-  return !owners.front().account_id || *owners.front().account_id == account_id;
+// The account a key's title names, if it names one.
+std::optional<long long> account_of(const DeployKey& key) {
+  return holder::contract::read_device_key_owners({{{key.id, key.title}}}).front().account_id;
 }
 
 long long now_seconds() {
@@ -37,8 +38,8 @@ Approval approve_device(
   check.automatic = automatic;
   if (automatic) check.edited = client.issue_edited(shown.repository, shown.issue_number);
   // By ID: a login can have passed to someone else since.
-  const auto login = client.login_for(shown.author_id);
-  check.permission = login ? client.permission(shown.repository, *login) : "none";
+  const auto [login, permission] = client.account_access(shown.repository, shown.author_id);
+  check.permission = permission;
 
   Approval approval;
   approval.login = login.value_or("");
@@ -49,8 +50,19 @@ Approval approve_device(
       {shown.request, shown.repository, holder::contract::GitHostAccount{shown.author_id, *login}}
   );
   const auto added_by = client.authenticated_user().login;
-  const auto added = client.add_deploy_key(shown.repository, key.title, shown.request.public_key);
-  if (added.existing && !serves(*added.existing, shown.author_id)) {
+  const auto add = [&] {
+    return client.add_deploy_key(shown.repository, key.title, shown.request.public_key);
+  };
+  auto added = add();
+  std::optional<long long> replaced;
+  if (added.existing && !added.existing->read_only && !account_of(*added.existing)) {
+    // GitHub can't rename a key. If adding it again fails, the request is still open to retry.
+    replaced = added.id;
+    client.delete_deploy_key(shown.repository, added.id);
+    added = add();
+  }
+  if (added.existing &&
+      (added.existing->read_only || account_of(*added.existing) != shown.author_id)) {
     approval.status = ApprovalStatus::KeyConflict;
     return approval;
   }
@@ -66,7 +78,7 @@ Approval approve_device(
   device.added_at = now_seconds();
   device.added_by = added_by;
   try {
-    record(device);
+    record(device, replaced);
   } catch (const std::exception& error) {
     // The issue stays open, so approving again finds the key and records it.
     approval.status = ApprovalStatus::AddedNotRecorded;
@@ -76,7 +88,7 @@ Approval approve_device(
 
   try {
     // The device's name is the requester's text, so it isn't repeated in the owner's comment.
-    client.comment_and_close(
+    client.close_issue(
         shown.repository,
         shown.issue_number,
         "Added this device for " + *login + ". It can sync now.",
@@ -86,16 +98,32 @@ Approval approve_device(
   } catch (const GitHubError& error) {
     approval.status = ApprovalStatus::AddedNotClosed;
     approval.error = error.what();
+    approval.not_closed = error;
   }
   return approval;
 }
 
-void decline_device(
+DeclineOutcome decline_device(
     GitHubClient& client,
     const std::string& repository,
-    std::int32_t issue_number
+    std::int32_t issue_number,
+    const std::optional<holder::contract::DeviceRequest>& shown
 ) {
-  client.comment_and_close(repository, issue_number, "Not added.", false);
+  const auto issue = client.issue(repository, issue_number);
+  if (!issue.open || issue.pull_request ||
+      std::ranges::find(issue.labels, holder::message::kDeviceRequestLabel) == issue.labels.end())
+    return DeclineOutcome::NotOpen;
+  // It may have been approved on another device, or added without the request being closed. The
+  // issue may ask for another key by now, so both that and the one the owner saw count.
+  const auto now = holder::contract::read_device_request_text({issue.body}).request;
+  const auto keys = client.deploy_keys(repository);
+  for (const auto& request : {shown, now})
+    if (request && std::ranges::any_of(keys, [&](const DeployKey& key) {
+          return same_key(key.key, request->public_key);
+        }))
+      return DeclineOutcome::HasAccess;
+  client.close_issue(repository, issue_number, "Not added.", false);
+  return DeclineOutcome::Declined;
 }
 
 } // namespace holder::github

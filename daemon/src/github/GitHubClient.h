@@ -39,6 +39,12 @@ struct Account {
   std::string login;
 };
 
+// What an account can do on a repository now, however it has access.
+struct AccountAccess {
+  std::optional<std::string> login; // now, or nothing once the account is deleted
+  std::string permission; // admin, write, read or none
+};
+
 enum class RepositoryAccess { Admin, Write, Read, NotVisible };
 
 struct Invitation {
@@ -54,6 +60,9 @@ struct DeployKey {
   std::string key; // "type base64"
   bool read_only = false;
 };
+
+// Whether two public keys are the same, whatever comment each carries.
+bool same_key(const std::string& a, const std::string& b);
 
 struct AddedKey {
   long long id = 0;
@@ -88,6 +97,9 @@ class GitHubClient {
   std::string permission(const std::string& repository, const std::string& login);
   // The account's login now, or nothing once it's deleted.
   std::optional<std::string> login_for(long long account_id);
+  // Both of those, by the account's ID. An app's account, such as name[bot], has no permission of
+  // its own that could be asked about, so it counts as none.
+  AccountAccess account_access(const std::string& repository, long long account_id);
   // Gives push access. It also changes an existing collaborator's role, so only for someone who
   // can't push yet.
   InviteResult invite(const std::string& repository, const std::string& login);
@@ -118,7 +130,9 @@ class GitHubClient {
   Issue issue(const std::string& repository, std::int32_t number);
   // Whether the issue was edited after it was filed; nothing when GitHub didn't clearly say.
   std::optional<bool> issue_edited(const std::string& repository, std::int32_t number);
-  void comment_and_close(
+  // Closes the issue, then leaves the comment. Only the closing has to succeed, so repeating this
+  // after a failure never comments twice.
+  void close_issue(
       const std::string& repository,
       std::int32_t number,
       const std::string& comment,
