@@ -84,10 +84,10 @@ TEST_CASE("FtsIndexer card upsert/delete", "[fts]") {
   apply_schema(db);
 
   holder::index::FtsIndexer fts(db);
-  fts.upsert_card("card-1", "proj-1", "Title", "Hello world");
+  fts.upsert_card("card-1", "proj-1", "Title", "Hello world", {});
   REQUIRE(count_cards_fts(db, "hello") == 1);
 
-  fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world");
+  fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world", {});
   REQUIRE(count_cards_fts(db, "hello") == 0);
   REQUIRE(count_cards_fts(db, "goodbye") == 1);
 
@@ -101,20 +101,20 @@ TEST_CASE("A card's search row and its revision change together", "[fts]") {
   db.open(dir / "holder.db");
   apply_schema(db);
   holder::index::FtsIndexer fts(db);
-  fts.upsert_card("card-1", "proj-1", "Title", "Hello world");
+  fts.upsert_card("card-1", "proj-1", "Title", "Hello world", {});
   // A revision that can't be raised: the row change must not stand without it.
   db.exec("CREATE TRIGGER refuse BEFORE UPDATE ON card_text_revisions "
           "BEGIN SELECT RAISE(ABORT, 'refused'); END;");
   SECTION("on its own") {
-    CHECK_THROWS(fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world"));
+    CHECK_THROWS(fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world", {}));
     CHECK_THROWS(fts.delete_card("card-1"));
     CHECK(count_cards_fts(db, "hello") == 1);
     CHECK(count_cards_fts(db, "goodbye") == 0);
   }
   SECTION("inside a caller's transaction, which carries on") {
     db.exec("BEGIN;");
-    CHECK_THROWS(fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world"));
-    fts.upsert_card("card-2", "proj-1", "Title", "Another world");
+    CHECK_THROWS(fts.upsert_card("card-1", "proj-1", "Title", "Goodbye world", {}));
+    fts.upsert_card("card-2", "proj-1", "Title", "Another world", {});
     db.exec("COMMIT;");
     CHECK(count_cards_fts(db, "hello") == 1);
     CHECK(count_cards_fts(db, "another") == 1);
@@ -160,7 +160,7 @@ TEST_CASE("FtsIndexer search returns snippets", "[fts]") {
         "VALUES('card-1', 'proj-1', 'Title', 'cards/xx/yy/card-1.md', 0.0, 1, 2);";
     db.exec(SQL_CARD);
   }
-  fts.upsert_card("card-1", "proj-1", "Title", "The quick brown fox");
+  fts.upsert_card("card-1", "proj-1", "Title", "The quick brown fox", {});
   const auto rows = fts.search_cards("proj-1", "brown", 10, 0);
   REQUIRE(rows.size() == 1);
   REQUIRE(rows[0].id == "card-1");
@@ -197,7 +197,7 @@ TEST_CASE("FtsIndexer search_cards handles empty and pre-bracketed snippets", "[
 
   // Query hits title while body is empty. Depending on SQLite FTS build/config,
   // snippet() for the body column may be empty or return highlighted text.
-  fts.upsert_card("card-empty", "proj-1", "NeedleTitle", "");
+  fts.upsert_card("card-empty", "proj-1", "NeedleTitle", "", {});
   auto empty_rows = fts.search_cards("proj-1", "NeedleTitle", 10, 0);
   REQUIRE(empty_rows.size() == 1);
   REQUIRE(empty_rows[0].id == "card-empty");
@@ -205,7 +205,7 @@ TEST_CASE("FtsIndexer search_cards handles empty and pre-bracketed snippets", "[
 
   // Body contains literal brackets and match term; snippet should be preserved as already
   // bracketed.
-  fts.upsert_card("card-bracket", "proj-1", "OtherTitle", "alpha [literal] omega");
+  fts.upsert_card("card-bracket", "proj-1", "OtherTitle", "alpha [literal] omega", {});
   auto bracket_rows = fts.search_cards("proj-1", "literal", 10, 0);
   REQUIRE(bracket_rows.size() == 1);
   REQUIRE(bracket_rows[0].id == "card-bracket");
@@ -280,7 +280,7 @@ TEST_CASE("FtsIndexer throws when sqlite handle is closed", "[fts]") {
   db.close();
 
   REQUIRE_THROWS_WITH(
-      fts.upsert_card("card-1", "proj-1", "Title", "Body"),
+      fts.upsert_card("card-1", "proj-1", "Title", "Body", {}),
       // A card change starts with its savepoint, which fails first.
       Catch::Matchers::ContainsSubstring("unknown sqlite error")
   );
@@ -316,7 +316,7 @@ TEST_CASE("FtsIndexer delete/upsert throw on interrupted sqlite step", "[fts]") 
   apply_schema(db);
 
   holder::index::FtsIndexer fts(db);
-  fts.upsert_card("card-1", "proj-1", "Title", "Body");
+  fts.upsert_card("card-1", "proj-1", "Title", "Body", {});
   fts.upsert_message("msg-1", "thread-1", "proj-1", "alpha beta");
 
   int interrupt_on = 1;
@@ -327,7 +327,7 @@ TEST_CASE("FtsIndexer delete/upsert throw on interrupted sqlite step", "[fts]") 
       Catch::Matchers::ContainsSubstring("delete ai_fts failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      fts.upsert_card("card-1", "proj-1", "Title", "Body"),
+      fts.upsert_card("card-1", "proj-1", "Title", "Body", {}),
       Catch::Matchers::ContainsSubstring("interrupted")
   );
   REQUIRE_THROWS_WITH(
@@ -364,7 +364,7 @@ TEST_CASE("FtsIndexer search throws on interrupted sqlite step", "[fts]") {
     db.exec(SQL_THREAD);
     db.exec(SQL_MSG);
   }
-  fts.upsert_card("card-1", "proj-1", "Title", "alpha beta");
+  fts.upsert_card("card-1", "proj-1", "Title", "alpha beta", {});
   fts.upsert_message("msg-1", "thread-1", "proj-1", "alpha beta");
 
   int interrupt_on = 1;
@@ -418,7 +418,7 @@ TEST_CASE("FtsIndexer upsert throws when insert prepare is denied by authorizer"
   const char* deny_cards = "cards_fts";
   sqlite3_set_authorizer(db.handle(), sqlite_deny_insert_into_table, const_cast<char*>(deny_cards));
   REQUIRE_THROWS_WITH(
-      fts.upsert_card("card-1", "proj-1", "Title", "Body"),
+      fts.upsert_card("card-1", "proj-1", "Title", "Body", {}),
       Catch::Matchers::ContainsSubstring("prepare insert cards_fts failed: not authorized")
   );
 
@@ -506,9 +506,9 @@ TEST_CASE(
   apply_schema(db);
   holder::index::FtsIndexer fts(db);
   REQUIRE_FALSE(fts.get_body("missing"));
-  fts.upsert_card("body-card", "proj-1", "Title", "Résumé — 日本語\nSecond line");
+  fts.upsert_card("body-card", "proj-1", "Title", "Résumé — 日本語\nSecond line", {});
   REQUIRE(fts.get_body("body-card") == "Résumé — 日本語\nSecond line");
-  fts.upsert_card("body-card", "proj-1", "Title", "");
+  fts.upsert_card("body-card", "proj-1", "Title", "", {});
   REQUIRE(fts.get_body("body-card").has_value());
   REQUIRE(fts.get_body("body-card")->empty());
   db.exec(

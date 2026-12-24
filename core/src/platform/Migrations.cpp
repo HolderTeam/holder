@@ -518,6 +518,27 @@ UPDATE schema_version SET version = 18 WHERE version = 17;
   tx.commit();
 }
 
+void migrate_v18_to_v19(Db& db) {
+  // Search finds the tags listed in card front matter. No card has any before this version.
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE VIRTUAL TABLE new_cards_fts USING fts5(
+  card_id    UNINDEXED,
+  project_id UNINDEXED,
+  title,
+  body,
+  tags,
+  tokenize = 'unicode61'
+);
+INSERT INTO new_cards_fts(rowid, card_id, project_id, title, body, tags)
+SELECT rowid, card_id, project_id, title, body, '' FROM cards_fts;
+DROP TABLE cards_fts;
+ALTER TABLE new_cards_fts RENAME TO cards_fts;
+UPDATE schema_version SET version = 19 WHERE version = 18;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -657,6 +678,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 17:
       migrate_v17_to_v18(db);
       version = 18;
+      migrated = true;
+      break;
+    case 18:
+      migrate_v18_to_v19(db);
+      version = 19;
       migrated = true;
       break;
     default:

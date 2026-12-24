@@ -151,12 +151,12 @@ class Card(
     content: Annotated[str, ResourceField(create=Input(default=""), update=Input(doc="The card's new body."))]
     """The card's body."""
     tags: list[str]
-    """The card's normalized tags."""
+    """The card's normalized tags: those Holder keeps with the card, and those written in its content."""
     tag_occurrences: list[TagOccurrence]
     """Each tag written in the content, in order."""
     removable_tags: list[str]
-    """The tags remove_card_tag would take off the card: each is on its trailing tag line and nowhere else in its
-    content. A tag also written in prose stays until the content is edited."""
+    """The tags remove_card_tag would take off the card: those not written in its content. A tag written in the
+    content stays until the content is edited."""
 
 
 NewCard = Card.create_record(

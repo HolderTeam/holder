@@ -758,9 +758,9 @@ class CardOperations(Protocol):
         """
         Tag a card.
 
-        The tag is added to the card's trailing tag line, which is made when the card
-        has none. A card that already carries the tag, anywhere in its content, is left
-        as it is. A card in the trash or in another project is not found.
+        The tag is kept with the card, apart from its content, which is not changed. A
+        card that already carries the tag, kept with it or written in its content, is
+        left as it is. A card in the trash or in another project is not found.
         """
         ...
 
@@ -773,11 +773,9 @@ class CardOperations(Protocol):
         """
         Take a tag off a card.
 
-        The tag is removed from the card's trailing tag line, and the line with it when
-        it is left empty, so that the card no longer carries it. A card that does not
-        carry the tag is left as it is. Holder does not rewrite prose, so a card that
-        would still carry the tag in its prose is a Conflict, and is left as it is. A
-        card in the trash or in another project is not found.
+        A card that does not carry the tag is left as it is. Holder does not rewrite a
+        card's content, so a tag that is written there is a Conflict, and the card is
+        left as it is. A card in the trash or in another project is not found.
         """
         ...
 

@@ -114,7 +114,7 @@ std::string history_card_file(
   card.rel_path = holder::core::card_rel_path(card_id);
   card.created_at = 1;
   card.updated_at = 2;
-  return holder::core::render_card_front_matter(card, {}, milestones) + body;
+  return holder::core::render_card_front_matter(card, {}, milestones, {}) + body;
 }
 
 void history_commit(

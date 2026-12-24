@@ -13,6 +13,7 @@
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
 #include "card/MilestoneRepo.h"
+#include "card/TagExtractor.h"
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
 #include "model/MilestoneDate.h"
@@ -194,7 +195,7 @@ RecoverySnapshotCard to_snapshot(
     holder_context& context,
     const holder::model::Project& project,
     const holder::model::Card& card,
-    std::string content
+    holder::card::CardText text
 ) {
   RecoverySnapshotCard out;
   out.card_id = card.card_id;
@@ -206,7 +207,8 @@ RecoverySnapshotCard to_snapshot(
     throw Error(error.what());
   }
   out.title = card.title;
-  out.content = std::move(content);
+  out.content = std::move(text.content);
+  out.tags = std::move(text.tags);
   out.parent_card_id = card.parent_card_id;
   out.sort_key = card.sort_key;
   out.created_at = card.created_at;
@@ -344,6 +346,7 @@ json to_json(const RecoverySnapshotCard& card) {
                                                  // normal expression is measured on adjacent lines.
       {"title", card.title},
       {"content", card.content},
+      {"tags", card.tags},
       {"parent_card_id", optional(card.parent_card_id)},
       {"sort_key", card.sort_key},
       {"created_at", card.created_at},
@@ -440,6 +443,13 @@ RecoverySnapshotCard card_from_json(const json& body) {
   card.privacy_mode = card_privacy_mode(text(body, "privacy_mode"));
   card.title = text(body, "title");
   card.content = text(body, "content");
+  std::vector<std::string> tags;
+  for (const auto& tag : array(body, "tags")) {
+    if (!tag.is_string() || !holder::core::is_valid_tag(tag.get<std::string>()))
+      throw InvalidArgument("expected valid tags in tags");
+    tags.push_back(tag.get<std::string>());
+  }
+  card.tags = holder::core::normalize_tags(tags);
   card.parent_card_id = nullable_text(body, "parent_card_id");
   if (card.parent_card_id && card.parent_card_id->empty())
     throw InvalidArgument("parent_card_id must not be empty");
@@ -597,6 +607,7 @@ holder::card::BatchCardInput to_model(RecoverySnapshotCard card) {
   item.card_id = card.card_id;
   item.title = card.title;
   item.content = std::move(card.content);
+  item.tags = std::move(card.tags);
   item.created_at = card.created_at;
   item.updated_at = card.updated_at;
   item.parent_card_id = card.parent_card_id;
@@ -640,8 +651,8 @@ RecoverySnapshotPage read(
   if (cursor) query.cursor = decode_cursor(*cursor, scope, query.order);
   auto page = card_store(context).list_collection_page(project_id, query, limit, true);
   RecoverySnapshotPage out;
-  for (auto& [card, content] : page.cards) {
-    out.cards.push_back(to_snapshot(context, *project, card, std::move(content)));
+  for (auto& [card, text] : page.cards) {
+    out.cards.push_back(to_snapshot(context, *project, card, std::move(text)));
     out.lines.push_back(encode_line(out.cards.back()));
   }
   if (page.next_cursor) {
@@ -859,11 +870,11 @@ void visit_recovery_snapshot(
         query,
         128,
         true,
-        [&](const holder::model::Card& card, std::string&& content) {
+        [&](const holder::model::Card& card, holder::card::CardText&& text) {
           // JSON escapes can only add bytes to the body; reject an obvious overflow
           // before gathering related records or encoding the line.
-          check_body(content.size());
-          write(encode_line(to_snapshot(context, *project, card, std::move(content))));
+          check_body(text.content.size());
+          write(encode_line(to_snapshot(context, *project, card, std::move(text))));
         }
     );
   } while (query.cursor);

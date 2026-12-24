@@ -963,7 +963,7 @@ TEST_CASE(
   link.created_at = 1;
   holder::card::LinkRepo(db).upsert_links(project.project_id, card.card_id, {link});
   const auto card_path = std::filesystem::path(project.root_path) / card.rel_path;
-  write_text(card_path, holder::core::render_card_front_matter(card, {link}, {}) + "body");
+  write_text(card_path, holder::core::render_card_front_matter(card, {link}, {}, {}) + "body");
   REQUIRE_THROWS_WITH(
       holder::resource::ResourceStore(db, nullptr, &git).remove("resource-1234"),
       Catch::Matchers::ContainsSubstring("encrypted project missing project_key_id")

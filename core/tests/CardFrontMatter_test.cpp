@@ -5,6 +5,7 @@
 #endif
 
 #include "card/CardFrontMatter.h"
+#include "card/TagExtractor.h"
 
 #include <string>
 
@@ -105,7 +106,7 @@ TEST_CASE("render_card_front_matter includes links", "[card_front_matter]") {
   link.created_at = 15;
   link.label = "See also";
 
-  const auto front_matter = holder::core::render_card_front_matter(card, {link}, {});
+  const auto front_matter = holder::core::render_card_front_matter(card, {link}, {}, {});
   REQUIRE(front_matter.find("links:") != std::string::npos);
   REQUIRE(front_matter.find("to: efgh5678") != std::string::npos);
   REQUIRE(front_matter.find("target_project_id: proj-2") != std::string::npos);
@@ -133,7 +134,7 @@ TEST_CASE("render_card_front_matter writes deleted_at and null link label", "[ca
   link.kind = "ref";
   link.created_at = 15;
 
-  const auto front_matter = holder::core::render_card_front_matter(card, {link}, {});
+  const auto front_matter = holder::core::render_card_front_matter(card, {link}, {}, {});
   REQUIRE(front_matter.find("deleted_at: 99") != std::string::npos);
   REQUIRE(front_matter.find("target_project_id:") == std::string::npos);
   REQUIRE(
@@ -240,7 +241,7 @@ TEST_CASE("render_card_front_matter includes milestones", "[card_front_matter]")
   milestone.created_at = 30;
   milestone.updated_at = 30;
 
-  const auto front_matter = holder::core::render_card_front_matter(card, {}, {milestone});
+  const auto front_matter = holder::core::render_card_front_matter(card, {}, {milestone}, {});
   REQUIRE(front_matter.find("milestones:") != std::string::npos);
   REQUIRE(front_matter.find("milestone_id: mile-1") != std::string::npos);
   REQUIRE(front_matter.find("role: start") != std::string::npos);
@@ -271,7 +272,7 @@ TEST_CASE(
   milestone.created_at = 30;
   milestone.updated_at = 30;
 
-  const auto front_matter = holder::core::render_card_front_matter(card, {}, {milestone});
+  const auto front_matter = holder::core::render_card_front_matter(card, {}, {milestone}, {});
   const auto has_null = [&](const std::string& key) {
     return front_matter.find(key + ": ~") != std::string::npos ||
            front_matter.find(key + ": null") != std::string::npos;
@@ -304,7 +305,7 @@ TEST_CASE("milestones round-trip through render and parse", "[card_front_matter]
   milestone.created_at = 30;
   milestone.updated_at = 30;
 
-  const auto front_matter = holder::core::render_card_front_matter(card, {}, {milestone});
+  const auto front_matter = holder::core::render_card_front_matter(card, {}, {milestone}, {});
   const auto parsed = holder::core::parse_card_file(front_matter + "Body\n");
 
   REQUIRE(parsed.milestones.size() == 1);
@@ -338,7 +339,8 @@ TEST_CASE(
   undated.milestone_id = "undated";
   undated.dates.clear();
 
-  const auto raw = holder::core::render_card_front_matter(card, {}, {planned, undated}) + "Body\n";
+  const auto raw = holder::core::render_card_front_matter(card, {}, {planned, undated}, {}) +
+                   "Body\n";
   const auto parsed = holder::core::parse_card_file(raw);
   REQUIRE(parsed.milestones.size() == 2);
   CHECK(parsed.milestones[0].dates == planned.dates);
@@ -417,4 +419,30 @@ TEST_CASE(
   REQUIRE(parsed.links.empty());
   REQUIRE(parsed.milestones.empty());
   REQUIRE(parsed.body == raw);
+}
+
+TEST_CASE("Card front matter keeps tags", "[frontmatter]") {
+  using Tags = std::vector<std::string>;
+  holder::model::Card card;
+  card.card_id = "card";
+  card.title = "Title";
+  // Words YAML gives a meaning of their own come back as tags too.
+  const Tags tags{"garden/roses", "worms", "null", "true", "no"};
+  const auto rendered = holder::core::render_card_front_matter(card, {}, {}, tags);
+  CHECK(rendered.find("tags: [garden/roses, worms") != std::string::npos);
+  const auto parsed = holder::core::parse_card_file(rendered + "Body #written");
+  CHECK(parsed.tags == tags);
+  CHECK(parsed.body == "Body #written");
+  CHECK(holder::core::card_tags({"worms"}, "Body #written #Worms") == Tags{"worms", "written"});
+
+  // Tags typed by hand are tidied, and what is not a tag is left out without losing the card.
+  const auto by_hand = holder::core::parse_card_file(
+      "---\ncard_id: card\ntitle: Title\ntags: [Worms, worms, two words, 12, {a: b}, soil]\n---\nBody"
+  );
+  CHECK(by_hand.has_front_matter);
+  CHECK(by_hand.tags == Tags{"worms", "soil"});
+  const auto not_a_list = holder::core::parse_card_file("---\ncard_id: card\ntags: worms\n---\nBody"
+  );
+  CHECK(not_a_list.has_front_matter);
+  CHECK(not_a_list.tags.empty());
 }

@@ -240,7 +240,7 @@ TEST_CASE("Rebuilder propagates fs read failure", "[fs]") {
   card.rel_path = holder::core::card_rel_path(card.card_id);
   card.created_at = 1;
   card.updated_at = 1;
-  const auto raw = holder::core::render_card_front_matter(card, {}, {}) + "body";
+  const auto raw = holder::core::render_card_front_matter(card, {}, {}, {}) + "body";
   const auto full_path = root / card.rel_path;
   std::filesystem::create_directories(full_path.parent_path());
   std::ofstream out(full_path);
@@ -394,8 +394,12 @@ TEST_CASE("Rebuilder rebuilds cards/messages with defaults, links, trash and FTS
   card_milestone.updated_at = 0; // rebuilt default path
   write_file(
       root / card_b.rel_path,
-      holder::core::render_card_front_matter(card_b, {card_link, external_link}, {card_milestone}) +
-          "linked body #todo\n"
+      holder::core::render_card_front_matter(
+          card_b,
+          {card_link, external_link},
+          {card_milestone},
+          {}
+      ) + "linked body #todo\n"
   );
 
   // Trash card without front matter -> deleted_at gets mtime. Its #ghost tag must not surface
@@ -556,7 +560,7 @@ TEST_CASE("Rebuilder excludes a trashed card's milestones from the index", "[reb
   milestone.updated_at = 1;
   write_file(
       root / trashed.rel_path,
-      holder::core::render_card_front_matter(trashed, {}, {milestone}) + "trashed body\n"
+      holder::core::render_card_front_matter(trashed, {}, {milestone}, {}) + "trashed body\n"
   );
 
   holder::index::FtsIndexer fts(db);
@@ -900,7 +904,7 @@ TEST_CASE("Rebuilder rejects cards with unresolved parent graph", "[rebuild]") {
   child.updated_at = 1;
   write_file(
       root / child.rel_path,
-      holder::core::render_card_front_matter(child, {}, {}) + "body\n"
+      holder::core::render_card_front_matter(child, {}, {}, {}) + "body\n"
   );
 
   holder::index::FtsIndexer fts(db);

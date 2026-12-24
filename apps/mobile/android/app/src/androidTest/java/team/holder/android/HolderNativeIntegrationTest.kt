@@ -1124,18 +1124,19 @@ class HolderNativeIntegrationTest {
         initialize()
         val project = HolderNative.createProject("Removable tags project")
         val card = HolderNative.createCard(project.projectId, "Tagged",
-            "Prose with #mixed and #prose\n\n#mixed #line")
+            "Prose with #prose\n\n#line")
+        HolderNative.addCardTag(project.projectId, card.cardId, "Kept")
 
         val tags = HolderNative.cardTags(project.projectId, card.cardId)
-        assertEquals(listOf("line", "mixed", "prose"), tags.tags)
-        // A tag on the trailing line that is also in prose would stay, so it is not offered.
-        assertEquals(listOf("line"), tags.removable)
+        assertEquals(listOf("kept", "line", "prose"), tags.tags)
+        // A tag written in the text would stay, so it is not offered.
+        assertEquals(listOf("kept"), tags.removable)
 
         assertEquals(HolderNative.RemoveTagResult.REMOVED,
+            HolderNative.removeCardTag(project.projectId, card.cardId, "kept"))
+        assertEquals(HolderNative.RemoveTagResult.WRITTEN_IN_TEXT,
             HolderNative.removeCardTag(project.projectId, card.cardId, "line"))
-        assertEquals(HolderNative.RemoveTagResult.PRESENT_OUTSIDE_EDITABLE_TAG_LINE,
-            HolderNative.removeCardTag(project.projectId, card.cardId, "mixed"))
-        assertEquals(listOf("mixed", "prose"), HolderNative.cardTags(project.projectId, card.cardId).tags)
+        assertEquals(listOf("line", "prose"), HolderNative.cardTags(project.projectId, card.cardId).tags)
     }
 
     @Test
@@ -1498,7 +1499,7 @@ class HolderNativeIntegrationTest {
         assertTrue(HolderNative.listTrashedCards(project.projectId).any { it.cardId == pair.copyCardId })
         // What only the copy had is now on the original: its tags, link and milestone, and the
         // link that pointed at the copy.
-        assertTrue(HolderNative.getCardContent(project.projectId, pair.originalCardId).contains("#later"))
+        assertTrue("later" in HolderNative.listCardTags(project.projectId, pair.originalCardId))
         val links = HolderNative.listCardLinks(project.projectId, pair.originalCardId)
         assertTrue(links.toString(), links.toString().contains("Library"))
         assertTrue(links.toString(), links.toString().contains("Weekly review"))

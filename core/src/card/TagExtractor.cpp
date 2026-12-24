@@ -195,4 +195,25 @@ bool is_valid_tag(const std::string& tag) {
 
 std::string normalize_tag(const std::string& tag) { return to_lower(tag); }
 
+std::vector<std::string> normalize_tags(const std::vector<std::string>& tags) {
+  std::vector<std::string> out;
+  std::set<std::string> seen;
+  for (const auto& tag : tags) {
+    if (!is_valid_tag(tag)) continue;
+    auto normalized = normalize_tag(tag);
+    if (seen.insert(normalized).second) out.push_back(std::move(normalized));
+  }
+  return out;
+}
+
+std::vector<std::string> card_tags(
+    const std::vector<std::string>& listed,
+    const std::string& markdown_body
+) {
+  auto tags = listed;
+  for (auto& tag : extract_tags(markdown_body))
+    tags.push_back(std::move(tag));
+  return normalize_tags(tags);
+}
+
 } // namespace holder::core

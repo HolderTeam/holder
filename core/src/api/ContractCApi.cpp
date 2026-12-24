@@ -2388,6 +2388,7 @@ holder_recovery_snapshot_card to_c(
   out.privacy_mode = to_c_enum(value.privacy_mode);
   out.title = copy(arena, value.title);
   out.content = copy(arena, value.content);
+  out.tags = copy_strings(arena, value.tags);
   out.parent_card_id = copy_text(arena, value.parent_card_id);
   out.sort_key = value.sort_key;
   out.created_at = value.created_at;

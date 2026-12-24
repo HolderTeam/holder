@@ -220,17 +220,25 @@ class CardChange {
 
 } // namespace
 
+std::string tags_text(const std::vector<std::string>& tags) {
+  std::string text;
+  for (const auto& tag : tags)
+    text += (text.empty() ? "" : " ") + tag;
+  return text;
+}
+
 void FtsIndexer::upsert_card(
     const std::string& card_id,
     const std::string& project_id,
     const std::string& title,
-    const std::string& body
+    const std::string& body,
+    const std::vector<std::string>& tags
 ) {
   CardChange change(db_);
   static constexpr const char* SQL_DELETE = "DELETE FROM cards_fts WHERE card_id = ?;";
   static constexpr const char* SQL_INSERT =
-      "INSERT INTO cards_fts(card_id, project_id, title, body) "
-      "VALUES(?, ?, ?, ?);";
+      "INSERT INTO cards_fts(card_id, project_id, title, body, tags) "
+      "VALUES(?, ?, ?, ?, ?);";
 
   sqlite3_stmt* del = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL_DELETE, -1, &del, nullptr) != SQLITE_OK) {
@@ -251,6 +259,7 @@ void FtsIndexer::upsert_card(
   bind_text(ins, 2, project_id);
   bind_text(ins, 3, title);
   bind_text(ins, 4, body);
+  bind_text(ins, 5, tags_text(tags));
   const int rc_ins = sqlite3_step(ins);
   sqlite3_finalize(ins);
   if (rc_ins != SQLITE_DONE) {

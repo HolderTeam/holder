@@ -93,11 +93,11 @@ def sync_detailed(
 ) -> Response[CardResponse | ErrorResponse]:
     """Tag a card.
 
-     The tag is added to the card's trailing tag line, which is made when the card has none. A card that
-    already
-    carries the tag, anywhere in its content, is left as it is. A card in the trash or in another
-    project is not
-    found.
+     The tag is kept with the card, apart from its content, which is not changed. A card that already
+    carries the
+    tag, kept with it or written in its content, is left as it is. A card in the trash or in another
+    project is
+    not found.
 
     Args:
         project_id (str):
@@ -134,11 +134,11 @@ def sync(
 ) -> CardResponse | ErrorResponse | None:
     """Tag a card.
 
-     The tag is added to the card's trailing tag line, which is made when the card has none. A card that
-    already
-    carries the tag, anywhere in its content, is left as it is. A card in the trash or in another
-    project is not
-    found.
+     The tag is kept with the card, apart from its content, which is not changed. A card that already
+    carries the
+    tag, kept with it or written in its content, is left as it is. A card in the trash or in another
+    project is
+    not found.
 
     Args:
         project_id (str):
@@ -170,11 +170,11 @@ async def asyncio_detailed(
 ) -> Response[CardResponse | ErrorResponse]:
     """Tag a card.
 
-     The tag is added to the card's trailing tag line, which is made when the card has none. A card that
-    already
-    carries the tag, anywhere in its content, is left as it is. A card in the trash or in another
-    project is not
-    found.
+     The tag is kept with the card, apart from its content, which is not changed. A card that already
+    carries the
+    tag, kept with it or written in its content, is left as it is. A card in the trash or in another
+    project is
+    not found.
 
     Args:
         project_id (str):
@@ -209,11 +209,11 @@ async def asyncio(
 ) -> CardResponse | ErrorResponse | None:
     """Tag a card.
 
-     The tag is added to the card's trailing tag line, which is made when the card has none. A card that
-    already
-    carries the tag, anywhere in its content, is left as it is. A card in the trash or in another
-    project is not
-    found.
+     The tag is kept with the card, apart from its content, which is not changed. A card that already
+    carries the
+    tag, kept with it or written in its content, is left as it is. A card in the trash or in another
+    project is
+    not found.
 
     Args:
         project_id (str):

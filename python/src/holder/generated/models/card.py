@@ -28,11 +28,12 @@ class Card:
         updated_at (int): When the card was last changed.
         deleted_at (int | None): When the card was moved to the trash; null when it is not in the trash.
         content (str): The card's body.
-        tags (list[str]): The card's normalized tags.
+        tags (list[str]): The card's normalized tags: those Holder keeps with the card, and those written in its
+            content.
         tag_occurrences (list[TagOccurrence]): Each tag written in the content, in order.
-        removable_tags (list[str]): The tags remove_card_tag would take off the card: each is on its trailing tag line
-            and nowhere else in its
-            content. A tag also written in prose stays until the content is edited.
+        removable_tags (list[str]): The tags remove_card_tag would take off the card: those not written in its content.
+            A tag written in the
+            content stays until the content is edited.
     """
 
     card_id: str

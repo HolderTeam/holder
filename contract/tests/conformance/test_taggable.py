@@ -58,7 +58,8 @@ def test_taggable_edits_and_project_counts(transport):
     assert counts() == {"study": 1}
 
     tagged = tag("add_tag", editable, "STUDY")
-    assert tagged["removable_tags"] == ["study"]
+    assert tagged["content"] == "Plain notes"
+    assert tagged["tags"] == tagged["removable_tags"] == ["study"]
     assert tag("add_tag", editable, "study") == tagged
     assert counts() == {"study": 2}
     assert counts(other_project) == {"study": 1}

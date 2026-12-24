@@ -142,7 +142,7 @@ TEST_CASE("Rebuilder rejects a non-UUID canonical card identity", "[startup][rec
   card.updated_at = 1;
   write_startup_file(
       root / card.rel_path,
-      holder::core::render_card_front_matter(card, {}, {}) + "Body\n"
+      holder::core::render_card_front_matter(card, {}, {}, {}) + "Body\n"
   );
 
   try {

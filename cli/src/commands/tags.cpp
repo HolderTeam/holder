@@ -103,7 +103,7 @@ nlohmann::json tag_mutation_request(
 }
 
 // The card answers either way: adding leaves the card carrying the tag, and removing leaves it
-// without. A tag the card carries only in its prose is a conflict, reported as an error.
+// without. A tag written in the card's text is a conflict, reported as an error.
 void print_tag_mutation(const nlohmann::json& card, const std::string& operation,
                         const std::string& tag) {
   const auto shown_id = display_card_id(json_string(card, "card_id"));

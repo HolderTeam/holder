@@ -46,6 +46,12 @@ std::filesystem::path make_temp_dir() {
   return dir;
 }
 
+// Card search before it held listed tags.
+void use_v18_card_search(holder::platform::Db& db) {
+  db.exec("CREATE VIRTUAL TABLE cards_fts USING fts5("
+          "card_id UNINDEXED, project_id UNINDEXED, title, body, tokenize = 'unicode61');");
+}
+
 // Older tests start with the current schema and stamp an earlier version. Restore the
 // pre-v8 milestone shape before exercising the migration chain.
 void use_v7_milestones(holder::platform::Db& db) {
@@ -250,6 +256,7 @@ TEST_CASE("migrate_to_latest adds UUID4 ID scheme to v4 projects", "[migrations]
           "INSERT INTO projects(project_id,name,root_path,privacy_mode,created_at,updated_at) "
           "VALUES('legacy','Legacy','/tmp/legacy','plain',1,2);");
   use_v7_milestones(db);
+  use_v18_card_search(db);
 
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
   REQUIRE_NOTHROW(holder::platform::Migrations::ensure_schema_version(
@@ -449,6 +456,7 @@ TEST_CASE("migrate_to_latest gives v7 links qualified target identity", "[migrat
           "INSERT INTO card_links VALUES('source', 'card-a', 'card-b', 'card', 'ref', "
           "'old label', 10);");
   use_v7_milestones(db);
+  use_v18_card_search(db);
 
   REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
   REQUIRE(
@@ -552,6 +560,35 @@ TEST_CASE("migrate_to_latest backfills resource search for v8 databases", "[migr
   }
   CHECK_FALSE(holder::platform::Migrations::migrate_to_latest(db));
   CHECK(index.search_resources("library", "Lovelace", 20, 0).size() == 1);
+}
+
+TEST_CASE("migrate_to_latest makes room for listed tags in v18 card search", "[migrations]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  holder::platform::Migrations::ensure_schema(db, find_schema_sql());
+  db.exec("DROP TABLE cards_fts;");
+  use_v18_card_search(db);
+  db.exec("INSERT INTO cards_fts VALUES('card', 'project', 'Title', 'Compost heap');"
+          "UPDATE schema_version SET version = 18;");
+  holder::model::Project project;
+  project.project_id = "project";
+  project.name = "Project";
+  project.root_path = (dir / "project").string();
+  project.privacy_mode = "plain";
+  holder::project::ProjectRepo(db).create(project);
+  holder::model::Card card;
+  card.card_id = "card";
+  card.project_id = "project";
+  card.title = "Title";
+  card.rel_path = "cards/card.md";
+  holder::card::CardRepo(db).create(card);
+
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  holder::index::FtsIndexer index(db);
+  CHECK(index.search_cards("project", "compost", 10, 0).size() == 1);
+  index.upsert_card("card", "project", "Title", "Compost heap", {"worms"});
+  CHECK(index.search_cards("project", "worms", 10, 0).size() == 1);
 }
 
 TEST_CASE("migrate_to_latest rejects databases newer than this build", "[migrations]") {

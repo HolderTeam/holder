@@ -115,14 +115,14 @@ void backfill_card_tags(holder::platform::Db& db, holder::card::CardStore& card_
       if (card.deleted_at.has_value()) continue;
 
       try {
-        const auto content = card_store.get_content(card);
+        const auto text = card_store.get_text(card);
         // LCOV_EXCL_START: requires the card file to disappear after the projection scan.
-        if (!content.has_value()) {
+        if (!text.has_value()) {
           spdlog::warn("Skipping tag backfill for card with missing content: {}", card.card_id);
           continue;
         }
         // LCOV_EXCL_STOP
-        const auto tags = holder::core::extract_tags(content.value());
+        const auto tags = holder::core::card_tags(text->tags, text->content);
         tag_repo.set_tags_for_card(project.project_id, card.card_id, tags, card.updated_at);
         ++indexed_cards;
         indexed_tags += tags.size();

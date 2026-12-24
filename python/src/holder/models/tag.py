@@ -44,7 +44,7 @@ class TagCollection(Collection["Tag"]):
 
 
 class CardTagCollection(TagCollection):
-    """Tags on one card. Add and remove edit its trailing tag line."""
+    """Tags on one card. Add and remove never change its content."""
 
     def __init__(self, card: Card) -> None:
         self._card = card
@@ -68,16 +68,16 @@ class CardTagCollection(TagCollection):
     def add(self, name: str) -> Self:
         """Add a tag and refresh the card. Validation and normalization are server-side.
 
-        A card that already carries the tag, anywhere in its content, is left as it is.
+        A card that already carries the tag is left as it is.
         """
         return self._mutate(write_card_tag_add, name)
 
     def remove(self, name: str) -> Self:
-        """Remove a tag from the card's trailing tag line, and refresh the card.
+        """Remove a tag from the card, and refresh the card.
 
-        A card that does not carry the tag is left as it is. Prose is never rewritten,
-        so a card that would still carry the tag in its prose raises an APIError
-        with status 409 until its content is edited.
+        A card that does not carry the tag is left as it is. A tag written in
+        the card's content raises an APIError with status 409 until the content is
+        edited.
         """
         return self._mutate(write_card_tag_remove, name)
 

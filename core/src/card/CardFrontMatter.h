@@ -13,6 +13,9 @@ struct ParsedCardFile {
   holder::model::Card card;
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
+  // The tags Holder keeps with the card, normalized and each listed once, in the order added.
+  // Tags written in the body are not listed here; card_tags (TagExtractor.h) combines the two.
+  std::vector<std::string> tags;
   std::string body;
   bool has_front_matter = false;
   bool has_created_at = false;
@@ -25,7 +28,8 @@ ParsedCardFile parse_card_file(const std::string& raw);
 std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,
-    const std::vector<holder::model::Milestone>& milestones
+    const std::vector<holder::model::Milestone>& milestones,
+    const std::vector<std::string>& tags
 );
 
 } // namespace holder::core

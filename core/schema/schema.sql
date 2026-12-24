@@ -115,8 +115,8 @@ CREATE INDEX IF NOT EXISTS idx_card_links_external_target
   ON card_links(target_project_id, to_card_id, to_type, project_id);
 
 -- ----------------------------
--- Card tags: a disposable index over #tag occurrences in card bodies.
--- Markdown source is the source of truth; this table is rebuilt from it,
+-- Card tags: a disposable index over the tags listed in card front matter and the
+-- #tags written in card bodies. Card files are the source of truth; it is rebuilt from them,
 -- same as cards_fts and card_links.
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS card_tags (
@@ -472,12 +472,13 @@ CREATE INDEX IF NOT EXISTS idx_ai_nudges_project_card_created
 -- Contentless FTS: server maintains rows explicitly.
 -- Store IDs as UNINDEXED columns for join-back.
 --
--- cards: index title + body
+-- cards: index title + body, and tags listed in the front matter, separated by spaces
 CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts5(
   card_id    UNINDEXED,
   project_id UNINDEXED,
   title,
   body,
+  tags,
   tokenize = 'unicode61'
 );
 
@@ -581,7 +582,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 18 if empty
+-- Initialize schema version to 19 if empty
 INSERT INTO schema_version(version)
-SELECT 18
+SELECT 19
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

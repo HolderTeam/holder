@@ -110,24 +110,26 @@ void insert_row(
     holder::platform::Db& db,
     const std::string& card_id,
     const LiveCard& card,
-    const std::string& body
+    const holder::card::CardText& text
 ) {
   auto stmt = prepare_statement(
       db.handle(),
-      "INSERT INTO cards_fts(card_id, project_id, title, body) VALUES(?, ?, ?, ?);",
+      "INSERT INTO cards_fts(card_id, project_id, title, body, tags) VALUES(?, ?, ?, ?, ?);",
       "prepare insert cards_fts failed"
   );
   sqlite3_bind_text(stmt.get(), 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt.get(), 2, card.project_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt.get(), 3, card.title.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt.get(), 4, body.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt.get(), 4, text.content.c_str(), -1, SQLITE_TRANSIENT);
+  const auto tags = tags_text(text.tags);
+  sqlite3_bind_text(stmt.get(), 5, tags.c_str(), -1, SQLITE_TRANSIENT);
   if (sqlite3_step(stmt.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "insert cards_fts failed");
 }
 
-// Each live card's body from its file, or nullopt when it can't be read: missing, unreadable, or
+// Each live card's text from its file, or nullopt when it can't be read: missing, unreadable, or
 // encrypted with a key this device lacks. Each is read under its project's repository lock, as
 // saves write, so a save's file is never read before the save has finished or been rolled back.
-std::map<std::string, std::optional<std::string>> read_bodies(
+std::map<std::string, std::optional<holder::card::CardText>> read_texts(
     holder::platform::Db& db,
     holder::core::Fs* fs,
     const std::map<std::string, LiveCard>& cards
@@ -135,13 +137,13 @@ std::map<std::string, std::optional<std::string>> read_bodies(
   holder::project::ProjectRepo projects(db);
   std::map<std::string, std::optional<holder::model::Project>> found;
   std::map<std::string, std::shared_ptr<std::recursive_mutex>> locks;
-  std::map<std::string, std::optional<std::string>> out;
+  std::map<std::string, std::optional<holder::card::CardText>> out;
   for (const auto& [card_id, card] : cards) {
     auto known = found.find(card.project_id);
     if (known == found.end())
       known = found.emplace(card.project_id, projects.get(card.project_id)).first;
     const auto& project = known->second;
-    auto& body = out[card_id];
+    auto& text = out[card_id];
     if (!project) continue;
     holder::model::Card model;
     model.card_id = card_id;
@@ -151,9 +153,9 @@ std::map<std::string, std::optional<std::string>> read_bodies(
     if (!lock) lock = holder::git::repo_mutex_for(project->root_path);
     try {
       const std::lock_guard guard(*lock);
-      body = holder::card::read_card_body(*project, model, fs);
+      text = holder::card::read_card_text(*project, model, fs);
     } catch (const std::exception&) {
-      body.reset();
+      text.reset();
     }
   }
   return out;
@@ -173,7 +175,7 @@ void Reindexer::run() {
   const auto before = live_cards(db_);
   const auto snapshot = indexed_cards(db_);
   const auto revisions = text_revisions(db_);
-  const auto bodies = read_bodies(db_, fs_, before);
+  const auto texts = read_texts(db_, fs_, before);
 
   // One write transaction for the rest: it waits its turn behind other writers instead of failing
   // when its open read can't become a write, and searches see the old index until it's replaced,
@@ -192,20 +194,20 @@ void Reindexer::run() {
   for (const auto& [card_id, card] : live) {
     const auto current = indexed.find(card_id);
     const auto earlier = snapshot.find(card_id);
-    const auto read = bodies.find(card_id);
+    const auto read = texts.find(card_id);
     const auto was = revisions.find(card_id);
     const auto now = revised.find(card_id);
     const bool rewritten = (current == indexed.end()) != (earlier == snapshot.end()) ||
                            (was == revisions.end()) != (now == revised.end()) ||
                            (was != revisions.end() && was->second != now->second);
     if (rewritten || before.find(card_id) == before.end()) {
-      if (current == indexed.end()) insert_row(db_, card_id, card, "");
+      if (current == indexed.end()) insert_row(db_, card_id, card, {});
       continue;
     }
-    if (read == bodies.end() || !read->second) {
+    if (read == texts.end() || !read->second) {
       ++unread;
       // Keep what the index holds; a card it lacks gets its title at least.
-      if (current == indexed.end()) insert_row(db_, card_id, card, "");
+      if (current == indexed.end()) insert_row(db_, card_id, card, {});
       continue;
     }
     if (current != indexed.end()) {
