@@ -206,6 +206,9 @@ class ComposeUiTest {
         override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
             calls += "update $cardId: $content"
         }
+        override suspend fun addTag(projectId: String, cardId: String, tag: String) {
+            calls += "tag $cardId: $tag"
+        }
         override suspend fun countChildren(projectId: String, cardId: String): Int = 0
 
         override suspend fun trash(

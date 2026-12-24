@@ -34,8 +34,13 @@ object RecoveryReplay {
                     existing
                 }
                 draft.content.isBlank() && draft.title.isBlank() -> null
-                else -> writer.create(draft.projectId, draft.title, draft.content, draft.parentCardId)
-            }
+                else -> {
+                    val created = writer.create(draft.projectId, draft.title, draft.content, draft.parentCardId)
+                    // If adding the tag fails, the next start must find this card, not create another.
+                    if (draft.tag != null) store.write(draft.copy(cardId = created))
+                    created
+                }
+            }?.also { cardId -> draft.tag?.let { writer.addTag(draft.projectId, cardId, it) } }
         }
         if (result.isSuccess) {
             runCatching { store.remove(draft.key) }

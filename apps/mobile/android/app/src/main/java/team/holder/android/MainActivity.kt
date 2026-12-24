@@ -1196,6 +1196,7 @@ private fun HolderNavHost(
                 projectId = projectId,
                 parentCardId = start.parentCardId,
                 cardId = null,
+                newCardTag = start.tag,
                 onCardCreated = { newCardId ->
                     cardListRefreshKey++
                     if (start.hasStepAfterCreate) {
@@ -1278,7 +1279,6 @@ private fun HolderNavHost(
             TagResultsScreen(
                 projectId = projectId,
                 tag = tag,
-                refreshKey = connectionsRefreshKey,
                 onWriteCard = { navigateToNewCard(projectId, NewCardStart(tag = tag)) },
                 onNavigateToCard = { targetCardId, title ->
                     selectedCardTitle = title
@@ -1552,19 +1552,19 @@ data class NewCardStart(
     val milestoneDay: String? = null,
     // A related_to link from this card (written from its Connections).
     val relatedToCardId: String? = null,
-    // A tag for the card (written from the tag's own page), kept out of its text.
+    // A tag for the card (written from the tag's own page), kept out of its text. The editor
+    // adds it as part of saving the new card.
     val tag: String? = null,
 ) {
-    val hasStepAfterCreate: Boolean get() = milestoneDay != null || relatedToCardId != null || tag != null
+    val hasStepAfterCreate: Boolean get() = milestoneDay != null || relatedToCardId != null
 
-    /** What follows creating the card: its date, as Add milestone stores one (local midnight), its link and its tag. */
+    /** What follows creating the card: its date, as Add milestone stores one (local midnight) and its link. */
     fun afterCreate(projectId: String, cardId: String) {
         milestoneDay?.let { day ->
             val startAt = LocalDate.parse(day).atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
             HolderNative.addCardMilestone(projectId, cardId, startAt = startAt, allDay = true)
         }
         relatedToCardId?.let { HolderNative.addCardLink(projectId, it, cardId, "related_to") }
-        tag?.let { HolderNative.addCardTag(projectId, cardId, it) }
     }
 
     companion object {

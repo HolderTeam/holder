@@ -114,6 +114,8 @@ fun CardTags(
             if (tag.isNotBlank()) scope.launch {
                 runCatching { withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) } }
                     .onFailure {
+                        // Leaving the page isn't a failure: the tag may well have been added.
+                        if (it is CancellationException) throw it
                         onMessage(
                             if (it is InvalidArgumentException) "\"$tag\" isn't a valid tag." else "Couldn't add \"$tag\".",
                         )
@@ -126,7 +128,7 @@ fun CardTags(
             scope.launch {
                 val result = runCatching {
                     withContext(Dispatchers.IO) { HolderNative.removeCardTag(projectId, cardId, tag) }
-                }.getOrNull()
+                }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 if (result == HolderNative.RemoveTagResult.WRITTEN_IN_TEXT) {
                     onMessage("\"$tag\" appears in the card text: edit it there to remove it.")
                 } else {

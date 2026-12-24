@@ -11,7 +11,12 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.runBlocking
+import team.holder.android.editor.CardAutosaver
+import team.holder.android.editor.EditorRecoveryStore
+import team.holder.android.editor.EditorSnapshot
+import team.holder.android.editor.HolderCardWriter
 import team.holder.android.ui.screens.loadMentions
 import team.holder.android.ui.screens.readSameTitled
 import androidx.compose.ui.test.hasSetTextAction
@@ -177,14 +182,21 @@ class SuggestionsUiTest {
             saved = with(NewCardStart.Saver) { SaverScope { true }.save(NewCardStart(tag = "garden/roses")) }
         }
         val start = composeRule.runOnIdle { NewCardStart.Saver.restore(saved!!)!! }
-        assertTrue(start.hasStepAfterCreate)
         assertEquals("", start.content)
 
-        val card = HolderNative.createCard(project.projectId, "Pruning", "In winter.")
-        start.afterCreate(project.projectId, card.cardId)
+        // As the editor saves it.
+        val dir = File(dataDir, "drafts")
+        val saver = CardAutosaver(
+            scope = MainScope(), writer = HolderCardWriter, store = EditorRecoveryStore(dir),
+            projectId = project.projectId, parentCardId = null, initialCardId = null, initialSaved = null,
+            newCardTag = start.tag,
+        )
+        saver.onEdited(EditorSnapshot("Pruning", "In winter.", blank = false, cursor = 0))
+        assertTrue(runBlocking { saver.flush() })
+        val cardId = saver.cardId!!
 
-        assertEquals("In winter.", HolderNative.getCardContent(project.projectId, card.cardId))
-        val tags = HolderNative.cardTags(project.projectId, card.cardId)
+        assertEquals("In winter.", HolderNative.getCardContent(project.projectId, cardId))
+        val tags = HolderNative.cardTags(project.projectId, cardId)
         assertEquals(listOf("garden/roses"), tags.tags)
         assertEquals(listOf("garden/roses"), tags.removable)
     }

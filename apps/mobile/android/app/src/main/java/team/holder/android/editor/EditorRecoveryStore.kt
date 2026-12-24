@@ -33,6 +33,8 @@ class EditorRecoveryStore(private val dir: File) {
         /** Cursor offset in the editor's body text, so a restored session lands where it was. */
         val cursor: Int,
         val updatedAt: Long,
+        /** A tag the card still has to be given: it isn't in the text. */
+        val tag: String? = null,
     )
 
     /** Writes atomically (temp file + rename), so a kill mid-write leaves the previous copy. */
@@ -46,6 +48,7 @@ class EditorRecoveryStore(private val dir: File) {
             .put("content", draft.content)
             .put("cursor", draft.cursor)
             .put("updatedAt", draft.updatedAt)
+            .put("tag", draft.tag ?: JSONObject.NULL)
         val target = fileFor(draft.key)
         val temp = File(dir, "${target.name}.tmp")
         temp.writeText(json.toString())
@@ -79,6 +82,7 @@ class EditorRecoveryStore(private val dir: File) {
             content = json.getString("content"),
             cursor = json.optInt("cursor", 0),
             updatedAt = json.optLong("updatedAt", 0L),
+            tag = json.optString("tag").takeUnless { json.isNull("tag") || it.isEmpty() },
         )
     }.getOrNull()
 
