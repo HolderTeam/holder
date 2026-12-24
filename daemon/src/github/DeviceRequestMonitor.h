@@ -4,6 +4,7 @@
 #pragma once
 
 #include "api/Contract.h"
+#include "github/DeviceApproval.h"
 #include "github/GitHubClient.h"
 #include "github/SharingSettings.h"
 #include "platform/Signal.h"
@@ -55,6 +56,7 @@ struct HiddenRepository {
 };
 
 struct DeviceRequests {
+  std::optional<long long> account_id; // whose these are
   std::vector<PendingRequest> pending;
   std::vector<AddedDevice> added; // automatically, since the daemon started; the latest last
   std::vector<HiddenRepository> hidden; // whose requests can't be found
@@ -86,6 +88,16 @@ class DeviceRequestMonitor {
   int check();
   DeviceRequests requests() const;
 
+  // As approve_device and decline_device, for the owner, on one of [project_id]'s requests. A check
+  // running now finishes first, so the two never work on the same request. Throws GitHubError.
+  Approval approve(const std::string& project_id, const ShownRequest& shown);
+  DeclineOutcome decline(
+      const std::string& project_id,
+      const std::string& repository,
+      std::int32_t issue_number,
+      const std::optional<holder::contract::DeviceRequest>& shown
+  );
+
  private:
   struct ProjectCheck {
     std::vector<PendingRequest> pending;
@@ -93,6 +105,9 @@ class DeviceRequestMonitor {
     std::optional<GitHubError> stopped; // what ended the check early, for every project
   };
 
+  SignedInClient signed_in_client() const;
+  // Changes what is known of a request before the next check: gone, or able to sync.
+  void update(const std::string& project_id, std::int32_t issue_number, bool gone);
   ProjectCheck check_project(
       GitHubClient& client,
       const std::string& project_id,

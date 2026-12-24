@@ -489,6 +489,7 @@ add_executable(holderd
   src/api/AssetImportWrite.cpp
   src/api/ProviderCredentials.cpp
   src/api/ProviderSignIn.cpp
+  src/api/GitHubSharing.cpp
   src/api/ProviderSettings.cpp
   src/api/Listener.cpp
   src/api/AiNudges.cpp
@@ -764,6 +765,7 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Support.cpp
   ${HOLDER_CLI_DIR}/src/commands/ai.cpp
+  ${HOLDER_CLI_DIR}/src/commands/github.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp
   ${HOLDER_CLI_DIR}/src/commands/history.cpp

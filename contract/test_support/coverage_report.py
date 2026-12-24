@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 from compiler.pipeline import Compiler, ContractSource
 
 from .coverage_catalog import BEHAVIOR_LIMITS, GAPS, NATIVE, OTHER_TRANSPORT_GAPS, SCENARIOS, STATE_MACHINE
-from .schema_scope import SERVICE_UNAVAILABLE_OPERATIONS, STREAM_EXCLUSIONS, positive_acceptance_limits
+from .schema_scope import SCHEMA_EXCLUSIONS, SERVICE_UNAVAILABLE_OPERATIONS, positive_acceptance_limits
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCATION_TEST = "test_location_binding"
@@ -120,7 +120,7 @@ def inventory(ir) -> list[Row]:
                 )
                 scenarios.setdefault((name, transport), []).append(evidence)
     gap_by_name = {name: reason for reason, names in GAPS.items() for name in names.split()}
-    extra = set(OTHER_TRANSPORT_GAPS) | set(BEHAVIOR_LIMITS) | STREAM_EXCLUSIONS.keys() | SERVICE_UNAVAILABLE_OPERATIONS
+    extra = set(OTHER_TRANSPORT_GAPS) | set(BEHAVIOR_LIMITS) | SCHEMA_EXCLUSIONS.keys() | SERVICE_UNAVAILABLE_OPERATIONS
     if stale_notes := sorted(extra - operations.keys()):
         raise ValueError(f"stale coverage notes: {stale_notes}")
 
@@ -132,7 +132,7 @@ def inventory(ir) -> list[Row]:
             raise ValueError(f"{name}: no public transport")
         if name in NATIVE and NATIVE[name][0] not in transports:
             raise ValueError(f"{name}: native evidence names an unavailable transport")
-        if (name in {LOCATION_OPERATION, *STREAM_EXCLUSIONS, *SERVICE_UNAVAILABLE_OPERATIONS}) and "HTTP" not in transports:
+        if (name in {LOCATION_OPERATION, *SCHEMA_EXCLUSIONS, *SERVICE_UNAVAILABLE_OPERATIONS}) and "HTTP" not in transports:
             raise ValueError(f"{name}: HTTP evidence names an unavailable transport")
         for transport in transports:
             schema = []
@@ -157,8 +157,8 @@ def inventory(ir) -> list[Row]:
                 behavior.append(evidence)
             if transport == "HTTP":
                 binding = http[name]
-                if name in STREAM_EXCLUSIONS:
-                    schema_notes.append(STREAM_EXCLUSIONS[name])
+                if name in SCHEMA_EXCLUSIONS:
+                    schema_notes.append(SCHEMA_EXCLUSIONS[name])
                 else:
                     test = f"{SCHEMA_TEST}[{binding.method} {binding.path}]"
                     schema.append(

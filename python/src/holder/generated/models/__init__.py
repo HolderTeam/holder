@@ -179,7 +179,9 @@ from .conflict_version_edited_on import ConflictVersionEditedOn
 from .delete_projects_project_id_cards_card_id_children import (
     DeleteProjectsProjectIdCardsCardIdChildren,
 )
+from .device_key_owner import DeviceKeyOwner
 from .device_request import DeviceRequest
+from .device_request_decision import DeviceRequestDecision
 from .device_request_message_request import DeviceRequestMessageRequest
 from .document_revision import DocumentRevision
 from .document_title import DocumentTitle
@@ -224,6 +226,48 @@ from .get_projects_project_id_cards_order import GetProjectsProjectIdCardsOrder
 from .get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
+from .git_hub_account import GitHubAccount
+from .git_hub_account_status import GitHubAccountStatus
+from .git_hub_account_status_response import GitHubAccountStatusResponse
+from .git_hub_added_device import GitHubAddedDevice
+from .git_hub_approval_outcome import GitHubApprovalOutcome
+from .git_hub_automatic_approval import GitHubAutomaticApproval
+from .git_hub_automatic_approval_response import GitHubAutomaticApprovalResponse
+from .git_hub_cancellation_outcome import GitHubCancellationOutcome
+from .git_hub_cancellation_result import GitHubCancellationResult
+from .git_hub_cancellation_result_response import GitHubCancellationResultResponse
+from .git_hub_contributor import GitHubContributor
+from .git_hub_contributor_removal import GitHubContributorRemoval
+from .git_hub_contributor_removal_response import GitHubContributorRemovalResponse
+from .git_hub_contributors import GitHubContributors
+from .git_hub_contributors_response import GitHubContributorsResponse
+from .git_hub_decline_outcome import GitHubDeclineOutcome
+from .git_hub_device_approval import GitHubDeviceApproval
+from .git_hub_device_approval_result import GitHubDeviceApprovalResult
+from .git_hub_device_approval_result_response import GitHubDeviceApprovalResultResponse
+from .git_hub_device_decline import GitHubDeviceDecline
+from .git_hub_device_decline_result import GitHubDeviceDeclineResult
+from .git_hub_device_decline_result_response import GitHubDeviceDeclineResultResponse
+from .git_hub_device_outcome import GitHubDeviceOutcome
+from .git_hub_device_removal import GitHubDeviceRemoval
+from .git_hub_device_removal_response import GitHubDeviceRemovalResponse
+from .git_hub_device_requests import GitHubDeviceRequests
+from .git_hub_device_requests_response import GitHubDeviceRequestsResponse
+from .git_hub_hidden_repository import GitHubHiddenRepository
+from .git_hub_invitation import GitHubInvitation
+from .git_hub_invitation_outcome import GitHubInvitationOutcome
+from .git_hub_invitation_request import GitHubInvitationRequest
+from .git_hub_invitation_result import GitHubInvitationResult
+from .git_hub_invitation_result_response import GitHubInvitationResultResponse
+from .git_hub_pending_request import GitHubPendingRequest
+from .git_hub_problem import GitHubProblem
+from .git_hub_project_sharing import GitHubProjectSharing
+from .git_hub_project_sharing_response import GitHubProjectSharingResponse
+from .git_hub_removal_outcome import GitHubRemovalOutcome
+from .git_hub_repository_access import GitHubRepositoryAccess
+from .git_hub_sign_in import GitHubSignIn
+from .git_hub_sign_in_response import GitHubSignInResponse
+from .git_hub_sign_in_status import GitHubSignInStatus
 from .google_drive_authorization import GoogleDriveAuthorization
 from .google_drive_authorize_response import GoogleDriveAuthorizeResponse
 from .health_data import HealthData
@@ -598,7 +642,9 @@ __all__ = (
     "ConflictResolutionResultResponse",
     "ConflictVersionEditedOn",
     "DeleteProjectsProjectIdCardsCardIdChildren",
+    "DeviceKeyOwner",
     "DeviceRequest",
+    "DeviceRequestDecision",
     "DeviceRequestMessageRequest",
     "DocumentRevision",
     "DocumentTitle",
@@ -635,6 +681,48 @@ __all__ = (
     "GetProjectsProjectIdCardsCardIdBacklinksScope",
     "GetProjectsProjectIdCardsOrder",
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
+    "GitHubAccount",
+    "GitHubAccountStatus",
+    "GitHubAccountStatusResponse",
+    "GitHubAddedDevice",
+    "GitHubApprovalOutcome",
+    "GitHubAutomaticApproval",
+    "GitHubAutomaticApprovalResponse",
+    "GitHubCancellationOutcome",
+    "GitHubCancellationResult",
+    "GitHubCancellationResultResponse",
+    "GitHubContributor",
+    "GitHubContributorRemoval",
+    "GitHubContributorRemovalResponse",
+    "GitHubContributors",
+    "GitHubContributorsResponse",
+    "GitHubDeclineOutcome",
+    "GitHubDeviceApproval",
+    "GitHubDeviceApprovalResult",
+    "GitHubDeviceApprovalResultResponse",
+    "GitHubDeviceDecline",
+    "GitHubDeviceDeclineResult",
+    "GitHubDeviceDeclineResultResponse",
+    "GitHubDeviceOutcome",
+    "GitHubDeviceRemoval",
+    "GitHubDeviceRemovalResponse",
+    "GitHubDeviceRequests",
+    "GitHubDeviceRequestsResponse",
+    "GitHubHiddenRepository",
+    "GitHubInvitation",
+    "GitHubInvitationOutcome",
+    "GitHubInvitationRequest",
+    "GitHubInvitationResult",
+    "GitHubInvitationResultResponse",
+    "GitHubPendingRequest",
+    "GitHubProblem",
+    "GitHubProjectSharing",
+    "GitHubProjectSharingResponse",
+    "GitHubRemovalOutcome",
+    "GitHubRepositoryAccess",
+    "GitHubSignIn",
+    "GitHubSignInResponse",
+    "GitHubSignInStatus",
     "GoogleDriveAuthorization",
     "GoogleDriveAuthorizeResponse",
     "HealthData",

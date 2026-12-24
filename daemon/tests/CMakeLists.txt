@@ -135,6 +135,7 @@ add_executable(holder_daemon_tests
   Cli_test.cpp
   HolderCtl_test.cpp
   HolderCtlSync_test.cpp
+  HttpGitHub_test.cpp
   HolderCtlDownload_test.cpp
   HolderCtlExport_test.cpp
   HolderCtlEnsure_test.cpp
@@ -205,6 +206,7 @@ add_executable(holder_daemon_tests
   ../src/api/AssetImportWrite.cpp
   ../src/api/ProviderCredentials.cpp
   ../src/api/ProviderSignIn.cpp
+  ../src/api/GitHubSharing.cpp
   ../src/api/ProviderSettings.cpp
   ../src/api/Listener.cpp
   ../src/api/AiNudges.cpp

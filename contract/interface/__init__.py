@@ -29,6 +29,7 @@ DECLARATION_ORDER = (
     "maintenance.rebuild",
     "messages.models",
     "messages.device_requests",
+    "github.models",
     "recovery.models",
     "recovery.errors",
     "recovery.snapshot",

@@ -15,6 +15,7 @@ from .errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, Not
 from .events import operations as event_operations
 from .extractions import operations as extraction_operations
 from .git import operations as git_operations
+from .github import operations as github_operations
 from .history import operations as history_operations
 from .history.errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
 from .links import operations as link_operations
@@ -78,5 +79,6 @@ daemon_operations.register(contract)
 event_operations.register(contract)
 document_operations.register(contract)
 ai_operations.register(contract)
+github_operations.register(contract)
 
 app = contract.app

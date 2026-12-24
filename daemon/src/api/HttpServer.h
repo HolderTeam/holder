@@ -22,6 +22,10 @@ namespace holder::card {
 class CardStore;
 }
 
+namespace holder::github {
+struct GitHubSharing;
+}
+
 namespace holder::api {
 
 class Listener;
@@ -45,7 +49,8 @@ class HttpServer {
       holder::llm::RunnerRegistry* runner_registry = nullptr,
       holder::api::ConcurrencyProfile concurrency = {},
       std::optional<mcp::Access> mcp_access = std::nullopt,
-      TranslationPreviewJobs* translation_jobs = nullptr
+      TranslationPreviewJobs* translation_jobs = nullptr,
+      github::GitHubSharing* github_sharing = nullptr
   );
   ~HttpServer();
 
@@ -69,6 +74,7 @@ class HttpServer {
   holder::api::ConcurrencyProfile concurrency_;
   std::optional<mcp::Access> mcp_access_;
   TranslationPreviewJobs* translation_jobs_;
+  github::GitHubSharing* github_sharing_;
   std::unique_ptr<auth::chadjeopardy::SessionManager> provider_sessions_;
   std::unique_ptr<Listener> listener_;
 };

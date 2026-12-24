@@ -214,7 +214,8 @@ Listener::Listener(
     holder::api::ConcurrencyProfile concurrency,
     const mcp::Access* mcp_access,
     TranslationPreviewJobs* translation_jobs,
-    auth::chadjeopardy::SessionManager* provider_sessions
+    auth::chadjeopardy::SessionManager* provider_sessions,
+    github::GitHubSharing* github_sharing
 )
     : acceptor_(ioc_),
       bind_(std::move(bind)),
@@ -230,7 +231,8 @@ Listener::Listener(
       concurrency_(concurrency),
       mcp_access_(mcp_access),
       translation_jobs_(translation_jobs),
-      provider_sessions_(provider_sessions) {}
+      provider_sessions_(provider_sessions),
+      github_sharing_(github_sharing) {}
 
 Listener::BoundInfo Listener::start() {
   boost::system::error_code ec;
@@ -750,7 +752,8 @@ void Listener::run_lane_worker(
         events_.get(),
         mcp_access_,
         translation_jobs_,
-        provider_sessions_
+        provider_sessions_,
+        github_sharing_
     );
     auto response = session.execute();
     if (lane == Session::RequestLane::Save) saves_running_.fetch_sub(1);
@@ -832,7 +835,8 @@ void Listener::run_general_worker() {
         events_.get(),
         mcp_access_,
         translation_jobs_,
-        provider_sessions_
+        provider_sessions_,
+        github_sharing_
     );
     auto response = session.execute();
     if (response.has_value()) {

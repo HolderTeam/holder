@@ -18,6 +18,7 @@
 #include "core/ConcurrencyProfilePolicy.h"
 #include "git/GitOps.h"
 #include "github/DeviceRequestMonitor.h"
+#include "github/GitHubSharing.h"
 #include "github/GitHubSignIn.h"
 #include "github/SharingSettings.h"
 #include "index/FtsIndexer.h"
@@ -52,6 +53,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -160,6 +162,17 @@ void backfill_project_manifests(holder::platform::Db& db) {
 
 // What the device request monitor works with. It runs on its own thread, so it opens the database
 // itself each time, as the sync worker does.
+// Keeps a daemon that is stopping from waiting for several more answers from GitHub.
+std::function<void()> stop_with_daemon(const holder::core::SignalHandler& signals) {
+  return [&signals] {
+    if (signals.is_requested())
+      throw holder::github::GitHubError(
+          holder::github::ErrorKind::Offline,
+          "the daemon is stopping"
+      );
+  };
+}
+
 holder::github::DeviceRequestMonitorOptions device_request_options(
     const std::filesystem::path& db_path,
     holder::github::GitHubSignIn& sign_in,
@@ -167,13 +180,7 @@ holder::github::DeviceRequestMonitorOptions device_request_options(
 ) {
   holder::github::DeviceRequestMonitorOptions options;
   options.client = [&sign_in, &signals] {
-    return sign_in.client([&signals] {
-      if (signals.is_requested())
-        throw holder::github::GitHubError(
-            holder::github::ErrorKind::Offline,
-            "the daemon is stopping"
-        );
-    });
+    return sign_in.client(stop_with_daemon(signals));
   };
   options.projects = [db_path] {
     holder::platform::Db db;
@@ -481,6 +488,19 @@ int run_daemon(int argc, char* argv[]) {
       concurrency.writer_workers
   );
   auto translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);
+  // Before the server, whose routes use it, so that it outlives them.
+  holder::github::GitHubSignIn github_sign_in(*secret_store);
+  holder::github::SharingSettings sharing_settings(paths.server_dir() / "github-sharing.json");
+  holder::github::DeviceRequestMonitor device_requests(
+      sharing_settings,
+      device_request_options(paths.db_path(), github_sign_in, signals)
+  );
+  holder::github::GitHubSharing github_sharing{
+      github_sign_in,
+      sharing_settings,
+      device_requests,
+      stop_with_daemon(signals),
+  };
   holder::api::HttpServer server(
       bind,
       port,
@@ -492,7 +512,8 @@ int run_daemon(int argc, char* argv[]) {
       &runner_registry,
       concurrency,
       std::move(mcp_access),
-      translation_jobs.get()
+      translation_jobs.get(),
+      &github_sharing
   );
   const auto bound = server.start();
 
@@ -502,14 +523,6 @@ int run_daemon(int argc, char* argv[]) {
   });
   SyncThreadGuard sync_thread(signals, std::move(sync_worker_thread));
 
-  holder::github::GitHubSignIn github_sign_in(*secret_store);
-  const holder::github::SharingSettings sharing_settings(
-      paths.server_dir() / "github-sharing.json"
-  );
-  holder::github::DeviceRequestMonitor device_requests(
-      sharing_settings,
-      device_request_options(paths.db_path(), github_sign_in, signals)
-  );
   std::thread device_requests_thread([&device_requests, &signals]() { // LCOV_EXCL_LINE
     device_requests.run(signals);
   });

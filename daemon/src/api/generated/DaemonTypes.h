@@ -1,5 +1,5 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, history, language, links, locations, maintenance, messages, milestones, pagination,
+// git, github, history, language, links, locations, maintenance, messages, milestones, pagination,
 // planning, projects, recovery, resources, runtime, search, text, titles, trash) by compiler. Do
 // not edit; change the contract, then run make -C contract update.
 //
@@ -34,6 +34,9 @@ class SecretStore;
 namespace holder::auth::chadjeopardy {
 class SessionManager;
 }
+namespace holder::github {
+struct GitHubSharing;
+}
 
 namespace holder::api::support {
 class EventService;
@@ -42,6 +45,130 @@ struct RequestSocket;
 
 namespace holder::api {
 class TranslationPreviewJobs;
+struct GitHubAccount {
+  long long account_id{};
+  std::string login{};
+};
+
+struct GitHubAccountStatus {
+  std::optional<holder::api::GitHubAccount> account{};
+  bool needs_sign_in{};
+};
+
+struct GitHubSignIn {
+  std::string attempt_id{};
+  std::string status{};
+  std::optional<std::string> user_code{};
+  std::string verification_url{};
+  long long expires_at{};
+  std::optional<std::string> message{};
+};
+
+struct GitHubPendingRequest {
+  std::string project_id{};
+  std::string repository{};
+  std::int32_t issue_number{};
+  holder::api::GitHubAccount author{};
+  std::optional<holder::contract::DeviceRequest> request{};
+  std::optional<std::string> key_fingerprint{};
+  bool has_access{};
+};
+
+struct GitHubAddedDevice {
+  std::string project_id{};
+  std::string repository{};
+  std::int32_t issue_number{};
+  std::string login{};
+  std::optional<std::string> device_name{};
+  long long added_at{};
+};
+
+struct GitHubHiddenRepository {
+  std::string project_id{};
+  std::string repository{};
+};
+
+struct GitHubDeviceRequests {
+  std::vector<holder::api::GitHubPendingRequest> pending{};
+  std::vector<holder::api::GitHubAddedDevice> added{};
+  std::vector<holder::api::GitHubHiddenRepository> hidden{};
+  std::optional<long long> checked_at{};
+  std::optional<std::string> problem{};
+};
+
+struct GitHubProjectSharing {
+  std::optional<std::string> repository{};
+  std::optional<std::string> access{};
+  bool automatic_approval{};
+};
+
+struct GitHubAutomaticApproval {
+  bool enabled{};
+};
+
+struct GitHubContributor {
+  long long account_id{};
+  std::string login{};
+  bool owner{};
+};
+
+struct GitHubInvitation {
+  long long invitation_id{};
+  std::string login{};
+  bool expired{};
+};
+
+struct GitHubContributors {
+  std::vector<holder::api::GitHubContributor> members{};
+  std::vector<holder::api::GitHubInvitation> invitations{};
+  std::vector<holder::contract::DeviceKeyOwner> devices_still_syncing{};
+};
+
+struct GitHubInvitationRequest {
+  std::string login{};
+};
+
+struct GitHubInvitationResult {
+  std::string outcome{};
+};
+
+struct GitHubCancellationResult {
+  std::string outcome{};
+};
+
+struct GitHubDeviceRemoval {
+  long long deploy_key_id{};
+  std::string outcome{};
+};
+
+struct GitHubContributorRemoval {
+  std::string outcome{};
+  bool account_gone{};
+  std::vector<holder::api::GitHubDeviceRemoval> devices{};
+  bool records_unread{};
+  std::optional<std::string> problem{};
+};
+
+struct GitHubDeviceApproval {
+  long long author_id{};
+  holder::contract::DeviceRequest request{};
+};
+
+struct GitHubDeviceApprovalResult {
+  std::string outcome{};
+  std::string decision{};
+  std::optional<std::string> login{};
+  std::optional<std::string> message{};
+};
+
+struct GitHubDeviceDecline {
+  std::optional<holder::contract::DeviceRequest> request{};
+};
+
+struct GitHubDeviceDeclineResult {
+  std::string outcome{};
+};
+
 struct AiProviderSignIn {
   std::string id{};
   std::string status{};
@@ -874,6 +1001,100 @@ struct ExtractionDecision {
 struct ExtractionPreviewDiscard {
   bool discarded{};
 };
+
+holder::api::GitHubAccountStatus get_github_account(holder::github::GitHubSharing* github_sharing);
+
+holder::api::GitHubAccountStatus sign_out_of_github(holder::github::GitHubSharing* github_sharing);
+
+holder::api::GitHubSignIn start_github_sign_in(holder::github::GitHubSharing* github_sharing);
+
+holder::api::GitHubSignIn get_github_sign_in(
+    holder::github::GitHubSharing* github_sharing,
+    std::string attempt_id
+);
+
+holder::api::GitHubSignIn cancel_github_sign_in(
+    holder::github::GitHubSharing* github_sharing,
+    std::string attempt_id
+);
+
+holder::api::GitHubDeviceRequests list_github_device_requests(
+    holder::github::GitHubSharing* github_sharing,
+    std::optional<std::string> project_id
+);
+
+holder::api::GitHubDeviceRequests check_github_device_requests(
+    holder::github::GitHubSharing* github_sharing
+);
+
+holder::api::GitHubProjectSharing get_project_github_sharing(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id
+);
+
+holder::api::GitHubAutomaticApproval set_github_automatic_approval(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    holder::api::GitHubAutomaticApproval request
+);
+
+holder::api::GitHubContributors list_github_contributors(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id
+);
+
+holder::api::GitHubInvitationResult invite_github_contributor(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    holder::api::GitHubInvitationRequest request
+);
+
+holder::api::GitHubCancellationResult cancel_github_invitation(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    std::string invitation_id,
+    std::string login
+);
+
+holder::api::GitHubContributorRemoval remove_github_contributor(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string project_id,
+    std::string account_id
+);
+
+holder::api::GitHubDeviceRemoval remove_github_device(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string project_id,
+    std::string deploy_key_id,
+    bool only_if_left_over
+);
+
+holder::api::GitHubDeviceApprovalResult approve_github_device_request(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    std::string issue_number,
+    holder::api::GitHubDeviceApproval request
+);
+
+holder::api::GitHubDeviceDeclineResult decline_github_device_request(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    std::string issue_number,
+    holder::api::GitHubDeviceDecline request
+);
 
 holder::api::AiProviderSignInResponse start_provider_sign_in(
     holder::auth::chadjeopardy::SessionManager* provider_sessions,

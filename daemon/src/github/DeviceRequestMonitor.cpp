@@ -97,6 +97,7 @@ int DeviceRequestMonitor::check() {
     left_open_.clear();
     std::lock_guard lock(state_mutex_);
     state_ = {};
+    state_.account_id = account_id_;
   }
   const auto before = requests();
   std::vector<PendingRequest> pending;
@@ -238,6 +239,68 @@ bool DeviceRequestMonitor::approved(
   }
   // One request's trouble shouldn't hide the others: this one waits for the owner.
   return false;
+}
+
+SignedInClient DeviceRequestMonitor::signed_in_client() const {
+  auto client = options_.client();
+  if (!client) throw GitHubError(ErrorKind::Unauthorized, "Sign in to GitHub to continue.");
+  return std::move(*client);
+}
+
+void DeviceRequestMonitor::update(
+    const std::string& project_id,
+    std::int32_t issue_number,
+    bool gone
+) {
+  const auto is_it = [&](const PendingRequest& request) {
+    return request.project_id == project_id && request.issue_number == issue_number;
+  };
+  std::lock_guard lock(state_mutex_);
+  if (gone) {
+    std::erase_if(state_.pending, is_it);
+  } else {
+    for (auto& request : state_.pending)
+      if (is_it(request)) request.has_access = true;
+  }
+}
+
+Approval DeviceRequestMonitor::approve(const std::string& project_id, const ShownRequest& shown) {
+  std::lock_guard one_check(check_mutex_);
+  auto client = signed_in_client();
+  auto approval = approve_device(
+      client.client,
+      shown,
+      false,
+      [&](const holder::contract::ProjectDevice& device, std::optional<long long> replaced) {
+        options_.record(project_id, device, replaced);
+      }
+  );
+  if (approval.status == ApprovalStatus::Added) {
+    left_open_.erase(shown.repository + "#" + std::to_string(shown.issue_number));
+    update(project_id, shown.issue_number, true);
+  } else if (approval.status == ApprovalStatus::AddedNotRecorded ||
+             approval.status == ApprovalStatus::AddedNotClosed) {
+    update(project_id, shown.issue_number, false);
+  }
+  return approval;
+}
+
+DeclineOutcome DeviceRequestMonitor::decline(
+    const std::string& project_id,
+    const std::string& repository,
+    std::int32_t issue_number,
+    const std::optional<holder::contract::DeviceRequest>& shown
+) {
+  std::lock_guard one_check(check_mutex_);
+  auto client = signed_in_client();
+  const auto outcome = decline_device(client.client, repository, issue_number, shown);
+  if (outcome == DeclineOutcome::HasAccess) {
+    update(project_id, issue_number, false);
+  } else {
+    left_open_.erase(repository + "#" + std::to_string(issue_number));
+    update(project_id, issue_number, true);
+  }
+  return outcome;
 }
 
 DeviceRequests DeviceRequestMonitor::requests() const {

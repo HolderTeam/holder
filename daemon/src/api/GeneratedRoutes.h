@@ -13,6 +13,10 @@ namespace holder::auth::chadjeopardy {
 class SessionManager;
 }
 
+namespace holder::github {
+struct GitHubSharing;
+}
+
 namespace holder::platform {
 class Db;
 }
@@ -65,7 +69,8 @@ bool dispatch_generated_routes(
     boost::asio::ip::tcp::socket* socket = nullptr,
     std::optional<GeneratedFileResponse>* file = nullptr,
     TranslationPreviewJobs* translation_jobs = nullptr,
-    auth::chadjeopardy::SessionManager* provider_sessions = nullptr
+    auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
+    github::GitHubSharing* github_sharing = nullptr
 );
 
 } // namespace holder::api
