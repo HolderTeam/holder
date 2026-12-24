@@ -52,7 +52,7 @@ std::string card_file(
   card.rel_path = holder::core::card_rel_path(card_id);
   card.created_at = 1;
   card.updated_at = 2;
-  return holder::core::render_card_front_matter(card, {}, {}) + body;
+  return holder::core::render_card_front_matter(card, {}, {}, {}) + body;
 }
 
 std::string card_file_with_metadata(
@@ -61,7 +61,7 @@ std::string card_file_with_metadata(
     const std::vector<holder::model::Milestone>& milestones,
     const std::string& body
 ) {
-  return holder::core::render_card_front_matter(card, links, milestones) + body;
+  return holder::core::render_card_front_matter(card, links, milestones, {}) + body;
 }
 
 void write_commit(
@@ -1461,4 +1461,33 @@ TEST_CASE("Card history stops at the card's creation", "[history][git]") {
   CHECK(page.entries.front().kind == "created");
   CHECK_FALSE(page.scan_limited);
   CHECK_FALSE(page.next_cursor.has_value());
+}
+
+TEST_CASE("Card history names a change of tags", "[history][git]") {
+  const auto root = history_temp_dir();
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  holder::model::Card card;
+  card.card_id = "abcd-tags";
+  card.project_id = "project-history";
+  card.title = "Card";
+  card.rel_path = holder::core::card_rel_path(card.card_id);
+  const auto commit = [&](const std::vector<std::string>& tags, const std::string& message) {
+    repo.write_file(
+        card.rel_path,
+        holder::core::render_card_front_matter(card, {}, {}, tags) + "Body\n"
+    );
+    repo.stage_path(card.rel_path);
+    repo.commit(message);
+  };
+  commit({}, "Add card Card");
+  commit({"worms"}, "Update card Card");
+
+  holder::model::Project project;
+  project.project_id = "project-history";
+  project.root_path = root.string();
+  project.privacy_mode = "plain";
+  const auto page = holder::history::CardHistoryService().list(project, card.card_id);
+  REQUIRE(page.entries.size() == 2);
+  CHECK(page.entries.front().summary == "Changed tags");
 }

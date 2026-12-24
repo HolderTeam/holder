@@ -141,6 +141,7 @@ struct CardRecord {
   std::string body;
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
+  std::vector<std::string> tags;
 };
 
 bool is_sha256(const std::string& value) {
@@ -370,9 +371,8 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   auto load_card_file = [&](const std::filesystem::path& path, bool is_trash) {
     const auto actual_rel = relative_path_string(root, path);
     const auto plain = decode_blob_for_project(project, fs.read_file(path));
-    const auto parsed = holder::core::parse_card_file(plain);
-    const bool has_header = plain.rfind("---\n", 0) == 0 || plain.rfind("---\r\n", 0) == 0;
-    if (has_header && !parsed.has_front_matter) {
+    auto parsed = holder::core::parse_card_file(plain, path.stem().string());
+    if (parsed.unreadable_front_matter) {
       throw std::runtime_error(actual_rel + ": invalid card front matter");
     }
     holder::model::Card card = parsed.card;
@@ -422,21 +422,10 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     CardRecord record;
     record.card = std::move(card);
     record.body = parsed.body;
+    record.tags = parsed.tags;
+    holder::core::assign_to_card(parsed, record.card);
     record.links = parsed.links;
-    for (auto& link : record.links) {
-      link.project_id = record.card.project_id;
-      link.from_card_id = record.card.card_id;
-      if (link.to_type.empty()) link.to_type = "card";
-      if (link.kind.empty()) link.kind = "ref";
-      if (link.created_at <= 0) link.created_at = record.card.created_at;
-    }
     record.milestones = parsed.milestones;
-    for (auto& milestone : record.milestones) {
-      milestone.project_id = record.card.project_id;
-      milestone.card_id = record.card.card_id;
-      if (milestone.created_at <= 0) milestone.created_at = record.card.created_at;
-      if (milestone.updated_at <= 0) milestone.updated_at = milestone.created_at;
-    }
     card_records.push_back(std::move(record));
   };
 
@@ -467,17 +456,18 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
               record.card.card_id,
               record.card.project_id,
               record.card.title,
-              record.body
+              record.body,
+              record.tags
           );
         }
-        const auto extracted_tags = holder::core::extract_tags(record.body);
+        const auto tags = holder::core::card_tags(record.tags, record.body);
         tag_repo.set_tags_for_card(
             record.card.project_id,
             record.card.card_id,
-            extracted_tags,
+            tags,
             record.card.created_at
         );
-        stats.tags += extracted_tags.size();
+        stats.tags += tags.size();
 
         if (!record.milestones.empty()) {
           milestone_repo

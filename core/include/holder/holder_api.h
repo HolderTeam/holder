@@ -1378,11 +1378,12 @@ typedef struct holder_card {
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
   const char* content; /* The card's body. */
-  holder_string_list tags; /* The card's normalized tags. */
+  holder_string_list tags; /* The card's normalized tags: those Holder keeps with the card, and
+                              those written in its content. */
   holder_tag_occurrence_list tag_occurrences; /* Each tag written in the content, in order. */
-  holder_string_list removable_tags; /* The tags remove_card_tag would take off the card: each is on
-                                        its trailing tag line and nowhere else in its content. A tag
-                                        also written in prose stays until the content is edited. */
+  holder_string_list
+      removable_tags; /* The tags remove_card_tag would take off the card: those not written in its
+                         content. A tag written in the content stays until the content is edited. */
 } holder_card;
 
 /* Everything about a card except its content. */
@@ -2112,6 +2113,8 @@ typedef struct holder_recovery_snapshot_card {
   holder_recovery_snapshot_card_privacy_mode privacy_mode; /* That project's privacy mode. */
   const char* title; /* The card's title. */
   const char* content; /* The card's body. */
+  holder_string_list tags; /* The tags kept with the card, normalized. Tags written in its content
+                              are not listed. */
   const char* parent_card_id; /* The card's parent; null for a root card. Restore keeps a parent it
                                  also restores, and otherwise makes the card a root. May be NULL. */
   double sort_key; /* The card's place among its siblings; lower comes first. */
@@ -3449,8 +3452,8 @@ int holder_move_card(
 );
 
 /* Tag a card.
- * The tag is added to the card's trailing tag line, which is made when the card has none. A card
- * that already carries the tag, anywhere in its content, is left as it is. A card in the trash or
+ * The tag is kept with the card, apart from its content, which is not changed. A card that already
+ * carries the tag, kept with it or written in its content, is left as it is. A card in the trash or
  * in another project is not found. Errors: HOLDER_ERROR_NOT_FOUND,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
@@ -3465,12 +3468,10 @@ int holder_add_card_tag(
 );
 
 /* Take a tag off a card.
- * The tag is removed from the card's trailing tag line, and the line with it when it is left empty,
- * so that the card no longer carries it. A card that does not carry the tag is left as it is.
- * Holder does not rewrite prose, so a card that would still carry the tag in its prose is a
- * Conflict, and is left as it is. A card in the trash or in another project is not found. Errors:
- * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * A card that does not carry the tag is left as it is. Holder does not rewrite a card's content, so
+ * a tag that is written there is a Conflict, and the card is left as it is. A card in the trash or
+ * in another project is not found. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_remove_card_tag(
     holder_context* context,

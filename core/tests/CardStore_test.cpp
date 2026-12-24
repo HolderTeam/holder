@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -16,12 +17,14 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "index/FtsIndexer.h"
+#include "index/Reindexer.h"
 #include "model/Card.h"
 #include "model/CardLink.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
 
 #include <git2.h>
 
@@ -1247,13 +1250,13 @@ TEST_CASE("CardStore complete pages read encrypted authoritative content", "[car
   const auto first = store.list_complete_page(project.project_id, std::nullopt, 1);
   REQUIRE(first.cards.size() == 1);
   REQUIRE(first.cards[0].card.card_id == "encpage1");
-  REQUIRE(first.cards[0].content == "first secret body");
+  REQUIRE(first.cards[0].text.content == "first secret body");
   REQUIRE(first.next_cursor == std::optional<std::string>("encpage1"));
 
   const auto second = store.list_complete_page(project.project_id, first.next_cursor, 1);
   REQUIRE(second.cards.size() == 1);
   REQUIRE(second.cards[0].card.card_id == "encpage2");
-  REQUIRE(second.cards[0].content == "second secret body");
+  REQUIRE(second.cards[0].text.content == "second secret body");
   REQUIRE_FALSE(second.next_cursor.has_value());
   REQUIRE_THROWS_WITH(
       store.list_complete_page(project.project_id, std::nullopt, 0),
@@ -1270,13 +1273,13 @@ TEST_CASE("CardStore complete pages read encrypted authoritative content", "[car
   // cursor; the same page works once its authoritative file is available again.
   CHECK(holder::card::CardRepo(db).count_all_not_deleted(project.project_id) == 2);
   CHECK(
-      store.list_complete_page(project.project_id, std::nullopt, 1).cards[0].content ==
+      store.list_complete_page(project.project_id, std::nullopt, 1).cards[0].text.content ==
       "first secret body"
   );
   std::filesystem::rename(path.string() + ".saved", path);
   const auto retried = store.list_complete_page(project.project_id, first.next_cursor, 1);
   REQUIRE(retried.cards.size() == 1);
-  CHECK(retried.cards[0].content == "second secret body");
+  CHECK(retried.cards[0].text.content == "second secret body");
   CHECK_FALSE(retried.next_cursor.has_value());
 }
 
@@ -1365,7 +1368,7 @@ TEST_CASE("CardStore move exercises error and no-op branches", "[cardstore]") {
   file_card.parent_card_id = std::optional<std::string>("parent-target");
   file_card.sort_key = 7.0;
   file_card.updated_at = 77;
-  const auto prewritten_raw = holder::core::render_card_front_matter(file_card, {}, {}) +
+  const auto prewritten_raw = holder::core::render_card_front_matter(file_card, {}, {}, {}) +
                               stale_parsed.body;
   holder::git::GitRepo stale_repo;
   stale_repo.open_or_init(project_root);
@@ -2161,264 +2164,273 @@ TEST_CASE("CardStore keeps milestones in sync across trash/restore/hard_delete",
   REQUIRE(milestones.list_for_card("proj-1", card.card_id).empty());
 }
 
-TEST_CASE("CardStore add_tag writes to the trailing tag line and reindexes", "[cardstore][tags]") {
-  const auto dir = make_temp_dir();
+namespace {
+
+using Tags = std::vector<std::string>;
+
+constexpr const char* kTagged = "11111111-1111-4111-8111-111111111111";
+constexpr const char* kOther = "22222222-2222-4222-8222-222222222222";
+
+struct TagFixture {
+  explicit TagFixture(const std::string& content) {
+    db.open(dir / "holder.db");
+    apply_schema(db);
+    create_project(db, "proj-1", (dir / "project_repo").string());
+    holder::model::Card card;
+    card.card_id = kTagged;
+    card.project_id = "proj-1";
+    card.title = "Card";
+    card.created_at = card.updated_at = 1;
+    store.create(card, content);
+  }
+
+  holder::card::TagResult add(const std::string& tag) {
+    return store.add_tag("proj-1", kTagged, tag, 2);
+  }
+  holder::card::TagResult remove(const std::string& tag) {
+    return store.remove_tag("proj-1", kTagged, tag, 3);
+  }
+  // The tags listed in the card's file.
+  Tags listed() { return store.get_text(*store.get(kTagged))->tags; }
+  std::string content() { return *store.get_content(*store.get(kTagged)); }
+  Tags indexed() { return holder::card::TagRepo(db).list_tags_for_card("proj-1", kTagged); }
+  bool found(const std::string& query) { return !fts.search_cards("proj-1", query, 10, 0).empty(); }
+
+  std::filesystem::path dir = make_temp_dir();
   holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
+  holder::index::FtsIndexer fts{db};
+  holder::card::CardStore store{db, &fts};
+};
 
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-  holder::card::TagRepo tags(db);
+} // namespace
 
-  holder::model::Card card;
-  card.card_id = "addtag1";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Some useful thing");
+TEST_CASE("CardStore keeps added tags in the front matter, not the text", "[cardstore][tags]") {
+  using holder::card::TagResult;
+  TagFixture f("Mentions #prose here.\n\n#work");
 
-  REQUIRE(store.add_tag(card.card_id, "Work", 2) == holder::card::AddTagResult::Added);
-  REQUIRE(
-      store.get_content(store.get(card.card_id).value()).value() == "Some useful thing\n\n#work"
+  CHECK(f.add("Worms") == TagResult::Changed);
+  CHECK(f.add("garden/roses") == TagResult::Changed);
+  CHECK(f.listed() == Tags{"worms", "garden/roses"});
+  CHECK(f.content() == "Mentions #prose here.\n\n#work");
+  CHECK(f.indexed() == Tags{"garden/roses", "prose", "work", "worms"});
+  CHECK(f.found("worms"));
+  CHECK(f.found("roses"));
+  CHECK(f.store.get(kTagged)->updated_at == 2);
+
+  // The card already has these, listed or written.
+  CHECK(f.add("WORMS") == TagResult::Unchanged);
+  CHECK(f.add("Prose") == TagResult::Unchanged);
+  CHECK(f.add("work") == TagResult::Unchanged);
+  CHECK(f.listed() == Tags{"worms", "garden/roses"});
+
+  CHECK(f.remove("Worms") == TagResult::Changed);
+  CHECK(f.listed() == Tags{"garden/roses"});
+  CHECK(f.indexed() == Tags{"garden/roses", "prose", "work"});
+  CHECK_FALSE(f.found("worms"));
+  CHECK(f.remove("worms") == TagResult::Unchanged);
+  CHECK(f.remove("work") == TagResult::WrittenInText);
+  CHECK(f.content() == "Mentions #prose here.\n\n#work");
+
+  for (const std::string bad : {"", "123issue", "two words", "#hash"}) {
+    CHECK(f.add(bad) == TagResult::InvalidTag);
+    CHECK(f.remove(bad) == TagResult::InvalidTag);
+  }
+  CHECK(f.store.add_tag("proj-1", "missing", "todo", 4) == TagResult::CardNotFound);
+  CHECK(f.store.add_tag("missing", kTagged, "todo", 4) == TagResult::CardNotFound);
+}
+
+TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cardstore][tags]") {
+  TagFixture f("Body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  const auto write = [&](const std::string& text) {
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+  };
+  const auto read = [&] {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  holder::model::Milestone milestone;
+  milestone.project_id = "proj-1";
+  milestone.card_id = kTagged;
+  milestone.dates = {{"due", "2026-12-24", std::nullopt}};
+
+  write("# Moved here\n");
+  CHECK(f.add("worms") == holder::card::TagResult::Changed);
+  auto parsed = holder::core::parse_card_file(read());
+  CHECK(parsed.has_front_matter);
+  CHECK(parsed.card.card_id == kTagged);
+  CHECK(parsed.tags == Tags{"worms"});
+  CHECK(parsed.body == "# Moved here\n");
+
+  write("# Moved here\n");
+  f.store.add_milestone(milestone, 3);
+  parsed = holder::core::parse_card_file(read());
+  CHECK(parsed.has_front_matter);
+  CHECK(parsed.milestones.size() == 1);
+  CHECK(parsed.body == "# Moved here\n");
+
+  // A divider at the top is text.
+  write("---\n\n# Notes\n");
+  CHECK(f.add("soil") == holder::card::TagResult::Changed);
+  parsed = holder::core::parse_card_file(read());
+  CHECK(parsed.tags == Tags{"soil"});
+  CHECK(parsed.body == "---\n\n# Notes\n");
+
+  // Front matter that can't be read, or is another card's, is left as it is.
+  for (const std::string bad :
+       {"---\ntitle: [\n---\nBody",
+        "---\r\ntitle: [\r\n---\r\nBody",
+        "---\ncard_id: other\n---\nBody",
+        "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\n\"card_id\": 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\ncard_id : 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\ntitle: Card\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
+        "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody",
+        "---\n\n\"card_id\": 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
+        "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody",
+        "---\n\ncard_id : 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
+        "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody"}) {
+    write(bad);
+    CHECK_THROWS(f.add("soil"));
+    CHECK_THROWS(f.remove("worms"));
+    CHECK_THROWS(f.store.add_milestone(milestone, 4));
+    CHECK(read() == bad);
+  }
+}
+
+TEST_CASE("Tags and milestones keep what a file edited elsewhere holds", "[cardstore][tags]") {
+  TagFixture f("Body");
+  holder::model::Card other;
+  other.card_id = kOther;
+  other.project_id = "proj-1";
+  other.title = "Other";
+  other.created_at = other.updated_at = 1;
+  f.store.create(other, "Other body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  const auto rest = std::string("tags: [soil]\nlinks:\n  - {to: ") + kOther +
+                    ", kind: ref}\nmilestones:\n"
+                    "  - {milestone_id: m1, dates: [{role: due, date: \"2026-12-24\"}]}\n---\nBody";
+  // The project is the one the card is in, whatever the file says.
+  const std::string project = GENERATE("", "project_id: elsewhere\n");
+  const std::string mark = GENERATE("", "\xEF\xBB\xBF");
+  std::ofstream(path, std::ios::binary | std::ios::trunc)
+      << mark << "---\ncard_id: " << kTagged << "\n"
+      << project << rest;
+
+  const bool tag = GENERATE(true, false);
+  if (tag) {
+    CHECK(f.add("worms") == holder::card::TagResult::Changed);
+  } else {
+    holder::model::Milestone milestone;
+    milestone.project_id = "proj-1";
+    milestone.card_id = kTagged;
+    milestone.dates = {{"start", "2026-12-25", std::nullopt}};
+    f.store.add_milestone(milestone, 3);
+  }
+
+  std::ifstream in(path, std::ios::binary);
+  const auto parsed = holder::core::parse_card_file(
+      std::string(std::istreambuf_iterator<char>(in), {})
   );
-  REQUIRE(tags.list_tags_for_card("proj-1", card.card_id) == std::vector<std::string>{"work"});
-
-  REQUIRE(store.add_tag(card.card_id, "android", 3) == holder::card::AddTagResult::Added);
-  REQUIRE(
-      store.get_content(store.get(card.card_id).value()).value() ==
-      "Some useful thing\n\n#work #android"
+  CHECK(parsed.card.project_id == "proj-1");
+  CHECK(parsed.tags == (tag ? Tags{"soil", "worms"} : Tags{"soil"}));
+  CHECK(parsed.links.size() == 1);
+  CHECK(parsed.milestones.size() == (tag ? 1 : 2));
+  CHECK(parsed.body == "Body");
+  const auto links = holder::card::LinkRepo(f.db).list_outgoing("proj-1", kTagged);
+  REQUIRE(links.size() == 1);
+  // One with no date gets the card's, as in a rebuild.
+  CHECK(links[0].created_at == 1);
+  CHECK(parsed.links.at(0).created_at == 1);
+  CHECK(parsed.milestones.at(0).created_at == 1);
+  CHECK(
+      holder::card::MilestoneRepo(f.db).list_for_card("proj-1", kTagged).size() == (tag ? 1u : 2u)
   );
 }
 
-TEST_CASE(
-    "CardStore add_tag is idempotent for a tag already present anywhere",
-    "[cardstore][tags]"
-) {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-
-  holder::model::Card card;
-  card.card_id = "addtag2";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Mentions #android in prose.");
-
-  REQUIRE(store.add_tag(card.card_id, "Android", 2) == holder::card::AddTagResult::AlreadyPresent);
-  REQUIRE(
-      store.get_content(store.get(card.card_id).value()).value() == "Mentions #android in prose."
-  );
+TEST_CASE("CardStore counts a tag both listed and written once", "[cardstore][tags]") {
+  using holder::card::TagResult;
+  TagFixture f("Body");
+  REQUIRE(f.add("worms") == TagResult::Changed);
+  f.store.update_content(kTagged, "Body #worms", std::nullopt, 3);
+  CHECK(f.listed() == Tags{"worms"});
+  CHECK(f.indexed() == Tags{"worms"});
+  CHECK(f.remove("worms") == TagResult::WrittenInText);
+  CHECK(f.listed() == Tags{"worms"});
+  f.store.update_content(kTagged, "Body", std::nullopt, 4);
+  CHECK(f.remove("worms") == TagResult::Changed);
+  CHECK(f.indexed().empty());
 }
 
-TEST_CASE(
-    "CardStore add_tag rejects an invalid tag without changing the card",
-    "[cardstore][tags]"
-) {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
+TEST_CASE("Every CardStore write keeps a card's listed tags", "[cardstore][tags]") {
+  TagFixture f("Body");
+  REQUIRE(f.add("worms") == holder::card::TagResult::Changed);
+  const auto kept = [&] {
+    CHECK(f.listed() == Tags{"worms"});
+    CHECK(f.indexed() == Tags{"worms"});
+    CHECK(f.found("worms"));
+  };
+  holder::model::Card other;
+  other.card_id = kOther;
+  other.project_id = "proj-1";
+  other.title = "Other";
+  other.created_at = other.updated_at = 1;
+  f.store.create(other, "Other body");
 
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
+  f.store.update_content(kTagged, "New body", "New title", 3);
+  kept();
+  f.store.save_conflict_resolution("proj-1", kTagged, "Resolved", "Resolved body", 4);
+  kept();
+  f.store.move(kTagged, true, kOther, std::nullopt, 5);
+  kept();
+  f.store.move(kTagged, true, std::nullopt, 7.0, 6);
+  kept();
+  holder::card::CardPlacementRequest into;
+  into.intent = holder::card::CardPlacementIntent::Into;
+  into.target_card_id = kOther;
+  f.store.move_to("proj-1", kTagged, into, 7);
+  kept();
 
-  holder::model::Card card;
-  card.card_id = "addtag3";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Body");
+  holder::model::CardLink link;
+  link.project_id = "proj-1";
+  link.from_card_id = kTagged;
+  link.to_card_id = kOther;
+  link.to_type = "card";
+  link.kind = "ref";
+  link.created_at = 8;
+  holder::card::LinkRepo(f.db).upsert_links("proj-1", kTagged, {link});
+  f.store.update_links(kTagged, 8);
+  kept();
+  f.store.update_milestones(kTagged, 9);
+  kept();
+  holder::model::Milestone milestone;
+  milestone.project_id = "proj-1";
+  milestone.card_id = kTagged;
+  milestone.dates = {{"due", "2026-12-24", std::nullopt}};
+  f.store.add_milestone(milestone, 10);
+  kept();
 
-  REQUIRE(store.add_tag(card.card_id, "123issue", 2) == holder::card::AddTagResult::InvalidTag);
-  REQUIRE(store.get_content(store.get(card.card_id).value()).value() == "Body");
+  holder::git::GitRepo repo;
+  repo.open_existing(f.dir / "project_repo");
+  const auto version = *repo.head_oid();
+  f.store.trash(kTagged, 11);
+  CHECK(f.listed() == Tags{"worms"});
+  CHECK(f.indexed().empty());
+  f.store.restore(kTagged, 12);
+  kept();
+  REQUIRE(f.remove("worms") == holder::card::TagResult::Changed);
+  f.store.restore_version(kTagged, version, 13);
+  kept();
+
+  holder::index::Reindexer(f.db).run();
+  kept();
+  holder::store::Rebuilder(f.db, &f.fts)
+      .rebuild_project(*holder::project::ProjectRepo(f.db).get("proj-1"));
+  kept();
 }
 
-TEST_CASE(
-    "CardStore remove_tag removes from the trailing tag line and reindexes",
-    "[cardstore][tags]"
-) {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-  holder::card::TagRepo tags(db);
-
-  holder::model::Card card;
-  card.card_id = "removetag1";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Some useful thing\n\n#work #android");
-
-  REQUIRE(store.remove_tag(card.card_id, "Work", 2) == holder::card::RemoveTagResult::Removed);
-  REQUIRE(
-      store.get_content(store.get(card.card_id).value()).value() == "Some useful thing\n\n#android"
-  );
-  REQUIRE(tags.list_tags_for_card("proj-1", card.card_id) == std::vector<std::string>{"android"});
-
-  REQUIRE(store.remove_tag(card.card_id, "android", 3) == holder::card::RemoveTagResult::Removed);
-  REQUIRE(store.get_content(store.get(card.card_id).value()).value() == "Some useful thing");
-  REQUIRE(tags.list_tags_for_card("proj-1", card.card_id).empty());
-}
-
-TEST_CASE("CardStore remove_tag distinguishes not-present from prose-only", "[cardstore][tags]") {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-
-  holder::model::Card card;
-  card.card_id = "removetag2";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Mentions #android only in prose.");
-
-  REQUIRE(
-      store.remove_tag(card.card_id, "android", 2) ==
-      holder::card::RemoveTagResult::PresentOutsideEditableTagLine
-  );
-  REQUIRE(
-      store.get_content(store.get(card.card_id).value()).value() ==
-      "Mentions #android only in prose."
-  );
-
-  REQUIRE(
-      store.remove_tag(card.card_id, "nonexistent", 3) == holder::card::RemoveTagResult::NotPresent
-  );
-}
-
-TEST_CASE(
-    "CardStore remove_tag rejects an invalid tag without changing the card",
-    "[cardstore][tags]"
-) {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-
-  holder::model::Card card;
-  card.card_id = "removetag3";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Body\n\n#work");
-
-  REQUIRE(
-      store.remove_tag(card.card_id, "123issue", 2) == holder::card::RemoveTagResult::InvalidTag
-  );
-  REQUIRE(store.get_content(store.get(card.card_id).value()).value() == "Body\n\n#work");
-}
-
-TEST_CASE("CardStore list_editable_tags returns only the trailing-line tags", "[cardstore][tags]") {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-
-  holder::model::Card card;
-  card.card_id = "editabletags1";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Mentions #prose here.\n\n#work #android");
-
-  REQUIRE(store.list_editable_tags(card.card_id) == std::vector<std::string>{"work", "android"});
-}
-
-TEST_CASE(
-    "CardStore list_editable_tags is empty when there's no trailing tag line",
-    "[cardstore][tags]"
-) {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-
-  holder::model::Card card;
-  card.card_id = "editabletags2";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Mentions #prose here, nothing else.");
-
-  REQUIRE(store.list_editable_tags(card.card_id).empty());
-}
-
-TEST_CASE("CardStore list_editable_tags reflects add_tag/remove_tag", "[cardstore][tags]") {
-  const auto dir = make_temp_dir();
-  holder::platform::Db db;
-  db.open(dir / "holder.db");
-  apply_schema(db);
-  const auto project_root = dir / "project_repo";
-  create_project(db, "proj-1", project_root.string());
-
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore store(db, &fts);
-
-  holder::model::Card card;
-  card.card_id = "editabletags3";
-  card.project_id = "proj-1";
-  card.title = "Card";
-  card.created_at = 1;
-  card.updated_at = 1;
-  store.create(card, "Body");
-
-  REQUIRE(store.list_editable_tags(card.card_id).empty());
-
-  store.add_tag(card.card_id, "android", 2);
-  REQUIRE(store.list_editable_tags(card.card_id) == std::vector<std::string>{"android"});
-
-  store.remove_tag(card.card_id, "android", 3);
-  REQUIRE(store.list_editable_tags(card.card_id).empty());
-}
-
-TEST_CASE("CardStore tag and historical restore methods reject missing cards", "[cardstore]") {
+TEST_CASE("CardStore historical restore rejects a missing card", "[cardstore]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;
   db.open(dir / "holder.db");
@@ -2428,18 +2440,6 @@ TEST_CASE("CardStore tag and historical restore methods reject missing cards", "
 
   REQUIRE_THROWS_WITH(
       store.restore_version("missing-card", "historical-oid", 1),
-      Catch::Matchers::ContainsSubstring("card not found: missing-card")
-  );
-  REQUIRE_THROWS_WITH(
-      store.add_tag("missing-card", "todo", 1),
-      Catch::Matchers::ContainsSubstring("card not found: missing-card")
-  );
-  REQUIRE_THROWS_WITH(
-      store.remove_tag("missing-card", "todo", 1),
-      Catch::Matchers::ContainsSubstring("card not found: missing-card")
-  );
-  REQUIRE_THROWS_WITH(
-      store.list_editable_tags("missing-card"),
       Catch::Matchers::ContainsSubstring("card not found: missing-card")
   );
 }
@@ -2542,7 +2542,10 @@ TEST_CASE(
 
   const auto current = cards.get(card.card_id);
   REQUIRE(current.has_value());
-  repo.write_file(path, holder::core::render_card_front_matter(*current, {}, {}) + "current body");
+  repo.write_file(
+      path,
+      holder::core::render_card_front_matter(*current, {}, {}, {}) + "current body"
+  );
   repo.stage_path(path);
   repo.commit("Restore valid current blob");
 

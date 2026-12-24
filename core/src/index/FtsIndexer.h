@@ -16,6 +16,9 @@ struct FtsQueryError : std::invalid_argument {
   using std::invalid_argument::invalid_argument;
 };
 
+// Tags as cards_fts holds them.
+std::string tags_text(const std::vector<std::string>& tags);
+
 class FtsIndexer {
  public:
   explicit FtsIndexer(holder::platform::Db& db);
@@ -24,7 +27,8 @@ class FtsIndexer {
       const std::string& card_id,
       const std::string& project_id,
       const std::string& title,
-      const std::string& body
+      const std::string& body,
+      const std::vector<std::string>& tags // Listed in its front matter, so not in the body.
   );
   void delete_card(const std::string& card_id);
 

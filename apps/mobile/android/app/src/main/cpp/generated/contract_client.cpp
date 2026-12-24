@@ -2271,10 +2271,10 @@ jobject to_java_holder_recovery_snapshot_location(JNIEnv* env, const holder_reco
 jobject to_java_holder_recovery_snapshot_card(JNIEnv* env, const holder_recovery_snapshot_card& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RecoverySnapshotCard");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/RecoverySnapshotCardPrivacyMode;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/RecoverySnapshotCardPrivacyMode;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;DJJLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[14] = {};
+  jvalue args[15] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -2287,18 +2287,20 @@ jobject to_java_holder_recovery_snapshot_card(JNIEnv* env, const holder_recovery
   if (env->ExceptionCheck()) return nullptr;
   args[5].l = locals.add(string(env, value.content));
   if (env->ExceptionCheck()) return nullptr;
-  args[6].l = locals.add(string(env, value.parent_card_id));
+  args[6].l = locals.add(to_java_list(env, (value.tags).items, (value.tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[7].d = static_cast<jdouble>(value.sort_key);
-  args[8].j = static_cast<jlong>(value.created_at);
-  args[9].j = static_cast<jlong>(value.updated_at);
-  args[10].l = locals.add(to_java_list(env, (value.links).items, (value.links).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_link(env, item); }));
+  args[7].l = locals.add(string(env, value.parent_card_id));
   if (env->ExceptionCheck()) return nullptr;
-  args[11].l = locals.add(to_java_list(env, (value.milestones).items, (value.milestones).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_milestone(env, item); }));
+  args[8].d = static_cast<jdouble>(value.sort_key);
+  args[9].j = static_cast<jlong>(value.created_at);
+  args[10].j = static_cast<jlong>(value.updated_at);
+  args[11].l = locals.add(to_java_list(env, (value.links).items, (value.links).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_link(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[12].l = locals.add(to_java_list(env, (value.resources).items, (value.resources).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_resource(env, item); }));
+  args[12].l = locals.add(to_java_list(env, (value.milestones).items, (value.milestones).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_milestone(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[13].l = locals.add(to_java_list(env, (value.locations).items, (value.locations).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_location(env, item); }));
+  args[13].l = locals.add(to_java_list(env, (value.resources).items, (value.resources).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_resource(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[14].l = locals.add(to_java_list(env, (value.locations).items, (value.locations).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_location(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

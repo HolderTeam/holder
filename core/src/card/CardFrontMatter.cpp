@@ -1,24 +1,56 @@
 #include "card/CardFrontMatter.h"
 
+#include "card/TagExtractor.h"
+
 #include <yaml-cpp/yaml.h>
 
 #include <new>
+#include <set>
 #include <string_view>
 
 namespace holder::core {
 namespace {
 
-constexpr std::string_view kLfOpeningDelimiter = "---\n";
-constexpr std::string_view kLfClosingDelimiter = "\n---\n";
-constexpr std::string_view kCrlfOpeningDelimiter = "---\r\n";
-constexpr std::string_view kCrlfClosingDelimiter = "\r\n---\r\n";
+constexpr std::string_view kByteOrderMark = "\xEF\xBB\xBF";
+
+struct Line {
+  std::string_view text; // Without its line break or trailing spaces.
+  std::size_t next; // Where the next line starts.
+};
+
+Line line_at(std::string_view raw, std::size_t start) {
+  const auto end = raw.find('\n', start);
+  auto text = raw.substr(start, end == std::string_view::npos ? end : end - start);
+  text = text.substr(0, text.find_last_not_of(" \t\r") + 1);
+  return {text, end == std::string_view::npos ? raw.size() : end + 1};
+}
+
+// Whether the text after an opening "---" is a Markdown divider's rather than front matter too
+// broken to load: it starts with a blank line, and the card's ID isn't in it before the next "---".
+bool follows_divider(std::string_view raw, std::size_t start, std::string_view card_id) {
+  auto line = line_at(raw, start);
+  if (!line.text.empty()) return false;
+  while (line.text != "---") {
+    if (!card_id.empty() && line.text.find(card_id) != std::string_view::npos) return false;
+    if (line.next == raw.size()) break;
+    line = line_at(raw, line.next);
+  }
+  return true;
+}
+
+// Whether a YAML reader may take a tag for a boolean unless it is quoted. The emitter quotes null.
+bool reads_as_boolean(const std::string& tag) {
+  static const std::set<std::string> words{"true", "false", "yes", "no", "on", "off", "y", "n"};
+  return words.contains(tag);
+}
 
 } // namespace
 
 std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,
-    const std::vector<holder::model::Milestone>& milestones
+    const std::vector<holder::model::Milestone>& milestones,
+    const std::vector<std::string>& tags
 ) {
   YAML::Emitter out;
   out << YAML::BeginMap;
@@ -41,6 +73,12 @@ std::string render_card_front_matter(
   } else {
     out << YAML::Null;
   }
+  out << YAML::Key << "tags" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+  for (const auto& tag : tags) {
+    if (reads_as_boolean(tag)) out << YAML::DoubleQuoted;
+    out << tag;
+  }
+  out << YAML::EndSeq;
   out << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
   for (const auto& link : links) {
     out << YAML::BeginMap;
@@ -94,29 +132,38 @@ std::string render_card_front_matter(
   return std::string("---\n") + out.c_str() + "\n---\n";
 }
 
-ParsedCardFile parse_card_file(const std::string& raw) {
+void assign_to_card(ParsedCardFile& parsed, const holder::model::Card& card) {
+  for (auto& link : parsed.links) {
+    link.project_id = card.project_id;
+    link.from_card_id = card.card_id;
+    if (link.created_at <= 0) link.created_at = card.created_at;
+  }
+  for (auto& milestone : parsed.milestones) {
+    milestone.project_id = card.project_id;
+    milestone.card_id = card.card_id;
+    if (milestone.created_at <= 0) milestone.created_at = card.created_at;
+    if (milestone.updated_at <= 0) milestone.updated_at = milestone.created_at;
+  }
+}
+
+ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id) {
   ParsedCardFile parsed;
   parsed.body = raw;
 
-  std::string_view opening_delimiter;
-  std::string_view closing_delimiter;
-  if (raw.rfind(kCrlfOpeningDelimiter, 0) == 0) {
-    opening_delimiter = kCrlfOpeningDelimiter;
-    closing_delimiter = kCrlfClosingDelimiter;
-  } else if (raw.rfind(kLfOpeningDelimiter, 0) == 0) {
-    opening_delimiter = kLfOpeningDelimiter;
-    closing_delimiter = kLfClosingDelimiter;
-  } else {
-    return parsed;
+  const auto opening = line_at(raw, raw.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0);
+  if (opening.text != "---") return parsed;
+  const bool divider = follows_divider(raw, opening.next, card_id);
+  parsed.unreadable_front_matter = !divider;
+
+  auto end = opening.next;
+  auto closing = line_at(raw, end);
+  while (closing.text != "---") {
+    if (closing.next == raw.size()) return parsed;
+    end = closing.next;
+    closing = line_at(raw, end);
   }
 
-  const auto end = raw.find(closing_delimiter, opening_delimiter.size());
-  if (end == std::string::npos) {
-    return parsed;
-  }
-
-  const std::string yaml_text =
-      raw.substr(opening_delimiter.size(), end - opening_delimiter.size());
+  const std::string yaml_text = raw.substr(opening.next, end - opening.next);
   try {
     const auto node = YAML::Load(yaml_text);
     if (!node || !node.IsMap()) {
@@ -124,6 +171,7 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     }
 
     parsed.has_front_matter = true;
+    parsed.unreadable_front_matter = false;
     auto& card = parsed.card;
 
     if (node["card_id"]) card.card_id = node["card_id"].as<std::string>();
@@ -145,6 +193,13 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     }
     if (node["deleted_at"] && !node["deleted_at"].IsNull()) {
       card.deleted_at = node["deleted_at"].as<long long>();
+    }
+
+    if (node["tags"] && node["tags"].IsSequence()) {
+      std::vector<std::string> listed;
+      for (const auto& item : node["tags"])
+        if (item.IsScalar()) listed.push_back(item.Scalar());
+      parsed.tags = normalize_tags(listed);
     }
 
     if (node["links"] && node["links"].IsSequence()) {
@@ -219,7 +274,7 @@ ParsedCardFile parse_card_file(const std::string& raw) {
       }
     }
 
-    parsed.body = raw.substr(end + closing_delimiter.size());
+    parsed.body = raw.substr(closing.next);
     return parsed;
   } catch (const std::bad_alloc&) {
     // Resource exhaustion is not malformed input: callers must not publish a
@@ -230,6 +285,8 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     // Report no metadata rather than returning a partially accepted record.
     ParsedCardFile fallback;
     fallback.body = raw;
+    // Once it has loaded as a map it is front matter, whatever is wrong with a field.
+    fallback.unreadable_front_matter = !divider || parsed.has_front_matter;
     return fallback;
   }
 }

@@ -220,17 +220,25 @@ class CardChange {
 
 } // namespace
 
+std::string tags_text(const std::vector<std::string>& tags) {
+  std::string text;
+  for (const auto& tag : tags)
+    text += (text.empty() ? "" : " ") + tag;
+  return text;
+}
+
 void FtsIndexer::upsert_card(
     const std::string& card_id,
     const std::string& project_id,
     const std::string& title,
-    const std::string& body
+    const std::string& body,
+    const std::vector<std::string>& tags
 ) {
   CardChange change(db_);
   static constexpr const char* SQL_DELETE = "DELETE FROM cards_fts WHERE card_id = ?;";
   static constexpr const char* SQL_INSERT =
-      "INSERT INTO cards_fts(card_id, project_id, title, body) "
-      "VALUES(?, ?, ?, ?);";
+      "INSERT INTO cards_fts(card_id, project_id, title, body, tags) "
+      "VALUES(?, ?, ?, ?, ?);";
 
   sqlite3_stmt* del = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL_DELETE, -1, &del, nullptr) != SQLITE_OK) {
@@ -251,6 +259,7 @@ void FtsIndexer::upsert_card(
   bind_text(ins, 2, project_id);
   bind_text(ins, 3, title);
   bind_text(ins, 4, body);
+  bind_text(ins, 5, tags_text(tags));
   const int rc_ins = sqlite3_step(ins);
   sqlite3_finalize(ins);
   if (rc_ins != SQLITE_DONE) {
@@ -388,7 +397,13 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
 ) {
   static constexpr const char* SQL = "SELECT c.card_id, c.title, c.updated_at, c.created_at, "
                                      "bm25(cards_fts) AS score, "
-                                     "snippet(cards_fts, 3, '[', ']', '...', 10) "
+                                     // The body, unless only a listed tag matches there.
+                                     "CASE WHEN snippet(cards_fts, 3, '[', ']', '...', 10) = "
+                                     "snippet(cards_fts, 3, '', '', '...', 10) "
+                                     "AND snippet(cards_fts, 4, '[', ']', '...', 10) <> "
+                                     "snippet(cards_fts, 4, '', '', '...', 10) "
+                                     "THEN snippet(cards_fts, 4, '[', ']', '...', 10) "
+                                     "ELSE snippet(cards_fts, 3, '[', ']', '...', 10) END "
                                      "FROM cards_fts "
                                      "JOIN cards c ON c.card_id = cards_fts.card_id "
                                      "WHERE cards_fts.project_id = ? AND cards_fts MATCH ? "

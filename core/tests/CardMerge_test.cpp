@@ -219,6 +219,31 @@ TEST_CASE("merge_card_versions merges milestones one by one", "[sync][merge]") {
   }
 }
 
+TEST_CASE("merge_card_versions merges tags one by one", "[sync][merge]") {
+  using Tags = std::vector<std::string>;
+  auto base = base_card();
+  base.tags = {"garden", "worms"};
+  auto local = base;
+  auto remote = base;
+
+  SECTION("each side adds one") {
+    local.tags = {"garden", "worms", "roses"};
+    remote.tags = {"garden", "worms", "soil"};
+    CHECK(
+        merge_card_versions(base, local, remote)->tags == Tags{"garden", "worms", "soil", "roses"}
+    );
+  }
+  SECTION("both add the same one") {
+    local.tags = remote.tags = {"garden", "worms", "soil"};
+    CHECK(merge_card_versions(base, local, remote)->tags == Tags{"garden", "worms", "soil"});
+  }
+  SECTION("one side removes and the other adds") {
+    local.tags = {"worms"};
+    remote.tags = {"garden", "worms", "soil"};
+    CHECK(merge_card_versions(base, local, remote)->tags == Tags{"worms", "soil"});
+  }
+}
+
 TEST_CASE("merge_card_versions merges body edits to different lines", "[sync][merge]") {
   auto base = base_card();
   base.body = "Intro.\n\nFirst.\n\nSecond.\n\nThird.\n";

@@ -542,7 +542,7 @@ struct Bare {
           "updated_at) VALUES('" +
           id + "', 'p', 'T', 'cards/" + id + ".md', 0.0, 1, 1);"
       );
-      fts.upsert_card(id, "p", "T", "word" + std::to_string(i % 3));
+      fts.upsert_card(id, "p", "T", "word" + std::to_string(i % 3), {});
     }
   }
 };
@@ -703,7 +703,7 @@ TEST_CASE("A save counts the rows it removes, and cards that leave go in chunks"
     many += "w" + std::to_string(i) + " ";
   holder::index::FtsIndexer fts(bare.db);
   for (int i = 0; i < 10; ++i)
-    fts.upsert_card("card-" + std::to_string(i), "p", "T", many);
+    fts.upsert_card("card-" + std::to_string(i), "p", "T", many, {});
   const auto words = [](const std::string& title, const std::string& body) {
     std::map<std::string, std::int64_t> out;
     if (!title.empty()) ++out[title];
@@ -732,10 +732,10 @@ TEST_CASE("A save counts the rows it removes, and cards that leave go in chunks"
   saves(100000);
   // Short now: each card adds two rows but removes 101, so each save takes one card.
   for (int i = 0; i < 10; ++i)
-    fts.upsert_card("card-" + std::to_string(i), "p", "T", "short");
+    fts.upsert_card("card-" + std::to_string(i), "p", "T", "short", {});
   const auto shrunk = saves(50);
   for (int i = 0; i < 10; ++i)
-    fts.upsert_card("card-" + std::to_string(i), "p", "T", many);
+    fts.upsert_card("card-" + std::to_string(i), "p", "T", many, {});
   const auto grown = saves(100000);
   CHECK(shrunk == grown + 9);
   // Gone: their rows leave in chunks too.
@@ -762,7 +762,7 @@ TEST_CASE(
   CHECK(counts.peek("p", kKey, {"T"}, text).complete);
 
   // Edited after its text was read, and counted again: the counts hold other text.
-  holder::index::FtsIndexer(bare.db).upsert_card("card-1", "p", "T", "changed");
+  holder::index::FtsIndexer(bare.db).upsert_card("card-1", "p", "T", "changed", {});
   CHECK(counts.lookup("p", kKey, split, {"T"}, later).complete);
   CHECK_FALSE(counts.lookup("p", kKey, split, {"T"}, later, text).complete);
   CHECK_FALSE(counts.peek("p", kKey, {"T"}, text).complete);
@@ -830,7 +830,8 @@ TEST_CASE("A card edited after its chunk is saved makes the result incomplete", 
   int counted = 0;
   const auto editing = [&](const std::string& title, const std::string& body) {
     // Counting the second chunk: card-0, in the first, changes.
-    if (++counted == 3) holder::index::FtsIndexer(bare.db).upsert_card("card-0", "p", "T", "fresh");
+    if (++counted == 3)
+      holder::index::FtsIndexer(bare.db).upsert_card("card-0", "p", "T", "fresh", {});
     return split(title, body);
   };
   const auto later = std::chrono::steady_clock::now() + std::chrono::minutes(1);
@@ -883,7 +884,7 @@ TEST_CASE("A card edited while counting waits for the next read", "[terms]") {
   const auto editing = [&](const std::string& title, const std::string& body) {
     if (!edited) {
       edited = true;
-      holder::index::FtsIndexer(bare.db).upsert_card("card-0", "p", "T", "fresh");
+      holder::index::FtsIndexer(bare.db).upsert_card("card-0", "p", "T", "fresh", {});
     }
     return split(title, body);
   };

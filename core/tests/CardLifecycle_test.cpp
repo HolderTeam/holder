@@ -1542,7 +1542,8 @@ void legacy_trash(Fixture& f, const std::string& id, long long at) {
   f.fs.create_directories((root / card.rel_path).parent_path());
   f.git.real.write_file(
       card.rel_path,
-      holder::core::render_card_front_matter(card, parsed.links, parsed.milestones) + parsed.body
+      holder::core::render_card_front_matter(card, parsed.links, parsed.milestones, {}) +
+          parsed.body
   );
   f.git.real.stage_path(card.rel_path);
   f.fs.remove(root / holder::core::card_rel_path(id));

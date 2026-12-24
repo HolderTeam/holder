@@ -159,9 +159,8 @@ def test_tag_collections_and_body_mentions_against_daemon(daemon):
     with Holder(url=url, token=token) as h:
         project = h.projects.create(name="Python tags", privacy_mode="plain")
         other = h.projects.create(name="Other tags", privacy_mode="plain")
-        card = project.cards.create(
-            title="Tagged card", content="An inline #body mention.\n\n#draft"
-        )
+        card = project.cards.create(title="Tagged card", content="An inline #body mention.")
+        card.tags.add("Draft")
         sibling = project.cards.create(title="Related", content="Related notes")
         foreign = other.cards.create(title="Foreign", content="Foreign notes")
         assert {t.name for t in card.tags} == {"body", "draft"}
@@ -171,7 +170,7 @@ def test_tag_collections_and_body_mentions_against_daemon(daemon):
         sibling.tags.add("RESEARCH")
         foreign.tags.add("research")
         assert {t.name for t in card.tags} == {"body", "draft", "research"}
-        assert "#research" in card.content
+        assert card.content == "An inline #body mention."
         assert {t.name for t in cached_project_tags} == {"body", "draft"}
         tag = project.tags.get("research")
         assert tag.card_count == 2
@@ -938,6 +937,7 @@ def test_embedded_recovery_snapshot_restore(tmp_path, monkeypatch, archive):
                     "privacy_mode": "plain",
                     "title": title,
                     "content": "Snapshot text",
+                    "tags": ["kept"],
                     "parent_card_id": parent,
                     "sort_key": 1,
                     "created_at": 1700000000,
@@ -1723,7 +1723,7 @@ def test_shared_card_operations(shared_card_session):
         assert child["parent_card_id"] == parent_id
         assert child["tags"] == ["research"]
         assert child["tag_occurrences"][0]["tag"] == "research"
-        assert child["removable_tags"] == ["research"]
+        assert child["removable_tags"] == []
         assert cards.update_card(project_id, child_id, {}) == child
         edited = cards.update_card(project_id, child_id, {"title": "Edited"})
         assert edited["parent_card_id"] == parent_id
@@ -1845,7 +1845,7 @@ def test_shared_card_operations(shared_card_session):
         assert (error.value.status, error.value.code) == (422, "invalid_move")
 
         tagged = cards.add_card_tag(project_id, parent_id, "Research")
-        assert tagged["tags"] == ["research"]
+        assert tagged["tags"] == tagged["removable_tags"] == ["research"]
         assert tagged == cards.add_card_tag(project_id, parent_id, "research")
         tagged = cards.add_card_tag(project_id, parent_id, "Draft/Ideas")
         assert tagged == cards.get_card(project_id, parent_id)

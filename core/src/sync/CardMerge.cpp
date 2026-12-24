@@ -59,7 +59,7 @@ bool index_items(const std::vector<T>& items, KeyOf key_of, std::map<Key, const 
   return true;
 }
 
-// Merges keyed collections (links or milestones) item by item. Items keep the remote order,
+// Merges keyed collections (links, milestones or tags) item by item. Items keep the remote order,
 // followed by items only the local version has, in its order.
 template <class T, class Key, class KeyOf, class Same>
 std::optional<std::vector<T>> merge_items(
@@ -191,7 +191,18 @@ std::optional<ParsedCardFile> merge_card_versions(
       },
       same_milestone
   );
-  if (!links || !milestones) return std::nullopt;
+  auto tags = merge_items<std::string, std::string>(
+      base.tags,
+      local.tags,
+      remote.tags,
+      [](const std::string& tag) {
+        return tag;
+      },
+      [](const std::string* a, const std::string* b) {
+        return (a == nullptr) == (b == nullptr);
+      }
+  );
+  if (!links || !milestones || !tags) return std::nullopt;
 
   ParsedCardFile merged = remote;
   merged.card.title = *title;
@@ -201,6 +212,7 @@ std::optional<ParsedCardFile> merge_card_versions(
   merged.body = std::move(*body);
   merged.links = std::move(*links);
   merged.milestones = std::move(*milestones);
+  merged.tags = std::move(*tags);
   return merged;
 }
 

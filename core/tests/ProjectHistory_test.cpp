@@ -48,7 +48,7 @@ std::string project_history_card_file(
   card.rel_path = holder::core::card_rel_path(card_id);
   card.created_at = 1;
   card.updated_at = 1;
-  return holder::core::render_card_front_matter(card, {}, milestones) + "Card body\n";
+  return holder::core::render_card_front_matter(card, {}, milestones, {}) + "Card body\n";
 }
 
 std::string project_history_resource_manifest(

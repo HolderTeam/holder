@@ -1333,7 +1333,7 @@ bool has_tag(const holder_card* card, const std::string& tag) {
 } // namespace
 
 TEST_CASE(
-    "holder_add_card_tag and holder_remove_card_tag edit only the trailing tag line",
+    "holder_add_card_tag and holder_remove_card_tag leave the content alone",
     "[capi][contract]"
 ) {
   Fixture f;
@@ -1346,11 +1346,13 @@ TEST_CASE(
       HOLDER_OK
   );
   REQUIRE(has_tag(card, "idea"));
-  REQUIRE(std::string(card->content).find("#idea") != std::string::npos);
+  REQUIRE(std::string(card->content) == "About #prose here");
+  REQUIRE(card->removable_tags.count == 1);
+  REQUIRE(std::string(card->removable_tags.items[0]) == "idea");
   const auto updated_at = card->updated_at;
   const std::string content = card->content;
 
-  // A tag the card already carries, on its tag line or in its prose, leaves it as it is.
+  // A tag the card already carries, kept with it or in its prose, leaves it as it is.
   for (const char* tag : {"idea", "PROSE"}) {
     REQUIRE(
         holder_add_card_tag(f.context, project, card_id.c_str(), tag, f.arena, &card, &f.error) ==
@@ -1383,8 +1385,7 @@ TEST_CASE(
           &f.error
       ) == HOLDER_OK
   );
-  // Holder does not rewrite prose, so a tag that would stay in it is a conflict, even when the tag
-  // line carries it too.
+  // Holder does not rewrite prose, so a tag that is in it is a conflict.
   REQUIRE(
       f.failed(holder_remove_card_tag(
           f.context,
@@ -1496,10 +1497,22 @@ holder_new_link card_link(
 
 TEST_CASE("a card lists the tags remove_card_tag would take off it", "[capi][contract]") {
   Fixture f;
-  const auto* card = f.create("Tagged", "Prose with #mixed and #prose\n\n#mixed #line");
-  REQUIRE(card->tags.count == 3);
+  const std::string id = f.create("Tagged", "Prose with #prose")->card_id;
+  const holder_card* card = nullptr;
+  REQUIRE(
+      holder_add_card_tag(
+          f.context,
+          f.project_id.c_str(),
+          id.c_str(),
+          "kept",
+          f.arena,
+          &card,
+          &f.error
+      ) == HOLDER_OK
+  );
+  REQUIRE(card->tags.count == 2);
   REQUIRE(card->removable_tags.count == 1);
-  REQUIRE(std::string(card->removable_tags.items[0]) == "line");
+  REQUIRE(std::string(card->removable_tags.items[0]) == "kept");
 }
 
 TEST_CASE(

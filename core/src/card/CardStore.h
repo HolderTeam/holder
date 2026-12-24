@@ -25,25 +25,27 @@
 
 namespace holder::card {
 
-/// [card]'s body from its file under [project]'s root, decrypted for an encrypted project, or
+// What a card's file says beside its metadata: its body, and the tags listed in its front matter.
+// Tags written in the body are not in `tags`; holder::core::card_tags combines the two.
+struct CardText {
+  std::string content;
+  std::vector<std::string> tags;
+};
+
+/// [card]'s text from its file under [project]'s root, decrypted for an encrypted project, or
 /// nullopt when the file is missing. Takes no repository lock and opens no repository, so a
 /// concurrent save may land just before or after the read.
-std::optional<std::string> read_card_body(
+std::optional<CardText> read_card_text(
     const holder::model::Project& project,
     const holder::model::Card& card,
     holder::core::Fs* fs = nullptr
 );
 
-enum class AddTagResult {
-  Added,
-  AlreadyPresent, // The tag already occurs somewhere in the card -- body left unchanged.
-  InvalidTag,
-};
-
-enum class RemoveTagResult {
-  Removed,
-  NotPresent, // The tag doesn't occur anywhere in the card.
-  PresentOutsideEditableTagLine, // The requested removal would leave the card tagged.
+// What add_tag or remove_tag did. Only Changed writes anything.
+enum class TagResult {
+  Changed,
+  Unchanged, // Adding a tag the card already carries, or removing one it does not.
+  WrittenInText, // Removing a tag that is written in the body, which Holder does not rewrite.
   InvalidTag,
   CardNotFound,
   ContentMissing,
@@ -85,6 +87,7 @@ struct BatchCardInput {
   std::optional<double> sort_key;
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
+  std::vector<std::string> tags; // As in the card's front matter: normalized, each once.
 };
 
 struct BatchCardPlacement {
@@ -95,7 +98,7 @@ struct BatchCardPlacement {
 
 struct CompleteCardRecord {
   holder::model::Card card;
-  std::string content;
+  CardText text;
 };
 
 struct CompleteCardPage {
@@ -130,7 +133,8 @@ class CardStore {
       const std::string& content,
       const std::optional<double>& explicit_sort_key = std::nullopt,
       const std::vector<holder::model::CardLink>& links = {},
-      const std::vector<holder::model::Milestone>& milestones = {}
+      const std::vector<holder::model::Milestone>& milestones = {},
+      const std::vector<std::string>& tags = {}
   );
 
   // Writes the items into project_id's already-existing repository as one Git commit with
@@ -252,6 +256,7 @@ class CardStore {
       const std::optional<std::string>& expected_project_id = std::nullopt
   );
   std::optional<holder::model::Card> get(const std::string& card_id) const;
+  std::optional<CardText> get_text(const holder::model::Card& card);
   std::optional<std::string> get_content(const holder::model::Card& card);
   // Reads one card_id-ordered page while holding one project operation lock across both the
   // metadata query and every authoritative card-file read. after_card_id is exclusive.
@@ -276,51 +281,23 @@ class CardStore {
       const CardPageQuery& query,
       int limit,
       bool include_content,
-      const std::function<void(holder::model::Card&&, std::string&&)>& visit
+      const std::function<void(holder::model::Card&&, CardText&&)>& visit
   );
 
-  // add_tag/remove_tag are Holder's semantic tag operations -- the ones a client (Android's
-  // Tools UI, GTK, holderctl) should call, rather than editing #tag text into a card's body
-  // itself. Underneath, both work by editing a card's *trailing tag line* (see
-  // TagLineEditor.h); callers shouldn't need to know that, since core is free to change how
-  // tags are represented later without every caller changing too.
-  //
-  // add_tag(card, "Android"): normalizes to "android". If that tag already occurs anywhere in
-  // the card (prose or the trailing tag line), this is a no-op (AlreadyPresent) -- a card is
-  // either tagged or it isn't, regardless of where the tag text lives. Otherwise it's appended
-  // to the trailing tag line, creating one if needed, and this returns Added. An input that
-  // extract_tags could never recognize as a tag (see is_valid_tag) returns InvalidTag without
-  // changing the card.
-  AddTagResult add_tag(const std::string& card_id, const std::string& tag, long long updated_at);
-
-  // remove_tag(card, "ANDROID"): normalizes to "android". Only ever removes text from the
-  // trailing tag line -- Tools can't safely rewrite prose. If the tag is there, it's removed
-  // (Removed; the line itself is removed too if that was its only tag). If the tag doesn't
-  // occur anywhere in the card, NotPresent. If it occurs only in prose,
-  // PresentOutsideEditableTagLine
-  // -- the card remains tagged, since removal didn't happen, and the caller should tell the
-  // user to edit the text directly. Same InvalidTag case as add_tag.
-  RemoveTagResult remove_tag(
-      const std::string& card_id,
-      const std::string& tag,
-      long long updated_at
-  );
-
-  // Remove a live card's tag only if the trailing tag line accounts for every occurrence.
-  // Scope, removability, and the edit are checked under the same project lock.
-  RemoveTagResult remove_live_card_tag(
+  // Add a tag to a live card's front matter, or take one off it. The body is never changed. A tag
+  // is matched however it is capitalized, and a card that carries it anywhere already has it.
+  TagResult add_tag(
       const std::string& project_id,
       const std::string& card_id,
       const std::string& tag,
       long long updated_at
   );
-
-  // The subset of the card's tags that remove_tag can actually remove -- those on its trailing
-  // tag line, in order. A client UI can use this to show a remove control only where it would
-  // work, rather than offering one on every tag uniformly (see TagLineEditor.h's
-  // tags_on_trailing_line, which this wraps). A tag can be in this list *and* still occur in
-  // prose elsewhere -- removing it here succeeds, but the card remains tagged either way.
-  std::vector<std::string> list_editable_tags(const std::string& card_id);
+  TagResult remove_tag(
+      const std::string& project_id,
+      const std::string& card_id,
+      const std::string& tag,
+      long long updated_at
+  );
 
  private:
   holder::model::Project require_project(const std::string& project_id) const;
@@ -335,6 +312,13 @@ class CardStore {
   CardChange placement_change(
       const holder::model::Project& project,
       const holder::model::Card& placed
+  );
+  TagResult change_tag(
+      const std::string& project_id,
+      const std::string& card_id,
+      const std::string& tag,
+      bool add,
+      long long updated_at
   );
   bool change_milestones(
       const std::string& project_id,

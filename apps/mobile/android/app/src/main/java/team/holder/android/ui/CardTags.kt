@@ -122,7 +122,7 @@ fun CardTags(
                 val result = runCatching {
                     withContext(Dispatchers.IO) { HolderNative.removeCardTag(projectId, cardId, tag) }
                 }.getOrNull()
-                if (result == HolderNative.RemoveTagResult.PRESENT_OUTSIDE_EDITABLE_TAG_LINE) {
+                if (result == HolderNative.RemoveTagResult.WRITTEN_IN_TEXT) {
                     onMessage("\"$tag\" appears in the card text: edit it there to remove it.")
                 } else {
                     refreshTags()
@@ -143,9 +143,9 @@ fun CardTags(
  * inline text field with live suggestions from the project's other tags (tap one to add it
  * directly), rather than navigating away.
  *
- * A chip only gets a remove ("x") control when the tag is in [removableTags] -- i.e. it's on the
- * card's trailing tag line and nowhere else, so removeCardTag will take it off the card. A tag
- * also written in prose gets no "x" at all, rather than one that's greyed out or that fails when tapped: an
+ * A chip only gets a remove ("x") control when the tag is in [removableTags] -- i.e. it is not
+ * written in the card's text, so removeCardTag will take it off the card. A tag written in the
+ * text gets no "x" at all, rather than one that's greyed out or that fails when tapped: an
  * always-present control that sometimes silently doesn't work reads as broken, whereas a chip
  * that simply has no remove control doesn't promise anything it can't deliver. The reactive
  * snackbar in onRemove stays as a defensive fallback (e.g. removableTags going stale between a

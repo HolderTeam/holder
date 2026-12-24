@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -240,7 +241,7 @@ TEST_CASE("Rebuilder propagates fs read failure", "[fs]") {
   card.rel_path = holder::core::card_rel_path(card.card_id);
   card.created_at = 1;
   card.updated_at = 1;
-  const auto raw = holder::core::render_card_front_matter(card, {}, {}) + "body";
+  const auto raw = holder::core::render_card_front_matter(card, {}, {}, {}) + "body";
   const auto full_path = root / card.rel_path;
   std::filesystem::create_directories(full_path.parent_path());
   std::ofstream out(full_path);
@@ -394,8 +395,12 @@ TEST_CASE("Rebuilder rebuilds cards/messages with defaults, links, trash and FTS
   card_milestone.updated_at = 0; // rebuilt default path
   write_file(
       root / card_b.rel_path,
-      holder::core::render_card_front_matter(card_b, {card_link, external_link}, {card_milestone}) +
-          "linked body #todo\n"
+      holder::core::render_card_front_matter(
+          card_b,
+          {card_link, external_link},
+          {card_milestone},
+          {}
+      ) + "linked body #todo\n"
   );
 
   // Trash card without front matter -> deleted_at gets mtime. Its #ghost tag must not surface
@@ -556,7 +561,7 @@ TEST_CASE("Rebuilder excludes a trashed card's milestones from the index", "[reb
   milestone.updated_at = 1;
   write_file(
       root / trashed.rel_path,
-      holder::core::render_card_front_matter(trashed, {}, {milestone}) + "trashed body\n"
+      holder::core::render_card_front_matter(trashed, {}, {milestone}, {}) + "trashed body\n"
   );
 
   holder::index::FtsIndexer fts(db);
@@ -658,7 +663,17 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
   create_project(db, project_id, root.string());
 
   const auto rel = holder::core::card_rel_path("abcd1234");
-  write_file(root / rel, "---\nnot: [valid\n---\nbody\n");
+  const std::string content = GENERATE(
+      "---\nnot: [valid\n---\nbody\n",
+      "---\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\n\"card_id\": abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\ncard_id : abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\ntitle: Card\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\ncard_id: abcd1234\nupdated_at: soon\n---\nbody\n",
+      "---\n\n\"card_id\": abcd1234\nupdated_at: soon\n---\nbody\n",
+      "---\n\ncard_id : abcd1234\nupdated_at: soon\n---\nbody\n"
+  );
+  write_file(root / rel, content);
 
   holder::index::FtsIndexer fts(db);
   holder::store::Rebuilder rebuilder(db, &fts);
@@ -674,6 +689,35 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
       rebuilder.rebuild_project(project),
       Catch::Matchers::ContainsSubstring("invalid card front matter")
   );
+  std::ifstream in(root / rel, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == content);
+}
+
+TEST_CASE("Rebuilder reads a card that starts with a Markdown divider", "[rebuild]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+
+  const std::string project_id = "proj-1";
+  const auto root = dir / "repo";
+  std::filesystem::create_directories(root);
+  create_project(db, project_id, root.string());
+
+  const auto rel = holder::core::card_rel_path("11111111-1111-4111-8111-111111111111");
+  write_file(root / rel, "---\n\n# Notes\n\n```yaml\ncard_id: example\n```\n");
+
+  holder::index::FtsIndexer fts(db);
+  holder::store::Rebuilder rebuilder(db, &fts);
+
+  holder::model::Project project;
+  project.project_id = project_id;
+  project.name = "Project";
+  project.root_path = root.string();
+  project.created_at = 1;
+  project.updated_at = 1;
+
+  CHECK(rebuilder.rebuild_project(project).cards == 1);
 }
 
 TEST_CASE("Rebuilder rejects ai message front matter with missing message_id", "[rebuild]") {
@@ -900,7 +944,7 @@ TEST_CASE("Rebuilder rejects cards with unresolved parent graph", "[rebuild]") {
   child.updated_at = 1;
   write_file(
       root / child.rel_path,
-      holder::core::render_card_front_matter(child, {}, {}) + "body\n"
+      holder::core::render_card_front_matter(child, {}, {}, {}) + "body\n"
   );
 
   holder::index::FtsIndexer fts(db);

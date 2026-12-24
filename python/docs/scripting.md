@@ -134,8 +134,8 @@ for related_card in tag.cards:
 ```
 
 The daemon validates and normalizes tag names. `project.tags.get(name)` uses
-the normalized name. Removing a tag edits its trailing tag line; a mention in
-the body stays until you edit the content. Project tags include `card_count`
+the normalized name. Adding or removing a tag never changes the body; a tag
+written there stays until you edit the content. Project tags include `card_count`
 and are ordered by descending count, then name.
 
 ## Connect cards

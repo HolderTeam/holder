@@ -338,14 +338,15 @@ class Cards(RuleBasedStateMachine):
             assert all(self.cards[sibling]["sort_key"] < card["sort_key"] for sibling in siblings)
 
     def check_tags(self, card: dict) -> None:
-        """The card's tags are the ones written in its content."""
+        """The card's tags are the ones kept with it and the ones written in its content."""
         content = card["content"].encode()
         for occurrence in card["tag_occurrences"]:
             written = content[occurrence["byte_start"]:occurrence["byte_end"]].decode()
             assert written[:1] == "#" and written[1:].lower() == occurrence["tag"], occurrence
             assert valid_tag(occurrence["tag"])
-        assert sorted(card["tags"]) == sorted({o["tag"] for o in card["tag_occurrences"]})
-        assert set(card["removable_tags"]) <= set(card["tags"])
+        written = {o["tag"] for o in card["tag_occurrences"]}
+        assert written <= set(card["tags"])
+        assert sorted(card["removable_tags"]) == sorted(set(card["tags"]) - written)
 
     @rule(data=st.data())
     def get_card(self, data):
@@ -1359,12 +1360,13 @@ class Cards(RuleBasedStateMachine):
         self.conforms("add_card_tag", card)
         old = self.cards[card_id]
         assert tag.lower() in card["tags"]
+        assert card["content"] == old["content"]
         assert set(old["tags"]) <= set(card["tags"])
         self.check_tags(card)
         for name in ("card_id", "project_id", "title", "parent_card_id", "sort_key", "created_at", "deleted_at"):
             assert card[name] == old[name], name
         if tag.lower() in old["tags"]:
-            # A card that already carries the tag, anywhere in its content, is left as it is.
+            # A card that already carries the tag, kept with it or in its content, is left as it is.
             assert card == old
         else:
             assert before <= card["updated_at"] <= after
@@ -1380,8 +1382,7 @@ class Cards(RuleBasedStateMachine):
         elif not self.is_live(card_id, project):
             kinds.add("NotFound")
         elif tag.lower() in self.cards[card_id]["tags"]:
-            # Whether the trailing tag line alone carries it is core's to read from the content; the card
-            # says which tags that is, and removing one of them must succeed.
+            # The card says which of its tags are not in its content, and removing one of them must succeed.
             removable = tag.lower() in self.cards[card_id]["removable_tags"]
             try:
                 card = self.core.call("remove_card_tag", project_id=project, card_id=card_id, tag=tag)
@@ -1396,7 +1397,8 @@ class Cards(RuleBasedStateMachine):
             assert tag.lower() not in card["tags"]
             self.check_tags(card)
             old = self.cards[card_id]
-            for name in ("card_id", "project_id", "title", "parent_card_id", "sort_key", "created_at", "deleted_at"):
+            for name in ("card_id", "project_id", "title", "content", "parent_card_id", "sort_key", "created_at",
+                         "deleted_at"):
                 assert card[name] == old[name], name
             assert set(card["tags"]) == set(old["tags"]) - {tag.lower()}
             self.cards[card_id] = card
@@ -1553,7 +1555,7 @@ def test_text_that_is_not_utf8_is_rejected_over_http(text):
 CARD = {"card_id": "c1", "project_id": "p1", "title": "A card", "rel_path": "a-card.md", "parent_card_id": None,
         "sort_key": 1.5, "created_at": 1700000000, "updated_at": 1700000000, "deleted_at": None,
         "content": "#idea", "tags": ["idea"], "tag_occurrences": [{"tag": "idea", "byte_start": 0, "byte_end": 5}],
-        "removable_tags": ["idea"]}
+        "removable_tags": []}
 
 
 def failure(code: str) -> dict:

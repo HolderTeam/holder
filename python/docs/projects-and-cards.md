@@ -94,8 +94,8 @@ available in Git history.
 ## Manage tags and links
 
 Use `cards.add_card_tag(project_id, card_id, "research")` to add a tag and
-`cards.remove_card_tag(project_id, card_id, "research")` to remove it from
-the trailing tag line. Removing a tag mentioned in prose raises a conflict.
+`cards.remove_card_tag(project_id, card_id, "research")` to remove it. Neither
+changes the card's text. Removing a tag written in the text raises a conflict.
 `session.list_project_tags(project_id)` returns tag names and live card
 counts. Pass `tag="research"` to `list_cards` to find matching cards.
 

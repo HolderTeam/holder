@@ -175,7 +175,8 @@ void ResourceStore::remove(const std::string& resource_id) {
         card_path,
         encode_manifest(
             project,
-            holder::core::render_card_front_matter(updated, kept, parsed.milestones) + parsed.body
+            holder::core::render_card_front_matter(updated, kept, parsed.milestones, parsed.tags) +
+                parsed.body
         )
     );
   }

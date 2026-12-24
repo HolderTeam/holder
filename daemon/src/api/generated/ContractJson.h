@@ -6774,6 +6774,7 @@ inline json codec<holder::contract::RecoverySnapshotCard>::encode(
   );
   result["title"] = codec<std::string>::encode(value.title);
   result["content"] = codec<std::string>::encode(value.content);
+  result["tags"] = codec<std::vector<std::string>>::encode(value.tags);
   result["parent_card_id"] = value.parent_card_id
                                  ? codec<std::string>::encode(*value.parent_card_id)
                                  : json(nullptr);
@@ -6799,9 +6800,9 @@ inline holder::contract::RecoverySnapshotCard codec<holder::contract::RecoverySn
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "card_id" && it.key() != "project_id" && it.key() != "project_name" &&
         it.key() != "privacy_mode" && it.key() != "title" && it.key() != "content" &&
-        it.key() != "parent_card_id" && it.key() != "sort_key" && it.key() != "created_at" &&
-        it.key() != "updated_at" && it.key() != "links" && it.key() != "milestones" &&
-        it.key() != "resources" && it.key() != "locations")
+        it.key() != "tags" && it.key() != "parent_card_id" && it.key() != "sort_key" &&
+        it.key() != "created_at" && it.key() != "updated_at" && it.key() != "links" &&
+        it.key() != "milestones" && it.key() != "resources" && it.key() != "locations")
       throw std::invalid_argument("RecoverySnapshotCard has no field " + it.key());
   holder::contract::RecoverySnapshotCard out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -6865,6 +6866,12 @@ inline holder::contract::RecoverySnapshotCard codec<holder::contract::RecoverySn
     );
   } else {
     throw std::invalid_argument("content is required and must not be null");
+  }
+  if (value.contains("tags") && !value.at("tags").is_null()) {
+    const auto& item = value.at("tags");
+    out.tags = check_text_items(decode_field<std::vector<std::string>>(item, "tags"), "tags");
+  } else {
+    throw std::invalid_argument("tags is required and must not be null");
   }
   if (value.contains("parent_card_id") && !value.at("parent_card_id").is_null()) {
     const auto& item = value.at("parent_card_id");
