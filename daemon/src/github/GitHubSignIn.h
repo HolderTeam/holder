@@ -70,8 +70,9 @@ class GitHubSignIn {
   // A token that's good now, refreshed if need be. Throws GitHubError: Unauthorized when the
   // person has to sign in again.
   std::string access_token();
-  // A client that acts as the signed-in account.
-  GitHubClient client();
+  // A client that acts as the signed-in account. [before_each] runs ahead of every request and
+  // can throw GitHubError to stop there, as when the daemon is closing.
+  GitHubClient client(std::function<void()> before_each = {});
 
  private:
   struct Tokens {

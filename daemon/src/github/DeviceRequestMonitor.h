@@ -1,0 +1,89 @@
+// Finds devices asking to be added to the repositories the signed-in account can manage, while the
+// daemon runs and whether or not an app is open. Where the owner turned automatic approval on, it
+// adds them; otherwise they wait for the owner.
+#pragma once
+
+#include "api/Contract.h"
+#include "github/GitHubClient.h"
+#include "github/SharingSettings.h"
+#include "platform/Signal.h"
+
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace holder::github {
+
+// owner/repo from a remote on github.com, or nothing for any other host.
+std::optional<std::string> github_repository(const std::string& remote_url);
+
+struct SharedProject {
+  std::string project_id;
+  std::string remote_url;
+};
+
+struct PendingRequest {
+  std::string project_id;
+  std::string repository;
+  std::int32_t issue_number = 0;
+  Account author;
+  // Nothing when the issue doesn't hold one complete request: it can only be declined.
+  std::optional<holder::contract::DeviceRequest> request;
+};
+
+struct AddedDevice {
+  std::string project_id;
+  std::string repository;
+  std::int32_t issue_number = 0;
+  std::string login;
+  std::optional<std::string> device_name;
+  long long added_at = 0;
+};
+
+struct DeviceRequests {
+  std::vector<PendingRequest> pending;
+  std::vector<AddedDevice> added; // automatically, since the daemon started; the latest last
+  std::optional<long long> checked_at; // when every repository was last checked
+  std::optional<ErrorKind> problem; // why the latest check couldn't finish
+};
+
+struct DeviceRequestMonitorOptions {
+  // The signed-in account's client, or nothing when there's no usable sign-in.
+  std::function<std::optional<GitHubClient>()> client;
+  std::function<std::vector<SharedProject>()> projects;
+  std::function<void(const std::string& project_id, const holder::contract::ProjectDevice&)> record;
+  std::function<long long()> now = {}; // seconds since the Unix epoch; the system clock by default
+};
+
+class DeviceRequestMonitor {
+ public:
+  DeviceRequestMonitor(const SharingSettings& settings, DeviceRequestMonitorOptions options);
+
+  // Checks now and then until the daemon stops.
+  void run(const holder::core::SignalHandler& signals);
+  // Checks every project once. Returns how long to leave before the next check, in seconds.
+  int check();
+  DeviceRequests requests() const;
+
+ private:
+  std::vector<PendingRequest> check_project(
+      GitHubClient& client,
+      const std::string& project_id,
+      const std::string& repository
+  );
+  // Whether the request needs nothing more from the owner.
+  bool approved(GitHubClient& client, const PendingRequest& pending);
+
+  const SharingSettings& settings_;
+  DeviceRequestMonitorOptions options_;
+  std::mutex check_mutex_; // one check at a time
+  std::set<std::string> left_open_; // approved, but the issue couldn't be closed
+  mutable std::mutex state_mutex_;
+  DeviceRequests state_;
+};
+
+} // namespace holder::github
