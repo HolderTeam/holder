@@ -1,5 +1,6 @@
 #include "github/DeviceApproval.h"
 
+#include "core/ActivityTracker.h"
 #include "message/DeviceRequestText.h"
 
 #include <algorithm>
@@ -45,6 +46,9 @@ Approval approve_device(
   approval.login = login.value_or("");
   approval.decision = holder::contract::check_device_request(check).decision;
   if (approval.decision != Decision::Approve) return approval;
+  // From here on, a daemon started with --idle-exit must not stop half-way. Checking doesn't
+  // count, or one that checks now and then would never be idle.
+  const auto activity_scope = holder::core::activity().begin();
 
   const auto key = holder::contract::describe_device_key(
       {shown.request, shown.repository, holder::contract::GitHostAccount{shown.author_id, *login}}

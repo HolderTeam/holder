@@ -151,6 +151,9 @@ add_executable(holder_daemon_tests
   GoogleDriveProvider_test.cpp
   GitHubClient_test.cpp
   GitHubDeviceApproval_test.cpp
+  GitHubSignIn_test.cpp
+  GitHubContributors_test.cpp
+  GitHubDeviceRequestMonitor_test.cpp
   ../src/platform/LockFile.cpp
   ../src/app/Entrypoint.cpp
   ../src/app/FatalError.cpp
@@ -245,7 +248,11 @@ add_executable(holder_daemon_tests
   ../src/storage/google/GoogleDriveProvider.cpp
   ../src/github/GitHubTransport.cpp
   ../src/github/GitHubClient.cpp
+  ../src/github/GitHubSignIn.cpp
+  ../src/github/Contributors.cpp
   ../src/github/DeviceApproval.cpp
+  ../src/github/DeviceRequestMonitor.cpp
+  ../src/github/SharingSettings.cpp
   ../src/app/Bootstrap.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Common.cpp

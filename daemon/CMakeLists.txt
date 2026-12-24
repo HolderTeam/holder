@@ -500,7 +500,11 @@ add_executable(holderd
   src/storage/google/GoogleDriveProvider.cpp
   src/github/GitHubTransport.cpp
   src/github/GitHubClient.cpp
+  src/github/GitHubSignIn.cpp
+  src/github/Contributors.cpp
   src/github/DeviceApproval.cpp
+  src/github/DeviceRequestMonitor.cpp
+  src/github/SharingSettings.cpp
   # add more sources as you create them, e.g.:
   # src/api/router.cpp
   # src/store/sqlite_store.cpp
