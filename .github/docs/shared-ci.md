@@ -42,11 +42,11 @@ The aggregate `core-selection` remains available to main's SDK publication and
 standalone Release tooling. Automatic producers upload only their platform selection; a single aggregate job
 combines them for staging/publication without adding index jobs to the Linux gate.
 
-Windows jobs take their third-party vcpkg packages from holder-sdk's newest
-`windows-packages-core-*` or `windows-packages-daemon-*` release. vcpkg builds any
+Windows jobs take their third-party vcpkg packages from holder-sdk's newest two
+`windows-packages-core-*` or `windows-packages-daemon-*` releases. vcpkg builds any
 that are missing or no longer match, such as after GitHub updates its compiler.
-When main had to build some, it publishes a new set once its tests pass and keeps
-the newest two. Without holder-sdk, vcpkg builds them all.
+When main had to build some, it publishes a new set, even if a later test fails,
+and keeps the newest two. Without holder-sdk, vcpkg builds them all.
 
 The three standalone suite workflows retain their manual entry points, including
 Daemon's Release/configuration inputs and backend provenance. Their job recipes

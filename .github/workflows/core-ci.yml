@@ -407,6 +407,13 @@ jobs:
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
           -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
 
+      - name: Pack new vcpkg packages for holder-sdk
+        id: packages
+        uses: ./.github/actions/windows-packages/pack
+        with:
+          name: core
+          installed: .vcpkg-holder-core
+
       - name: Build
         if: ${{ !inputs.measure_cache }}
         run: cmake --build out/build/windows-vcpkg-debug --parallel
@@ -417,13 +424,6 @@ jobs:
 
       - name: Run tests
         run: ctest --test-dir out/build/windows-vcpkg-debug --output-on-failure
-
-      - name: Pack new vcpkg packages for holder-sdk
-        id: packages
-        uses: ./.github/actions/windows-packages/pack
-        with:
-          name: core
-          installed: .vcpkg-holder-core
 
       - name: Install
         run: cmake --install out/build/windows-vcpkg-debug --prefix out/install/windows
@@ -540,9 +540,10 @@ jobs:
 
   publish-windows-packages:
     # Publishes the vcpkg packages main's Windows build used to HolderTeam/holder-sdk, when it had
-    # to build any, so that other jobs and pull requests needn't.
+    # to build any, so that other jobs and pull requests needn't. !cancelled(): publish them even
+    # if a later test failed, as they don't depend on Holder's code.
     needs: [windows]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.outputs.packages_changed == 'true'
+    if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.outputs.packages_changed == 'true'"
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:

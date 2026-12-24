@@ -261,9 +261,10 @@ jobs:
 
   publish-windows-packages:
     # Publishes the vcpkg packages main's Windows build used to HolderTeam/holder-sdk, when it had
-    # to build any, so that other jobs and pull requests needn't.
+    # to build any, so that other jobs and pull requests needn't. !cancelled(): publish them even
+    # if a later test failed, as they don't depend on Holder's code.
     needs: [windows]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.outputs.packages_changed == 'true'
+    if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.outputs.packages_changed == 'true'"
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:

@@ -105,6 +105,13 @@ jobs:
             }
           }
 
+      - name: Pack new vcpkg packages for holder-sdk
+        id: packages
+        uses: ./.github/actions/windows-packages/pack
+        with:
+          name: daemon
+          installed: daemon/out/vcpkg-installed
+
       - name: Build backend executables and tests
         working-directory: daemon
         run: |
@@ -133,13 +140,6 @@ jobs:
         working-directory: daemon
         timeout-minutes: 20
         run: ctest --preset windows-sdk-tests --parallel 8 --timeout 120
-
-      - name: Pack new vcpkg packages for holder-sdk
-        id: packages
-        uses: ./.github/actions/windows-packages/pack
-        with:
-          name: daemon
-          installed: daemon/out/vcpkg-installed
 
       - name: Stage backend artifact
         shell: pwsh

@@ -1,7 +1,8 @@
 name: Pack new Windows packages
 description: >-
-  On main, upload the vcpkg packages a build used if holder-sdk lacked any of them, for the job
-  that publishes them.
+  Pack the vcpkg packages a build used if holder-sdk lacked any of them. On main, upload them for
+  the job that publishes them. They don't depend on Holder's own code, so run this straight after
+  configuring: a failed build or test doesn't lose them.
 inputs:
   name:
     required: true
@@ -17,18 +18,19 @@ runs:
   using: composite
   steps:
     - id: pack
-      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       shell: bash
       env:
         INSTALLED: ${{ inputs.installed }}
       run: |
         python "$GITHUB_ACTION_PATH/../packages.py" pack \
-          "$GITHUB_WORKSPACE/$INSTALLED/vcpkg/status" "$GITHUB_WORKSPACE/out/windows-packages"
-    - if: steps.pack.outputs.changed == 'true'
+          "$GITHUB_WORKSPACE/$INSTALLED" "$GITHUB_WORKSPACE/out/windows-packages"
+    - if: steps.pack.outputs.changed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/upload-artifact@v7
       with:
         name: windows-packages-${{ inputs.name }}
         path: out/windows-packages/*
         if-no-files-found: error
+        # Re-running the job packs them again.
+        overwrite: true
         compression-level: 0
         retention-days: 7

@@ -16,13 +16,9 @@ tag="$prefix$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 (cd "$dir" && sha256sum -c windows-packages.tar.sha256)
 
 # Drafts have no tag yet, so look releases up by listing them rather than by tag.
-drafts() {
-  gh api "repos/$repo/releases" --paginate \
-    --jq ".[] | select(.draft and (.tag_name | startswith(\"$1\"))) | .id"
-}
-
 # Only one job publishes this set at a time, so any draft is from a run that failed.
-unfinished=$(drafts "$prefix")
+unfinished=$(gh api "repos/$repo/releases" --paginate \
+  --jq ".[] | select(.draft and (.tag_name | startswith(\"$prefix\"))) | .id")
 while read -r id; do
   [[ -n "$id" ]] || continue
   echo "Deleting unfinished draft $id"
@@ -36,9 +32,6 @@ For Holder's own CI. Its SHA-256 checksum is in the .sha256 file beside it."
 gh release create "$tag" --repo "$repo" --target main --draft --prerelease --latest=false \
   --title "$(date -u +%Y-%m-%d-%H-%M) Windows packages ($name)" --notes "$notes" \
   "$dir/windows-packages.tar" "$dir/windows-packages.tar.sha256"
-id=$(drafts "$tag")
-[[ -n "$id" ]]
-gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false > /dev/null
-echo "Published https://github.com/$repo/releases/tag/$tag"
+"$(dirname "$0")/publish-sdk-draft.sh" "$tag"
 
 "$(dirname "$0")/prune-sdk-releases.sh" "$prefix" 2

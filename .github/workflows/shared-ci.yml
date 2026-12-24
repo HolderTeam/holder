@@ -375,16 +375,16 @@ jobs:
     - name: Configure
       run: cmake --preset windows-vcpkg-debug -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
         -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
-    - name: Build
-      run: cmake --build out/build/windows-vcpkg-debug --parallel
-    - name: Run tests
-      run: ctest --test-dir out/build/windows-vcpkg-debug --output-on-failure
     - name: Pack new vcpkg packages for holder-sdk
       id: packages
       uses: ./.github/actions/windows-packages/pack
       with:
         name: core
         installed: .vcpkg-holder-core
+    - name: Build
+      run: cmake --build out/build/windows-vcpkg-debug --parallel
+    - name: Run tests
+      run: ctest --test-dir out/build/windows-vcpkg-debug --output-on-failure
     - name: Install
       run: cmake --install out/build/windows-vcpkg-debug --prefix out/install/windows
     - name: Verify installed package
@@ -453,7 +453,9 @@ jobs:
     - core-coverage
     - core-ubuntu-packages
     - core-sanitizers
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: '!cancelled() && needs.core-linux.result == ''success'' && needs.core-conformance.result == ''success''
+      && needs.core-coverage.result == ''success'' && needs.core-ubuntu-packages.result == ''success'' && needs.core-sanitizers.result
+      == ''success'' && (github.event_name == ''push'' && github.ref == ''refs/heads/main'')'
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
@@ -492,8 +494,8 @@ jobs:
   core-publish-windows-packages:
     needs:
     - core-windows
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.core-windows.outputs.packages_changed
-      == 'true'
+    if: '!cancelled() && github.event_name == ''push'' && github.ref == ''refs/heads/main'' && needs.core-windows.outputs.packages_changed
+      == ''true'''
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
@@ -533,7 +535,10 @@ jobs:
     - core-windows
     - core-sdk-ready
     - core-sanitizers
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: '!cancelled() && needs.core-linux.result == ''success'' && needs.core-conformance.result == ''success''
+      && needs.core-coverage.result == ''success'' && needs.core-macos.result == ''success'' && needs.core-windows.result
+      == ''success'' && needs.core-sdk-ready.result == ''success'' && needs.core-sanitizers.result == ''success''
+      && (github.event_name == ''push'' && github.ref == ''refs/heads/main'')'
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
@@ -846,7 +851,8 @@ jobs:
     needs:
     - daemon-linux
     - daemon-conformance
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: '!cancelled() && needs.daemon-linux.result == ''success'' && needs.daemon-conformance.result == ''success''
+      && (github.event_name == ''push'' && github.ref == ''refs/heads/main'')'
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
@@ -884,8 +890,8 @@ jobs:
   daemon-publish-windows-packages:
     needs:
     - daemon-windows
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.daemon-windows.outputs.packages_changed
-      == 'true'
+    if: '!cancelled() && github.event_name == ''push'' && github.ref == ''refs/heads/main'' && needs.daemon-windows.outputs.packages_changed
+      == ''true'''
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
@@ -916,7 +922,8 @@ jobs:
   daemon-publish-ubuntu-packages:
     needs:
     - daemon-ubuntu-packages
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && 'source' != 'ppa'
+    if: '!cancelled() && needs.daemon-ubuntu-packages.result == ''success'' && (github.event_name == ''push'' &&
+      github.ref == ''refs/heads/main'' && ''source'' != ''ppa'')'
     runs-on: ubuntu-24.04
     strategy:
       max-parallel: 1

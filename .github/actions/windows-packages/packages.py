@@ -3,7 +3,8 @@
 
 vcpkg names each built package <ABI hash>.zip, after everything that went into it: the port, the
 compiler, the triplet and its dependencies. So any set of packages is safe to start from: vcpkg takes
-those that still match and builds the rest. Each release holds one set, and jobs take the newest.
+those that still match and builds the rest. Each release holds one set, and jobs take the newest two,
+as GitHub's runners can alternate between two compilers while it updates them.
 """
 
 import argparse
@@ -36,24 +37,41 @@ def request(url, token=None):
     return urllib.request.Request(url, headers=headers)
 
 
-def newest_tag(refs, name):
+def newest_tags(refs, name):
     pattern = re.compile(rf"refs/tags/(windows-packages-{re.escape(name)}-([0-9]+)-([0-9]+))")
     matches = [match for ref in refs if (match := pattern.fullmatch(ref["ref"]))]
-    return max(matches, key=lambda match: (int(match[2]), int(match[3])))[1] if matches else None
+    matches.sort(key=lambda match: (int(match[2]), int(match[3])), reverse=True)
+    return [match[1] for match in matches[:2]]
 
 
-def download(name, folder, token):
-    """Download the newest set and its checksum. Returns its tag, or None if there isn't one."""
+def list_sets(name, token):
     # Only published releases have tags, so an unfinished draft is never found.
-    listing = f"https://api.github.com/repos/{REPOSITORY}/git/matching-refs/tags/windows-packages-{name}-"
-    with urllib.request.urlopen(request(listing, token), timeout=30) as response:
-        tag = newest_tag(json.load(response), name)
-    if tag:
-        for asset in (CHECKSUM, ARCHIVE):
-            url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{asset}"
-            with urllib.request.urlopen(request(url), timeout=60) as response, open(folder / asset, "wb") as file:
-                shutil.copyfileobj(response, file, 1 << 20)
-    return tag
+    url = f"https://api.github.com/repos/{REPOSITORY}/git/matching-refs/tags/windows-packages-{name}-"
+    with urllib.request.urlopen(request(url, token), timeout=30) as response:
+        return newest_tags(json.load(response), name)
+
+
+def download(tag, folder):
+    for asset in (CHECKSUM, ARCHIVE):
+        url = f"https://github.com/{REPOSITORY}/releases/download/{tag}/{asset}"
+        with urllib.request.urlopen(request(url), timeout=60) as response, open(folder / asset, "wb") as file:
+            shutil.copyfileobj(response, file, 1 << 20)
+            # Python doesn't report a connection that closes early when reading in parts.
+            expected = response.headers.get("Content-Length")
+            if expected is not None and file.tell() != int(expected):
+                raise ConnectionError(f"{asset} was cut short at {file.tell()} of {expected} bytes")
+
+
+def retry(action, *args, attempts=3):
+    """Returns the action's result, or None if holder-sdk stays unavailable."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return action(*args)
+        except UNAVAILABLE as error:
+            print(f"Could not download the Windows packages: {error}", file=sys.stderr)
+            if attempt < attempts:
+                time.sleep(5 * attempt)
+    return None
 
 
 def digest(path):
@@ -80,35 +98,41 @@ def unpack(folder, cache):
     return hashes
 
 
-def fetch(name, cache, record, token=None, attempts=3):
-    """Take the newest set. Without one, or if holder-sdk can't be reached, vcpkg builds them all."""
-    for attempt in range(1, attempts + 1):
+def fetch(name, cache, record, token=None):
+    """Take the sets there are. vcpkg builds whatever they lack, or everything without them."""
+    tags = retry(list_sets, name, token)
+    if tags == []:
+        print(f"holder-sdk has no Windows packages for {name} yet")
+    hashes = set()
+    for tag in tags or []:
         with tempfile.TemporaryDirectory(dir=record.parent) as folder:
-            try:
-                tag = download(name, Path(folder), token)
-            except UNAVAILABLE as error:
-                print(f"Could not download the Windows packages: {error}", file=sys.stderr)
-                if attempt < attempts:
-                    time.sleep(5 * attempt)
-                continue
-            if not tag:
-                print(f"holder-sdk has no Windows packages for {name} yet")
-                return False
-            hashes = unpack(Path(folder), cache)
-            record.write_text("".join(f"{value}\n" for value in hashes), encoding="ascii")
-            print(f"Took {len(hashes)} Windows packages from {tag}")
-            return True
-    return False
+
+            def take(tag=tag, folder=Path(folder)):
+                download(tag, folder)
+                return unpack(folder, cache)
+
+            taken = retry(take)
+        if taken is not None:
+            print(f"Took {len(taken)} Windows packages from {tag}")
+            hashes.update(taken)
+    if hashes:
+        record.write_text("".join(f"{value}\n" for value in sorted(hashes)), encoding="ascii")
+    return bool(hashes)
 
 
-def installed_hashes(status):
-    """The ABI hashes of the packages a build installed, from vcpkg's own list of them."""
-    return set(re.findall(r"^Abi: ([0-9a-f]{64})\r?$", status.read_text(encoding="utf-8"), re.MULTILINE))
+def installed_hashes(installed):
+    """The ABI hashes of the packages in a VCPKG_INSTALLED_DIR, from vcpkg's own records.
+
+    vcpkg records each install in a file of its own, and merges them into one the next time it runs.
+    """
+    records = [installed / "vcpkg/status", *(installed / "vcpkg/updates").glob("*")]
+    return {value for path in records if path.is_file()
+            for value in re.findall(r"^Abi: ([0-9a-f]{64})\r?$", path.read_text(encoding="utf-8"), re.MULTILINE)}
 
 
-def pack(status, cache, record, output):
-    """Pack what this build used, if holder-sdk's set lacked any of it. Returns whether it did."""
-    used = {value for value in installed_hashes(status) if (cache / value[:2] / f"{value}.zip").is_file()}
+def pack(installed, cache, record, output):
+    """Pack what this build used, if holder-sdk's sets lacked any of it. Returns whether they did."""
+    used = {value for value in installed_hashes(installed) if (cache / value[:2] / f"{value}.zip").is_file()}
     if not used:
         raise ValueError("vcpkg saved none of the packages this build installed")
     fetched = set(record.read_text(encoding="ascii").split()) if record.is_file() else set()
@@ -133,7 +157,7 @@ def main():
     fetching = commands.add_parser("fetch")
     fetching.add_argument("name")
     packing = commands.add_parser("pack")
-    packing.add_argument("status", type=Path)
+    packing.add_argument("installed", type=Path)
     packing.add_argument("output", type=Path)
     args = parser.parse_args()
     cache = Path(os.environ["VCPKG_DEFAULT_BINARY_CACHE"])
@@ -142,7 +166,7 @@ def main():
         record.unlink(missing_ok=True)
         result = f"found={str(fetch(args.name, cache, record, os.environ.get('GH_TOKEN'))).lower()}"
     else:
-        result = f"changed={str(pack(args.status, cache, record, args.output)).lower()}"
+        result = f"changed={str(pack(args.installed, cache, record, args.output)).lower()}"
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
         file.write(result + "\n")
 

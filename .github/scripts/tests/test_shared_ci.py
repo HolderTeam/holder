@@ -272,9 +272,21 @@ class SharedCITests(unittest.TestCase):
         self.assertFalse(any(step.get('name') == "Run the contract's conformance tests over HTTP"
                              or 'cache/save' in step.get('uses', '') for step in backend))
 
+    def test_publishers_are_not_skipped_with_the_pull_request_lookups(self):
+        # GitHub skips a job after a skipped one, unless its condition has a status check.
+        publishers = {name: job for name, job in JOBS.items() if job.get('environment') == 'holder-sdk-publish'}
+        self.assertEqual(len(publishers), 6)
+        for name, job in publishers.items():
+            with self.subTest(publisher=name):
+                self.assertTrue(job['if'].startswith('!cancelled() && '))
+                self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", job['if'])
+                if not name.endswith('-windows-packages'):
+                    for parent in [job['needs']] if isinstance(job['needs'], str) else job['needs']:
+                        self.assertIn(f"needs.{parent}.result == 'success'", job['if'])
+
     def test_core_ubuntu_package_publication_waits_only_for_linux_checks(self):
         publisher = JOBS['core-publish-ubuntu-packages']
-        self.assertEqual(publisher['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+        self.assertIn("(github.event_name == 'push' && github.ref == 'refs/heads/main')", publisher['if'])
         self.assertEqual(publisher['environment'], 'holder-sdk-publish')
         self.assertEqual(set(publisher['needs']), {
             'core-linux', 'core-conformance', 'core-coverage', 'core-ubuntu-packages', 'core-sanitizers',

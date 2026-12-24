@@ -152,6 +152,7 @@ def generate():
         if 'run' in step:
             step['run'] = step['run'].replace('.coverage,', '.["core-sanitizers"], .coverage,')
     reuse_native_jobs(jobs)
+    publish_after_reuse(jobs)
     allow_macos_capacity_cancellations(jobs)
     # Keep embedded shell scripts readable in the checked-in generated workflow.
     class Dumper(yaml.SafeDumper):
@@ -232,6 +233,19 @@ def reuse_native_jobs(jobs):
                     f'(.["{reuse}"].outputs.run_id // "") != "" and .["{key}"].result == "skipped" '
                     f'then .["{key}"].result = "success" else . end\' <<< "$RESULTS")\n'
                     + step['run'])
+
+
+def publish_after_reuse(jobs):
+    """Run main's publishers although the reuse lookups before them only run on pull requests.
+
+    GitHub skips a job when any job before it, however far back, was skipped, unless its condition
+    has a status check. So ask for the results it needs instead.
+    """
+    for job in jobs.values():
+        if job.get('environment') == 'holder-sdk-publish' and '!cancelled()' not in job['if']:
+            needs = [job['needs']] if isinstance(job['needs'], str) else job['needs']
+            job['if'] = ' && '.join(['!cancelled()', *(f"needs.{parent}.result == 'success'" for parent in needs),
+                                     f"({job['if']})"])
 
 
 def allow_macos_capacity_cancellations(jobs):
