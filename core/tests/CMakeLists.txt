@@ -131,6 +131,7 @@ add_executable(holder_core_tests
   CApiMaintenance_test.cpp
   CApiProjects_test.cpp
   CApiRecovery_test.cpp
+  ContractDeviceRequests_test.cpp
   ContractMessages_test.cpp
   CApiRuntime_test.cpp
   ContractContext_test.cpp
