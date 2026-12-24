@@ -63,7 +63,7 @@ jobs:
           # don't select the daemon jobs. The contract's conformance tests run here over HTTP.
           # These exclusions also apply in the generated automatic graph.
           changed=$(grep -vE '^(core/(include/holder/holder\.h$|src/capi/(holder|version)\.cpp$|tests/)|contract/tests/conformance/test_capi_maps\.py$)' <<< "$changed" || true)
-          if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/(core-sdk|msvc-env)/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
+          if grep -qE '^(daemon/|cli/|common/|api/|core/|contract/|VERSION$|\.gitmodules$|\.github/workflows/daemon-|\.github/workflows/core-sdk\.yml$|\.github/actions/core-ubuntu-packages/|\.github/scripts/fetch-core-debs\.sh$|\.github/actions/(core-sdk|msvc-env|windows-packages)/|\.github/actions/linux-daemon-|\.github/actions/test-portable-ocr/|\.github/scripts/(linux-daemon-cache-key|ubuntu-daemon-package-key|fetch-daemon-debs|publish-daemon-debs)\.sh$|\.github/scripts/tests/test_ubuntu_daemon_packages\.py$|\.github/scripts/check-core-boundary\.py$)' <<< "$changed"; then
             echo "daemon=true" >> "$GITHUB_OUTPUT"
           else
             echo "daemon=false" >> "$GITHUB_OUTPUT"
@@ -115,7 +115,7 @@ jobs:
   core-sdk:
     # The daemon builds against core from this same commit, through core's installed SDK.
     needs: resolve
-    # Core / SDK deletes this branch's older vcpkg binary caches.
+    # Core / SDK deletes this branch's older compiler caches.
     permissions:
       actions: write
       contents: read
@@ -258,6 +258,39 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: .github/scripts/prune-sdk-releases.sh daemon- 64
+
+  publish-windows-packages:
+    # Publishes the vcpkg packages main's Windows build used to HolderTeam/holder-sdk, when it had
+    # to build any, so that other jobs and pull requests needn't.
+    needs: [windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.outputs.packages_changed == 'true'
+    runs-on: ubuntu-24.04
+    environment: holder-sdk-publish
+    concurrency:
+      group: holder-sdk-publish-windows-packages-daemon
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-packages-daemon
+          path: out/windows-packages
+      - id: token
+        name: Get a token for holder-sdk
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.HOLDER_SDK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOLDER_SDK_APP_PRIVATE_KEY }}
+          owner: HolderTeam
+          repositories: holder-sdk
+          permission-contents: write
+      - name: Publish the Windows packages and keep the newest two sets
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/publish-windows-packages.sh out/windows-packages daemon
 
   publish-ubuntu-packages:
     needs: ubuntu-packages

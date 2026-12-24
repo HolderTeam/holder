@@ -56,7 +56,7 @@ jobs:
           # These conformance modules only exercise holderd over HTTP. Keep shared
           # helpers and mixed C API/HTTP tests in both selections.
           changed=$(grep -vE '^contract/tests/conformance/(holder_http|test_(backlinks|extractions|location_binding|recovery_retry|schemathesis|searchable))\.py$' <<< "$changed" || true)
-          if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/(core-sdk|msvc-env)/)' <<< "$changed"; then
+          if grep -qE '^(VERSION$|core/|contract/|\.github/workflows/core-(ci|sdk)\.yml$|\.github/actions/(core-sdk|msvc-env|windows-packages)/)' <<< "$changed"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
           else
             echo "core=false" >> "$GITHUB_OUTPUT"
@@ -370,11 +370,13 @@ jobs:
   windows:
     needs: [changes, linux]
     if: needs.changes.outputs.core == 'true'
-    # actions: write deletes this branch's older vcpkg binary caches.
+    # actions: write deletes this branch's older compiler caches.
     permissions:
       actions: write
       contents: read
     runs-on: windows-latest
+    outputs:
+      packages_changed: ${{ steps.packages.outputs.changed }}
 
     steps:
       - name: Check out holder
@@ -383,27 +385,11 @@ jobs:
       - name: Set up MSVC developer environment
         uses: ./.github/actions/msvc-env
 
-      - name: Set vcpkg paths
-        shell: pwsh
-        run: |
-          "VCPKG_ROOT=${{ github.workspace }}\.vcpkg" >> $env:GITHUB_ENV
-          "VCPKG_DEFAULT_BINARY_CACHE=${{ github.workspace }}\.vcpkg-binary-cache" >> $env:GITHUB_ENV
-
-      - name: Restore vcpkg binary package cache
-        uses: actions/cache/restore@v6
+      - name: Set up vcpkg and the packages main has built
+        uses: ./.github/actions/windows-packages
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('core/vcpkg.json', 'core/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            vcpkg-${{ runner.os }}-${{ hashFiles('core/vcpkg.json', 'core/CMakePresets.json') }}-
-            vcpkg-${{ runner.os }}-
-
-      - name: Bootstrap vcpkg
-        shell: pwsh
-        run: |
-          git clone https://github.com/microsoft/vcpkg "$env:VCPKG_ROOT"
-          & "$env:VCPKG_ROOT\bootstrap-vcpkg.bat" -disableMetrics
-          New-Item -ItemType Directory -Force "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+          name: core
+          actions-cache: vcpkg-${{ runner.os }}-${{ hashFiles('core/vcpkg.json', 'core/CMakePresets.json') }}-
 
       - name: Restore core compiler cache
         id: compiler-cache
@@ -432,20 +418,12 @@ jobs:
       - name: Run tests
         run: ctest --test-dir out/build/windows-vcpkg-debug --output-on-failure
 
-      - name: Save vcpkg binary package cache
-        if: success() && github.event_name != 'pull_request'
-        uses: actions/cache/save@v6
+      - name: Pack new vcpkg packages for holder-sdk
+        id: packages
+        uses: ./.github/actions/windows-packages/pack
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('core/vcpkg.json', 'core/CMakePresets.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Remove older vcpkg binary package caches
-        if: success() && github.event_name != 'pull_request'
-        shell: bash
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/prune-run-caches.sh "vcpkg-${{ runner.os }}-${{ hashFiles('core/vcpkg.json', 'core/CMakePresets.json') }}-"
+          name: core
+          installed: .vcpkg-holder-core
 
       - name: Install
         run: cmake --install out/build/windows-vcpkg-debug --prefix out/install/windows
@@ -559,6 +537,42 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
         run: .github/scripts/prune-sdk-releases.sh ubuntu-core-debs- 32
+
+  publish-windows-packages:
+    # Publishes the vcpkg packages main's Windows build used to HolderTeam/holder-sdk, when it had
+    # to build any, so that other jobs and pull requests needn't.
+    needs: [windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.outputs.packages_changed == 'true'
+    runs-on: ubuntu-24.04
+    environment: holder-sdk-publish
+    concurrency:
+      group: holder-sdk-publish-windows-packages-core
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-packages-core
+          path: out/windows-packages
+      - id: token
+        name: Get a token for holder-sdk
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.HOLDER_SDK_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOLDER_SDK_APP_PRIVATE_KEY }}
+          owner: HolderTeam
+          repositories: holder-sdk
+          permission-contents: write
+      - name: Publish the Windows packages and keep the newest two sets
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/publish-windows-packages.sh out/windows-packages core
 
   publish-sdk:
     # Publishes main's core SDKs to HolderTeam/holder-sdk as the prerelease core-<tree>-<version> once core's

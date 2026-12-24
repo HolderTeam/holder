@@ -1,0 +1,34 @@
+name: Pack new Windows packages
+description: >-
+  On main, upload the vcpkg packages a build used if holder-sdk lacked any of them, for the job
+  that publishes them.
+inputs:
+  name:
+    required: true
+    description: Which set of packages this is, core or daemon
+  installed:
+    required: true
+    description: The build's VCPKG_INSTALLED_DIR, relative to the repository
+outputs:
+  changed:
+    value: ${{ steps.pack.outputs.changed }}
+    description: Whether there is a new set to publish
+runs:
+  using: composite
+  steps:
+    - id: pack
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      env:
+        INSTALLED: ${{ inputs.installed }}
+      run: |
+        python "$GITHUB_ACTION_PATH/../packages.py" pack \
+          "$GITHUB_WORKSPACE/$INSTALLED/vcpkg/status" "$GITHUB_WORKSPACE/out/windows-packages"
+    - if: steps.pack.outputs.changed == 'true'
+      uses: actions/upload-artifact@v7
+      with:
+        name: windows-packages-${{ inputs.name }}
+        path: out/windows-packages/*
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 7

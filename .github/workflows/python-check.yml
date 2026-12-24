@@ -79,7 +79,7 @@ jobs:
     # Used for the native wheels and, on a cache miss, the staged Linux daemon.
     needs: changes
     if: needs.changes.outputs.python == 'true'
-    # Core / SDK deletes this branch's older vcpkg binary caches.
+    # Core / SDK deletes this branch's older compiler caches.
     permissions:
       actions: write
       contents: read

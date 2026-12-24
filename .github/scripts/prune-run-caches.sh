@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Deletes this branch's Actions caches whose key is <prefix><run id>-<attempt> and that earlier runs
-# saved, keeping the one this run saved. Compiler caches and vcpkg binary caches are keyed like
-# this and saved by every run outside a pull request, so without this they pile up (a compiler
-# cache is about 1.4 GB) until they fill the repository's Actions cache and push out everything
-# else. Keys where something other than a run id follows the prefix are never touched.
+# saved, keeping the one this run saved. Compiler caches are keyed like this and saved by every run
+# outside a pull request, so without this they pile up (one is about 1.4 GB) until they fill the
+# repository's Actions cache and push out everything else. Keys where something other than a run id follows the prefix are never touched.
 #
 # Usage: prune-run-caches.sh <key prefix>   (needs GH_TOKEN with actions: write)
 set -euo pipefail

@@ -322,41 +322,6 @@ class SharedCITests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_windows_daemon_restores_its_own_vcpkg_cache_and_only_saves_changes(self):
-        steps = CI.read('daemon-windows-backend')['jobs']['build']['steps']
-        restore = next(step for step in steps if step.get('name') == 'Restore vcpkg binary package cache')
-        self.assertEqual(restore['with']['restore-keys'].splitlines(),
-                         ['${{ steps.vcpkg-key.outputs.prefix }}', '${{ steps.vcpkg-key.outputs.legacy }}'])
-        save = next(step for step in steps if step.get('id') == 'save-vcpkg')
-        self.assertEqual(save['with']['key'], '${{ steps.restore-vcpkg.outputs.cache-primary-key }}')
-        self.assertIn('steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count', save['if'])
-        prune = next(step for step in steps if step.get('name') == 'Remove older vcpkg binary package caches')
-        self.assertEqual(prune['if'], "steps.save-vcpkg.outcome == 'success'")
-        key_step = next(step for step in steps if step.get('id') == 'vcpkg-key')
-        self.assertEqual(key_step['env']['PACKAGE_INPUTS'], "${{ hashFiles('daemon/packaging/windows/sdk-deps/**') }}")
-        presets = json.loads((ROOT / 'daemon/CMakePresets.json').read_text())
-        variables = next(preset['cacheVariables'] for preset in presets['configurePresets']
-                         if preset['name'] == 'windows-sdk-tests')
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / 'daemon').mkdir()
-            output = root / 'output'
-            env = {**os.environ, 'RUNNER_OS': 'Windows', 'PACKAGE_INPUTS': 'ports-and-triplets',
-                   'LEGACY_INPUTS': 'old-preset', 'GITHUB_OUTPUT': str(output)}
-
-            def prefix():
-                (root / 'daemon/CMakePresets.json').write_text(json.dumps(presets))
-                output.write_text('')
-                subprocess.run(['bash', '-e', '-c', key_step['run']], cwd=root, env=env, check=True)
-                return output.read_text().splitlines()[0]
-
-            original = prefix()
-            variables['HOLDER_CORE_SOURCE_DIR'] = 'local-core'
-            variables['VCPKG_INSTALLED_DIR'] = 'another-output-directory'
-            self.assertEqual(prefix(), original)
-            variables['VCPKG_TARGET_TRIPLET'] = 'another-triplet'
-            self.assertNotEqual(prefix(), original)
-
     def test_python_live_reuses_daemon_artifact_and_retains_standalone_fallback(self):
         live = JOBS['python-live']
         self.assertIn('daemon-linux', live['needs'])
