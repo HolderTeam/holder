@@ -228,7 +228,7 @@ class WindowsPackagesTests(unittest.TestCase):
         self.pack()
         result, calls = self.publish('publish-windows-packages.sh', self.output, 'core')
         self.assertEqual(result.returncode, 0, result.stderr)
-        order = [calls.index(text) for text in (
+        order = [calls.rindex(text) for text in (
             '-X DELETE repos/HolderTeam/holder-sdk/releases/11',
             'release create windows-packages-core-7-2 --repo HolderTeam/holder-sdk --target main --draft',
             '-X PATCH repos/HolderTeam/holder-sdk/releases/22 -F draft=false -f make_latest=false',
@@ -252,6 +252,8 @@ class WindowsPackagesTests(unittest.TestCase):
                 published = [json.dumps([{**release, **change}])]
                 result, calls = self.publish('publish-windows-packages.sh', self.output, 'core', published=published)
                 self.assertEqual(result.returncode, 0, result.stderr)
+                # Older sets go first: jobs don't fetch those, so they can't count as duplicates.
+                self.assertLess(calls.index('\\(.created_at)'), calls.index('contains("Package set'))
                 self.assertEqual('already has these packages' in result.stdout, skipped)
                 self.assertEqual('release create' not in calls, skipped)
 

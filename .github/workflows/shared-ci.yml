@@ -364,7 +364,6 @@ jobs:
       uses: ./.github/actions/windows-packages
       with:
         name: core
-        actions-cache: vcpkg-${{ runner.os }}-${{ hashFiles('core/vcpkg.json', 'core/CMakePresets.json') }}-
     - name: Restore core compiler cache
       id: compiler-cache
       uses: ./.github/actions/core-sdk/ccache
