@@ -150,7 +150,7 @@ find_package(boost_process CONFIG QUIET)
 # Ubuntu packages:
 #   nlohmann-json3-dev
 #   libspdlog-dev (often brings libfmt-dev)
-find_package(nlohmann_json 3.6.0 REQUIRED)
+find_package(nlohmann_json 3.8.0 REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(spdlog REQUIRED)
 if(TARGET yaml-cpp::yaml-cpp)

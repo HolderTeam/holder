@@ -803,25 +803,30 @@ void GitRepo::stage_paths(const std::vector<fs::path>& relative_paths) {
   spdlog::info("Staged {} paths", relative_paths.size());
 }
 
-void GitRepo::remove_path(const fs::path& relative_path) {
+void GitRepo::remove_path(const fs::path& relative_path) { remove_paths({relative_path}); }
+
+void GitRepo::remove_paths(const std::vector<fs::path>& relative_paths) {
   ensure_open();
+  if (relative_paths.empty()) return;
 
   git_index* index = nullptr;
   int rc = git_repository_index(&index, reinterpret_cast<git_repository*>(repo_));
   if (rc != 0) throw git_err("git_repository_index failed", rc);
 
-  std::string p = relative_path.generic_string();
-  rc = git_index_remove_bypath(index, p.c_str());
-  if (rc != 0) {
-    git_index_free(index); // LCOV_EXCL_LINE
-    throw git_err("git_index_remove_bypath failed for " + p, rc); // LCOV_EXCL_LINE
+  for (const auto& relative_path : relative_paths) {
+    const std::string p = relative_path.generic_string();
+    rc = git_index_remove_bypath(index, p.c_str());
+    if (rc != 0) {
+      git_index_free(index); // LCOV_EXCL_LINE
+      throw git_err("git_index_remove_bypath failed for " + p, rc); // LCOV_EXCL_LINE
+    }
   }
 
   rc = git_index_write(index);
   git_index_free(index);
   if (rc != 0) throw git_err("git_index_write failed", rc);
 
-  spdlog::info("Removed path: {}", p);
+  spdlog::info("Removed {} paths", relative_paths.size());
 }
 
 void GitRepo::make_signature(void** out_sig) const {

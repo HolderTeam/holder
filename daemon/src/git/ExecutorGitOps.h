@@ -12,7 +12,9 @@ class ExecutorGitOps final : public GitOps {
   void open_or_init(const std::filesystem::path& repo_dir) override;
   void write_file(const std::filesystem::path& relative_path, const std::string& content) override;
   void stage_path(const std::filesystem::path& relative_path) override;
+  void stage_paths(const std::vector<std::filesystem::path>& relative_paths) override;
   void remove_path(const std::filesystem::path& relative_path) override;
+  void remove_paths(const std::vector<std::filesystem::path>& relative_paths) override;
   void commit(const std::string& message) override;
   void set_remote(const std::string& name, const std::string& url) override;
   void remove_remote(const std::string& name) override;

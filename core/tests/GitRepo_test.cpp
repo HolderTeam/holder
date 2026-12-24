@@ -396,6 +396,24 @@ TEST_CASE("GitRepo set_remote updates existing remote URL", "[git]") {
   REQUIRE(result.status == holder::git::RemoteProbeStatus::Reachable);
 }
 
+TEST_CASE("GitRepo remove_paths stages every deletion and leaves other files", "[git]") {
+  const auto dir = make_temp_dir();
+  holder::git::GitRepo repo;
+  repo.open_or_init(dir);
+  for (const auto* path : {"cards/a.md", "cards/b.md", "cards/c.md"})
+    repo.write_file(path, path);
+  repo.stage_paths({"cards/a.md", "cards/b.md", "cards/c.md"});
+  repo.commit("Add");
+  repo.remove_paths({});
+  repo.remove_paths({"cards/a.md", "cards/missing.md", "cards/c.md"});
+  repo.commit("Remove");
+
+  const auto head = *repo.head_oid();
+  CHECK_FALSE(repo.read_blob_at(head, "cards/a.md"));
+  CHECK(repo.read_blob_at(head, "cards/b.md") == "cards/b.md");
+  CHECK_FALSE(repo.read_blob_at(head, "cards/c.md"));
+}
+
 TEST_CASE("GitRepo remove_path is idempotent for untracked paths", "[git]") {
   const auto dir = make_temp_dir();
   holder::git::GitRepo repo;

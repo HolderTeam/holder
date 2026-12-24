@@ -29,6 +29,10 @@ void RealGitOps::remove_path(const std::filesystem::path& relative_path) {
   repo_.remove_path(relative_path);
 }
 
+void RealGitOps::remove_paths(const std::vector<std::filesystem::path>& relative_paths) {
+  repo_.remove_paths(relative_paths);
+}
+
 void RealGitOps::commit(const std::string& message) { repo_.commit(message); }
 
 void RealGitOps::set_remote(const std::string& name, const std::string& url) {

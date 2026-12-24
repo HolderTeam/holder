@@ -9,7 +9,7 @@ include(CMakeFindDependencyMacro)
 
 find_dependency(OpenSSL)
 find_dependency(Threads)
-find_dependency(nlohmann_json 3.6.0)
+find_dependency(nlohmann_json 3.8.0)
 find_dependency(yaml-cpp)
 find_dependency(spdlog)
 

@@ -27,9 +27,21 @@ void ExecutorGitOps::stage_path(const std::filesystem::path& relative_path) {
   });
 }
 
+void ExecutorGitOps::stage_paths(const std::vector<std::filesystem::path>& relative_paths) {
+  executor_.call([&]() {
+    inner_.stage_paths(relative_paths);
+  });
+}
+
 void ExecutorGitOps::remove_path(const std::filesystem::path& relative_path) {
   executor_.call([&]() {
     inner_.remove_path(relative_path);
+  });
+}
+
+void ExecutorGitOps::remove_paths(const std::vector<std::filesystem::path>& relative_paths) {
+  executor_.call([&]() {
+    inner_.remove_paths(relative_paths);
   });
 }
 

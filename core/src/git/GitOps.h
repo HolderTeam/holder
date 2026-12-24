@@ -57,6 +57,12 @@ class GitOps {
     }
   }
   virtual void remove_path(const std::filesystem::path& relative_path) = 0;
+  // As stage_paths: one index write for every path, where the default makes one for each.
+  virtual void remove_paths(const std::vector<std::filesystem::path>& relative_paths) {
+    for (const auto& path : relative_paths) {
+      remove_path(path);
+    }
+  }
   virtual void commit(const std::string& message) = 0;
   virtual void set_remote(const std::string& name, const std::string& url) = 0;
   virtual void remove_remote(const std::string& name) = 0;
@@ -142,6 +148,7 @@ class RealGitOps final : public GitOps {
   void stage_path(const std::filesystem::path& relative_path) override;
   void stage_paths(const std::vector<std::filesystem::path>& relative_paths) override;
   void remove_path(const std::filesystem::path& relative_path) override;
+  void remove_paths(const std::vector<std::filesystem::path>& relative_paths) override;
   void commit(const std::string& message) override;
   void set_remote(const std::string& name, const std::string& url) override;
   void remove_remote(const std::string& name) override;
