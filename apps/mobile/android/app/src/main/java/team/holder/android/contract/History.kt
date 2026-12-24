@@ -179,6 +179,10 @@ data class CardHistoryComparison(
     val after: CardHistoryVersion,
     /** A short description of the difference. */
     val summary: String,
+    /** The tags Holder keeps for the card, outside its text, that it gained. Tags written in the text show in the lines. */
+    val addedTags: List<String>,
+    /** The tags Holder keeps for the card, outside its text, that it lost. */
+    val removedTags: List<String>,
     /** The comparison's lines. */
     val lines: List<CardHistoryDiffLine>,
     /** Whether the line comparison was cut short. */

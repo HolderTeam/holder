@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCardHistoryComparison
+import team.holder.android.HolderCardHistoryDiffLine
 import team.holder.android.HolderCardHistoryEntry
 import team.holder.android.HolderCardHistoryPage
 import team.holder.android.HolderCardHistorySave
@@ -475,15 +476,27 @@ private fun VersionContent(comparison: HolderCardHistoryComparison) {
     }
 }
 
+/** The comparison's lines, below the tags that changed outside the text. */
+internal fun shownLines(comparison: HolderCardHistoryComparison): List<HolderCardHistoryDiffLine> {
+    fun tags(origin: String, tags: List<String>) =
+        if (tags.isEmpty()) emptyList()
+        else listOf(HolderCardHistoryDiffLine(origin, "Tags: " + tags.joinToString(" ") { "#$it" }, null, null))
+    val changed = tags("-", comparison.removedTags) + tags("+", comparison.addedTags)
+    val gap = if (changed.isEmpty() || comparison.lines.isEmpty()) emptyList()
+    else listOf(HolderCardHistoryDiffLine(" ", "", null, null))
+    return changed + gap + comparison.lines
+}
+
 @Composable
 private fun DiffContent(comparison: HolderCardHistoryComparison) {
-    if (comparison.lines.isEmpty()) {
+    val lines = shownLines(comparison)
+    if (lines.isEmpty()) {
         Text("No text changed in this comparison.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
     SelectionContainer {
         Column {
-            comparison.lines.forEach { line ->
+            lines.forEach { line ->
                 val (background, prefix) = when (line.origin) {
                     "+" -> Color(0x3300C853) to "+ "
                     "-" -> Color(0x33D50000) to "- "

@@ -2,6 +2,7 @@
 
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
+#include "card/TagExtractor.h"
 #include "git/GitRepo.h"
 #include "git/RevisionReferenceResolver.h"
 #include "privacy/ProjectPrivacy.h"
@@ -24,6 +25,7 @@ namespace {
 constexpr long long kSessionGapSeconds = 10 * 60;
 constexpr long long kSessionMaxSeconds = 30 * 60;
 constexpr std::size_t kHistoryBatchSize = 64;
+constexpr std::size_t kMaxNamedTags = 3;
 constexpr std::size_t kMaxDiffLines = 5'000;
 constexpr std::size_t kMaxDiffLineBytes = 16 * 1024;
 constexpr std::string_view kShortenedLineSuffix = "... [line shortened]";
@@ -119,6 +121,42 @@ std::string first_meaningful_line(const std::string& text) {
   return {};
 }
 
+// The tags in the front matter of the card in `has` which the card in `lacks` doesn't carry, listed
+// or written.
+std::vector<std::string> tags_only_in(const Snapshot& has, const Snapshot& lacks) {
+  const auto carried = holder::core::card_tags(lacks.card.tags, lacks.card.body);
+  auto tags = has.card.tags;
+  std::erase_if(tags, [&](const auto& tag) {
+    return std::ranges::find(carried, tag) != carried.end();
+  });
+  std::ranges::sort(tags);
+  return tags;
+}
+
+// "#a, #b and #c", naming only the first few of many.
+std::string name_tags(const std::vector<std::string>& tags) {
+  std::vector<std::string> names;
+  const auto named = tags.size() > kMaxNamedTags ? kMaxNamedTags - 1 : tags.size();
+  for (std::size_t i = 0; i < named; ++i)
+    names.push_back("#" + tags[i]);
+  if (named < tags.size()) names.push_back(std::to_string(tags.size() - named) + " more");
+  std::string out;
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    if (i > 0) out += i + 1 == names.size() ? " and " : ", ";
+    out += names[i];
+  }
+  return out;
+}
+
+std::string describe_tags(const Snapshot& before, const Snapshot& after) {
+  const auto added = tags_only_in(after, before);
+  const auto removed = tags_only_in(before, after);
+  if (added.empty() && removed.empty()) return "Changed tags"; // Only their order or spelling.
+  if (removed.empty()) return "Added " + name_tags(added);
+  if (added.empty()) return "Removed " + name_tags(removed);
+  return "Added " + name_tags(added) + ", removed " + name_tags(removed);
+}
+
 std::string describe_change(
     const Snapshot& before,
     const Snapshot& after,
@@ -141,7 +179,7 @@ std::string describe_change(
   if (before.card.links.size() != after.card.links.size()) return "Changed links";
   if (before.card.milestones.size() != after.card.milestones.size()) return "Changed milestones";
   if (before.card.body == after.card.body && before.card.tags != after.card.tags)
-    return "Changed tags";
+    return describe_tags(before, after);
   const auto line = first_meaningful_line(after.card.body);
   return line.empty() ? "Edited card" : "Edited “" + line + "”";
 }
@@ -289,6 +327,8 @@ CardHistoryComparison compare_snapshots(
   result.from = version_from(before, from_oid);
   result.to = version_from(after, to_oid);
   result.summary = describe_change(before, after, "updated");
+  result.added_tags = tags_only_in(after, before);
+  result.removed_tags = tags_only_in(before, after);
   result.lines =
       line_diff(comparison_text(result.from), comparison_text(result.to), result.truncated);
   return result;

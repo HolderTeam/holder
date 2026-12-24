@@ -491,6 +491,8 @@ class CardHistoryComparison(TypedDict):
     before: CardHistoryVersion
     after: CardHistoryVersion
     summary: str
+    added_tags: list[str]
+    removed_tags: list[str]
     lines: list[CardHistoryDiffLine]
     truncated: bool
 

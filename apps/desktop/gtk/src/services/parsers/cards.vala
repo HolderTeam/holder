@@ -196,6 +196,14 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         );
     }
 
+    private static string[] parse_tag_names(Json.Object data, string key) {
+        string[] tags = {};
+        if (!data.has_member(key)) return tags;
+        var items = data.get_array_member(key);
+        for (uint i = 0; i < items.get_length(); i++) tags += items.get_string_element(i);
+        return tags;
+    }
+
     public static CardHistoryComparison parse_card_history_comparison(Json.Object root) throws Error {
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for card history comparison");
@@ -217,13 +225,16 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 item.get_string_member("origin"), item.get_string_member("text"), old_line, new_line
             );
         }
-        return new CardHistoryComparison(
+        var comparison = new CardHistoryComparison(
             parse_history_version(data.get_object_member("before")),
             parse_history_version(data.get_object_member("after")),
             ApiParsersCommon.string_member_or_empty(data, "summary"),
             lines,
             data.has_member("truncated") && data.get_boolean_member("truncated")
         );
+        comparison.added_tags = parse_tag_names(data, "added_tags");
+        comparison.removed_tags = parse_tag_names(data, "removed_tags");
+        return comparison;
     }
 
     // The epoch second a milestone date names: an instant as it is, and a calendar day at its

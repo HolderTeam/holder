@@ -720,11 +720,12 @@ public class HistoryToolView : Object, IToolShellAdapter {
         buffer.set_text("");
         copy_as_card_button.set_sensitive(true);
         copy_text_button.set_sensitive(true);
-        if (comparison.lines.length == 0) {
+        var lines = HistoryPresenter.shown_lines(comparison);
+        if (lines.length == 0) {
             buffer.set_text(HistoryPresenter.DIFF_EMPTY_TEXT);
             return;
         }
-        foreach (var line in comparison.lines) {
+        foreach (var line in lines) {
             Gtk.TextIter end;
             buffer.get_end_iter(out end);
             var rendered = HistoryPresenter.diff_line_text(line);

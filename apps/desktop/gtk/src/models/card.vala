@@ -521,6 +521,9 @@ public class CardHistoryComparison : Object {
     public CardHistoryVersion from_version { get; construct; }
     public CardHistoryVersion to_version { get; construct; }
     public string summary { get; construct; }
+    // The tags Holder keeps for the card, outside its text, that it gained and lost.
+    public string[] added_tags = {};
+    public string[] removed_tags = {};
     public CardHistoryDiffLine[] lines;
     public bool truncated { get; construct; }
 

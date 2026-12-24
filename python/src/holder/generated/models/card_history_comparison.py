@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
@@ -22,6 +22,10 @@ class CardHistoryComparison:
         before (CardHistoryVersion): A card's saved state at one commit, including an explicit absent state.
         after (CardHistoryVersion): A card's saved state at one commit, including an explicit absent state.
         summary (str): A short description of the difference.
+        added_tags (list[str]): The tags Holder keeps for the card, outside its text, that it gained. Tags written in
+            the
+            text show in the lines.
+        removed_tags (list[str]): The tags Holder keeps for the card, outside its text, that it lost.
         lines (list[CardHistoryDiffLine]): The comparison's lines.
         truncated (bool): Whether the line comparison was cut short.
     """
@@ -29,6 +33,8 @@ class CardHistoryComparison:
     before: CardHistoryVersion
     after: CardHistoryVersion
     summary: str
+    added_tags: list[str]
+    removed_tags: list[str]
     lines: list[CardHistoryDiffLine]
     truncated: bool
 
@@ -38,6 +44,10 @@ class CardHistoryComparison:
         after = self.after.to_dict()
 
         summary = self.summary
+
+        added_tags = self.added_tags
+
+        removed_tags = self.removed_tags
 
         lines = []
         for lines_item_data in self.lines:
@@ -53,6 +63,8 @@ class CardHistoryComparison:
                 "before": before,
                 "after": after,
                 "summary": summary,
+                "added_tags": added_tags,
+                "removed_tags": removed_tags,
                 "lines": lines,
                 "truncated": truncated,
             }
@@ -72,6 +84,10 @@ class CardHistoryComparison:
 
         summary = d.pop("summary")
 
+        added_tags = cast(list[str], d.pop("added_tags"))
+
+        removed_tags = cast(list[str], d.pop("removed_tags"))
+
         lines = []
         _lines = d.pop("lines")
         for lines_item_data in _lines:
@@ -85,6 +101,8 @@ class CardHistoryComparison:
             before=before,
             after=after,
             summary=summary,
+            added_tags=added_tags,
+            removed_tags=removed_tags,
             lines=lines,
             truncated=truncated,
         )

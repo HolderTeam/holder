@@ -1364,6 +1364,15 @@ class HolderNativeIntegrationTest {
         assertEquals("", creationComparison.from.oid)
         assertEquals("Sharpen at 15 degrees", creationComparison.to.body)
 
+        // Tags kept outside the text are named, as the text comparison can't show them.
+        HolderNative.addCardTag(project.projectId, card.cardId, "kitchen")
+        val tagged = HolderNative.listCardHistory(project.projectId, card.cardId).headOid!!
+        val tagChange = HolderNative.compareCardHistory(project.projectId, card.cardId, page.headOid, tagged)
+        assertEquals("Added #kitchen", tagChange.summary)
+        assertEquals(listOf("kitchen"), tagChange.addedTags)
+        assertEquals(emptyList<String>(), tagChange.removedTags)
+        HolderNative.removeCardTag(project.projectId, card.cardId, "kitchen")
+
         // Restoration is a new forward commit -- never a rewrite -- so the pre-restore edit
         // remains its own reachable history entry afterwards.
         val restored = HolderNative.restoreCardHistory(project.projectId, card.cardId, creationOid)

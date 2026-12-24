@@ -345,6 +345,9 @@ data class HolderCardHistoryComparison(
     val lines: List<HolderCardHistoryDiffLine>,
     /** True if the diff hit its bounded line count/length and was shortened. */
     val truncated: Boolean,
+    /** The tags Holder keeps for the card, outside its text, that it gained and lost. */
+    val addedTags: List<String> = emptyList(),
+    val removedTags: List<String> = emptyList(),
 )
 
 /** A storage location a project's Resources/Assets can be placed in -- e.g. a Google Drive
@@ -1178,6 +1181,8 @@ object HolderNative {
                 origin = line.origin, text = line.text, oldLine = line.oldLine, newLine = line.newLine,
             ) },
             truncated = comparison.truncated,
+            addedTags = comparison.addedTags,
+            removedTags = comparison.removedTags,
         )
     }
 

@@ -727,7 +727,7 @@ CardHistoryComparison compare_card_history(holder_context& context, std::string 
   (void)from_oid;
   (void)mode;
   CardHistoryVersion version{false, to_oid, "", ""};
-  return {version, version, "", {}, false};
+  return {version, version, "", {}, {}, {}, false};
 }
 
 CardHistorySnapshot get_card_history_snapshot(holder_context& context, std::string project_id,

@@ -180,6 +180,11 @@ class CardHistoryComparison(Record):
     """The later state."""
     summary: str
     """A short description of the difference."""
+    added_tags: list[str]
+    """The tags Holder keeps for the card, outside its text, that it gained. Tags written in the
+    text show in the lines."""
+    removed_tags: list[str]
+    """The tags Holder keeps for the card, outside its text, that it lost."""
     lines: list[CardHistoryDiffLine]
     """The comparison's lines."""
     truncated: bool

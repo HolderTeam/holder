@@ -189,6 +189,25 @@ private void test_diff_and_version_text() {
            == "Body");
 }
 
+private void test_changed_tags_show_above_the_text() {
+    HolderLinux.CardHistoryDiffLine[] lines = { new HolderLinux.CardHistoryDiffLine("+", "new", null, 1) };
+    var comparison = make_comparison(true, "t", false, lines);
+    assert(HolderLinux.HistoryPresenter.shown_lines(comparison).length == 1);
+    comparison.added_tags = {"worms", "garden/roses"};
+    comparison.removed_tags = {"soil"};
+    var text = "";
+    foreach (var line in HolderLinux.HistoryPresenter.shown_lines(comparison)) {
+        text += HolderLinux.HistoryPresenter.diff_line_text(line);
+    }
+    assert(text == "- Tags: #soil\n+ Tags: #worms #garden/roses\n  \n+ new\n");
+
+    // A card with no text still shows them; with neither, there is nothing to show.
+    var tags_only = make_comparison(true, "t", false);
+    assert(HolderLinux.HistoryPresenter.shown_lines(tags_only).length == 0);
+    tags_only.added_tags = {"worms"};
+    assert(HolderLinux.HistoryPresenter.shown_lines(tags_only).length == 1);
+}
+
 private void test_git_details_without_saves_are_blank() {
     var details = HolderLinux.HistoryPresenter.git_details(make_entry("a"));
     assert(!details.has_save);
@@ -445,6 +464,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/project-history/plain-activity", test_project_activity_without_affected_paths);
     Test.add_func("/holder/project-history/merge-activity", test_project_merge_activity_text);
     Test.add_func("/holder/project-history/kinds-and-unknown", test_project_activity_summarises_kinds_and_unknown_paths);
+    Test.add_func("/holder/history-presenter/changed-tags", test_changed_tags_show_above_the_text);
     Test.add_func("/holder/project-history/linked-items", test_project_path_items_link_to_their_objects);
     Test.add_func("/holder/project-history/plain-text-items", test_project_path_items_without_a_target_are_plain_text);
     Test.add_func("/holder/project-history/path-id", test_path_id_requires_the_owning_kind_folder_and_suffix);
