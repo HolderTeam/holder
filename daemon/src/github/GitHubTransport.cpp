@@ -1,0 +1,109 @@
+#include "github/GitHubTransport.h"
+
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ssl.hpp>
+#include <boost/beast/core.hpp>
+#include <boost/beast/http.hpp>
+#include <boost/beast/ssl.hpp>
+#include <openssl/ssl.h>
+
+#include <charconv>
+#include <cstdint>
+
+namespace holder::github {
+namespace {
+
+namespace asio = boost::asio;
+namespace beast = boost::beast;
+namespace http = beast::http;
+using tcp = asio::ip::tcp;
+
+constexpr const char* kHost = "api.github.com";
+constexpr std::uint64_t kMaxResponseBytes = 16ULL * 1024 * 1024;
+
+// Runs one asynchronous step to its end. Beast's timeouts only apply to asynchronous calls.
+template <class Start> void run_step(asio::io_context& ioc, Start start) {
+  beast::error_code result = asio::error::operation_aborted;
+  start([&result](const beast::error_code& error, const auto&...) {
+    result = error;
+  });
+  ioc.restart();
+  ioc.run();
+  if (result) throw beast::system_error(result);
+}
+
+HttpResponse send_request(
+    const HttpsOptions& options,
+    const http::request<http::string_body>& request
+) {
+  asio::io_context ioc;
+  asio::ssl::context tls(asio::ssl::context::tls_client);
+  tls.set_default_verify_paths();
+  tcp::resolver resolver(ioc);
+  const auto endpoints =
+      options.endpoint ? tcp::resolver::results_type::create(*options.endpoint, kHost, "443")
+                       : resolver.resolve(kHost, "443"); // LCOV_EXCL_LINE: needs the real service
+
+  beast::ssl_stream<beast::tcp_stream> stream(ioc, tls);
+  if (!SSL_set_tlsext_host_name(stream.native_handle(), kHost)) // LCOV_EXCL_LINE
+    throw std::runtime_error("couldn't set the TLS host name"); // LCOV_EXCL_LINE
+  stream.set_verify_mode(asio::ssl::verify_peer);
+  stream.set_verify_callback(asio::ssl::host_name_verification(kHost));
+
+  auto& connection = beast::get_lowest_layer(stream);
+  connection.expires_after(options.timeout);
+  run_step(ioc, [&](auto done) {
+    connection.async_connect(endpoints, done);
+  });
+  run_step(ioc, [&](auto done) {
+    stream.async_handshake(asio::ssl::stream_base::client, done);
+  });
+  run_step(ioc, [&](auto done) {
+    http::async_write(stream, request, done);
+  });
+  beast::flat_buffer buffer;
+  http::response_parser<http::string_body> parser;
+  parser.body_limit(kMaxResponseBytes);
+  run_step(ioc, [&](auto done) {
+    http::async_read(stream, buffer, parser, done);
+  });
+
+  const auto& response = parser.get();
+  HttpResponse out;
+  out.status = static_cast<int>(response.result_int());
+  out.body = response.body();
+  out.rate_limit_used_up = response["X-RateLimit-Remaining"] == "0";
+  const std::string retry_after = response[http::field::retry_after];
+  int seconds = 0;
+  const auto* end = retry_after.data() + retry_after.size();
+  const auto parsed = std::from_chars(retry_after.data(), end, seconds);
+  if (parsed.ec == std::errc{} && parsed.ptr == end && seconds >= 0)
+    out.retry_after_seconds = seconds;
+  return out;
+}
+
+} // namespace
+
+Transport https_transport(HttpsOptions options) {
+  return [options = std::move(options)](const HttpRequest& in, const std::string& access_token) {
+    http::request<http::string_body> request{http::string_to_verb(in.method), in.target, 11};
+    request.set(http::field::host, kHost);
+    request.set(http::field::user_agent, "holder");
+    request.set(http::field::accept, "application/vnd.github+json");
+    request.set("X-GitHub-Api-Version", "2022-11-28");
+    request.set(http::field::authorization, "Bearer " + access_token);
+    request.set(http::field::connection, "close");
+    if (!in.body.empty()) {
+      request.set(http::field::content_type, "application/json; charset=utf-8");
+      request.body() = in.body;
+    }
+    request.prepare_payload();
+    try {
+      return send_request(options, request);
+    } catch (const std::exception& error) {
+      throw TransportError(std::string("couldn't reach GitHub: ") + error.what());
+    }
+  };
+}
+
+} // namespace holder::github
