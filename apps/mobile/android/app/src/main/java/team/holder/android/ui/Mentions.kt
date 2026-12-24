@@ -4,7 +4,8 @@ package team.holder.android.ui
 internal data class MentionExcerpt(val before: String, val match: String, val after: String)
 
 /** The words at [start] until [end], UTF-8 byte offsets into [text] as suggest_card_connections
- * gives them, with up to [context] characters either side, cut between words and on one line. Null
+ * gives them, with up to [context] characters either side from the same line, cut between words, so
+ * the card's title heading or the next paragraph never runs in. Null
  * when the offsets don't fit the text, as when the card changed since it was matched. */
 internal fun mentionExcerpt(text: String, start: Int, end: Int, context: Int = 40): MentionExcerpt? {
     val bytes = text.encodeToByteArray()
@@ -13,14 +14,16 @@ internal fun mentionExcerpt(text: String, start: Int, end: Int, context: Int = 4
     val to = from + bytes.decodeToString(start, end).length
     if (to > text.length) return null
     fun oneLine(part: String) = part.replace(Regex("\\s+"), " ")
+    val lineStart = text.lastIndexOf('\n', from - 1) + 1
+    val lineEnd = text.indexOf('\n', to).let { if (it < 0) text.length else it }
     // Cut where a word starts or ends, so no part word shows.
-    var before = text.substring(maxOf(0, from - context), from)
-    if (from - context > 0) {
+    var before = text.substring(maxOf(lineStart, from - context), from)
+    if (from - context > lineStart) {
         val cut = before.indexOfFirst { it.isWhitespace() }
         before = "…" + if (cut >= 0) before.substring(cut + 1) else before
     }
-    var after = text.substring(to, minOf(text.length, to + context))
-    if (to + context < text.length) {
+    var after = text.substring(to, minOf(lineEnd, to + context))
+    if (to + context < lineEnd) {
         val cut = after.indexOfLast { it.isWhitespace() }
         after = (if (cut >= 0) after.substring(0, cut) else after) + "…"
     }

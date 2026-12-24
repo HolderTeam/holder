@@ -18,9 +18,16 @@ class MentionsTest {
         val text = "one two three four five\nsix seven EIGHT nine ten eleven twelve"
         val start = text.indexOf("EIGHT")
         val excerpt = mentionExcerpt(text, start, start + 5, context = 12)!!
-        assertEquals("…six seven ", excerpt.before)
+        assertEquals("six seven ", excerpt.before)
         assertEquals("EIGHT", excerpt.match)
         assertEquals(" nine ten…", excerpt.after)
+    }
+
+    @Test
+    fun anExcerptStaysOnTheMentionsLine() {
+        val text = "# Saturday walk\n\nWe started at Elizabeth Quay.\nThen the river."
+        val start = text.indexOf("Elizabeth Quay")
+        assertEquals(MentionExcerpt("We started at ", "Elizabeth Quay", "."), mentionExcerpt(text, start, start + 14))
     }
 
     @Test
