@@ -2,6 +2,7 @@
 
 #include "api/Bye.h"
 #include "api/Listener.h"
+#include "auth/chadjeopardy/SessionManager.h"
 #include "core/ActivityTracker.h"
 #include "platform/Paths.h"
 
@@ -57,6 +58,16 @@ HttpServer::~HttpServer() = default;
 
 HttpServer::BoundInfo HttpServer::start() {
   started_at_ = std::chrono::steady_clock::now();
+  boost::system::error_code bind_error;
+  const auto address = boost::asio::ip::make_address(bind_, bind_error);
+  if (!bind_error && address.is_loopback()) {
+    provider_sessions_ = std::make_unique<auth::chadjeopardy::SessionManager>(
+        auth::chadjeopardy::SessionStore(
+            holder::core::Paths::resolve("holder").server_dir(),
+            *secret_store_
+        )
+    );
+  }
   listener_ = std::make_unique<Listener>(
       bind_,
       port_,
@@ -70,7 +81,8 @@ HttpServer::BoundInfo HttpServer::start() {
       runner_registry_,
       concurrency_,
       mcp_access_ ? &*mcp_access_ : nullptr,
-      translation_jobs_
+      translation_jobs_,
+      provider_sessions_.get()
   );
   const auto bound = listener_->start();
   return BoundInfo{bound.bind, bound.port};

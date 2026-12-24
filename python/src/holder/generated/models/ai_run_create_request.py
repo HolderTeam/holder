@@ -7,6 +7,9 @@ from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 from typing_extensions import Self
 
+from ..models.ai_run_create_request_cloud_auth_type_0 import (
+    AiRunCreateRequestCloudAuthType0,
+)
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -27,6 +30,8 @@ class AiRunCreateRequest:
         mode (None | str | Unset): auto or model
         model (None | str | Unset): Optional explicit model id; interpreted for local or cloud selected provider.
         provider (None | str | Unset): Optional cloud provider id when local runner is unavailable.
+        cloud_auth (AiRunCreateRequestCloudAuthType0 | None | Unset): Use an API key by default. Plan usage requires
+            explicitly selecting a supported cloud provider.
         project_id (None | str | Unset): The project id.
         thread_id (None | str | Unset): The thread id.
         context (AiRunCreateRequestContextType0 | None | Unset): The context.
@@ -37,6 +42,7 @@ class AiRunCreateRequest:
     mode: None | str | Unset = UNSET
     model: None | str | Unset = UNSET
     provider: None | str | Unset = UNSET
+    cloud_auth: AiRunCreateRequestCloudAuthType0 | None | Unset = UNSET
     project_id: None | str | Unset = UNSET
     thread_id: None | str | Unset = UNSET
     context: AiRunCreateRequestContextType0 | None | Unset = UNSET
@@ -67,6 +73,14 @@ class AiRunCreateRequest:
             provider = UNSET
         else:
             provider = self.provider
+
+        cloud_auth: None | str | Unset
+        if isinstance(self.cloud_auth, Unset):
+            cloud_auth = UNSET
+        elif isinstance(self.cloud_auth, AiRunCreateRequestCloudAuthType0):
+            cloud_auth = self.cloud_auth.value
+        else:
+            cloud_auth = self.cloud_auth
 
         project_id: None | str | Unset
         if isinstance(self.project_id, Unset):
@@ -107,6 +121,8 @@ class AiRunCreateRequest:
             field_dict["model"] = model
         if provider is not UNSET:
             field_dict["provider"] = provider
+        if cloud_auth is not UNSET:
+            field_dict["cloud_auth"] = cloud_auth
         if project_id is not UNSET:
             field_dict["project_id"] = project_id
         if thread_id is not UNSET:
@@ -153,6 +169,25 @@ class AiRunCreateRequest:
             return cast(None | str | Unset, data)
 
         provider = _parse_provider(d.pop("provider", UNSET))
+
+        def _parse_cloud_auth(
+            data: object,
+        ) -> AiRunCreateRequestCloudAuthType0 | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, str):
+                    raise TypeError()
+                cloud_auth_type_0 = AiRunCreateRequestCloudAuthType0(data)
+
+                return cloud_auth_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(AiRunCreateRequestCloudAuthType0 | None | Unset, data)
+
+        cloud_auth = _parse_cloud_auth(d.pop("cloud_auth", UNSET))
 
         def _parse_project_id(data: object) -> None | str | Unset:
             if data is None:
@@ -205,6 +240,7 @@ class AiRunCreateRequest:
             mode=mode,
             model=model,
             provider=provider,
+            cloud_auth=cloud_auth,
             project_id=project_id,
             thread_id=thread_id,
             context=context,

@@ -45,6 +45,10 @@ else()
 endif()
 
 add_executable(holder_daemon_tests
+  ChadJeopardyIdToken_test.cpp
+  ChadJeopardyOAuthClient_test.cpp
+  ChadJeopardyPlanClient_test.cpp
+  ChadJeopardySessions_test.cpp
   EventJournal_test.cpp
   AiContractRuntime_test.cpp
   ChangeFeed_test.cpp
@@ -195,6 +199,7 @@ add_executable(holder_daemon_tests
   ../src/api/AiThreadWrite.cpp
   ../src/api/AssetImportWrite.cpp
   ../src/api/ProviderCredentials.cpp
+  ../src/api/ProviderSignIn.cpp
   ../src/api/ProviderSettings.cpp
   ../src/api/Listener.cpp
   ../src/api/AiNudges.cpp
@@ -310,6 +315,8 @@ else()
 endif()
 
 target_link_libraries(holder_daemon_tests PRIVATE
+  holder_chadjeopardy_auth
+  holder_oauth_request
   holder_translation_text
   ${HOLDER_CORE_TARGET}
   ${HOLDER_POPPLER_CPP_TARGET}
@@ -326,6 +333,7 @@ target_link_libraries(holder_daemon_tests PRIVATE
   ${HOLDER_YAML_CPP_TARGET}
   ${HOLDER_CASTE_TARGET}
 )
+target_include_directories(holder_daemon_tests SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
 if(TARGET Boost::system)
   target_link_libraries(holder_daemon_tests PRIVATE Boost::system)
 endif()

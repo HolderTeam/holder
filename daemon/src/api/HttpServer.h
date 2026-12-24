@@ -14,6 +14,10 @@
 #include <optional>
 #include <string>
 
+namespace holder::auth::chadjeopardy {
+class SessionManager;
+}
+
 namespace holder::card {
 class CardStore;
 }
@@ -65,6 +69,7 @@ class HttpServer {
   holder::api::ConcurrencyProfile concurrency_;
   std::optional<mcp::Access> mcp_access_;
   TranslationPreviewJobs* translation_jobs_;
+  std::unique_ptr<auth::chadjeopardy::SessionManager> provider_sessions_;
   std::unique_ptr<Listener> listener_;
 };
 

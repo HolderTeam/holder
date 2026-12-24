@@ -133,6 +133,8 @@ class AiRunEventData(OpenRecord):
     """The message."""
     error: str | None | MISSING = MISSING
     """The error."""
+    error_code: str | None | MISSING = MISSING
+    """A machine-readable provider failure code, when available."""
     runner_id: str | None | MISSING = MISSING
     """The runner id."""
     model_ref: str | None | MISSING = MISSING
@@ -164,6 +166,8 @@ class AiRunCreateRequest(OpenRecord):
     """Optional explicit model id; interpreted for local or cloud selected provider."""
     provider: str | None | MISSING = MISSING
     """Optional cloud provider id when local runner is unavailable."""
+    cloud_auth: Literal["api_key", "plan"] | None | MISSING = MISSING
+    """Use an API key by default. Plan usage requires explicitly selecting a supported cloud provider."""
     project_id: str | None | MISSING = MISSING
     """The project id."""
     thread_id: str | None | MISSING = MISSING
@@ -684,6 +688,68 @@ class AiProviderCredentialDeleteResponse(OpenRecord):
     """The ok."""
     data: AiProviderCredentialDeleteResponseData
     """The data."""
+
+
+class AiProviderSignIn(OpenRecord):
+    """Progress of a provider sign-in without exposing OAuth credentials."""
+
+    id: str
+    """The opaque sign-in attempt identifier."""
+    status: str
+    """One of pending, connected, cancelled, expired, or failed."""
+    authorization_url: str | None
+    """The URL to open in the system browser while sign-in is pending."""
+    message: str | None
+    """An optional message describing the sign-in outcome."""
+
+
+class AiProviderSignInResponse(OpenRecord):
+    """Provider sign-in progress."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: AiProviderSignIn
+    """The current state of the attempt."""
+
+
+class AiProviderAccount(OpenRecord):
+    """A provider account registered on this device."""
+
+    id: str
+    """The opaque account identifier within this provider."""
+    email: str
+    """The verified email address if provided."""
+    active: bool
+    """Whether the daemon selected this account for inference."""
+    allows_plan_use: bool
+    """Whether this account granted permission to use its plan."""
+
+
+class AiProviderAccountsResponse(OpenRecord):
+    """Provider accounts registered on this device."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: list[AiProviderAccount]
+    """The connected accounts."""
+
+
+class AiProviderPlanModel(OpenRecord):
+    """A model available through the selected provider account's plan."""
+
+    id: str
+    """The model ID to use when starting a run."""
+    display_name: str
+    """The model name returned by the provider."""
+
+
+class AiProviderPlanModelsResponse(OpenRecord):
+    """The active account's visible model catalog, in provider order."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: list[AiProviderPlanModel]
+    """The available models."""
 
 
 class AiLocalModelConfigResponse(OpenRecord):

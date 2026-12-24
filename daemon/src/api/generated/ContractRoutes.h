@@ -7,6 +7,7 @@
 // contract/generators/daemon/contract_routes.py says how they behave.
 #pragma once
 #include "api/generated/ContractJson.h"
+#include "api/support/UrlQuery.h"
 #include <algorithm>
 #include <charconv>
 #include <initializer_list>
@@ -44,51 +45,8 @@ inline response failure(
       operation
   };
 }
-inline int hex_digit(char character) {
-  if (character >= '0' && character <= '9') return character - '0';
-  if (character >= 'a' && character <= 'f') return character - 'a' + 10;
-  if (character >= 'A' && character <= 'F') return character - 'A' + 10;
-  return -1;
-}
-inline std::string decode_uri_component(std::string_view input, bool query) {
-  std::string result;
-  result.reserve(input.size());
-  for (std::size_t index = 0; index < input.size(); ++index) {
-    if (query && input[index] == '+') {
-      result.push_back(' ');
-      continue;
-    }
-    if (input[index] != '%') {
-      result.push_back(input[index]);
-      continue;
-    }
-    if (input.size() - index < 3)
-      throw std::invalid_argument("invalid percent escape in URL parameter");
-    const int high = hex_digit(input[index + 1]);
-    const int low = hex_digit(input[index + 2]);
-    if (high < 0 || low < 0) throw std::invalid_argument("invalid percent escape in URL parameter");
-    result.push_back(static_cast<char>(high * 16 + low));
-    index += 2;
-  }
-  return result;
-}
-inline std::map<std::string, std::string> decode_query(std::string_view input) {
-  std::map<std::string, std::string> values;
-  while (!input.empty()) {
-    const auto separator = input.find('&');
-    const auto entry = input.substr(0, separator);
-    const auto equals = entry.find('=');
-    auto key = decode_uri_component(entry.substr(0, equals), true);
-    auto value = equals == std::string_view::npos
-                     ? std::string{}
-                     : decode_uri_component(entry.substr(equals + 1), true);
-    if (!values.emplace(std::move(key), std::move(value)).second)
-      throw std::invalid_argument("duplicate query parameter");
-    if (separator == std::string_view::npos) break;
-    input.remove_prefix(separator + 1);
-  }
-  return values;
-}
+using holder::api::support::decode_query;
+using holder::api::support::decode_uri_component;
 // A query parameter the operation does not have is refused, so that a caller who sends one learns
 // it was not used, as the JSON codec does for a record's fields.
 inline void check_query_names(
@@ -4208,152 +4166,164 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (std::regex_match(route_path, path_60)) return {"GET"};
   static const std::regex path_61("^/ai/threads/([^/]+)$");
   if (std::regex_match(route_path, path_61)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_62("^/ai/messages/([^/]+)/links$");
-  if (std::regex_match(route_path, path_62)) return {"DELETE", "GET", "POST"};
-  static const std::regex path_63("^/ai/messages/([^/]+)/backlinks$");
+  static const std::regex path_62("^/ai/providers/([^/]+)/sign\\-in$");
+  if (std::regex_match(route_path, path_62)) return {"POST"};
+  static const std::regex path_63("^/ai/providers/([^/]+)/accounts$");
   if (std::regex_match(route_path, path_63)) return {"GET"};
-  static const std::regex path_64("^/ai/messages/([^/]+)/restore$");
-  if (std::regex_match(route_path, path_64)) return {"POST"};
-  static const std::regex path_65("^/ai/nudges/([^/]+)/dismiss$");
-  if (std::regex_match(route_path, path_65)) return {"POST"};
-  static const std::regex path_66("^/ai/runners/([^/]+)/retry$");
+  static const std::regex path_64("^/ai/messages/([^/]+)/links$");
+  if (std::regex_match(route_path, path_64)) return {"DELETE", "GET", "POST"};
+  static const std::regex path_65("^/ai/messages/([^/]+)/backlinks$");
+  if (std::regex_match(route_path, path_65)) return {"GET"};
+  static const std::regex path_66("^/ai/messages/([^/]+)/restore$");
   if (std::regex_match(route_path, path_66)) return {"POST"};
-  static const std::regex path_67("^/ai/runs/([^/]+)/events$");
-  if (std::regex_match(route_path, path_67)) return {"GET"};
-  static const std::regex path_68("^/locations/([^/]+)$");
-  if (std::regex_match(route_path, path_68)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_69("^/imports/([^/]+)$");
+  static const std::regex path_67("^/ai/nudges/([^/]+)/dismiss$");
+  if (std::regex_match(route_path, path_67)) return {"POST"};
+  static const std::regex path_68("^/ai/runners/([^/]+)/retry$");
+  if (std::regex_match(route_path, path_68)) return {"POST"};
+  static const std::regex path_69("^/ai/runs/([^/]+)/events$");
   if (std::regex_match(route_path, path_69)) return {"GET"};
-  static const std::regex path_70("^/projects/([^/]+)$");
-  if (std::regex_match(route_path, path_70)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_71("^/docs/([^/]+)$");
-  if (std::regex_match(route_path, path_71)) return {"GET"};
-  static const std::regex path_72("^/locations/([^/]+)/binding$");
-  if (std::regex_match(route_path, path_72)) return {"DELETE", "PUT"};
-  static const std::regex path_73("^/locations/([^/]+)/test$");
-  if (std::regex_match(route_path, path_73)) return {"POST"};
-  static const std::regex path_74("^/projects/([^/]+)/cards$");
-  if (std::regex_match(route_path, path_74)) return {"GET", "POST"};
-  static const std::regex path_75("^/projects/([^/]+)/tags$");
+  static const std::regex path_70("^/ai/providers/([^/]+)/plan/models$");
+  if (std::regex_match(route_path, path_70)) return {"GET"};
+  static const std::regex path_71("^/ai/providers/([^/]+)/sign\\-in/([^/]+)$");
+  if (std::regex_match(route_path, path_71)) return {"DELETE", "GET"};
+  static const std::regex path_72("^/ai/providers/([^/]+)/accounts/([^/]+)$");
+  if (std::regex_match(route_path, path_72)) return {"DELETE"};
+  static const std::regex path_73("^/ai/providers/([^/]+)/accounts/([^/]+)/active$");
+  if (std::regex_match(route_path, path_73)) return {"PUT"};
+  static const std::regex path_74("^/locations/([^/]+)$");
+  if (std::regex_match(route_path, path_74)) return {"DELETE", "GET", "PATCH"};
+  static const std::regex path_75("^/imports/([^/]+)$");
   if (std::regex_match(route_path, path_75)) return {"GET"};
-  static const std::regex path_76("^/projects/([^/]+)/calendar$");
-  if (std::regex_match(route_path, path_76)) return {"GET"};
-  static const std::regex path_77("^/projects/([^/]+)/resources$");
-  if (std::regex_match(route_path, path_77)) return {"GET", "POST"};
-  static const std::regex path_78("^/ocr\\-packs/([^/]+)/install$");
-  if (std::regex_match(route_path, path_78)) return {"POST"};
-  static const std::regex path_79("^/translation\\-packs/([^/]+)/install$");
+  static const std::regex path_76("^/projects/([^/]+)$");
+  if (std::regex_match(route_path, path_76)) return {"DELETE", "GET", "PATCH"};
+  static const std::regex path_77("^/docs/([^/]+)$");
+  if (std::regex_match(route_path, path_77)) return {"GET"};
+  static const std::regex path_78("^/locations/([^/]+)/binding$");
+  if (std::regex_match(route_path, path_78)) return {"DELETE", "PUT"};
+  static const std::regex path_79("^/locations/([^/]+)/test$");
   if (std::regex_match(route_path, path_79)) return {"POST"};
-  static const std::regex path_80("^/projects/([^/]+)/translation\\-previews$");
-  if (std::regex_match(route_path, path_80)) return {"POST"};
-  static const std::regex path_81("^/projects/([^/]+)/translations$");
-  if (std::regex_match(route_path, path_81)) return {"GET", "POST"};
-  static const std::regex path_82("^/projects/([^/]+)/extractions$");
+  static const std::regex path_80("^/projects/([^/]+)/cards$");
+  if (std::regex_match(route_path, path_80)) return {"GET", "POST"};
+  static const std::regex path_81("^/projects/([^/]+)/tags$");
+  if (std::regex_match(route_path, path_81)) return {"GET"};
+  static const std::regex path_82("^/projects/([^/]+)/calendar$");
   if (std::regex_match(route_path, path_82)) return {"GET"};
-  static const std::regex path_83("^/projects/([^/]+)/encryption\\-check$");
-  if (std::regex_match(route_path, path_83)) return {"GET"};
-  static const std::regex path_84("^/projects/([^/]+)/repair\\-hierarchy$");
+  static const std::regex path_83("^/projects/([^/]+)/resources$");
+  if (std::regex_match(route_path, path_83)) return {"GET", "POST"};
+  static const std::regex path_84("^/ocr\\-packs/([^/]+)/install$");
   if (std::regex_match(route_path, path_84)) return {"POST"};
-  static const std::regex path_85("^/projects/([^/]+)/recovery\\-snapshot$");
-  if (std::regex_match(route_path, path_85)) return {"GET"};
-  static const std::regex path_86("^/projects/([^/]+)/history$");
-  if (std::regex_match(route_path, path_86)) return {"GET"};
-  static const std::regex path_87("^/projects/([^/]+)/milestones/days$");
-  if (std::regex_match(route_path, path_87)) return {"GET"};
-  static const std::regex path_88("^/projects/([^/]+)/milestones/instants$");
+  static const std::regex path_85("^/translation\\-packs/([^/]+)/install$");
+  if (std::regex_match(route_path, path_85)) return {"POST"};
+  static const std::regex path_86("^/projects/([^/]+)/translation\\-previews$");
+  if (std::regex_match(route_path, path_86)) return {"POST"};
+  static const std::regex path_87("^/projects/([^/]+)/translations$");
+  if (std::regex_match(route_path, path_87)) return {"GET", "POST"};
+  static const std::regex path_88("^/projects/([^/]+)/extractions$");
   if (std::regex_match(route_path, path_88)) return {"GET"};
-  static const std::regex path_89("^/projects/([^/]+)/extractions/preview$");
-  if (std::regex_match(route_path, path_89)) return {"POST"};
-  static const std::regex path_90("^/projects/([^/]+)/recovery\\-token/export$");
+  static const std::regex path_89("^/projects/([^/]+)/encryption\\-check$");
+  if (std::regex_match(route_path, path_89)) return {"GET"};
+  static const std::regex path_90("^/projects/([^/]+)/repair\\-hierarchy$");
   if (std::regex_match(route_path, path_90)) return {"POST"};
-  static const std::regex path_91("^/projects/([^/]+)/recovery\\-token/import$");
-  if (std::regex_match(route_path, path_91)) return {"POST"};
-  static const std::regex path_92("^/projects/([^/]+)/git/sync\\-status$");
+  static const std::regex path_91("^/projects/([^/]+)/recovery\\-snapshot$");
+  if (std::regex_match(route_path, path_91)) return {"GET"};
+  static const std::regex path_92("^/projects/([^/]+)/history$");
   if (std::regex_match(route_path, path_92)) return {"GET"};
-  static const std::regex path_93("^/projects/([^/]+)/git/pull$");
-  if (std::regex_match(route_path, path_93)) return {"POST"};
-  static const std::regex path_94("^/projects/([^/]+)/git/push$");
-  if (std::regex_match(route_path, path_94)) return {"POST"};
-  static const std::regex path_95("^/projects/([^/]+)/git/sync$");
+  static const std::regex path_93("^/projects/([^/]+)/milestones/days$");
+  if (std::regex_match(route_path, path_93)) return {"GET"};
+  static const std::regex path_94("^/projects/([^/]+)/milestones/instants$");
+  if (std::regex_match(route_path, path_94)) return {"GET"};
+  static const std::regex path_95("^/projects/([^/]+)/extractions/preview$");
   if (std::regex_match(route_path, path_95)) return {"POST"};
-  static const std::regex path_96("^/projects/([^/]+)/git/sync\\-if\\-due$");
+  static const std::regex path_96("^/projects/([^/]+)/recovery\\-token/export$");
   if (std::regex_match(route_path, path_96)) return {"POST"};
-  static const std::regex path_97("^/projects/([^/]+)/git/test\\-remote$");
+  static const std::regex path_97("^/projects/([^/]+)/recovery\\-token/import$");
   if (std::regex_match(route_path, path_97)) return {"POST"};
-  static const std::regex path_98("^/locations/([^/]+)/oauth/google\\-drive/authorize$");
-  if (std::regex_match(route_path, path_98)) return {"POST"};
-  static const std::regex path_99("^/locations/([^/]+)/oauth/google\\-drive/callback$");
-  if (std::regex_match(route_path, path_99)) return {"GET"};
-  static const std::regex path_100("^/projects/([^/]+)/extractions/preview/([^/]+)$");
-  if (std::regex_match(route_path, path_100)) return {"DELETE", "POST"};
-  static const std::regex path_101("^/projects/([^/]+)/history/cards/([^/]+)$");
-  if (std::regex_match(route_path, path_101)) return {"GET"};
-  static const std::regex path_102("^/projects/([^/]+)/history/resources/([^/]+)$");
-  if (std::regex_match(route_path, path_102)) return {"GET"};
-  static const std::regex path_103("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/comparison$");
-  if (std::regex_match(route_path, path_103)) return {"GET"};
-  static const std::regex path_104("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/resolution$");
+  static const std::regex path_98("^/projects/([^/]+)/git/sync\\-status$");
+  if (std::regex_match(route_path, path_98)) return {"GET"};
+  static const std::regex path_99("^/projects/([^/]+)/git/pull$");
+  if (std::regex_match(route_path, path_99)) return {"POST"};
+  static const std::regex path_100("^/projects/([^/]+)/git/push$");
+  if (std::regex_match(route_path, path_100)) return {"POST"};
+  static const std::regex path_101("^/projects/([^/]+)/git/sync$");
+  if (std::regex_match(route_path, path_101)) return {"POST"};
+  static const std::regex path_102("^/projects/([^/]+)/git/sync\\-if\\-due$");
+  if (std::regex_match(route_path, path_102)) return {"POST"};
+  static const std::regex path_103("^/projects/([^/]+)/git/test\\-remote$");
+  if (std::regex_match(route_path, path_103)) return {"POST"};
+  static const std::regex path_104("^/locations/([^/]+)/oauth/google\\-drive/authorize$");
   if (std::regex_match(route_path, path_104)) return {"POST"};
-  static const std::regex path_105("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/separation$");
-  if (std::regex_match(route_path, path_105)) return {"POST"};
-  static const std::regex path_106("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/trash$");
-  if (std::regex_match(route_path, path_106)) return {"POST"};
-  static const std::regex path_107("^/projects/([^/]+)/history/cards/([^/]+)/compare$");
+  static const std::regex path_105("^/locations/([^/]+)/oauth/google\\-drive/callback$");
+  if (std::regex_match(route_path, path_105)) return {"GET"};
+  static const std::regex path_106("^/projects/([^/]+)/extractions/preview/([^/]+)$");
+  if (std::regex_match(route_path, path_106)) return {"DELETE", "POST"};
+  static const std::regex path_107("^/projects/([^/]+)/history/cards/([^/]+)$");
   if (std::regex_match(route_path, path_107)) return {"GET"};
-  static const std::regex path_108("^/projects/([^/]+)/history/cards/([^/]+)/snapshot$");
+  static const std::regex path_108("^/projects/([^/]+)/history/resources/([^/]+)$");
   if (std::regex_match(route_path, path_108)) return {"GET"};
-  static const std::regex path_109("^/projects/([^/]+)/history/cards/([^/]+)/restore$");
-  if (std::regex_match(route_path, path_109)) return {"POST"};
-  static const std::regex path_110("^/projects/([^/]+)/history/resources/([^/]+)/snapshot$");
-  if (std::regex_match(route_path, path_110)) return {"GET"};
-  static const std::regex path_111("^/projects/([^/]+)/history/resources/([^/]+)/restore$");
+  static const std::regex path_109("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/comparison$");
+  if (std::regex_match(route_path, path_109)) return {"GET"};
+  static const std::regex path_110("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/resolution$");
+  if (std::regex_match(route_path, path_110)) return {"POST"};
+  static const std::regex path_111("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/separation$");
   if (std::regex_match(route_path, path_111)) return {"POST"};
-  static const std::regex path_112("^/projects/([^/]+)/cards/([^/]+)$");
-  if (std::regex_match(route_path, path_112)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_113("^/projects/([^/]+)/resources/([^/]+)$");
-  if (std::regex_match(route_path, path_113)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_114("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
-  if (std::regex_match(route_path, path_114)) return {"DELETE", "GET"};
-  static const std::regex path_115("^/projects/([^/]+)/translations/([^/]+)$");
-  if (std::regex_match(route_path, path_115)) return {"GET"};
-  static const std::regex path_116("^/projects/([^/]+)/cards/([^/]+)/metadata$");
+  static const std::regex path_112("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/trash$");
+  if (std::regex_match(route_path, path_112)) return {"POST"};
+  static const std::regex path_113("^/projects/([^/]+)/history/cards/([^/]+)/compare$");
+  if (std::regex_match(route_path, path_113)) return {"GET"};
+  static const std::regex path_114("^/projects/([^/]+)/history/cards/([^/]+)/snapshot$");
+  if (std::regex_match(route_path, path_114)) return {"GET"};
+  static const std::regex path_115("^/projects/([^/]+)/history/cards/([^/]+)/restore$");
+  if (std::regex_match(route_path, path_115)) return {"POST"};
+  static const std::regex path_116("^/projects/([^/]+)/history/resources/([^/]+)/snapshot$");
   if (std::regex_match(route_path, path_116)) return {"GET"};
-  static const std::regex path_117("^/projects/([^/]+)/cards/([^/]+)/breadcrumbs$");
-  if (std::regex_match(route_path, path_117)) return {"GET"};
-  static const std::regex path_118("^/projects/([^/]+)/cards/([^/]+)/neighbours$");
-  if (std::regex_match(route_path, path_118)) return {"GET"};
-  static const std::regex path_119("^/projects/([^/]+)/cards/([^/]+)/restore$");
-  if (std::regex_match(route_path, path_119)) return {"POST"};
-  static const std::regex path_120("^/projects/([^/]+)/cards/([^/]+)/move$");
-  if (std::regex_match(route_path, path_120)) return {"POST"};
-  static const std::regex path_121("^/projects/([^/]+)/cards/([^/]+)/links$");
-  if (std::regex_match(route_path, path_121)) return {"DELETE", "GET", "POST"};
-  static const std::regex path_122("^/projects/([^/]+)/cards/([^/]+)/backlinks$");
+  static const std::regex path_117("^/projects/([^/]+)/history/resources/([^/]+)/restore$");
+  if (std::regex_match(route_path, path_117)) return {"POST"};
+  static const std::regex path_118("^/projects/([^/]+)/cards/([^/]+)$");
+  if (std::regex_match(route_path, path_118)) return {"DELETE", "GET", "PATCH"};
+  static const std::regex path_119("^/projects/([^/]+)/resources/([^/]+)$");
+  if (std::regex_match(route_path, path_119)) return {"DELETE", "GET", "PATCH"};
+  static const std::regex path_120("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
+  if (std::regex_match(route_path, path_120)) return {"DELETE", "GET"};
+  static const std::regex path_121("^/projects/([^/]+)/translations/([^/]+)$");
+  if (std::regex_match(route_path, path_121)) return {"GET"};
+  static const std::regex path_122("^/projects/([^/]+)/cards/([^/]+)/metadata$");
   if (std::regex_match(route_path, path_122)) return {"GET"};
-  static const std::regex path_123("^/projects/([^/]+)/cards/([^/]+)/milestones$");
-  if (std::regex_match(route_path, path_123)) return {"GET", "POST"};
-  static const std::regex path_124("^/projects/([^/]+)/resources/([^/]+)/backlinks$");
+  static const std::regex path_123("^/projects/([^/]+)/cards/([^/]+)/breadcrumbs$");
+  if (std::regex_match(route_path, path_123)) return {"GET"};
+  static const std::regex path_124("^/projects/([^/]+)/cards/([^/]+)/neighbours$");
   if (std::regex_match(route_path, path_124)) return {"GET"};
-  static const std::regex path_125("^/projects/([^/]+)/cards/([^/]+)/resources$");
-  if (std::regex_match(route_path, path_125)) return {"GET"};
-  static const std::regex path_126("^/resources/([^/]+)/assets/([^/]+)/content$");
-  if (std::regex_match(route_path, path_126)) return {"GET"};
-  static const std::regex path_127("^/projects/([^/]+)/extractions/([^/]+)/translation\\-needs$");
-  if (std::regex_match(route_path, path_127)) return {"GET"};
-  static const std::regex path_128("^/projects/([^/]+)/cards/([^/]+)/attachments$");
+  static const std::regex path_125("^/projects/([^/]+)/cards/([^/]+)/restore$");
+  if (std::regex_match(route_path, path_125)) return {"POST"};
+  static const std::regex path_126("^/projects/([^/]+)/cards/([^/]+)/move$");
+  if (std::regex_match(route_path, path_126)) return {"POST"};
+  static const std::regex path_127("^/projects/([^/]+)/cards/([^/]+)/links$");
+  if (std::regex_match(route_path, path_127)) return {"DELETE", "GET", "POST"};
+  static const std::regex path_128("^/projects/([^/]+)/cards/([^/]+)/backlinks$");
   if (std::regex_match(route_path, path_128)) return {"GET"};
-  static const std::regex path_129("^/projects/([^/]+)/extractions/([^/]+)/ocr$");
-  if (std::regex_match(route_path, path_129)) return {"GET"};
-  static const std::regex path_130("^/projects/([^/]+)/cards/([^/]+)/tags/([^/]+)$");
-  if (std::regex_match(route_path, path_130)) return {"DELETE", "PUT"};
-  static const std::regex path_131("^/projects/([^/]+)/cards/([^/]+)/milestones/([^/]+)$");
-  if (std::regex_match(route_path, path_131)) return {"DELETE", "PATCH"};
-  static const std::regex path_132("^/projects/([^/]+)/cards/([^/]+)/resources/([^/]+)$");
-  if (std::regex_match(route_path, path_132)) return {"DELETE", "PUT"};
-  static const std::regex path_133("^/projects/([^/]+)/trash/([^/]+)/([^/]+)$");
-  if (std::regex_match(route_path, path_133)) return {"DELETE"};
-  static const std::regex path_134("^/trash/([^/]+)/([^/]+)$");
-  if (std::regex_match(route_path, path_134)) return {"DELETE"};
+  static const std::regex path_129("^/projects/([^/]+)/cards/([^/]+)/milestones$");
+  if (std::regex_match(route_path, path_129)) return {"GET", "POST"};
+  static const std::regex path_130("^/projects/([^/]+)/resources/([^/]+)/backlinks$");
+  if (std::regex_match(route_path, path_130)) return {"GET"};
+  static const std::regex path_131("^/projects/([^/]+)/cards/([^/]+)/resources$");
+  if (std::regex_match(route_path, path_131)) return {"GET"};
+  static const std::regex path_132("^/resources/([^/]+)/assets/([^/]+)/content$");
+  if (std::regex_match(route_path, path_132)) return {"GET"};
+  static const std::regex path_133("^/projects/([^/]+)/extractions/([^/]+)/translation\\-needs$");
+  if (std::regex_match(route_path, path_133)) return {"GET"};
+  static const std::regex path_134("^/projects/([^/]+)/cards/([^/]+)/attachments$");
+  if (std::regex_match(route_path, path_134)) return {"GET"};
+  static const std::regex path_135("^/projects/([^/]+)/extractions/([^/]+)/ocr$");
+  if (std::regex_match(route_path, path_135)) return {"GET"};
+  static const std::regex path_136("^/projects/([^/]+)/cards/([^/]+)/tags/([^/]+)$");
+  if (std::regex_match(route_path, path_136)) return {"DELETE", "PUT"};
+  static const std::regex path_137("^/projects/([^/]+)/cards/([^/]+)/milestones/([^/]+)$");
+  if (std::regex_match(route_path, path_137)) return {"DELETE", "PATCH"};
+  static const std::regex path_138("^/projects/([^/]+)/cards/([^/]+)/resources/([^/]+)$");
+  if (std::regex_match(route_path, path_138)) return {"DELETE", "PUT"};
+  static const std::regex path_139("^/projects/([^/]+)/trash/([^/]+)/([^/]+)$");
+  if (std::regex_match(route_path, path_139)) return {"DELETE"};
+  static const std::regex path_140("^/trash/([^/]+)/([^/]+)$");
+  if (std::regex_match(route_path, path_140)) return {"DELETE"};
   return methods;
 }
 // Public routes do not require the daemon's bearer token.

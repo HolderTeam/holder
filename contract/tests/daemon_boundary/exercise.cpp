@@ -4,6 +4,47 @@
 
 namespace holder::api {
 
+using auth::chadjeopardy::SessionManager;
+
+AiProviderSignInResponse start_provider_sign_in(
+    SessionManager*, std::string provider, std::optional<std::string> account
+) {
+  assert(provider == "example" && account == "account+id");
+  return {true, {"fixture-attempt", "pending", "https://example.test", std::nullopt}};
+}
+
+AiProviderSignInResponse get_provider_sign_in(
+    SessionManager*, std::string, std::string
+) {
+  throw ProviderSignInNotFound("Unknown sign-in attempt.");
+}
+
+AiProviderSignInResponse cancel_provider_sign_in(
+    SessionManager*, std::string, std::string
+) {
+  return {true, {"fixture-attempt", "cancelled", std::nullopt, std::nullopt}};
+}
+
+AiProviderAccountsResponse list_provider_accounts(SessionManager*, std::string) {
+  return {true, {{"account+id", "test@example.test", true, true}}};
+}
+
+AiProviderPlanModelsResponse list_provider_plan_models(SessionManager*, std::string) {
+  return {true, {{"model-1", "Plan model"}}};
+}
+
+AiProviderAccountsResponse select_provider_account(
+    SessionManager*, std::string, std::string
+) {
+  throw ProviderSignInUnavailable("Provider unavailable.");
+}
+
+AiProviderAccountsResponse disconnect_provider_account(
+    SessionManager*, std::string, std::string
+) {
+  return {true, {}};
+}
+
 AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
   return {true, {"fast", std::nullopt, std::nullopt, 5000000000LL}};
 }
@@ -322,7 +363,8 @@ AiRunGetResponse get_ai_run(holder::platform::Db&, std::string run_id) {
 api_runtime::host_value post_ai_runs(
     holder::api::support::RequestSocket*, holder::platform::Db&, holder::index::FtsIndexer*,
     holder::privacy::SecretStore*, holder::llm::RunnerRegistry*,
-    const std::function<std::string()>& uuid_v4, holder::api::support::EventService*, AiRunCreateRequest request
+    const std::function<std::string()>& uuid_v4, holder::api::support::EventService*, SessionManager*,
+    AiRunCreateRequest request
 ) {
   if (request.prompt == "busy") throw AiRunUnavailable("server_busy", "No stream available");
   assert(request.mode && !*request.mode);
@@ -609,7 +651,16 @@ int main() {
     std::optional<std::string> host = "localhost:1234";
     holder::api::support::RequestSocket* socket = nullptr;
     holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
+    holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
   } context;
+  const auto signin = daemon_http::dispatch(
+      "POST", "/ai/providers/example/sign-in?account=account%2Bid", "", context
+  );
+  assert(signin && signin->status == 200 && signin->body["data"]["id"] == "fixture-attempt");
+  const auto accounts = daemon_http::dispatch("GET", "/ai/providers/example/accounts", "", context);
+  assert(accounts && accounts->status == 200 && accounts->body["data"][0]["active"] == true);
+  const auto models = daemon_http::dispatch("GET", "/ai/providers/example/plan/models", "", context);
+  assert(models && models->status == 200 && models->body["data"][0]["id"] == "model-1");
   const auto primary = daemon_http::dispatch("GET", "/translation/primary-language", "", context);
   assert(primary && primary->status == 200 && primary->body["language"] == "en");
   const auto set_primary = daemon_http::dispatch(

@@ -21,10 +21,10 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Prepare caste source dependency
+    - name: Prepare daemon source dependencies
       shell: bash
       working-directory: daemon
-      run: git submodule update --init --recursive -- submodules/caste
+      run: git submodule update --init --recursive -- submodules/caste submodules/jwt-cpp
 
     - uses: ./.github/actions/core-sdk
       with:

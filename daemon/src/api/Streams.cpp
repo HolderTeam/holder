@@ -25,6 +25,7 @@ api_runtime::host_value post_ai_runs(
     holder::llm::RunnerRegistry* registry,
     const std::function<std::string()>& uuid_v4,
     holder::api::support::EventService* events,
+    auth::chadjeopardy::SessionManager* provider_sessions,
     AiRunCreateRequest request
 ) {
   if (socket == nullptr) throw std::logic_error("POST /ai/runs needs the request's socket");
@@ -38,7 +39,8 @@ api_runtime::host_value post_ai_runs(
            secret_store,
            registry,
            uuid_v4,
-           registry_of(events)
+           registry_of(events),
+           provider_sessions
       )
            .streamed) {
     // LCOV_EXCL_START - execute_ai_run starts a stream or throws; this guards against contract

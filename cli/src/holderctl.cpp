@@ -28,6 +28,7 @@ int main(int argc, char* argv[]) {
 
     const auto paths = holder::core::Paths::resolve("holder");
     if (command == "token") return holder::cli::command_token(paths);
+    if (command == "ai") return holder::cli::command_ai(paths, argc, argv);
     if (command == "status") return holder::cli::command_status(paths);
     if (command == "health") return holder::cli::command_health(paths);
     if (command == "ensure") return holder::cli::command_ensure(paths, argc, argv);

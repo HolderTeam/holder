@@ -279,10 +279,8 @@ fi
 case "${MODE}" in
 format | format-check) ;;
 *)
-  if [ -f ".gitmodules" ] && grep -q "submodules/caste" ".gitmodules"; then
-    if [ "${is_git_repo}" = "true" ]; then
-      git submodule update --init --recursive -- submodules/caste
-    fi
+  if [ "${is_git_repo}" = "true" ] && [ -f ../.gitmodules ]; then
+    git submodule update --init --recursive -- submodules/caste submodules/jwt-cpp
   fi
 
   if [ ! -f "${CASTE_DIR}/CMakeLists.txt" ]; then

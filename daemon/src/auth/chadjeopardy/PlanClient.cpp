@@ -1,0 +1,268 @@
+#include "auth/chadjeopardy/PlanClient.h"
+
+#include <curl/curl.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <exception>
+#include <memory>
+#include <utility>
+
+namespace holder::auth::chadjeopardy {
+namespace {
+
+using Json = nlohmann::json;
+constexpr char kModelsUrl[] = "https://api.openai.com/v1/models";
+constexpr char kResponsesUrl[] = "https://api.openai.com/v1/responses";
+constexpr auto kMaxFrame = std::size_t{1024} * 1024;
+constexpr auto kMaxOutput = std::size_t{8} * 1024 * 1024;
+
+struct Transfer {
+  CURL* handle;
+  const PlanClient::Receive& receive;
+  std::exception_ptr failure{};
+};
+
+std::size_t receive_body(char* bytes, std::size_t size, std::size_t count, void* opaque) noexcept {
+  auto& transfer = *static_cast<Transfer*>(opaque);
+  long status = 0;
+  try {
+    if (curl_easy_getinfo(transfer.handle, CURLINFO_RESPONSE_CODE, &status) != CURLE_OK) return 0;
+    const auto length = size * count;
+    transfer.receive(status, std::string_view(bytes, length));
+    return length;
+  } catch (...) {
+    transfer.failure = std::current_exception();
+    return 0;
+  }
+}
+
+long https_request(
+    const std::string& url,
+    const std::string& access_token,
+    const std::optional<std::string>& body,
+    const PlanClient::Receive& receive
+) {
+  static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
+  const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(
+      initialized == CURLE_OK ? curl_easy_init() : nullptr,
+      curl_easy_cleanup
+  );
+  if (!handle) throw PlanError("provider_unavailable", "Could not start the provider request.");
+  std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)> headers(
+      curl_slist_append(nullptr, "Content-Type: application/json"),
+      curl_slist_free_all
+  );
+  if (!headers) throw PlanError("provider_unavailable", "Could not prepare the provider request.");
+  Transfer transfer{handle.get(), receive};
+  curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
+  curl_easy_setopt(handle.get(), CURLOPT_PROTOCOLS_STR, "https");
+  curl_easy_setopt(handle.get(), CURLOPT_FOLLOWLOCATION, 0L);
+  curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYPEER, 1L);
+  curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYHOST, 2L);
+  curl_easy_setopt(handle.get(), CURLOPT_NOSIGNAL, 1L);
+  curl_easy_setopt(handle.get(), CURLOPT_CONNECTTIMEOUT, 5L);
+  curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT, body ? 120L : 15L);
+  curl_easy_setopt(handle.get(), CURLOPT_HTTPAUTH, static_cast<long>(CURLAUTH_BEARER));
+  curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, access_token.c_str());
+  curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION, receive_body);
+  curl_easy_setopt(handle.get(), CURLOPT_WRITEDATA, &transfer);
+  if (body) {
+    curl_easy_setopt(handle.get(), CURLOPT_HTTPHEADER, headers.get());
+    curl_easy_setopt(
+        handle.get(),
+        CURLOPT_POSTFIELDSIZE_LARGE,
+        static_cast<curl_off_t>(body->size())
+    );
+    curl_easy_setopt(handle.get(), CURLOPT_POSTFIELDS, body->c_str());
+  }
+  const auto result = curl_easy_perform(handle.get());
+  if (transfer.failure) std::rethrow_exception(transfer.failure);
+  long status = 0;
+  if (result != CURLE_OK ||
+      curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status) != CURLE_OK) {
+    throw PlanError("provider_unavailable", "The provider connection was interrupted.");
+  }
+  return status;
+}
+
+void append_bounded(std::string& destination, std::string_view piece, std::size_t limit) {
+  if (piece.size() > limit - destination.size()) {
+    throw PlanError("provider_response_invalid", "The provider response was too large.");
+  }
+  destination.append(piece);
+}
+
+std::string error_code(const Json& error) {
+  if (!error.is_object()) return {};
+  const auto code = error.find("code");
+  return code != error.end() && code->is_string() ? code->get<std::string>() : std::string{};
+}
+
+[[noreturn]] void fail_response(const std::string& code, long status = 0) {
+  if (code == "subscription_sharing_usage_limit_exceeded") {
+    throw PlanError("plan_usage_limit", "The provider plan usage limit was reached.");
+  }
+  if (code == "subscription_sharing_user_not_eligible") {
+    throw PlanError("plan_not_eligible", "This account cannot use its plan in Holder.");
+  }
+  if (code == "subscription_sharing_usage_unavailable" || status >= 500) {
+    throw PlanError("provider_unavailable", "The provider plan is temporarily unavailable.");
+  }
+  if (status == 401) {
+    throw PlanError(
+        "provider_authentication_failed",
+        "The provider could not authorize this request."
+    );
+  }
+  if (status == 429) {
+    throw PlanError("provider_rate_limited", "The provider is rate limiting requests.");
+  }
+  throw PlanError("provider_request_failed", "The provider could not complete the request.");
+}
+
+void require_success(long status, const std::string& body) {
+  if (status == 200) return;
+  const auto document = Json::parse(body, nullptr, false);
+  fail_response(
+      document.is_object() && document.contains("error") ? error_code(document["error"])
+                                                         : std::string{},
+      status
+  );
+}
+
+class ResponseStream {
+ public:
+  explicit ResponseStream(const PlanClient::TextDelta& on_delta)
+      : on_delta_(on_delta) {}
+
+  void read(std::string_view chunk) {
+    while (!chunk.empty()) {
+      const auto newline = chunk.find('\n');
+      append_bounded(line_, chunk.substr(0, newline), kMaxFrame);
+      if (newline == chunk.npos) return;
+      chunk.remove_prefix(newline + 1);
+      if (line_.ends_with('\r')) line_.pop_back();
+      if (line_.empty() && !data_.empty()) {
+        event();
+        data_.clear();
+      } else if (line_.starts_with("data:")) {
+        auto data = std::string_view(line_).substr(5);
+        if (data.starts_with(' ')) data.remove_prefix(1);
+        if (!data_.empty()) append_bounded(data_, "\n", kMaxFrame);
+        append_bounded(data_, data, kMaxFrame);
+      }
+      line_.clear();
+    }
+  }
+
+  std::string finish() && {
+    if (!completed_)
+      throw PlanError("provider_stream_interrupted", "The provider stream ended early.");
+    if (output_.empty())
+      throw PlanError("provider_response_empty", "The provider returned no text.");
+    return std::move(output_);
+  }
+
+ private:
+  void event() {
+    if (completed_ || data_ == "[DONE]") return;
+    const auto document = Json::parse(data_, nullptr, false);
+    if (!document.is_object() || !document.contains("type") || !document.at("type").is_string()) {
+      throw PlanError(
+          "provider_response_invalid",
+          "The provider returned an invalid stream event."
+      );
+    }
+    const auto type = document.at("type").get<std::string>();
+    if (type == "response.output_text.delta") {
+      const auto& delta = document.value("delta", Json{});
+      if (!delta.is_string()) {
+        throw PlanError(
+            "provider_response_invalid",
+            "The provider returned an invalid text event."
+        );
+      }
+      const auto& text = delta.get_ref<const std::string&>();
+      append_bounded(output_, text, kMaxOutput);
+      if (on_delta_ && !text.empty()) on_delta_(text);
+    } else if (type == "response.completed") {
+      completed_ = true;
+    } else if (type == "response.incomplete") {
+      throw PlanError("provider_response_incomplete", "The provider response was incomplete.");
+    } else if (type == "response.failed" || type == "error") {
+      const auto response = document.value("response", Json{});
+      if (response.is_object() && response.contains("error"))
+        fail_response(error_code(response["error"]));
+      fail_response(
+          document.contains("error") ? error_code(document["error"]) : error_code(document)
+      );
+    }
+  }
+
+  const PlanClient::TextDelta& on_delta_;
+  std::string line_;
+  std::string data_;
+  std::string output_;
+  bool completed_ = false;
+};
+
+} // namespace
+
+PlanError::PlanError(std::string error_code, const char* message)
+    : std::runtime_error(message),
+      code(std::move(error_code)) {}
+
+PlanClient::PlanClient(Transport transport)
+    : request_(transport ? std::move(transport) : https_request) {}
+
+std::vector<PlanModel> PlanClient::models(const std::string& access_token) const {
+  std::string response;
+  const auto status =
+      request_(kModelsUrl, access_token, std::nullopt, [&](long, std::string_view bytes) {
+        append_bounded(response, bytes, kMaxFrame);
+      });
+  require_success(status, response);
+  try {
+    const auto document = Json::parse(response);
+    const auto& models = document.at("models");
+    if (!models.is_array()) throw std::runtime_error("Invalid model list");
+    std::vector<PlanModel> result;
+    for (const auto& model : models) {
+      if (model.at("visibility") != "list") continue;
+      auto id = model.at("slug").get<std::string>();
+      auto name = model.at("display_name").get<std::string>();
+      if (!id.empty() && !name.empty()) result.push_back({std::move(id), std::move(name)});
+    }
+    return result;
+  } catch (const std::exception&) {
+    throw PlanError("provider_response_invalid", "The provider returned an invalid model list.");
+  }
+}
+
+std::string PlanClient::run(
+    const std::string& access_token,
+    const std::string& model,
+    const std::string& prompt,
+    const TextDelta& on_delta
+) const {
+  const Json body{
+      {"model", model},
+      {"input", Json::array({{{"role", "user"}, {"content", prompt}}})},
+      {"store", false},
+      {"stream", true}
+  };
+  ResponseStream stream(on_delta);
+  std::string error_body;
+  const auto status =
+      request_(kResponsesUrl, access_token, body.dump(), [&](long status, std::string_view bytes) {
+        if (status == 200)
+          stream.read(bytes);
+        else
+          append_bounded(error_body, bytes, kMaxFrame);
+      });
+  require_success(status, error_body);
+  return std::move(stream).finish();
+}
+
+} // namespace holder::auth::chadjeopardy

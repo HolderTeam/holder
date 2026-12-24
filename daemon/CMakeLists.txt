@@ -377,6 +377,32 @@ configure_file(
 # ----------------------------
 # Target
 # ----------------------------
+set(HOLDER_JWT_CPP_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/jwt-cpp")
+if(NOT EXISTS "${HOLDER_JWT_CPP_SOURCE}/include/jwt-cpp/jwt.h")
+  set(HOLDER_JWT_CPP_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/submodules/jwt-cpp")
+endif()
+if(NOT EXISTS "${HOLDER_JWT_CPP_SOURCE}/include/jwt-cpp/jwt.h")
+  message(FATAL_ERROR "Missing jwt-cpp. From the repository root run: git submodule update --init -- daemon/submodules/jwt-cpp")
+endif()
+add_library(holder_oauth_request STATIC src/auth/OAuthRequest.cpp)
+target_include_directories(holder_oauth_request PRIVATE src)
+target_link_libraries(holder_oauth_request PRIVATE OpenSSL::Crypto)
+
+add_library(holder_chadjeopardy_auth STATIC
+  src/auth/LoopbackListener.cpp
+  src/auth/chadjeopardy/IdToken.cpp
+  src/auth/chadjeopardy/OAuthClient.cpp
+  src/auth/chadjeopardy/PlanClient.cpp
+  src/auth/chadjeopardy/SessionManager.cpp
+  src/auth/chadjeopardy/SessionStore.cpp
+)
+target_include_directories(holder_chadjeopardy_auth PRIVATE src)
+target_include_directories(holder_chadjeopardy_auth SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
+target_link_libraries(holder_chadjeopardy_auth PRIVATE
+  holder_oauth_request ${HOLDER_CORE_TARGET} Boost::headers CURL::libcurl OpenSSL::Crypto
+  nlohmann_json::nlohmann_json Threads::Threads
+)
+
 add_library(holder_translation_text STATIC
   src/translation/LanguageDetection.cpp
   src/translation/LanguageAction.cpp
@@ -455,6 +481,7 @@ add_executable(holderd
   src/api/AiThreadWrite.cpp
   src/api/AssetImportWrite.cpp
   src/api/ProviderCredentials.cpp
+  src/api/ProviderSignIn.cpp
   src/api/ProviderSettings.cpp
   src/api/Listener.cpp
   src/api/AiNudges.cpp
@@ -633,6 +660,8 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$")
 endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
+  holder_chadjeopardy_auth
+  holder_oauth_request
   holder_translation_text
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
@@ -720,6 +749,7 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Support.cpp
+  ${HOLDER_CLI_DIR}/src/commands/ai.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp
   ${HOLDER_CLI_DIR}/src/commands/history.cpp
@@ -786,6 +816,8 @@ endif()
 # ----------------------------
 install(TARGETS holderd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS holderctl holder-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES "${HOLDER_JWT_CPP_SOURCE}/LICENSE"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/holder-daemon" RENAME jwt-cpp-LICENSE)
 holder_stage_windows_runtime(holderd)
 holder_stage_windows_runtime(holderctl)
 if(WIN32)

@@ -37,6 +37,12 @@ for directory in api cli common; do
 done
 cp "${root}/VERSION" "${daemon}/VERSION"
 
+# Export the pinned headers and license without a Git dependency in Launchpad.
+git -C "${root}" submodule update --init -- daemon/submodules/jwt-cpp
+mkdir -p "${daemon}/vendor/jwt-cpp"
+git -C "${root}/daemon/submodules/jwt-cpp" archive HEAD include/jwt-cpp LICENSE |
+  tar -xf - -C "${daemon}/vendor/jwt-cpp"
+
 # Launchpad builds without network access. Export the verified archive and pinned
 # native source into the source package before it is uploaded.
 runtime_inputs=$(mktemp -d)

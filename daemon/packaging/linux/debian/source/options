@@ -2,3 +2,4 @@ tar-ignore = build
 tar-ignore = build-*
 tar-ignore = build-coverage
 tar-ignore = submodules/caste
+tar-ignore = submodules/jwt-cpp

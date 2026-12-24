@@ -129,6 +129,7 @@ struct Context {
   holder::card::CardStore* card_store;
   holder::api::support::EventService* events;
   TranslationPreviewJobs* translation_jobs;
+  auth::chadjeopardy::SessionManager* provider_sessions;
   // The request's Host header: where the caller reached this daemon.
   std::optional<std::string> host;
   // The request's connection, for a route that streams as it runs.
@@ -258,7 +259,8 @@ bool dispatch_generated_routes(
     support::StreamServer* stream,
     boost::asio::ip::tcp::socket* socket,
     std::optional<GeneratedFileResponse>* file,
-    TranslationPreviewJobs* translation_jobs
+    TranslationPreviewJobs* translation_jobs,
+    auth::chadjeopardy::SessionManager* provider_sessions
 ) {
   const auto target = req.target();
   std::optional<support::RequestSocket> request_socket;
@@ -274,6 +276,7 @@ bool dispatch_generated_routes(
       card_store,
       events,
       translation_jobs,
+      provider_sessions,
       req.count(http::field::host) > 0
           ? std::optional<std::string>(std::string(req[http::field::host]))
           : std::nullopt,

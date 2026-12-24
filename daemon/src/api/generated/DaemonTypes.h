@@ -31,6 +31,9 @@ class Db;
 namespace holder::privacy {
 class SecretStore;
 }
+namespace holder::auth::chadjeopardy {
+class SessionManager;
+}
 
 namespace holder::api::support {
 class EventService;
@@ -39,6 +42,40 @@ struct RequestSocket;
 
 namespace holder::api {
 class TranslationPreviewJobs;
+struct AiProviderSignIn {
+  std::string id{};
+  std::string status{};
+  std::optional<std::string> authorization_url{};
+  std::optional<std::string> message{};
+};
+
+struct AiProviderSignInResponse {
+  bool ok{};
+  holder::api::AiProviderSignIn data{};
+};
+
+struct AiProviderAccount {
+  std::string id{};
+  std::string email{};
+  bool active{};
+  bool allows_plan_use{};
+};
+
+struct AiProviderAccountsResponse {
+  bool ok{};
+  std::vector<holder::api::AiProviderAccount> data{};
+};
+
+struct AiProviderPlanModel {
+  std::string id{};
+  std::string display_name{};
+};
+
+struct AiProviderPlanModelsResponse {
+  bool ok{};
+  std::vector<holder::api::AiProviderPlanModel> data{};
+};
+
 struct AiLocalModelConfigData {
   std::optional<std::string> fast_model{};
   std::optional<std::string> strong_model{};
@@ -604,6 +641,7 @@ struct AiRunCreateRequest {
   std::optional<std::optional<std::string>> mode{};
   std::optional<std::optional<std::string>> model{};
   std::optional<std::optional<std::string>> provider{};
+  std::optional<std::optional<std::string>> cloud_auth{};
   std::optional<std::optional<std::string>> project_id{};
   std::optional<std::optional<std::string>> thread_id{};
   std::optional<std::optional<nlohmann::json>> context{};
@@ -617,6 +655,7 @@ struct AiRunEventData {
   std::optional<std::optional<std::string>> delta{};
   std::optional<std::optional<std::string>> message{};
   std::optional<std::optional<std::string>> error{};
+  std::optional<std::optional<std::string>> error_code{};
   std::optional<std::optional<std::string>> runner_id{};
   std::optional<std::optional<std::string>> model_ref{};
   std::optional<std::optional<std::string>> model{};
@@ -835,6 +874,46 @@ struct ExtractionDecision {
 struct ExtractionPreviewDiscard {
   bool discarded{};
 };
+
+holder::api::AiProviderSignInResponse start_provider_sign_in(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider,
+    std::optional<std::string> account
+);
+
+holder::api::AiProviderSignInResponse get_provider_sign_in(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider,
+    std::string attempt
+);
+
+holder::api::AiProviderSignInResponse cancel_provider_sign_in(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider,
+    std::string attempt
+);
+
+holder::api::AiProviderAccountsResponse list_provider_accounts(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider
+);
+
+holder::api::AiProviderPlanModelsResponse list_provider_plan_models(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider
+);
+
+holder::api::AiProviderAccountsResponse select_provider_account(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider,
+    std::string account
+);
+
+holder::api::AiProviderAccountsResponse disconnect_provider_account(
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    std::string provider,
+    std::string account
+);
 
 holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform::Db& db);
 
@@ -1063,6 +1142,7 @@ api_runtime::host_value post_ai_runs(
     holder::llm::RunnerRegistry* registry,
     const std::function<std::string()>& uuid_v4,
     holder::api::support::EventService* events,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
     holder::api::AiRunCreateRequest request
 );
 
