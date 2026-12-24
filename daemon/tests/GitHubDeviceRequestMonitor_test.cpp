@@ -4,15 +4,18 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "core/ActivityTracker.h"
 #include "github/DeviceRequestMonitor.h"
 #include "http_test_helpers.h"
 
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <stdexcept>
+#include <thread>
 
 namespace contract = holder::contract;
 namespace github = holder::github;
@@ -46,6 +49,8 @@ struct Fixture {
   bool signed_in = true;
   std::map<std::string, std::string> access{{"alice/notes", "admin"}, {"alice/more", "admin"}};
   std::map<std::string, std::vector<json>> issues;
+  std::map<std::string, json> keys; // by repository, each a list
+  std::string requester = "bob";
   std::map<std::string, github::HttpResponse> failures; // by "METHOD /path", without its query
   std::string edited_at; // empty for never
   std::vector<std::string> requests;
@@ -65,7 +70,7 @@ struct Fixture {
       return github::HttpResponse{status, body.dump(), {}, false};
     };
     if (name == "GET /user") return ok({{"id", 1}, {"login", "alice"}});
-    if (name == "GET /user/2") return ok({{"id", 2}, {"login", "bob"}});
+    if (name == "GET /user/2") return ok({{"id", 2}, {"login", requester}});
     if (name == "POST /graphql") {
       const auto edited = edited_at.empty() ? json() : json(edited_at);
       return ok({{"data", {{"repository", {{"issue", {{"lastEditedAt", edited}}}}}}}});
@@ -77,8 +82,16 @@ struct Fixture {
       if (name == "GET " + base + "/issues") return ok(issues[repo]);
       if (name == "GET " + base + "/collaborators/bob/permission")
         return ok({{"permission", "write"}});
-      if (name == "POST " + base + "/keys")
-        return ok({{"id", 10}, {"title", "t"}, {"key", kKey}}, 201);
+      auto& on_repo = keys.try_emplace(repo, json::array()).first->second;
+      if (name == "GET " + base + "/keys") return ok(on_repo);
+      if (name == "POST " + base + "/keys") {
+        const auto asked = json::parse(request.body);
+        for (const auto& key : on_repo)
+          if (key["key"] == asked["key"])
+            return ok({{"errors", {{{"message", "key is already in use"}}}}}, 422);
+        on_repo.push_back({{"id", 10}, {"title", asked["title"]}, {"key", asked["key"]}});
+        return ok(on_repo.back(), 201);
+      }
       for (auto& issue : issues[repo]) {
         const auto at = base + "/issues/" + std::to_string(issue["number"].get<int>());
         if (name == "GET " + at) return ok(issue);
@@ -111,7 +124,7 @@ struct Fixture {
                return projects;
              },
          .record =
-             [this](const std::string& project_id, const contract::ProjectDevice& device) {
+             [this](const std::string& project_id, const contract::ProjectDevice& device, std::optional<long long>) {
                if (record_fails) throw std::runtime_error("project is locked");
                recorded.emplace_back(project_id, device);
              },
@@ -236,20 +249,48 @@ TEST_CASE("Automatic approval adds devices where it is on", "[github][requests]"
   SECTION("again, when a device couldn't be recorded") {
     f.record_fails = true;
     monitor.check();
-    CHECK(monitor.requests().pending.size() == 2);
+    REQUIRE(monitor.requests().pending.size() == 2);
+    // The owner can see that it can sync already, and that the other can't.
+    CHECK(monitor.requests().pending[0].has_access);
+    CHECK_FALSE(monitor.requests().pending[1].has_access);
     CHECK(monitor.requests().added.empty());
     f.record_fails = false;
     monitor.check();
     CHECK(monitor.requests().pending.size() == 1);
     CHECK(f.recorded.size() == 1);
   }
-  SECTION("once, when the request can't be closed") {
+  SECTION("once, when the request can't be closed at first") {
     f.failures["PATCH /repos/alice/notes/issues/3"] = {500, "", {}, false};
     monitor.check();
     monitor.check();
-    CHECK(f.count("POST /repos/alice/notes/issues/3/comments") == 1);
+    CHECK(f.recorded.size() == 1);
+    REQUIRE(monitor.requests().pending.size() == 2);
+    CHECK(monitor.requests().pending[0].has_access);
+    CHECK(f.count("POST /repos/alice/notes/issues/3/comments") == 0);
+    f.failures.clear();
+    monitor.check();
+    CHECK(monitor.requests().pending.size() == 1);
     CHECK(monitor.requests().added.size() == 1);
+    CHECK(f.recorded.size() == 1);
+    CHECK(f.count("POST /repos/alice/notes/issues/3/comments") == 1);
+  }
+  SECTION("and a limit on the last step holds everything else back") {
+    f.issues["alice/notes"].push_back(request_issue(4, "alice/notes"));
+    f.failures["PATCH /repos/alice/notes/issues/3"] = {429, "", 900, false};
+    CHECK(monitor.check() == 900);
+    CHECK(monitor.requests().problem == ErrorKind::RateLimited);
+    CHECK(monitor.requests().added.size() == 1);
+    REQUIRE(monitor.requests().pending.size() == 2);
+    CHECK(monitor.requests().pending[0].has_access);
+    CHECK(monitor.requests().pending[1].issue_number == 4);
+    CHECK(f.count("GET /repos/alice/more") == 0);
+  }
+  SECTION("but not for an app, which doesn't stop the other checks") {
+    f.requester = "some-app[bot]";
+    monitor.check();
     CHECK(monitor.requests().pending.size() == 2);
+    CHECK_FALSE(monitor.requests().problem.has_value());
+    CHECK(f.recorded.empty());
   }
   SECTION("and one request's trouble doesn't hide another") {
     f.issues["alice/notes"].push_back(request_issue(4, "alice/notes"));
@@ -326,6 +367,23 @@ TEST_CASE(
     CHECK_FALSE(settings.automatic_approval("p2", "alice/more"));
     CHECK_THROWS_AS(settings.set_automatic_approval("p2", "a/b", true), std::runtime_error);
   }
+}
+
+TEST_CASE("Only an approval keeps an idle daemon running", "[github][requests]") {
+  Fixture f;
+  f.issues["alice/notes"] = {request_issue(3, "alice/notes")};
+  auto monitor = f.monitor();
+  // It counts from when it's first used, which here would be inside the check.
+  holder::core::activity().touch();
+  const auto idle_after_check = [&] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    monitor.check();
+    return holder::core::activity().idle(std::chrono::milliseconds(500), 0);
+  };
+  CHECK(idle_after_check());
+  f.settings.set_automatic_approval("p1", "alice/notes", true);
+  CHECK_FALSE(idle_after_check());
+  CHECK(f.recorded.size() == 1);
 }
 
 TEST_CASE("The request monitor stops with the daemon", "[github][requests]") {

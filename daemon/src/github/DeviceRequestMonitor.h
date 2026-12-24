@@ -10,9 +10,9 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -33,6 +33,9 @@ struct PendingRequest {
   Account author;
   // Nothing when the issue doesn't hold one complete request: it can only be declined.
   std::optional<holder::contract::DeviceRequest> request;
+  // Its key is already on the repository, so it can sync: an approval that wasn't finished, or a
+  // key added by hand. Approving finishes it; it can't be declined until the key is removed.
+  bool has_access = false;
 };
 
 struct AddedDevice {
@@ -55,7 +58,13 @@ struct DeviceRequestMonitorOptions {
   // The signed-in account's client, or nothing when there's no usable sign-in.
   std::function<std::optional<GitHubClient>()> client;
   std::function<std::vector<SharedProject>()> projects;
-  std::function<void(const std::string& project_id, const holder::contract::ProjectDevice&)> record;
+  // As RecordDevice, for a project.
+  std::function<void(
+      const std::string& project_id,
+      const holder::contract::ProjectDevice&,
+      std::optional<long long> replaced_key_id
+  )>
+      record;
   std::function<long long()> now = {}; // seconds since the Unix epoch; the system clock by default
 };
 
@@ -70,18 +79,25 @@ class DeviceRequestMonitor {
   DeviceRequests requests() const;
 
  private:
-  std::vector<PendingRequest> check_project(
+  struct ProjectCheck {
+    std::vector<PendingRequest> pending;
+    std::optional<GitHubError> stopped; // what ended the check early, for every project
+  };
+
+  ProjectCheck check_project(
       GitHubClient& client,
       const std::string& project_id,
       const std::string& repository
   );
-  // Whether the request needs nothing more from the owner.
-  bool approved(GitHubClient& client, const PendingRequest& pending);
+  // Whether the request needs nothing more from the owner. [stopped] is set when nothing else
+  // will work either for now.
+  bool approved(GitHubClient& client, PendingRequest& pending, std::optional<GitHubError>& stopped);
 
   const SharingSettings& settings_;
   DeviceRequestMonitorOptions options_;
   std::mutex check_mutex_; // one check at a time
-  std::set<std::string> left_open_; // approved, but the issue couldn't be closed
+  // Requests approved whose issues couldn't be closed, with the key that was added.
+  std::map<std::string, std::string> left_open_;
   mutable std::mutex state_mutex_;
   DeviceRequests state_;
 };
