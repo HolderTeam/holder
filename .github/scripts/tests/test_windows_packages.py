@@ -195,8 +195,11 @@ class WindowsPackagesTests(unittest.TestCase):
             self.fetch(*self.release())
         self.assertFalse((self.root / 'outside.zip').exists())
 
-    def publish(self, script, *args, env=None, listed_after=3):
-        """Run a publishing script against a stand-in for gh, which lists a new draft late."""
+    def publish(self, script, *args, env=None, listed_after=3, published=()):
+        """Run a publishing script against a stand-in for gh, which lists a new draft late.
+
+        When it does, it still lists a deleted draft too, and refuses to change that one.
+        """
         tools = self.root / 'bin'
         tools.mkdir(exist_ok=True)
         log = self.root / 'log'
@@ -205,13 +208,18 @@ class WindowsPackagesTests(unittest.TestCase):
             '#!/usr/bin/env bash\necho "$*" | head -1 >> "$LOG"\n'
             'case "$*" in\n'
             '  *"select(.draft and .tag_name"*)\n'
-            f'    [[ $(grep -c "select(.draft and .tag_name" "$LOG") -lt {listed_after} ]] || echo 22 ;;\n'
+            f'    [[ $(grep -c "select(.draft and .tag_name" "$LOG") -lt {listed_after} ]] || printf "11\\n22\\n" ;;\n'
+            '  *"PATCH"*releases/11*) exit 1 ;;\n'
             '  *"select(.draft and (.tag_name"*) echo 11 ;;\n'
+            '  *"select(.draft == false"*\'"\\(.created_at)\'*) cat "$PUBLISHED" ;;\n'
+            '  *"select(.draft == false"*contains*) grep -oF -f <(grep -o "Package set [0-9a-f]*" <<< "$*")'
+            ' "$PUBLISHED" || true ;;\n'
             'esac\n')
         (tools / 'gh').chmod(0o755)
+        (self.root / 'published').write_text(''.join(f'{line}\n' for line in published))
         result = subprocess.run(
             [ROOT / '.github/scripts' / script, *map(str, args)], cwd=ROOT, capture_output=True, text=True,
-            env={**os.environ, 'PATH': f'{tools}:{os.environ["PATH"]}', 'LOG': str(log), 'GH_TOKEN': 'x',
+            env={**os.environ, 'PATH': f'{tools}:{os.environ["PATH"]}', 'LOG': str(log), 'PUBLISHED': str(self.root / 'published'), 'GH_TOKEN': 'x',
                  'RUN_URL': 'https://example.invalid', 'GITHUB_RUN_ID': '7', 'GITHUB_RUN_ATTEMPT': '2',
                  'DRAFT_LOOKUP_DELAY': '0', **(env or {})})
         return result, log.read_text()
@@ -228,6 +236,27 @@ class WindowsPackagesTests(unittest.TestCase):
             'startswith("windows-packages-core-"))) | "')]
         self.assertEqual(order, sorted(order))
         self.assertNotIn('DELETE repos/HolderTeam/holder-sdk/releases/22', calls)
+
+    def test_a_set_that_is_already_published_is_skipped(self):
+        self.build('zlib')
+        self.pack()
+        names = f"{abi('zlib')[:2]}/{abi('zlib')}.zip\n"
+        packages = f'Package set {hashlib.sha256(names.encode()).hexdigest()[:32]}'
+        result, calls = self.publish('publish-windows-packages.sh', self.output, 'core', published=[packages])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('already has these packages', result.stdout)
+        self.assertNotIn('release create', calls)
+
+    def test_pruning_keeps_the_sets_that_are_fetched(self):
+        # Run 101 published last. Releases of the same holder-sdk commit share a creation time.
+        published = [f'2026-12-24T00:00:00Z {number} windows-packages-core-{run}'
+                     for number, run in ((1, '99-1'), (2, '102-1'), (3, '103-1'), (4, '101-1'))]
+        _, calls = self.publish('prune-sdk-releases.sh', 'windows-packages-core-', 2, 'by-run', published=published)
+        deleted = [line.rsplit('/', 1)[1] for line in calls.splitlines() if 'DELETE' in line and '/releases/' in line]
+        self.assertEqual(deleted, ['4', '1'])
+        _, calls = self.publish('prune-sdk-releases.sh', 'windows-packages-core-', 2, published=published)
+        deleted = [line.rsplit('/', 1)[1] for line in calls.splitlines() if 'DELETE' in line and '/releases/' in line]
+        self.assertEqual(deleted, ['2', '1'])
 
     def test_every_publisher_waits_for_its_draft_to_be_listed(self):
         def checksum(folder, name, listing):

@@ -542,7 +542,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
-      group: holder-sdk-publish
+      group: holder-sdk-publish-core-sdk
       cancel-in-progress: false
     defaults:
       run:
@@ -856,7 +856,7 @@ jobs:
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
-      group: holder-sdk-publish
+      group: holder-sdk-publish-linux-daemon
       cancel-in-progress: false
     steps:
     - uses: actions/checkout@v7
@@ -933,7 +933,7 @@ jobs:
         - resolute
     environment: holder-sdk-publish
     concurrency:
-      group: holder-sdk-publish
+      group: holder-sdk-publish-daemon-ubuntu-${{ matrix.series }}
       cancel-in-progress: false
     steps:
     - uses: actions/checkout@v7
@@ -961,10 +961,11 @@ jobs:
         GH_TOKEN: ${{ steps.token.outputs.token }}
         RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       run: .github/scripts/publish-daemon-debs.sh out/daemon-debs "${{ steps.key.outputs.key }}"
-    - name: Keep the newest 64 daemon releases
+    - name: Keep the newest 32 releases for this Ubuntu series
       env:
         GH_TOKEN: ${{ steps.token.outputs.token }}
-      run: .github/scripts/prune-sdk-releases.sh ubuntu-daemon-debs- 64
+        SERIES: ${{ matrix.series }}
+      run: .github/scripts/prune-sdk-releases.sh "ubuntu-daemon-debs-$SERIES-" 32
   daemon-ubuntu-packages:
     needs:
     - daemon-resolve

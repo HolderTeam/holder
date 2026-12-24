@@ -11,15 +11,17 @@ repo=HolderTeam/holder-sdk
 
 # Drafts have no tag yet, so look the release up by listing them rather than by tag.
 for attempt in 1 2 3 4 5 6 7 8; do
-  id=$(gh api "repos/$repo/releases" --paginate \
-    --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id") || id=
-  if [[ -n "$id" ]]; then
-    gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest="$latest" > /dev/null
-    echo "Published https://github.com/$repo/releases/tag/$tag"
-    exit 0
-  fi
-  echo "GitHub doesn't list the draft of $tag yet (attempt $attempt)"
+  ids=$(gh api "repos/$repo/releases" --paginate \
+    --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id") || ids=
+  # GitHub can also still list an unfinished draft that was just deleted, so try each one.
+  for id in $ids; do
+    if gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest="$latest" > /dev/null; then
+      echo "Published https://github.com/$repo/releases/tag/$tag"
+      exit 0
+    fi
+  done
+  echo "Could not publish the draft of $tag yet (attempt $attempt)"
   sleep "${DRAFT_LOOKUP_DELAY:-5}"
 done
-echo "Could not find the draft of $tag to publish" >&2
+echo "Could not publish the draft of $tag" >&2
 exit 1

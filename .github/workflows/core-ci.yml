@@ -586,7 +586,8 @@ jobs:
     runs-on: ubuntu-24.04
     environment: holder-sdk-publish
     concurrency:
-      group: holder-sdk-publish
+      # Its own queue: GitHub cancels all but the newest job waiting in one.
+      group: holder-sdk-publish-core-sdk
       cancel-in-progress: false
     defaults:
       run:

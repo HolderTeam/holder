@@ -276,6 +276,9 @@ class SharedCITests(unittest.TestCase):
         # GitHub skips a job after a skipped one, unless its condition has a status check.
         publishers = {name: job for name, job in JOBS.items() if job.get('environment') == 'holder-sdk-publish'}
         self.assertEqual(len(publishers), 6)
+        # GitHub cancels all but the newest job waiting in a queue, so none may share one.
+        self.assertEqual(len({job['concurrency']['group'] for job in publishers.values()}), 6)
+        self.assertIn('${{ matrix.series }}', publishers['daemon-publish-ubuntu-packages']['concurrency']['group'])
         for name, job in publishers.items():
             with self.subTest(publisher=name):
                 self.assertTrue(job['if'].startswith('!cancelled() && '))
