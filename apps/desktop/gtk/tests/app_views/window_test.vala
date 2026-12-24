@@ -2439,6 +2439,9 @@ private class WindowFailureTransport : Object, HolderLinux.IApiHttpTransport {
         if (path == "/health") {
             return new HolderLinux.ApiHttpBytesResponse(200, new Bytes("test-credential".data));
         }
+        if (path == "/github/device-requests") {
+            return new HolderLinux.ApiHttpBytesResponse(200, new Bytes("{\"ok\":true,\"data\":{\"pending\":[]}}".data));
+        }
         return new HolderLinux.ApiHttpBytesResponse(200, new Bytes("{\"ok\":true,\"data\":[]}".data));
     }
 

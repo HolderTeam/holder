@@ -10,6 +10,8 @@ An invitation that hasn't been accepted can be cancelled. You can invite the per
 
 ## Device requests
 
+Holder tells you when a device asks to join, and marks this tool with a dot while one is waiting.
+
 Each device needs your permission once. Compare the code below the request with the one on their device, then choose **Add**, or **Decline** if you don't recognize it.
 
 Turn on **Add contributors' devices automatically** to skip this for people you have already invited. Holder still asks you about a request that was changed after it was sent.

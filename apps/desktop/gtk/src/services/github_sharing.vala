@@ -203,6 +203,8 @@ public interface IGitHubSharingApi : Object {
                                                                int64 deploy_key_id) throws Error;
     public abstract async GitHubDeviceList list_github_devices(string project_id) throws Error;
     public abstract async string remove_github_device(string project_id, int64 deploy_key_id) throws Error;
+    // As last checked, for every project the account manages. Asks GitHub nothing.
+    public abstract async GitHubDeviceRequests get_github_device_requests() throws Error;
     // Asks GitHub now, for every project the account manages.
     public abstract async GitHubDeviceRequests check_github_device_requests() throws Error;
     public abstract async GitHubApprovalResult approve_github_device_request(

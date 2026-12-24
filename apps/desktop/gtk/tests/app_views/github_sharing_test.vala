@@ -86,6 +86,10 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         yield answer("remove-given " + deploy_key_id.to_string());
         return "removed";
     }
+    public async HolderLinux.GitHubDeviceRequests get_github_device_requests() throws Error {
+        yield answer("known-requests");
+        return requests;
+    }
     public async HolderLinux.GitHubDeviceRequests check_github_device_requests() throws Error {
         yield answer("requests");
         return requests;
@@ -581,7 +585,7 @@ private void test_the_toolbox_leads_between_the_two_tools() {
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
     toolbox.bind_connections_context(f.selection, cards, new Gtk.SingleSelection(cards));
     av_settle();
-    assert(f.api.calls.size == 0); // neither tool is showing yet
+    foreach (var call in f.api.calls) assert(call == "known-requests"); // neither tool is showing yet
     foreach (var widget in av_descendants(toolbox.widget)) {
         if (widget is Gtk.Revealer) ((Gtk.Revealer) widget).set_reveal_child(true); // it starts closed
     }
@@ -651,6 +655,52 @@ private void test_a_request_that_was_sent_is_added() {
     assert(f.button(f.people.widget, "Add device") == null);
     f.selection.set_selected(1);
     assert(((!) box).get_buffer().get_char_count() == 0);
+    f.done();
+}
+
+private HolderLinux.GitHubDeviceRequests requests_of(HolderLinux.GitHubDeviceRequest[] pending) {
+    var found = new HolderLinux.GitHubDeviceRequests();
+    foreach (var request in pending) found.pending.add(request);
+    return found;
+}
+
+private void test_the_owner_is_told_of_new_requests() {
+    var f = new SharingFixture();
+    var clock = new HolderLinuxTests.TestScheduler();
+    var toolbox = new HolderLinux.ToolboxPane(clock);
+    var told = new Gee.ArrayList<string>();
+    toolbox.device_requests_arrived.connect((message) => { told.add(message); });
+    f.api.requests = requests_of({ device_request(3) });
+    toolbox.set_api_client(f.api);
+    toolbox.bind_connections_context(f.selection, new GLib.ListStore(typeof(HolderLinux.CardSummary)),
+                                     new Gtk.SingleSelection(null));
+    var tab = toolbox.contributors_tab();
+    assert(wait_for_condition(() => told.size == 1));
+    assert(told[0] == "bob asks to add Bob's <b>phone</b>. (My notes) Answer in Contributors.");
+    assert(tab.get_needs_attention());
+    assert(!f.api.calls.contains("requests")); // GitHub isn't asked
+    f.selection.set_selected(1);
+    assert(!tab.get_needs_attention());
+    f.selection.set_selected(0);
+    assert(tab.get_needs_attention());
+
+    // Told once each; a failed check changes nothing.
+    f.api.failure = "offline";
+    clock.tick_repeating();
+    av_settle();
+    assert(tab.get_needs_attention() && told.size == 1);
+    f.api.failure = null;
+    f.api.requests = requests_of({ device_request(3), device_request(4), device_request(9, true, "p3") });
+    clock.tick_repeating();
+    assert(wait_for_condition(() => told.size == 2));
+    assert(told[1] == "2 devices are waiting to be added. Answer in Contributors.");
+
+    // Seen in the tool, so not told again; and the dot goes with the last request.
+    toolbox.contributors_tool.requests_read(requests_of({ device_request(5) }), "p1");
+    assert(told.size == 2 && tab.get_needs_attention());
+    toolbox.contributors_tool.requests_read(requests_of({}), "p1");
+    assert(!tab.get_needs_attention());
+    toolbox.set_api_client(null);
     f.done();
 }
 
@@ -797,6 +847,7 @@ private void test_the_sync_tool_offers_it_while_its_shown() {
 }
 
 public void register_github_sharing_tests() {
+    av_add_test("/app_views/github_sharing/notices", test_the_owner_is_told_of_new_requests);
     av_add_test("/app_views/github_sharing/sent-request", test_a_request_that_was_sent_is_added);
     av_add_test("/app_views/github_sharing/ask-owner", test_asking_the_owner_to_add_this_device);
     av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_this_device);

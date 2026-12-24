@@ -237,6 +237,15 @@ public class GitHubSharingText : Object {
             : "%s asks to add %s.".printf(request.author_login, device_label(request.device_name));
     }
 
+    // Tells the owner about requests that have just come in, wherever they are in the app.
+    public static string arrived(Gee.ArrayList<GitHubDeviceRequest> requests, string project_name) {
+        if (requests.size == 1) {
+            var where = project_name != "" ? " (%s)".printf(project_name) : "";
+            return "%s%s Answer in Contributors.".printf(asks(requests[0]), where);
+        }
+        return "%d devices are waiting to be added. Answer in Contributors.".printf(requests.size);
+    }
+
     public static string approved(GitHubDeviceRequest request, GitHubApprovalResult result) {
         var device = device_label(request.device_name);
         var login = result.login != "" ? result.login : request.author_login;

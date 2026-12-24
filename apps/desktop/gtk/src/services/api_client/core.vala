@@ -130,6 +130,10 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.remove_device(this, project_id, deploy_key_id);
     }
 
+    public async GitHubDeviceRequests get_github_device_requests() throws Error {
+        return yield ApiClientGitHubEndpoints.get_device_requests(this);
+    }
+
     public async GitHubDeviceRequests check_github_device_requests() throws Error {
         return yield ApiClientGitHubEndpoints.check_device_requests(this);
     }

@@ -158,7 +158,14 @@ public class ApiClientGitHubEndpoints : Object {
     }
 
     public static async GitHubDeviceRequests check_device_requests(ApiClient client) throws Error {
-        var data = data_of(yield client.request_json("POST", "/github/device-requests/check", null, null));
+        return parse_requests(data_of(yield client.request_json("POST", "/github/device-requests/check", null, null)));
+    }
+
+    public static async GitHubDeviceRequests get_device_requests(ApiClient client) throws Error {
+        return parse_requests(data_of(yield client.request_json("GET", "/github/device-requests", null, null)));
+    }
+
+    private static GitHubDeviceRequests parse_requests(Json.Object data) {
         var result = new GitHubDeviceRequests();
         result.problem = ApiParsersCommon.string_member_or_empty(data, "problem");
         foreach (var item in objects(data, "hidden")) {

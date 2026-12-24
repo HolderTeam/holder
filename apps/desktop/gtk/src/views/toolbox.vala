@@ -30,6 +30,7 @@ public class ToolboxPane : Object {
 
     public signal void error_reported(string title, string details);
     public signal void toast_requested(string message);
+    public signal void device_requests_arrived(string message);
     public signal void flowboard_card_open_requested(string card_id);
     public signal void connections_card_open_requested(string card_id);
     public signal void tags_card_open_requested(string card_id);
@@ -69,7 +70,17 @@ public class ToolboxPane : Object {
                                                        string? project_id,
                                                        string? card_id);
 
-    public ToolboxPane() {
+    private DeviceRequestNotices device_requests;
+    private Gtk.StackPage? contributors_page = null;
+    private Gtk.SingleSelection? device_request_selection = null;
+    private ulong device_request_selection_id = 0;
+
+    public ToolboxPane(IScheduler? scheduler = null) {
+        device_requests = new DeviceRequestNotices(scheduler);
+        device_requests.changed.connect(() => { mark_device_requests(); });
+        device_requests.arrived.connect((requests) => {
+            device_requests_arrived(GitHubSharingText.arrived(requests, project_name(requests[0].project_id)));
+        });
         tool_adapters = new Gee.HashMap<string, IToolShellAdapter>();
         widget = new Gtk.Revealer();
         widget.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP);
@@ -77,8 +88,32 @@ public class ToolboxPane : Object {
         widget.set_child(build_ui());
     }
 
+    internal Gtk.StackPage contributors_tab() {
+        return (!) contributors_page;
+    }
+
+    // A dot on the Contributors tab while a device waits for the owner of the selected project.
+    private void mark_device_requests() {
+        var project = project_selection != null
+            ? ((!) project_selection).get_selected_item() as Project : null;
+        if (contributors_page != null) {
+            ((!) contributors_page).set_needs_attention(
+                project != null && device_requests.waiting_for(((!) project).project_id));
+        }
+    }
+
+    private string project_name(string project_id) {
+        if (project_selection == null) return "";
+        for (uint i = 0; i < ((!) project_selection).get_n_items(); i++) {
+            var project = ((!) project_selection).get_item(i) as Project;
+            if (project != null && ((!) project).project_id == project_id) return ((!) project).name;
+        }
+        return "";
+    }
+
     public void set_api_client(IHolderApi? api) {
         this.api = api;
+        device_requests.set_api_client(api);
         if (connections_tool != null) {
             connections_tool.set_api_client(api);
         }
@@ -177,6 +212,14 @@ public class ToolboxPane : Object {
         if (contributors_tool != null) {
             contributors_tool.set_project_selection(project_selection);
         }
+        if (device_request_selection != null) {
+            ((!) device_request_selection).disconnect(device_request_selection_id);
+        }
+        device_request_selection = project_selection;
+        device_request_selection_id = project_selection.notify["selected-item"].connect(() => {
+            mark_device_requests();
+        });
+        mark_device_requests();
     }
 
     public void bind_flowboard_controller(FlowboardController controller) {
@@ -453,8 +496,11 @@ public class ToolboxPane : Object {
         contributors_tool.toast_requested.connect((message) => {
             toast_requested(message);
         });
-        var contributors_page = stack.add_titled(contributors_tool.widget, "contributors", "Contributors");
-        contributors_page.set_icon_name("system-users-symbolic");
+        contributors_tool.requests_read.connect((found, project_id) => {
+            device_requests.read_by_owner(found, project_id);
+        });
+        contributors_page = stack.add_titled(contributors_tool.widget, "contributors", "Contributors");
+        ((!) contributors_page).set_icon_name("system-users-symbolic");
 
         terminal_tool = new TerminalToolView();
         tool_adapters.set("terminals", terminal_tool);

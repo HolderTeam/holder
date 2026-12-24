@@ -55,6 +55,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
     }
 
     public signal void share_project_requested();
+    public signal void requests_read(GitHubDeviceRequests found, string project_id);
     public signal void toast_requested(string message);
 
     public ContributorsToolView(GitHubAccountBox? account_box = null, IFilePicker? file_picker = null) {
@@ -203,6 +204,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
                 var found = yield client.check_github_device_requests();
                 if (current != generation) return;
                 requests = found;
+                requests_read(found, project_id);
             } catch (Error e) {
                 if (current != generation) return;
                 if (problem == "") problem = "Couldn't check for device requests: %s".printf(e.message);

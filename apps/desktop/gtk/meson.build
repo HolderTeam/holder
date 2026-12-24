@@ -253,6 +253,7 @@ sources = [
   'src/views/toolbox/milestones_tool_view.vala',
   'src/views/toolbox/history_tool_view.vala',
   'src/controllers/github_sharing_text.vala',
+  'src/controllers/device_request_notices.vala',
   'src/views/components/github_account_box.vala',
   'src/views/toolbox/share_project_section.vala',
   'src/views/toolbox/device_access_section.vala',
