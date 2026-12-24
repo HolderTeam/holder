@@ -2282,6 +2282,9 @@ TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cards
         "---\r\ntitle: [\r\n---\r\nBody",
         "---\ncard_id: other\n---\nBody",
         "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\n\"card_id\": 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\ncard_id : 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
+        "---\n\ntitle: Card\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
         "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
         "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody",
         "---\n\n\"card_id\": 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
@@ -2291,6 +2294,7 @@ TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cards
     write(bad);
     CHECK_THROWS(f.add("soil"));
     CHECK_THROWS(f.remove("worms"));
+    CHECK_THROWS(f.store.add_milestone(milestone, 4));
     CHECK(read() == bad);
   }
 }

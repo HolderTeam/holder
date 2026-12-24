@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -662,20 +663,16 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
   create_project(db, project_id, root.string());
 
   const auto rel = holder::core::card_rel_path("abcd1234");
-  std::string content;
-  SECTION("broken YAML") { content = "---\nnot: [valid\n---\nbody\n"; }
-  SECTION("broken YAML after a blank line") {
-    content = "---\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n";
-  }
-  SECTION("a bad field after a blank line") {
-    content = "---\n\ncard_id: abcd1234\nupdated_at: soon\n---\nbody\n";
-  }
-  SECTION("a bad field and a quoted key") {
-    content = "---\n\n\"card_id\": abcd1234\nupdated_at: soon\n---\nbody\n";
-  }
-  SECTION("a bad field and a spaced key") {
-    content = "---\n\ncard_id : abcd1234\nupdated_at: soon\n---\nbody\n";
-  }
+  const std::string content = GENERATE(
+      "---\nnot: [valid\n---\nbody\n",
+      "---\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\n\"card_id\": abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\ncard_id : abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\ntitle: Card\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n",
+      "---\n\ncard_id: abcd1234\nupdated_at: soon\n---\nbody\n",
+      "---\n\n\"card_id\": abcd1234\nupdated_at: soon\n---\nbody\n",
+      "---\n\ncard_id : abcd1234\nupdated_at: soon\n---\nbody\n"
+  );
   write_file(root / rel, content);
 
   holder::index::FtsIndexer fts(db);
@@ -692,6 +689,8 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
       rebuilder.rebuild_project(project),
       Catch::Matchers::ContainsSubstring("invalid card front matter")
   );
+  std::ifstream in(root / rel, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == content);
 }
 
 TEST_CASE("Rebuilder reads a card that starts with a Markdown divider", "[rebuild]") {

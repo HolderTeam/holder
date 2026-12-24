@@ -371,7 +371,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   auto load_card_file = [&](const std::filesystem::path& path, bool is_trash) {
     const auto actual_rel = relative_path_string(root, path);
     const auto plain = decode_blob_for_project(project, fs.read_file(path));
-    auto parsed = holder::core::parse_card_file(plain);
+    auto parsed = holder::core::parse_card_file(plain, path.stem().string());
     if (parsed.unreadable_front_matter) {
       throw std::runtime_error(actual_rel + ": invalid card front matter");
     }
