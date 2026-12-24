@@ -159,6 +159,33 @@ public class GitHubSharingText : Object {
         return device_name != "" ? device_name : "a device";
     }
 
+    // What to call a device: its name, or else what GitHub calls its key.
+    public static string device_title(GitHubDevice device) {
+        if (device.device_name != "") return device.device_name;
+        return device.title != "" && device.login == "" ? device.title : "A device";
+    }
+
+    public static string device_details(GitHubDevice device) {
+        string[] parts = {};
+        if (device.login != "") parts += device.login;
+        if (device.added_at > 0) {
+            parts += "added %s".printf(new DateTime.from_unix_local(device.added_at).format("%x"));
+        }
+        if (!device.can_sync) parts += "can't sync; only this project still lists it";
+        return string.joinv(" · ", parts);
+    }
+
+    // Shows the key as GitHub has it, so that a changed name can't get another device removed.
+    public static string remove_device_question(GitHubDevice device) {
+        if (!device.can_sync) {
+            return "Its key is no longer on GitHub, so it can't sync. This removes it from the project's list.";
+        }
+        var key = device.key_fingerprint != ""
+            ? "%s\n%s".printf(device.title, device.key_fingerprint) : device.title;
+        return ("The device with this key will no longer be able to sync this project. " +
+            "Any data already downloaded will remain on it.\n\n%s").printf(key);
+    }
+
     public static string device_removed(string device_name, string outcome) {
         var name = device_name != "" ? device_name : "the device";
         switch (outcome) {

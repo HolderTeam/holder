@@ -12495,6 +12495,115 @@
         }
       }
     },
+    "/projects/{project_id}/github/devices": {
+      "get": {
+        "summary": "List the devices Holder added to a project's repository",
+        "description": "What a key on GitHub says is given over the project's record of it, which anyone who can push can change.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubDevicesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/github/devices/{deploy_key_id}": {
       "delete": {
         "summary": "Remove a device's access to a project's repository, and its record in the project",
@@ -24844,6 +24953,93 @@
           "has_access"
         ]
       },
+      "GitHubDevice": {
+        "properties": {
+          "deploy_key_id": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Deploy Key Id",
+            "description": "Its key's ID on GitHub."
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title",
+            "description": "Its key's title on GitHub; null when the key is gone, so the device can't sync."
+          },
+          "key_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Fingerprint",
+            "description": "Its key's fingerprint, to compare with the one on the device: GitHub's key when it has one."
+          },
+          "login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login",
+            "description": "Whose it is, by their username when it was added; null when the key doesn't say."
+          },
+          "device_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Name",
+            "description": "The device's name; null when its request gave none."
+          },
+          "added_at": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added At",
+            "description": "When it was added, in seconds since the Unix epoch; null when the project has no record of it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deploy_key_id",
+          "title",
+          "key_fingerprint",
+          "login",
+          "device_name",
+          "added_at"
+        ],
+        "title": "GitHubDevice",
+        "description": "A device Holder added to a project's repository."
+      },
       "GitHubDeviceApproval": {
         "properties": {
           "author_id": {
@@ -25122,6 +25318,49 @@
           "data"
         ],
         "title": "GitHubDeviceRequestsResponse"
+      },
+      "GitHubDevices": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubDevice"
+            },
+            "type": "array",
+            "title": "Devices",
+            "description": "Those that can sync, then those that only the project still lists. Not keys added by hand."
+          },
+          "records_unread": {
+            "type": "boolean",
+            "title": "Records Unread",
+            "description": "Whether the project's own list of devices couldn't be read, so one that only it names may be missing."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "devices",
+          "records_unread"
+        ],
+        "title": "GitHubDevices",
+        "description": "The devices Holder added to a project's repository."
+      },
+      "GitHubDevicesResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubDevices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubDevicesResponse"
       },
       "GitHubHiddenRepository": {
         "properties": {

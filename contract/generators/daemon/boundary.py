@@ -125,6 +125,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
                     ("invite_github_contributor", ("db",), ("request",)),
                     ("cancel_github_invitation", ("db",), ("invitation_id", "login")),
                     ("remove_github_contributor", ("db", "fts", "git_ops"), ("account_id",)),
+                    ("list_github_devices", ("db", "fts", "git_ops"), ()),
                     ("remove_github_device", ("db", "fts", "git_ops"), ("deploy_key_id", "only_if_left_over")),
                     ("approve_github_device_request", ("db",), ("issue_number", "request")),
                     ("decline_github_device_request", ("db",), ("issue_number", "request")),

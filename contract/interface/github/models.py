@@ -144,6 +144,32 @@ class GitHubContributors(Record):
     """Devices that can still sync although their person can't push any more."""
 
 
+class GitHubDevice(Record):
+    """A device Holder added to a project's repository."""
+
+    deploy_key_id: Int64
+    """Its key's ID on GitHub."""
+    title: str | None
+    """Its key's title on GitHub; null when the key is gone, so the device can't sync."""
+    key_fingerprint: str | None
+    """Its key's fingerprint, to compare with the one on the device: GitHub's key when it has one."""
+    login: str | None
+    """Whose it is, by their username when it was added; null when the key doesn't say."""
+    device_name: str | None
+    """The device's name; null when its request gave none."""
+    added_at: Int64 | None
+    """When it was added, in seconds since the Unix epoch; null when the project has no record of it."""
+
+
+class GitHubDevices(Record):
+    """The devices Holder added to a project's repository."""
+
+    devices: list[GitHubDevice]
+    """Those that can sync, then those that only the project still lists. Not keys added by hand."""
+    records_unread: bool
+    """Whether the project's own list of devices couldn't be read, so one that only it names may be missing."""
+
+
 class GitHubInvitationRequest(Record):
     """Someone to invite."""
 

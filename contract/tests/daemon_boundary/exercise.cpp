@@ -91,6 +91,11 @@ GitHubContributorRemoval remove_github_contributor(
 ) {
   throw GitHubConflict("github_sign_in_required", "Sign in.");
 }
+GitHubDevices list_github_devices(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string
+) {
+  return {{GitHubDevice{10, std::nullopt, std::nullopt, "bob", std::nullopt, 5}}, false};
+}
 GitHubDeviceRemoval remove_github_device(
     GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string,
     std::string, bool only_if_left_over
@@ -731,6 +736,8 @@ int main() {
   assert(github("GET", "/github/sign-in/old").status == 404);
   assert(github("GET", "/projects/p/github").status == 403);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
+  const auto listed = github("GET", "/projects/p/github/devices").body["data"]["devices"][0];
+  assert(listed["title"].is_null() && listed["login"] == "bob" && listed["added_at"] == 5);
   const auto removal = github("DELETE", "/projects/p/github/contributors/2");
   assert(removal.status == 409 && removal.body["error"]["code"] == "github_sign_in_required");
   assert(github("GET", "/github/device-requests?project_id=p").body["data"]["pending"][0]["request"].is_null());

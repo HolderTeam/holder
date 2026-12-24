@@ -26,6 +26,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
     private GitHubProjectSharing? sharing;
     private GitHubContributorList? people;
     private GitHubDeviceRequests? requests;
+    private GitHubDeviceList? devices;
 
     internal GitHubAccountBox account_box;
     internal Adw.AlertDialog? confirming;
@@ -38,6 +39,8 @@ public class ContributorsToolView : Object, IToolShellAdapter {
     private Gtk.Label requests_note;
     private Gtk.Box leftover_box;
     private Gtk.ListBox leftover_list;
+    private Gtk.ListBox devices_list;
+    private Gtk.Label devices_note;
     private Gtk.Switch automatic_switch;
     private Gtk.Box actions_bar;
     private Gtk.Button refresh_btn;
@@ -142,6 +145,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         sharing = null;
         people = null;
         requests = null;
+        devices = null;
         result_label.set_text("");
         if (confirming != null) {
             ((!) confirming).force_close();
@@ -180,6 +184,14 @@ public class ContributorsToolView : Object, IToolShellAdapter {
             } catch (Error e) {
                 if (current != generation) return;
                 problem = "Couldn't get the contributors from GitHub: %s".printf(e.message);
+            }
+            try {
+                var given = yield client.list_github_devices(project_id);
+                if (current != generation) return;
+                devices = given;
+            } catch (Error e) {
+                if (current != generation) return;
+                if (problem == "") problem = "Couldn't get the devices from GitHub: %s".printf(e.message);
             }
             // Read whether or not the people were, so that a request can always be dealt with.
             render();
@@ -261,6 +273,21 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         } catch (Error e) {
             message = "Couldn't remove %s: %s".printf(
                 device.device_name != "" ? device.device_name : "the device", e.message);
+        }
+        yield finish_work(started, target, message);
+    }
+
+    internal async void remove_device(GitHubDevice device) {
+        if (!begin_work()) return;
+        var started = generation;
+        var target = (!) project;
+        var name = GitHubSharingText.device_title(device);
+        string message;
+        try {
+            var outcome = yield ((!) github).remove_github_device(target.project_id, device.deploy_key_id);
+            message = GitHubSharingText.device_removed(name, outcome);
+        } catch (Error e) {
+            message = "Couldn't remove %s: %s".printf(name, e.message);
         }
         yield finish_work(started, target, message);
     }
@@ -357,6 +384,16 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         );
     }
 
+    private void on_remove_device(Gtk.Button button) {
+        var device = (GitHubDevice) ((RowButton) button).item;
+        confirm(
+            "Remove %s?".printf(GitHubSharingText.device_title(device)),
+            GitHubSharingText.remove_device_question(device),
+            "Remove", "Cancel",
+            () => { remove_device.begin(device); }
+        );
+    }
+
     private void on_approve(Gtk.Button button) {
         approve.begin((GitHubDeviceRequest) ((RowButton) button).item);
     }
@@ -423,6 +460,12 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         leftover_box.append(leftover_list);
         manage_box.append(leftover_box);
 
+        manage_box.append(heading("Devices given access"));
+        devices_note = dim_note("");
+        manage_box.append(devices_note);
+        devices_list = row_list("Devices given access");
+        manage_box.append(devices_list);
+
         var automatic = new Gtk.ListBox() { selection_mode = Gtk.SelectionMode.NONE };
         automatic.add_css_class("boxed-list");
         var automatic_row = row(
@@ -477,6 +520,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         }
         render_people();
         render_requests();
+        render_devices();
         setting_switch = true;
         automatic_switch.set_active(((!) sharing).automatic_approval);
         setting_switch = false;
@@ -519,6 +563,40 @@ public class ContributorsToolView : Object, IToolShellAdapter {
             ? (loading ? "Checking…" : "")
             : alone ? "Only you so far. Invite someone from Share project." : "");
         people_note.set_visible(people_note.get_text() != "");
+    }
+
+    private void render_devices() {
+        devices_list.remove_all();
+        var shown = 0;
+        foreach (var device in (devices ?? new GitHubDeviceList()).devices) {
+            if (is_leftover(device)) continue;
+            shown++;
+            var item = row(GitHubSharingText.device_title(device), GitHubSharingText.device_details(device));
+            var button = new RowButton("Remove", device) { sensitive = !working };
+            button.clicked.connect(on_remove_device);
+            item.add_suffix(button);
+            devices_list.append(item);
+        }
+        devices_list.set_visible(shown > 0);
+        var text = "";
+        if (devices == null) {
+            text = loading ? "Checking…" : "";
+        } else if (((!) devices).records_unread) {
+            text = "This project's own list of devices couldn't be read, so one may be missing.";
+        } else if (shown == 0) {
+            text = "Holder hasn't added any devices.";
+        }
+        devices_note.set_text(text);
+        devices_note.set_visible(text != "");
+    }
+
+    // Shown in a list of its own already, whose removal checks that its person still can't push.
+    private bool is_leftover(GitHubDevice device) {
+        if (people == null) return false;
+        foreach (var leftover in ((!) people).leftover) {
+            if (leftover.deploy_key_id == device.deploy_key_id) return true;
+        }
+        return false;
     }
 
     private void render_requests() {

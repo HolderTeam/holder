@@ -390,6 +390,14 @@ template <> struct codec<holder::api::GitHubContributorRemoval> {
   static json encode(const holder::api::GitHubContributorRemoval& value);
   static holder::api::GitHubContributorRemoval decode(const json& value);
 };
+template <> struct codec<holder::api::GitHubDevice> {
+  static json encode(const holder::api::GitHubDevice& value);
+  static holder::api::GitHubDevice decode(const json& value);
+};
+template <> struct codec<holder::api::GitHubDevices> {
+  static json encode(const holder::api::GitHubDevices& value);
+  static holder::api::GitHubDevices decode(const json& value);
+};
 template <> struct codec<holder::api::GitHubDeviceApproval> {
   static json encode(const holder::api::GitHubDeviceApproval& value);
   static holder::api::GitHubDeviceApproval decode(const json& value);
@@ -1733,6 +1741,120 @@ inline holder::api::GitHubContributorRemoval codec<holder::api::GitHubContributo
            "keyring_unavailable"}
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubDevice>::encode(const holder::api::GitHubDevice& value) {
+  json result = json::object();
+  result["deploy_key_id"] = codec<long long>::encode(value.deploy_key_id);
+  result["title"] = value.title ? codec<std::string>::encode(*value.title) : json(nullptr);
+  result["key_fingerprint"] = value.key_fingerprint
+                                  ? codec<std::string>::encode(*value.key_fingerprint)
+                                  : json(nullptr);
+  result["login"] = value.login ? codec<std::string>::encode(*value.login) : json(nullptr);
+  result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
+                                            : json(nullptr);
+  result["added_at"] = value.added_at ? codec<long long>::encode(*value.added_at) : json(nullptr);
+  return result;
+}
+inline holder::api::GitHubDevice codec<holder::api::GitHubDevice>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "deploy_key_id" && it.key() != "title" && it.key() != "key_fingerprint" &&
+        it.key() != "login" && it.key() != "device_name" && it.key() != "added_at")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubDevice result{};
+  if (!value.contains("deploy_key_id"))
+    throw std::invalid_argument("deploy_key_id must be an integer");
+  if (value.contains("deploy_key_id")) {
+    result.deploy_key_id = decode_field<long long>(value.at("deploy_key_id"), "deploy_key_id");
+  }
+  if (!value.contains("title")) throw std::invalid_argument("title must be a string");
+  if (value.contains("title")) {
+    if (value.at("title").is_null()) {
+      result.title.reset();
+    } else {
+      result.title = check_text(
+          decode_field<std::string>(value.at("title"), "title"),
+          "title",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("key_fingerprint"))
+    throw std::invalid_argument("key_fingerprint must be a string");
+  if (value.contains("key_fingerprint")) {
+    if (value.at("key_fingerprint").is_null()) {
+      result.key_fingerprint.reset();
+    } else {
+      result.key_fingerprint = check_text(
+          decode_field<std::string>(value.at("key_fingerprint"), "key_fingerprint"),
+          "key_fingerprint",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("login")) throw std::invalid_argument("login must be a string");
+  if (value.contains("login")) {
+    if (value.at("login").is_null()) {
+      result.login.reset();
+    } else {
+      result.login = check_text(
+          decode_field<std::string>(value.at("login"), "login"),
+          "login",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("device_name")) throw std::invalid_argument("device_name must be a string");
+  if (value.contains("device_name")) {
+    if (value.at("device_name").is_null()) {
+      result.device_name.reset();
+    } else {
+      result.device_name = check_text(
+          decode_field<std::string>(value.at("device_name"), "device_name"),
+          "device_name",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("added_at")) throw std::invalid_argument("added_at must be an integer");
+  if (value.contains("added_at")) {
+    if (value.at("added_at").is_null()) {
+      result.added_at.reset();
+    } else {
+      result.added_at = decode_field<long long>(value.at("added_at"), "added_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubDevices>::encode(const holder::api::GitHubDevices& value) {
+  json result = json::object();
+  result["devices"] = codec<std::vector<holder::api::GitHubDevice>>::encode(value.devices);
+  result["records_unread"] = codec<bool>::encode(value.records_unread);
+  return result;
+}
+inline holder::api::GitHubDevices codec<holder::api::GitHubDevices>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "devices" && it.key() != "records_unread")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubDevices result{};
+  if (!value.contains("devices")) throw std::invalid_argument("devices must be an array");
+  if (value.contains("devices")) {
+    result.devices =
+        decode_field<std::vector<holder::api::GitHubDevice>>(value.at("devices"), "devices");
+  }
+  if (!value.contains("records_unread"))
+    throw std::invalid_argument("records_unread must be a boolean");
+  if (value.contains("records_unread")) {
+    result.records_unread = decode_field<bool>(value.at("records_unread"), "records_unread");
   }
   return result;
 }

@@ -14,6 +14,7 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     public bool held = false;
     public HolderLinux.GitHubRemovalResult removal = new HolderLinux.GitHubRemovalResult("removed", false, 2);
     public HolderLinux.GitHubContributorList people = new HolderLinux.GitHubContributorList();
+    public HolderLinux.GitHubDeviceList devices = new HolderLinux.GitHubDeviceList();
     public HolderLinux.GitHubDeviceRequests requests = new HolderLinux.GitHubDeviceRequests();
 
     private async void answer(string call) throws Error {
@@ -75,6 +76,14 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     }
     public async string remove_github_leftover_device(string project_id, int64 deploy_key_id) throws Error {
         yield answer("remove-device " + deploy_key_id.to_string());
+        return "removed";
+    }
+    public async HolderLinux.GitHubDeviceList list_github_devices(string project_id) throws Error {
+        yield answer("devices " + project_id);
+        return devices;
+    }
+    public async string remove_github_device(string project_id, int64 deploy_key_id) throws Error {
+        yield answer("remove-given " + deploy_key_id.to_string());
         return "removed";
     }
     public async HolderLinux.GitHubDeviceRequests check_github_device_requests() throws Error {
@@ -412,6 +421,50 @@ private void test_the_owner_manages_people_and_devices() {
     f.done();
 }
 
+private void test_one_device_is_removed_by_its_key() {
+    var f = new SharingFixture();
+    f.api.people.members.add(new HolderLinux.GitHubContributor(1, "alice", true));
+    f.api.people.leftover.add(new HolderLinux.GitHubLeftoverDevice(10, "dave", "Dave's laptop"));
+    f.api.devices.devices.add(new HolderLinux.GitHubDevice(10, "Holder — Dave", "SHA256:d", "dave", "Dave's laptop"));
+    f.api.devices.devices.add(new HolderLinux.GitHubDevice(11, "Holder — Bob", "SHA256:b", "bob", "Bob's phone", 5));
+    f.api.devices.devices.add(new HolderLinux.GitHubDevice(12, "", "SHA256:g", "erin"));
+    f.people.set_tool_visible(true);
+    f.expect(f.people.widget, "Devices given access");
+    f.expect(f.people.widget, "erin · can't sync; only this project still lists it");
+    f.expect(f.people.widget, "bob · added ");
+    // Dave's is in the list of devices left over, and only there.
+    int daves = 0;
+    int removes = 0;
+    Gtk.Button? remove_bobs = null;
+    foreach (var widget in av_descendants(f.people.widget)) {
+        if (widget is Gtk.Label && ((Gtk.Label) widget).get_text() == "Dave's laptop") daves++;
+        if (widget is Gtk.Button && ((Gtk.Button) widget).get_label() == "Remove" && ++removes == 2) {
+            remove_bobs = (Gtk.Button) widget;
+        }
+    }
+    assert(daves == 1 && removes == 3);
+    ((!) remove_bobs).clicked();
+    var asked = (!) f.people.confirming;
+    assert(asked.get_heading() == "Remove Bob's phone?");
+    assert(asked.get_body().has_suffix("\n\nHolder — Bob\nSHA256:b"));
+    av_answer(asked, "confirm");
+    f.expect(f.people.widget, "Removed Bob's phone.");
+    assert(f.api.calls.contains("remove-given 11"));
+
+    f.api.devices.devices.clear();
+    f.people.refresh.begin();
+    f.expect(f.people.widget, "Holder hasn't added any devices.");
+    f.api.devices.records_unread = true;
+    f.people.refresh.begin();
+    f.expect(f.people.widget, "one may be missing");
+    f.done();
+
+    // One whose key names nobody goes by its title, whatever the project's record calls it.
+    var unnamed = new HolderLinux.GitHubDevice(13, "build server", "");
+    assert(HolderLinux.GitHubSharingText.device_title(unnamed) == "build server");
+    assert(HolderLinux.GitHubSharingText.remove_device_question(unnamed).has_suffix("\n\nbuild server"));
+}
+
 private void test_a_removal_is_said_after_moving_to_another_project() {
     var f = new SharingFixture();
     fill_people(f.api);
@@ -518,6 +571,7 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/invite-then-move", test_an_invitation_is_said_after_moving_to_another_project);
     av_add_test("/app_views/github_sharing/sign-in", test_signing_in_with_a_code);
     av_add_test("/app_views/github_sharing/manage", test_the_owner_manages_people_and_devices);
+    av_add_test("/app_views/github_sharing/one-device", test_one_device_is_removed_by_its_key);
     av_add_test("/app_views/github_sharing/remove-then-move", test_a_removal_is_said_after_moving_to_another_project);
     av_add_test("/app_views/github_sharing/not-the-owner", test_someone_who_isnt_the_owner_is_told_so);
     av_add_test("/app_views/github_sharing/words", test_the_words_for_each_outcome);

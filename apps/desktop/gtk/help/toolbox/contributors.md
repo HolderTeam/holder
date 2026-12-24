@@ -18,6 +18,12 @@ Turn on **Add contributors' devices automatically** to skip this for people you 
 
 A device is listed here when its owner is no longer a contributor, for example because you removed them on GitHub's own site. Choose **Remove** to stop it syncing.
 
+## Devices given access
+
+These are the devices Holder has added to the project. Choose **Remove** to stop one of them syncing, such as a lost phone, without removing the person. Holder shows you its key as GitHub has it before you confirm.
+
+A device can ask to join again while its owner is still a contributor. If **Add contributors' devices automatically** is on, it is added without asking you.
+
 ## Projects on other Git hosts
 
 Manage who has access on the site that hosts the repository. Syncing works the same way.

@@ -71,6 +71,33 @@ public class GitHubLeftoverDevice : Object {
     }
 }
 
+// A device Holder added to the repository. What GitHub says of its key is used over the project's own
+// record, which any contributor can change.
+public class GitHubDevice : Object {
+    public int64 deploy_key_id { get; construct; }
+    // The key's title on GitHub. Empty when it is gone, so only the project still lists the device.
+    public string title { get; construct; }
+    public string key_fingerprint { get; construct; }
+    public string login { get; construct; }
+    public string device_name { get; construct; }
+    public int64 added_at { get; construct; }
+    public bool can_sync {
+        get { return title != ""; }
+    }
+
+    public GitHubDevice(int64 deploy_key_id, string title, string key_fingerprint = "", string login = "",
+                        string device_name = "", int64 added_at = 0) {
+        Object(deploy_key_id: deploy_key_id, title: title, key_fingerprint: key_fingerprint, login: login,
+               device_name: device_name, added_at: added_at);
+    }
+}
+
+public class GitHubDeviceList : Object {
+    public Gee.ArrayList<GitHubDevice> devices = new Gee.ArrayList<GitHubDevice>();
+    // Whether the project's own list couldn't be read, so one that only it names may be missing.
+    public bool records_unread = false;
+}
+
 public class GitHubContributorList : Object {
     public Gee.ArrayList<GitHubContributor> members = new Gee.ArrayList<GitHubContributor>();
     public Gee.ArrayList<GitHubInvitation> invitations = new Gee.ArrayList<GitHubInvitation>();
@@ -151,6 +178,8 @@ public interface IGitHubSharingApi : Object {
     // Kept if its person can push again since the list was read.
     public abstract async string remove_github_leftover_device(string project_id,
                                                                int64 deploy_key_id) throws Error;
+    public abstract async GitHubDeviceList list_github_devices(string project_id) throws Error;
+    public abstract async string remove_github_device(string project_id, int64 deploy_key_id) throws Error;
     // Asks GitHub now, for every project the account manages.
     public abstract async GitHubDeviceRequests check_github_device_requests() throws Error;
     public abstract async GitHubApprovalResult approve_github_device_request(

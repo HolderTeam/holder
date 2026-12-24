@@ -19,6 +19,7 @@ from .models import (
     GitHubDeviceDeclineResult,
     GitHubDeviceRemoval,
     GitHubDeviceRequests,
+    GitHubDevices,
     GitHubInvitationRequest,
     GitHubInvitationResult,
     GitHubProjectSharing,
@@ -170,6 +171,19 @@ def register(contract: Contract) -> None:
 
         Deletes the keys of their devices and nobody else's, once GitHub confirms that they can't push. What they have
         already synced stays with them. Removing them again finishes a removal that was only partly done.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/github/devices", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def list_github_devices(project_id: Annotated[str, Path()]) -> GitHubDevices:
+        """List the devices Holder added to a project's repository
+
+        What a key on GitHub says is given over the project's record of it, which anyone who can push can change.
         """
 
     @contract.route("DELETE", "/projects/{project_id}/github/devices/{deploy_key_id}", core=False, responses={

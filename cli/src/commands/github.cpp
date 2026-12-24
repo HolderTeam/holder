@@ -31,6 +31,7 @@ constexpr const char* kUsage =
     "  holderctl github requests [--check] [--project <id-or-name>] [--json]\n"
     "  holderctl github approve <request-number> [--project <id-or-name>] [--json]\n"
     "  holderctl github decline <request-number> [--project <id-or-name>] [--json]\n"
+    "  holderctl github devices [--project <id-or-name>] [--json]\n"
     "  holderctl github remove-device <key-id> [--project <id-or-name>] [--json]\n"
     "  holderctl github auto-approve on|off [--project <id-or-name>] [--json]\n"
     "\nManage who can work on a project shared through a GitHub repository.\n"
@@ -84,6 +85,7 @@ Options read_options(int argc, char* argv[]) {
       {"requests", 0},
       {"approve", 1},
       {"decline", 1},
+      {"devices", 0},
       {"remove-device", 1},
       {"auto-approve", 1},
   };
@@ -478,6 +480,25 @@ int decline(
   );
 }
 
+int devices(const Options& options, const Json& found) {
+  std::string text;
+  for (const auto& device : found.at("devices")) {
+    const bool can_sync = !device.at("title").is_null();
+    // One whose key doesn't name it is called what GitHub calls it.
+    const auto name = said(device, "device_name", said(device, "title", "unnamed device"));
+    text += std::to_string(device.at("deploy_key_id").get<long long>()) + "  " + name;
+    if (!device.at("login").is_null()) text += " (" + said(device, "login") + ")";
+    if (!can_sync) text += "  (can't sync; only the project still lists it)";
+    if (!device.at("key_fingerprint").is_null()) text += "\n    " + said(device, "key_fingerprint");
+    text += '\n';
+  }
+  if (found.at("devices").empty()) text = "Holder hasn't added any devices.\n";
+  if (found.at("records_unread").get<bool>())
+    text += "The project's list of devices couldn't be read, so one may be missing.\n";
+  text.pop_back();
+  return finish(options, found, text);
+}
+
 int remove_device(
     const holder::core::Paths& paths,
     const Options& options,
@@ -521,6 +542,8 @@ int command_github(const holder::core::Paths& paths, int argc, char* argv[]) {
   const auto project = "/projects/" + url_encode_component(project_id) + "/github";
   if (options.action == "people")
     return people(options, request(paths, http::verb::get, project + "/contributors"));
+  if (options.action == "devices")
+    return devices(options, request(paths, http::verb::get, project + "/devices"));
   if (options.action == "invite") return invite(paths, options, project);
   if (options.action == "uninvite") return uninvite(paths, options, project);
   if (options.action == "remove") return remove(paths, options, project);

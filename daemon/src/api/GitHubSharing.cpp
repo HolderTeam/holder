@@ -570,6 +570,33 @@ GitHubContributorRemoval remove_github_contributor(
   });
 }
 
+GitHubDevices list_github_devices(
+    GitHubSharing* sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git,
+    std::string project_id
+) {
+  return on_github(sharing, [&](GitHubSharing& github) {
+    const auto repository = required_repository(db, project_id);
+    auto client = client_of(github);
+    ProjectRecords project(db, fts, git, project_id);
+    auto found = github::list_devices(client, repository, project.records());
+    GitHubDevices result;
+    result.records_unread = found.records_unread;
+    for (auto& device : found.devices)
+      result.devices.push_back({
+          device.deploy_key_id,
+          std::move(device.title),
+          std::move(device.key_fingerprint),
+          std::move(device.login),
+          std::move(device.device_name),
+          device.added_at,
+      });
+    return result;
+  });
+}
+
 GitHubDeviceRemoval remove_github_device(
     GitHubSharing* sharing,
     holder::platform::Db& db,

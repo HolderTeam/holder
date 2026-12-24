@@ -1,9 +1,12 @@
 #include "github/Contributors.h"
 
+#include "message/SshPublicKey.h"
+
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <map>
+#include <tuple>
 
 namespace holder::github {
 namespace {
@@ -32,6 +35,15 @@ std::vector<holder::contract::RepositoryDeviceKey> device_keys(
 bool has_key(GitHubClient& client, const std::string& repository, long long key_id) {
   const auto keys = client.deploy_keys(repository);
   return std::ranges::find(keys, key_id, &DeployKey::id) != keys.end();
+}
+
+// None for a key that can't be read, which GitHub shouldn't have taken.
+std::optional<std::string> fingerprint_of(const std::string& key) {
+  try {
+    return holder::message::ssh_key_fingerprint(key);
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
 }
 
 // Whether GitHub may have done what was asked although the request failed.
@@ -212,6 +224,59 @@ CancelOutcome cancel_invitation(
     spdlog::warn("couldn't check that an invitation was cancelled: {}", error.what());
     return CancelOutcome::Unconfirmed;
   }
+}
+
+Devices list_devices(
+    GitHubClient& client,
+    const std::string& repository,
+    const DeviceRecords& records
+) {
+  Devices found;
+  std::map<long long, holder::contract::ProjectDevice> recorded;
+  try {
+    for (auto& device : records.list())
+      recorded.emplace(device.deploy_key_id, std::move(device));
+  } catch (const std::exception& error) {
+    spdlog::warn("couldn't read a project's devices: {}", error.what());
+    found.records_unread = true;
+  }
+  const auto keys = client.deploy_keys(repository);
+  for (const auto& key : keys) {
+    const auto owner = holder::contract::read_device_key_owners({{{key.id, key.title}}}).front();
+    const auto record = recorded.extract(key.id);
+    if (!owner.account_id && !record) continue;
+    Device device{
+        key.id,
+        key.title,
+        fingerprint_of(key.key),
+        owner.login,
+        owner.device_name,
+        std::nullopt
+    };
+    if (record) device.added_at = record.mapped().added_at;
+    found.devices.push_back(std::move(device));
+  }
+  // What's left names no key here. Older records don't say which repository they're for.
+  for (auto& [id, record] : recorded) {
+    if (record.repository && !client.same_repository(*record.repository, repository)) continue;
+    found.devices.push_back(
+        {id,
+         std::nullopt,
+         std::move(record.key_fingerprint),
+         std::move(record.host_login),
+         std::move(record.device_name),
+         record.added_at}
+    );
+  }
+  std::ranges::sort(found.devices, {}, [](const Device& device) {
+    return std::tuple(
+        !device.title,
+        lower(device.login.value_or("")),
+        lower(device.device_name.value_or("")),
+        device.deploy_key_id
+    );
+  });
+  return found;
 }
 
 DeviceRemoval remove_device(

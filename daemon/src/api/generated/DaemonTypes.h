@@ -149,6 +149,20 @@ struct GitHubContributorRemoval {
   std::optional<std::string> problem{};
 };
 
+struct GitHubDevice {
+  long long deploy_key_id{};
+  std::optional<std::string> title{};
+  std::optional<std::string> key_fingerprint{};
+  std::optional<std::string> login{};
+  std::optional<std::string> device_name{};
+  std::optional<long long> added_at{};
+};
+
+struct GitHubDevices {
+  std::vector<holder::api::GitHubDevice> devices{};
+  bool records_unread{};
+};
+
 struct GitHubDeviceApproval {
   long long author_id{};
   holder::contract::DeviceRequest request{};
@@ -1068,6 +1082,14 @@ holder::api::GitHubContributorRemoval remove_github_contributor(
     holder::git::GitOps* git_ops,
     std::string project_id,
     std::string account_id
+);
+
+holder::api::GitHubDevices list_github_devices(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string project_id
 );
 
 holder::api::GitHubDeviceRemoval remove_github_device(

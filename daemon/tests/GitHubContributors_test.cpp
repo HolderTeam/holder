@@ -483,6 +483,51 @@ TEST_CASE("Repeating a removal finishes it", "[github][contributors]") {
   CHECK(f.recorded.empty());
 }
 
+TEST_CASE("The devices Holder added are listed as GitHub has them", "[github][contributors]") {
+  Fixture f;
+  const auto record = [&](long long id, const char* login, const char* name) -> auto& {
+    auto& device = f.recorded.emplace_back();
+    device.deploy_key_id = id;
+    device.key_fingerprint = "SHA256:recorded";
+    device.host_login = login;
+    device.device_name = name;
+    device.added_at = 5;
+    return device;
+  };
+  record(21, "carol", "Carol's"); // a record can say anything: the key's title is used
+  record(90, "bob", "Phone"); // named only by its record, so shown by its title
+  record(70, "dave", "Tablet"); // its key is gone
+  record(71, "dave", "Other").repository = "alice/elsewhere";
+  record(72, "erin", "Renamed").repository = f.name_before;
+
+  const auto found = github::list_devices(f.client, kRepo, f.records);
+  CHECK_FALSE(found.records_unread);
+  std::vector<long long> ids;
+  for (const auto& device : found.devices)
+    ids.push_back(device.deploy_key_id);
+  REQUIRE(ids == std::vector<long long>{90, 21, 20, 30, 70, 72});
+  const auto& unnamed = found.devices[0];
+  CHECK(unnamed.title == "bob's build server");
+  CHECK_FALSE(unnamed.login);
+  CHECK_FALSE(unnamed.device_name);
+  const auto& laptop = found.devices[1];
+  CHECK(laptop.login == "bob");
+  CHECK(laptop.device_name == "Laptop");
+  CHECK(laptop.key_fingerprint != "SHA256:recorded");
+  CHECK(laptop.added_at == 5);
+  CHECK_FALSE(found.devices[2].added_at);
+  const auto& gone = found.devices[4];
+  CHECK_FALSE(gone.title);
+  CHECK(gone.login == "dave");
+  CHECK(gone.key_fingerprint == "SHA256:recorded");
+
+  f.records_readable = false;
+  const auto without = github::list_devices(f.client, kRepo, f.records);
+  CHECK(without.records_unread);
+  CHECK(without.devices.size() == 3);
+  CHECK_FALSE(f.changed_anything());
+}
+
 TEST_CASE("Removing one device leaves the person's others", "[github][contributors]") {
   Fixture f;
   SECTION("removed") {

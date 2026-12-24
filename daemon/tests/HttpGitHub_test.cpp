@@ -560,8 +560,20 @@ TEST_CASE("People are invited and removed with their devices", "[github][http]")
     CHECK(f.devices().empty());
   }
   SECTION("one device") {
+    f.fake.keys[4] = {{"id", 4}, {"title", "deploy bot"}, {"key", kKey}};
+    const auto listed = f.get(project + "/devices");
+    CHECK(listed["records_unread"] == false);
+    REQUIRE(listed["devices"].size() == 1); // not the key added by hand
+    const auto device = listed["devices"][0];
+    CHECK(device["deploy_key_id"] == 10);
+    CHECK(device["title"] == f.fake.keys.at(10)["title"]);
+    CHECK(device["key_fingerprint"] == kFingerprint);
+    CHECK(device["login"] == "bob");
+    CHECK(device["device_name"] == "Bob's phone");
+    CHECK(device["added_at"].get<long long>() > 0);
     CHECK(f.call(http::verb::delete_, project + "/devices/10")["outcome"] == "removed");
     CHECK(f.fake.members.contains(2));
+    CHECK(f.get(project + "/devices")["devices"].empty());
   }
 }
 
@@ -599,6 +611,8 @@ TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
   CHECK(has(result.error, kFingerprint));
   CHECK(has(result.output, "It can sync now"));
   CHECK(f.devices().size() == 1);
+  result = f.cli("devices" + shared);
+  CHECK(result.output == "10  Bob's ?31mphone (bob)\n    " + kFingerprint + "\n");
   CHECK(f.cli("decline 4" + shared).output == "Declined.\n");
   CHECK(f.cli("requests" + shared).output == "No devices are waiting.\n");
 

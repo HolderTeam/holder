@@ -134,6 +134,29 @@ public class ApiClientGitHubEndpoints : Object {
             "DELETE", project_path(project_id) + "/devices/" + deploy_key_id.to_string(), null, query));
     }
 
+    public static async GitHubDeviceList list_devices(ApiClient client, string project_id) throws Error {
+        var data = data_of(yield client.request_json("GET", project_path(project_id) + "/devices", null, null));
+        var result = new GitHubDeviceList();
+        result.records_unread = data.get_boolean_member_with_default("records_unread", false);
+        foreach (var item in objects(data, "devices")) {
+            result.devices.add(new GitHubDevice(
+                item.get_int_member_with_default("deploy_key_id", 0),
+                ApiParsersCommon.string_member_or_empty(item, "title"),
+                ApiParsersCommon.string_member_or_empty(item, "key_fingerprint"),
+                ApiParsersCommon.string_member_or_empty(item, "login"),
+                ApiParsersCommon.string_member_or_empty(item, "device_name"),
+                item.get_int_member_with_default("added_at", 0)
+            ));
+        }
+        return result;
+    }
+
+    public static async string remove_device(ApiClient client, string project_id,
+                                             int64 deploy_key_id) throws Error {
+        return outcome_of(yield client.request_json(
+            "DELETE", project_path(project_id) + "/devices/" + deploy_key_id.to_string(), null, null));
+    }
+
     public static async GitHubDeviceRequests check_device_requests(ApiClient client) throws Error {
         var data = data_of(yield client.request_json("POST", "/github/device-requests/check", null, null));
         var result = new GitHubDeviceRequests();

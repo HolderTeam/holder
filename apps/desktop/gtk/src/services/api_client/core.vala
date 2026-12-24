@@ -122,6 +122,14 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.remove_leftover_device(this, project_id, deploy_key_id);
     }
 
+    public async GitHubDeviceList list_github_devices(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.list_devices(this, project_id);
+    }
+
+    public async string remove_github_device(string project_id, int64 deploy_key_id) throws Error {
+        return yield ApiClientGitHubEndpoints.remove_device(this, project_id, deploy_key_id);
+    }
+
     public async GitHubDeviceRequests check_github_device_requests() throws Error {
         return yield ApiClientGitHubEndpoints.check_device_requests(this);
     }

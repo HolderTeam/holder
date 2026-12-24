@@ -242,6 +242,7 @@ from .git_hub_contributor_removal_response import GitHubContributorRemovalRespon
 from .git_hub_contributors import GitHubContributors
 from .git_hub_contributors_response import GitHubContributorsResponse
 from .git_hub_decline_outcome import GitHubDeclineOutcome
+from .git_hub_device import GitHubDevice
 from .git_hub_device_approval import GitHubDeviceApproval
 from .git_hub_device_approval_result import GitHubDeviceApprovalResult
 from .git_hub_device_approval_result_response import GitHubDeviceApprovalResultResponse
@@ -253,6 +254,8 @@ from .git_hub_device_removal import GitHubDeviceRemoval
 from .git_hub_device_removal_response import GitHubDeviceRemovalResponse
 from .git_hub_device_requests import GitHubDeviceRequests
 from .git_hub_device_requests_response import GitHubDeviceRequestsResponse
+from .git_hub_devices import GitHubDevices
+from .git_hub_devices_response import GitHubDevicesResponse
 from .git_hub_hidden_repository import GitHubHiddenRepository
 from .git_hub_invitation import GitHubInvitation
 from .git_hub_invitation_outcome import GitHubInvitationOutcome
@@ -697,6 +700,7 @@ __all__ = (
     "GitHubContributors",
     "GitHubContributorsResponse",
     "GitHubDeclineOutcome",
+    "GitHubDevice",
     "GitHubDeviceApproval",
     "GitHubDeviceApprovalResult",
     "GitHubDeviceApprovalResultResponse",
@@ -708,6 +712,8 @@ __all__ = (
     "GitHubDeviceRemovalResponse",
     "GitHubDeviceRequests",
     "GitHubDeviceRequestsResponse",
+    "GitHubDevices",
+    "GitHubDevicesResponse",
     "GitHubHiddenRepository",
     "GitHubInvitation",
     "GitHubInvitationOutcome",
