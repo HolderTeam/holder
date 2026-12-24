@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -31,6 +32,7 @@ const std::string kInUse = R"({"errors":[{"message":"key is already in use"}]})"
 struct Fixture {
   FakeGitHub fake;
   std::optional<contract::ProjectDevice> recorded;
+  std::optional<long long> replaced;
   bool record_fails = false;
 
   void issue(const std::string& state = "open", bool pull_request = false) {
@@ -59,14 +61,15 @@ struct Fixture {
     );
   }
   void closed() {
-    fake.answer(201, "{}");
     fake.answer(200, "{}");
+    fake.answer(201, "{}");
   }
   github::Approval approve(bool automatic = false) {
     auto client = fake.client();
-    return github::approve_device(client, kShown, automatic, [&](const auto& device) {
+    return github::approve_device(client, kShown, automatic, [&](const auto& device, auto old_key) {
       if (record_fails) throw std::runtime_error("disk full");
       recorded = device;
+      replaced = old_key;
     });
   }
   bool changed_anything() const {
@@ -105,7 +108,7 @@ TEST_CASE("Approving a device adds its key, records it and closes the request", 
   CHECK(f.recorded->added_by == "alice");
   CHECK(f.recorded->added_at > 0);
   CHECK(
-      json::parse(f.fake.requests[5].body)["body"] == "Added this device for bob. It can sync now."
+      json::parse(f.fake.requests[6].body)["body"] == "Added this device for bob. It can sync now."
   );
 }
 
@@ -129,6 +132,11 @@ TEST_CASE("A device that may not be added changes nothing on GitHub", "[github]"
   SECTION("the requester's account is gone") {
     f.issue();
     f.fake.answer(404);
+    expected = Decision::NotAllowed;
+  }
+  SECTION("the requester is an app, whose login can't be a person's") {
+    f.issue();
+    f.fake.answer(200, R"({"id":2,"login":"some-app[bot]"})");
     expected = Decision::NotAllowed;
   }
   SECTION("edited, and nobody looking") {
@@ -177,7 +185,11 @@ TEST_CASE("An approval interrupted part-way is finished by approving again", "[g
   }
   SECTION("before the request was closed") {
     f.fake.answer(500);
-    CHECK(f.approve().status == ApprovalStatus::AddedNotClosed);
+    const auto approval = f.approve();
+    CHECK(approval.status == ApprovalStatus::AddedNotClosed);
+    CHECK(approval.not_closed->status == 500);
+    // Nothing was said yet, so finishing it later says it once.
+    CHECK(f.fake.requests.back().method == "PATCH");
     CHECK(f.recorded.has_value());
   }
   f.record_fails = false;
@@ -199,19 +211,58 @@ TEST_CASE("A key already on the repository must give this device its access", "[
   auto expected = ApprovalStatus::KeyConflict;
   SECTION("not another account's") { f.key_there("Holder — notes — Phone (carol, #3)"); }
   SECTION("not read-only") { f.key_there("Holder — notes — Pixel 6 (bob, #2)", true); }
-  SECTION("one added by hand will do") {
+  SECTION("one added by hand is added again, under the account's name") {
     f.key_there("Bob's phone");
+    f.fake.answer(204);
+    f.fake.answer(201, json{{"id", 11}, {"title", "t"}, {"key", kKey}}.dump());
     f.closed();
     expected = ApprovalStatus::Added;
   }
   CHECK(f.approve().status == expected);
   CHECK(f.recorded.has_value() == (expected == ApprovalStatus::Added));
+  if (expected != ApprovalStatus::Added) return;
+  CHECK(f.fake.requests[6].method == "DELETE");
+  CHECK(f.fake.requests[6].target == "/repos/alice/notes/keys/10");
+  CHECK(json::parse(f.fake.requests[7].body)["title"] == "Holder — notes — Pixel 6 (bob, #2)");
+  CHECK(f.recorded->deploy_key_id == 11);
+  CHECK(f.replaced == 10);
 }
 
-TEST_CASE("Declining a device closes its request as not planned", "[github]") {
+TEST_CASE("Declining closes a request only while its device has no access", "[github]") {
   Fixture f;
-  f.closed();
   auto client = f.fake.client();
-  github::decline_device(client, "alice/notes", 3);
-  CHECK(json::parse(f.fake.requests.back().body)["state_reason"] == "not_planned");
+  std::optional<contract::DeviceRequest> shown = kRequest;
+  const auto decline = [&] {
+    return github::decline_device(client, "alice/notes", 3, shown);
+  };
+  SECTION("not added") {
+    f.issue();
+    f.fake.answer(200, R"([{"id":9,"title":"Laptop","key":"ssh-ed25519 AAAA"}])");
+    f.closed();
+    CHECK(decline() == github::DeclineOutcome::Declined);
+    CHECK(json::parse(f.fake.requests[2].body)["state_reason"] == "not_planned");
+    CHECK(json::parse(f.fake.requests[3].body)["body"] == "Not added.");
+    return;
+  }
+  SECTION("dealt with on another device") {
+    f.issue("closed");
+    CHECK(decline() == github::DeclineOutcome::NotOpen);
+  }
+  SECTION("not a device request") {
+    f.issue("open", true);
+    CHECK(decline() == github::DeclineOutcome::NotOpen);
+    f.fake.answer(
+        200,
+        R"({"number":3,"user":{"id":2,"login":"bob"},"state":"open","labels":[{"name":"bug"}]})"
+    );
+    CHECK(decline() == github::DeclineOutcome::NotOpen);
+  }
+  SECTION("its key is on the repository") {
+    // Whether that's the key the owner saw, or the one it asks for now.
+    if (GENERATE(false, true)) shown.reset();
+    f.issue();
+    f.fake.answer(200, json::array({{{"id", 10}, {"title", "t"}, {"key", kKey + " x"}}}).dump());
+    CHECK(decline() == github::DeclineOutcome::HasAccess);
+  }
+  CHECK_FALSE(f.changed_anything());
 }

@@ -249,16 +249,22 @@ TEST_CASE("Issues are filed, listed, read and closed", "[github]") {
   CHECK_FALSE(closed_as("completed").open);
   CHECK_FALSE(closed_as("not_planned").completed);
 
-  fake.answer(201, "{}");
   fake.answer(200, "{}");
-  client.comment_and_close(kRepo, 3, "Done.", true);
-  CHECK(fake.requests.back().method == "PATCH");
-  CHECK(json::parse(fake.requests.back().body)["state_reason"] == "completed");
-  // Not closed when the comment failed.
+  fake.answer(201, "{}");
+  client.close_issue(kRepo, 3, "Done.", true);
+  CHECK(json::parse(fake.requests.back().body)["body"] == "Done.");
+  const auto close = fake.requests[fake.requests.size() - 2];
+  CHECK(close.method == "PATCH");
+  CHECK(json::parse(close.body)["state_reason"] == "completed");
+  // No comment when it wasn't closed, so trying again leaves one, not two.
   const auto sent = fake.requests.size();
   fake.answer(500);
-  CHECK_THROWS_AS(client.comment_and_close(kRepo, 3, "No.", false), github::GitHubError);
+  CHECK_THROWS_AS(client.close_issue(kRepo, 3, "No.", false), github::GitHubError);
   CHECK(fake.requests.size() == sent + 1);
+  // Closed is what matters, even if the comment fails.
+  fake.answer(200, "{}");
+  fake.answer(500);
+  CHECK_NOTHROW(client.close_issue(kRepo, 3, "No.", false));
 }
 
 TEST_CASE("An issue passes as unedited only when GitHub clearly says so", "[github]") {

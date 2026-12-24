@@ -4,6 +4,7 @@
 #include "message/HolderMessage.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <utility>
@@ -131,6 +132,10 @@ std::string without_comment(const std::string& key) {
 
 } // namespace
 
+bool same_key(const std::string& a, const std::string& b) {
+  return without_comment(a) == without_comment(b);
+}
+
 GitHubClient::GitHubClient(Transport transport, std::function<std::string()> access_token)
     : transport_(std::move(transport)),
       access_token_(std::move(access_token)) {}
@@ -187,6 +192,13 @@ std::optional<std::string> GitHubClient::login_for(long long account_id) {
   if (response.status == 404) return std::nullopt;
   if (!succeeded(response)) throw error_from(response);
   return read_json(response, account_in).login;
+}
+
+AccountAccess GitHubClient::account_access(const std::string& repository, long long account_id) {
+  AccountAccess access{login_for(account_id), "none"};
+  if (access.login && holder::message::is_login(*access.login))
+    access.permission = permission(repository, *access.login);
+  return access;
 }
 
 InviteResult GitHubClient::invite(const std::string& repository, const std::string& login) {
@@ -258,7 +270,7 @@ AddedKey GitHubClient::add_deploy_key(
     throw error_from(response);
   // GitHub says the same whether the key is on this repository or somewhere else.
   for (auto& key : deploy_keys(repository)) {
-    if (without_comment(key.key) != without_comment(public_key)) continue;
+    if (!same_key(key.key, public_key)) continue;
     const auto id = key.id;
     return {id, std::move(key)};
   }
@@ -338,19 +350,23 @@ std::optional<bool> GitHubClient::issue_edited(const std::string& repository, st
   });
 }
 
-void GitHubClient::comment_and_close(
+void GitHubClient::close_issue(
     const std::string& repository,
     std::int32_t number,
     const std::string& comment,
     bool completed
 ) {
   const auto path = repo_path(repository) + "/issues/" + std::to_string(number);
-  send_ok({"POST", path + "/comments", json{{"body", comment}}.dump()});
   const json close{
       {"state", "closed"},
       {"state_reason", completed ? "completed" : "not_planned"},
   };
   send_ok({"PATCH", path, close.dump()});
+  try {
+    send_ok({"POST", path + "/comments", json{{"body", comment}}.dump()});
+  } catch (const GitHubError& error) {
+    spdlog::warn("closed a device request without a comment: {}", error.what());
+  }
 }
 
 } // namespace holder::github
