@@ -180,6 +180,26 @@ private void gfc_test_automatic_setup_reuses_a_repo_that_already_exists() {
     assert(h.errors.size == 0);
 }
 
+private void gfc_test_automatic_setup_rechecks_before_creating_and_saving() {
+    string remote = "git@github.com:alice/shared.git";
+    var h = gfc_detected();
+    h.api.project_git_remote_url = remote;
+    gfc_automatic(h).clicked();
+    assert(wait_for_condition(() => h.state_page() == "configured"));
+    assert(h.fake().count("create") == 0);
+    assert(h.api.set_project_git_remote_calls == 0);
+
+    var during_create = gfc_detected();
+    during_create.fake().stall_next_repo_create = true;
+    gfc_automatic(during_create).clicked();
+    assert(wait_for_condition(() => during_create.fake().has_stalled_repo_create()));
+    during_create.api.project_git_remote_url = remote;
+    during_create.fake().release_stalled_repo_create();
+    assert(wait_for_condition(() => during_create.state_page() == "configured"));
+    assert(during_create.api.set_project_git_remote_calls == 0);
+    assert(during_create.api.project_git_remote_url == remote);
+}
+
 private void gfc_test_automatic_setup_reports_a_repo_that_cannot_be_created() {
     var h = gfc_detected();
     h.fake().repo_create = new HolderLinux.GitRepoCreateResult(false, false, "permission denied");
@@ -287,6 +307,7 @@ private void gfc_test_the_shortcut_opens_the_ssh_page_with_the_cli_login() {
 
 public void register_git_sync_view_service_cli_tests() {
     var prefix = "/holder/git-sync-view/fake-service/cli/";
+    Test.add_func(prefix + "automatic/recheck-before-mutation", gfc_test_automatic_setup_rechecks_before_creating_and_saving);
     Test.add_func(prefix + "detect/authenticated", gfc_test_an_authenticated_cli_unlocks_the_automatic_controls);
     Test.add_func(prefix + "detect/remembers-login", gfc_test_the_detected_login_is_remembered);
     Test.add_func(prefix + "detect/unauthenticated", gfc_test_an_unauthenticated_cli_is_reported_and_locked);

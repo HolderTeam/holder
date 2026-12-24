@@ -27,6 +27,8 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     private Gtk.Stack git_sync_stack;
     private Gtk.Stack git_start_state_stack;
     private Gtk.Button git_setup_cancel_btn;
+    private Gtk.Box git_create_repository_box;
+    private Project? displayed_git_project;
     private Gtk.Label git_configured_project_label;
     private Gtk.Label git_configured_repository_label;
     private Gtk.Label git_configured_remote_label;
@@ -347,19 +349,25 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         intro.add_css_class("dim-label");
         box.append(intro);
 
+        git_create_repository_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 10);
+        var create_heading = new Gtk.Label("Create a repository") { xalign = 0.0f };
+        create_heading.add_css_class("heading");
+        git_create_repository_box.append(create_heading);
+        box.append(git_create_repository_box);
+
         git_gh_cli_auto_btn = new Gtk.Button.with_label("Use GitHub CLI (Automatic)");
         git_gh_cli_auto_btn.set_halign(Gtk.Align.START);
         git_gh_cli_auto_btn.set_sensitive(false);
         git_gh_cli_auto_btn.clicked.connect(() => {
             run_github_cli_auto_sync.begin();
         });
-        box.append(git_gh_cli_auto_btn);
+        git_create_repository_box.append(git_gh_cli_auto_btn);
 
         git_gh_cli_status_label = new Gtk.Label("Checking GitHub CLI...") { xalign = 0.0f };
         git_gh_cli_status_label.set_wrap(true);
         git_gh_cli_status_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         git_gh_cli_status_label.add_css_class("dim-label");
-        box.append(git_gh_cli_status_label);
+        git_create_repository_box.append(git_gh_cli_status_label);
 
         var guided_btn = new Gtk.Button.with_label("Guided (I'm new to this)");
         guided_btn.set_halign(Gtk.Align.START);
@@ -367,7 +375,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             refresh_guided_github_username();
             git_sync_stack.set_visible_child_name("guided-part1");
         });
-        box.append(guided_btn);
+        git_create_repository_box.append(guided_btn);
 
         git_gh_cli_guided_btn = new Gtk.Button.with_label("Use GitHub CLI (auto-fill username)");
         git_gh_cli_guided_btn.set_halign(Gtk.Align.START);
@@ -382,7 +390,20 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             refresh_guided_ssh_email_default();
             check_guided_ssh_state.begin();
         });
-        box.append(git_gh_cli_guided_btn);
+        git_create_repository_box.append(git_gh_cli_guided_btn);
+
+        var section = new Gtk.Label("Use an existing repository") { xalign = 0.0f };
+        section.add_css_class("heading");
+        section.set_margin_top(6);
+        box.append(section);
+        var join_hint = new Gtk.Label(
+            "To join a shared project, recover it from the owner's Holder recovery file, then enter " +
+            "the owner's repository URL. A local copy can also connect if it shares that repository's Git history."
+        ) {
+            xalign = 0.0f, wrap = true
+        };
+        join_hint.add_css_class("dim-label");
+        box.append(join_hint);
 
         var provider_btn = new Gtk.Button.with_label("Provider setup (I know git)");
         provider_btn.set_halign(Gtk.Align.START);
@@ -393,18 +414,13 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         });
         box.append(provider_btn);
 
-        var section = new Gtk.Label("I already have a remote URL:") { xalign = 0.0f };
-        section.add_css_class("heading");
-        section.set_margin_top(6);
-        box.append(section);
-
         var remote_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
         var remote_label = new Gtk.Label("Remote URL:") { xalign = 0.0f };
         remote_label.set_size_request(110, -1);
         git_remote_entry = new Gtk.Entry();
         git_remote_entry.set_hexpand(true);
         git_remote_entry.set_placeholder_text("https://example.com/repo.git");
-        var branch_label = new Gtk.Label("Branch:") { xalign = 0.0f };
+        var branch_label = new Gtk.Label("Push branch:") { xalign = 0.0f };
         branch_label.set_size_request(70, -1);
         git_branch_entry = new Gtk.Entry();
         git_branch_entry.set_width_chars(10);
@@ -432,7 +448,8 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         git_setup_cancel_btn.set_visible(false);
         git_setup_cancel_btn.clicked.connect(() => {
             project_state.editing_remote = false;
-            render_git_project_state(project_state.configured_project);
+            render_git_project_state(displayed_git_project);
+            refresh_git_configured_state.begin(null, false);
         });
         box.append(git_setup_cancel_btn);
 
@@ -568,7 +585,9 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     }
 
     private async void refresh_git_configured_state(Project? optimistic_project = null,
-                                                      bool render_initial = true) {
+                                                      bool render_initial = true,
+                                                      bool finish_setup = false,
+                                                      string? attempted_url = null) {
         var selected = current_project();
         var generation = project_state.begin_refresh();
         if (selected == null) {
@@ -606,6 +625,11 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             }
             var refreshed = project_state.resolve_refreshed_project(projects, selected.project_id);
             if (refreshed != null) {
+                if (finish_setup && (refreshed.git_remote_url ?? "").strip() != "" &&
+                    (!project_state.editing_remote || refreshed.git_remote_url == attempted_url)) {
+                    project_state.mark_connected();
+                    git_sync_stack.set_visible_child_name("start");
+                }
                 render_git_project_state(refreshed);
                 render_conflict_copies(refreshed);
             }
@@ -615,11 +639,28 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         }
     }
 
+    private async void finish_git_setup(IHolderApi active_api, Project project,
+                                        string? saved_url = null, string? attempted_url = null) {
+        if (api != active_api || current_project()?.project_id != project.project_id) {
+            return;
+        }
+
+        Project? snapshot = null;
+        if (saved_url != null) {
+            project_state.mark_connected();
+            git_sync_stack.set_visible_child_name("start");
+            snapshot = GitSyncProjectState.project_snapshot_with_remote(project, saved_url);
+        }
+        yield refresh_git_configured_state(snapshot, snapshot != null, true, attempted_url);
+    }
+
     private void render_git_project_state(Project? project) {
         if (git_start_state_stack == null) {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: guard for a call before the start page is built; nothing does that
         }
+        displayed_git_project = project;
         var page = project_state.select_page(project);
+        git_create_repository_box.set_visible(!project_state.editing_remote);
         if (page.show_setup) {
             git_start_state_stack.set_visible_child_name("setup");
             if (git_setup_cancel_btn != null) {
@@ -753,7 +794,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
                 git_branch_entry.set_text("");
                 git_manual_status_label.set_text("Git sync disconnected. The remote repository was not deleted.");
                 git_provider_status_label.set_text("");
-                git_start_state_stack.set_visible_child_name("setup");
+                render_git_project_state(GitSyncProjectState.project_snapshot_with_remote(selected, null));
             } else {
                 // Another project is selected now, so the page belongs to it: show its own state.
                 refresh_git_configured_state.begin();
@@ -792,43 +833,74 @@ public class GitSyncToolView : Object, IToolShellAdapter {
                                                          string branch,
                                                          Gtk.Label? status_label,
                                                          Gtk.Button? action_button) {
-        if (action_button != null) {
-            action_button.set_sensitive(false);
-        }
-        if (status_label != null) {
-            status_label.set_text("Saving remote and testing connectivity...");
-        }
-
+        var active_api = api;
+        if (active_api == null) return;
+        action_button?.set_sensitive(false);
         try {
+            Project saved_project;
+            string? confirmed_url = null;
+            while (true) {
+                saved_project = yield GitSyncService.read_setup_project(active_api, selected_project.project_id);
+                if (api != active_api || current_project()?.project_id != selected_project.project_id) {
+                    return;
+                }
+                var saved_url = (saved_project.git_remote_url ?? "").strip();
+                if (saved_url == "" || saved_url == remote_url || saved_url == confirmed_url) {
+                    break;
+                }
+
+                var dialog = new Adw.AlertDialog(
+                    "Change repository?",
+                    "Current repository: %s\nNew repository: %s".printf(saved_url, remote_url)
+                );
+                dialog.add_response("cancel", "Cancel");
+                dialog.add_response("change", "Change repository");
+                dialog.set_default_response("cancel");
+                dialog.set_close_response("cancel");
+                if ((yield dialog.choose(widget, null)) != "change" ||
+                    api != active_api || current_project()?.project_id != selected_project.project_id) {
+                    return;
+                }
+                confirmed_url = saved_url;
+            }
+
+            status_label?.set_text("Connecting to repository...");
             var result = yield controller.apply_project_git_remote_and_sync(
-                api,
-                selected_project,
+                active_api,
+                GitSyncProjectState.project_snapshot_with_remote(selected_project, saved_project.git_remote_url),
                 remote_url,
                 branch
             );
-            if (status_label != null) {
-                status_label.set_text(result.summary_text);
-            }
+            status_label?.set_text(result.summary_text);
+            report_setup_sync_outcome(selected_project.project_id, result.sync_outcome);
             if (result.toast_message.strip().length > 0) {
                 toast_requested(result.toast_message);
             }
-            project_state.mark_connected();
-            git_sync_stack.set_visible_child_name("start");
-            yield refresh_git_configured_state(
-                GitSyncProjectState.project_snapshot_with_remote(selected_project, remote_url)
-            );
+            if (result.remote_saved) {
+                yield finish_git_setup(active_api, selected_project, remote_url);
+            } else if (api == active_api && current_project()?.project_id == selected_project.project_id) {
+                yield refresh_git_configured_state(null, false);
+            }
         } catch (Error e) {
-            if (action_button != null) {
-                action_button.set_sensitive(true);
-            }
-            if (status_label != null) {
-                status_label.set_text("Git sync failed: %s".printf(e.message));
-            }
+            status_label?.set_text("Git sync failed: %s".printf(e.message));
             error_reported("Git sync failed", e.message);
+            yield finish_git_setup(active_api, selected_project,
+                (e is GitRemoteSetupError.REMOTE_SAVED) ? remote_url : null, remote_url);
+        } finally {
+            action_button?.set_sensitive(true);
+        }
+    }
+
+    private void report_setup_sync_outcome(string project_id, GitSyncNowOutcome? outcome) {
+        if (outcome == null) {
             return;
         }
-        if (action_button != null) {
-            action_button.set_sensitive(true);
+        if (outcome.error_title != "") {
+            error_reported(outcome.error_title, outcome.error_details);
+        }
+        if (outcome.pull_succeeded) {
+            project_pulled(project_id);
+            repository_history_changed(project_id);
         }
     }
 
@@ -973,34 +1045,45 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             git_guided_repo_status_label.set_text("Creating private repository via GitHub CLI...");
         }
 
-        var create_result = yield controller.create_guided_repository_flow(username, repo_name);
-
-        if (git_guided_create_repo_cli_btn != null) {
-            git_guided_create_repo_cli_btn.set_sensitive(true);
-        }
-        if (git_guided_repo_next_btn != null) {
-            git_guided_repo_next_btn.set_sensitive(true);
-        }
-
-        if (git_guided_repo_status_label != null) {
-            git_guided_repo_status_label.set_text(create_result.status_text);
-        }
-        if (create_result.exists) {
-            remember_guided_part4_target(username, repo_name);
-            if (git_guided_push_intro_label != null) {
-                git_guided_push_intro_label.set_text(create_result.push_intro_text);
+        var active_api = api;
+        var project = current_project();
+        try {
+            if (project != null) {
+                if (active_api == null) {
+                    throw new IOError.NOT_CONNECTED("Backend API client is not ready.");
+                }
+                yield GitSyncService.require_unconfigured_project(active_api, project.project_id);
+                if (api != active_api || current_project()?.project_id != project.project_id) {
+                    return;
+                }
             }
-            if (git_guided_push_status_label != null) {
-                git_guided_push_status_label.set_text("");
+            var create_result = yield controller.create_guided_repository_flow(username, repo_name);
+            git_guided_repo_status_label?.set_text(create_result.status_text);
+            if (create_result.exists) {
+                if (current_project()?.project_id == project?.project_id) {
+                    remember_guided_part4_target(username, repo_name);
+                    git_guided_push_intro_label?.set_text(create_result.push_intro_text);
+                    git_guided_push_status_label?.set_text("");
+                    advance_guided_repository_page();
+                }
+            } else {
+                error_reported(create_result.error_title, create_result.error_details);
             }
-            advance_guided_repository_page();
-            return;
+        } catch (Error e) {
+            git_guided_repo_status_label?.set_text(e.message);
+            error_reported("GitHub CLI repository creation failed", e.message);
+            if (project != null && active_api != null) {
+                yield finish_git_setup(active_api, project);
+            }
+        } finally {
+            git_guided_create_repo_cli_btn?.set_sensitive(true);
+            git_guided_repo_next_btn?.set_sensitive(true);
         }
-
-        error_reported(create_result.error_title, create_result.error_details);
     }
 
     private async void run_github_cli_auto_sync() {
+        if (project_state.editing_remote) return;
+        var active_api = api;
         var selected_project = current_project();
         var validation = GitSyncValidation.auto_sync_inputs(
             selected_project,
@@ -1019,6 +1102,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
 
         var username = git_gh_login.strip();
         var repo_name = controller.normalize_repository_name(selected_project.name ?? "");
+        var remote_url = GitSyncGuided.github_ssh_remote(username, repo_name);
 
         if (git_gh_cli_auto_btn != null) {
             git_gh_cli_auto_btn.set_sensitive(false);
@@ -1034,7 +1118,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         string? failure_status = null;
         try {
             var flow_result = yield controller.run_github_cli_auto_sync_flow(
-                api,
+                active_api,
                 selected_project,
                 username
             );
@@ -1046,23 +1130,21 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             } else if (flow_result.toast_message.strip().length > 0) {
                 toast_requested(flow_result.toast_message);
             }
-            if (flow_result.error_title.strip().length == 0) {
-                repository_history_changed(selected_project.project_id);
-                project_state.mark_connected();
-                // The setup page is hidden now but comes back after a disconnect: give its buttons
-                // and status line their normal state instead of the in-flight one.
+            report_setup_sync_outcome(selected_project.project_id, flow_result.sync_outcome);
+            if (flow_result.remote_saved) {
+                if (flow_result.sync_outcome == null) {
+                    repository_history_changed(selected_project.project_id);
+                }
                 refresh_git_cli_controls();
-                git_sync_stack.set_visible_child_name("start");
-                var remote_url = GitSyncGuided.github_ssh_remote(username, repo_name);
-                yield refresh_git_configured_state(
-                    GitSyncProjectState.project_snapshot_with_remote(selected_project, remote_url)
-                );
+                yield finish_git_setup(active_api, selected_project, remote_url);
                 return;
             }
             failure_status = flow_result.status_text;
         } catch (Error e) {
             failure_status = "GitHub CLI setup failed: %s".printf(e.message);
             error_reported("Git sync failed", e.message);
+            yield finish_git_setup(active_api, selected_project,
+                (e is GitRemoteSetupError.REMOTE_SAVED) ? remote_url : null);
         }
         refresh_git_cli_controls();
         if (failure_status != null && git_gh_cli_status_label != null) {
@@ -1375,7 +1457,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         box.append(git_provider_template_label);
 
         var branch_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
-        var branch_label = new Gtk.Label("Branch:") { xalign = 0.0f };
+        var branch_label = new Gtk.Label("Push branch:") { xalign = 0.0f };
         branch_label.set_size_request(130, -1);
         git_provider_branch_entry = new Gtk.Entry();
         git_provider_branch_entry.set_placeholder_text("local default");
@@ -1394,7 +1476,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         back_btn.clicked.connect(() => {
             git_sync_stack.set_visible_child_name("start");
         });
-        git_provider_apply_btn = new Gtk.Button.with_label("Save + Test + Push");
+        git_provider_apply_btn = new Gtk.Button.with_label("Connect and sync");
         git_provider_apply_btn.clicked.connect(() => {
             run_provider_remote_setup.begin();
         });
@@ -1630,6 +1712,8 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     }
 
     private async void run_guided_part4_setup(string username, string repo_name) {
+        if (project_state.editing_remote) return;
+        var active_api = api;
         var selected_project = current_project();
         var validation = GitSyncValidation.project_and_api(selected_project, api != null);
         if (!validation.ok) {
@@ -1653,12 +1737,13 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             git_guided_push_btn.set_sensitive(false);
         }
         if (git_guided_push_status_label != null) {
-            git_guided_push_status_label.set_text("Saving remote and testing connectivity...");
+            git_guided_push_status_label.set_text("Connecting to repository...");
         }
 
+        var remote_url = GitSyncGuided.github_ssh_remote(username, repo_name);
         try {
             var result = yield controller.run_github_guided_sync_flow(
-                api,
+                active_api,
                 selected_project,
                 username,
                 repo_name
@@ -1669,19 +1754,18 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             if (result.toast_message.strip().length > 0) {
                 toast_requested(result.toast_message);
             }
-            repository_history_changed(selected_project.project_id);
-            project_state.mark_connected();
-            git_sync_stack.set_visible_child_name("start");
-            var remote_url = GitSyncGuided.github_ssh_remote(username, repo_name);
-            yield refresh_git_configured_state(
-                GitSyncProjectState.project_snapshot_with_remote(selected_project, remote_url)
-            );
-        } catch (Error e) {
-            if (git_guided_push_btn != null) {
-                git_guided_push_btn.set_sensitive(true);
+            report_setup_sync_outcome(selected_project.project_id, result.sync_outcome);
+            if (result.remote_saved) {
+                if (result.sync_outcome == null) {
+                    repository_history_changed(selected_project.project_id);
+                }
+                yield finish_git_setup(active_api, selected_project, remote_url);
             }
+        } catch (Error e) {
+            git_guided_push_status_label?.set_text("Git sync failed: %s".printf(e.message));
             error_reported("Git sync failed", e.message);
-            return;
+            yield finish_git_setup(active_api, selected_project,
+                (e is GitRemoteSetupError.REMOTE_SAVED) ? remote_url : null);
         }
 
         if (git_guided_push_btn != null) {

@@ -209,6 +209,44 @@ private void gss_test_change_remote_edits_in_place_and_cancel_restores() {
     assert(!h.setup_button("Cancel changes").get_visible());
 }
 
+private void gss_test_replacing_a_remote_requires_confirmation_and_connectivity() {
+    var h = new GitSyncViewHarness(GSS_REMOTE);
+    gsv_button(h.view.widget, "Change remote").clicked();
+    assert(!h.setup_button("Use GitHub CLI (Automatic)").get_parent().get_visible());
+
+    var replacement = "git@github.com:alice/shared-project.git";
+    h.remote_entry().set_text(replacement);
+    var save = h.setup_button("Save");
+    save.clicked();
+    assert(h.wait_for_dialog());
+    var dialog = (!) h.dialog();
+    assert(dialog.get_body().contains(GSS_REMOTE));
+    assert(dialog.get_body().contains(replacement));
+    dialog.response("cancel");
+    assert(wait_for_condition(() => save.get_sensitive()));
+    assert(h.api.test_project_git_remote_calls == 0);
+    assert(h.api.set_project_git_remote_calls == 0);
+    assert(h.api.project_git_remote_url == GSS_REMOTE);
+
+    h.api.test_project_git_remote_status = "unreachable";
+    save.clicked();
+    assert(h.wait_for_dialog());
+    ((!) h.dialog()).response("change");
+    assert(wait_for_condition(() => h.manual_status().get_text().contains("Remote test: unreachable")));
+    assert(h.api.test_project_git_remote_calls == 1);
+    assert(h.api.set_project_git_remote_calls == 0);
+    assert(h.api.push_project_git_calls == 0);
+    assert(h.api.project_git_remote_url == GSS_REMOTE);
+    assert(h.state_page() == "setup");
+
+    h.api.test_project_git_remote_status = "reachable";
+    save.clicked();
+    assert(h.wait_for_dialog());
+    ((!) h.dialog()).response("change");
+    assert(h.wait_for_toast("Git remote configured and synced."));
+    assert(h.api.project_git_remote_url == replacement);
+}
+
 private void gss_test_changing_project_leaves_edit_mode() {
     var h = gss_offline(GSS_REMOTE, gss_sync());
     h.store.append(gsv_project("p2", "Second", "git@github.com:HolderTeam/second.git", gss_sync()));
@@ -519,6 +557,7 @@ public void register_git_sync_view_state_tests() {
     Test.add_func(prefix + "switch-project-mid-refresh", gss_test_switching_project_mid_refresh_drops_the_old_result);
     Test.add_func(prefix + "replaced-model-mid-refresh", gss_test_a_replaced_selection_model_drops_the_old_result);
     Test.add_func(prefix + "change-remote", gss_test_change_remote_edits_in_place_and_cancel_restores);
+    Test.add_func(prefix + "replace-remote", gss_test_replacing_a_remote_requires_confirmation_and_connectivity);
     Test.add_func(prefix + "change-project-leaves-edit", gss_test_changing_project_leaves_edit_mode);
     Test.add_func(prefix + "navigation", gss_test_navigation_returns_to_the_start_page_and_leaves_edit_mode);
     Test.add_func(prefix + "visible-conflict-polling", gss_test_visible_conflicts_poll_and_refresh_changed_rows);

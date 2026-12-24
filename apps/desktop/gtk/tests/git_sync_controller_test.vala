@@ -67,7 +67,8 @@ private class FakeGitSyncService : HolderLinux.GitSyncService {
     public override async HolderLinux.GitRemoteApplyResult configure_remote_and_sync(HolderLinux.IHolderApi api,
                                                                                       string project_id,
                                                                                       string remote_url,
-                                                                                      string branch) throws Error {
+                                                                                      string branch,
+                                                                                      string? expected_remote) throws Error {
         if (fail_apply) {
             throw new IOError.FAILED("apply failed");
         }
@@ -214,7 +215,7 @@ private void test_configure_remote_and_sync_passthrough() {
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
     bool done = false;
-    controller.configure_remote_and_sync.begin(api, "p42", "git@github.com:zeth/CardApp.git", "cards", (obj, res) => {
+    controller.configure_remote_and_sync.begin(api, "p42", "git@github.com:zeth/CardApp.git", "cards", null, (obj, res) => {
         try {
             var result = controller.configure_remote_and_sync.end(res);
             assert(service.apply_calls == 1);
@@ -268,7 +269,7 @@ private void test_configure_remote_and_sync_failure_propagates() {
     var api = new HolderLinuxTests.MainControllerFakeApi();
     bool done = false;
     bool got_error = false;
-    controller.configure_remote_and_sync.begin(api, "p42", "git@github.com:zeth/CardApp.git", "cards", (obj, res) => {
+    controller.configure_remote_and_sync.begin(api, "p42", "git@github.com:zeth/CardApp.git", "cards", null, (obj, res) => {
         try {
             controller.configure_remote_and_sync.end(res);
         } catch (Error e) {
@@ -329,7 +330,7 @@ private void test_apply_project_git_remote_and_sync_builds_summary_and_toast() {
     assert(out_result.summary_text.contains("Remote test: reachable (ok)"));
     assert(out_result.summary_text.contains("Push: pushed"));
     assert(out_result.summary_text.contains("Next action: none"));
-    assert(out_result.toast_message == "Git remote configured and synced.");
+    assert(out_result.toast_message == "Git remote configured.");
 }
 
 private void test_apply_project_git_remote_and_sync_handles_missing_results_without_toast() {
@@ -443,6 +444,7 @@ private void test_run_github_cli_auto_sync_flow_created_repo_with_toast() {
     );
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -489,6 +491,7 @@ private void test_run_github_cli_auto_sync_flow_uses_existing_repo_without_toast
     );
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -513,6 +516,7 @@ private void test_run_github_cli_auto_sync_flow_create_failure_returns_error_res
     service.repo_create = new HolderLinux.GitRepoCreateResult(false, false, "create failed");
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -537,6 +541,7 @@ private void test_run_github_cli_auto_sync_flow_blank_create_failure_uses_defaul
     service.repo_create = new HolderLinux.GitRepoCreateResult(false, false, "   ");
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -555,9 +560,32 @@ private void test_run_github_cli_auto_sync_flow_blank_create_failure_uses_defaul
     assert(out_result.status_text == "GitHub CLI setup failed: Repository could not be created.");
 }
 
+private void test_run_github_cli_auto_sync_flow_rejects_configured_projects() {
+    var service = new FakeGitSyncService();
+    var controller = new HolderLinux.GitSyncController(service);
+    var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = "git@github.com:alice/demo.git";
+    var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
+
+    bool done = false;
+    controller.run_github_cli_auto_sync_flow.begin(api, project, "bob", (obj, res) => {
+        try {
+            controller.run_github_cli_auto_sync_flow.end(res);
+            assert_not_reached();
+        } catch (Error e) {
+            assert(e.message.contains("already has a repository"));
+        }
+        done = true;
+    });
+    assert(HolderLinuxTests.wait_for_condition(() => done));
+    assert(service.create_calls == 0);
+    assert(service.apply_calls == 0);
+}
+
 private void test_run_github_cli_auto_sync_flow_invalid_project_name_throws() {
     var controller = new HolderLinux.GitSyncController();
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "###", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -598,6 +626,7 @@ private void test_run_github_guided_sync_flow_builds_status_and_toast() {
     );
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -626,6 +655,7 @@ private void test_run_github_guided_sync_flow_reports_never_for_missing_last_pus
     var service = new FakeGitSyncService();
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     api.include_home_project = true;
     var project = new HolderLinux.Project("p-home", "Home", "standard", "/tmp/home", 1, 1);
 
@@ -659,6 +689,7 @@ private void test_run_github_cli_auto_sync_flow_appends_remote_error_and_handles
     );
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -683,6 +714,7 @@ private void test_run_github_guided_sync_flow_handles_test_and_push_not_run() {
     service.apply_result = new HolderLinux.GitRemoteApplyResult(null, null);
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     bool done = false;
@@ -725,6 +757,7 @@ private void test_run_github_guided_sync_flow_appends_push_error_and_next_action
     );
     var controller = new HolderLinux.GitSyncController(service);
     var api = new HolderLinuxTests.MainControllerFakeApi();
+    api.project_git_remote_url = null;
     var project = new HolderLinux.Project("p1", "Demo", "standard", "/tmp/demo", 1, 1);
 
     string activity_message = "";
@@ -988,6 +1021,8 @@ int main(string[] args) {
                   test_run_github_cli_auto_sync_flow_create_failure_returns_error_result);
     Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_blank_create_failure_uses_default_details",
                   test_run_github_cli_auto_sync_flow_blank_create_failure_uses_default_details);
+    Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_rejects_configured_projects",
+                  test_run_github_cli_auto_sync_flow_rejects_configured_projects);
     Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_invalid_project_name_throws",
                   test_run_github_cli_auto_sync_flow_invalid_project_name_throws);
     Test.add_func("/git_sync_controller/run_github_cli_auto_sync_flow_appends_remote_error_and_handles_push_not_run",

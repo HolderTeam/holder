@@ -2621,7 +2621,7 @@ private void test_request_json_rejects_incomplete_git_sync_results() {
         transport.enqueue_read(200, body);
         var client = make_client(transport);
         string? message = null;
-        client.sync_project_git.begin("p1", (obj, res) => {
+        client.sync_project_git.begin("p1", "", (obj, res) => {
             try {
                 client.sync_project_git.end(res);
                 assert_not_reached();

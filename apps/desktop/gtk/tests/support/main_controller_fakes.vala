@@ -336,6 +336,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool fail_create_card_link = false;
     public bool fail_delete_card_link = false;
     public string test_project_git_remote_status = "reachable";
+    public bool test_project_git_remote_has_head = false;
     public Gee.ArrayList<string> ai_capability_models = new Gee.ArrayList<string>();
     private int list_projects_index = 0;
     private int list_cards_index = 0;
@@ -1118,13 +1119,15 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return new HolderLinux.GitTestRemoteResult(project_id,
                                                    remote_url ?? "",
                                                    test_project_git_remote_status,
-                                                   test_project_git_remote_status == "reachable",
+                                                   test_project_git_remote_has_head,
                                                    "");
     }
 
-    public virtual async HolderLinux.GitSyncResult sync_project_git(string project_id) throws Error {
+    public virtual async HolderLinux.GitSyncResult sync_project_git(string project_id,
+                                                        string branch = "") throws Error {
         sync_project_git_calls++;
         last_git_project_id = project_id;
+        last_git_branch = branch;
         if (fail_sync_project_git) {
             throw new IOError.FAILED("sync project git failed");
         }
