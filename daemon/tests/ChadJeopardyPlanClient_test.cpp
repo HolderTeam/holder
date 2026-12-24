@@ -101,3 +101,16 @@ TEST_CASE("Plan inference distinguishes quota errors from incomplete streams", "
       "plan_not_eligible"
   );
 }
+
+TEST_CASE("Plan inference keeps its completed response after a transport drop", "[provider-plan]") {
+  const PlanClient client([](const auto&, const auto&, const auto&, const auto& receive) -> long {
+    receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\n");
+    receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+    throw PlanError("provider_unavailable", "Transport dropped");
+  });
+  std::string text;
+  CHECK(client.run("oauth-access", "first", "Question", [&](auto delta) {
+    text += delta;
+  }) == "answer");
+  CHECK(text == "answer");
+}

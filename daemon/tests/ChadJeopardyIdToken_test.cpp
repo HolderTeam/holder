@@ -104,6 +104,29 @@ TEST_CASE("ChadJeopardy ID token rejects invalid sign-in context", "[chadjeopard
   }
 }
 
+TEST_CASE(
+    "ChadJeopardy ID token allows small clock skew before validity only",
+    "[chadjeopardy-auth]"
+) {
+  const auto now = jwt::default_clock{}.now();
+  const auto verify = [&](const auto& token) {
+    return verify_id_token(token, jwks(), "oaiapp_holder_test", "expected-nonce");
+  };
+  const auto near = sign(
+      claims().set_expires_at(now + 5min).set_issued_at(now + 2s).set_not_before(now + 2s)
+  );
+  CHECK(verify(near).subject == "verified-account");
+  CHECK_THROWS_AS(verify(sign(claims().set_expires_at(now - 2s))), std::runtime_error);
+  CHECK_THROWS_AS(
+      verify(sign(claims().set_expires_at(now + 5min).set_issued_at(now + 2min))),
+      std::runtime_error
+  );
+  CHECK_THROWS_AS(
+      verify(sign(claims().set_expires_at(now + 5min).set_not_before(now + 2min))),
+      std::runtime_error
+  );
+}
+
 TEST_CASE("ChadJeopardy ID token rejects untrusted keys and signatures", "[chadjeopardy-auth]") {
   const auto token = sign(claims().set_expires_at(jwt::default_clock{}.now() + 5min));
   auto corrupted = token;

@@ -61,6 +61,10 @@ void print_accounts(const Json& accounts, bool as_json) {
     const auto email = json_string(account, "email");
     std::cout << (account.value("active", false) ? "* " : "  ") << id;
     if (!email.empty()) std::cout << "  " << email;
+    if (account.value("needs_sign_in", false))
+      std::cout << " (sign-in required)";
+    else if (!account.value("allows_plan_use", false))
+      std::cout << " (plan permission missing)";
     std::cout << '\n';
   }
 }
@@ -77,12 +81,16 @@ int sign_in(
     const std::string& path,
     const std::string& account,
     bool no_browser,
-    bool as_json
+    bool as_json,
+    bool consent,
+    bool recover
 ) {
   const LoginSignal signals;
   const auto target = path + "/sign-in";
-  const auto account_query = account.empty() ? "" : "?account=" + url_encode_component(account);
-  auto progress = provider_request(connection, http::verb::post, target + account_query);
+  auto query = account.empty() ? "" : "?account=" + url_encode_component(account);
+  if (consent) query += "&mode=consent";
+  if (recover) query = "?mode=recover";
+  auto progress = provider_request(connection, http::verb::post, target + query);
   const auto attempt = target + "/" + url_encode_component(progress.at("id").get<std::string>());
   std::string previous_url;
   while (json_string(progress, "status") == "pending") {
@@ -112,6 +120,8 @@ int sign_in(
     throw std::runtime_error(json_string(progress, "message", "Provider sign-in did not complete.")
     );
   }
+  const auto message = json_string(progress, "message");
+  if (!message.empty()) std::cerr << message << '\n';
   print_accounts(provider_request(connection, http::verb::get, path + "/accounts"), as_json);
   return 0;
 }
@@ -119,8 +129,9 @@ int sign_in(
 } // namespace
 
 int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
-  constexpr auto usage = "Usage: holderctl ai provider login|status|models|use|logout <provider> "
-                         "[account-id] [--no-browser] [--json]";
+  constexpr auto usage =
+      "Usage: holderctl ai provider login|cancel|status|models|use|logout <provider> "
+      "[account-id or attempt-id] [--no-browser] [--consent] [--recover] [--json]";
   if ((argc == 3 || argc == 4) && std::string_view(argv[argc - 1]) == "--help") {
     std::cout << usage << '\n';
     return 0;
@@ -133,11 +144,17 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
   const bool as_json = json_output_requested(argc, argv);
   std::string account;
   bool no_browser = false;
+  bool consent = false;
+  bool recover = false;
   for (int index = 5; index < argc; ++index) {
     const std::string argument = argv[index];
     if (argument == "--json") continue;
     if (argument == "--no-browser" && action == "login") {
       no_browser = true;
+    } else if (argument == "--consent" && action == "login") {
+      consent = true;
+    } else if (argument == "--recover" && action == "login") {
+      recover = true;
     } else if (account.empty() && !argument.starts_with("-")) {
       account = argument;
     } else {
@@ -145,13 +162,24 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
     }
   }
   if ((action != "login" && action != "status" && action != "models" && action != "use" &&
-       action != "logout") ||
+       action != "logout" && action != "cancel") ||
       ((action == "status" || action == "models") && !account.empty()) ||
-      (action == "use" && account.empty())) {
+      ((action == "use" || action == "cancel" || consent) && account.empty()) ||
+      (recover && !account.empty())) {
     throw CliError("invalid_usage", usage, {}, "", 2);
   }
   const auto connection = read_secure_daemon_connection(paths);
-  if (action == "login") return sign_in(connection, path, account, no_browser, as_json);
+  if (action == "login")
+    return sign_in(connection, path, account, no_browser, as_json, consent, recover);
+  if (action == "cancel") {
+    const auto progress = provider_request(
+        connection,
+        http::verb::delete_,
+        path + "/sign-in/" + url_encode_component(account)
+    );
+    std::cout << (as_json ? progress.dump() : json_string(progress, "status")) << '\n';
+    return 0;
+  }
   if (action == "models") {
     const auto models = provider_request(connection, http::verb::get, path + "/plan/models");
     if (as_json) {
@@ -169,11 +197,20 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
     if (account.empty())
       account = active_account(provider_request(connection, http::verb::get, accounts));
     const auto target = accounts + "/" + url_encode_component(account);
-    print_accounts(
-        action == "use" ? provider_request(connection, http::verb::put, target + "/active")
-                        : provider_request(connection, http::verb::delete_, target),
-        as_json
-    );
+    if (action == "use") {
+      print_accounts(provider_request(connection, http::verb::put, target + "/active"), as_json);
+    } else {
+      const auto result = provider_request(connection, http::verb::delete_, target);
+      if (as_json)
+        std::cout << result.dump() << '\n';
+      else {
+        if (!result.value("revocation_confirmed", false)) {
+          std::cerr << "Signed out locally. Remote revocation was not confirmed. "
+                       "Manage access in the provider’s settings.\n";
+        }
+        print_accounts(result.at("accounts"), false);
+      }
+    }
   }
   return 0;
 }

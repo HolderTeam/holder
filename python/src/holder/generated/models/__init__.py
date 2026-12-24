@@ -46,6 +46,8 @@ from .ai_provider_credential_upsert_request import AiProviderCredentialUpsertReq
 from .ai_provider_credential_upsert_response import AiProviderCredentialUpsertResponse
 from .ai_provider_credentials_list_data import AiProviderCredentialsListData
 from .ai_provider_credentials_list_response import AiProviderCredentialsListResponse
+from .ai_provider_disconnect import AiProviderDisconnect
+from .ai_provider_disconnect_response import AiProviderDisconnectResponse
 from .ai_provider_plan_model import AiProviderPlanModel
 from .ai_provider_plan_models_response import AiProviderPlanModelsResponse
 from .ai_provider_setting import AiProviderSetting
@@ -471,6 +473,8 @@ __all__ = (
     "AiProviderCredentialUpsertResponse",
     "AiProviderCredentialsListData",
     "AiProviderCredentialsListResponse",
+    "AiProviderDisconnect",
+    "AiProviderDisconnectResponse",
     "AiProviderPlanModel",
     "AiProviderPlanModelsResponse",
     "AiProviderSetting",

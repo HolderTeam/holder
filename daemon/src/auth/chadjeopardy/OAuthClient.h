@@ -58,6 +58,7 @@ enum class OAuthErrorCode {
   InvalidCallback,
   Cancelled,
   GrantRejected,
+  SignInRequired,
   PlanPermissionMissing,
   Unavailable,
   InvalidResponse
@@ -92,7 +93,8 @@ class OAuthClient {
   static SignInAttempt begin(
       std::uint16_t loopback_port,
       const std::string& host_id,
-      std::optional<Registration> registration = std::nullopt
+      std::optional<Registration> registration = std::nullopt,
+      bool request_plan_consent = false
   );
   // After an initial exchange returns invalid_grant, start a fresh authorization
   // with the callback's issued ID. The account is still unverified.

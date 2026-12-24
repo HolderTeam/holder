@@ -359,34 +359,44 @@ std::pair<long long, long long> effective_cooldown_policy(
 }
 
 struct PlanRun {
-  const auth::chadjeopardy::PlanClient& client;
-  std::string access_token;
+  auth::chadjeopardy::SessionManager& sessions;
+  auth::chadjeopardy::SessionAuthorization authorization;
   support::CloudProviderConfig provider;
 };
 
 PlanRun prepare_plan_run(
+    holder::platform::Db& db,
     auth::chadjeopardy::SessionManager* sessions,
     const std::optional<std::string>& model
 ) {
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get("chadjeopardy");
+  if (setting && !setting->enabled) {
+    throw AiRunUnavailable("cloud_provider_disabled", "The cloud provider is disabled.");
+  }
   if (!sessions)
     throw AiRunUnavailable(
         "provider_sign_in_required",
         "Provider plan usage requires a local daemon."
     );
-  std::string access_token;
-  try {
-    access_token = sessions->access_token();
-  } catch (const std::exception&) {
-    throw AiRunUnavailable(
-        "provider_sign_in_required",
-        "Connect an account with provider plan permission first."
-    );
-  }
+  auth::chadjeopardy::SessionAuthorization authorization;
   std::vector<auth::chadjeopardy::PlanModel> models;
   try {
-    models = sessions->plan_client().models(access_token);
+    authorization = sessions->authorization();
+    models = sessions->plan_models(authorization);
+  } catch (const auth::chadjeopardy::OAuthError& error) {
+    throw AiRunUnavailable(
+        auth::chadjeopardy::plan_authorization_error_code(error.code()),
+        error.what()
+    );
   } catch (const auth::chadjeopardy::PlanError& error) {
     throw AiRunUnavailable(error.code, error.what());
+  } catch (const auth::chadjeopardy::UnreadableSessionStore& error) {
+    throw AiRunUnavailable("provider_session_recovery_required", error.what());
+  } catch (const std::exception&) {
+    throw AiRunUnavailable(
+        "provider_unavailable",
+        "Could not load the connected provider account."
+    );
   }
   const auto chosen = model && !model->empty()
                           ? std::ranges::find(models, *model, &auth::chadjeopardy::PlanModel::id)
@@ -402,7 +412,7 @@ PlanRun prepare_plan_run(
   support::CloudModelConfig selected{};
   selected.id = chosen->id;
   provider.models.push_back(std::move(selected));
-  return {sessions->plan_client(), std::move(access_token), std::move(provider)};
+  return {*sessions, std::move(authorization), std::move(provider)};
 }
 
 RouteDispatchResult execute_cloud_post_path(
@@ -921,12 +931,9 @@ RouteDispatchResult execute_cloud_post_path(
         std::string cloud_error;
         std::optional<std::string> candidate_output;
         if (plan) {
-          try {
-            candidate_output = plan->client.run(
-                plan->access_token,
-                candidate->id,
-                prompt_full,
-                [&](std::string_view delta) {
+          const auto run_plan = [&](const std::string& token) {
+            return plan->sessions.plan_client()
+                .run(token, candidate->id, prompt_full, [&](std::string_view delta) {
                   plan_output_started = true;
                   send_event(
                       daemon_events::make_chunk,
@@ -934,11 +941,23 @@ RouteDispatchResult execute_cloud_post_path(
                        .model = candidate->id,
                        .provider = selected_provider->id}
                   );
-                }
-            );
+                });
+          };
+          try {
+            try {
+              candidate_output = run_plan(plan->authorization.access_token);
+            } catch (const auth::chadjeopardy::PlanError& error) {
+              if (error.code != "provider_authentication_failed" || plan_output_started) throw;
+              const auto refreshed = plan->sessions.authorization(&plan->authorization);
+              candidate_output = run_plan(refreshed.access_token);
+            }
           } catch (const auth::chadjeopardy::PlanError& error) {
             final_error = error.what();
             final_error_code = error.code;
+            break;
+          } catch (const auth::chadjeopardy::OAuthError& error) {
+            final_error = error.what();
+            final_error_code = auth::chadjeopardy::plan_authorization_error_code(error.code());
             break;
           }
         } else {
@@ -1565,7 +1584,7 @@ RouteDispatchResult execute_ai_run(
             "Plan usage requires selecting a supported cloud provider without a local runner."
         );
       }
-      plan.emplace(prepare_plan_run(provider_sessions, model));
+      plan.emplace(prepare_plan_run(db, provider_sessions, model));
     }
     const bool cloud_provider_requested = !requested_provider.empty();
 

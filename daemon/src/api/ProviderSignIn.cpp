@@ -1,10 +1,12 @@
 #include "api/ProviderSignIn.h"
 
+#include "ai/AiProviderSettingRepo.h"
 #include "auth/chadjeopardy/SessionManager.h"
 
 namespace holder::api {
 namespace {
 
+using auth::chadjeopardy::DisconnectResult;
 using auth::chadjeopardy::SessionManager;
 using auth::chadjeopardy::SignInProgress;
 using auth::chadjeopardy::SignInStatus;
@@ -55,7 +57,8 @@ AiProviderAccountsResponse accounts_response(SessionManager& manager) {
         {std::move(account.client_id),
          std::move(account.email),
          account.active,
-         account.allows_plan_use}
+         account.allows_plan_use,
+         account.needs_sign_in}
     );
   }
   return response;
@@ -66,11 +69,20 @@ AiProviderAccountsResponse accounts_response(SessionManager& manager) {
 AiProviderSignInResponse start_provider_sign_in(
     SessionManager* sessions,
     std::string provider,
-    std::optional<std::string> account
+    std::optional<std::string> account,
+    std::optional<std::string> mode
 ) {
   auto& manager = require_manager(sessions, provider);
+  const bool consent = mode == "consent";
+  const bool recover = mode == "recover";
+  if ((mode && !consent && !recover) || (consent && !account) || (recover && account))
+    throw std::invalid_argument("Invalid provider sign-in options.");
   try {
-    return sign_in_response(manager.start(account));
+    return sign_in_response(manager.start(account, consent, recover));
+  } catch (const auth::chadjeopardy::SignInAlreadyPending& error) {
+    throw ProviderSignInConflict(error.what());
+  } catch (const auth::chadjeopardy::UnreadableSessionStore& error) {
+    throw ProviderSignInUnavailable("provider_session_recovery_required", error.what());
   } catch (const std::invalid_argument&) {
     throw ProviderSignInNotFound("Unknown provider account.");
   } catch (const std::exception&) {
@@ -102,25 +114,42 @@ AiProviderAccountsResponse list_provider_accounts(SessionManager* sessions, std:
   auto& manager = require_manager(sessions, provider);
   try {
     return accounts_response(manager);
+  } catch (const auth::chadjeopardy::UnreadableSessionStore& error) {
+    throw ProviderSignInUnavailable("provider_session_recovery_required", error.what());
   } catch (const std::exception&) {
     throw ProviderSignInUnavailable("Could not read connected provider accounts.");
   }
 }
 
 AiProviderPlanModelsResponse list_provider_plan_models(
+    holder::platform::Db& db,
     SessionManager* sessions,
     std::string provider
 ) {
   auto& manager = require_manager(sessions, provider);
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get(provider);
+  if (setting && !setting->enabled)
+    throw ProviderPlanUnavailable("cloud_provider_disabled", "The cloud provider is disabled.");
   AiProviderPlanModelsResponse response{true, {}};
   try {
-    for (auto& model : manager.plan_client().models(manager.access_token())) {
+    auto session = manager.authorization();
+    for (auto& model : manager.plan_models(session)) {
       response.data.push_back({std::move(model.id), std::move(model.display_name)});
     }
   } catch (const auth::chadjeopardy::PlanError& error) {
     throw ProviderPlanUnavailable(error.code, error.what());
+  } catch (const auth::chadjeopardy::OAuthError& error) {
+    throw ProviderPlanUnavailable(
+        auth::chadjeopardy::plan_authorization_error_code(error.code()),
+        error.what()
+    );
+  } catch (const auth::chadjeopardy::UnreadableSessionStore& error) {
+    throw ProviderPlanUnavailable("provider_session_recovery_required", error.what());
   } catch (const std::exception&) {
-    throw ProviderSignInUnavailable("Connect an account with provider plan permission first.");
+    throw ProviderPlanUnavailable(
+        "provider_unavailable",
+        "Could not load the connected provider account."
+    );
   }
   return response;
 }
@@ -139,14 +168,17 @@ AiProviderAccountsResponse select_provider_account(
   throw ProviderSignInNotFound("Unknown provider account.");
 }
 
-AiProviderAccountsResponse disconnect_provider_account(
+AiProviderDisconnectResponse disconnect_provider_account(
     SessionManager* sessions,
     std::string provider,
     std::string account
 ) {
   auto& manager = require_manager(sessions, provider);
   try {
-    if (manager.disconnect(account)) return accounts_response(manager);
+    const auto result = manager.disconnect(account);
+    if (result != DisconnectResult::Missing) {
+      return {true, {accounts_response(manager).data, result == DisconnectResult::Revoked}};
+    }
   } catch (const std::exception&) {
     throw ProviderSignInUnavailable("Could not disconnect the provider account.");
   }

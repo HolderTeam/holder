@@ -1,5 +1,6 @@
 #include "auth/chadjeopardy/SessionStore.h"
 
+#include "identity/Uuid.h"
 #include "platform/Fs.h"
 #include "privacy/CryptoService.h"
 
@@ -30,6 +31,7 @@ Json encode(const SavedSessions& sessions) {
         {"id_token", account.tokens.id_token},
         {"scope", account.tokens.scope},
         {"expires_at", account.expires_at},
+        {"needs_sign_in", account.needs_sign_in},
     });
   }
   return {
@@ -59,6 +61,7 @@ SavedSessions decode(const std::string& plaintext) {
          account.at("id_token").get<std::string>(),
          account.at("scope").get<std::string>()},
         account.at("expires_at").get<long long>(),
+        account.value("needs_sign_in", false),
     });
   }
   if (sessions.host_id.empty() ||
@@ -80,16 +83,45 @@ SessionStore::SessionStore(std::filesystem::path server_dir, privacy::SecretStor
 std::optional<SavedSessions> SessionStore::load() const {
   const core::RealFs fs;
   if (!fs.exists(path_)) return std::nullopt;
+  // Read errors and locked keyrings must leave the encrypted data in place.
+  const auto key = secrets_.get(kKeyService, kKeyAccount);
+  if (!key) throw UnreadableSessionStore{};
+  const auto bytes = fs.read_file(path_);
   try {
-    const auto key = secrets_.get(kKeyService, kKeyAccount);
-    if (!key) throw std::runtime_error("Missing sign-in encryption key");
-    return decode(privacy::decrypt_envelope_v1(
-        fs.read_file(path_),
-        privacy::key_from_base64(key->secret),
-        kKeyId
-    ));
-  } catch (const std::exception&) {
-    throw std::runtime_error("Could not read the saved provider sign-in");
+    return decode(privacy::decrypt_envelope_v1(bytes, privacy::key_from_base64(key->secret), kKeyId)
+    );
+  } catch (const privacy::PrivacyError& error) {
+    if (error.code() == privacy::PrivacyErrorCode::EnvelopeInvalid ||
+        error.code() == privacy::PrivacyErrorCode::EnvelopeMetadataMismatch ||
+        error.code() == privacy::PrivacyErrorCode::KeyMaterialMissing) {
+      throw UnreadableSessionStore{};
+    }
+    throw;
+  }
+}
+
+void SessionStore::quarantine() {
+  const auto key = secrets_.get(kKeyService, kKeyAccount);
+  bool invalid_key = false;
+  if (key) {
+    try {
+      (void)privacy::key_from_base64(key->secret);
+    } catch (const privacy::PrivacyError& error) {
+      if (error.code() != privacy::PrivacyErrorCode::EnvelopeInvalid) throw;
+      invalid_key = true;
+    }
+  }
+  auto backup = path_;
+  backup += ".unreadable-" + identity::uuid_v4();
+  const core::RealFs fs;
+  fs.rename(path_, backup);
+  if (invalid_key) {
+    try {
+      secrets_.remove(kKeyService, kKeyAccount);
+    } catch (...) {
+      fs.rename(backup, path_);
+      throw;
+    }
   }
 }
 
