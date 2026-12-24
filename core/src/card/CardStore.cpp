@@ -137,10 +137,7 @@ holder::core::ParsedCardFile parse_for_change(
   if (parsed.unreadable_front_matter) throw std::runtime_error("card front matter cannot be read");
   if (parsed.has_front_matter && parsed.card.card_id != card.card_id)
     throw std::runtime_error("card front matter identity mismatch");
-  for (auto& link : parsed.links)
-    link.project_id = card.project_id;
-  for (auto& milestone : parsed.milestones)
-    milestone.project_id = card.project_id;
+  holder::core::assign_to_card(parsed, card);
   return parsed;
 }
 

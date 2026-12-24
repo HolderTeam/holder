@@ -2283,6 +2283,10 @@ TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cards
         "---\ncard_id: other\n---\nBody",
         "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil\n---\nBody",
         "---\n\ncard_id: 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
+        "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody",
+        "---\n\n\"card_id\": 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
+        "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody",
+        "---\n\ncard_id : 11111111-1111-4111-8111-111111111111\ntags: [soil]\nmilestones:\n"
         "  - {milestone_id: m1, dates: [{role: due, date: not-a-date}]}\n---\nBody"}) {
     write(bad);
     CHECK_THROWS(f.add("soil"));
@@ -2301,7 +2305,7 @@ TEST_CASE("Tags and milestones keep what a file edited elsewhere holds", "[cards
   f.store.create(other, "Other body");
   const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
   const auto rest = std::string("tags: [soil]\nlinks:\n  - {to: ") + kOther +
-                    ", kind: ref, created_at: 1}\nmilestones:\n"
+                    ", kind: ref}\nmilestones:\n"
                     "  - {milestone_id: m1, dates: [{role: due, date: \"2026-12-24\"}]}\n---\nBody";
   // The project is the one the card is in, whatever the file says.
   const std::string project = GENERATE("", "project_id: elsewhere\n");
@@ -2330,7 +2334,12 @@ TEST_CASE("Tags and milestones keep what a file edited elsewhere holds", "[cards
   CHECK(parsed.links.size() == 1);
   CHECK(parsed.milestones.size() == (tag ? 1 : 2));
   CHECK(parsed.body == "Body");
-  CHECK(holder::card::LinkRepo(f.db).list_outgoing("proj-1", kTagged).size() == 1);
+  const auto links = holder::card::LinkRepo(f.db).list_outgoing("proj-1", kTagged);
+  REQUIRE(links.size() == 1);
+  // One with no date gets the card's, as in a rebuild.
+  CHECK(links[0].created_at == 1);
+  CHECK(parsed.links.at(0).created_at == 1);
+  CHECK(parsed.milestones.at(0).created_at == 1);
   CHECK(
       holder::card::MilestoneRepo(f.db).list_for_card("proj-1", kTagged).size() == (tag ? 1u : 2u)
   );

@@ -19,7 +19,7 @@ struct ParsedCardFile {
   std::string body;
   bool has_front_matter = false;
   // The file opens with front matter that can't be read, so the body holds it. Not set for a
-  // Markdown divider: "---" and then a blank line, with no card_id below it.
+  // Markdown divider: "---" and then a blank line, with no card_id just below it.
   bool unreadable_front_matter = false;
   bool has_created_at = false;
   bool has_updated_at = false;
@@ -28,6 +28,9 @@ struct ParsedCardFile {
 // Invalid front matter returns the original body with no partially parsed metadata.
 // Allocation failure propagates instead of reclassifying valid metadata as body text.
 ParsedCardFile parse_card_file(const std::string& raw);
+// Makes the file's links and milestones the card's own, whatever IDs the file gives, and dates any
+// that have no date from the card's creation.
+void assign_to_card(ParsedCardFile& parsed, const holder::model::Card& card);
 std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,
