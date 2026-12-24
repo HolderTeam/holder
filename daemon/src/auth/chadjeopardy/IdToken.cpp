@@ -44,6 +44,8 @@ AccountIdentity verified_identity(
       key.at("e").get<std::string>()
   );
   jwt::verify()
+      .leeway(60)
+      .expires_at_leeway(0)
       .allow_algorithm(jwt::algorithm::rs256(public_key))
       .with_issuer("https://auth.openai.com")
       .with_audience(client_id)

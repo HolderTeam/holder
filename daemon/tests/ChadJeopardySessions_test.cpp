@@ -9,7 +9,10 @@
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <nlohmann/json.hpp>
+
+#include <future>
 
 namespace {
 
@@ -137,8 +140,15 @@ TEST_CASE(
   const auto params = auth_parameters(reconnect);
   CHECK(params.at("ext_agent_host_id") == host);
   CHECK(params.at("client_id") == kClient);
+  CHECK_FALSE(params.contains("prompt"));
+  CHECK(restarted.start(std::string(kClient)).id == reconnect.id);
+  CHECK_THROWS_AS(restarted.start(), SignInAlreadyPending);
+  CHECK_THROWS_AS(restarted.start(std::string(kClient), true), SignInAlreadyPending);
   CHECK(restarted.cancel(reconnect.id));
   CHECK(restarted.progress(reconnect.id)->status == SignInStatus::Cancelled);
+  const auto consent = restarted.start(std::string(kClient), true);
+  CHECK(auth_parameters(consent).at("prompt") == "consent");
+  CHECK(restarted.cancel(consent.id));
 }
 
 TEST_CASE(
@@ -156,12 +166,13 @@ TEST_CASE(
          {"old-access", "old-refresh", "verified-id", kPlanScope, 600},
          holder::api::support::now_epoch_seconds() - 1}}}
   );
+  const bool offline = GENERATE(false, true);
   int refreshes = 0;
   const OAuthClient client([&](const auto& url, const auto& body) -> OAuthHttpResponse {
     REQUIRE(body.has_value());
     if (url.ends_with("/revoke")) {
       CHECK(body->find("token=new-refresh") != body->npos);
-      return {200, {}};
+      return {offline ? 503 : 200, {}};
     }
     ++refreshes;
     CHECK(body->find("refresh_token=old-refresh") != body->npos);
@@ -176,7 +187,164 @@ TEST_CASE(
   CHECK(refreshes == 1);
   REQUIRE(store.load());
   CHECK(store.load()->accounts[0].tokens.refresh_token == "new-refresh");
-  CHECK(manager.disconnect(kClient));
+  CHECK(
+      manager.disconnect(kClient) ==
+      (offline ? DisconnectResult::RevocationUnconfirmed : DisconnectResult::Revoked)
+  );
   CHECK(manager.accounts().empty());
   CHECK(store.load()->accounts.empty());
+}
+
+TEST_CASE("Only a confirmed rejected refresh requires signing in again", "[provider-session]") {
+  TempDirectory temp;
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(temp.path);
+  SessionStore store(temp.path, *secrets);
+  store.save(
+      {"urn:uuid:test",
+       kClient,
+       {{{kClient, kSubject},
+         "account@example.test",
+         {"old-access", "old-refresh", "verified-id", kPlanScope, 600},
+         1}}}
+  );
+  int requests = 0;
+  const OAuthClient client([&](const auto&, const auto&) -> OAuthHttpResponse {
+    if (++requests == 1) return {503, {}};
+    return {400, R"({"error":"invalid_grant"})"};
+  });
+  SessionManager manager({temp.path, *secrets}, client);
+  CHECK_THROWS_AS(manager.authorization(), OAuthError);
+  CHECK_FALSE(manager.accounts().at(0).needs_sign_in);
+  CHECK(store.load()->accounts.at(0).tokens.refresh_token == "old-refresh");
+  CHECK_THROWS_AS(manager.authorization(), OAuthError);
+  CHECK(manager.accounts().at(0).needs_sign_in);
+  CHECK(store.load()->accounts.at(0).tokens.refresh_token.empty());
+  SessionManager restarted({temp.path, *secrets}, client);
+  CHECK(restarted.accounts().at(0).needs_sign_in);
+  CHECK(restarted.accounts().at(0).client_id == kClient);
+  CHECK_THROWS_AS(restarted.authorization(), OAuthError);
+  CHECK(requests == 2);
+}
+
+TEST_CASE("Cancelling during code exchange revokes the discarded grant", "[provider-session]") {
+  TempDirectory temp;
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(temp.path);
+  std::promise<void> exchanging;
+  std::promise<std::string> token;
+  auto signed_token = token.get_future();
+  bool revoked = false;
+  const OAuthClient client([&](const auto& url, const auto& body) -> OAuthHttpResponse {
+    if (!body) return {200, holder::test::chadjeopardy::issuer_keys()};
+    if (url.ends_with("/revoke")) {
+      CHECK(body->find("token=issued-refresh") != body->npos);
+      revoked = true;
+      return {200, {}};
+    }
+    exchanging.set_value();
+    return {
+        200,
+        nlohmann::json{
+            {"access_token", "issued-access"},
+            {"refresh_token", "issued-refresh"},
+            {"id_token", signed_token.get()},
+            {"scope", kPlanScope},
+            {"expires_in", 600},
+            {"token_type", "Bearer"},
+        }
+            .dump()
+    };
+  });
+  {
+    SessionManager manager({temp.path, *secrets}, client);
+    const auto started = manager.start();
+    const auto params = auth_parameters(started);
+    auto callback = std::async(std::launch::async, [&] {
+      return request_callback(
+          params.at("redirect_uri"),
+          "state=" + params.at("state") + "&code=ok&client_id=" + kClient
+      );
+    });
+    const auto began = exchanging.get_future().wait_for(std::chrono::seconds(5));
+    const bool cancelled = manager.cancel(started.id);
+    token.set_value(
+        holder::test::chadjeopardy::signed_id_token(kClient, params.at("nonce"), kSubject)
+    );
+    CHECK(began == std::future_status::ready);
+    CHECK(cancelled);
+    CHECK(callback.get() == 400);
+    CHECK(manager.accounts().empty());
+  }
+  CHECK(revoked);
+}
+
+TEST_CASE("Model discovery retries a confirmed unauthorized response once", "[provider-session]") {
+  TempDirectory temp;
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(temp.path);
+  SessionStore store(temp.path, *secrets);
+  store.save(
+      {"urn:uuid:test",
+       kClient,
+       {{{kClient, kSubject},
+         {},
+         {"old-access", "old-refresh", "verified-id", kPlanScope, 600},
+         holder::api::support::now_epoch_seconds() + 600}}}
+  );
+  int refreshes = 0;
+  const OAuthClient client([&](const auto&, const auto&) -> OAuthHttpResponse {
+    ++refreshes;
+    return {
+        200,
+        R"({"access_token":"new-access","refresh_token":"new-refresh","expires_in":600,"token_type":"Bearer"})"
+    };
+  });
+  int requests = 0;
+  const bool unauthorized = GENERATE(false, true);
+  const PlanClient plan([&](const auto&, const auto& token, const auto&, const auto& receive) {
+    if (++requests == 1) {
+      CHECK(token == "old-access");
+      return unauthorized ? 401 : 503;
+    }
+    CHECK(token == "new-access");
+    receive(200, R"({"models":[{"visibility":"list","slug":"model","display_name":"Model"}]})");
+    return 200;
+  });
+  SessionManager manager({temp.path, *secrets}, client, plan);
+  auto authorization = manager.authorization();
+  if (unauthorized) {
+    CHECK(manager.plan_models(authorization).at(0).id == "model");
+    CHECK(authorization.access_token == "new-access");
+    CHECK(refreshes == 1);
+    CHECK(requests == 2);
+  } else {
+    CHECK_THROWS_AS(manager.plan_models(authorization), PlanError);
+    CHECK(refreshes == 0);
+    CHECK(requests == 1);
+  }
+}
+
+TEST_CASE(
+    "Recovering unreadable sign-in storage requires an explicit request",
+    "[provider-session]"
+) {
+  TempDirectory temp;
+  auto original_secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(temp.path);
+  SessionStore(temp.path, *original_secrets).save({"urn:uuid:original", {}, {}});
+  const auto path = temp.path / "chadjeopardy-sessions.enc";
+  const auto original = holder::core::RealFs{}.read_file(path);
+  TempDirectory missing_key;
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(missing_key.path);
+  SessionManager manager({temp.path, *secrets});
+  CHECK_THROWS_AS(manager.start(), UnreadableSessionStore);
+  CHECK(holder::core::RealFs{}.read_file(path) == original);
+  const auto started = manager.start(std::nullopt, false, true);
+  CHECK(auth_parameters(started).at("ext_agent_host_id") != "urn:uuid:original");
+  CHECK(manager.cancel(started.id));
+  int backups = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(temp.path)) {
+    if (entry.path().filename().string().starts_with("chadjeopardy-sessions.enc.unreadable-")) {
+      CHECK(holder::core::RealFs{}.read_file(entry.path()) == original);
+      ++backups;
+    }
+  }
+  CHECK(backups == 1);
 }

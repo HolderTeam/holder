@@ -878,8 +878,8 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/providers/{provider}/accounts/{account}:
     delete:
-      summary: Revoke the renewable session and remove the connected provider account locally.
-      description: Revoke the renewable session and remove the connected provider account locally.
+      summary: Remove the connected account locally and report whether remote revocation was confirmed.
+      description: Remove the connected account locally and report whether remote revocation was confirmed.
       parameters:
       - name: provider
         in: path
@@ -894,7 +894,7 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/AiProviderAccountsResponse'}
+              schema: {$ref: '#/components/schemas/AiProviderDisconnectResponse'}
         '400':
           description: Invalid argument.
           content:
@@ -1021,6 +1021,18 @@ paths:
           - {type: string}
           - {type: 'null'}
           title: Account
+      - name: mode
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          description: Use consent to request plan consent for the saved account, or recover to set aside
+            unreadable local sign-in data and start a new registration.
+          title: Mode
+        description: Use consent to request plan consent for the saved account, or recover to set aside
+          unreadable local sign-in data and start a new registration.
       responses:
         '200':
           description: Successful Response
@@ -1039,6 +1051,11 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: Provider, account or sign-in attempt not found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: A different sign-in is already pending
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -9130,8 +9147,10 @@ components:
             inference.}
         allows_plan_use: {type: boolean, title: Allows Plan Use, description: Whether this account granted
             permission to use its plan.}
+        needs_sign_in: {type: boolean, title: Needs Sign In, description: Whether a rejected or revoked
+            credential requires the account to sign in again.}
       type: object
-      required: [id, email, active, allows_plan_use]
+      required: [id, email, active, allows_plan_use, needs_sign_in]
       title: AiProviderAccount
       description: A provider account registered on this device.
     AiProviderAccountsResponse:
@@ -9371,6 +9390,27 @@ components:
       required: [ok, data]
       title: AiProviderCredentialsListResponse
       description: AI ProviderCredentialsList response.
+    AiProviderDisconnect:
+      properties:
+        accounts:
+          items: {$ref: '#/components/schemas/AiProviderAccount'}
+          type: array
+          title: Accounts
+          description: The remaining connected accounts.
+        revocation_confirmed: {type: boolean, title: Revocation Confirmed, description: Whether remote
+            revocation was confirmed or no renewable credential remained.}
+      type: object
+      required: [accounts, revocation_confirmed]
+      title: AiProviderDisconnect
+      description: The local disconnect outcome.
+    AiProviderDisconnectResponse:
+      properties:
+        ok: {type: boolean, title: Ok, description: Whether the local account was disconnected.}
+        data: {$ref: '#/components/schemas/AiProviderDisconnect', description: The disconnect result.}
+      type: object
+      required: [ok, data]
+      title: AiProviderDisconnectResponse
+      description: The result of disconnecting a provider account.
     AiProviderPlanModel:
       properties:
         id: {type: string, title: Id, description: The model ID to use when starting a run.}

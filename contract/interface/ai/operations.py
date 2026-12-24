@@ -29,6 +29,7 @@ from .models import (
     AiProviderCredentialsListResponse,
     AiProviderCredentialUpsertRequest,
     AiProviderCredentialUpsertResponse,
+    AiProviderDisconnectResponse,
     AiProviderPlanModelsResponse,
     AiProviderSettingDeleteResponse,
     AiProviderSettingResponse,
@@ -103,10 +104,11 @@ def register(contract: Contract) -> None:
 
         Removes the stored key and disables the provider. Deleting a provider with no key succeeds."""
 
-    @contract.route("POST", "/ai/providers/{provider}/sign-in", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
+    @contract.route("POST", "/ai/providers/{provider}/sign-in", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 409: {"model": ErrorResponse, "description": "A different sign-in is already pending"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
     def start_provider_sign_in(
         provider: Annotated[str, Path()],
         account: Annotated[str | None, Query()] = None,
+        mode: Annotated[str | None, Query(description="Use consent to request plan consent for the saved account, or recover to set aside unreadable local sign-in data and start a new registration.")] = None,
     ) -> AiProviderSignInResponse:
         """Start or resume a provider sign-in using the system browser."""
 
@@ -145,8 +147,8 @@ def register(contract: Contract) -> None:
     def disconnect_provider_account(
         provider: Annotated[str, Path()],
         account: Annotated[str, Path()],
-    ) -> AiProviderAccountsResponse:
-        """Revoke the renewable session and remove the connected provider account locally."""
+    ) -> AiProviderDisconnectResponse:
+        """Remove the connected account locally and report whether remote revocation was confirmed."""
 
 
     contract.device_setting(

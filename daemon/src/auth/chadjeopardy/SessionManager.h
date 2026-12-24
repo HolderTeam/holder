@@ -13,6 +13,13 @@
 namespace holder::auth::chadjeopardy {
 
 enum class SignInStatus { Pending, Connected, Cancelled, Expired, Failed };
+enum class DisconnectResult { Missing, Revoked, RevocationUnconfirmed };
+
+class SignInAlreadyPending : public std::runtime_error {
+ public:
+  explicit SignInAlreadyPending(const std::string& id)
+      : std::runtime_error("Another sign-in is pending. Cancel attempt " + id + " first.") {}
+};
 
 struct SignInProgress {
   std::string id;
@@ -26,7 +33,15 @@ struct ConnectedAccount {
   std::string email;
   bool active;
   bool allows_plan_use;
+  bool needs_sign_in;
 };
+
+struct SessionAuthorization {
+  std::string client_id;
+  std::string access_token;
+};
+
+const char* plan_authorization_error_code(OAuthErrorCode code);
 
 class SessionManager {
  public:
@@ -36,13 +51,19 @@ class SessionManager {
       PlanClient plan = PlanClient{}
   );
 
-  SignInProgress start(const std::optional<std::string>& client_id = std::nullopt);
+  SignInProgress start(
+      const std::optional<std::string>& client_id = std::nullopt,
+      bool request_plan_consent = false,
+      bool recover = false
+  );
   std::optional<SignInProgress> progress(std::string_view id) const;
   bool cancel(std::string_view id);
   std::vector<ConnectedAccount> accounts();
   bool select(std::string_view client_id);
-  bool disconnect(std::string_view client_id);
+  DisconnectResult disconnect(std::string_view client_id);
   std::string access_token();
+  SessionAuthorization authorization(const SessionAuthorization* rejected = nullptr);
+  std::vector<PlanModel> plan_models(SessionAuthorization& session);
   const PlanClient& plan_client() const { return plan_; }
 
  private:
@@ -56,16 +77,20 @@ class SessionManager {
       const std::string& host_id
   );
   void finish_locked(SignInStatus status, std::string message = {});
+  void discard_grant(const std::string& client_id, const std::string& refresh_token) noexcept;
 
   // Only start/cancel operate on the thread itself, and neither joins it with
   // state_mutex_ held. The worker is destroyed before the state it uses.
   std::mutex worker_mutex_;
+  std::mutex refresh_mutex_;
   mutable std::mutex state_mutex_;
   SessionStore store_;
   OAuthClient client_;
   PlanClient plan_;
   std::optional<SavedSessions> saved_;
   std::optional<SignInProgress> progress_;
+  std::optional<std::string> pending_client_;
+  bool pending_consent_ = false;
   bool unsaved_ = false;
   std::jthread worker_;
 };

@@ -62,7 +62,11 @@ long https_request(
   curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYHOST, 2L);
   curl_easy_setopt(handle.get(), CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(handle.get(), CURLOPT_CONNECTTIMEOUT, 5L);
-  curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT, body ? 120L : 15L);
+  curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT, body ? 900L : 15L);
+  if (body) {
+    curl_easy_setopt(handle.get(), CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(handle.get(), CURLOPT_LOW_SPEED_TIME, 180L);
+  }
   curl_easy_setopt(handle.get(), CURLOPT_HTTPAUTH, static_cast<long>(CURLAUTH_BEARER));
   curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, access_token.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION, receive_body);
@@ -135,6 +139,8 @@ class ResponseStream {
  public:
   explicit ResponseStream(const PlanClient::TextDelta& on_delta)
       : on_delta_(on_delta) {}
+
+  bool completed() const { return completed_; }
 
   void read(std::string_view chunk) {
     while (!chunk.empty()) {
@@ -254,14 +260,22 @@ std::string PlanClient::run(
   };
   ResponseStream stream(on_delta);
   std::string error_body;
-  const auto status =
-      request_(kResponsesUrl, access_token, body.dump(), [&](long status, std::string_view bytes) {
-        if (status == 200)
-          stream.read(bytes);
-        else
-          append_bounded(error_body, bytes, kMaxFrame);
-      });
-  require_success(status, error_body);
+  try {
+    const auto status = request_(
+        kResponsesUrl,
+        access_token,
+        body.dump(),
+        [&](long status, std::string_view bytes) {
+          if (status == 200)
+            stream.read(bytes);
+          else
+            append_bounded(error_body, bytes, kMaxFrame);
+        }
+    );
+    require_success(status, error_body);
+  } catch (const PlanError& error) {
+    if (!stream.completed() || error.code != "provider_unavailable") throw;
+  }
   return std::move(stream).finish();
 }
 

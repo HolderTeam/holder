@@ -93,12 +93,11 @@ TEST_CASE(
   CHECK(signed_in.tokens.allows_plan_use());
 
   token_response["scope"] = "openid offline_access chatgpt.tokens.use.direct.extra";
-  try {
-    (void)client.exchange(attempt, callback);
-    FAIL("Expected the missing permission to be reported");
-  } catch (const OAuthError& error) {
-    CHECK(error.code() == OAuthErrorCode::PlanPermissionMissing);
-  }
+  CHECK_FALSE(client.exchange(attempt, callback).tokens.allows_plan_use());
+  token_response = {{"id_token", signed_id_token(kClient, attempt.nonce, kSubject)}};
+  const auto identity_only = client.exchange(attempt, callback);
+  CHECK(identity_only.registration.subject == kSubject);
+  CHECK_FALSE(identity_only.tokens.allows_plan_use());
 
   const auto returning = OAuthClient::begin(1455, kHost, Registration{kClient, "other-account"});
   token_response["scope"] = kScope;
