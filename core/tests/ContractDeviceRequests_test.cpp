@@ -148,6 +148,11 @@ TEST_CASE(
   check_reads_as(wrapped(issue.text, 76), kRequest);
   check_reads_as(quoted(wrapped(issue.text, 76), "\r\n"), kRequest);
   check_reads_as(wrapped(kRsa, 70), {kRsa, {}, {}});
+  // Wrapped at spaces instead, which only a key's type has after it.
+  const auto at_space = replaced(issue.text, "nistp256 ", "nistp256\n");
+  check_reads_as(at_space, kRequest);
+  check_reads_as(quoted(at_space, "\r\n"), kRequest);
+  check_reads_as(quoted(quoted(at_space)), kRequest);
 }
 
 TEST_CASE("A bare key of each type is a request, without its comment", "[device-requests]") {
@@ -184,11 +189,24 @@ TEST_CASE("Requests whose details could be another's are refused", "[device-requ
   const auto reading = read(kEd25519 + "\n" + quoted(cut_off));
   CHECK(reading.status == Status::Incomplete);
   CHECK_FALSE(reading.request.has_value());
+  // Nor a whole one's, when its key was wrapped after its type.
+  CHECK(
+      read(kEd25519 + "\n" + quoted(replaced(b, "nistp256 ", "nistp256\n"))).status ==
+      Status::Ambiguous
+  );
 }
 
 TEST_CASE("A request with details no Holder writes is refused", "[device-requests]") {
   CHECK(read("Repository: not a repository\n" + kKey).status == Status::InvalidDetails);
-  CHECK(read("Repository: owner/..\n" + kKey).status == Status::InvalidDetails);
+  for (const auto* repository : {"owner/..", "../user", "./user", "owner/."}) {
+    CAPTURE(repository);
+    CHECK(
+        read("Repository: " + std::string(repository) + "\n" + kKey).status ==
+        Status::InvalidDetails
+    );
+  }
+  // Other hosts' owners can have dots.
+  check_reads_as("Repository: a.team/notes.app\n" + kKey, {kKey, {}, "a.team/notes.app"});
   CHECK(read("Device: " + std::string(200, 'x') + "\n" + kKey).status == Status::InvalidDetails);
   CHECK_THROWS_AS(
       contract::write_device_request_issue({"not a key", {}, {}}),
@@ -334,6 +352,8 @@ TEST_CASE("A deploy key's title says whose device it is", "[device-requests]") {
         "Laptop (bob, #2)",
         "Holder — notes — Phone",
         "Holder — notes (bob, #2) x",
+        "Holder — (bob, #2)",
+        "Holder —  — Phone (bob, #2)",
         "Holder — notes (bob)",
         "Holder — notes (bob, #)",
         "Holder — notes (bob, #2x)",
@@ -347,6 +367,14 @@ TEST_CASE("A deploy key's title says whose device it is", "[device-requests]") {
     CHECK_FALSE(none.login.has_value());
     CHECK_FALSE(none.device_name.has_value());
   }
+
+  // One odd title doesn't stop the others being read.
+  const auto mixed = contract::read_device_key_owners(
+      {{{10, "Holder — (owner, #10)"}, {11, title("Phone", bob)}}}
+  );
+  REQUIRE(mixed.size() == 2);
+  CHECK_FALSE(mixed[0].account_id.has_value());
+  CHECK(mixed[1].account_id == 2);
 
   CHECK_THROWS_AS(title("Phone", contract::GitHostAccount{0, "bob"}), contract::InvalidArgument);
   CHECK_THROWS_AS(title("Phone", contract::GitHostAccount{2, "b, #1)"}), contract::InvalidArgument);

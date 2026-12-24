@@ -140,8 +140,12 @@ bool is_repository(const std::string& text) {
     const auto c = static_cast<unsigned char>(ch);
     if (!std::isalnum(c) && c != '-' && c != '_' && c != '.' && c != '/') return false;
   }
-  const auto name = std::string_view(text).substr(slash + 1);
-  return name != "." && name != "..";
+  // It goes into paths on the host, so neither part may be one that moves around in them.
+  const auto moves = [](std::string_view part) {
+    return part == "." || part == "..";
+  };
+  return !moves(std::string_view(text).substr(0, slash)) &&
+         !moves(std::string_view(text).substr(slash + 1));
 }
 
 DeviceRequest checked(DeviceRequest request) {
