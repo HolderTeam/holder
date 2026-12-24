@@ -142,6 +142,18 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.decline(this, request);
     }
 
+    public async GitHubDeviceAccess get_github_device_access(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.get_device_access(this, project_id);
+    }
+
+    public async GitHubDeviceAccess request_github_device_access(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.request_device_access(this, project_id);
+    }
+
+    public async string get_github_device_access_text(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.device_access_text(this, project_id);
+    }
+
     // Cards
     public async Gee.ArrayList<CardSummary> list_cards(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                                        string view = "tree",

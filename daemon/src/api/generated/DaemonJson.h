@@ -398,6 +398,14 @@ template <> struct codec<holder::api::GitHubDevices> {
   static json encode(const holder::api::GitHubDevices& value);
   static holder::api::GitHubDevices decode(const json& value);
 };
+template <> struct codec<holder::api::GitHubDeviceAccess> {
+  static json encode(const holder::api::GitHubDeviceAccess& value);
+  static holder::api::GitHubDeviceAccess decode(const json& value);
+};
+template <> struct codec<holder::api::GitHubDeviceAccessMessage> {
+  static json encode(const holder::api::GitHubDeviceAccessMessage& value);
+  static holder::api::GitHubDeviceAccessMessage decode(const json& value);
+};
 template <> struct codec<holder::api::GitHubDeviceApproval> {
   static json encode(const holder::api::GitHubDeviceApproval& value);
   static holder::api::GitHubDeviceApproval decode(const json& value);
@@ -1855,6 +1863,107 @@ inline holder::api::GitHubDevices codec<holder::api::GitHubDevices>::decode(cons
     throw std::invalid_argument("records_unread must be a boolean");
   if (value.contains("records_unread")) {
     result.records_unread = decode_field<bool>(value.at("records_unread"), "records_unread");
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubDeviceAccess>::encode(
+    const holder::api::GitHubDeviceAccess& value
+) {
+  json result = json::object();
+  result["status"] = codec<std::string>::encode(value.status);
+  result["issue_number"] = value.issue_number ? codec<std::int32_t>::encode(*value.issue_number)
+                                              : json(nullptr);
+  result["key_fingerprint"] = value.key_fingerprint
+                                  ? codec<std::string>::encode(*value.key_fingerprint)
+                                  : json(nullptr);
+  return result;
+}
+inline holder::api::GitHubDeviceAccess codec<holder::api::GitHubDeviceAccess>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "status" && it.key() != "issue_number" && it.key() != "key_fingerprint")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubDeviceAccess result{};
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"not_asked", "waiting", "added", "declined"}
+    );
+  }
+  if (!value.contains("issue_number"))
+    throw std::invalid_argument("issue_number must be an integer");
+  if (value.contains("issue_number")) {
+    if (value.at("issue_number").is_null()) {
+      result.issue_number.reset();
+    } else {
+      result.issue_number = decode_field<std::int32_t>(value.at("issue_number"), "issue_number");
+    }
+  }
+  if (!value.contains("key_fingerprint"))
+    throw std::invalid_argument("key_fingerprint must be a string");
+  if (value.contains("key_fingerprint")) {
+    if (value.at("key_fingerprint").is_null()) {
+      result.key_fingerprint.reset();
+    } else {
+      result.key_fingerprint = check_text(
+          decode_field<std::string>(value.at("key_fingerprint"), "key_fingerprint"),
+          "key_fingerprint",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubDeviceAccessMessage>::encode(
+    const holder::api::GitHubDeviceAccessMessage& value
+) {
+  json result = json::object();
+  result["file_name"] = codec<std::string>::encode(value.file_name);
+  result["message"] = codec<std::string>::encode(value.message);
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::api::GitHubDeviceAccessMessage codec<holder::api::GitHubDeviceAccessMessage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "file_name" && it.key() != "message" && it.key() != "text")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubDeviceAccessMessage result{};
+  if (!value.contains("file_name")) throw std::invalid_argument("file_name must be a string");
+  if (value.contains("file_name")) {
+    result.file_name = check_text(
+        decode_field<std::string>(value.at("file_name"), "file_name"),
+        "file_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("message")) throw std::invalid_argument("message must be a string");
+  if (value.contains("message")) {
+    result.message = check_text(
+        decode_field<std::string>(value.at("message"), "message"),
+        "message",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("text")) throw std::invalid_argument("text must be a string");
+  if (value.contains("text")) {
+    result.text = check_text(
+        decode_field<std::string>(value.at("text"), "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

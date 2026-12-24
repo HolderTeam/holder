@@ -241,6 +241,9 @@ NATIVE = {
                 "list_github_contributors", "invite_github_contributor", "cancel_github_invitation",
                 "remove_github_contributor", "list_github_devices", "remove_github_device",
             ),
+            "A contributor asks for this device to be added, and syncs with its own key": (
+                "get_github_device_access", "request_github_device_access", "write_github_device_access_message",
+            ),
             "A project says how it can be shared over GitHub": (
                 "get_project_github_sharing", "set_github_automatic_approval",
             ),

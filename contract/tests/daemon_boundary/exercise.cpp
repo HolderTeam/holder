@@ -91,6 +91,17 @@ GitHubContributorRemoval remove_github_contributor(
 ) {
   throw GitHubConflict("github_sign_in_required", "Sign in.");
 }
+GitHubDeviceAccess get_github_device_access(GitHubSharing*, holder::platform::Db&, std::string) {
+  return {"not_asked", std::nullopt, std::nullopt};
+}
+GitHubDeviceAccess request_github_device_access(GitHubSharing*, holder::platform::Db&, std::string) {
+  return {"waiting", 3, "SHA256:x"};
+}
+GitHubDeviceAccessMessage write_github_device_access_message(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string
+) {
+  return {"a.holder", "message", "text"};
+}
 GitHubDevices list_github_devices(
     GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string
 ) {
@@ -736,6 +747,9 @@ int main() {
   assert(github("GET", "/github/sign-in/old").status == 404);
   assert(github("GET", "/projects/p/github").status == 403);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
+  assert(github("GET", "/projects/p/github/device-access").body["data"]["issue_number"].is_null());
+  assert(github("POST", "/projects/p/github/device-access/request").body["data"]["status"] == "waiting");
+  assert(github("POST", "/projects/p/github/device-access/message").body["data"]["text"] == "text");
   const auto listed = github("GET", "/projects/p/github/devices").body["data"]["devices"][0];
   assert(listed["title"].is_null() && listed["login"] == "bob" && listed["added_at"] == 5);
   const auto removal = github("DELETE", "/projects/p/github/contributors/2");

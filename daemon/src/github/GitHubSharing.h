@@ -1,5 +1,6 @@
 #pragma once
 
+#include "github/DeviceKeys.h"
 #include "github/DeviceRequestMonitor.h"
 #include "github/GitHubSignIn.h"
 #include "github/SharingSettings.h"
@@ -14,6 +15,7 @@ struct GitHubSharing {
   GitHubSignIn& sign_in;
   SharingSettings& settings;
   DeviceRequestMonitor& requests;
+  DeviceKeys& keys;
   std::function<void()> before_each = {}; // GitHubClient's
 };
 

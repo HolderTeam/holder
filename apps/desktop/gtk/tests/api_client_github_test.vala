@@ -164,6 +164,42 @@ private void test_devices() {
     f.sent("DELETE", "/projects/p1/github/devices/10");
 }
 
+private void test_this_devices_access() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    f.answer("{\"status\":\"not_asked\",\"issue_number\":null,\"key_fingerprint\":null}");
+    f.client.get_github_device_access.begin("p1", (o, r) => {
+        try {
+            var access = f.client.get_github_device_access.end(r);
+            assert(access.status == "not_asked" && access.issue_number == 0 && access.key_fingerprint == "");
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("GET", "/projects/p1/github/device-access");
+
+    done = false;
+    f.answer("{\"status\":\"waiting\",\"issue_number\":7,\"key_fingerprint\":\"SHA256:x\"}");
+    f.client.request_github_device_access.begin("p1", (o, r) => {
+        try {
+            var access = f.client.request_github_device_access.end(r);
+            assert(access.status == "waiting" && access.issue_number == 7 && access.key_fingerprint == "SHA256:x");
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/device-access/request");
+
+    done = false;
+    f.answer("{\"file_name\":\"a.holder\",\"message\":\"m\",\"text\":\"please\"}");
+    f.client.get_github_device_access_text.begin("p1", (o, r) => {
+        try { assert(f.client.get_github_device_access_text.end(r) == "please"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/device-access/message");
+}
+
 private void test_device_requests_are_sent_back_as_shown() {
     var f = new GitHubClientFixture();
     bool done = false;
@@ -252,6 +288,7 @@ public static int main(string[] args) {
     Test.add_func("/api-client-github/account", test_account_and_sign_in);
     Test.add_func("/api-client-github/people", test_people);
     Test.add_func("/api-client-github/devices", test_devices);
+    Test.add_func("/api-client-github/this-device", test_this_devices_access);
     Test.add_func("/api-client-github/device-requests", test_device_requests_are_sent_back_as_shown);
     Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);
     return Test.run();

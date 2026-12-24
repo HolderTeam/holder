@@ -163,6 +163,18 @@ struct GitHubDevices {
   bool records_unread{};
 };
 
+struct GitHubDeviceAccess {
+  std::string status{};
+  std::optional<std::int32_t> issue_number{};
+  std::optional<std::string> key_fingerprint{};
+};
+
+struct GitHubDeviceAccessMessage {
+  std::string file_name{};
+  std::string message{};
+  std::string text{};
+};
+
 struct GitHubDeviceApproval {
   long long author_id{};
   holder::contract::DeviceRequest request{};
@@ -1100,6 +1112,25 @@ holder::api::GitHubDeviceRemoval remove_github_device(
     std::string project_id,
     std::string deploy_key_id,
     bool only_if_left_over
+);
+
+holder::api::GitHubDeviceAccess get_github_device_access(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id
+);
+
+holder::api::GitHubDeviceAccess request_github_device_access(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id
+);
+
+holder::api::GitHubDeviceAccessMessage write_github_device_access_message(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string project_id
 );
 
 holder::api::GitHubDeviceApprovalResult approve_github_device_request(

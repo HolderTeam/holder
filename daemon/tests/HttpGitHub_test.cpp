@@ -26,27 +26,47 @@ const std::string kFingerprint = "SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCf
 const std::string kBase = "/repos/alice/notes";
 
 struct MemorySecrets : holder::privacy::SecretStore {
-  std::optional<std::string> secret;
+  std::optional<std::string> secret; // the sign-in
+  std::map<std::string, std::string> device_keys;
 
-  std::optional<holder::privacy::StoredSecret> get(const std::string&, const std::string&)
-      const override {
-    if (!secret) return std::nullopt;
-    return holder::privacy::StoredSecret{{}, *secret};
+  static bool is_sign_in(const std::string& service) { return service == "holder.github"; }
+
+  std::optional<holder::privacy::StoredSecret> get(
+      const std::string& service,
+      const std::string& account
+  ) const override {
+    if (is_sign_in(service)) {
+      if (!secret) return std::nullopt;
+      return holder::privacy::StoredSecret{{}, *secret};
+    }
+    const auto found = device_keys.find(account);
+    if (found == device_keys.end()) return std::nullopt;
+    return holder::privacy::StoredSecret{{}, found->second};
   }
   std::vector<holder::privacy::SecretMetadata> list(const std::string&) const override {
     return {};
   }
   void set(
-      const std::string&,
-      const std::string&,
+      const std::string& service,
+      const std::string& account,
       const std::string& value,
       const std::string&,
       long long,
       long long
   ) override {
-    secret = value;
+    if (is_sign_in(service)) {
+      secret = value;
+    } else {
+      device_keys[account] = value;
+    }
   }
-  void remove(const std::string&, const std::string&) override { secret.reset(); }
+  void remove(const std::string& service, const std::string& account) override {
+    if (is_sign_in(service)) {
+      secret.reset();
+    } else {
+      device_keys.erase(account);
+    }
+  }
 };
 
 // GitHub as Alice, the owner of alice/notes, sees it. Bob (2) can push; Carol (3) isn't on it.
@@ -151,6 +171,18 @@ struct FakeGitHub {
       key["id"] = next_key;
       return answer(201, keys[next_key++] = key);
     }
+    if (name == "POST " + kBase + "/issues") {
+      const auto filed = json::parse(request.body);
+      issues[7] = {
+          {"number", 7},
+          {"user", account(1)},
+          {"state", "open"},
+          {"labels", {{{"name", filed["labels"][0]}}}},
+          {"title", filed["title"]},
+          {"body", filed["body"]},
+      };
+      return answer(201, issues[7]);
+    }
     if (name == "GET " + kBase + "/issues") {
       for (const auto& [number, issue] : issues)
         list.push_back(issue);
@@ -192,7 +224,8 @@ class Fixture {
         sign_in(secrets, sign_in_options()),
         settings(dir / "sharing.json"),
         requests(settings, monitor_options()),
-        sharing{sign_in, settings, requests},
+        keys(secrets, dir / "keys.json"),
+        sharing{sign_in, settings, requests, keys},
         server(
             "127.0.0.1",
             0,
@@ -298,6 +331,7 @@ class Fixture {
   github::GitHubSignIn sign_in;
   github::SharingSettings settings;
   github::DeviceRequestMonitor requests;
+  github::DeviceKeys keys;
   github::GitHubSharing sharing;
   holder::api::HttpServer server;
   holder::api::HttpServer::BoundInfo bound;
@@ -577,6 +611,80 @@ TEST_CASE("People are invited and removed with their devices", "[github][http]")
   }
 }
 
+TEST_CASE(
+    "A contributor asks for this device to be added, and syncs with its own key",
+    "[github][http]"
+) {
+  Fixture f;
+  const std::string access = "/projects/shared/github/device-access";
+  CHECK(
+      f.get(access) ==
+      json{{"status", "not_asked"}, {"issue_number", nullptr}, {"key_fingerprint", nullptr}}
+  );
+  SECTION("signed out") {
+    CHECK(
+        f.refusal(http::verb::post, access + "/request", http::status::conflict) ==
+        "github_sign_in_required"
+    );
+    CHECK_FALSE(f.keys.public_key("alice/notes"));
+  }
+  SECTION("through GitHub") {
+    f.signed_in();
+    const auto asked = f.call(http::verb::post, access + "/request");
+    CHECK(asked["status"] == "waiting");
+    CHECK(asked["issue_number"] == 7);
+    const auto key = f.keys.public_key("Alice/Notes");
+    REQUIRE(key);
+    const auto request = contract::read_device_request_text({f.fake.issues.at(7)["body"]}).request;
+    REQUIRE(request);
+    CHECK(request->public_key == *key);
+    CHECK(request->repository == "alice/notes");
+
+    f.fake.sent.clear();
+    CHECK(f.call(http::verb::post, access + "/request") == asked); // the one that's open
+    CHECK(std::ranges::find(f.fake.sent, "POST " + kBase + "/issues") == f.fake.sent.end());
+    CHECK(f.get(access) == asked);
+    f.fake.issues[7]["state"] = "closed";
+    f.fake.issues[7]["state_reason"] = "not_planned";
+    CHECK(f.get(access)["status"] == "declined");
+    f.fake.issues[7]["state_reason"] = "completed";
+    CHECK(f.get(access)["status"] == "added");
+  }
+  SECTION("by hand, without signing in") {
+    const auto message = f.call(http::verb::post, access + "/message");
+    CHECK(message["file_name"].get<std::string>().ends_with(".holder"));
+    const auto key = f.keys.public_key("alice/notes");
+    REQUIRE(key);
+    CHECK(has(message["text"], *key));
+    holder::index::FtsIndexer fts(f.db);
+    holder_context context(f.db, fts);
+    const auto read = contract::read_holder_message(context, {message["message"]});
+    REQUIRE(read.device_request);
+    CHECK(read.device_request->public_key == *key);
+    CHECK(read.project_name == "Shared");
+    CHECK(f.fake.sent.empty());
+  }
+  SECTION("not over HTTPS, or on another host") {
+    holder::project::ProjectRepo(f.db).update_git_remote(
+        "shared",
+        std::optional<std::string>("https://github.com/alice/notes.git"),
+        2
+    );
+    CHECK(
+        f.refusal(http::verb::post, access + "/message", http::status::conflict) ==
+        "github_ssh_needed"
+    );
+    CHECK(
+        f.refusal(
+            http::verb::post,
+            "/projects/own/github/device-access/request",
+            http::status::conflict
+        ) == "not_on_github"
+    );
+    CHECK_FALSE(f.keys.public_key("alice/notes"));
+  }
+}
+
 TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
   Fixture f;
   const std::string shared = " --project Shared";
@@ -630,6 +738,11 @@ TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
   CHECK(f.cli("auto-approve on" + shared).code == 0);
   const auto status = json::parse(f.cli("status --json" + shared).output);
   CHECK(status["sharing"]["automatic_approval"] == true);
+
+  CHECK(has(f.cli("join --check" + shared).output, "hasn't asked"));
+  CHECK(has(f.cli("join" + shared).output, "Request 7 is waiting"));
+  CHECK(has(f.cli("join --check" + shared).output, "This device's key: SHA256:"));
+  CHECK(has(f.cli("join --by-hand" + shared).output, "ecdsa-sha2-nistp256 "));
   CHECK(f.cli("logout").output == "Signed out.\n");
 
   for (const auto* wrong :
@@ -639,7 +752,8 @@ TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
         "invite a b",
         "login --project Shared",
         "auto-approve maybe",
-        "people --check"}) {
+        "people --check",
+        "join --check --by-hand"}) {
     CAPTURE(wrong);
     CHECK(f.cli(wrong).code == 2);
   }

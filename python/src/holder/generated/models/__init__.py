@@ -243,6 +243,11 @@ from .git_hub_contributors import GitHubContributors
 from .git_hub_contributors_response import GitHubContributorsResponse
 from .git_hub_decline_outcome import GitHubDeclineOutcome
 from .git_hub_device import GitHubDevice
+from .git_hub_device_access import GitHubDeviceAccess
+from .git_hub_device_access_message import GitHubDeviceAccessMessage
+from .git_hub_device_access_message_response import GitHubDeviceAccessMessageResponse
+from .git_hub_device_access_response import GitHubDeviceAccessResponse
+from .git_hub_device_access_status import GitHubDeviceAccessStatus
 from .git_hub_device_approval import GitHubDeviceApproval
 from .git_hub_device_approval_result import GitHubDeviceApprovalResult
 from .git_hub_device_approval_result_response import GitHubDeviceApprovalResultResponse
@@ -701,6 +706,11 @@ __all__ = (
     "GitHubContributorsResponse",
     "GitHubDeclineOutcome",
     "GitHubDevice",
+    "GitHubDeviceAccess",
+    "GitHubDeviceAccessMessage",
+    "GitHubDeviceAccessMessageResponse",
+    "GitHubDeviceAccessResponse",
+    "GitHubDeviceAccessStatus",
     "GitHubDeviceApproval",
     "GitHubDeviceApprovalResult",
     "GitHubDeviceApprovalResultResponse",

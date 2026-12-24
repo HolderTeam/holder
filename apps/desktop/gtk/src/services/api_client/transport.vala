@@ -172,6 +172,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         case "github_key_in_use":
         case "github_error":
         case "not_on_github":
+        case "github_ssh_needed":
         case "internal_error":
             return code;
         default:
@@ -196,7 +197,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             case "locations": case "milestones": case "preferred": case "projects": case "pull":
             case "push": case "recovery-token": case "resources": case "search": case "sync":
             case "account": case "approve": case "automatic-approval": case "check": case "contributors":
-            case "decline": case "device-requests": case "devices": case "github": case "invitations":
+            case "decline": case "device-access": case "device-requests": case "devices": case "github": case "invitations":
             case "sign-in":
             case "sync-status": case "tags": case "test": case "test-remote": case "trash":
                 result.append("/" + part);

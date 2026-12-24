@@ -17,6 +17,7 @@
 #include "card/TagRepo.h"
 #include "core/ConcurrencyProfilePolicy.h"
 #include "git/GitOps.h"
+#include "github/DeviceKeys.h"
 #include "github/DeviceRequestMonitor.h"
 #include "github/GitHubSharing.h"
 #include "github/GitHubSignIn.h"
@@ -495,10 +496,15 @@ int run_daemon(int argc, char* argv[]) {
       sharing_settings,
       device_request_options(paths.db_path(), github_sign_in, signals)
   );
+  holder::github::DeviceKeys device_keys(
+      *secret_store,
+      paths.server_dir() / "github-device-keys.json"
+  );
   holder::github::GitHubSharing github_sharing{
       github_sign_in,
       sharing_settings,
       device_requests,
+      device_keys,
       stop_with_daemon(signals),
   };
   holder::api::HttpServer server(
@@ -517,7 +523,9 @@ int run_daemon(int argc, char* argv[]) {
   );
   const auto bound = server.start();
 
-  holder::sync::ProjectSyncWorker sync_worker(paths.db_path());
+  holder::sync::ProjectSyncWorker sync_worker(paths.db_path(), {}, [&device_keys] {
+    return device_keys.credentials();
+  });
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE
     sync_worker.run(signals);
   });

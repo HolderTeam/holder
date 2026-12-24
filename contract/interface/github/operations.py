@@ -13,6 +13,8 @@ from .models import (
     GitHubCancellationResult,
     GitHubContributorRemoval,
     GitHubContributors,
+    GitHubDeviceAccess,
+    GitHubDeviceAccessMessage,
     GitHubDeviceApproval,
     GitHubDeviceApprovalResult,
     GitHubDeviceDecline,
@@ -232,3 +234,40 @@ def register(contract: Contract) -> None:
         request: Annotated[GitHubDeviceDecline, Body()],
     ) -> GitHubDeviceDeclineResult:
         """Close a device's request without adding it"""
+
+    @contract.route("GET", "/projects/{project_id}/github/device-access", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def get_github_device_access(project_id: Annotated[str, Path()]) -> GitHubDeviceAccess:
+        """Read how this device's request to join a project's repository stands"""
+
+    @contract.route("POST", "/projects/{project_id}/github/device-access/request", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def request_github_device_access(project_id: Annotated[str, Path()]) -> GitHubDeviceAccess:
+        """Ask the owner of a project's repository to add this device
+
+        For someone who can push to it. Files an issue for the owner's Holder to find, with a key this device makes for
+        that repository and then syncs it with. A request that's still open is used again.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/github/device-access/message", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def write_github_device_access_message(project_id: Annotated[str, Path()]) -> GitHubDeviceAccessMessage:
+        """Write this device's request to join a project's repository, to send by hand
+
+        Needs no GitHub sign-in.
+        """

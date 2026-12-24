@@ -34,12 +34,15 @@ constexpr const char* kUsage =
     "  holderctl github devices [--project <id-or-name>] [--json]\n"
     "  holderctl github remove-device <key-id> [--project <id-or-name>] [--json]\n"
     "  holderctl github auto-approve on|off [--project <id-or-name>] [--json]\n"
+    "  holderctl github join [--check | --by-hand] [--project <id-or-name>] [--json]\n"
     "\nManage who can work on a project shared through a GitHub repository.\n"
     "Syncing doesn't need this, whatever host a project is on.\n"
     "Login shows a code to type on github.com, on any device.\n"
     "Requests lists the devices asking to join, as last checked; --check looks now.\n"
     "Remove takes away someone's access and their devices', not what they already have.\n"
     "Auto-approve adds the devices of people who can push without asking you.\n"
+    "Join asks the owner of a project shared with you to add this device; --check says how that\n"
+    "stands, and --by-hand prints the request for you to send.\n"
     "Omit --project to use the selected project (or Home by default).";
 
 struct Options {
@@ -48,6 +51,7 @@ struct Options {
   std::optional<std::string> project;
   bool json = false;
   bool check = false;
+  bool by_hand = false;
   bool no_browser = false;
 };
 
@@ -61,8 +65,11 @@ Options read_options(int argc, char* argv[]) {
     const std::string argument = argv[i];
     if (argument == "--json") {
       options.json = true;
-    } else if (argument == "--check" && options.action == "requests") {
+    } else if (argument == "--check" &&
+               (options.action == "requests" || options.action == "join")) {
       options.check = true;
+    } else if (argument == "--by-hand" && options.action == "join") {
+      options.by_hand = true;
     } else if (argument == "--no-browser" && options.action == "login") {
       options.no_browser = true;
     } else if (argument == "--project" && i + 1 < argc && !options.project &&
@@ -88,11 +95,13 @@ Options read_options(int argc, char* argv[]) {
       {"devices", 0},
       {"remove-device", 1},
       {"auto-approve", 1},
+      {"join", 0},
   };
   const auto expected = kValues.find(options.action);
   if (expected == kValues.end() || options.values.size() != expected->second) invalid_usage();
   if (options.action == "auto-approve" && options.values[0] != "on" && options.values[0] != "off")
     invalid_usage();
+  if (options.check && options.by_hand) invalid_usage();
   return options;
 }
 
@@ -524,6 +533,30 @@ int remove_device(
   );
 }
 
+int join(const holder::core::Paths& paths, const Options& options, const std::string& project) {
+  const auto target = project + "/device-access";
+  if (options.by_hand) {
+    const auto message = request(paths, http::verb::post, target + "/message");
+    return finish(options, message, json_string(message, "text"));
+  }
+  const auto access = options.check ? request(paths, http::verb::get, target)
+                                    : request(paths, http::verb::post, target + "/request");
+  const auto status = json_string(access, "status");
+  const auto number = access.at("issue_number").is_null()
+                          ? std::string()
+                          : std::to_string(access.at("issue_number").get<int>());
+  auto text = meaning(
+      {{"not_asked", "This device hasn't asked. Use 'holderctl github join'."},
+       {"waiting", "Request " + number + " is waiting for the repository's owner."},
+       {"added", "Request " + number + " was closed as done. Sync to check that it works."},
+       {"declined", "Request " + number + " was declined. Join again to ask again."}},
+      status
+  );
+  if (!access.at("key_fingerprint").is_null())
+    text += "\nThis device's key: " + said(access, "key_fingerprint");
+  return finish(options, access, text);
+}
+
 } // namespace
 
 int command_github(const holder::core::Paths& paths, int argc, char* argv[]) {
@@ -544,6 +577,7 @@ int command_github(const holder::core::Paths& paths, int argc, char* argv[]) {
     return people(options, request(paths, http::verb::get, project + "/contributors"));
   if (options.action == "devices")
     return devices(options, request(paths, http::verb::get, project + "/devices"));
+  if (options.action == "join") return join(paths, options, project);
   if (options.action == "invite") return invite(paths, options, project);
   if (options.action == "uninvite") return uninvite(paths, options, project);
   if (options.action == "remove") return remove(paths, options, project);

@@ -52,6 +52,9 @@ type GitHubApprovalOutcome = Literal["added", "not_added", "key_conflict", "adde
 added_not_recorded and added_not_closed: it can sync, but the project doesn't list it, or its request is still open;
 approving it again finishes that."""
 
+type GitHubDeviceAccessStatus = Literal["not_asked", "waiting", "added", "declined"]
+"""How this device's request to join a repository stands. added: it was closed as done, which only a sync proves."""
+
 type GitHubDeclineOutcome = Literal["declined", "not_open", "has_access"]
 """What declining a request did: closed it; nothing, as it was dealt with since; or nothing, as the device's key is on
 the repository, so the device has to be removed first."""
@@ -313,3 +316,25 @@ class GitHubDeviceDeclineResult(Record):
 
     outcome: GitHubDeclineOutcome
     """What happened."""
+
+
+class GitHubDeviceAccess(Record):
+    """This device's own request to join a project's repository."""
+
+    status: GitHubDeviceAccessStatus
+    """How it stands."""
+    issue_number: Int32 | None
+    """Its issue on GitHub; null when it hasn't asked."""
+    key_fingerprint: str | None
+    """The fingerprint of this device's key for the repository, for its owner to compare; null when it has none yet."""
+
+
+class GitHubDeviceAccessMessage(Record):
+    """This device's request, to send to the repository's owner by hand."""
+
+    file_name: str
+    """A name for its file, ending .holder."""
+    message: str
+    """The request as a Holder Message, for a file."""
+    text: str
+    """The request as text, to paste."""

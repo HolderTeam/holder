@@ -135,6 +135,7 @@ add_executable(holder_daemon_tests
   Cli_test.cpp
   HolderCtl_test.cpp
   HolderCtlSync_test.cpp
+  GitHubDeviceKeys_test.cpp
   HttpGitHub_test.cpp
   HolderCtlDownload_test.cpp
   HolderCtlExport_test.cpp
@@ -257,7 +258,9 @@ add_executable(holder_daemon_tests
   ../src/github/GitHubClient.cpp
   ../src/github/GitHubSignIn.cpp
   ../src/github/Contributors.cpp
+  ../src/github/DeviceAccess.cpp
   ../src/github/DeviceApproval.cpp
+  ../src/github/DeviceKeys.cpp
   ../src/github/DeviceRequestMonitor.cpp
   ../src/github/SharingSettings.cpp
   ../src/app/Bootstrap.cpp

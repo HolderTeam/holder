@@ -41,6 +41,7 @@ holderctl github requests --check      # devices asking to join
 holderctl github approve <number>
 holderctl github devices               # those with access; remove-device <key-id> stops one
 holderctl github remove <username>     # their access and their devices', nobody else's
+holderctl github join                  # ask to add this device to a project shared with you
 ```
 
 Syncing doesn't need any of this, and works with any Git host.

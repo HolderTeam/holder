@@ -161,6 +161,18 @@ public class GitHubApprovalResult : Object {
     }
 }
 
+// This device's own request to join a project's repository.
+public class GitHubDeviceAccess : Object {
+    public string status { get; construct; }
+    public int issue_number { get; construct; }
+    // Empty when this device has made no key for the repository.
+    public string key_fingerprint { get; construct; }
+
+    public GitHubDeviceAccess(string status, int issue_number = 0, string key_fingerprint = "") {
+        Object(status: status, issue_number: issue_number, key_fingerprint: key_fingerprint);
+    }
+}
+
 public interface IGitHubSharingApi : Object {
     public abstract async GitHubAccountState get_github_account() throws Error;
     public abstract async void sign_out_of_github() throws Error;
@@ -185,6 +197,10 @@ public interface IGitHubSharingApi : Object {
     public abstract async GitHubApprovalResult approve_github_device_request(
         GitHubDeviceRequest request) throws Error;
     public abstract async string decline_github_device_request(GitHubDeviceRequest request) throws Error;
+    public abstract async GitHubDeviceAccess get_github_device_access(string project_id) throws Error;
+    public abstract async GitHubDeviceAccess request_github_device_access(string project_id) throws Error;
+    // The same request as text, to send by hand. Needs no sign-in.
+    public abstract async string get_github_device_access_text(string project_id) throws Error;
 }
 
 }

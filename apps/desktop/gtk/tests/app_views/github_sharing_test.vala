@@ -98,6 +98,27 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         yield answer("decline %d".printf(request.issue_number));
         return "declined";
     }
+    public HolderLinux.Project? listed = null;
+    public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        if (listed == null) return yield base.list_projects();
+        var projects = new Gee.ArrayList<HolderLinux.Project>();
+        projects.add((!) listed);
+        return projects;
+    }
+    public HolderLinux.GitHubDeviceAccess device_access = new HolderLinux.GitHubDeviceAccess("not_asked");
+    public async HolderLinux.GitHubDeviceAccess get_github_device_access(string project_id) throws Error {
+        yield answer("access " + project_id);
+        return device_access;
+    }
+    public async HolderLinux.GitHubDeviceAccess request_github_device_access(string project_id) throws Error {
+        yield answer("ask " + project_id);
+        device_access = new HolderLinux.GitHubDeviceAccess("waiting", 7, "SHA256:mine");
+        return device_access;
+    }
+    public async string get_github_device_access_text(string project_id) throws Error {
+        yield answer("text " + project_id);
+        return "the request";
+    }
 }
 
 private class SharingFilePicker : Object, HolderLinux.IFilePicker {
@@ -562,7 +583,153 @@ private void test_the_toolbox_leads_between_the_two_tools() {
     f.done();
 }
 
+private HolderLinux.Project refused_project(string? remote = "git@github.com:alice/notes.git",
+                                             string error = "refused", string push = "") {
+    var sync = new HolderLinux.ProjectSyncState();
+    sync.last_sync_error = error;
+    sync.last_push_status = push;
+    return new HolderLinux.Project("p1", "Shared", "plain", "/tmp/p1", 1, 1, remote, sync);
+}
+
+private class AccessFixture : Object {
+    public SharingFixture f = new SharingFixture();
+    public HolderLinux.DeviceAccessSection section;
+    public Gtk.Window window = new Gtk.Window();
+    public int syncs = 0;
+
+    public AccessFixture() {
+        f.api.login = "bob";
+        f.api.access = "write";
+        f.api.test_project_git_remote_status = "auth_failed";
+        section = new HolderLinux.DeviceAccessSection(f.launcher, f.clipboard,
+                                                      new HolderLinux.GitHubAccountBox(f.launcher, 1));
+        section.toast_requested.connect((message) => { f.toasts.add(message); });
+        section.sync_requested.connect(() => { syncs++; });
+        window.set_child(section.widget);
+        window.present();
+        section.set_api_client(f.api);
+        section.set_project(refused_project());
+    }
+
+    public void check() {
+        bool done = false;
+        section.check.begin((o, r) => { section.check.end(r); done = true; });
+        assert(wait_for_condition(() => done));
+    }
+
+    public void done() {
+        window.destroy();
+        f.done();
+    }
+}
+
+private void test_asking_the_owner_to_add_this_device() {
+    var a = new AccessFixture();
+    a.check();
+    a.f.expect(a.section.widget, "Signed in to GitHub as bob.");
+    a.f.expect(a.section.widget, "only alice can add devices");
+    a.f.click(a.section.widget, "Copy request to send");
+    assert(wait_for_condition(() => a.f.toasts.contains("Copied the request. Send it to alice.")));
+    assert(a.f.clipboard.text == "the request");
+    a.f.click(a.section.widget, "Ask alice to add this device");
+    a.f.expect(a.section.widget, "request (#7) is waiting for alice");
+    a.f.expect(a.section.widget, "SHA256:mine");
+    assert(a.f.button(a.section.widget, "Ask alice to add this device") == null);
+
+    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("declined", 7, "SHA256:mine");
+    a.f.click(a.section.widget, "Check again");
+    a.f.expect(a.section.widget, "alice declined this device's request.");
+    a.f.click(a.section.widget, "Ask again");
+    a.f.expect(a.section.widget, "is waiting for alice");
+
+    // Closed as done, but only being let in shows that it was added.
+    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("added", 7, "SHA256:mine");
+    a.check();
+    a.f.expect(a.section.widget, "GitHub still refuses this device");
+    assert(a.syncs == 0);
+    a.section.set_project(refused_project("git@github.com:alice/notes.git", "refused", "auth_failed"));
+    a.check();
+    assert(a.syncs == 0);
+    a.f.api.test_project_git_remote_status = "reachable";
+    a.check();
+    assert(a.syncs == 1 && a.f.toasts.contains("alice added this device."));
+    assert(!a.section.widget.get_visible());
+    a.check();
+    assert(a.syncs == 1);
+    a.section.set_project(refused_project("git@github.com:alice/notes.git", ""));
+    assert(!a.section.widget.get_visible());
+    a.done();
+}
+
+private void test_what_else_stops_this_device() {
+    var a = new AccessFixture();
+    a.f.api.access = "not_visible";
+    a.check();
+    a.f.expect(a.section.widget, "accept the invitation on GitHub");
+    a.f.click(a.section.widget, "Open the invitation on GitHub");
+    assert(a.f.launcher.uri == "https://github.com/alice/notes/invitations");
+    a.f.api.failure = "Couldn't reach GitHub.";
+    a.check();
+    a.f.expect(a.section.widget, "Couldn't reach GitHub.");
+    a.f.api.failure = null;
+    a.f.api.access = "read";
+    a.check();
+    a.f.expect(a.section.widget, "can only read alice/notes");
+
+    // A push GitHub refused counts, even when the repository can be read.
+    a.f.api.access = "write";
+    a.f.api.test_project_git_remote_status = "reachable";
+    a.section.set_project(refused_project("git@github.com:alice/notes.git", "refused", "auth_failed"));
+    a.check();
+    a.f.expect(a.section.widget, "only alice can add devices");
+    a.done();
+}
+
+private void test_a_device_is_offered_only_where_it_helps() {
+    var a = new AccessFixture();
+    a.f.api.calls.clear();
+    var tests = a.f.api.test_project_git_remote_calls;
+    a.section.set_project(refused_project("git@example.com:alice/notes.git"));
+    a.check();
+    a.section.set_project(refused_project("git@github.com:alice/notes.git", ""));
+    a.check();
+    assert(!a.section.widget.get_visible());
+    assert(a.f.api.calls.size == 0 && a.f.api.test_project_git_remote_calls == tests);
+    // Offline, not refused.
+    a.f.api.test_project_git_remote_status = "network_error";
+    a.section.set_project(refused_project());
+    a.check();
+    assert(!a.section.widget.get_visible() && a.f.api.calls.size == 0);
+    a.done();
+}
+
+private void test_the_sync_tool_offers_it_while_its_shown() {
+    var f = new SharingFixture();
+    f.api.login = "bob";
+    f.api.access = "write";
+    f.api.test_project_git_remote_status = "auth_failed";
+    f.api.listed = refused_project();
+    f.projects.splice(0, 1, { refused_project() });
+    f.selection.set_selected(0);
+    var tool = new HolderLinux.GitSyncToolView(false, null, f.launcher, f.clipboard, "");
+    tool.set_api_client(f.api);
+    tool.set_project_selection(f.selection);
+    av_settle();
+    assert(!f.api.calls.contains("access p1"));
+    var window = new Gtk.Window();
+    window.set_child(tool.widget);
+    window.present();
+    f.expect(tool.widget, "This device can't sync yet");
+    f.expect(tool.widget, "only alice can add devices");
+    window.destroy();
+    f.done();
+}
+
 public void register_github_sharing_tests() {
+    av_add_test("/app_views/github_sharing/ask-owner", test_asking_the_owner_to_add_this_device);
+    av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_this_device);
+    av_add_test("/app_views/github_sharing/not-refused", test_a_device_is_offered_only_where_it_helps);
+    av_add_test("/app_views/github_sharing/sync-tool", test_the_sync_tool_offers_it_while_its_shown);
     av_add_test("/app_views/github_sharing/toolbox", test_the_toolbox_leads_between_the_two_tools);
     av_add_test("/app_views/github_sharing/invite", test_inviting_makes_a_file_to_send);
     av_add_test("/app_views/github_sharing/retry-file", test_a_file_that_fails_is_retried_without_inviting_again);

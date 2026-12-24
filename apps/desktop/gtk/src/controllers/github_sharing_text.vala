@@ -48,6 +48,36 @@ public class GitHubSharingText : Object {
         }
     }
 
+    // How this device's request to join the repository stands, and what to do next.
+    public static string device_access(string repository, GitHubDeviceAccess? access, string permission) {
+        var owner = repository.split("/")[0];
+        switch (access != null ? ((!) access).status : "") {
+        case "waiting":
+            return "This device's request (#%d) is waiting for %s to add it.".printf(((!) access).issue_number, owner);
+        case "added":
+            return "Request #%d was closed, but GitHub still refuses this device, so it wasn't added."
+                .printf(((!) access).issue_number);
+        case "declined":
+            return "%s declined this device's request.".printf(owner);
+        }
+        switch (permission) {
+        case "admin":
+            return "This repository is yours. Ask here, then add this device from Contributors, on any of your devices.";
+        case "write":
+            return "You can push to %s, but only %s can add devices. Ask them here, and this device syncs once they add it."
+                .printf(repository, owner);
+        case "read":
+            return "This account can only read %s. Ask %s to let you push to it.".printf(repository, owner);
+        case "not_visible":
+            return ("If %s invited you to the repository, accept the invitation on GitHub, then come back here. " +
+                "They also need Holder's GitHub App on it.").printf(owner);
+        case "":
+            return "GitHub refused this device. Sign in to GitHub to ask %s to add it.".printf(owner);
+        default:
+            return "Couldn't check what this account can do with %s. Try again.".printf(repository);
+        }
+    }
+
     // What inviting did. Empty for an account that doesn't exist, as nothing was done.
     public static string invited(string login, string outcome) {
         switch (outcome) {

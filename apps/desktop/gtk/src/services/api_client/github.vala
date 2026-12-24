@@ -199,6 +199,30 @@ public class ApiClientGitHubEndpoints : Object {
                                                     decline_body(client, request), null));
     }
 
+    public static async GitHubDeviceAccess get_device_access(ApiClient client, string project_id) throws Error {
+        return parse_device_access(data_of(yield client.request_json(
+            "GET", project_path(project_id) + "/device-access", null, null)));
+    }
+
+    public static async GitHubDeviceAccess request_device_access(ApiClient client,
+                                                                 string project_id) throws Error {
+        return parse_device_access(data_of(yield client.request_json(
+            "POST", project_path(project_id) + "/device-access/request", null, null)));
+    }
+
+    public static async string device_access_text(ApiClient client, string project_id) throws Error {
+        return ApiParsersCommon.string_member_or_empty(data_of(yield client.request_json(
+            "POST", project_path(project_id) + "/device-access/message", null, null)), "text");
+    }
+
+    private static GitHubDeviceAccess parse_device_access(Json.Object data) {
+        return new GitHubDeviceAccess(
+            ApiParsersCommon.string_member_or_empty(data, "status"),
+            (int) data.get_int_member_with_default("issue_number", 0),
+            ApiParsersCommon.string_member_or_empty(data, "key_fingerprint")
+        );
+    }
+
     internal static string approval_body(ApiClient client, GitHubDeviceRequest request) throws Error {
         if (request.request == null) {
             throw new ApiError.PROTOCOL("This request can't be read, so it can only be declined.");
