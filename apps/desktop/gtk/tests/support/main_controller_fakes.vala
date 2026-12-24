@@ -227,6 +227,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public Gee.ArrayList<HolderLinux.TagCount> project_tags = new Gee.ArrayList<HolderLinux.TagCount>();
     public Gee.ArrayList<HolderLinux.CardSummary> tagged_cards = new Gee.ArrayList<HolderLinux.CardSummary>();
     public string[] current_card_tags = {};
+    public string[] removable_card_tags = {};
     public HolderLinux.CardTagOccurrence[] current_tag_occurrences = {};
     public string last_created_project_id = "";
     public string last_created_project_name = "";
@@ -612,7 +613,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             reflect_update_in_get_card && update_card_calls > 0 ? last_updated_content : "# Card 1\n\nBody",
             20,
             current_card_tags,
-            current_tag_occurrences
+            current_tag_occurrences,
+            removable_card_tags
         );
     }
 
@@ -1354,7 +1356,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
 
 // MainControllerFakeApi with suggestions: what suggest_card_connections answers, and the calls
 // that accept them.
-public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggestionApi {
+public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggestionApi, HolderLinux.ICardTagApi {
     public HolderLinux.CardSuggestions suggestions = new HolderLinux.CardSuggestions();
     public Gee.HashMap<string, Gee.ArrayList<string>> paths = new Gee.HashMap<string, Gee.ArrayList<string>>();
     public bool fail_suggestions = false;
@@ -1402,6 +1404,49 @@ public class SuggestionFakeApi : MainControllerFakeApi, HolderLinux.ICardSuggest
             }
         }
         suggestions.links = kept;
+    }
+
+    // As core does: tags it adds are the ones it can remove.
+    public Gee.ArrayList<string> tag_changes = new Gee.ArrayList<string>();
+    public bool fail_tags = false;
+
+    public async HolderLinux.CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error {
+        yield change_tag("+", project_id, card_id, tag);
+        current_card_tags = with_tag(current_card_tags, tag);
+        removable_card_tags = with_tag(removable_card_tags, tag);
+        return yield get_card(project_id, card_id);
+    }
+
+    public async HolderLinux.CardDetail remove_card_tag(string project_id, string card_id, string tag) throws Error {
+        yield change_tag("-", project_id, card_id, tag);
+        current_card_tags = without(current_card_tags, tag);
+        removable_card_tags = without(removable_card_tags, tag);
+        return yield get_card(project_id, card_id);
+    }
+
+    private async void change_tag(string change, string project_id, string card_id, string tag) throws Error {
+        Idle.add(change_tag.callback);
+        yield;
+        if (fail_tags) {
+            throw new IOError.FAILED("tags failed");
+        }
+        tag_changes.add("%s%s/%s/%s".printf(change, project_id, card_id, tag));
+    }
+
+    private static string[] with_tag(string[] tags, string tag) {
+        var more = tags;
+        more += tag;
+        return more;
+    }
+
+    private static string[] without(string[] tags, string tag) {
+        string[] kept = {};
+        foreach (var each in tags) {
+            if (each != tag) {
+                kept += each;
+            }
+        }
+        return kept;
     }
 
     // Cards gone since they were suggested, as if trashed.

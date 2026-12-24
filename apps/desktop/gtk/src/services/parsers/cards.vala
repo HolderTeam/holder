@@ -412,13 +412,8 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
     }
 
     internal static CardDetail parse_card_detail_data(Json.Object data) {
-        string[] tags = {};
-        if (data.has_member("tags")) {
-            var tags_data = data.get_array_member("tags");
-            for (uint i = 0; i < tags_data.get_length(); i++) {
-                tags += tags_data.get_string_element(i);
-            }
-        }
+        var tags = string_array_member(data, "tags");
+        var removable_tags = string_array_member(data, "removable_tags");
         CardTagOccurrence[] tag_occurrences = {};
         if (data.has_member("tag_occurrences")) {
             var occurrence_data = data.get_array_member("tag_occurrences");
@@ -438,8 +433,20 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
             data.get_string_member("content"),
             data.has_member("updated_at") ? data.get_int_member("updated_at") : 0,
             tags,
-            tag_occurrences
+            tag_occurrences,
+            removable_tags
         );
+    }
+
+    private static string[] string_array_member(Json.Object data, string name) {
+        string[] values = {};
+        if (data.has_member(name)) {
+            var items = data.get_array_member(name);
+            for (uint i = 0; i < items.get_length(); i++) {
+                values += items.get_string_element(i);
+            }
+        }
+        return values;
     }
 
     public static Gee.ArrayList<TagCount> parse_project_tags(Json.Object root) throws Error {

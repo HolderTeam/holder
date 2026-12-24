@@ -105,34 +105,6 @@ public class WorkspacePane : Object {
         }
     }
 
-    public bool is_editor_editable() {
-        return editor_view.get_editable();
-    }
-
-    public void set_editor_editable(bool editable) {
-        editor_view.set_editable(editable);
-    }
-
-    // The place in the editor after [text_chars] characters of its text. Inline image previews
-    // take a place in the buffer but aren't text, so they're stepped over, and so are any right
-    // at that place: what goes in there lands after them, beside the link they show.
-    public Gtk.TextIter iter_at_text_offset(int text_chars) {
-        Gtk.TextIter position;
-        editor_buffer.get_start_iter(out position);
-        int remaining = text_chars;
-        while (!position.is_end() && (remaining > 0 || is_embedded_object(position))) {
-            if (!is_embedded_object(position)) {
-                remaining--;
-            }
-            position.forward_char();
-        }
-        return position;
-    }
-
-    private static bool is_embedded_object(Gtk.TextIter position) {
-        return position.get_child_anchor() != null || position.get_paintable() != null;
-    }
-
     public bool tidy_editor_text(string canonical_text) {
         return EditorWhitespaceCleaner.apply(editor_buffer, canonical_text);
     }

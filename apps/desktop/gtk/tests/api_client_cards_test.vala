@@ -739,8 +739,40 @@ private void test_suggestion_calls_link_and_place() {
     assert(protocol);
 }
 
+private void test_card_tags_are_added_and_removed() {
+    var card = "{\"ok\":true,\"data\":{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"T\",\"content\":\"#beds\"," +
+        "\"tags\":[\"beds\",\"garden/roses\"],\"removable_tags\":[\"garden/roses\"]}}";
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, card);
+    transport.enqueue_read(200, card);
+    var client = make_client(transport);
+
+    bool done = false;
+    HolderLinux.CardDetail? tagged = null;
+    client.add_card_tag.begin("p1", "c1", "garden/roses", (obj, res) => {
+        try { tagged = client.add_card_tag.end(res); } catch (Error e) { tagged = null; }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(tagged != null && ((!) tagged).tags.length == 2);
+    assert(((!) tagged).removable_tags.length == 1 && ((!) tagged).removable_tags[0] == "garden/roses");
+    assert(transport.last_method == "PUT");
+    assert(transport.last_uri.has_suffix("/projects/p1/cards/c1/tags/garden%2Froses"));
+
+    done = false;
+    client.remove_card_tag.begin("p1", "c1", "garden/roses", (obj, res) => {
+        try { tagged = client.remove_card_tag.end(res); } catch (Error e) { tagged = null; }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(tagged != null);
+    assert(transport.last_method == "DELETE");
+    assert(transport.last_uri.has_suffix("/projects/p1/cards/c1/tags/garden%2Froses"));
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/api_client_cards/card_tags", test_card_tags_are_added_and_removed);
     Test.add_func("/api_client_cards/suggestion_calls", test_suggestion_calls_link_and_place);
 
     Test.add_func("/api_client_cards/milestone_body_keeps_other_dates", test_milestone_body_keeps_other_dates);

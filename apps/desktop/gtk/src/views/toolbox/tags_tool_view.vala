@@ -33,8 +33,6 @@ public class TagsToolView : Object, IToolShellAdapter {
 
     public signal void card_open_requested(string card_id);
     public signal void error_reported(string title, string details);
-    // A suggested tag was chosen for the card: the window adds it, as the card is open in the editor.
-    public signal void tag_suggestion_chosen(string project_id, string card_id, string tag);
 
     public TagsToolView() {
         widget = build_ui();
@@ -82,11 +80,6 @@ public class TagsToolView : Object, IToolShellAdapter {
         if (visible) {
             queue_refresh();
         }
-    }
-
-    // Reads the card's tags and suggestions again, as after a tag is added.
-    public void refresh_card_tags() {
-        queue_refresh();
     }
 
     public void show_tag(string tag) {
@@ -347,8 +340,7 @@ public class TagsToolView : Object, IToolShellAdapter {
             if (selected == null || selected.card_id != card_id || selected.project_id != project_id) {
                 return;
             }
-            button.set_sensitive(false);
-            tag_suggestion_chosen(project_id, card_id, tag);
+            change_card_tag.begin(project_id, card_id, tag, true, button);
         });
         return button;
     }
@@ -361,8 +353,52 @@ public class TagsToolView : Object, IToolShellAdapter {
             return;
         }
         foreach (var tag in detail.tags) {
-            card_tags_box.append(build_tag_button(TagsPresenter.card_tag_chip(tag)));
+            var chip = build_tag_button(TagsPresenter.card_tag_chip(tag));
+            card_tags_box.append(tag in detail.removable_tags
+                ? build_removable_tag(detail.project_id, detail.card_id, tag, chip)
+                : chip);
         }
+    }
+
+    // A tag Holder keeps, with a button to take it off the card. One written in the card's text
+    // has none: it goes when the text is edited.
+    private Gtk.Widget build_removable_tag(string project_id, string card_id, string tag, Gtk.Widget chip) {
+        var remove = new Gtk.Button.from_icon_name("window-close-symbolic");
+        remove.add_css_class("flat");
+        remove.add_css_class("circular");
+        remove.set_valign(Gtk.Align.CENTER);
+        remove.set_tooltip_text("Remove tag %s".printf(tag));
+        remove.update_property(Gtk.AccessibleProperty.LABEL, "Remove tag %s".printf(tag), -1);
+        remove.clicked.connect(() => {
+            change_card_tag.begin(project_id, card_id, tag, false, remove);
+        });
+        var box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+        chip.set_hexpand(true);
+        box.append(chip);
+        box.append(remove);
+        return box;
+    }
+
+    // Adds or removes a tag Holder keeps. The card's text isn't touched, so neither is the editor.
+    private async void change_card_tag(string project_id, string card_id, string tag, bool add,
+                                       Gtk.Button button) {
+        var tag_api = api as ICardTagApi;
+        if (tag_api == null) {
+            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the real API client always has it
+        }
+        button.set_sensitive(false);
+        try {
+            if (add) {
+                yield ((!) tag_api).add_card_tag(project_id, card_id, tag);
+            } else {
+                yield ((!) tag_api).remove_card_tag(project_id, card_id, tag);
+            }
+        } catch (Error e) {
+            button.set_sensitive(true);
+            error_reported(add ? "Could not add the tag" : "Could not remove the tag", e.message);
+        }
+        // After a failure too: the card may have changed since its tags were read.
+        queue_refresh();
     }
 
     private void rebuild_cloud() {

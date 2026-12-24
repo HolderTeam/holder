@@ -84,6 +84,8 @@ public class CardDetail : Object {
     public string content { get; set; }
     public int64 updated_at { get; set; }
     public string[] tags { get; private set; }
+    // The tags Holder keeps, not written in the card's text: remove_card_tag can take them off.
+    public string[] removable_tags { get; private set; }
     public CardTagOccurrence[] tag_occurrences;
 
     public CardDetail(string card_id,
@@ -92,7 +94,8 @@ public class CardDetail : Object {
                       string content,
                       int64 updated_at,
                       string[]? tags = null,
-                      CardTagOccurrence[]? tag_occurrences = null) {
+                      CardTagOccurrence[]? tag_occurrences = null,
+                      string[]? removable_tags = null) {
         Object(
             card_id: card_id,
             project_id: project_id,
@@ -102,6 +105,7 @@ public class CardDetail : Object {
         );
         this.tags = tags ?? new string[0];
         this.tag_occurrences = tag_occurrences ?? new CardTagOccurrence[0];
+        this.removable_tags = removable_tags ?? new string[0];
     }
 }
 

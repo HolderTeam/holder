@@ -38,16 +38,6 @@ public class CardMention : Object {
     }
 }
 
-// Text to insert into a card's text, at a UTF-8 byte offset.
-public class TagInsertion : Object {
-    public int byte_offset { get; construct; }
-    public string text { get; construct; }
-
-    public TagInsertion(int byte_offset, string text) {
-        Object(byte_offset: byte_offset, text: text);
-    }
-}
-
 // Whether an answer still being waited for is still wanted.
 public delegate bool SuggestionsWanted();
 
@@ -174,114 +164,6 @@ public class CardSuggestionsPresenter : Object {
             return (space > 0 ? cut.substring(0, space) : cut).chomp() + "…";
         }
         return null;
-    }
-
-    // Where to add [tag] (lower case, no #) to [text], and what to insert there: at the end of the
-    // last line, when that holds only tags, or null when it holds this one; else on a line of its
-    // own after a blank line. Only core knows whether the rest of the text has the tag. As core's add_card_tag places it, except that the
-    // text around it is left exactly as it was: core also rewrites an existing tag line's tags
-    // in lower case, one space apart.
-    public static TagInsertion? tag_insertion(string text, string tag) {
-        int end = text.length;
-        while (end > 0 && (text[end - 1] == '\n' || is_line_space(text[end - 1]))) {
-            end--;
-        }
-        if (end == 0) {
-            return new TagInsertion(0, "#" + tag);
-        }
-        var content = text.substring(0, end);
-        var line_start = content.last_index_of_char('\n') + 1;
-        var last_line = content.substring(line_start);
-        if (is_tag_line(last_line)) {
-            if (("#" + tag) in last_line.ascii_down().replace("\t", " ").replace("\r", " ").split(" ")) {
-                return null;
-            }
-            return new TagInsertion(end, " #" + tag);
-        }
-        return new TagInsertion(end, "\n\n#" + tag);
-    }
-
-    // Whether [text] ends inside a ``` or ~~~ code block that was never closed: a tag added after
-    // it would be code. Errs towards yes: one left open inside a list item really ends with the
-    // item, but is counted when it's indented by less than four spaces.
-    public static bool ends_in_open_code(string text) {
-        char fence = 0;
-        int fence_length = 0;
-        foreach (var line in text.split("\n")) {
-            int start = 0;
-            while (start < line.length && line[start] == ' ') {
-                start++;
-            }
-            if (start > 3 || start == line.length || (line[start] != '`' && line[start] != '~')) {
-                continue;
-            }
-            int end = start;
-            while (end < line.length && line[end] == line[start]) {
-                end++;
-            }
-            var rest = line.substring(end);
-            if (fence == 0) {
-                if (end - start >= 3 && (line[start] == '~' || !rest.contains("`"))) {
-                    fence = line[start];
-                    fence_length = end - start;
-                }
-            } else if (line[start] == fence && end - start >= fence_length && rest.strip() == "") {
-                fence = 0;
-            }
-        }
-        return fence != 0;
-    }
-
-    // [text] with [tag] added, as tag_insertion places it.
-    public static string with_tag(string text, string tag) {
-        var insertion = tag_insertion(text, tag);
-        if (insertion == null) {
-            return text;
-        }
-        var at = ((!) insertion).byte_offset;
-        return text.substring(0, at) + ((!) insertion).text + text.substring(at);
-    }
-
-    private static bool is_line_space(char c) {
-        return c == ' ' || c == '\t' || c == '\r';
-    }
-
-    private static bool is_tag_char(char c) {
-        return c.isalnum() || c == '_' || c == '/' || c == '-';
-    }
-
-    // As core's is_valid_tag: a letter, then letters, digits, _ / -; not a hex colour.
-    private static bool is_valid_tag(string tag) {
-        if (tag.length == 0 || !tag[0].isalpha()) {
-            return false;
-        }
-        bool hex = true;
-        for (int i = 0; i < tag.length; i++) {
-            if (!is_tag_char(tag[i])) {
-                return false;
-            }
-            hex = hex && tag[i].isxdigit();
-        }
-        return !(hex && (tag.length == 3 || tag.length == 4 || tag.length == 6 || tag.length == 8));
-    }
-
-    // A line of one or more #tags and nothing else. Not one indented as code may be.
-    private static bool is_tag_line(string line) {
-        var indent = line.substring(0, line.length - line.chug().length);
-        if (indent.length > 3 || indent.contains("\t")) {
-            return false;
-        }
-        var tags = 0;
-        foreach (var token in line.replace("\t", " ").replace("\r", " ").split(" ")) {
-            if (token == "") {
-                continue;
-            }
-            if (!token.has_prefix("#") || !is_valid_tag(token.substring(1))) {
-                return false;
-            }
-            tags++;
-        }
-        return tags > 0;
     }
 
     // The cards in [keys] that another matches exactly, by the key given for each, such as

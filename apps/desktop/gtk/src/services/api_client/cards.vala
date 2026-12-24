@@ -174,6 +174,16 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         return ApiParsersCards.parse_card_detail(root); // LCOV_EXCL_BR_LINE: call/return branch artifact
     }
 
+    // Adds (PUT) or removes (DELETE) a tag Holder keeps for the card.
+    public static async CardDetail change_card_tag(ApiClient client,
+                                                   string method,
+                                                   string project_id,
+                                                   string card_id,
+                                                   string tag) throws Error {
+        var path = card_path(project_id, card_id) + "/tags/" + Uri.escape_string(tag);
+        return ApiParsersCards.parse_card_detail(yield client.request_json(method, path, null, null));
+    }
+
     public static async CardHistoryPage list_card_history(ApiClient client,
                                                           string project_id,
                                                           string card_id,

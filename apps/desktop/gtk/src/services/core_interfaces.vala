@@ -265,6 +265,13 @@ public interface ICardSuggestionApi : Object {
     public abstract async Gee.ArrayList<string> card_path_titles(string project_id, string card_id) throws Error;
 }
 
+// The tags Holder keeps for a card, apart from its text. Both return the card as it then is.
+public interface ICardTagApi : Object {
+    public abstract async CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error;
+    // Fails for a tag written in the card's text, which Holder doesn't rewrite.
+    public abstract async CardDetail remove_card_tag(string project_id, string card_id, string tag) throws Error;
+}
+
 public interface IPrimaryTranslationApi : Object {
     public abstract async PrimaryTranslationSettings get_primary_translation_settings() throws Error;
     public abstract async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error;

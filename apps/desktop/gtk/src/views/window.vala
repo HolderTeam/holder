@@ -478,9 +478,6 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.set_activity_log_store(activity_log_store);
         toolbox.bind_connections_context(project_selection, card_store, card_selection);
         toolbox.bind_flowboard_controller(flowboard_controller);
-        toolbox.tag_suggestion_chosen.connect((project_id, card_id, tag) => {
-            add_suggested_tag.begin(project_id, card_id, tag);
-        });
         toolbox.git_project_pulled.connect((project_id) => {
             refresh_cards_after_git_change.begin(project_id);
             check_pull_report.begin(project_id, false);
@@ -2336,76 +2333,6 @@ public class MainWindow : Adw.ApplicationWindow {
                 show_error(error_title, e.message);
             }
         }
-    }
-
-    // Adds a suggested tag to the open card by editing its text, as typing it would, and saves
-    // as the editor does. The editor stays the only writer of the card it holds, so nothing
-    // written elsewhere can be saved over, and the edit can be undone.
-    internal async void add_suggested_tag(string project_id, string card_id, string tag) {
-        var current = controller.get_current_card();
-        if (current == null || current.card_id != card_id || current.project_id != project_id ||
-            !workspace.is_editor_editable()) {
-            toolbox.refresh_card_tags();
-            return;
-        }
-        // Core says whether the card has the tag: a #tag in code or a link isn't one. It reads
-        // the saved card, so the editor's text is saved first.
-        yield controller.save_before_navigation();
-        if (controller.has_unsaved_editor_changes()) {
-            add_toast("Couldn’t add the tag: the card has unsaved changes.");
-            toolbox.refresh_card_tags();
-            return;
-        }
-        string[] card_tags;
-        try {
-            card_tags = (yield ((!) controller.get_api_client()).get_card(project_id, card_id)).tags;
-        } catch (Error e) {
-            show_error("Could not add the tag", e.message);
-            toolbox.refresh_card_tags();
-            return;
-        }
-        if (controller.get_current_card() != current || !workspace.is_editor_editable() || tag in card_tags) {
-            toolbox.refresh_card_tags();
-            return;
-        }
-        var buffer = workspace.editor_buffer;
-        Gtk.TextIter start;
-        Gtk.TextIter end;
-        buffer.get_bounds(out start, out end);
-        var text = buffer.get_text(start, end, false);
-        if (CardSuggestionsPresenter.ends_in_open_code(text)) {
-            add_toast("Couldn’t add the tag: the card ends inside a code block.");
-            toolbox.refresh_card_tags();
-            return;
-        }
-        var insertion = CardSuggestionsPresenter.tag_insertion(text, tag);
-        if (insertion != null) {
-            // Only the tag goes in: the text around it stays exactly as it was.
-            var place = workspace.iter_at_text_offset(text.substring(0, ((!) insertion).byte_offset).char_count());
-            buffer.begin_user_action();
-            // A cursor right there stays before the tag, so typing carries on the text, not the tag.
-            var offset = place.get_offset();
-            Gtk.TextMark[] at_place = {};
-            foreach (var mark in new Gtk.TextMark[] { buffer.get_insert(), buffer.get_selection_bound() }) {
-                Gtk.TextIter marked;
-                buffer.get_iter_at_mark(out marked, mark);
-                if (marked.get_offset() == offset) {
-                    at_place += mark;
-                }
-            }
-            buffer.insert(ref place, ((!) insertion).text, -1);
-            buffer.get_iter_at_offset(out place, offset);
-            foreach (var mark in at_place) {
-                buffer.move_mark(mark, place);
-            }
-            buffer.end_user_action();
-            yield controller.save_before_navigation();
-            // A failed save shows its own error; the tag stays in the editor, as any edit does.
-            if (!controller.has_unsaved_editor_changes()) {
-                add_toast("Tagged %s.".printf(tag));
-            }
-        }
-        toolbox.refresh_card_tags();
     }
 
     internal async void on_trash_item_restored(string? card_id) {

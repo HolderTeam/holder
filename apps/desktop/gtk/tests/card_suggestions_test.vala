@@ -75,49 +75,6 @@ private void test_opening_skips_the_title_heading_and_is_cut_between_words() {
     assert(HolderLinux.CardSuggestionsPresenter.opening("## Quartz Garden\n\n", "Quartz Garden") == null);
 }
 
-private string P(string text) {
-    return HolderLinux.CardSuggestionsPresenter.with_tag(text, "worms");
-}
-
-private void test_with_tag_follows_cores_tag_line() {
-    assert(P("") == "#worms");
-    assert(P("\n\n") == "#worms\n\n");
-    assert(P("Body") == "Body\n\n#worms");
-    assert(P("Body\n\n") == "Body\n\n#worms\n\n");
-    assert(P("Body\r\n") == "Body\n\n#worms\r\n");
-    assert(P("Body\n\n#heap #garden/roses") == "Body\n\n#heap #garden/roses #worms");
-    // An existing tag line is kept as written, case and spacing and all.
-    assert(P("Body\n\n#Heap\t#beds  \n") == "Body\n\n#Heap\t#beds #worms  \n");
-    // Not a tag line: prose, a hex colour, or a lone #.
-    assert(P("Body\n#heap and more") == "Body\n#heap and more\n\n#worms");
-    assert(P("Body\n#fff") == "Body\n#fff\n\n#worms");
-    assert(P("Body\n# Heading") == "Body\n# Heading\n\n#worms");
-    // Already on the tag line, any case.
-    assert(P("#worms") == "#worms");
-    assert(P("Body\n\n#heap\t#Worms\n") == "Body\n\n#heap\t#Worms\n");
-    // Elsewhere only core can say: in code it isn't a tag.
-    assert(P("Run `a #worms b`") == "Run `a #worms b`\n\n#worms");
-    // Not the tag: part of another, or not at a tag's start.
-    assert(P("#wormsy") == "#wormsy #worms");
-    assert(P("a#worms") == "a#worms\n\n#worms");
-}
-
-private void test_open_code_is_a_fence_never_closed() {
-    foreach (var open in new string[] {
-        "```\ncode", "Body\n\n   ~~~ sh\ncode\n```\n", "````\n```\n", "```\n``` more", "```\na\n```\n```\n#worms"
-    }) {
-        assert(HolderLinux.CardSuggestionsPresenter.ends_in_open_code(open));
-    }
-    foreach (var closed in new string[] {
-        "", "Body", "```\ncode\n```", "```\ncode\n  `````  \n\nBody", "``` a `b` ```", "    ```\n    code", "> ```\n> code", "``\na"
-    }) {
-        assert(!HolderLinux.CardSuggestionsPresenter.ends_in_open_code(closed));
-    }
-    // Indented code isn't a tag line: the tag gets a line of its own.
-    assert(P("Body\n\n    #heap") == "Body\n\n    #heap\n\n#worms");
-    assert(P("Body\n\n\t#heap") == "Body\n\n\t#heap\n\n#worms");
-}
-
 private void test_text_links_name_a_card_by_title_or_id() {
     var targets = new Gee.ArrayList<string>();
     targets.add("quartz garden");
@@ -207,8 +164,6 @@ public static int main(string[] args) {
     Test.add_func("/holder/card-suggestions/excerpt-outside", test_excerpt_outside_the_text_is_none);
     Test.add_func("/holder/card-suggestions/place", test_place_names_the_parents_or_the_top_level);
     Test.add_func("/holder/card-suggestions/opening", test_opening_skips_the_title_heading_and_is_cut_between_words);
-    Test.add_func("/holder/card-suggestions/with-tag", test_with_tag_follows_cores_tag_line);
-    Test.add_func("/holder/card-suggestions/open-code", test_open_code_is_a_fence_never_closed);
     Test.add_func("/holder/card-suggestions/text-links", test_text_links_name_a_card_by_title_or_id);
     Test.add_func("/holder/card-suggestions/duplicates", test_duplicates_are_cards_another_matches_exactly);
     Test.add_func("/holder/card-suggestions/tags-to-show", test_tags_to_show_leave_out_the_cards_own);
