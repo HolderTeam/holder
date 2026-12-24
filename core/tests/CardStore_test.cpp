@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -2268,6 +2269,13 @@ TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cards
   CHECK(parsed.milestones.size() == 1);
   CHECK(parsed.body == "# Moved here\n");
 
+  // A divider at the top is text.
+  write("---\n\n# Notes\n");
+  CHECK(f.add("soil") == holder::card::TagResult::Changed);
+  parsed = holder::core::parse_card_file(read());
+  CHECK(parsed.tags == Tags{"soil"});
+  CHECK(parsed.body == "---\n\n# Notes\n");
+
   // Front matter that can't be read, or is another card's, is left as it is.
   for (const std::string bad :
        {"---\ntitle: [\n---\nBody",
@@ -2278,6 +2286,51 @@ TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cards
     CHECK_THROWS(f.remove("worms"));
     CHECK(read() == bad);
   }
+}
+
+TEST_CASE("Tags and milestones keep what a file edited elsewhere holds", "[cardstore][tags]") {
+  TagFixture f("Body");
+  holder::model::Card other;
+  other.card_id = kOther;
+  other.project_id = "proj-1";
+  other.title = "Other";
+  other.created_at = other.updated_at = 1;
+  f.store.create(other, "Other body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  const auto rest = std::string("tags: [soil]\nlinks:\n  - {to: ") + kOther +
+                    ", kind: ref, created_at: 1}\nmilestones:\n"
+                    "  - {milestone_id: m1, dates: [{role: due, date: \"2026-12-24\"}]}\n---\nBody";
+  // The project is the one the card is in, whatever the file says.
+  const std::string project = GENERATE("", "project_id: elsewhere\n");
+  const std::string mark = GENERATE("", "\xEF\xBB\xBF");
+  std::ofstream(path, std::ios::binary | std::ios::trunc)
+      << mark << "---\ncard_id: " << kTagged << "\n"
+      << project << rest;
+
+  const bool tag = GENERATE(true, false);
+  if (tag) {
+    CHECK(f.add("worms") == holder::card::TagResult::Changed);
+  } else {
+    holder::model::Milestone milestone;
+    milestone.project_id = "proj-1";
+    milestone.card_id = kTagged;
+    milestone.dates = {{"start", "2026-12-25", std::nullopt}};
+    f.store.add_milestone(milestone, 3);
+  }
+
+  std::ifstream in(path, std::ios::binary);
+  const auto parsed = holder::core::parse_card_file(
+      std::string(std::istreambuf_iterator<char>(in), {})
+  );
+  CHECK(parsed.card.project_id == "proj-1");
+  CHECK(parsed.tags == (tag ? Tags{"soil", "worms"} : Tags{"soil"}));
+  CHECK(parsed.links.size() == 1);
+  CHECK(parsed.milestones.size() == (tag ? 1 : 2));
+  CHECK(parsed.body == "Body");
+  CHECK(holder::card::LinkRepo(f.db).list_outgoing("proj-1", kTagged).size() == 1);
+  CHECK(
+      holder::card::MilestoneRepo(f.db).list_for_card("proj-1", kTagged).size() == (tag ? 1u : 2u)
+  );
 }
 
 TEST_CASE("CardStore counts a tag both listed and written once", "[cardstore][tags]") {

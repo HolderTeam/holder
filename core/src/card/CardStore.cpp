@@ -127,18 +127,20 @@ std::string decode_card_blob(const holder::model::Project& project, const std::s
 
 // Reads a card's file to change its front matter. A file with none, such as Markdown added with
 // Git, is all body and gets front matter when it is written. Front matter that can't be read, or is
-// another card's, is refused: writing would leave it in the body and lose what it holds.
+// another card's, is refused: writing would leave it in the body and lose what it holds. The card's
+// own project is used whatever the file says, as when the project is rebuilt.
 holder::core::ParsedCardFile parse_for_change(
     const std::string& plain,
     const holder::model::Card& card
 ) {
   auto parsed = holder::core::parse_card_file(plain);
-  if (!parsed.has_front_matter) {
-    if (plain.starts_with("---\n") || plain.starts_with("---\r\n"))
-      throw std::runtime_error("card front matter cannot be read");
-  } else if (parsed.card.card_id != card.card_id || parsed.card.project_id != card.project_id) {
+  if (parsed.unreadable_front_matter) throw std::runtime_error("card front matter cannot be read");
+  if (parsed.has_front_matter && parsed.card.card_id != card.card_id)
     throw std::runtime_error("card front matter identity mismatch");
-  }
+  for (auto& link : parsed.links)
+    link.project_id = card.project_id;
+  for (auto& milestone : parsed.milestones)
+    milestone.project_id = card.project_id;
   return parsed;
 }
 
@@ -1605,7 +1607,6 @@ TagResult CardStore::change_tag(
   }
   target.card = *card;
   target.card.updated_at = updated_at;
-  target.links = link_repo_.list_outgoing(project_id, card_id);
   apply_card_changes(project, *card, std::move(target), {}, "Update card " + card->title);
   return TagResult::Changed;
 }

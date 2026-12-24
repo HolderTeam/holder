@@ -680,6 +680,33 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
   );
 }
 
+TEST_CASE("Rebuilder reads a card that starts with a Markdown divider", "[rebuild]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+
+  const std::string project_id = "proj-1";
+  const auto root = dir / "repo";
+  std::filesystem::create_directories(root);
+  create_project(db, project_id, root.string());
+
+  const auto rel = holder::core::card_rel_path("11111111-1111-4111-8111-111111111111");
+  write_file(root / rel, "---\n\n# Notes\n");
+
+  holder::index::FtsIndexer fts(db);
+  holder::store::Rebuilder rebuilder(db, &fts);
+
+  holder::model::Project project;
+  project.project_id = project_id;
+  project.name = "Project";
+  project.root_path = root.string();
+  project.created_at = 1;
+  project.updated_at = 1;
+
+  CHECK(rebuilder.rebuild_project(project).cards == 1);
+}
+
 TEST_CASE("Rebuilder rejects ai message front matter with missing message_id", "[rebuild]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;

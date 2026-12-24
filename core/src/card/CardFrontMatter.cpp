@@ -11,10 +11,19 @@
 namespace holder::core {
 namespace {
 
-constexpr std::string_view kLfOpeningDelimiter = "---\n";
-constexpr std::string_view kLfClosingDelimiter = "\n---\n";
-constexpr std::string_view kCrlfOpeningDelimiter = "---\r\n";
-constexpr std::string_view kCrlfClosingDelimiter = "\r\n---\r\n";
+constexpr std::string_view kByteOrderMark = "\xEF\xBB\xBF";
+
+struct Line {
+  std::string_view text; // Without its line break or trailing spaces.
+  std::size_t next; // Where the next line starts.
+};
+
+Line line_at(std::string_view raw, std::size_t start) {
+  const auto end = raw.find('\n', start);
+  auto text = raw.substr(start, end == std::string_view::npos ? end : end - start);
+  text = text.substr(0, text.find_last_not_of(" \t\r") + 1);
+  return {text, end == std::string_view::npos ? raw.size() : end + 1};
+}
 
 // Whether a YAML reader may take a tag for a boolean unless it is quoted. The emitter quotes null.
 bool reads_as_boolean(const std::string& tag) {
@@ -114,25 +123,20 @@ ParsedCardFile parse_card_file(const std::string& raw) {
   ParsedCardFile parsed;
   parsed.body = raw;
 
-  std::string_view opening_delimiter;
-  std::string_view closing_delimiter;
-  if (raw.rfind(kCrlfOpeningDelimiter, 0) == 0) {
-    opening_delimiter = kCrlfOpeningDelimiter;
-    closing_delimiter = kCrlfClosingDelimiter;
-  } else if (raw.rfind(kLfOpeningDelimiter, 0) == 0) {
-    opening_delimiter = kLfOpeningDelimiter;
-    closing_delimiter = kLfClosingDelimiter;
-  } else {
-    return parsed;
+  const auto opening = line_at(raw, raw.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0);
+  if (opening.text != "---") return parsed;
+  const bool divider = line_at(raw, opening.next).text.empty();
+  parsed.unreadable_front_matter = !divider;
+
+  auto end = opening.next;
+  auto closing = line_at(raw, end);
+  while (closing.text != "---") {
+    if (closing.next == raw.size()) return parsed;
+    end = closing.next;
+    closing = line_at(raw, end);
   }
 
-  const auto end = raw.find(closing_delimiter, opening_delimiter.size());
-  if (end == std::string::npos) {
-    return parsed;
-  }
-
-  const std::string yaml_text =
-      raw.substr(opening_delimiter.size(), end - opening_delimiter.size());
+  const std::string yaml_text = raw.substr(opening.next, end - opening.next);
   try {
     const auto node = YAML::Load(yaml_text);
     if (!node || !node.IsMap()) {
@@ -140,6 +144,7 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     }
 
     parsed.has_front_matter = true;
+    parsed.unreadable_front_matter = false;
     auto& card = parsed.card;
 
     if (node["card_id"]) card.card_id = node["card_id"].as<std::string>();
@@ -242,7 +247,7 @@ ParsedCardFile parse_card_file(const std::string& raw) {
       }
     }
 
-    parsed.body = raw.substr(end + closing_delimiter.size());
+    parsed.body = raw.substr(closing.next);
     return parsed;
   } catch (const std::bad_alloc&) {
     // Resource exhaustion is not malformed input: callers must not publish a
@@ -253,6 +258,7 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     // Report no metadata rather than returning a partially accepted record.
     ParsedCardFile fallback;
     fallback.body = raw;
+    fallback.unreadable_front_matter = !divider;
     return fallback;
   }
 }

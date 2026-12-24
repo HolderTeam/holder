@@ -18,6 +18,9 @@ struct ParsedCardFile {
   std::vector<std::string> tags;
   std::string body;
   bool has_front_matter = false;
+  // The file opens with front matter that can't be read, so the body holds it. Not set for a
+  // Markdown divider: "---" and then a blank line.
+  bool unreadable_front_matter = false;
   bool has_created_at = false;
   bool has_updated_at = false;
 };
