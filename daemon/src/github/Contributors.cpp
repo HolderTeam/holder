@@ -18,10 +18,10 @@ std::string lower(std::string text) {
   return text;
 }
 
-bool same_login(const std::string& a, const std::string& b) { return lower(a) == lower(b); }
+bool same_name(const std::string& a, const std::string& b) { return lower(a) == lower(b); }
 
 bool is_owner(const std::string& repository, const std::string& login) {
-  return same_login(repository.substr(0, repository.find('/')), login);
+  return same_name(repository.substr(0, repository.find('/')), login);
 }
 
 bool lets_push(const std::string& permission) {
@@ -30,8 +30,7 @@ bool lets_push(const std::string& permission) {
 
 // Whether the account can push now, directly or through an organization. A deleted one can't.
 bool can_push(GitHubClient& client, const std::string& repository, long long account_id) {
-  const auto login = client.login_for(account_id);
-  return login && lets_push(client.permission(repository, *login));
+  return lets_push(client.account_access(repository, account_id).permission);
 }
 
 std::vector<holder::contract::RepositoryDeviceKey> device_keys(
@@ -55,24 +54,40 @@ bool stops_everything(ErrorKind kind) {
          kind == ErrorKind::Offline;
 }
 
-// Removes the account's devices, counting in [removal] what became of each.
+// Whether GitHub may have done what was asked although the request failed.
+bool may_have_acted(const GitHubError& error) {
+  return error.kind == ErrorKind::Offline || error.status >= 500;
+}
+
+// Removes a device's record. False when the project still lists it.
+bool forget_device(const DeviceRecords& records, long long deploy_key_id) {
+  try {
+    records.forget(deploy_key_id);
+  } catch (const holder::contract::NotFound&) {
+    // Never recorded, or another of the owner's devices removed the record first.
+  } catch (const std::exception& error) {
+    spdlog::warn("removed a device's key but not its record: {}", error.what());
+    return false;
+  }
+  return true;
+}
+
+// Removes the account's devices, putting in [removal] what became of each.
 void remove_devices_of(
     GitHubClient& client,
     const std::string& repository,
     long long account_id,
-    const ForgetDevice& forget,
+    const DeviceRecords& records,
     ContributorRemoval& removal
 ) {
-  auto owners = holder::contract::read_device_key_owners({device_keys(client, repository)});
-  std::erase_if(owners, [&](const DeviceKeyOwner& owner) {
-    return owner.account_id != account_id;
-  });
+  const auto owners = holder::contract::read_device_key_owners({device_keys(client, repository)});
   bool stopped = false;
   for (const auto& owner : owners) {
+    if (owner.account_id != account_id) continue;
     auto outcome = DeviceRemoval::StillThere;
     if (!stopped) {
       try {
-        outcome = remove_device(client, repository, owner.deploy_key_id, forget);
+        outcome = remove_device(client, repository, owner.deploy_key_id, records);
       } catch (const GitHubError& error) {
         // One key that won't go doesn't stop the others.
         removal.error = error;
@@ -80,11 +95,34 @@ void remove_devices_of(
       }
     }
     if (outcome == DeviceRemoval::StillThere) {
-      ++removal.devices_left;
+      removal.devices_left.push_back(owner.deploy_key_id);
       continue;
     }
-    ++removal.devices_removed;
-    if (outcome == DeviceRemoval::NotForgotten) ++removal.devices_not_forgotten;
+    removal.devices_removed.push_back(owner.deploy_key_id);
+    if (outcome == DeviceRemoval::NotForgotten)
+      removal.devices_not_forgotten.push_back(owner.deploy_key_id);
+  }
+
+  // Then what only the project's records say is theirs.
+  std::vector<holder::contract::ProjectDevice> recorded;
+  try {
+    recorded = records.list();
+  } catch (const std::exception& error) {
+    spdlog::warn("couldn't read a project's devices: {}", error.what());
+  }
+  for (const auto& device : recorded) {
+    if (device.host_user_id != account_id) continue;
+    // Another repository's key: not this one's to judge. Older records don't say which it is.
+    if (device.repository && !same_name(*device.repository, repository)) continue;
+    const auto id = device.deploy_key_id;
+    if (std::ranges::find(removal.devices_removed, id) != removal.devices_removed.end()) continue;
+    const auto key = std::ranges::find(owners, id, &DeviceKeyOwner::deploy_key_id);
+    if (key == owners.end()) {
+      // Removed before, but not its record.
+      if (!forget_device(records, id)) removal.devices_not_forgotten.push_back(id);
+    } else if (!key->account_id) {
+      removal.devices_unsure.push_back(id);
+    }
   }
 }
 
@@ -110,12 +148,12 @@ std::vector<DeviceKeyOwner> devices_still_syncing(
     GitHubClient& client,
     const std::string& repository
 ) {
-  holder::contract::LeftoverDeviceKeySearch search;
-  search.keys = device_keys(client, repository);
-  for (const auto& account : client.collaborators(repository))
-    search.members.push_back({account.id, account.login});
-  // Only candidates: an organization's team can give access too, so each account is asked about.
-  auto devices = holder::contract::find_leftover_device_keys(search);
+  auto devices = holder::contract::read_device_key_owners({device_keys(client, repository)});
+  std::erase_if(devices, [](const DeviceKeyOwner& device) {
+    return !device.account_id;
+  });
+  // Each account is asked about: someone still listed may only be able to read now, and someone
+  // who isn't may have access through an organization.
   std::map<long long, bool> lost;
   for (const auto& device : devices) {
     const auto account_id = *device.account_id;
@@ -146,7 +184,7 @@ InviteOutcome invite_contributor(
     if (error.kind != ErrorKind::NotFound) throw;
   }
   for (const auto& invitation : client.invitations(repository))
-    if (same_login(invitation.login, login)) return InviteOutcome::AlreadyInvited;
+    if (same_name(invitation.login, login)) return InviteOutcome::AlreadyInvited;
   try {
     return client.invite(repository, login) == InviteResult::Invited ? InviteOutcome::Invited
                                                                      : InviteOutcome::GrantedPush;
@@ -174,7 +212,7 @@ CancelOutcome cancel_invitation(
   if (std::ranges::find(now.invited, invitation.id, &Invitation::id) != now.invited.end())
     return CancelOutcome::StillThere;
   const bool accepted = std::ranges::any_of(now.members, [&](const Contributor& member) {
-    return same_login(member.account.login, invitation.login);
+    return same_name(member.account.login, invitation.login);
   });
   return accepted ? CancelOutcome::AcceptedFirst : CancelOutcome::Cancelled;
 }
@@ -183,36 +221,31 @@ DeviceRemoval remove_device(
     GitHubClient& client,
     const std::string& repository,
     long long deploy_key_id,
-    const ForgetDevice& forget
+    const DeviceRecords& records
 ) {
   // "Not found" can also mean no access, so the full list has to agree that the key is gone.
   if (!client.delete_deploy_key(repository, deploy_key_id) &&
       has_key(client, repository, deploy_key_id))
     return DeviceRemoval::StillThere;
-  try {
-    forget(deploy_key_id);
-  } catch (const holder::contract::NotFound&) {
-    // Never recorded, or another of the owner's devices removed the record first.
-  } catch (const std::exception& error) {
-    spdlog::warn("removed a device from {} but not its record: {}", repository, error.what());
-    return DeviceRemoval::NotForgotten;
-  }
-  return DeviceRemoval::Removed;
+  return forget_device(records, deploy_key_id) ? DeviceRemoval::Removed
+                                               : DeviceRemoval::NotForgotten;
 }
 
 LeftoverRemoval remove_leftover_device(
     GitHubClient& client,
     const std::string& repository,
     long long deploy_key_id,
-    const ForgetDevice& forget
+    const DeviceRecords& records
 ) {
   const auto owners = holder::contract::read_device_key_owners({device_keys(client, repository)});
   const auto device = std::ranges::find(owners, deploy_key_id, &DeviceKeyOwner::deploy_key_id);
-  if (device == owners.end()) return LeftoverRemoval::Gone;
+  if (device == owners.end())
+    return forget_device(records, deploy_key_id) ? LeftoverRemoval::Gone
+                                                 : LeftoverRemoval::NotForgotten;
   // Access may have been given back since the owner was shown the device.
   if (!device->account_id || can_push(client, repository, *device->account_id))
     return LeftoverRemoval::Kept;
-  switch (remove_device(client, repository, deploy_key_id, forget)) {
+  switch (remove_device(client, repository, deploy_key_id, records)) {
   case DeviceRemoval::Removed:
     return LeftoverRemoval::Removed;
   case DeviceRemoval::NotForgotten:
@@ -227,7 +260,7 @@ ContributorRemoval remove_contributor(
     GitHubClient& client,
     const std::string& repository,
     long long account_id,
-    const ForgetDevice& forget
+    const DeviceRecords& records
 ) {
   ContributorRemoval removal;
   // GitHub removes by login, which can have passed to someone else: this one is theirs now.
@@ -238,13 +271,19 @@ ContributorRemoval remove_contributor(
       removal.status = RemovalStatus::IsOwner;
       return removal;
     }
-    client.remove_collaborator(repository, *login);
+    try {
+      client.remove_collaborator(repository, *login);
+    } catch (const GitHubError& error) {
+      if (!may_have_acted(error)) throw;
+      removal.error = error;
+    }
     try {
       const auto now = client.collaborators(repository);
       if (std::ranges::find(now, account_id, &Account::id) != now.end()) {
         removal.status = RemovalStatus::StillThere;
         return removal;
       }
+      removal.error.reset(); // it was done after all
     } catch (const GitHubError& error) {
       removal.status = RemovalStatus::Unconfirmed;
       removal.error = error;
@@ -256,7 +295,7 @@ ContributorRemoval remove_contributor(
       removal.status = RemovalStatus::AccessElsewhere;
       return removal;
     }
-    remove_devices_of(client, repository, account_id, forget, removal);
+    remove_devices_of(client, repository, account_id, records, removal);
   } catch (const GitHubError& error) {
     removal.error = error;
   }

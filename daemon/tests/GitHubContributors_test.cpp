@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 
@@ -31,6 +32,7 @@ const std::string kBase = "/repos/alice/notes";
 struct Fixture {
   std::map<long long, std::string> accounts{{1, "alice"}, {2, "bob"}, {3, "carol"}, {4, "dave"}};
   std::set<long long> members{3, 1, 2};
+  std::set<long long> read_only; // of the members
   std::map<std::string, std::string> elsewhere; // permission through an organization
   std::map<long long, std::string> invited; // by invitation ID
   std::map<long long, std::string> keys{
@@ -47,7 +49,8 @@ struct Fixture {
 
   std::string permission(const std::string& login) const {
     for (const auto id : members)
-      if (accounts.at(id) == login) return id == 1 ? "admin" : "write";
+      if (accounts.at(id) == login)
+        return id == 1 ? "admin" : read_only.contains(id) ? "read" : "write";
     const auto found = elsewhere.find(login);
     return found == elsewhere.end() ? "none" : found->second;
   }
@@ -115,11 +118,27 @@ struct Fixture {
         return std::string("token");
       }
   );
-  github::ForgetDevice forget = [this](long long key_id) {
-    if (forget_fails == 1) throw holder::contract::NotFound("no device recorded");
-    if (forget_fails == 2) throw std::runtime_error("project is locked");
-    forgotten.push_back(key_id);
+  std::vector<holder::contract::ProjectDevice> recorded;
+  github::DeviceRecords records{
+      [this] {
+        return recorded;
+      },
+      [this](long long key_id) {
+        if (forget_fails == 1) throw holder::contract::NotFound("no device recorded");
+        if (forget_fails == 2) throw std::runtime_error("project is locked");
+        forgotten.push_back(key_id);
+        std::erase_if(recorded, [&](const auto& device) {
+          return device.deploy_key_id == key_id;
+        });
+      },
   };
+  void record(long long key_id, long long account_id, std::optional<std::string> repository) {
+    holder::contract::ProjectDevice device;
+    device.deploy_key_id = key_id;
+    device.host_user_id = account_id;
+    device.repository = std::move(repository);
+    recorded.push_back(device);
+  }
 
   bool sent(const std::string& name) const {
     return std::ranges::find(requests, name) != requests.end();
@@ -220,10 +239,10 @@ TEST_CASE("Cancelling an invitation checks that it went", "[github][contributors
 
 TEST_CASE("Removing someone removes their devices and nobody else's", "[github][contributors]") {
   Fixture f;
-  auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+  auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
   CHECK(removal.status == RemovalStatus::Removed);
-  CHECK(removal.devices_removed == 2);
-  CHECK(removal.devices_left == 0);
+  CHECK(removal.devices_removed.size() == 2);
+  CHECK(removal.devices_left.size() == 0);
   CHECK_FALSE(removal.error.has_value());
   CHECK(f.members == std::set<long long>{1, 3});
   CHECK(f.forgotten == std::vector<long long>{20, 21});
@@ -239,7 +258,7 @@ TEST_CASE("Removal goes to the account's login now", "[github][contributors]") {
   f.accounts[2] = "robert";
   f.accounts[4] = "bob";
   f.members.insert(4);
-  CHECK(github::remove_contributor(f.client, kRepo, 2, f.forget).devices_removed == 2);
+  CHECK(github::remove_contributor(f.client, kRepo, 2, f.records).devices_removed.size() == 2);
   CHECK(f.members == std::set<long long>{1, 3, 4});
 }
 
@@ -247,14 +266,23 @@ TEST_CASE("A removal that can't start changes nothing", "[github][contributors]"
   Fixture f;
   SECTION("the owner") {
     CHECK(
-        github::remove_contributor(f.client, "Alice/notes", 1, f.forget).status ==
+        github::remove_contributor(f.client, "Alice/notes", 1, f.records).status ==
         RemovalStatus::IsOwner
     );
+  }
+  SECTION("GitHub refuses") {
+    f.failures["DELETE " + kBase + "/collaborators/bob"] = 403;
+    CHECK(error_of([&] {
+            github::remove_contributor(f.client, kRepo, 2, f.records);
+          }) == ErrorKind::Forbidden);
+    CHECK(f.members.contains(2));
+    CHECK(f.keys.size() == 4);
+    return;
   }
   SECTION("GitHub can't say who the account is") {
     f.failures["GET /user/2"] = 500;
     CHECK(error_of([&] {
-            github::remove_contributor(f.client, kRepo, 2, f.forget);
+            github::remove_contributor(f.client, kRepo, 2, f.records);
           }) == ErrorKind::Unexpected);
   }
   CHECK_FALSE(f.changed_anything());
@@ -272,6 +300,15 @@ TEST_CASE("Devices are kept while their person may still have access", "[github]
     f.elsewhere["bob"] = "write";
     status = RemovalStatus::AccessElsewhere;
   }
+  SECTION("the connection dropped as they were removed, and GitHub hadn't") {
+    f.failures["DELETE " + kBase + "/collaborators/bob"] = 0;
+    status = RemovalStatus::StillThere;
+  }
+  SECTION("the connection dropped, and stays down") {
+    f.failures["DELETE " + kBase + "/collaborators/bob"] = 0;
+    f.failures["GET " + kBase + "/collaborators"] = 0;
+    status = RemovalStatus::Unconfirmed;
+  }
   SECTION("the list can't be read again") {
     f.failures["GET " + kBase + "/collaborators"] = 0;
     status = RemovalStatus::Unconfirmed;
@@ -279,13 +316,11 @@ TEST_CASE("Devices are kept while their person may still have access", "[github]
   SECTION("what they can do now can't be read") {
     f.failures["GET " + kBase + "/collaborators/bob/permission"] = 404;
   }
-  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
   CHECK(removal.status == status);
-  CHECK(removal.devices_removed == 0);
-  CHECK(
-      removal.error.has_value() ==
-      (status == RemovalStatus::Unconfirmed || status == RemovalStatus::Removed)
-  );
+  CHECK(removal.devices_removed.size() == 0);
+  if (status == RemovalStatus::Unconfirmed || status == RemovalStatus::Removed)
+    CHECK(removal.error.has_value());
   CHECK(f.keys.size() == 4);
   CHECK(f.forgotten.empty());
 }
@@ -294,9 +329,9 @@ TEST_CASE("A removal says which devices are left", "[github][contributors]") {
   Fixture f;
   SECTION("one key won't go, and the other still does") {
     f.failures["DELETE " + kBase + "/keys/20"] = 500;
-    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
-    CHECK(removal.devices_removed == 1);
-    CHECK(removal.devices_left == 1);
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+    CHECK(removal.devices_removed.size() == 1);
+    CHECK(removal.devices_left.size() == 1);
     CHECK(removal.error->kind == ErrorKind::Unexpected);
     CHECK(f.forgotten == std::vector<long long>{21});
     // It then shows up as a device that can still sync.
@@ -308,52 +343,100 @@ TEST_CASE("A removal says which devices are left", "[github][contributors]") {
   }
   SECTION("the connection drops: the rest aren't tried") {
     f.failures["DELETE " + kBase + "/keys/20"] = 0;
-    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
-    CHECK(removal.devices_left == 2);
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+    CHECK(removal.devices_left.size() == 2);
     CHECK(removal.error->kind == ErrorKind::Offline);
     CHECK_FALSE(f.sent("DELETE " + kBase + "/keys/21"));
   }
   SECTION("their records can't be removed") {
     f.forget_fails = 2;
-    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
-    CHECK(removal.devices_removed == 2);
-    CHECK(removal.devices_not_forgotten == 2);
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+    CHECK(removal.devices_removed.size() == 2);
+    CHECK(removal.devices_not_forgotten.size() == 2);
   }
   SECTION("a deleted account's keys outlive it") {
     f.accounts.erase(2);
     f.members.erase(2);
-    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.forget);
+    const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
     CHECK(removal.status == RemovalStatus::Removed);
     CHECK(removal.account_gone);
-    CHECK(removal.devices_removed == 2);
+    CHECK(removal.devices_removed.size() == 2);
   }
+}
+
+TEST_CASE(
+    "A removal GitHub did before the connection dropped is finished",
+    "[github][contributors]"
+) {
+  Fixture f;
+  f.failures["DELETE " + kBase + "/collaborators/bob"] = 0;
+  f.members.erase(2);
+  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+  CHECK(removal.status == RemovalStatus::Removed);
+  CHECK(removal.devices_removed == std::vector<long long>{20, 21});
+  CHECK_FALSE(removal.error.has_value());
+}
+
+TEST_CASE(
+    "A removal goes by the project's records too, but not to delete",
+    "[github][contributors]"
+) {
+  Fixture f;
+  f.record(20, 2, "alice/notes");
+  f.record(90, 2, "Alice/Notes"); // by hand on GitHub
+  f.record(19, 2, std::nullopt); // removed from GitHub before, but not here
+  f.record(18, 2, "alice/other");
+  f.record(30, 2, "alice/notes"); // Carol's, whatever the record says
+  f.record(17, 3, "alice/notes");
+  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+  CHECK(removal.devices_removed == std::vector<long long>{20, 21});
+  CHECK(removal.devices_unsure == std::vector<long long>{90});
+  CHECK(removal.devices_not_forgotten.empty());
+  CHECK(f.forgotten == std::vector<long long>{20, 21, 19});
+  CHECK(f.keys.contains(90));
+  CHECK(f.keys.contains(30));
+}
+
+TEST_CASE("Repeating a removal finishes it", "[github][contributors]") {
+  Fixture f;
+  f.record(20, 2, "alice/notes");
+  f.forget_fails = 2;
+  CHECK(
+      github::remove_contributor(f.client, kRepo, 2, f.records).devices_not_forgotten ==
+      std::vector<long long>{20, 21}
+  );
+  f.forget_fails = 0;
+  const auto again = github::remove_contributor(f.client, kRepo, 2, f.records);
+  CHECK(again.status == RemovalStatus::Removed);
+  CHECK(again.devices_not_forgotten.empty());
+  CHECK(f.recorded.empty());
 }
 
 TEST_CASE("Removing one device leaves the person's others", "[github][contributors]") {
   Fixture f;
   SECTION("removed") {
-    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::Removed);
+    CHECK(github::remove_device(f.client, kRepo, 20, f.records) == DeviceRemoval::Removed);
     CHECK(f.forgotten == std::vector<long long>{20});
     CHECK(f.keys.contains(21));
     CHECK(f.members.contains(2));
   }
   SECTION("its key was already gone, so its record goes") {
     f.keys.erase(20);
-    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::Removed);
+    CHECK(github::remove_device(f.client, kRepo, 20, f.records) == DeviceRemoval::Removed);
     CHECK(f.forgotten == std::vector<long long>{20});
   }
   SECTION("GitHub answers not found, but still lists the key") {
     f.failures["DELETE " + kBase + "/keys/20"] = 404;
-    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::StillThere);
+    CHECK(github::remove_device(f.client, kRepo, 20, f.records) == DeviceRemoval::StillThere);
     CHECK(f.forgotten.empty());
   }
   SECTION("not recorded") {
     f.forget_fails = 1;
-    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::Removed);
+    CHECK(github::remove_device(f.client, kRepo, 20, f.records) == DeviceRemoval::Removed);
   }
   SECTION("its record can't be removed") {
     f.forget_fails = 2;
-    CHECK(github::remove_device(f.client, kRepo, 20, f.forget) == DeviceRemoval::NotForgotten);
+    CHECK(github::remove_device(f.client, kRepo, 20, f.records) == DeviceRemoval::NotForgotten);
   }
 }
 
@@ -363,6 +446,11 @@ TEST_CASE("Devices that can still sync are found and checked again", "[github][c
   f.members.erase(2); // removed on GitHub's own site
   REQUIRE(github::devices_still_syncing(f.client, kRepo).size() == 2);
 
+  SECTION("also of someone still listed who can only read now") {
+    f.members.insert(2);
+    f.read_only.insert(2);
+    CHECK(github::devices_still_syncing(f.client, kRepo).size() == 2);
+  }
   SECTION("not when they can push through an organization") {
     f.elsewhere["bob"] = "write";
     CHECK(github::devices_still_syncing(f.client, kRepo).empty());
@@ -377,26 +465,29 @@ TEST_CASE("Devices that can still sync are found and checked again", "[github][c
   }
   SECTION("removed while their person still can't push") {
     CHECK(
-        github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::Removed
+        github::remove_leftover_device(f.client, kRepo, 20, f.records) == LeftoverRemoval::Removed
     );
     CHECK_FALSE(f.keys.contains(20));
-    CHECK(github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::Gone);
+    CHECK(github::remove_leftover_device(f.client, kRepo, 20, f.records) == LeftoverRemoval::Gone);
+    // Asked again, it still removes a record that was left.
+    CHECK(f.forgotten == std::vector<long long>{20, 20});
     f.forget_fails = 2;
     CHECK(
-        github::remove_leftover_device(f.client, kRepo, 21, f.forget) ==
+        github::remove_leftover_device(f.client, kRepo, 21, f.records) ==
         LeftoverRemoval::NotForgotten
     );
   }
   SECTION("kept when access was given back, or the key names nobody") {
     f.members.insert(2);
-    CHECK(github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::Kept);
-    CHECK(github::remove_leftover_device(f.client, kRepo, 90, f.forget) == LeftoverRemoval::Kept);
+    CHECK(github::remove_leftover_device(f.client, kRepo, 20, f.records) == LeftoverRemoval::Kept);
+    CHECK(github::remove_leftover_device(f.client, kRepo, 90, f.records) == LeftoverRemoval::Kept);
     CHECK_FALSE(f.changed_anything());
   }
   SECTION("still there when GitHub won't delete it") {
     f.failures["DELETE " + kBase + "/keys/20"] = 404;
     CHECK(
-        github::remove_leftover_device(f.client, kRepo, 20, f.forget) == LeftoverRemoval::StillThere
+        github::remove_leftover_device(f.client, kRepo, 20, f.records) ==
+        LeftoverRemoval::StillThere
     );
   }
 }
