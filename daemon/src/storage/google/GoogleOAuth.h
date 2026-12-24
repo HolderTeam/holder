@@ -1,5 +1,7 @@
 #pragma once
 
+#include "auth/OAuthRequest.h"
+
 #include <string>
 
 namespace holder::storage::google {
@@ -11,15 +13,6 @@ namespace holder::storage::google {
 struct GoogleOAuthClient {
   std::string client_id;
   std::string client_secret;
-};
-
-// PKCE (RFC 7636): code_verifier is the secret the daemon keeps for the lifetime of one
-// connect attempt; code_challenge is the value sent in the authorization URL. Using PKCE
-// means the (not-really-confidential, for a Desktop app client) client_secret isn't the
-// only thing standing between a leaked authorization code and a real token.
-struct PkceChallenge {
-  std::string code_verifier;
-  std::string code_challenge;
 };
 
 struct GoogleTokenResponse {
@@ -39,12 +32,9 @@ struct GoogleTokenResponse {
 // never a value).
 GoogleOAuthClient google_oauth_client_from_env();
 
-PkceChallenge generate_pkce_challenge();
-
-// An opaque random string for OAuth's `state` parameter (CSRF protection) -- the
-// callback route must reject any request whose `state` doesn't match what the
-// corresponding authorize call generated.
-std::string generate_state();
+using holder::auth::oauth::generate_pkce_challenge;
+using holder::auth::oauth::generate_state;
+using holder::auth::oauth::PkceChallenge;
 
 std::string build_authorization_url(
     const GoogleOAuthClient& client,
