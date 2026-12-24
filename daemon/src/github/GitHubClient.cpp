@@ -201,6 +201,13 @@ AccountAccess GitHubClient::account_access(const std::string& repository, long l
   return access;
 }
 
+bool GitHubClient::account_exists(const std::string& login) {
+  const auto response = send({"GET", "/users/" + checked_login(login), {}});
+  if (response.status == 404) return false;
+  if (!succeeded(response)) throw error_from(response);
+  return true;
+}
+
 InviteResult GitHubClient::invite(const std::string& repository, const std::string& login) {
   const auto response = send_ok({
       "PUT",
