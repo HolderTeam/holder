@@ -80,6 +80,7 @@ HttpResponse send_request(
   out.status = static_cast<int>(response.result_int());
   out.body = response.body();
   out.rate_limit_used_up = response["X-RateLimit-Remaining"] == "0";
+  out.location = response[http::field::location];
   const std::string retry_after = response[http::field::retry_after];
   int seconds = 0;
   const auto* end = retry_after.data() + retry_after.size();

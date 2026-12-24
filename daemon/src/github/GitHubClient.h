@@ -21,8 +21,12 @@ enum class ErrorKind {
   RateLimited,
   Offline, // GitHub couldn't be reached; whether it acted is unknown
   KeyInUse, // the key is already on another repository or account, so can't work here
+  KeyringUnavailable, // this device's secret store, which keeps the sign-in, couldn't be used
   Unexpected,
 };
+
+// Whether nothing else will work either until this is put right, or has passed.
+bool stops_everything(ErrorKind kind);
 
 struct GitHubError : std::runtime_error {
   GitHubError(ErrorKind error_kind, const std::string& message)
@@ -45,11 +49,13 @@ struct AccountAccess {
   std::string permission; // admin, write, read or none
 };
 
-enum class RepositoryAccess { Admin, Write, Read, NotVisible };
+// Unknown when GitHub shows the repository but not what the account may do there.
+enum class RepositoryAccess { Admin, Write, Read, NotVisible, Unknown };
 
 struct Invitation {
   long long id = 0;
   std::string login;
+  bool expired = false; // it can't be accepted any more
 };
 
 enum class InviteResult { Invited, AlreadyHasAccess };
@@ -81,14 +87,23 @@ struct Issue {
 };
 
 // Every call throws GitHubError when it fails. A repository is owner/repo; one that isn't, or a
-// login that can't be one, is std::invalid_argument and never reaches GitHub.
+// login that can't be one, is std::invalid_argument and never reaches GitHub. A renamed repository
+// can still be reached by its old name.
 class GitHubClient {
  public:
   // [access_token] is asked for before each request, so it can refresh one that has expired.
-  GitHubClient(Transport transport, std::function<std::string()> access_token);
+  // [token_refused] is told when GitHub doesn't accept one, and whether that's the [second] time
+  // for this request. It returns whether to ask for another and try again.
+  GitHubClient(
+      Transport transport,
+      std::function<std::string()> access_token,
+      std::function<bool(const std::string& token, bool second)> token_refused = {}
+  );
 
   Account authenticated_user();
   RepositoryAccess repository_access(const std::string& repository);
+  // A person or an organization.
+  Account repository_owner(const std::string& repository);
 
   // The repository's own collaborators, with its owner; not those with access through an
   // organization, which only permission() tells.
@@ -141,11 +156,13 @@ class GitHubClient {
   );
 
  private:
-  HttpResponse send(const HttpRequest& request);
+  HttpResponse send(HttpRequest request);
+  HttpResponse send_as_account(const HttpRequest& request);
   HttpResponse send_ok(const HttpRequest& request);
 
   Transport transport_;
   std::function<std::string()> access_token_;
+  std::function<bool(const std::string&, bool)> token_refused_;
 };
 
 } // namespace holder::github

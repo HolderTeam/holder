@@ -61,6 +61,10 @@ TEST_CASE("GitHub's refusals say what to do about them", "[github]") {
   // GitHub also answers 403 once a limit is used up.
   CHECK(refused({403, "", {}, true}).kind == ErrorKind::RateLimited);
   CHECK(refused({403, "", 60, false}).kind == ErrorKind::RateLimited);
+  CHECK(
+      refused({403, R"({"message":"You have exceeded a secondary rate limit."})", {}, false})
+          .kind == ErrorKind::RateLimited
+  );
   // An answer that isn't what GitHub documents.
   CHECK(refused({200, "<html>", {}, false}).kind == ErrorKind::Unexpected);
   CHECK(refused({200, "{}", {}, false}).kind == ErrorKind::Unexpected);
@@ -70,6 +74,57 @@ TEST_CASE("GitHub's refusals say what to do about them", "[github]") {
   CHECK(error_of([&] {
           client.authenticated_user();
         }).kind == ErrorKind::Offline);
+}
+
+TEST_CASE("A renamed repository is still found by its old name", "[github]") {
+  FakeGitHub fake;
+  auto client = fake.client();
+  const auto moved = [&](int status, const std::string& location) {
+    fake.answers.push_back({status, "{}", {}, false, location});
+  };
+  SECTION("each page of a list, and changes too") {
+    moved(301, "https://api.github.com/repositories/5/keys");
+    fake.answer(200, keys_page(1, 100));
+    moved(301, "https://api.github.com/repositories/5/keys?per_page=100&page=2");
+    fake.answer(200, keys_page(101, 1));
+    CHECK(client.deploy_keys(kRepo).size() == 101);
+    CHECK(fake.requests[1].target == "/repositories/5/keys?per_page=100&page=1");
+    CHECK(fake.requests[3].target == "/repositories/5/keys?per_page=100&page=2");
+    moved(307, "/repositories/5/keys/7");
+    fake.answer(204);
+    CHECK(client.delete_deploy_key(kRepo, 7));
+    CHECK(fake.requests.back().method == "DELETE");
+    CHECK(fake.requests.back().target == "/repositories/5/keys/7");
+  }
+  SECTION("but nowhere else, and not for ever") {
+    for (const auto* elsewhere :
+         {"https://example.com/repos/alice/notes",
+          "https://api.github.com.example/x",
+          "//example.com/x",
+          "/a b",
+          ""}) {
+      CAPTURE(elsewhere);
+      const auto sent = fake.requests.size();
+      moved(301, elsewhere);
+      CHECK(error_of([&] {
+              client.repository_access(kRepo);
+            }).status == 301);
+      CHECK(fake.requests.size() == sent + 1);
+    }
+    for (int i = 0; i < 4; ++i)
+      moved(302, "/repos/alice/notes");
+    CHECK(error_of([&] {
+            client.repository_access(kRepo);
+          }).status == 302);
+    CHECK(fake.answers.empty());
+  }
+}
+
+TEST_CASE("Access GitHub doesn't mention is unknown", "[github]") {
+  FakeGitHub fake;
+  auto client = fake.client();
+  fake.answer(200, R"({"id":5,"owner":{"id":1,"login":"alice"}})");
+  CHECK(client.repository_access(kRepo) == github::RepositoryAccess::Unknown);
 }
 
 TEST_CASE("Only names GitHub could have go into a request's path", "[github]") {
@@ -99,7 +154,7 @@ TEST_CASE("Repository access comes from the account's permissions there", "[gith
           access(403, "");
         }).kind == ErrorKind::Forbidden);
   CHECK(error_of([&] {
-          access(200, "{}");
+          access(200, "<html>");
         }).kind == ErrorKind::Unexpected);
   CHECK(fake.requests[0].target == "/repos/alice/notes");
   // Asked for anew each time, so an expired token can be replaced between requests.

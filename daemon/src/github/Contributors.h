@@ -33,7 +33,7 @@ std::vector<holder::contract::DeviceKeyOwner> devices_still_syncing(
 
 enum class InviteOutcome {
   Invited,
-  AlreadyInvited, // and hasn't accepted yet; no second invitation was sent
+  AlreadyInvited, // and can still accept; no second invitation was sent
   AlreadyContributor, // can push already, so was left alone: inviting would change their role
   GrantedPush, // had access without push, and GitHub gave it at once
   NoSuchAccount,
@@ -45,7 +45,12 @@ InviteOutcome invite_contributor(
     const std::string& login
 );
 
-enum class CancelOutcome { Cancelled, AcceptedFirst, StillThere };
+enum class CancelOutcome {
+  Cancelled,
+  AcceptedFirst,
+  StillThere,
+  Unconfirmed, // GitHub was asked, but whether it's gone couldn't be read
+};
 
 CancelOutcome cancel_invitation(
     GitHubClient& client,
@@ -94,6 +99,7 @@ LeftoverRemoval remove_leftover_device(
 enum class RemovalStatus {
   Removed,
   IsOwner, // nothing changed
+  IsYourself, // nothing changed: the signed-in account would lose its own access
   StillThere, // GitHub was asked, but still lists them
   AccessElsewhere, // removed, but can still push through an organization, so keeps their devices
   Unconfirmed, // GitHub was asked, but whether they're gone couldn't be read

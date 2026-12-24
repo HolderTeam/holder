@@ -47,6 +47,7 @@ struct Fixture {
   github::SharingSettings settings{dir / "sharing.json"};
   std::vector<github::SharedProject> projects{{"p1", "git@github.com:alice/notes.git"}};
   bool signed_in = true;
+  long long account_id = 1;
   std::map<std::string, std::string> access{{"alice/notes", "admin"}, {"alice/more", "admin"}};
   std::map<std::string, std::vector<json>> issues;
   std::map<std::string, json> keys; // by repository, each a list
@@ -108,16 +109,19 @@ struct Fixture {
   github::DeviceRequestMonitor monitor() {
     return {
         settings,
-        {.client = [this]() -> std::optional<github::GitHubClient> {
+        {.client = [this]() -> std::optional<github::SignedInClient> {
            if (!signed_in) return std::nullopt;
-           return github::GitHubClient(
-               [this](const github::HttpRequest& request, const std::string&) {
-                 return respond(request);
-               },
-               [] {
-                 return std::string("token");
-               }
-           );
+           return github::SignedInClient{
+               account_id,
+               github::GitHubClient(
+                   [this](const github::HttpRequest& request, const std::string&) {
+                     return respond(request);
+                   },
+                   [] {
+                     return std::string("token");
+                   }
+               )
+           };
          },
          .projects =
              [this] {
@@ -147,7 +151,11 @@ TEST_CASE("A GitHub repository is recognised in a project's remote", "[github][r
         "git@github.com:alice/notes.git/",
         "ssh://git@github.com/alice/notes.git",
         "ssh://git@ssh.github.com:443/alice/notes.git",
-        "https://github.com/alice/notes"}) {
+        "https://github.com/alice/notes",
+        "https://alice@github.com/alice/notes.git",
+        "https://alice:token@GitHub.com:443/alice/notes.git",
+        "SSH://git@GitHub.com:22/alice/notes.git",
+        "org-1@github.com:alice/notes.git"}) {
     CAPTURE(remote);
     CHECK(github::github_repository(remote) == "alice/notes");
   }
@@ -156,6 +164,11 @@ TEST_CASE("A GitHub repository is recognised in a project's remote", "[github][r
         "/srv/git/notes",
         "git@gitlab.com:alice/notes.git",
         "https://github.com.example/alice/notes",
+        "https://github.com@example.com/alice/notes",
+        "https://github.com:8443/alice/notes",
+        "git@example.com:github.com/notes",
+        "/srv/git@github.com:alice/notes",
+        "file:///github.com/alice/notes",
         "https://example.com/github.com/alice/notes",
         "git@github.com:notes",
         "git@github.com:alice/team/notes"}) {
@@ -206,6 +219,20 @@ TEST_CASE("Device requests wait for the owner unless told otherwise", "[github][
   monitor.check();
   CHECK(monitor.requests().pending.empty());
   CHECK(f.requests.size() == sent);
+}
+
+TEST_CASE("Another account doesn't see the last one's requests", "[github][requests]") {
+  Fixture f;
+  f.issues["alice/notes"] = {request_issue(3, "alice/notes")};
+  auto monitor = f.monitor();
+  monitor.check();
+  REQUIRE(monitor.requests().pending.size() == 1);
+  f.account_id = 9;
+  f.failures["GET /repos/alice/notes"] = {};
+  monitor.check();
+  CHECK(monitor.requests().pending.empty());
+  CHECK_FALSE(monitor.requests().checked_at.has_value());
+  CHECK(monitor.requests().problem == ErrorKind::Offline);
 }
 
 TEST_CASE("Only a repository's admin is asked about its devices", "[github][requests]") {

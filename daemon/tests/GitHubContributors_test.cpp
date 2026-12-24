@@ -35,6 +35,9 @@ struct Fixture {
   std::set<long long> read_only; // of the members
   std::map<std::string, std::string> elsewhere; // permission through an organization
   std::map<long long, std::string> invited; // by invitation ID
+  std::set<long long> expired; // of those
+  long long owner = 1;
+  long long signed_in = 1;
   std::map<long long, std::string> keys{
       {20, "Holder — alice/notes — Pixel 6 (bob, #2)"},
       {21, "Holder — alice/notes — Laptop (bob, #2)"},
@@ -81,6 +84,12 @@ struct Fixture {
       }
       if (name == "DELETE " + at) return answer(members.erase(id) ? 204 : 404);
     }
+    if (name == "GET /user")
+      return answer(200, {{"id", signed_in}, {"login", accounts.at(signed_in)}});
+    if (name == "GET " + kBase) {
+      const auto login = accounts.contains(owner) ? accounts.at(owner) : "team";
+      return answer(200, {{"owner", {{"id", owner}, {"login", login}}}});
+    }
     json list = json::array();
     if (name == "GET " + kBase + "/collaborators") {
       for (const auto id : members)
@@ -89,7 +98,11 @@ struct Fixture {
     }
     if (name == "GET " + kBase + "/invitations") {
       for (const auto& [id, login] : invited)
-        list.push_back({{"id", id}, {"invitee", {{"id", 9}, {"login", login}}}});
+        list.push_back(
+            {{"id", id},
+             {"invitee", {{"id", 9}, {"login", login}}},
+             {"expired", expired.contains(id)}}
+        );
       return answer(200, list);
     }
     if (name == "GET " + kBase + "/keys") {
@@ -167,14 +180,14 @@ TEST_CASE("Contributors are listed with the owner first", "[github][contributors
   Fixture f;
   f.accounts = {{1, "Zoe"}, {2, "bob"}, {3, "Alice"}};
   f.invited = {{7, "dave"}, {8, "Carol"}};
-  // The owner's login in the repository's name may differ in case.
+  // The owner has renamed since the project's remote was set.
   const auto found = github::list_contributors(f.client, kRepo);
   REQUIRE(found.members.size() == 3);
-  CHECK(found.members[0].account.login == "Alice");
+  CHECK(found.members[0].account.login == "Zoe");
   CHECK(found.members[0].owner);
-  CHECK(found.members[1].account.login == "bob");
+  CHECK(found.members[1].account.login == "Alice");
   CHECK_FALSE(found.members[1].owner);
-  CHECK(found.members[2].account.id == 1);
+  CHECK(found.members[2].account.id == 2);
   REQUIRE(found.invited.size() == 2);
   CHECK(found.invited[0].login == "Carol");
 }
@@ -186,6 +199,14 @@ TEST_CASE("Inviting someone says how it stands", "[github][contributors]") {
     f.requests.clear();
     CHECK(github::invite_contributor(f.client, kRepo, "Dave") == InviteOutcome::AlreadyInvited);
     CHECK_FALSE(f.changed_anything());
+  }
+  SECTION("again, once an invitation has expired") {
+    f.invited[7] = "dave";
+    f.expired.insert(7);
+    CHECK(github::list_contributors(f.client, kRepo).invited[0].expired);
+    CHECK(github::invite_contributor(f.client, kRepo, "dave") == InviteOutcome::Invited);
+    CHECK_FALSE(f.invited.contains(7));
+    CHECK(f.invited.contains(500));
   }
   SECTION("already able to push: their role isn't touched") {
     CHECK(github::invite_contributor(f.client, kRepo, "bob") == InviteOutcome::AlreadyContributor);
@@ -235,6 +256,21 @@ TEST_CASE("Cancelling an invitation checks that it went", "[github][contributors
     f.ignored.insert("DELETE " + kBase + "/invitations/7");
     CHECK(github::cancel_invitation(f.client, kRepo, {7, "dave"}) == CancelOutcome::StillThere);
   }
+  SECTION("the connection drops, but it was cancelled") {
+    f.failures["DELETE " + kBase + "/invitations/7"] = 0;
+    f.invited.clear();
+    CHECK(github::cancel_invitation(f.client, kRepo, {7, "dave"}) == CancelOutcome::Cancelled);
+  }
+  SECTION("what happened can't be read") {
+    f.failures["GET " + kBase + "/invitations"] = 0;
+    CHECK(github::cancel_invitation(f.client, kRepo, {7, "dave"}) == CancelOutcome::Unconfirmed);
+  }
+  SECTION("refused") {
+    f.failures["DELETE " + kBase + "/invitations/7"] = 403;
+    CHECK(error_of([&] {
+            github::cancel_invitation(f.client, kRepo, {7, "dave"});
+          }) == ErrorKind::Forbidden);
+  }
 }
 
 TEST_CASE("Removing someone removes their devices and nobody else's", "[github][contributors]") {
@@ -266,8 +302,15 @@ TEST_CASE("A removal that can't start changes nothing", "[github][contributors]"
   Fixture f;
   SECTION("the owner") {
     CHECK(
-        github::remove_contributor(f.client, "Alice/notes", 1, f.records).status ==
-        RemovalStatus::IsOwner
+        github::remove_contributor(f.client, kRepo, 1, f.records).status == RemovalStatus::IsOwner
+    );
+  }
+  SECTION("yourself, on an organization's repository") {
+    f.owner = 50;
+    f.signed_in = 2;
+    CHECK(
+        github::remove_contributor(f.client, kRepo, 2, f.records).status ==
+        RemovalStatus::IsYourself
     );
   }
   SECTION("GitHub refuses") {

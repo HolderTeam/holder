@@ -19,27 +19,40 @@ namespace {
 constexpr int kCheckIntervalSeconds = 300;
 constexpr std::size_t kMaxAdded = 50;
 
-// Whether nothing else will work either until this is put right.
-bool stops_everything(ErrorKind kind) {
-  return kind == ErrorKind::Unauthorized || kind == ErrorKind::RateLimited ||
-         kind == ErrorKind::Offline;
+std::string lower(std::string_view text) {
+  std::string out(text);
+  std::ranges::transform(out, out.begin(), [](char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+  });
+  return out;
 }
 
 } // namespace
 
 std::optional<std::string> github_repository(const std::string& remote_url) {
+  // Git's forms: scheme://[user@]host[:port]/path, and [user@]host:path for SSH.
   std::string_view rest = remote_url;
-  bool on_github = false;
-  for (const std::string_view start :
-       {"git@github.com:",
-        "ssh://git@github.com/",
-        "ssh://git@ssh.github.com:443/",
-        "https://github.com/"}) {
-    if (!rest.starts_with(start)) continue;
-    rest.remove_prefix(start.size());
-    on_github = true;
-    break;
+  std::string scheme;
+  char path_after = ':';
+  if (const auto end = rest.find("://"); end != std::string_view::npos) {
+    scheme = lower(rest.substr(0, end));
+    rest.remove_prefix(end + 3);
+    path_after = '/';
   }
+  const auto end = rest.find(path_after);
+  if (end == std::string_view::npos) return std::nullopt;
+  auto host = rest.substr(0, end);
+  if (host.find('/') != std::string_view::npos)
+    return std::nullopt; // a path that happens to have a colon
+  rest.remove_prefix(end + 1);
+  if (const auto user = host.rfind('@'); user != std::string_view::npos)
+    host.remove_prefix(user + 1);
+  const auto name = lower(host);
+  const bool on_github = scheme.empty()    ? name == "github.com"
+                         : scheme == "ssh" ? name == "github.com" || name == "github.com:22" ||
+                                                 name == "ssh.github.com:443"
+                                           : scheme == "https" &&
+                                                 (name == "github.com" || name == "github.com:443");
   if (!on_github) return std::nullopt;
   if (rest.ends_with('/')) rest.remove_suffix(1);
   if (rest.ends_with(".git")) rest.remove_suffix(4);
@@ -85,6 +98,13 @@ int DeviceRequestMonitor::check() {
     return kCheckIntervalSeconds;
   }
 
+  if (account_id_ != client->account_id) {
+    // What another account could see and had done isn't this one's.
+    account_id_ = client->account_id;
+    left_open_.clear();
+    std::lock_guard lock(state_mutex_);
+    state_ = {};
+  }
   const auto before = requests().pending;
   std::vector<PendingRequest> pending;
   std::optional<ErrorKind> problem;
@@ -99,7 +119,7 @@ int DeviceRequestMonitor::check() {
   for (const auto& [project_id, repository] : shared) {
     if (!stopped) {
       try {
-        auto found = check_project(*client, project_id, repository);
+        auto found = check_project(client->client, project_id, repository);
         std::ranges::move(found.pending, std::back_inserter(pending));
         if (found.stopped) failed(repository, *found.stopped);
         continue;

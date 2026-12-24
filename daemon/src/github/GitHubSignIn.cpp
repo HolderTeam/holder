@@ -4,6 +4,7 @@
 #include "identity/Uuid.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <condition_variable>
@@ -41,6 +42,25 @@ GitHubError sign_in_needed() { return {ErrorKind::Unauthorized, "Sign in to GitH
 
 GitHubError unreadable() {
   return {ErrorKind::Unexpected, "GitHub's sign-in answer couldn't be read."};
+}
+
+GitHubError rate_limited(const HttpResponse& response) {
+  GitHubError error(ErrorKind::RateLimited, "GitHub is limiting sign-ins. Try again later.");
+  error.status = response.status;
+  error.retry_after_seconds = response.retry_after_seconds;
+  return error;
+}
+
+// What [use] does with the secret store, whose failures callers get as a GitHubError.
+template <class Use> auto with_secrets(Use use) {
+  try {
+    return use();
+  } catch (const std::exception& error) {
+    throw GitHubError(
+        ErrorKind::KeyringUnavailable,
+        std::string("Couldn't use this device's saved GitHub sign-in: ") + error.what()
+    );
+  }
 }
 
 // GitHub's own name for a problem, or empty for none it named.
@@ -89,12 +109,7 @@ SignInProgress GitHubSignIn::start() {
   const auto answer = parsed(response);
   if (error_in(answer) == "device_flow_disabled")
     throw GitHubError(ErrorKind::Forbidden, "GitHub sign-in isn't turned on for Holder's app.");
-  if (response.status == 429) {
-    GitHubError error(ErrorKind::RateLimited, "GitHub is limiting sign-ins. Try again later.");
-    error.status = response.status;
-    error.retry_after_seconds = response.retry_after_seconds;
-    throw error;
-  }
+  if (response.status == 429) throw rate_limited(response);
 
   SignInProgress progress;
   std::string device_code;
@@ -252,7 +267,10 @@ void GitHubSignIn::finish_locked(SignInStatus status, const std::string& message
 
 std::optional<GitHubSignIn::Session>& GitHubSignIn::load_locked() {
   if (loaded_) return session_;
-  if (const auto stored = secrets_.get(kService, kStoredAccount)) {
+  const auto stored = with_secrets([&] {
+    return secrets_.get(kService, kStoredAccount);
+  });
+  if (stored) {
     // One that can't be read is as good as signed out: signing in again replaces it.
     const auto saved = json::parse(stored->secret, nullptr, false);
     try {
@@ -284,7 +302,9 @@ void GitHubSignIn::save_locked() {
       {"rejected", session_->rejected},
   };
   const auto now = options_.now();
-  secrets_.set(kService, kStoredAccount, saved.dump(), "", now, now);
+  with_secrets([&] {
+    secrets_.set(kService, kStoredAccount, saved.dump(), "", now, now);
+  });
   unsaved_ = false;
 }
 
@@ -302,19 +322,24 @@ void GitHubSignIn::sign_out() {
     finish_locked(SignInStatus::Cancelled, {});
     worker_.request_stop();
   }
-  secrets_.remove(kService, kStoredAccount);
+  with_secrets([&] {
+    secrets_.remove(kService, kStoredAccount);
+  });
   session_.reset();
   loaded_ = true;
   unsaved_ = false;
 }
 
 std::string GitHubSignIn::access_token() {
-  // Held while refreshing: a refresh token works once, so two callers can't both use it.
-  std::lock_guard lock(state_mutex_);
-  auto& session = load_locked();
-  if (!session || session->rejected) throw sign_in_needed();
-  if (unsaved_) save_locked();
-  const auto& tokens = session->tokens;
+  std::lock_guard refreshing(refresh_mutex_);
+  Tokens tokens;
+  {
+    std::lock_guard lock(state_mutex_);
+    const auto& session = load_locked();
+    if (!session || session->rejected) throw sign_in_needed();
+    if (unsaved_) save_locked();
+    tokens = session->tokens;
+  }
   if (tokens.expires_at == 0 || options_.now() < tokens.expires_at - kRefreshEarlySeconds)
     return tokens.access;
 
@@ -331,27 +356,59 @@ std::string GitHubSignIn::access_token() {
     } catch (const TransportError& failure) {
       throw GitHubError(ErrorKind::Offline, failure.what());
     }
+    if (response.status == 429) throw rate_limited(response);
     refreshed = tokens_in(response, error);
   }
+
+  std::lock_guard lock(state_mutex_);
+  if (!session_ || session_->tokens.access != tokens.access) {
+    // Signed out meanwhile, or in again.
+    if (!session_ || session_->rejected) throw sign_in_needed();
+    return session_->tokens.access;
+  }
   if (refreshed) {
-    session->tokens = std::move(*refreshed);
+    session_->tokens = std::move(*refreshed);
     save_locked();
-    return session->tokens.access;
+    return session_->tokens.access;
   }
   // GitHub also says incorrect_client_credentials for a refresh token it doesn't know.
   if (error == "bad_refresh_token" || error == "incorrect_client_credentials") {
-    session->rejected = true;
+    session_->rejected = true;
     save_locked();
     throw sign_in_needed();
   }
   throw unreadable();
 }
 
+bool GitHubSignIn::token_refused(const std::string& token, bool second) {
+  std::lock_guard lock(state_mutex_);
+  if (!session_ || session_->rejected) return false;
+  if (session_->tokens.access != token) return true; // replaced since it was sent
+  if (!second && !session_->tokens.refresh.empty()) {
+    // Refreshing settles whether the sign-in is still good, or only this token isn't.
+    session_->tokens.expires_at = 1;
+    return true;
+  }
+  session_->rejected = true;
+  try {
+    save_locked();
+  } catch (const GitHubError& error) {
+    spdlog::warn("couldn't save that GitHub refused the sign-in: {}", error.what());
+  }
+  return false;
+}
+
 GitHubClient GitHubSignIn::client(std::function<void()> before_each) {
-  return {options_.api, [this, before_each = std::move(before_each)] {
-            if (before_each) before_each();
-            return access_token();
-          }};
+  return {
+      options_.api,
+      [this, before_each = std::move(before_each)] {
+        if (before_each) before_each();
+        return access_token();
+      },
+      [this](const std::string& token, bool second) {
+        return token_refused(token, second);
+      },
+  };
 }
 
 } // namespace holder::github

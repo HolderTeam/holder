@@ -13,6 +13,7 @@ namespace holder::message {
 namespace {
 
 constexpr std::string_view kHeader = "Holder device key request";
+constexpr std::string_view kRepositoryField = "Repository";
 constexpr std::string_view kTitleStart = "Holder — ";
 constexpr std::string_view kTitleSeparator = " — ";
 // The longest device name a key's title holds, in characters.
@@ -106,12 +107,18 @@ Keys keys_in(std::string_view text) {
 // Every different value [text] gives for the field [name].
 std::set<std::string> field_values(std::string_view text, std::string_view name) {
   std::set<std::string> values;
-  for (const auto line : lines_of(text, std::string_view::npos)) {
-    auto field = without_leading(line, kQuote);
+  const auto lines = lines_of(text, std::string_view::npos);
+  for (std::size_t at = 0; at < lines.size(); ++at) {
+    auto field = without_leading(lines[at], kQuote);
     if (!field.starts_with(name)) continue;
     field.remove_prefix(name.size());
     if (!field.starts_with(':')) continue;
     field = without_trailing(without_leading(field.substr(1), kSpace), kSpace);
+    if (field.empty() && name == kRepositoryField && at + 1 < lines.size()) {
+      // A mail client moves a long name onto the next line whole.
+      const auto next = without_trailing(without_leading(lines[at + 1], kQuote), kSpace);
+      if (is_repository(std::string(next))) field = next;
+    }
     if (!field.empty()) values.emplace(field);
   }
   return values;
@@ -148,7 +155,7 @@ DeviceRequestTextReading read_device_request(const std::string& text) {
   if (keys.complete.empty()) return {NoKey, {}};
   if (keys.any_incomplete) return {Incomplete, {}};
   const auto names = field_values(text, "Device");
-  const auto repositories = field_values(text, "Repository");
+  const auto repositories = field_values(text, kRepositoryField);
   if (keys.complete.size() > 1 || names.size() > 1 || repositories.size() > 1)
     return {Ambiguous, {}};
   try {

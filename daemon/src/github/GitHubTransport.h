@@ -21,6 +21,7 @@ struct HttpResponse {
   std::string body;
   std::optional<int> retry_after_seconds;
   bool rate_limit_used_up = false;
+  std::string location; // where a redirect points
 };
 
 // GitHub couldn't be reached, or didn't answer in time. Whether it acted on the request is unknown.

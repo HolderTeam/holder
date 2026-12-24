@@ -31,7 +31,8 @@ struct SignInProgress {
 
 struct SignedInAccount {
   Account account;
-  // GitHub no longer accepts the sign-in: it was revoked, or unused for months.
+  // GitHub no longer accepts the sign-in: it was revoked, or unused for months. Known once
+  // something has asked GitHub since.
   bool needs_sign_in = false;
 };
 
@@ -68,7 +69,7 @@ class GitHubSignIn {
   void sign_out();
 
   // A token that's good now, refreshed if need be. Throws GitHubError: Unauthorized when the
-  // person has to sign in again.
+  // person has to sign in again. Only others wanting a token wait for a refresh.
   std::string access_token();
   // A client that acts as the signed-in account. [before_each] runs ahead of every request and
   // can throw GitHubError to stop there, as when the daemon is closing.
@@ -103,6 +104,8 @@ class GitHubSignIn {
   );
   void finish(const std::string& id, SignInStatus status, const std::string& message = {});
   void finish_locked(SignInStatus status, const std::string& message);
+  // Told that GitHub didn't accept [token]; returns whether to try with another.
+  bool token_refused(const std::string& token, bool second);
   std::optional<Session>& load_locked();
   void save_locked();
 
@@ -110,6 +113,9 @@ class GitHubSignIn {
   SignInOptions options_;
   // Held to start or stop the worker, and never while holding state_mutex_.
   std::mutex worker_mutex_;
+  // Held while refreshing, before state_mutex_: a refresh token works once, so two callers can't
+  // both use it.
+  std::mutex refresh_mutex_;
   mutable std::mutex state_mutex_;
   bool loaded_ = false;
   bool unsaved_ = false;

@@ -20,10 +20,6 @@ std::string lower(std::string text) {
 
 bool same_name(const std::string& a, const std::string& b) { return lower(a) == lower(b); }
 
-bool is_owner(const std::string& repository, const std::string& login) {
-  return same_name(repository.substr(0, repository.find('/')), login);
-}
-
 bool lets_push(const std::string& permission) {
   return holder::contract::read_push_permission(permission).can_push;
 }
@@ -46,12 +42,6 @@ std::vector<holder::contract::RepositoryDeviceKey> device_keys(
 bool has_key(GitHubClient& client, const std::string& repository, long long key_id) {
   const auto keys = client.deploy_keys(repository);
   return std::ranges::find(keys, key_id, &DeployKey::id) != keys.end();
-}
-
-// Whether nothing else will work either until this is put right.
-bool stops_everything(ErrorKind kind) {
-  return kind == ErrorKind::Unauthorized || kind == ErrorKind::RateLimited ||
-         kind == ErrorKind::Offline;
 }
 
 // Whether GitHub may have done what was asked although the request failed.
@@ -130,8 +120,10 @@ void remove_devices_of(
 
 Contributors list_contributors(GitHubClient& client, const std::string& repository) {
   Contributors found;
+  // By ID: the name in the project's remote can be from before a rename.
+  const auto owner_id = client.repository_owner(repository).id;
   for (auto& account : client.collaborators(repository)) {
-    const bool owner = is_owner(repository, account.login);
+    const bool owner = account.id == owner_id;
     found.members.push_back({std::move(account), owner});
   }
   std::ranges::sort(found.members, {}, [](const Contributor& member) {
@@ -184,7 +176,11 @@ InviteOutcome invite_contributor(
     if (error.kind != ErrorKind::NotFound) throw;
   }
   for (const auto& invitation : client.invitations(repository))
-    if (same_name(invitation.login, login)) return InviteOutcome::AlreadyInvited;
+    if (same_name(invitation.login, login)) {
+      if (!invitation.expired) return InviteOutcome::AlreadyInvited;
+      // It's no use to them any more, and could be in the way of a new one.
+      client.cancel_invitation(repository, invitation.id);
+    }
   try {
     return client.invite(repository, login) == InviteResult::Invited ? InviteOutcome::Invited
                                                                      : InviteOutcome::GrantedPush;
@@ -207,14 +203,24 @@ CancelOutcome cancel_invitation(
     const std::string& repository,
     const Invitation& invitation
 ) {
-  client.cancel_invitation(repository, invitation.id);
-  const auto now = list_contributors(client, repository);
-  if (std::ranges::find(now.invited, invitation.id, &Invitation::id) != now.invited.end())
-    return CancelOutcome::StillThere;
-  const bool accepted = std::ranges::any_of(now.members, [&](const Contributor& member) {
-    return same_name(member.account.login, invitation.login);
-  });
-  return accepted ? CancelOutcome::AcceptedFirst : CancelOutcome::Cancelled;
+  try {
+    client.cancel_invitation(repository, invitation.id);
+  } catch (const GitHubError& error) {
+    if (!may_have_acted(error)) throw;
+  }
+  try {
+    const auto invited = client.invitations(repository);
+    if (std::ranges::find(invited, invitation.id, &Invitation::id) != invited.end())
+      return CancelOutcome::StillThere;
+    const auto members = client.collaborators(repository);
+    const bool accepted = std::ranges::any_of(members, [&](const Account& member) {
+      return same_name(member.login, invitation.login);
+    });
+    return accepted ? CancelOutcome::AcceptedFirst : CancelOutcome::Cancelled;
+  } catch (const GitHubError& error) {
+    spdlog::warn("couldn't check that an invitation was cancelled: {}", error.what());
+    return CancelOutcome::Unconfirmed;
+  }
 }
 
 DeviceRemoval remove_device(
@@ -267,8 +273,12 @@ ContributorRemoval remove_contributor(
   const auto login = client.login_for(account_id);
   removal.account_gone = !login;
   if (login) {
-    if (is_owner(repository, *login)) {
+    if (client.repository_owner(repository).id == account_id) {
       removal.status = RemovalStatus::IsOwner;
+      return removal;
+    }
+    if (client.authenticated_user().id == account_id) {
+      removal.status = RemovalStatus::IsYourself;
       return removal;
     }
     try {

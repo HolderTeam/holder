@@ -54,9 +54,14 @@ struct DeviceRequests {
   std::optional<ErrorKind> problem; // why the latest check couldn't finish
 };
 
+struct SignedInClient {
+  long long account_id = 0;
+  GitHubClient client;
+};
+
 struct DeviceRequestMonitorOptions {
-  // The signed-in account's client, or nothing when there's no usable sign-in.
-  std::function<std::optional<GitHubClient>()> client;
+  // Nothing when there's no usable sign-in.
+  std::function<std::optional<SignedInClient>()> client;
   std::function<std::vector<SharedProject>()> projects;
   // As RecordDevice, for a project.
   std::function<void(
@@ -96,6 +101,7 @@ class DeviceRequestMonitor {
   const SharingSettings& settings_;
   DeviceRequestMonitorOptions options_;
   std::mutex check_mutex_; // one check at a time
+  std::optional<long long> account_id_; // whose requests these are
   // Requests approved whose issues couldn't be closed, with the key that was added.
   std::map<std::string, std::string> left_open_;
   mutable std::mutex state_mutex_;

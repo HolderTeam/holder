@@ -153,6 +153,9 @@ TEST_CASE(
   check_reads_as(at_space, kRequest);
   check_reads_as(quoted(at_space, "\r\n"), kRequest);
   check_reads_as(quoted(quoted(at_space)), kRequest);
+  const auto long_name = replaced(at_space, "Repository: ", "Repository:\n");
+  check_reads_as(long_name, kRequest);
+  check_reads_as(quoted(long_name, "\r\n"), kRequest);
 }
 
 TEST_CASE("A bare key of each type is a request, without its comment", "[device-requests]") {

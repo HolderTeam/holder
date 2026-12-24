@@ -15,6 +15,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -34,6 +35,7 @@ struct MemorySecrets : holder::privacy::SecretStore {
 
   std::optional<holder::privacy::StoredSecret> get(const std::string&, const std::string&)
       const override {
+    if (fail) throw std::runtime_error("keyring locked");
     if (!secret) return std::nullopt;
     return holder::privacy::StoredSecret{{}, *secret};
   }
@@ -243,6 +245,7 @@ TEST_CASE("A sign-in that doesn't finish says why, and another can start", "[git
   }
   CHECK(f.finished(sign_in, id).status == expected);
   CHECK_FALSE(f.secrets.secret.has_value());
+  f.secrets.fail = false;
   CHECK_FALSE(sign_in.account().has_value());
 
   {
@@ -319,8 +322,11 @@ TEST_CASE("An expired token is refreshed, once, and kept", "[github][sign-in]") 
   }
   SECTION("a new token that couldn't be saved is kept and saved later") {
     f.tokens(2);
+    (void)sign_in.account();
     f.secrets.fail = true;
-    CHECK_THROWS_AS(sign_in.access_token(), std::runtime_error);
+    CHECK(error_of([&] {
+            sign_in.access_token();
+          }) == ErrorKind::KeyringUnavailable);
     f.secrets.fail = false;
     CHECK(sign_in.access_token() == "access-2");
     CHECK(f.requests.size() == 1);
@@ -328,8 +334,11 @@ TEST_CASE("An expired token is refreshed, once, and kept", "[github][sign-in]") 
   }
   SECTION("a new token still waits to be saved after another sign-in fails") {
     f.tokens(2);
+    (void)sign_in.account();
     f.secrets.fail = true;
-    CHECK_THROWS_AS(sign_in.access_token(), std::runtime_error);
+    CHECK(error_of([&] {
+            sign_in.access_token();
+          }) == ErrorKind::KeyringUnavailable);
     f.code();
     const auto id = sign_in.start().id;
     f.tokens(3);
@@ -357,6 +366,10 @@ TEST_CASE("An expired token is refreshed, once, and kept", "[github][sign-in]") 
     CHECK(error_of([&] {
             sign_in.access_token();
           }) == ErrorKind::Offline);
+    f.answer(429, "");
+    CHECK(error_of([&] {
+            sign_in.access_token();
+          }) == ErrorKind::RateLimited);
     f.answer(503, "<html>");
     CHECK(error_of([&] {
             sign_in.access_token();
@@ -365,6 +378,80 @@ TEST_CASE("An expired token is refreshed, once, and kept", "[github][sign-in]") 
     f.tokens(2);
     CHECK(sign_in.access_token() == "access-2");
   }
+}
+
+TEST_CASE("A sign-in GitHub stops accepting is noticed when it's used", "[github][sign-in]") {
+  Fixture f;
+  const bool can_refresh = GENERATE(true, false);
+  f.secrets.secret = json{
+      {"account_id", 2},
+      {"login", "bob"},
+      {"access_token", "access-1"},
+      {"refresh_token", can_refresh ? "refresh-1" : ""},
+      {"expires_at", can_refresh ? 90000 : 0},
+      {"rejected", false}
+  }.dump();
+  github::GitHubSignIn sign_in(f.secrets, f.options());
+  auto client = sign_in.client();
+  bool works = false;
+  if (!can_refresh) {
+    f.account_failures = {401};
+  } else {
+    SECTION("only that token was refused") {
+      f.account_failures = {401};
+      f.tokens(2);
+      works = true;
+    }
+    SECTION("the person revoked it") {
+      f.account_failures = {401};
+      f.error("bad_refresh_token");
+    }
+    SECTION("the new token is refused too") {
+      f.account_failures = {401, 401};
+      f.tokens(2);
+    }
+  }
+  if (works) {
+    CHECK(client.authenticated_user().login == "bob");
+    CHECK(sign_in.access_token() == "access-2");
+  } else {
+    CHECK(error_of([&] {
+            client.authenticated_user();
+          }) == ErrorKind::Unauthorized);
+  }
+  CHECK(sign_in.account()->needs_sign_in == !works);
+  CHECK(json::parse(*f.secrets.secret)["rejected"] == !works);
+}
+
+TEST_CASE("Signing out doesn't wait for a refresh, and wins over it", "[github][sign-in]") {
+  Fixture f;
+  f.secrets.secret = json{
+      {"account_id", 2},
+      {"login", "bob"},
+      {"access_token", "access-1"},
+      {"refresh_token", "refresh-1"},
+      {"expires_at", 1050},
+      {"rejected", false}
+  }.dump();
+  auto options = f.options();
+  std::optional<github::GitHubSignIn> sign_in;
+  options.sign_in = [&](const std::string&, const std::string&) {
+    // While GitHub is answering. This would deadlock if they shared the refresh's lock.
+    CHECK(sign_in->account()->account.login == "bob");
+    sign_in->sign_out();
+    return github::HttpResponse{
+        200,
+        R"({"access_token":"access-2","refresh_token":"refresh-2","expires_in":28800})",
+        {},
+        false
+    };
+  };
+  sign_in.emplace(f.secrets, std::move(options));
+  CHECK(error_of([&] {
+          sign_in->access_token();
+        }) == ErrorKind::Unauthorized);
+  CHECK_FALSE(sign_in->account().has_value());
+  CHECK_FALSE(f.secrets.secret.has_value());
 }
 
 TEST_CASE("A saved sign-in that can't be read counts as signed out", "[github][sign-in]") {

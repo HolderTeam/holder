@@ -7,6 +7,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace holder::github {
@@ -22,9 +23,10 @@ bool succeeded(const HttpResponse& response) {
 
 GitHubError error_from(const HttpResponse& response) {
   auto kind = ErrorKind::Unexpected;
-  // GitHub answers 403 as well as 429 once a limit is used up.
+  // GitHub answers 403 as well as 429 once a limit is used up, sometimes saying so only in words.
   if (response.status == 429 ||
-      (response.status == 403 && (response.rate_limit_used_up || response.retry_after_seconds))) {
+      (response.status == 403 && (response.rate_limit_used_up || response.retry_after_seconds ||
+                                  response.body.find("rate limit") != std::string::npos))) {
     kind = ErrorKind::RateLimited;
   } else if (response.status == 401) {
     kind = ErrorKind::Unauthorized;
@@ -37,6 +39,26 @@ GitHubError error_from(const HttpResponse& response) {
   error.status = response.status;
   error.retry_after_seconds = response.retry_after_seconds;
   return error;
+}
+
+// Where a redirect within the API points, or nothing.
+std::optional<std::string> redirect_in(const HttpResponse& response, const std::string& from) {
+  if (response.status != 301 && response.status != 302 && response.status != 307 &&
+      response.status != 308)
+    return std::nullopt;
+  constexpr std::string_view kApi = "https://api.github.com";
+  std::string_view to = response.location;
+  if (to.starts_with(kApi)) to.remove_prefix(kApi.size());
+  const bool plain = std::ranges::all_of(to, [](char c) {
+    return c > ' ' && c < '\x7f';
+  });
+  if (!to.starts_with('/') || to.starts_with("//") || !plain) return std::nullopt;
+  std::string target(to);
+  // Without its query, every page of a list would be the first.
+  if (const auto query = from.find('?');
+      query != std::string::npos && target.find('?') == std::string::npos)
+    target += from.substr(query);
+  return target;
 }
 
 // What [read] makes of the response's JSON; an answer without what it needs is Unexpected.
@@ -136,15 +158,42 @@ bool same_key(const std::string& a, const std::string& b) {
   return without_comment(a) == without_comment(b);
 }
 
-GitHubClient::GitHubClient(Transport transport, std::function<std::string()> access_token)
-    : transport_(std::move(transport)),
-      access_token_(std::move(access_token)) {}
+bool stops_everything(ErrorKind kind) {
+  return kind == ErrorKind::Unauthorized || kind == ErrorKind::RateLimited ||
+         kind == ErrorKind::Offline || kind == ErrorKind::KeyringUnavailable;
+}
 
-HttpResponse GitHubClient::send(const HttpRequest& request) {
-  try {
-    return transport_(request, access_token_());
-  } catch (const TransportError& error) {
-    throw GitHubError(ErrorKind::Offline, error.what());
+GitHubClient::GitHubClient(
+    Transport transport,
+    std::function<std::string()> access_token,
+    std::function<bool(const std::string&, bool)> token_refused
+)
+    : transport_(std::move(transport)),
+      access_token_(std::move(access_token)),
+      token_refused_(std::move(token_refused)) {}
+
+HttpResponse GitHubClient::send_as_account(const HttpRequest& request) {
+  for (bool second = false;; second = true) {
+    const auto token = access_token_();
+    HttpResponse response;
+    try {
+      response = transport_(request, token);
+    } catch (const TransportError& error) {
+      throw GitHubError(ErrorKind::Offline, error.what());
+    }
+    if (response.status != 401 || !token_refused_ || !token_refused_(token, second) || second)
+      return response;
+  }
+}
+
+HttpResponse GitHubClient::send(HttpRequest request) {
+  constexpr int kMaxRedirects = 3;
+  for (int redirects = 0;; ++redirects) {
+    auto response = send_as_account(request);
+    // GitHub sends a renamed or moved repository's old name on to where it is now.
+    auto target = redirect_in(response, request.target);
+    if (!target || redirects == kMaxRedirects) return response;
+    request.target = std::move(*target);
   }
 }
 
@@ -163,9 +212,16 @@ RepositoryAccess GitHubClient::repository_access(const std::string& repository) 
   if (response.status == 404) return RepositoryAccess::NotVisible;
   if (!succeeded(response)) throw error_from(response);
   return read_json(response, [](const json& repo) {
+    if (!repo.contains("permissions")) return RepositoryAccess::Unknown;
     const auto& can = repo.at("permissions");
     if (can.value("admin", false)) return RepositoryAccess::Admin;
     return can.value("push", false) ? RepositoryAccess::Write : RepositoryAccess::Read;
+  });
+}
+
+Account GitHubClient::repository_owner(const std::string& repository) {
+  return read_json(send_ok({"GET", repo_path(repository), {}}), [](const json& repo) {
+    return account_in(repo.at("owner"));
   });
 }
 
@@ -226,6 +282,7 @@ std::vector<Invitation> GitHubClient::invitations(const std::string& repository)
       [](const json& item) {
         Invitation invitation;
         invitation.id = item.at("id").get<long long>();
+        invitation.expired = item.value("expired", false);
         // Null for an invitation sent to an email address.
         if (const auto invitee = item.find("invitee"); invitee != item.end() && !invitee->is_null())
           invitation.login = invitee->at("login").get<std::string>();
