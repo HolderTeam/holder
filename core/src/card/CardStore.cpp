@@ -21,6 +21,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <iterator>
 #include <map>
@@ -1408,23 +1409,105 @@ void CardStore::hard_delete(
   if (!current->deleted_at.has_value()) {
     throw TrashPurgeError(TrashPurgeError::Kind::NotTrashed, "card is not deleted");
   }
-  const auto& card = *current;
+  purge(project, {*current});
+}
+
+void CardStore::empty_trash(const std::string& project_id) {
+  const auto trashed = [&] {
+    auto cards = card_repo_.list_all(project_id);
+    std::erase_if(cards, [](const auto& card) {
+      return !card.deleted_at;
+    });
+    return cards;
+  };
+  if (trashed().empty()) return;
+  const auto project = require_project(project_id);
+  auto operation = git_->lock_operation(project.root_path);
+  // Read again under the lock: a card may have been restored meanwhile.
+  const auto cards = trashed();
+  if (!cards.empty()) purge(project, cards);
+}
+
+void CardStore::purge(
+    const holder::model::Project& project,
+    const std::vector<holder::model::Card>& cards
+) {
   git_->open_or_init(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
-  const std::string trash_rel = holder::core::card_trash_rel_path(card.card_id);
-  holder::core::require_no_link_below(git_->repo_dir(), trash_rel);
-  const auto trash_path = git_->repo_dir() / trash_rel;
-  if (fs_->exists(trash_path)) {
-    fs_->remove(trash_path);
-    git_->remove_path(trash_rel);
+
+  std::set<std::string> purged;
+  std::vector<std::string> deletions;
+  for (const auto& card : cards) {
+    purged.insert(card.card_id);
+    const auto path = holder::core::card_trash_rel_path(card.card_id);
+    holder::core::require_no_link_below(git_->repo_dir(), path);
+    if (fs_->exists(git_->repo_dir() / path)) deletions.push_back(path);
   }
 
-  link_repo_.delete_links_from(card.project_id, card.card_id);
-  link_repo_.delete_links_to_typed(card.project_id, card.card_id, "card");
-  tag_repo_.delete_tags_for_card(card.project_id, card.card_id);
-  milestone_repo_.delete_for_card(card.project_id, card.card_id);
-  card_repo_.remove(card.card_id);
-  git_->commit("Permanently delete card " + card.title);
+  // Links to a purged card go from the files of the cards that stay, live or in Trash. A conflict
+  // copy still records what it was a copy of.
+  const auto dangling = [&](const holder::model::CardLink& link) {
+    return link.to_type == "card" && purged.contains(link.to_card_id) &&
+           link.target_project_id.value_or(project.project_id) == project.project_id &&
+           link.kind != holder::model::kConflictCopyLinkKind;
+  };
+  std::set<std::string> sources;
+  for (const auto& card : cards)
+    for (const auto& link :
+         link_repo_.list_backlinks_typed(project.project_id, card.card_id, "card"))
+      if (dangling(link) && !purged.contains(link.from_card_id)) sources.insert(link.from_card_id);
+
+  const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                       std::chrono::system_clock::now().time_since_epoch()
+  )
+                       .count();
+  std::vector<std::string> changed;
+  std::vector<std::pair<std::string, std::string>> writes;
+  for (const auto& source_id : sources) {
+    auto source = card_repo_.get(source_id);
+    if (!source) continue;
+    const auto path = source->deleted_at ? holder::core::card_trash_rel_path(source_id)
+                                         : holder::core::card_rel_path(source_id);
+    if (!fs_->exists(git_->repo_dir() / path)) continue;
+    auto parsed = holder::core::parse_card_for_change(
+        decode_card_blob(project, fs_->read_file(git_->repo_dir() / path)),
+        *source
+    );
+    if (std::erase_if(parsed.links, dangling) == 0) continue;
+    source->rel_path = path;
+    source->updated_at = now;
+    writes.emplace_back(
+        path,
+        render_card_bytes(
+            project,
+            *source,
+            parsed.links,
+            parsed.milestones,
+            parsed.tags,
+            parsed.body
+        )
+    );
+    changed.push_back(source_id);
+  }
+
+  auto paths = deletions;
+  for (const auto& [path, bytes] : writes)
+    paths.push_back(path);
+  // Card history looks for the start of this message.
+  auto message = "Permanently delete card " + cards.front().title;
+  if (cards.size() > 1) message += " and " + std::to_string(cards.size() - 1) + " more";
+
+  holder::platform::Tx tx(db_);
+  for (const auto& card : cards) {
+    link_repo_.delete_links_from(project.project_id, card.card_id);
+    link_repo_.delete_links_to_typed(project.project_id, card.card_id, "card");
+    tag_repo_.delete_tags_for_card(project.project_id, card.card_id);
+    milestone_repo_.delete_for_card(project.project_id, card.card_id);
+    card_repo_.remove(card.card_id);
+  }
+  for (const auto& source_id : changed)
+    card_repo_.touch_updated(source_id, now);
+  commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, message, deletions);
 }
 
 std::optional<holder::model::Card> CardStore::get(const std::string& card_id) const {

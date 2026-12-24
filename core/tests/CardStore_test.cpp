@@ -16,6 +16,7 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "history/CardHistory.h"
 #include "index/FtsIndexer.h"
 #include "index/Reindexer.h"
 #include "model/Card.h"
@@ -2441,6 +2442,138 @@ TEST_CASE("An earlier version replaces a card file that can't be read", "[cardst
   );
   CHECK(parsed.has_front_matter);
   CHECK(parsed.body == "Body");
+}
+
+TEST_CASE("Deleting a card for good removes the links to it from other files", "[cardstore]") {
+  TagFixture f("Body");
+  const auto repo = f.dir / "project_repo";
+  const auto create = [&](const std::string& id) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = id;
+    card.created_at = card.updated_at = 1;
+    f.store.create(card, "Text of " + id);
+  };
+  const std::string third = "33333333-3333-4333-8333-333333333333";
+  const std::string fourth = "44444444-4444-4444-8444-444444444444";
+  create(kOther);
+  create(third);
+  create(fourth);
+  holder::card::LinkRepo links(f.db);
+  const auto link = [&](const std::string& from, const std::vector<std::string>& targets) {
+    std::vector<holder::model::CardLink> made;
+    for (const auto& to : targets) {
+      holder::model::CardLink item;
+      item.project_id = "proj-1";
+      item.from_card_id = from;
+      item.to_card_id = to;
+      item.to_type = "card";
+      item.kind = "related";
+      item.created_at = 1;
+      made.push_back(item);
+    }
+    links.upsert_links("proj-1", from, made);
+    f.store.update_links(from, 2);
+  };
+  const auto text = [&](const std::string& path) {
+    std::ifstream in(repo / path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  // The cards this file links to.
+  const auto targets = [&](const std::string& path) {
+    std::vector<std::string> ids;
+    for (const auto& item : holder::core::parse_card_file(text(path)).links)
+      ids.push_back(item.to_card_id);
+    return ids;
+  };
+  using Ids = std::vector<std::string>;
+  const auto live = holder::core::card_rel_path(kTagged);
+  const auto trashed = holder::core::card_trash_rel_path(third);
+  link(kTagged, {kOther, fourth});
+  link(third, {kOther});
+  f.store.trash(third, 3);
+  f.store.trash(kOther, 4);
+  // A card that is only in Trash can come back, so links to it stay.
+  REQUIRE(targets(live).size() == 2);
+  holder::git::GitRepo git;
+  git.open_existing(repo.string());
+  const auto head = git.head_oid();
+
+  SECTION("one card") {
+    f.store.hard_delete(kOther);
+    CHECK(targets(live) == Ids{fourth});
+    CHECK(targets(trashed).empty());
+    CHECK(holder::core::parse_card_file(text(live)).body == "Body");
+    // One commit, which says what happened in each card's own history.
+    CHECK(git.commit_parent_oids(*git.head_oid()) == Ids{*head});
+    const auto project = *holder::project::ProjectRepo(f.db).get("proj-1");
+    const holder::history::CardHistoryService history;
+    CHECK(history.list(project, kTagged).entries.front().kind == "links");
+    CHECK(history.list(project, kOther).entries.front().kind == "permanently_deleted");
+
+    f.add("soil");
+    CHECK(targets(live) == Ids{fourth});
+    holder::store::Rebuilder(f.db, &f.fts).rebuild_project(project);
+    CHECK(links.list_backlinks_typed("proj-1", kOther, "card").empty());
+    CHECK(links.list_outgoing("proj-1", kTagged).size() == 1);
+  }
+  SECTION("Empty Trash ignores the links between cards that go") {
+    std::ofstream(repo / trashed, std::ios::binary | std::ios::trunc) << "---\ntags: [\n---\n";
+    f.store.empty_trash("proj-1");
+    CHECK_FALSE(f.store.get(kOther));
+    CHECK_FALSE(f.store.get(third));
+    CHECK_FALSE(std::filesystem::exists(repo / trashed));
+    CHECK(targets(live) == Ids{fourth});
+    CHECK(git.commit_parent_oids(*git.head_oid()) == Ids{*head});
+    const auto emptied = git.head_oid();
+    f.store.empty_trash("proj-1");
+    f.store.empty_trash("missing");
+    CHECK(git.head_oid() == emptied);
+  }
+  SECTION("a damaged file stops it and nothing changes") {
+    const std::string bad = "---\ntags: [soil\n---\nBody";
+    std::ofstream(repo / live, std::ios::binary | std::ios::trunc) << bad;
+    CHECK_THROWS_WITH(f.store.hard_delete(kOther), Catch::Matchers::StartsWith(live + ": "));
+    CHECK_THROWS_WITH(f.store.empty_trash("proj-1"), Catch::Matchers::StartsWith(live + ": "));
+    CHECK(text(live) == bad);
+    CHECK(git.head_oid() == head);
+    CHECK(f.store.get(kOther));
+    CHECK(std::filesystem::exists(repo / holder::core::card_trash_rel_path(kOther)));
+    CHECK(links.list_outgoing("proj-1", kTagged).size() == 2);
+  }
+  SECTION("a missing file has no links to remove") {
+    std::filesystem::remove(repo / trashed);
+    f.store.hard_delete(kOther);
+    CHECK_FALSE(f.store.get(kOther));
+    CHECK(targets(live) == Ids{fourth});
+  }
+}
+
+TEST_CASE("A child's history says it moved when its parent goes to Trash", "[cardstore][history]") {
+  TagFixture f("Body");
+  holder::model::Card parent;
+  parent.card_id = kOther;
+  parent.project_id = "proj-1";
+  parent.title = "Parent";
+  parent.created_at = parent.updated_at = 1;
+  f.store.create(parent, "Parent body");
+  f.store.move(kTagged, true, kOther, std::nullopt, 2);
+  const auto project = *holder::project::ProjectRepo(f.db).get("proj-1");
+  const auto latest = [&](const std::string& id) {
+    return holder::history::CardHistoryService().list(project, id).entries.front();
+  };
+
+  f.store.trash(kOther, 3);
+  CHECK(latest(kOther).kind == "deleted");
+  CHECK(latest(kTagged).kind == "moved");
+  CHECK(latest(kTagged).summary == "Moved card");
+
+  // A child that goes with its parent did move to Trash.
+  f.store.restore(kOther, 4);
+  f.store.move(kTagged, true, kOther, std::nullopt, 5);
+  f.store.trash(kOther, 6, holder::card::TrashChildren::TrashSubtree);
+  CHECK(latest(kTagged).kind == "deleted");
 }
 
 TEST_CASE("Saving a card's text gives a plain Markdown file front matter", "[cardstore]") {

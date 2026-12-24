@@ -304,10 +304,12 @@ TEST_CASE("Trash purge preserves items restored after selection", "[capi][mainte
   // Change the selected row just before the repository makes its locked read.
   const std::string table = is_card ? "cards" : "ai_messages";
   const std::string id_field = is_card ? "card_id" : "message_id";
+  // Emptying the Trash reads all its cards at once.
+  const bool list_read = is_card && bulk;
   holder::test::SqliteReadRace race(
       host.db.handle(),
-      "FROM " + table + " WHERE " + id_field,
-      target,
+      "FROM " + table + " WHERE " + (list_read ? "project_id" : id_field),
+      list_read ? project : target,
       bulk ? 2 : 3,
       "UPDATE " + table + " SET deleted_at=NULL WHERE " + id_field + "='" + target + "';"
   );

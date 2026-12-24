@@ -108,12 +108,7 @@ TrashEmptyResult empty_trash(holder_context& context, std::string project_id, Em
   return with_contract_errors([&] {
     if (type != EmptyTrashType::AiMessage) {
       auto store = card_store(context);
-      for (const auto& card : holder::card::CardRepo(context.db).list_all(project_id)) {
-        if (card.deleted_at)
-          purge_if_eligible([&] {
-            store.hard_delete(card.card_id, project_id);
-          });
-      }
+      store.empty_trash(project_id);
     }
     if (type != EmptyTrashType::Card) {
       holder::ai::AiMessageRepo messages(context.db, &context.fts);

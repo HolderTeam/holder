@@ -253,10 +253,14 @@ class CardStore {
       const std::string& historical_oid,
       long long updated_at
   );
+  // Permanently delete a card in Trash, and the links to it in the files of the project's other
+  // cards, in one journalled operation and Git commit. A damaged file among those stops it.
   void hard_delete(
       const std::string& card_id,
       const std::optional<std::string>& expected_project_id = std::nullopt
   );
+  // The same for every card in the project's Trash at once. An empty Trash changes nothing.
+  void empty_trash(const std::string& project_id);
   std::optional<holder::model::Card> get(const std::string& card_id) const;
   // The text to show and edit. A file whose front matter can't be read, or is another card's,
   // throws CardFileError: its text would hold that front matter, and saving it would keep it there.
@@ -305,6 +309,8 @@ class CardStore {
 
  private:
   holder::model::Project require_project(const std::string& project_id) const;
+  // Deletes these trashed cards for good. The caller holds the project lock.
+  void purge(const holder::model::Project& project, const std::vector<holder::model::Card>& cards);
   // One card's change: its stored state and what it becomes, possibly moving between the live
   // and trash paths.
   struct CardChange {
