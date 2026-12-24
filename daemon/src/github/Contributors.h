@@ -117,6 +117,9 @@ struct ContributorRemoval {
   // That the project lists as theirs and that can still sync, but whose keys don't say so on
   // GitHub. They're left for the owner to look at.
   std::vector<long long> devices_unsure;
+  // The project's records couldn't be read, so there may be devices of theirs that only those
+  // name, and that can still sync.
+  bool records_unread = false;
   // What went wrong, when it's unconfirmed or their devices couldn't all be checked or removed.
   std::optional<GitHubError> error;
 };

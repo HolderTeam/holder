@@ -19,14 +19,6 @@ namespace {
 constexpr int kCheckIntervalSeconds = 300;
 constexpr std::size_t kMaxAdded = 50;
 
-std::string lower(std::string_view text) {
-  std::string out(text);
-  std::ranges::transform(out, out.begin(), [](char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-  });
-  return out;
-}
-
 } // namespace
 
 std::optional<std::string> github_repository(const std::string& remote_url) {
@@ -94,6 +86,7 @@ int DeviceRequestMonitor::check() {
   if (!client) {
     std::lock_guard lock(state_mutex_);
     state_.pending.clear();
+    state_.hidden.clear();
     state_.problem.reset();
     return kCheckIntervalSeconds;
   }
@@ -105,8 +98,9 @@ int DeviceRequestMonitor::check() {
     std::lock_guard lock(state_mutex_);
     state_ = {};
   }
-  const auto before = requests().pending;
+  const auto before = requests();
   std::vector<PendingRequest> pending;
+  std::vector<HiddenRepository> hidden;
   std::optional<ErrorKind> problem;
   int wait = kCheckIntervalSeconds;
   bool stopped = false;
@@ -121,6 +115,7 @@ int DeviceRequestMonitor::check() {
       try {
         auto found = check_project(client->client, project_id, repository);
         std::ranges::move(found.pending, std::back_inserter(pending));
+        if (found.hidden) hidden.push_back({project_id, repository});
         if (found.stopped) failed(repository, *found.stopped);
         continue;
       } catch (const GitHubError& error) {
@@ -130,13 +125,16 @@ int DeviceRequestMonitor::check() {
       }
     }
     // Not checked this time, so what was waiting there still is, as far as anyone knows.
-    std::ranges::copy_if(before, std::back_inserter(pending), [&](const PendingRequest& request) {
-      return request.project_id == project_id && request.repository == repository;
-    });
+    const auto here = [&](const auto& known) {
+      return known.project_id == project_id && known.repository == repository;
+    };
+    std::ranges::copy_if(before.pending, std::back_inserter(pending), here);
+    std::ranges::copy_if(before.hidden, std::back_inserter(hidden), here);
   }
 
   std::lock_guard lock(state_mutex_);
   state_.pending = std::move(pending);
+  state_.hidden = std::move(hidden);
   state_.problem = problem;
   if (!problem) state_.checked_at = options_.now();
   return wait;
@@ -149,7 +147,9 @@ DeviceRequestMonitor::ProjectCheck DeviceRequestMonitor::check_project(
 ) {
   ProjectCheck check;
   // Only an admin can add a device, so nobody else is asked to.
-  if (client.repository_access(repository) != RepositoryAccess::Admin) return check;
+  const auto access = client.repository_info(repository).access;
+  check.hidden = access == RepositoryAccess::NotVisible;
+  if (access != RepositoryAccess::Admin) return check;
   const bool automatic = settings_.automatic_approval(project_id, repository);
   for (const auto& issue : client.open_issues(repository, holder::message::kDeviceRequestLabel)) {
     PendingRequest request{project_id, repository, issue.number, issue.author, std::nullopt};
@@ -181,8 +181,13 @@ bool DeviceRequestMonitor::approved(
   try {
     if (const auto left = left_open_.find(name);
         left != left_open_.end() && left->second == pending.request->public_key) {
-      // Added and recorded already, so only the closing is left.
-      pending.has_access = true;
+      // Added and recorded already, so only the closing is left. If the owner has removed the key
+      // since, it isn't added back: the request waits for them to approve or decline it.
+      const auto keys = client.deploy_keys(pending.repository);
+      pending.has_access = std::ranges::any_of(keys, [&](const DeployKey& key) {
+        return !key.read_only && same_key(key.key, left->second);
+      });
+      if (!pending.has_access) return false;
       client.close_issue(
           pending.repository,
           pending.issue_number,

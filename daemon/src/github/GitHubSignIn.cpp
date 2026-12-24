@@ -173,7 +173,7 @@ void GitHubSignIn::wait_for_person(
       if (!progress_ || progress_->id != id || progress_->status != SignInStatus::Pending) return;
       auto previous = load_locked();
       const bool previous_unsaved = unsaved_;
-      session_ = Session{*account, std::move(*tokens), false};
+      session_ = Session{*account, std::move(*tokens), false, ++last_number_};
       try {
         save_locked();
       } catch (...) {
@@ -216,6 +216,7 @@ std::optional<Account> GitHubSignIn::account_of(
                            error.kind == ErrorKind::RateLimited || error.status >= 500;
       if (!passing || options_.now() >= deadline) throw;
       interval = std::max(interval, seconds(error.retry_after_seconds.value_or(0)));
+      if (options_.now() + interval.count() > deadline) throw; // rather than wait to fail
     }
     options_.wait(stop, interval);
     if (stop.stop_requested()) return std::nullopt;
@@ -280,6 +281,7 @@ std::optional<GitHubSignIn::Session>& GitHubSignIn::load_locked() {
            saved.at("refresh_token").get<std::string>(),
            saved.at("expires_at").get<long long>()},
           saved.at("rejected").get<bool>(),
+          ++last_number_,
       };
     } catch (const json::exception&) {
       session_.reset();
@@ -330,13 +332,20 @@ void GitHubSignIn::sign_out() {
   unsaved_ = false;
 }
 
-std::string GitHubSignIn::access_token() {
+std::string GitHubSignIn::access_token() { return access_token_for(std::nullopt); }
+
+std::string GitHubSignIn::access_token_for(std::optional<long long> number) {
+  const auto check = [&](const std::optional<Session>& session) {
+    if (!session || session->rejected) throw sign_in_needed();
+    if (number && session->number != *number)
+      throw GitHubError(ErrorKind::Unauthorized, "The GitHub sign-in changed. Try again.");
+  };
   std::lock_guard refreshing(refresh_mutex_);
   Tokens tokens;
   {
     std::lock_guard lock(state_mutex_);
     const auto& session = load_locked();
-    if (!session || session->rejected) throw sign_in_needed();
+    check(session);
     if (unsaved_) save_locked();
     tokens = session->tokens;
   }
@@ -363,7 +372,7 @@ std::string GitHubSignIn::access_token() {
   std::lock_guard lock(state_mutex_);
   if (!session_ || session_->tokens.access != tokens.access) {
     // Signed out meanwhile, or in again.
-    if (!session_ || session_->rejected) throw sign_in_needed();
+    check(session_);
     return session_->tokens.access;
   }
   if (refreshed) {
@@ -398,16 +407,22 @@ bool GitHubSignIn::token_refused(const std::string& token, bool second) {
   return false;
 }
 
-GitHubClient GitHubSignIn::client(std::function<void()> before_each) {
-  return {
-      options_.api,
-      [this, before_each = std::move(before_each)] {
-        if (before_each) before_each();
-        return access_token();
-      },
-      [this](const std::string& token, bool second) {
-        return token_refused(token, second);
-      },
+std::optional<SignedInClient> GitHubSignIn::client(std::function<void()> before_each) {
+  std::lock_guard lock(state_mutex_);
+  const auto& session = load_locked();
+  if (!session || session->rejected) return std::nullopt;
+  return SignedInClient{
+      session->account.id,
+      GitHubClient(
+          options_.api,
+          [this, number = session->number] {
+            return access_token_for(number);
+          },
+          [this](const std::string& token, bool second) {
+            return token_refused(token, second);
+          },
+          std::move(before_each)
+      ),
   };
 }
 

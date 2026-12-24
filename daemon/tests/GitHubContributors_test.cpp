@@ -37,6 +37,8 @@ struct Fixture {
   std::map<long long, std::string> invited; // by invitation ID
   std::set<long long> expired; // of those
   long long owner = 1;
+  std::string name_now = kRepo;
+  std::string name_before = "alice/diary";
   long long signed_in = 1;
   std::map<long long, std::string> keys{
       {20, "Holder — alice/notes — Pixel 6 (bob, #2)"},
@@ -86,9 +88,10 @@ struct Fixture {
     }
     if (name == "GET /user")
       return answer(200, {{"id", signed_in}, {"login", accounts.at(signed_in)}});
+    if (name == "GET /repos/" + name_before) return answer(200, {{"full_name", name_now}});
     if (name == "GET " + kBase) {
       const auto login = accounts.contains(owner) ? accounts.at(owner) : "team";
-      return answer(200, {{"owner", {{"id", owner}, {"login", login}}}});
+      return answer(200, {{"full_name", name_now}, {"owner", {{"id", owner}, {"login", login}}}});
     }
     json list = json::array();
     if (name == "GET " + kBase + "/collaborators") {
@@ -132,8 +135,10 @@ struct Fixture {
       }
   );
   std::vector<holder::contract::ProjectDevice> recorded;
+  bool records_readable = true;
   github::DeviceRecords records{
       [this] {
+        if (!records_readable) throw std::runtime_error("project is locked");
         return recorded;
       },
       [this](long long key_id) {
@@ -438,6 +443,29 @@ TEST_CASE(
   CHECK(f.forgotten == std::vector<long long>{20, 21, 19});
   CHECK(f.keys.contains(90));
   CHECK(f.keys.contains(30));
+}
+
+TEST_CASE("Devices recorded under a repository's earlier name count", "[github][contributors]") {
+  Fixture f;
+  f.record(90, 2, "alice/diary"); // still on GitHub, by hand
+  f.record(19, 2, "alice/diary"); // gone from GitHub
+  f.record(18, 2, "alice/other");
+  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+  CHECK(removal.devices_unsure == std::vector<long long>{90});
+  CHECK(f.forgotten == std::vector<long long>{20, 21, 19});
+  REQUIRE(f.recorded.size() == 2);
+  CHECK(f.recorded[1].deploy_key_id == 18);
+}
+
+TEST_CASE("A removal says when the project's records can't be read", "[github][contributors]") {
+  Fixture f;
+  f.records_readable = false;
+  const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
+  CHECK(removal.status == RemovalStatus::Removed);
+  CHECK(removal.devices_removed.size() == 2);
+  CHECK(removal.records_unread);
+  f.records_readable = true;
+  CHECK_FALSE(github::remove_contributor(f.client, kRepo, 2, f.records).records_unread);
 }
 
 TEST_CASE("Repeating a removal finishes it", "[github][contributors]") {

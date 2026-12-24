@@ -154,6 +154,16 @@ std::string without_comment(const std::string& key) {
 
 } // namespace
 
+std::string lower(std::string_view name) {
+  std::string out(name);
+  std::ranges::transform(out, out.begin(), [](char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+  });
+  return out;
+}
+
+bool same_name(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
+
 bool same_key(const std::string& a, const std::string& b) {
   return without_comment(a) == without_comment(b);
 }
@@ -166,15 +176,18 @@ bool stops_everything(ErrorKind kind) {
 GitHubClient::GitHubClient(
     Transport transport,
     std::function<std::string()> access_token,
-    std::function<bool(const std::string&, bool)> token_refused
+    std::function<bool(const std::string&, bool)> token_refused,
+    std::function<void()> before_each
 )
     : transport_(std::move(transport)),
       access_token_(std::move(access_token)),
-      token_refused_(std::move(token_refused)) {}
+      token_refused_(std::move(token_refused)),
+      before_each_(std::move(before_each)) {}
 
 HttpResponse GitHubClient::send_as_account(const HttpRequest& request) {
   for (bool second = false;; second = true) {
-    const auto token = access_token_();
+    if (before_each_ && !held_token_) before_each_();
+    const auto token = held_token_ && !second ? *held_token_ : access_token_();
     HttpResponse response;
     try {
       response = transport_(request, token);
@@ -207,16 +220,27 @@ Account GitHubClient::authenticated_user() {
   return read_json(send_ok({"GET", "/user", {}}), account_in);
 }
 
-RepositoryAccess GitHubClient::repository_access(const std::string& repository) {
+RepositoryInfo GitHubClient::repository_info(const std::string& repository) {
   const auto response = send({"GET", repo_path(repository), {}});
-  if (response.status == 404) return RepositoryAccess::NotVisible;
+  if (response.status == 404) return {repository, RepositoryAccess::NotVisible};
   if (!succeeded(response)) throw error_from(response);
-  return read_json(response, [](const json& repo) {
-    if (!repo.contains("permissions")) return RepositoryAccess::Unknown;
+  return read_json(response, [&](const json& repo) {
+    RepositoryInfo info{repo.value("full_name", repository), RepositoryAccess::Unknown};
+    if (!holder::message::is_repository(info.name)) info.name = repository;
+    if (!repo.contains("permissions")) return info;
     const auto& can = repo.at("permissions");
-    if (can.value("admin", false)) return RepositoryAccess::Admin;
-    return can.value("push", false) ? RepositoryAccess::Write : RepositoryAccess::Read;
+    info.access = can.value("admin", false)  ? RepositoryAccess::Admin
+                  : can.value("push", false) ? RepositoryAccess::Write
+                                             : RepositoryAccess::Read;
+    return info;
   });
+}
+
+bool GitHubClient::same_repository(const std::string& a, const std::string& b) {
+  if (same_name(a, b)) return true;
+  if (!holder::message::is_repository(a) || !holder::message::is_repository(b)) return false;
+  const auto name = repository_info(a).name;
+  return same_name(name, repository_info(b).name);
 }
 
 Account GitHubClient::repository_owner(const std::string& repository) {
@@ -341,6 +365,22 @@ AddedKey GitHubClient::add_deploy_key(
   GitHubError error(ErrorKind::KeyInUse, "That key is already in use elsewhere on GitHub");
   error.status = response.status;
   throw error;
+}
+
+AddedKey GitHubClient::replace_deploy_key(
+    const std::string& repository,
+    long long key_id,
+    const std::string& title,
+    const std::string& public_key
+) {
+  if (before_each_) before_each_();
+  struct Release {
+    std::optional<std::string>& token;
+    ~Release() { token.reset(); }
+  } release{held_token_};
+  held_token_ = access_token_();
+  delete_deploy_key(repository, key_id);
+  return add_deploy_key(repository, title, public_key);
 }
 
 bool GitHubClient::delete_deploy_key(const std::string& repository, long long key_id) {

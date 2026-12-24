@@ -47,16 +47,19 @@ struct AddedDevice {
   long long added_at = 0;
 };
 
+// A repository GitHub doesn't show the account. If it's theirs, Holder's GitHub App isn't
+// installed on it; otherwise it may only be that they can't see it, or that it's gone.
+struct HiddenRepository {
+  std::string project_id;
+  std::string repository;
+};
+
 struct DeviceRequests {
   std::vector<PendingRequest> pending;
   std::vector<AddedDevice> added; // automatically, since the daemon started; the latest last
+  std::vector<HiddenRepository> hidden; // whose requests can't be found
   std::optional<long long> checked_at; // when every repository was last checked
   std::optional<ErrorKind> problem; // why the latest check couldn't finish
-};
-
-struct SignedInClient {
-  long long account_id = 0;
-  GitHubClient client;
 };
 
 struct DeviceRequestMonitorOptions {
@@ -86,6 +89,7 @@ class DeviceRequestMonitor {
  private:
   struct ProjectCheck {
     std::vector<PendingRequest> pending;
+    bool hidden = false;
     std::optional<GitHubError> stopped; // what ended the check early, for every project
   };
 

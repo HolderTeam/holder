@@ -10,6 +10,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace holder::github {
@@ -52,6 +53,11 @@ struct AccountAccess {
 // Unknown when GitHub shows the repository but not what the account may do there.
 enum class RepositoryAccess { Admin, Write, Read, NotVisible, Unknown };
 
+struct RepositoryInfo {
+  std::string name; // owner/repo now, which a rename can have changed since it was asked for
+  RepositoryAccess access = RepositoryAccess::Unknown;
+};
+
 struct Invitation {
   long long id = 0;
   std::string login;
@@ -66,6 +72,10 @@ struct DeployKey {
   std::string key; // "type base64"
   bool read_only = false;
 };
+
+// GitHub's names are ASCII and ignore case.
+std::string lower(std::string_view name);
+bool same_name(std::string_view a, std::string_view b);
 
 // Whether two public keys are the same, whatever comment each carries.
 bool same_key(const std::string& a, const std::string& b);
@@ -93,15 +103,20 @@ class GitHubClient {
  public:
   // [access_token] is asked for before each request, so it can refresh one that has expired.
   // [token_refused] is told when GitHub doesn't accept one, and whether that's the [second] time
-  // for this request. It returns whether to ask for another and try again.
+  // for this request. It returns whether to ask for another and try again. [before_each] runs
+  // ahead of every request and can throw GitHubError to stop there.
   GitHubClient(
       Transport transport,
       std::function<std::string()> access_token,
-      std::function<bool(const std::string& token, bool second)> token_refused = {}
+      std::function<bool(const std::string& token, bool second)> token_refused = {},
+      std::function<void()> before_each = {}
   );
 
   Account authenticated_user();
-  RepositoryAccess repository_access(const std::string& repository);
+  // With the name asked for when it isn't visible.
+  RepositoryInfo repository_info(const std::string& repository);
+  // Whether both names lead to the same repository now, as when one is from before a rename.
+  bool same_repository(const std::string& a, const std::string& b);
   // A person or an organization.
   Account repository_owner(const std::string& repository);
 
@@ -129,6 +144,14 @@ class GitHubClient {
   // interrupted attempt can be repeated.
   AddedKey add_deploy_key(
       const std::string& repository,
+      const std::string& title,
+      const std::string& public_key
+  );
+  // Deletes a key and adds it again under another title, which GitHub can't change. The device is
+  // cut off in between, so [before_each], a sign-out or a refresh can't stop it half-way.
+  AddedKey replace_deploy_key(
+      const std::string& repository,
+      long long key_id,
       const std::string& title,
       const std::string& public_key
   );
@@ -163,6 +186,14 @@ class GitHubClient {
   Transport transport_;
   std::function<std::string()> access_token_;
   std::function<bool(const std::string&, bool)> token_refused_;
+  std::function<void()> before_each_;
+  std::optional<std::string> held_token_; // for requests that mustn't be separated
+};
+
+// A client that only ever acts as this account.
+struct SignedInClient {
+  long long account_id = 0;
+  GitHubClient client;
 };
 
 } // namespace holder::github

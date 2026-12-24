@@ -71,9 +71,10 @@ class GitHubSignIn {
   // A token that's good now, refreshed if need be. Throws GitHubError: Unauthorized when the
   // person has to sign in again. Only others wanting a token wait for a refresh.
   std::string access_token();
-  // A client that acts as the signed-in account. [before_each] runs ahead of every request and
-  // can throw GitHubError to stop there, as when the daemon is closing.
-  GitHubClient client(std::function<void()> before_each = {});
+  // A client for this sign-in only, or nothing when there's none to use: once the person signs
+  // out, or in again, its requests are Unauthorized, so what was started as one account never
+  // goes on as another. [before_each] is GitHubClient's.
+  std::optional<SignedInClient> client(std::function<void()> before_each = {});
 
  private:
   struct Tokens {
@@ -85,6 +86,7 @@ class GitHubSignIn {
     Account account;
     Tokens tokens;
     bool rejected = false;
+    long long number = 0; // tells one sign-in from the next while the daemon runs
   };
 
   std::optional<Tokens> tokens_in(const HttpResponse& response, std::string& error) const;
@@ -102,6 +104,8 @@ class GitHubSignIn {
       const std::stop_token& stop,
       std::chrono::seconds interval
   );
+  // As access_token, but only for the sign-in with this number, if one is given.
+  std::string access_token_for(std::optional<long long> number);
   void finish(const std::string& id, SignInStatus status, const std::string& message = {});
   void finish_locked(SignInStatus status, const std::string& message);
   // Told that GitHub didn't accept [token]; returns whether to try with another.
@@ -120,6 +124,7 @@ class GitHubSignIn {
   bool loaded_ = false;
   bool unsaved_ = false;
   std::optional<Session> session_;
+  long long last_number_ = 0;
   std::optional<SignInProgress> progress_;
   std::jthread worker_; // last, so it stops before what it uses is gone
 };

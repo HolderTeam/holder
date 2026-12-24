@@ -10,16 +10,6 @@ namespace {
 
 using holder::contract::DeviceKeyOwner;
 
-// GitHub's names ignore case, and are ASCII.
-std::string lower(std::string text) {
-  std::ranges::transform(text, text.begin(), [](char c) {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-  });
-  return text;
-}
-
-bool same_name(const std::string& a, const std::string& b) { return lower(a) == lower(b); }
-
 bool lets_push(const std::string& permission) {
   return holder::contract::read_push_permission(permission).can_push;
 }
@@ -99,15 +89,16 @@ void remove_devices_of(
     recorded = records.list();
   } catch (const std::exception& error) {
     spdlog::warn("couldn't read a project's devices: {}", error.what());
+    removal.records_unread = true;
   }
   for (const auto& device : recorded) {
     if (device.host_user_id != account_id) continue;
-    // Another repository's key: not this one's to judge. Older records don't say which it is.
-    if (device.repository && !same_name(*device.repository, repository)) continue;
     const auto id = device.deploy_key_id;
     if (std::ranges::find(removal.devices_removed, id) != removal.devices_removed.end()) continue;
     const auto key = std::ranges::find(owners, id, &DeviceKeyOwner::deploy_key_id);
     if (key == owners.end()) {
+      // Another repository's device isn't this one's to judge. Older records don't say whose.
+      if (device.repository && !client.same_repository(*device.repository, repository)) continue;
       // Removed before, but not its record.
       if (!forget_device(records, id)) removal.devices_not_forgotten.push_back(id);
     } else if (!key->account_id) {

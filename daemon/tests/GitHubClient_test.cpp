@@ -107,14 +107,14 @@ TEST_CASE("A renamed repository is still found by its old name", "[github]") {
       const auto sent = fake.requests.size();
       moved(301, elsewhere);
       CHECK(error_of([&] {
-              client.repository_access(kRepo);
+              client.repository_info(kRepo);
             }).status == 301);
       CHECK(fake.requests.size() == sent + 1);
     }
     for (int i = 0; i < 4; ++i)
       moved(302, "/repos/alice/notes");
     CHECK(error_of([&] {
-            client.repository_access(kRepo);
+            client.repository_info(kRepo);
           }).status == 302);
     CHECK(fake.answers.empty());
   }
@@ -124,7 +124,7 @@ TEST_CASE("Access GitHub doesn't mention is unknown", "[github]") {
   FakeGitHub fake;
   auto client = fake.client();
   fake.answer(200, R"({"id":5,"owner":{"id":1,"login":"alice"}})");
-  CHECK(client.repository_access(kRepo) == github::RepositoryAccess::Unknown);
+  CHECK(client.repository_info(kRepo).access == github::RepositoryAccess::Unknown);
 }
 
 TEST_CASE("Only names GitHub could have go into a request's path", "[github]") {
@@ -143,7 +143,7 @@ TEST_CASE("Repository access comes from the account's permissions there", "[gith
   auto client = fake.client();
   const auto access = [&](int status, const std::string& body) {
     fake.answer(status, body);
-    return client.repository_access(kRepo);
+    return client.repository_info(kRepo).access;
   };
   using Access = github::RepositoryAccess;
   CHECK(access(200, R"({"permissions":{"admin":true,"push":true}})") == Access::Admin);
@@ -370,6 +370,94 @@ TEST_CASE("GitHub requests go over verified TLS with the token in a header", "[g
   CHECK(post["Accept"] == "application/vnd.github+json");
   CHECK(post.body() == "{\"a\":1}");
   CHECK(server.requests()[1].method_string() == "GET");
+}
+
+TEST_CASE("A used-up limit says when it starts afresh", "[github]") {
+  holder::test::EnvGuard trust{"SSL_CERT_FILE", Server::certificate_file()};
+  std::string headers;
+  const auto retry_after = [&] {
+    Server server(
+        [&](const Server::Request&) {
+          return "HTTP/1.1 403 Forbidden\r\n" + headers + "Content-Length: 2\r\n\r\n{}";
+        },
+        true
+    );
+    const auto send = github::https_transport({std::chrono::seconds(10), server.address()});
+    const auto response = send({"GET", "/user", ""}, "secret");
+    server.stop();
+    server.rethrow_error();
+    return response.retry_after_seconds;
+  };
+  const auto resets_in = [](long long seconds) {
+    const auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    return "X-RateLimit-Reset: " + std::to_string(now + seconds) + "\r\n";
+  };
+  headers = "X-RateLimit-Remaining: 0\r\n" + resets_in(1800);
+  const auto wait = retry_after();
+  REQUIRE(wait.has_value());
+  CHECK(*wait > 1700);
+  CHECK(*wait <= 1801);
+  // The wait GitHub asks for outright comes first.
+  headers += "Retry-After: 60\r\n";
+  CHECK(retry_after() == 60);
+  // A clock that's wrong doesn't stop the checks for days.
+  headers = "X-RateLimit-Remaining: 0\r\n" + resets_in(900000);
+  CHECK(retry_after() == 3600);
+  headers = "X-RateLimit-Remaining: 0\r\n" + resets_in(-900);
+  CHECK(retry_after() == 0);
+  // Not used up, or not a time.
+  headers = "X-RateLimit-Remaining: 7\r\n" + resets_in(1800);
+  CHECK_FALSE(retry_after().has_value());
+  headers = "X-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: soon\r\n";
+  CHECK_FALSE(retry_after().has_value());
+}
+
+TEST_CASE("Two names are one repository when a rename joins them", "[github]") {
+  FakeGitHub fake;
+  auto client = fake.client();
+  CHECK(client.same_repository("alice/notes", "Alice/Notes"));
+  CHECK_FALSE(client.same_repository("alice/notes", "not a name"));
+  CHECK(fake.requests.empty());
+  fake.answer(200, R"({"full_name":"alice/journal"})");
+  fake.answer(200, R"({"full_name":"alice/journal"})");
+  CHECK(client.same_repository("alice/notes", "alice/journal"));
+  fake.answer(200, R"({"full_name":"alice/notes"})");
+  fake.answer(404);
+  CHECK_FALSE(client.same_repository("alice/notes", "alice/other"));
+}
+
+TEST_CASE("Nothing comes between deleting a key and adding it again", "[github]") {
+  std::vector<std::string> sent;
+  int before = 0;
+  int tokens = 0;
+  bool usable = true;
+  github::GitHubClient client(
+      [&](const github::HttpRequest& request, const std::string& token) {
+        sent.push_back(request.method + " " + token);
+        usable = false; // the daemon starts to stop, and the person signs out
+        if (request.method == "DELETE") return github::HttpResponse{204, "", {}, false};
+        return github::HttpResponse{201, R"({"id":11,"title":"t","key":"k"})", {}, false};
+      },
+      [&] {
+        if (!usable) throw github::GitHubError(github::ErrorKind::Unauthorized, "signed out");
+        return "token-" + std::to_string(++tokens);
+      },
+      {},
+      [&] {
+        ++before;
+        if (!usable) throw github::GitHubError(github::ErrorKind::Offline, "stopping");
+      }
+  );
+  CHECK(client.replace_deploy_key(kRepo, 10, "t", "ssh-ed25519 AAAA").id == 11);
+  CHECK(sent == std::vector<std::string>{"DELETE token-1", "POST token-1"});
+  CHECK(before == 1);
+  // Afterwards it stops as usual, and before anything is deleted.
+  CHECK_THROWS_AS(client.authenticated_user(), github::GitHubError);
+  CHECK_THROWS_AS(
+      client.replace_deploy_key(kRepo, 11, "t", "ssh-ed25519 AAAA"),
+      github::GitHubError
+  );
+  CHECK(sent.size() == 2);
 }
 
 TEST_CASE("A GitHub connection that isn't trusted or doesn't answer fails", "[github]") {

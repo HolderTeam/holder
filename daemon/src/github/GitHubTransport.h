@@ -19,6 +19,7 @@ struct HttpRequest {
 struct HttpResponse {
   int status = 0;
   std::string body;
+  // When to try again, if GitHub said: as a wait, or as when a used-up limit starts afresh.
   std::optional<int> retry_after_seconds;
   bool rate_limit_used_up = false;
   std::string location; // where a redirect points

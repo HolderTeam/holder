@@ -7,8 +7,12 @@
 #include <boost/beast/ssl.hpp>
 #include <openssl/ssl.h>
 
+#include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace holder::github {
 namespace {
@@ -21,6 +25,30 @@ using tcp = asio::ip::tcp;
 constexpr const char* kApiHost = "api.github.com";
 constexpr const char* kSignInHost = "github.com";
 constexpr std::uint64_t kMaxResponseBytes = 16ULL * 1024 * 1024;
+
+// GitHub's limits start afresh every hour, so a longer wait means one of the clocks is wrong.
+constexpr long long kMaxLimitResetSeconds = 3600;
+
+// A header's whole number, or nothing.
+std::optional<long long> number_in(std::string_view text) {
+  long long number = 0;
+  const auto* end = text.data() + text.size();
+  const auto parsed = std::from_chars(text.data(), end, number);
+  if (parsed.ec != std::errc{} || parsed.ptr != end || number < 0) return std::nullopt;
+  return number;
+}
+
+std::optional<int> retry_after(const http::response<http::string_body>& response) {
+  constexpr long long kMaxSeconds = 24LL * 60 * 60;
+  if (const auto seconds = number_in(response[http::field::retry_after]))
+    return static_cast<int>(std::min(*seconds, kMaxSeconds));
+  if (response["X-RateLimit-Remaining"] != "0") return std::nullopt;
+  const auto reset = number_in(response["X-RateLimit-Reset"]);
+  if (!reset) return std::nullopt;
+  using namespace std::chrono;
+  const auto now = duration_cast<seconds>(system_clock::now().time_since_epoch()).count();
+  return static_cast<int>(std::clamp<long long>(*reset - now + 1, 0, kMaxLimitResetSeconds));
+}
 
 // Runs one asynchronous step to its end. Beast's timeouts only apply to asynchronous calls.
 template <class Start> void run_step(asio::io_context& ioc, Start start) {
@@ -81,12 +109,7 @@ HttpResponse send_request(
   out.body = response.body();
   out.rate_limit_used_up = response["X-RateLimit-Remaining"] == "0";
   out.location = response[http::field::location];
-  const std::string retry_after = response[http::field::retry_after];
-  int seconds = 0;
-  const auto* end = retry_after.data() + retry_after.size();
-  const auto parsed = std::from_chars(retry_after.data(), end, seconds);
-  if (parsed.ec == std::errc{} && parsed.ptr == end && seconds >= 0)
-    out.retry_after_seconds = seconds;
+  out.retry_after_seconds = retry_after(response);
   return out;
 }
 

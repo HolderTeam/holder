@@ -188,7 +188,7 @@ TEST_CASE("Typing the code on GitHub signs the daemon in", "[github][sign-in]") 
     CHECK(done.user_code.empty());
     CHECK(sign_in.account()->account.login == "bob");
     CHECK(sign_in.access_token() == "access-1");
-    CHECK(sign_in.client().authenticated_user().id == 2);
+    CHECK(sign_in.client()->client.authenticated_user().id == 2);
   }
   // Never sooner than GitHub allows.
   CHECK(
@@ -392,7 +392,7 @@ TEST_CASE("A sign-in GitHub stops accepting is noticed when it's used", "[github
       {"rejected", false}
   }.dump();
   github::GitHubSignIn sign_in(f.secrets, f.options());
-  auto client = sign_in.client();
+  auto client = sign_in.client()->client;
   bool works = false;
   if (!can_refresh) {
     f.account_failures = {401};
@@ -420,7 +420,55 @@ TEST_CASE("A sign-in GitHub stops accepting is noticed when it's used", "[github
           }) == ErrorKind::Unauthorized);
   }
   CHECK(sign_in.account()->needs_sign_in == !works);
+  CHECK(sign_in.client().has_value() == works);
   CHECK(json::parse(*f.secrets.secret)["rejected"] == !works);
+}
+
+TEST_CASE("What one sign-in started doesn't go on as the next", "[github][sign-in]") {
+  Fixture f;
+  f.secrets.secret = json{
+      {"account_id", 1},
+      {"login", "alice"},
+      {"access_token", "access-0"},
+      {"refresh_token", "refresh-0"},
+      {"expires_at", 1050}, // so its first use refreshes it
+      {"rejected", false}
+  }.dump();
+  std::vector<std::string> tokens;
+  auto options = f.options();
+  options.api = [&,
+                 api = options.api](const github::HttpRequest& request, const std::string& token) {
+    tokens.push_back(token);
+    return api(request, token);
+  };
+  github::GitHubSignIn sign_in(f.secrets, std::move(options));
+  auto alices = sign_in.client();
+  REQUIRE(alices.has_value());
+  CHECK(alices->account_id == 1);
+  f.tokens(1);
+  alices->client.authenticated_user();
+  CHECK(tokens == std::vector<std::string>{"access-1"}); // a refresh is still the same sign-in
+
+  sign_in.sign_out();
+  CHECK_FALSE(sign_in.client().has_value());
+  const auto refused = [&] {
+    alices->client.authenticated_user();
+  };
+  CHECK(error_of(refused) == ErrorKind::Unauthorized);
+  f.code();
+  const auto id = sign_in.start().id;
+  f.tokens(2);
+  REQUIRE(f.finished(sign_in, id).status == SignInStatus::Connected);
+  tokens.clear();
+  CHECK(error_of(refused) == ErrorKind::Unauthorized);
+  CHECK(tokens.empty());
+
+  // That doesn't count against the new one.
+  auto bobs = sign_in.client();
+  REQUIRE(bobs.has_value());
+  CHECK(bobs->account_id == 2);
+  bobs->client.authenticated_user();
+  CHECK(tokens == std::vector<std::string>{"access-2"});
 }
 
 TEST_CASE("Signing out doesn't wait for a refresh, and wins over it", "[github][sign-in]") {

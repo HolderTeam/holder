@@ -34,14 +34,19 @@ struct Fixture {
   std::optional<contract::ProjectDevice> recorded;
   std::optional<long long> replaced;
   bool record_fails = false;
+  std::string name_now = "alice/notes";
 
-  void issue(const std::string& state = "open", bool pull_request = false) {
+  void issue(
+      const std::string& state = "open",
+      bool pull_request = false,
+      const contract::DeviceRequest& request = kRequest
+  ) {
     json issue{
         {"number", 3},
         {"user", {{"id", 2}, {"login", "bob"}}},
         {"state", state},
         {"labels", {{{"name", "holder:device-request"}}}},
-        {"body", contract::write_device_request_issue(kRequest).body},
+        {"body", contract::write_device_request_issue(request).body},
     };
     if (pull_request) issue["pull_request"] = json::object();
     fake.answer(200, issue.dump());
@@ -64,9 +69,11 @@ struct Fixture {
     fake.answer(200, "{}");
     fake.answer(201, "{}");
   }
-  github::Approval approve(bool automatic = false) {
+  github::Approval approve(bool automatic = false, const github::ShownRequest& shown = kShown) {
+    // The first thing asked is what the repository is called now.
+    fake.answers.push_front({200, json{{"full_name", name_now}}.dump(), {}, false});
     auto client = fake.client();
-    return github::approve_device(client, kShown, automatic, [&](const auto& device, auto old_key) {
+    return github::approve_device(client, shown, automatic, [&](const auto& device, auto old_key) {
       if (record_fails) throw std::runtime_error("disk full");
       recorded = device;
       replaced = old_key;
@@ -94,7 +101,7 @@ TEST_CASE("Approving a device adds its key, records it and closes the request", 
   CHECK(approval.login == "bob");
   CHECK(f.fake.answers.empty());
 
-  const auto key = json::parse(f.fake.requests[4].body);
+  const auto key = json::parse(f.fake.requests[5].body);
   CHECK(key["title"] == "Holder — notes — Pixel 6 (bob, #2)");
   CHECK(key["key"] == kKey);
   REQUIRE(f.recorded.has_value());
@@ -108,7 +115,7 @@ TEST_CASE("Approving a device adds its key, records it and closes the request", 
   CHECK(f.recorded->added_by == "alice");
   CHECK(f.recorded->added_at > 0);
   CHECK(
-      json::parse(f.fake.requests[6].body)["body"] == "Added this device for bob. It can sync now."
+      json::parse(f.fake.requests[7].body)["body"] == "Added this device for bob. It can sync now."
   );
 }
 
@@ -221,11 +228,68 @@ TEST_CASE("A key already on the repository must give this device its access", "[
   CHECK(f.approve().status == expected);
   CHECK(f.recorded.has_value() == (expected == ApprovalStatus::Added));
   if (expected != ApprovalStatus::Added) return;
-  CHECK(f.fake.requests[6].method == "DELETE");
-  CHECK(f.fake.requests[6].target == "/repos/alice/notes/keys/10");
-  CHECK(json::parse(f.fake.requests[7].body)["title"] == "Holder — notes — Pixel 6 (bob, #2)");
+  CHECK(f.fake.requests[7].method == "DELETE");
+  CHECK(f.fake.requests[7].target == "/repos/alice/notes/keys/10");
+  CHECK(json::parse(f.fake.requests[8].body)["title"] == "Holder — notes — Pixel 6 (bob, #2)");
   CHECK(f.recorded->deploy_key_id == 11);
   CHECK(f.replaced == 10);
+}
+
+TEST_CASE("An automatic approval leaves a key added by hand to the owner", "[github]") {
+  // Anyone who can push could ask with it, and removing them would then remove someone's device.
+  Fixture f;
+  f.issue();
+  f.fake.answer(200, R"({"data":{"repository":{"issue":{"lastEditedAt":null}}}})");
+  f.requester();
+  f.owner();
+  f.key_there("Build server");
+  CHECK(f.approve(true).status == ApprovalStatus::KeyConflict);
+  CHECK_FALSE(f.recorded.has_value());
+  CHECK(f.fake.requests.back().method == "GET"); // the keys: nothing was deleted
+  CHECK(f.fake.answers.empty());
+}
+
+TEST_CASE("A request can name the repository from before or after a rename", "[github]") {
+  Fixture f;
+  f.name_now = "alice/journal";
+  auto shown = kShown;
+  const bool automatic = GENERATE(false, true);
+  auto expected = ApprovalStatus::Added;
+  SECTION("after") { shown.request.repository = "alice/journal"; }
+  SECTION("before") {}
+  SECTION("but not another") {
+    shown.request.repository = "alice/other";
+    expected = ApprovalStatus::NotAdded;
+  }
+  f.issue("open", false, shown.request);
+  if (shown.request.repository != "alice/journal") {
+    // What the request's name leads to, then this one's.
+    f.fake.answer(
+        200,
+        json{{"full_name", expected == ApprovalStatus::Added ? "alice/journal" : "alice/other"}
+        }.dump()
+    );
+    f.fake.answer(200, R"({"full_name":"alice/journal"})");
+  }
+  if (automatic) f.fake.answer(200, R"({"data":{"repository":{"issue":{"lastEditedAt":null}}}})");
+  f.requester();
+  if (expected == ApprovalStatus::Added) {
+    f.owner();
+    f.key_added();
+    f.closed();
+  }
+  const auto approval = f.approve(automatic, shown);
+  CHECK(approval.status == expected);
+  CHECK(f.fake.answers.empty());
+  if (expected != ApprovalStatus::Added) {
+    CHECK(approval.decision == Decision::Unreadable);
+    return;
+  }
+  CHECK(f.recorded->repository == "alice/journal");
+  CHECK(f.fake.requests.back().target == "/repos/alice/journal/issues/3/comments");
+  for (const auto& request : f.fake.requests)
+    if (request.target == "/graphql")
+      CHECK(json::parse(request.body)["variables"]["repo"] == "journal");
 }
 
 TEST_CASE("Declining closes a request only while its device has no access", "[github]") {

@@ -21,7 +21,9 @@ struct ShownRequest {
 enum class ApprovalStatus {
   Added,
   NotAdded, // the decision says why; nothing changed
-  KeyConflict, // the key is already on the repository, but read-only or for someone else
+  // The key is already on the repository, but read-only or for someone else; or, when automatic,
+  // it was added by hand, and only the owner can say whose it is.
+  KeyConflict,
   AddedNotRecorded, // the key works, but the project doesn't list it: approve again to finish
   AddedNotClosed, // added and recorded, but the issue is still open: approve again to finish
 };
@@ -46,7 +48,10 @@ using RecordDevice = std::function<
 // GitHubError when a check or adding the key fails.
 //
 // If the key is already on the repository under a title that names no account, such as one added by
-// hand, it's added again under this account's: removing a person finds their devices by title.
+// hand, it's added again under this account's: removing a person finds their devices by title. An
+// automatic approval leaves that to the owner, as anyone can ask with a key they've seen.
+//
+// The repository can have been renamed since the request was filed, or since [shown] was read.
 Approval approve_device(
     GitHubClient& client,
     const ShownRequest& shown,

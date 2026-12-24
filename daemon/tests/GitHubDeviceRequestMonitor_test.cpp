@@ -301,6 +301,33 @@ TEST_CASE("Automatic approval adds devices where it is on", "[github][requests]"
     CHECK(f.recorded.size() == 1);
     CHECK(f.count("POST /repos/alice/notes/issues/3/comments") == 1);
   }
+  SECTION("but not again once the owner has removed the key") {
+    f.failures["PATCH /repos/alice/notes/issues/3"] = {500, "", {}, false};
+    monitor.check();
+    REQUIRE(monitor.requests().pending[0].has_access);
+    f.failures.clear();
+    const auto added = f.keys["alice/notes"];
+    f.keys["alice/notes"] = json::array();
+    monitor.check();
+    monitor.check();
+    // Not told it can sync, and not added back: it's up to the owner now.
+    REQUIRE(monitor.requests().pending.size() == 2);
+    CHECK_FALSE(monitor.requests().pending[0].has_access);
+    CHECK(f.count("PATCH /repos/alice/notes/issues/3") == 1);
+    CHECK(f.keys["alice/notes"].empty());
+    f.keys["alice/notes"] = added;
+    f.keys["alice/notes"][0]["read_only"] = true;
+    monitor.check();
+    CHECK(f.count("PATCH /repos/alice/notes/issues/3") == 1);
+  }
+  SECTION("but not with a key someone added by hand") {
+    f.keys["alice/notes"] = json::array({{{"id", 9}, {"title", "Build server"}, {"key", kKey}}});
+    monitor.check();
+    CHECK(f.recorded.empty());
+    CHECK(f.keys["alice/notes"][0]["title"] == "Build server");
+    REQUIRE(monitor.requests().pending.size() == 2);
+    CHECK(monitor.requests().pending[0].has_access);
+  }
   SECTION("and a limit on the last step holds everything else back") {
     f.issues["alice/notes"].push_back(request_issue(4, "alice/notes"));
     f.failures["PATCH /repos/alice/notes/issues/3"] = {429, "", 900, false};
@@ -365,6 +392,29 @@ TEST_CASE("A check that can't finish keeps what it knew", "[github][requests]") 
   }
   CHECK(monitor.requests().pending.size() == 2);
   CHECK(monitor.requests().checked_at == 1000);
+}
+
+TEST_CASE("A repository GitHub doesn't show is reported", "[github][requests]") {
+  Fixture f;
+  f.projects.push_back({"p2", "git@github.com:alice/private.git"});
+  f.issues["alice/notes"] = {request_issue(3, "alice/notes")};
+  auto monitor = f.monitor();
+  monitor.check();
+  const auto found = monitor.requests();
+  REQUIRE(found.hidden.size() == 1);
+  CHECK(found.hidden[0].project_id == "p2");
+  CHECK(found.hidden[0].repository == "alice/private");
+  CHECK_FALSE(found.problem.has_value());
+  CHECK(found.pending.size() == 1);
+
+  // Still known while the check can't get that far.
+  f.failures["GET /repos/alice/notes"] = {};
+  monitor.check();
+  CHECK(monitor.requests().hidden.size() == 1);
+  f.failures.clear();
+  f.access["alice/private"] = "admin"; // the App was installed
+  monitor.check();
+  CHECK(monitor.requests().hidden.empty());
 }
 
 TEST_CASE(

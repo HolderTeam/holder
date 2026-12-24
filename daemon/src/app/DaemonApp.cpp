@@ -166,17 +166,14 @@ holder::github::DeviceRequestMonitorOptions device_request_options(
     const holder::core::SignalHandler& signals
 ) {
   holder::github::DeviceRequestMonitorOptions options;
-  options.client = [&sign_in, &signals]() -> std::optional<holder::github::SignedInClient> {
-    const auto account = sign_in.account();
-    if (!account || account->needs_sign_in) return std::nullopt;
-    auto client = sign_in.client([&signals] {
+  options.client = [&sign_in, &signals] {
+    return sign_in.client([&signals] {
       if (signals.is_requested())
         throw holder::github::GitHubError(
             holder::github::ErrorKind::Offline,
             "the daemon is stopping"
         );
     });
-    return holder::github::SignedInClient{account->account.id, std::move(client)};
   };
   options.projects = [db_path] {
     holder::platform::Db db;

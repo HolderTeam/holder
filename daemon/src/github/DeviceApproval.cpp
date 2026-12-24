@@ -30,16 +30,19 @@ Approval approve_device(
     bool automatic,
     const RecordDevice& record
 ) {
-  const auto issue = client.issue(shown.repository, shown.issue_number);
+  const auto repository = client.repository_info(shown.repository).name;
+  const auto issue = client.issue(repository, shown.issue_number);
   holder::contract::DeviceRequestCheck check;
-  check.repository = shown.repository;
+  // Core compares names, so it's given the one the request uses if that's this repository too.
+  const auto& asked = shown.request.repository;
+  check.repository = asked && client.same_repository(*asked, repository) ? *asked : repository;
   check.shown_author_id = shown.author_id;
   check.shown_request = shown.request;
   check.issue = {issue.author.id, issue.open && !issue.pull_request, issue.labels, issue.body};
   check.automatic = automatic;
-  if (automatic) check.edited = client.issue_edited(shown.repository, shown.issue_number);
+  if (automatic) check.edited = client.issue_edited(repository, shown.issue_number);
   // By ID: a login can have passed to someone else since.
-  const auto [login, permission] = client.account_access(shown.repository, shown.author_id);
+  const auto [login, permission] = client.account_access(repository, shown.author_id);
   check.permission = permission;
 
   Approval approval;
@@ -51,19 +54,15 @@ Approval approve_device(
   const auto activity_scope = holder::core::activity().begin();
 
   const auto key = holder::contract::describe_device_key(
-      {shown.request, shown.repository, holder::contract::GitHostAccount{shown.author_id, *login}}
+      {shown.request, repository, holder::contract::GitHostAccount{shown.author_id, *login}}
   );
   const auto added_by = client.authenticated_user().login;
-  const auto add = [&] {
-    return client.add_deploy_key(shown.repository, key.title, shown.request.public_key);
-  };
-  auto added = add();
+  auto added = client.add_deploy_key(repository, key.title, shown.request.public_key);
   std::optional<long long> replaced;
-  if (added.existing && !added.existing->read_only && !account_of(*added.existing)) {
-    // GitHub can't rename a key. If adding it again fails, the request is still open to retry.
+  if (!automatic && added.existing && !added.existing->read_only && !account_of(*added.existing)) {
+    // If adding it again fails, the request is still open to retry.
     replaced = added.id;
-    client.delete_deploy_key(shown.repository, added.id);
-    added = add();
+    added = client.replace_deploy_key(repository, added.id, key.title, shown.request.public_key);
   }
   if (added.existing &&
       (added.existing->read_only || account_of(*added.existing) != shown.author_id)) {
@@ -74,7 +73,7 @@ Approval approve_device(
   holder::contract::ProjectDevice device;
   device.deploy_key_id = added.id;
   device.key_fingerprint = key.key_fingerprint;
-  device.repository = shown.repository;
+  device.repository = repository;
   device.device_name = shown.request.device_name;
   device.host_user_id = shown.author_id;
   device.host_login = *login;
@@ -93,7 +92,7 @@ Approval approve_device(
   try {
     // The device's name is the requester's text, so it isn't repeated in the owner's comment.
     client.close_issue(
-        shown.repository,
+        repository,
         shown.issue_number,
         "Added this device for " + *login + ". It can sync now.",
         true
