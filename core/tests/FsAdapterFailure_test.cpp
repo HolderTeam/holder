@@ -667,6 +667,15 @@ TEST_CASE("Rebuilder rejects invalid card front matter", "[rebuild]") {
   SECTION("broken YAML after a blank line") {
     content = "---\n\ncard_id: abcd1234\ntags: [soil\n---\nbody\n";
   }
+  SECTION("a bad field after a blank line") {
+    content = "---\n\ncard_id: abcd1234\nupdated_at: soon\n---\nbody\n";
+  }
+  SECTION("a bad field and a quoted key") {
+    content = "---\n\n\"card_id\": abcd1234\nupdated_at: soon\n---\nbody\n";
+  }
+  SECTION("a bad field and a spaced key") {
+    content = "---\n\ncard_id : abcd1234\nupdated_at: soon\n---\nbody\n";
+  }
   write_file(root / rel, content);
 
   holder::index::FtsIndexer fts(db);
@@ -697,7 +706,7 @@ TEST_CASE("Rebuilder reads a card that starts with a Markdown divider", "[rebuil
   create_project(db, project_id, root.string());
 
   const auto rel = holder::core::card_rel_path("11111111-1111-4111-8111-111111111111");
-  write_file(root / rel, "---\n\n# Notes\n");
+  write_file(root / rel, "---\n\n# Notes\n\n```yaml\ncard_id: example\n```\n");
 
   holder::index::FtsIndexer fts(db);
   holder::store::Rebuilder rebuilder(db, &fts);

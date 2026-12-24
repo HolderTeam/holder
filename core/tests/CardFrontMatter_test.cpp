@@ -448,6 +448,8 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
         "---\n\n# Notes\n\n---\n\nMore",
         "---\n\nNote: [\n\n---\n",
         "---\n\n# Notes\n\n---\ncard_id: in the text\n",
+        "---\n\n# Notes\n\n```yaml\ncard_id: example\n```\n",
+        "---\n\n\n",
         "\n---\ncard_id: c1\n---\n",
         "----\ncard_id: c1\n---\n"}) {
     INFO(raw);
@@ -458,6 +460,9 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
   }
   for (const std::string raw :
        {"---\n\ncard_id: c1\ntags: [soil\n---\nBody",
+        "---\n\n\ncard_id: c1\ntags: [soil\n---\nBody",
+        "---\n\n\"card_id\": c1\nupdated_at: soon\n---\nBody",
+        "---\n\ncard_id : c1\nupdated_at: soon\n---\nBody",
         "---\n\ncard_id: c1\nmilestones:\n  - {milestone_id: m1, dates: [{role: due, date: x}]}\n---\n",
         "---\r\n\r\ntitle: Cut off\r\ncard_id: c1\r\n",
         "---\ntitle: [\n---\nBody",

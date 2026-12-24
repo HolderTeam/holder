@@ -25,15 +25,17 @@ Line line_at(std::string_view raw, std::size_t start) {
   return {text, end == std::string_view::npos ? raw.size() : end + 1};
 }
 
-// Whether text after an opening "---" is a Markdown divider's rather than front matter: it starts
-// with a blank line, and has no card_id before the next "---".
+// Whether text after an opening "---" is a Markdown divider's rather than front matter too broken
+// to load: it starts with a blank line, and its first lines of text have no card_id among them.
 bool follows_divider(std::string_view raw, std::size_t start) {
   auto line = line_at(raw, start);
   if (!line.text.empty()) return false;
-  while (line.next < raw.size()) {
+  while (line.text.empty() && line.next < raw.size())
     line = line_at(raw, line.next);
-    if (line.text == "---") break;
+  while (!line.text.empty() && line.text != "---") {
     if (line.text.starts_with("card_id:")) return false;
+    if (line.next == raw.size()) break;
+    line = line_at(raw, line.next);
   }
   return true;
 }
@@ -130,6 +132,20 @@ std::string render_card_front_matter(
   out << YAML::EndMap;
 
   return std::string("---\n") + out.c_str() + "\n---\n";
+}
+
+void assign_to_card(ParsedCardFile& parsed, const holder::model::Card& card) {
+  for (auto& link : parsed.links) {
+    link.project_id = card.project_id;
+    link.from_card_id = card.card_id;
+    if (link.created_at <= 0) link.created_at = card.created_at;
+  }
+  for (auto& milestone : parsed.milestones) {
+    milestone.project_id = card.project_id;
+    milestone.card_id = card.card_id;
+    if (milestone.created_at <= 0) milestone.created_at = card.created_at;
+    if (milestone.updated_at <= 0) milestone.updated_at = milestone.created_at;
+  }
 }
 
 ParsedCardFile parse_card_file(const std::string& raw) {
@@ -271,7 +287,8 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     // Report no metadata rather than returning a partially accepted record.
     ParsedCardFile fallback;
     fallback.body = raw;
-    fallback.unreadable_front_matter = !divider;
+    // Once it has loaded as a map it is front matter, whatever is wrong with a field.
+    fallback.unreadable_front_matter = !divider || parsed.has_front_matter;
     return fallback;
   }
 }
