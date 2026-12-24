@@ -128,6 +128,34 @@ NATIVE = {
         "C", "core/tests/ContractMessages_test.cpp",
         "A device request goes out as a message and is read back as one",
     ),
+    "read_device_request_text": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "A device request reads back as written, quoted, wrapped or repeated",
+    ),
+    "write_device_request_issue": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "A device request reads back as written, quoted, wrapped or repeated",
+    ),
+    "check_device_request": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "A device is added only when everything about its request is confirmed",
+    ),
+    "read_push_permission": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "Only admin and write permissions can push",
+    ),
+    "describe_device_key": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "A deploy key's title says whose device it is",
+    ),
+    "read_device_key_owners": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "A deploy key's title says whose device it is",
+    ),
+    "find_leftover_device_keys": (
+        "C", "core/tests/ContractDeviceRequests_test.cpp",
+        "Leftover keys are those of accounts that are no longer members",
+    ),
     "list_project_activity": (
         "C", "core/tests/ContractProjects_test.cpp",
         "Project activity says how many cards each project has and when one last changed",

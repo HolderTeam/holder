@@ -45,6 +45,9 @@ struct DeviceRequest {
   std::optional<std::string> repository;
 };
 
+// Whether [text] is exactly owner/repo. It goes into paths on the host, so nothing else may pass.
+bool is_repository(const std::string& text);
+
 // [request] checked and tidied: a complete OpenSSH public key without its comment, a device name
 // and owner/repo of sensible length. Throws MessageInvalid otherwise.
 DeviceRequest checked(DeviceRequest request);

@@ -609,6 +609,70 @@ template <> struct codec<holder::contract::HolderMessageSummaryType> {
   }
 };
 
+template <> struct codec<holder::contract::DeviceRequestReadingStatus> {
+  static json encode(holder::contract::DeviceRequestReadingStatus value) {
+    switch (value) {
+    case holder::contract::DeviceRequestReadingStatus::Found:
+      return "found";
+    case holder::contract::DeviceRequestReadingStatus::NoKey:
+      return "no_key";
+    case holder::contract::DeviceRequestReadingStatus::Ambiguous:
+      return "ambiguous";
+    case holder::contract::DeviceRequestReadingStatus::Incomplete:
+      return "incomplete";
+    case holder::contract::DeviceRequestReadingStatus::InvalidDetails:
+      return "invalid_details";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::DeviceRequestReadingStatus decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "found") return holder::contract::DeviceRequestReadingStatus::Found;
+    if (text == "no_key") return holder::contract::DeviceRequestReadingStatus::NoKey;
+    if (text == "ambiguous") return holder::contract::DeviceRequestReadingStatus::Ambiguous;
+    if (text == "incomplete") return holder::contract::DeviceRequestReadingStatus::Incomplete;
+    if (text == "invalid_details")
+      return holder::contract::DeviceRequestReadingStatus::InvalidDetails;
+    throw std::invalid_argument(
+        "must be one of found, no_key, ambiguous, incomplete, invalid_details"
+    );
+  }
+};
+
+template <> struct codec<holder::contract::DeviceRequestVerdictDecision> {
+  static json encode(holder::contract::DeviceRequestVerdictDecision value) {
+    switch (value) {
+    case holder::contract::DeviceRequestVerdictDecision::Approve:
+      return "approve";
+    case holder::contract::DeviceRequestVerdictDecision::Unreadable:
+      return "unreadable";
+    case holder::contract::DeviceRequestVerdictDecision::Changed:
+      return "changed";
+    case holder::contract::DeviceRequestVerdictDecision::Edited:
+      return "edited";
+    case holder::contract::DeviceRequestVerdictDecision::NotAllowed:
+      return "not_allowed";
+    case holder::contract::DeviceRequestVerdictDecision::Unconfirmed:
+      return "unconfirmed";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::DeviceRequestVerdictDecision decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "approve") return holder::contract::DeviceRequestVerdictDecision::Approve;
+    if (text == "unreadable") return holder::contract::DeviceRequestVerdictDecision::Unreadable;
+    if (text == "changed") return holder::contract::DeviceRequestVerdictDecision::Changed;
+    if (text == "edited") return holder::contract::DeviceRequestVerdictDecision::Edited;
+    if (text == "not_allowed") return holder::contract::DeviceRequestVerdictDecision::NotAllowed;
+    if (text == "unconfirmed") return holder::contract::DeviceRequestVerdictDecision::Unconfirmed;
+    throw std::invalid_argument(
+        "must be one of approve, unreadable, changed, edited, not_allowed, unconfirmed"
+    );
+  }
+};
+
 template <> struct codec<holder::contract::ConflictComparisonOriginalEditedOn> {
   static json encode(holder::contract::ConflictComparisonOriginalEditedOn value) {
     switch (value) {
@@ -1610,6 +1674,30 @@ template <> struct codec<holder::contract::HolderMessageFile> {
   static json encode(const holder::contract::HolderMessageFile& value);
   static holder::contract::HolderMessageFile decode(const json& value);
 };
+template <> struct codec<holder::contract::DeviceRequestReading> {
+  static json encode(const holder::contract::DeviceRequestReading& value);
+  static holder::contract::DeviceRequestReading decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceRequestIssueText> {
+  static json encode(const holder::contract::DeviceRequestIssueText& value);
+  static holder::contract::DeviceRequestIssueText decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceRequestVerdict> {
+  static json encode(const holder::contract::DeviceRequestVerdict& value);
+  static holder::contract::DeviceRequestVerdict decode(const json& value);
+};
+template <> struct codec<holder::contract::PushPermission> {
+  static json encode(const holder::contract::PushPermission& value);
+  static holder::contract::PushPermission decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceKeyDescription> {
+  static json encode(const holder::contract::DeviceKeyDescription& value);
+  static holder::contract::DeviceKeyDescription decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceKeyOwner> {
+  static json encode(const holder::contract::DeviceKeyOwner& value);
+  static holder::contract::DeviceKeyOwner decode(const json& value);
+};
 template <> struct codec<holder::contract::LastPullChanges> {
   static json encode(const holder::contract::LastPullChanges& value);
   static holder::contract::LastPullChanges decode(const json& value);
@@ -1961,6 +2049,38 @@ template <> struct codec<holder::contract::HolderMessageRead> {
 template <> struct codec<holder::contract::DeviceRequestMessageRequest> {
   static json encode(const holder::contract::DeviceRequestMessageRequest& value);
   static holder::contract::DeviceRequestMessageRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceRequestText> {
+  static json encode(const holder::contract::DeviceRequestText& value);
+  static holder::contract::DeviceRequestText decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceRequestIssue> {
+  static json encode(const holder::contract::DeviceRequestIssue& value);
+  static holder::contract::DeviceRequestIssue decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceRequestCheck> {
+  static json encode(const holder::contract::DeviceRequestCheck& value);
+  static holder::contract::DeviceRequestCheck decode(const json& value);
+};
+template <> struct codec<holder::contract::GitHostAccount> {
+  static json encode(const holder::contract::GitHostAccount& value);
+  static holder::contract::GitHostAccount decode(const json& value);
+};
+template <> struct codec<holder::contract::DeviceKeyDescriptionRequest> {
+  static json encode(const holder::contract::DeviceKeyDescriptionRequest& value);
+  static holder::contract::DeviceKeyDescriptionRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::RepositoryDeviceKey> {
+  static json encode(const holder::contract::RepositoryDeviceKey& value);
+  static holder::contract::RepositoryDeviceKey decode(const json& value);
+};
+template <> struct codec<holder::contract::RepositoryDeviceKeys> {
+  static json encode(const holder::contract::RepositoryDeviceKeys& value);
+  static holder::contract::RepositoryDeviceKeys decode(const json& value);
+};
+template <> struct codec<holder::contract::LeftoverDeviceKeySearch> {
+  static json encode(const holder::contract::LeftoverDeviceKeySearch& value);
+  static holder::contract::LeftoverDeviceKeySearch decode(const json& value);
 };
 template <> struct codec<holder::contract::ConflictResolution> {
   static json encode(const holder::contract::ConflictResolution& value);
@@ -7343,6 +7463,255 @@ inline holder::contract::HolderMessageFile codec<holder::contract::HolderMessage
   return out;
 }
 
+inline json codec<holder::contract::DeviceRequestReading>::encode(
+    const holder::contract::DeviceRequestReading& value
+) {
+  json result = json::object();
+  result["status"] = codec<holder::contract::DeviceRequestReadingStatus>::encode(value.status);
+  if (value.request)
+    result["request"] = codec<holder::contract::DeviceRequest>::encode(*value.request);
+  return result;
+}
+inline holder::contract::DeviceRequestReading codec<holder::contract::DeviceRequestReading>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceRequestReading object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "status" && it.key() != "request")
+      throw std::invalid_argument("DeviceRequestReading has no field " + it.key());
+  holder::contract::DeviceRequestReading out;
+  if (value.contains("status") && !value.at("status").is_null()) {
+    const auto& item = value.at("status");
+    out.status = decode_field<holder::contract::DeviceRequestReadingStatus>(item, "status");
+  } else {
+    throw std::invalid_argument("status is required and must not be null");
+  }
+  if (value.contains("request") && !value.at("request").is_null()) {
+    const auto& item = value.at("request");
+    out.request = codec<holder::contract::DeviceRequest>::decode(item);
+  } else if (value.contains("request")) {
+    throw std::invalid_argument("request must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceRequestIssueText>::encode(
+    const holder::contract::DeviceRequestIssueText& value
+) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["body"] = codec<std::string>::encode(value.body);
+  result["label"] = codec<std::string>::encode(value.label);
+  return result;
+}
+inline holder::contract::DeviceRequestIssueText codec<
+    holder::contract::DeviceRequestIssueText>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceRequestIssueText object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text" && it.key() != "title" && it.key() != "body" && it.key() != "label")
+      throw std::invalid_argument("DeviceRequestIssueText has no field " + it.key());
+  holder::contract::DeviceRequestIssueText out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("title is required and must not be null");
+  }
+  if (value.contains("body") && !value.at("body").is_null()) {
+    const auto& item = value.at("body");
+    out.body = check_text(
+        decode_field<std::string>(item, "body"),
+        "body",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("body is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("label is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceRequestVerdict>::encode(
+    const holder::contract::DeviceRequestVerdict& value
+) {
+  json result = json::object();
+  result["decision"] = codec<holder::contract::DeviceRequestVerdictDecision>::encode(value.decision
+  );
+  return result;
+}
+inline holder::contract::DeviceRequestVerdict codec<holder::contract::DeviceRequestVerdict>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceRequestVerdict object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "decision")
+      throw std::invalid_argument("DeviceRequestVerdict has no field " + it.key());
+  holder::contract::DeviceRequestVerdict out;
+  if (value.contains("decision") && !value.at("decision").is_null()) {
+    const auto& item = value.at("decision");
+    out.decision = decode_field<holder::contract::DeviceRequestVerdictDecision>(item, "decision");
+  } else {
+    throw std::invalid_argument("decision is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::PushPermission>::encode(
+    const holder::contract::PushPermission& value
+) {
+  json result = json::object();
+  result["can_push"] = codec<bool>::encode(value.can_push);
+  return result;
+}
+inline holder::contract::PushPermission codec<holder::contract::PushPermission>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a PushPermission object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "can_push")
+      throw std::invalid_argument("PushPermission has no field " + it.key());
+  holder::contract::PushPermission out;
+  if (value.contains("can_push") && !value.at("can_push").is_null()) {
+    const auto& item = value.at("can_push");
+    out.can_push = decode_field<bool>(item, "can_push");
+  } else {
+    throw std::invalid_argument("can_push is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceKeyDescription>::encode(
+    const holder::contract::DeviceKeyDescription& value
+) {
+  json result = json::object();
+  result["title"] = codec<std::string>::encode(value.title);
+  result["key_fingerprint"] = codec<std::string>::encode(value.key_fingerprint);
+  return result;
+}
+inline holder::contract::DeviceKeyDescription codec<holder::contract::DeviceKeyDescription>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceKeyDescription object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "title" && it.key() != "key_fingerprint")
+      throw std::invalid_argument("DeviceKeyDescription has no field " + it.key());
+  holder::contract::DeviceKeyDescription out;
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("title is required and must not be null");
+  }
+  if (value.contains("key_fingerprint") && !value.at("key_fingerprint").is_null()) {
+    const auto& item = value.at("key_fingerprint");
+    out.key_fingerprint = check_text(
+        decode_field<std::string>(item, "key_fingerprint"),
+        "key_fingerprint",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("key_fingerprint is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceKeyOwner>::encode(
+    const holder::contract::DeviceKeyOwner& value
+) {
+  json result = json::object();
+  result["deploy_key_id"] = codec<long long>::encode(value.deploy_key_id);
+  result["account_id"] = value.account_id ? codec<long long>::encode(*value.account_id)
+                                          : json(nullptr);
+  result["login"] = value.login ? codec<std::string>::encode(*value.login) : json(nullptr);
+  result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::DeviceKeyOwner codec<holder::contract::DeviceKeyOwner>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceKeyOwner object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "deploy_key_id" && it.key() != "account_id" && it.key() != "login" &&
+        it.key() != "device_name")
+      throw std::invalid_argument("DeviceKeyOwner has no field " + it.key());
+  holder::contract::DeviceKeyOwner out;
+  if (value.contains("deploy_key_id") && !value.at("deploy_key_id").is_null()) {
+    const auto& item = value.at("deploy_key_id");
+    out.deploy_key_id = check_range<long long>(
+        decode_field<long long>(item, "deploy_key_id"),
+        "deploy_key_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("deploy_key_id is required and must not be null");
+  }
+  if (value.contains("account_id") && !value.at("account_id").is_null()) {
+    const auto& item = value.at("account_id");
+    out.account_id = decode_field<long long>(item, "account_id");
+  } else if (!value.contains("account_id")) {
+    throw std::invalid_argument("account_id is required");
+  }
+  if (value.contains("login") && !value.at("login").is_null()) {
+    const auto& item = value.at("login");
+    out.login = check_text(
+        decode_field<std::string>(item, "login"),
+        "login",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("login")) {
+    throw std::invalid_argument("login is required");
+  }
+  if (value.contains("device_name") && !value.at("device_name").is_null()) {
+    const auto& item = value.at("device_name");
+    out.device_name = check_text(
+        decode_field<std::string>(item, "device_name"),
+        "device_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("device_name")) {
+    throw std::invalid_argument("device_name is required");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::LastPullChanges>::encode(
     const holder::contract::LastPullChanges& value
 ) {
@@ -12667,6 +13036,355 @@ inline holder::contract::DeviceRequestMessageRequest codec<
     );
   } else if (value.contains("project_name")) {
     throw std::invalid_argument("project_name must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceRequestText>::encode(
+    const holder::contract::DeviceRequestText& value
+) {
+  json result = json::object();
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::contract::DeviceRequestText codec<holder::contract::DeviceRequestText>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceRequestText object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text")
+      throw std::invalid_argument("DeviceRequestText has no field " + it.key());
+  holder::contract::DeviceRequestText out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceRequestIssue>::encode(
+    const holder::contract::DeviceRequestIssue& value
+) {
+  json result = json::object();
+  result["author_id"] = codec<long long>::encode(value.author_id);
+  result["open"] = codec<bool>::encode(value.open);
+  result["labels"] = codec<std::vector<std::string>>::encode(value.labels);
+  result["body"] = codec<std::string>::encode(value.body);
+  return result;
+}
+inline holder::contract::DeviceRequestIssue codec<holder::contract::DeviceRequestIssue>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceRequestIssue object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "author_id" && it.key() != "open" && it.key() != "labels" && it.key() != "body")
+      throw std::invalid_argument("DeviceRequestIssue has no field " + it.key());
+  holder::contract::DeviceRequestIssue out;
+  if (value.contains("author_id") && !value.at("author_id").is_null()) {
+    const auto& item = value.at("author_id");
+    out.author_id = check_range<long long>(
+        decode_field<long long>(item, "author_id"),
+        "author_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("author_id is required and must not be null");
+  }
+  if (value.contains("open") && !value.at("open").is_null()) {
+    const auto& item = value.at("open");
+    out.open = decode_field<bool>(item, "open");
+  } else {
+    throw std::invalid_argument("open is required and must not be null");
+  }
+  if (value.contains("labels") && !value.at("labels").is_null()) {
+    const auto& item = value.at("labels");
+    out.labels = check_text_items(decode_field<std::vector<std::string>>(item, "labels"), "labels");
+  } else {
+    throw std::invalid_argument("labels is required and must not be null");
+  }
+  if (value.contains("body") && !value.at("body").is_null()) {
+    const auto& item = value.at("body");
+    out.body = check_text(
+        decode_field<std::string>(item, "body"),
+        "body",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("body is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceRequestCheck>::encode(
+    const holder::contract::DeviceRequestCheck& value
+) {
+  json result = json::object();
+  result["repository"] = codec<std::string>::encode(value.repository);
+  result["shown_author_id"] = codec<long long>::encode(value.shown_author_id);
+  result["shown_request"] = codec<holder::contract::DeviceRequest>::encode(value.shown_request);
+  result["issue"] = codec<holder::contract::DeviceRequestIssue>::encode(value.issue);
+  result["automatic"] = codec<bool>::encode(value.automatic);
+  result["edited"] = value.edited ? codec<bool>::encode(*value.edited) : json(nullptr);
+  result["permission"] = value.permission ? codec<std::string>::encode(*value.permission)
+                                          : json(nullptr);
+  return result;
+}
+inline holder::contract::DeviceRequestCheck codec<holder::contract::DeviceRequestCheck>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a DeviceRequestCheck object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "repository" && it.key() != "shown_author_id" && it.key() != "shown_request" &&
+        it.key() != "issue" && it.key() != "automatic" && it.key() != "edited" &&
+        it.key() != "permission")
+      throw std::invalid_argument("DeviceRequestCheck has no field " + it.key());
+  holder::contract::DeviceRequestCheck out;
+  if (value.contains("repository") && !value.at("repository").is_null()) {
+    const auto& item = value.at("repository");
+    out.repository = check_text(
+        decode_field<std::string>(item, "repository"),
+        "repository",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("repository is required and must not be null");
+  }
+  if (value.contains("shown_author_id") && !value.at("shown_author_id").is_null()) {
+    const auto& item = value.at("shown_author_id");
+    out.shown_author_id = check_range<long long>(
+        decode_field<long long>(item, "shown_author_id"),
+        "shown_author_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("shown_author_id is required and must not be null");
+  }
+  if (value.contains("shown_request") && !value.at("shown_request").is_null()) {
+    const auto& item = value.at("shown_request");
+    out.shown_request = codec<holder::contract::DeviceRequest>::decode(item);
+  } else {
+    throw std::invalid_argument("shown_request is required and must not be null");
+  }
+  if (value.contains("issue") && !value.at("issue").is_null()) {
+    const auto& item = value.at("issue");
+    out.issue = codec<holder::contract::DeviceRequestIssue>::decode(item);
+  } else {
+    throw std::invalid_argument("issue is required and must not be null");
+  }
+  if (value.contains("automatic") && !value.at("automatic").is_null()) {
+    const auto& item = value.at("automatic");
+    out.automatic = decode_field<bool>(item, "automatic");
+  } else {
+    throw std::invalid_argument("automatic is required and must not be null");
+  }
+  if (value.contains("edited") && !value.at("edited").is_null()) {
+    const auto& item = value.at("edited");
+    out.edited = decode_field<bool>(item, "edited");
+  } else if (!value.contains("edited")) {
+    throw std::invalid_argument("edited is required");
+  }
+  if (value.contains("permission") && !value.at("permission").is_null()) {
+    const auto& item = value.at("permission");
+    out.permission = check_text(
+        decode_field<std::string>(item, "permission"),
+        "permission",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("permission")) {
+    throw std::invalid_argument("permission is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::GitHostAccount>::encode(
+    const holder::contract::GitHostAccount& value
+) {
+  json result = json::object();
+  result["account_id"] = codec<long long>::encode(value.account_id);
+  result["login"] = codec<std::string>::encode(value.login);
+  return result;
+}
+inline holder::contract::GitHostAccount codec<holder::contract::GitHostAccount>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitHostAccount object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "account_id" && it.key() != "login")
+      throw std::invalid_argument("GitHostAccount has no field " + it.key());
+  holder::contract::GitHostAccount out;
+  if (value.contains("account_id") && !value.at("account_id").is_null()) {
+    const auto& item = value.at("account_id");
+    out.account_id = check_range<long long>(
+        decode_field<long long>(item, "account_id"),
+        "account_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("account_id is required and must not be null");
+  }
+  if (value.contains("login") && !value.at("login").is_null()) {
+    const auto& item = value.at("login");
+    out.login = check_text(
+        decode_field<std::string>(item, "login"),
+        "login",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("login is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::DeviceKeyDescriptionRequest>::encode(
+    const holder::contract::DeviceKeyDescriptionRequest& value
+) {
+  json result = json::object();
+  result["request"] = codec<holder::contract::DeviceRequest>::encode(value.request);
+  result["repository"] = codec<std::string>::encode(value.repository);
+  result["account"] = value.account
+                          ? codec<holder::contract::GitHostAccount>::encode(*value.account)
+                          : json(nullptr);
+  return result;
+}
+inline holder::contract::DeviceKeyDescriptionRequest codec<
+    holder::contract::DeviceKeyDescriptionRequest>::decode(const json& value) {
+  if (!value.is_object())
+    throw std::invalid_argument("expected a DeviceKeyDescriptionRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "request" && it.key() != "repository" && it.key() != "account")
+      throw std::invalid_argument("DeviceKeyDescriptionRequest has no field " + it.key());
+  holder::contract::DeviceKeyDescriptionRequest out;
+  if (value.contains("request") && !value.at("request").is_null()) {
+    const auto& item = value.at("request");
+    out.request = codec<holder::contract::DeviceRequest>::decode(item);
+  } else {
+    throw std::invalid_argument("request is required and must not be null");
+  }
+  if (value.contains("repository") && !value.at("repository").is_null()) {
+    const auto& item = value.at("repository");
+    out.repository = check_text(
+        decode_field<std::string>(item, "repository"),
+        "repository",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("repository is required and must not be null");
+  }
+  if (value.contains("account") && !value.at("account").is_null()) {
+    const auto& item = value.at("account");
+    out.account = codec<holder::contract::GitHostAccount>::decode(item);
+  } else if (!value.contains("account")) {
+    throw std::invalid_argument("account is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::RepositoryDeviceKey>::encode(
+    const holder::contract::RepositoryDeviceKey& value
+) {
+  json result = json::object();
+  result["deploy_key_id"] = codec<long long>::encode(value.deploy_key_id);
+  result["title"] = codec<std::string>::encode(value.title);
+  return result;
+}
+inline holder::contract::RepositoryDeviceKey codec<holder::contract::RepositoryDeviceKey>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a RepositoryDeviceKey object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "deploy_key_id" && it.key() != "title")
+      throw std::invalid_argument("RepositoryDeviceKey has no field " + it.key());
+  holder::contract::RepositoryDeviceKey out;
+  if (value.contains("deploy_key_id") && !value.at("deploy_key_id").is_null()) {
+    const auto& item = value.at("deploy_key_id");
+    out.deploy_key_id = check_range<long long>(
+        decode_field<long long>(item, "deploy_key_id"),
+        "deploy_key_id",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("deploy_key_id is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("title is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::RepositoryDeviceKeys>::encode(
+    const holder::contract::RepositoryDeviceKeys& value
+) {
+  json result = json::object();
+  result["keys"] = codec<std::vector<holder::contract::RepositoryDeviceKey>>::encode(value.keys);
+  return result;
+}
+inline holder::contract::RepositoryDeviceKeys codec<holder::contract::RepositoryDeviceKeys>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a RepositoryDeviceKeys object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "keys")
+      throw std::invalid_argument("RepositoryDeviceKeys has no field " + it.key());
+  holder::contract::RepositoryDeviceKeys out;
+  if (value.contains("keys") && !value.at("keys").is_null()) {
+    const auto& item = value.at("keys");
+    out.keys = decode_field<std::vector<holder::contract::RepositoryDeviceKey>>(item, "keys");
+  } else {
+    throw std::invalid_argument("keys is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::LeftoverDeviceKeySearch>::encode(
+    const holder::contract::LeftoverDeviceKeySearch& value
+) {
+  json result = json::object();
+  result["keys"] = codec<std::vector<holder::contract::RepositoryDeviceKey>>::encode(value.keys);
+  result["members"] = codec<std::vector<holder::contract::GitHostAccount>>::encode(value.members);
+  return result;
+}
+inline holder::contract::LeftoverDeviceKeySearch codec<
+    holder::contract::LeftoverDeviceKeySearch>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a LeftoverDeviceKeySearch object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "keys" && it.key() != "members")
+      throw std::invalid_argument("LeftoverDeviceKeySearch has no field " + it.key());
+  holder::contract::LeftoverDeviceKeySearch out;
+  if (value.contains("keys") && !value.at("keys").is_null()) {
+    const auto& item = value.at("keys");
+    out.keys = decode_field<std::vector<holder::contract::RepositoryDeviceKey>>(item, "keys");
+  } else {
+    throw std::invalid_argument("keys is required and must not be null");
+  }
+  if (value.contains("members") && !value.at("members").is_null()) {
+    const auto& item = value.at("members");
+    out.members = decode_field<std::vector<holder::contract::GitHostAccount>>(item, "members");
+  } else {
+    throw std::invalid_argument("members is required and must not be null");
   }
   return out;
 }

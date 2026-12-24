@@ -163,7 +163,10 @@ set(HOLDER_CORE_SOURCES
   src/api/ProjectMaintenance.cpp
   src/api/RecoveryTokens.cpp
   src/api/Messages.cpp
+  src/api/DeviceRequests.cpp
+  src/message/DeviceRequestText.cpp
   src/message/HolderMessage.cpp
+  src/message/SshPublicKey.cpp
   src/api/RecoverySnapshots.cpp
   src/api/Assets.cpp
   src/api/Rebuild.cpp

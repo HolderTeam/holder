@@ -894,6 +894,35 @@ HolderMessageFile write_device_request_message(holder_context& context, const De
   return {"message-one", request.request.public_key, "key-request.holder"};
 }
 
+DeviceRequestReading read_device_request_text(const DeviceRequestText& request) {
+  if (request.text.empty()) return {DeviceRequestReadingStatus::NoKey, {}};
+  return {DeviceRequestReadingStatus::Found, DeviceRequest{request.text, "Phone", {}}};
+}
+
+DeviceRequestIssueText write_device_request_issue(const DeviceRequest& request) {
+  return {request.public_key, "Device access request", request.public_key, "holder:device-request"};
+}
+
+DeviceRequestVerdict check_device_request(const DeviceRequestCheck& check) {
+  return {check.permission ? DeviceRequestVerdictDecision::Approve : DeviceRequestVerdictDecision::Unconfirmed};
+}
+
+PushPermission read_push_permission(std::string permission) { return {permission == "write"}; }
+
+DeviceKeyDescription describe_device_key(const DeviceKeyDescriptionRequest& request) {
+  return {request.repository, "SHA256:" + request.request.public_key};
+}
+
+std::vector<DeviceKeyOwner> read_device_key_owners(const RepositoryDeviceKeys& request) {
+  std::vector<DeviceKeyOwner> owners;
+  for (const auto& key : request.keys) owners.push_back({key.deploy_key_id, {}, {}, {}});
+  return owners;
+}
+
+std::vector<DeviceKeyOwner> find_leftover_device_keys(const LeftoverDeviceKeySearch& request) {
+  return read_device_key_owners({request.keys});
+}
+
 RebuildResult rebuild_project(holder_context& context, const RebuildRequest& request) {
   project_named(context, request.project_id);
   return {request.project_id, 1, 2, 3, 4};
