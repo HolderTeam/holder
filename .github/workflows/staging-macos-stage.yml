@@ -321,6 +321,10 @@ jobs:
             mkdir -p "${resources_dir}/licenses"
             cp -a downloads/backend/licenses/ctranslate2 "${resources_dir}/licenses/"
           fi
+          if [[ -f downloads/backend/licenses/jwt-cpp-LICENSE ]]; then
+            mkdir -p "${resources_dir}/licenses"
+            cp downloads/backend/licenses/jwt-cpp-LICENSE "${resources_dir}/licenses/"
+          fi
           cp downloads/backend/openapi.yaml "${resources_dir}/openapi.yaml"
           cp downloads/backend/core-build.json "${resources_dir}/core-build.json"
           cp out/core-provenance.json "${metadata_dir}/holder-core-provenance.json"

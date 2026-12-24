@@ -31,10 +31,10 @@ jobs:
           ref: ${{ inputs.daemon_commit }}
           persist-credentials: false
 
-      - name: Prepare caste source dependency
+      - name: Prepare daemon source dependencies
         shell: bash
         working-directory: daemon
-        run: git submodule update --init --recursive -- submodules/caste
+        run: git submodule update --init --recursive -- submodules/caste submodules/jwt-cpp
 
       - uses: ./.github/actions/core-sdk
         with:
@@ -181,6 +181,7 @@ jobs:
           codesign --force --sign - "${stage_dir}/bin/holderd"
           cp -a "$RUNNER_TEMP/holder-ctranslate2/install/share/ctranslate2/licenses" \
             "${stage_dir}/licenses/ctranslate2"
+          cp submodules/jwt-cpp/LICENSE "${stage_dir}/licenses/jwt-cpp-LICENSE"
           cmake "-DDESTINATION=${PWD}/${stage_dir}/tessdata" -P packaging/stage-ocr-data.cmake
           cp ../api/openapi.yaml "${stage_dir}/"
           cp "${build_dir}/core-build.json" "${stage_dir}/"

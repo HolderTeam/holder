@@ -18,6 +18,7 @@ on:
       - .github/workflows/release-launchpad.yml
       - core/packaging/linux/debian/**
       - daemon/packaging/linux/**
+      - daemon/submodules/jwt-cpp
       - apps/desktop/gtk/packaging/linux/**
   workflow_dispatch:
     inputs:

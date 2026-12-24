@@ -31,10 +31,10 @@ jobs:
           ref: ${{ inputs.daemon_commit }}
           persist-credentials: false
 
-      - name: Prepare caste source dependency
+      - name: Prepare daemon source dependencies
         shell: bash
         working-directory: daemon
-        run: git submodule update --init --recursive -- submodules/caste
+        run: git submodule update --init --recursive -- submodules/caste submodules/jwt-cpp
 
       - uses: ./.github/actions/core-sdk
         with:
@@ -240,6 +240,7 @@ jobs:
           foreach ($license in $daemonLicenses) {
             Copy-Item $license.FullName -Destination "$stageDir/vcpkg-licenses/$($license.Directory.Name).txt"
           }
+          Copy-Item "submodules/jwt-cpp/LICENSE" -Destination "$stageDir/vcpkg-licenses/jwt-cpp.txt"
 
           $dllDirs = @(
             $buildDir,
