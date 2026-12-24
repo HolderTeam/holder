@@ -212,8 +212,7 @@ class WindowsPackagesTests(unittest.TestCase):
             '  *"PATCH"*releases/11*) exit 1 ;;\n'
             '  *"select(.draft and (.tag_name"*) echo 11 ;;\n'
             '  *"select(.draft == false"*\'"\\(.created_at)\'*) cat "$PUBLISHED" ;;\n'
-            '  *"select(.draft == false"*contains*) grep -oF -f <(grep -o "Package set [0-9a-f]*" <<< "$*")'
-            ' "$PUBLISHED" || true ;;\n'
+            '  *"select(.draft == false"*contains*) jq -r "${@: -1}" "$PUBLISHED" ;;\n'
             'esac\n')
         (tools / 'gh').chmod(0o755)
         (self.root / 'published').write_text(''.join(f'{line}\n' for line in published))
@@ -242,10 +241,19 @@ class WindowsPackagesTests(unittest.TestCase):
         self.pack()
         names = f"{abi('zlib')[:2]}/{abi('zlib')}.zip\n"
         packages = f'Package set {hashlib.sha256(names.encode()).hexdigest()[:32]}'
-        result, calls = self.publish('publish-windows-packages.sh', self.output, 'core', published=[packages])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('already has these packages', result.stdout)
-        self.assertNotIn('release create', calls)
+        checksum, archive = ({'name': name, 'state': 'uploaded'} for name in (PACKAGES.CHECKSUM, PACKAGES.ARCHIVE))
+        release = {'draft': False, 'tag_name': 'windows-packages-core-5-1', 'body': f'For CI. {packages}. More.',
+                   'assets': [checksum, archive]}
+        for change, skipped in (({}, True), ({'body': None}, False), ({'draft': True}, False),
+                                ({'tag_name': 'windows-packages-daemon-5-1'}, False),
+                                ({'assets': [checksum]}, False), ({'assets': [archive]}, False),
+                                ({'assets': [checksum, {**archive, 'state': 'starter'}]}, False)):
+            with self.subTest(change=change):
+                published = [json.dumps([{**release, **change}])]
+                result, calls = self.publish('publish-windows-packages.sh', self.output, 'core', published=published)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual('already has these packages' in result.stdout, skipped)
+                self.assertEqual('release create' not in calls, skipped)
 
     def test_pruning_keeps_the_sets_that_are_fetched(self):
         # Run 101 published last. Releases of the same holder-sdk commit share a creation time.

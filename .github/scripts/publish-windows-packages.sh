@@ -17,9 +17,11 @@ tag="$prefix$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 (cd "$dir" && sha256sum -c windows-packages.tar.sha256)
 
 # Packages are named after a hash of what they were built from, so their names identify the set.
+# A release that lacks a file doesn't count, so that this one replaces it.
 packages="Package set $(tar -tf "$dir/windows-packages.tar" | LC_ALL=C sort | sha256sum | cut -c1-32)"
 published=$(gh api "repos/$repo/releases" --paginate \
-  --jq ".[] | select(.draft == false and (.tag_name | startswith(\"$prefix\")) and ((.body // \"\") | contains(\"$packages\"))) | .tag_name")
+  --jq ".[] | select(.draft == false and (.tag_name | startswith(\"$prefix\")) and ((.body // \"\") | contains(\"$packages\")) and
+    [\"windows-packages.tar\", \"windows-packages.tar.sha256\"] - [.assets[] | select(.state == \"uploaded\") | .name] == []) | .tag_name")
 if [[ -n "$published" ]]; then
   echo "$repo already has these packages: $published"
   exit 0
