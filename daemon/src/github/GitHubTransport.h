@@ -33,11 +33,18 @@ using Transport = std::function<HttpResponse(const HttpRequest&, const std::stri
 
 struct HttpsOptions {
   std::chrono::milliseconds timeout = std::chrono::seconds(30);
-  // Tests redirect the connection to loopback; TLS still verifies api.github.com.
+  // Tests redirect the connection to loopback; TLS still verifies GitHub's name.
   std::optional<boost::asio::ip::tcp::endpoint> endpoint = std::nullopt;
 };
 
 // The real transport: verified TLS to api.github.com, one connection per request.
 Transport https_transport(HttpsOptions options = {});
+
+// Sends a form to one of github.com's sign-in endpoints and gives its JSON answer. Throws
+// TransportError.
+using SignInTransport =
+    std::function<HttpResponse(const std::string& path, const std::string& form)>;
+
+SignInTransport https_sign_in_transport(HttpsOptions options = {});
 
 } // namespace holder::github

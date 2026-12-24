@@ -18,7 +18,8 @@ namespace beast = boost::beast;
 namespace http = beast::http;
 using tcp = asio::ip::tcp;
 
-constexpr const char* kHost = "api.github.com";
+constexpr const char* kApiHost = "api.github.com";
+constexpr const char* kSignInHost = "github.com";
 constexpr std::uint64_t kMaxResponseBytes = 16ULL * 1024 * 1024;
 
 // Runs one asynchronous step to its end. Beast's timeouts only apply to asynchronous calls.
@@ -34,21 +35,27 @@ template <class Start> void run_step(asio::io_context& ioc, Start start) {
 
 HttpResponse send_request(
     const HttpsOptions& options,
-    const http::request<http::string_body>& request
+    const std::string& host,
+    http::request<http::string_body> request
 ) {
+  request.set(http::field::host, host);
+  request.set(http::field::user_agent, "holder");
+  request.set(http::field::connection, "close");
+  request.prepare_payload();
+
   asio::io_context ioc;
   asio::ssl::context tls(asio::ssl::context::tls_client);
   tls.set_default_verify_paths();
   tcp::resolver resolver(ioc);
   const auto endpoints =
-      options.endpoint ? tcp::resolver::results_type::create(*options.endpoint, kHost, "443")
-                       : resolver.resolve(kHost, "443"); // LCOV_EXCL_LINE: needs the real service
+      options.endpoint ? tcp::resolver::results_type::create(*options.endpoint, host, "443")
+                       : resolver.resolve(host, "443"); // LCOV_EXCL_LINE: needs the real service
 
   beast::ssl_stream<beast::tcp_stream> stream(ioc, tls);
-  if (!SSL_set_tlsext_host_name(stream.native_handle(), kHost)) // LCOV_EXCL_LINE
+  if (!SSL_set_tlsext_host_name(stream.native_handle(), host.c_str())) // LCOV_EXCL_LINE
     throw std::runtime_error("couldn't set the TLS host name"); // LCOV_EXCL_LINE
   stream.set_verify_mode(asio::ssl::verify_peer);
-  stream.set_verify_callback(asio::ssl::host_name_verification(kHost));
+  stream.set_verify_callback(asio::ssl::host_name_verification(host));
 
   auto& connection = beast::get_lowest_layer(stream);
   connection.expires_after(options.timeout);
@@ -82,27 +89,43 @@ HttpResponse send_request(
   return out;
 }
 
+// Any failure to get an answer, as the TransportError callers expect.
+template <class Send> HttpResponse or_transport_error(Send send) {
+  try {
+    return send();
+  } catch (const std::exception& error) {
+    throw TransportError(std::string("couldn't reach GitHub: ") + error.what());
+  }
+}
+
 } // namespace
 
 Transport https_transport(HttpsOptions options) {
   return [options = std::move(options)](const HttpRequest& in, const std::string& access_token) {
     http::request<http::string_body> request{http::string_to_verb(in.method), in.target, 11};
-    request.set(http::field::host, kHost);
-    request.set(http::field::user_agent, "holder");
     request.set(http::field::accept, "application/vnd.github+json");
     request.set("X-GitHub-Api-Version", "2022-11-28");
     request.set(http::field::authorization, "Bearer " + access_token);
-    request.set(http::field::connection, "close");
     if (!in.body.empty()) {
       request.set(http::field::content_type, "application/json; charset=utf-8");
       request.body() = in.body;
     }
-    request.prepare_payload();
-    try {
-      return send_request(options, request);
-    } catch (const std::exception& error) {
-      throw TransportError(std::string("couldn't reach GitHub: ") + error.what());
-    }
+    return or_transport_error([&] {
+      return send_request(options, kApiHost, std::move(request));
+    });
+  };
+}
+
+SignInTransport https_sign_in_transport(HttpsOptions options) {
+  return [options = std::move(options)](const std::string& path, const std::string& form) {
+    http::request<http::string_body> request{http::verb::post, path, 11};
+    // Without this, GitHub answers with a form instead of JSON.
+    request.set(http::field::accept, "application/json");
+    request.set(http::field::content_type, "application/x-www-form-urlencoded");
+    request.body() = form;
+    return or_transport_error([&] {
+      return send_request(options, kSignInHost, std::move(request));
+    });
   };
 }
 
