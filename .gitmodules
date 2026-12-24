@@ -1,3 +1,6 @@
 [submodule "submodules/caste"]
 	path = daemon/submodules/caste
 	url = https://github.com/zeth/caste
+[submodule "submodules/jwt-cpp"]
+	path = daemon/submodules/jwt-cpp
+	url = https://github.com/Thalhammer/jwt-cpp.git
