@@ -45,8 +45,8 @@ else()
 endif()
 
 add_executable(holder_daemon_tests
-  ChatGptIdToken_test.cpp
-  ChatGptOAuthClient_test.cpp
+  ChadJeopardyIdToken_test.cpp
+  ChadJeopardyOAuthClient_test.cpp
   EventJournal_test.cpp
   AiContractRuntime_test.cpp
   ChangeFeed_test.cpp
@@ -312,7 +312,7 @@ else()
 endif()
 
 target_link_libraries(holder_daemon_tests PRIVATE
-  holder_chatgpt_auth
+  holder_chadjeopardy_auth
   holder_oauth_request
   holder_translation_text
   ${HOLDER_CORE_TARGET}
