@@ -9,6 +9,7 @@
 #include "card/CardRepo.h"
 #include "model/TrashPurgeError.h"
 
+#include <exception>
 #include <optional>
 #include <string>
 #include <utility>
@@ -106,9 +107,15 @@ std::vector<TrashItem> list_trash(
 
 TrashEmptyResult empty_trash(holder_context& context, std::string project_id, EmptyTrashType type) {
   return with_contract_errors([&] {
+    // A card that can't be deleted doesn't keep the messages, which have nothing to do with it.
+    std::exception_ptr card_error;
     if (type != EmptyTrashType::AiMessage) {
-      auto store = card_store(context);
-      store.empty_trash(project_id);
+      try {
+        auto store = card_store(context);
+        store.empty_trash(project_id);
+      } catch (...) {
+        card_error = std::current_exception();
+      }
     }
     if (type != EmptyTrashType::Card) {
       holder::ai::AiMessageRepo messages(context.db, &context.fts);
@@ -117,6 +124,7 @@ TrashEmptyResult empty_trash(holder_context& context, std::string project_id, Em
           messages.remove_trashed(project_id, message.message_id);
         });
     }
+    if (card_error) std::rethrow_exception(card_error);
     return TrashEmptyResult{std::move(project_id)};
   });
 }

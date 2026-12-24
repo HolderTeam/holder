@@ -621,7 +621,13 @@ CardHistoryPage CardHistoryService::list(
         entry.kind = "moved";
       } else if (entry.kind == "permanently_deleted" &&
                  (still_at(card_paths_list[0]) || still_at(card_paths_list[1]))) {
-        entry.kind = "links";
+        // A child that stays when its parent goes moves out from under it.
+        const auto before = commit.parent_oids.empty()
+                                ? Snapshot{}
+                                : snapshot_at(repo, project, card_id, commit.parent_oids.front());
+        const auto after = snapshot_at(repo, project, card_id, commit.oid);
+        entry.kind = before.card.card.parent_card_id != after.card.card.parent_card_id ? "moved"
+                                                                                       : "links";
       }
       entry.commit_count = 1;
       entry.is_merge = commit.parent_oids.size() > 1;

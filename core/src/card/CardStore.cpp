@@ -1457,6 +1457,25 @@ void CardStore::purge(
          link_repo_.list_backlinks_typed(project.project_id, card.card_id, "card"))
       if (dangling(link) && !purged.contains(link.from_card_id)) sources.insert(link.from_card_id);
 
+  // The children that stay go under the nearest parent that does too. Usually they are in Trash
+  // themselves: live ones moved out when their parent went there.
+  std::map<std::string, std::optional<std::string>> parents;
+  for (const auto& card : cards)
+    parents.emplace(card.card_id, card.parent_card_id);
+  std::map<std::string, std::optional<std::string>> moved;
+  for (const auto& card : cards) {
+    for (const auto& child : card_repo_.list_children(project.project_id, card.card_id)) {
+      if (purged.contains(child.card_id)) continue;
+      auto parent = card.parent_card_id;
+      // Bounded, in case the parents form a loop.
+      for (std::size_t steps = 0; parent && purged.contains(*parent); ++steps)
+        parent = steps < cards.size() ? parents.at(*parent) : std::nullopt;
+      if (parent && (*parent == child.card_id || !card_repo_.get(*parent))) parent.reset();
+      moved.emplace(child.card_id, parent);
+      sources.insert(child.card_id);
+    }
+  }
+
   const auto now = std::chrono::duration_cast<std::chrono::seconds>(
                        std::chrono::system_clock::now().time_since_epoch()
   )
@@ -1473,7 +1492,9 @@ void CardStore::purge(
         decode_card_blob(project, fs_->read_file(git_->repo_dir() / path)),
         *source
     );
-    if (std::erase_if(parsed.links, dangling) == 0) continue;
+    const auto move = moved.find(source_id);
+    if (std::erase_if(parsed.links, dangling) == 0 && move == moved.end()) continue;
+    if (move != moved.end()) source->parent_card_id = move->second;
     source->rel_path = path;
     source->updated_at = now;
     writes.emplace_back(
@@ -1498,6 +1519,9 @@ void CardStore::purge(
   if (cards.size() > 1) message += " and " + std::to_string(cards.size() - 1) + " more";
 
   holder::platform::Tx tx(db_);
+  for (const auto& [child_id, parent] : moved)
+    if (const auto child = card_repo_.get(child_id))
+      card_repo_.move(child_id, parent, child->sort_key, child->updated_at);
   for (const auto& card : cards) {
     link_repo_.delete_links_from(project.project_id, card.card_id);
     link_repo_.delete_links_to_typed(project.project_id, card.card_id, "card");

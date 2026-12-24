@@ -2444,6 +2444,43 @@ TEST_CASE("An earlier version replaces a card file that can't be read", "[cardst
   CHECK(parsed.body == "Body");
 }
 
+TEST_CASE("Deleting a parent for good moves the children that stay", "[cardstore][trash]") {
+  TagFixture f("Grandparent");
+  const auto create = [&](const std::string& id, const std::string& parent) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = id;
+    card.parent_card_id = parent;
+    card.created_at = card.updated_at = 1;
+    f.store.create(card, "Text of " + id);
+  };
+  const std::string child = "33333333-3333-4333-8333-333333333333";
+  create(kOther, kTagged);
+  create(child, kOther);
+  f.store.trash(child, 2);
+  f.store.trash(kOther, 3);
+  const auto project = *holder::project::ProjectRepo(f.db).get("proj-1");
+  const auto rebuilt_parent = [&] {
+    holder::store::Rebuilder(f.db, &f.fts).rebuild_project(project);
+    return f.store.get(child)->parent_card_id;
+  };
+
+  f.store.hard_delete(kOther);
+  CHECK(f.store.get(child)->parent_card_id == kTagged);
+  CHECK(rebuilt_parent() == kTagged);
+  const auto entry = holder::history::CardHistoryService().list(project, child).entries.front();
+  CHECK(entry.kind == "moved");
+  CHECK(entry.summary == "Moved card");
+
+  f.store.trash(kTagged, 4);
+  f.store.hard_delete(kTagged);
+  CHECK_FALSE(f.store.get(child)->parent_card_id);
+  CHECK_FALSE(rebuilt_parent());
+  f.store.restore(child, 5);
+  CHECK(f.store.get_content(*f.store.get(child)) == "Text of " + child);
+}
+
 TEST_CASE("Deleting a card for good removes the links to it from other files", "[cardstore]") {
   TagFixture f("Body");
   const auto repo = f.dir / "project_repo";
