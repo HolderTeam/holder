@@ -126,7 +126,7 @@ internal class WindowInternalLinkNavigator : Object {
             }
             var candidates = resolution.candidates;
             if (candidates.is_empty) {
-                toast_overlay.add_toast(new Adw.Toast("No card matches [[%s]].".printf(target)));
+                toast_overlay.add_toast(new Adw.Toast("No card matches [[%s]].".printf(target)) { use_markup = false });
                 card_action_dialog_adapter.confirm_create_linked_card(target, () => {
                     if (is_current(serial, (!) project_id, source_card_id)) {
                         controller.create_card_with_title.begin(target);
@@ -139,7 +139,7 @@ internal class WindowInternalLinkNavigator : Object {
             }
         } catch (Error error) {
             if (is_current(serial, project_id, source_card_id)) {
-                toast_overlay.add_toast(new Adw.Toast(EditorNavigationResolver.launch_failure_message(error.message)));
+                toast_overlay.add_toast(new Adw.Toast(EditorNavigationResolver.launch_failure_message(error.message)) { use_markup = false });
             }
         }
     }
@@ -197,7 +197,7 @@ internal class WindowInternalLinkNavigator : Object {
             yield selection_intent_orchestrator.open_card_with_transition(card_id, "tool-card-open");
         } catch (Error error) {
             if (is_current(serial, project_id, source_card_id)) {
-                toast_overlay.add_toast(new Adw.Toast(EditorNavigationResolver.launch_failure_message(error.message)));
+                toast_overlay.add_toast(new Adw.Toast(EditorNavigationResolver.launch_failure_message(error.message)) { use_markup = false });
             }
         }
     }
@@ -248,7 +248,7 @@ internal class WindowInternalLinkNavigator : Object {
                     uri_launcher.launch((!) result.payload);
                 } catch (Error e) {
                     toast_overlay.add_toast(
-                        new Adw.Toast(EditorNavigationResolver.launch_failure_message(e.message))
+                        new Adw.Toast(EditorNavigationResolver.launch_failure_message(e.message)) { use_markup = false }
                     );
                 }
                 return true;

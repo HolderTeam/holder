@@ -62,7 +62,8 @@ private void test_cloud_card_tags_and_results() {
 
     var flow_boxes = new Gee.ArrayList<Gtk.FlowBox>();
     collect_flow_boxes(view.widget, flow_boxes);
-    assert(flow_boxes.size == 2);
+    // On this card, Suggested and the project's tags.
+    assert(flow_boxes.size == 3);
     foreach (var flow_box in flow_boxes) {
         assert(flow_box.get_orientation() == Gtk.Orientation.HORIZONTAL);
         assert(flow_box.get_halign() == Gtk.Align.FILL);
@@ -649,6 +650,234 @@ private void test_a_tag_waiting_for_a_project_survives_that_project_being_select
     assert(h.page() == "results");
 }
 
+// The tool with suggestions: c1 is tagged alpha and mentions alpha, garden/roses and worms.
+private class TagsSuggestionHarness : Object {
+    public SuggestionFakeApi api = new SuggestionFakeApi();
+    public HolderLinux.TagsToolView view = new HolderLinux.TagsToolView();
+    public GLib.ListStore projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    public GLib.ListStore cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    public Gtk.SingleSelection project_selection;
+    public Gtk.SingleSelection card_selection;
+    public Gee.ArrayList<string> errors = new Gee.ArrayList<string>();
+
+    public TagsSuggestionHarness() {
+        projects.append(new HolderLinux.Project("p1", "Project 1", "plain", "/tmp/p1", 1, 1));
+        cards.append(tg_card("c1", "Current card"));
+        cards.append(tg_card("c2", "Other card"));
+        project_selection = new Gtk.SingleSelection(projects);
+        card_selection = new Gtk.SingleSelection(cards);
+        api.current_card_tags = {"alpha"};
+        foreach (var tag in new string[] {"alpha", "garden/roses", "worms"}) {
+            api.suggestions.tags.add(new HolderLinux.SuggestedTag(tag));
+        }
+        view.error_reported.connect((title, details) => { errors.add("%s|%s".printf(title, details)); });
+        view.set_api_client(api);
+        view.bind_context(project_selection, card_selection);
+        view.set_tool_visible(true);
+    }
+
+    // The suggested chips' labels, when the row is shown.
+    public Gee.ArrayList<string> suggested() {
+        var shown = new Gee.ArrayList<string>();
+        Gtk.Widget? heading = null;
+        foreach (var widget in tg_descendants(view.widget)) {
+            var label = widget as Gtk.Label;
+            if (label != null && ((!) label).get_text() == "Suggested") {
+                heading = label;
+            }
+        }
+        assert(heading != null);
+        var box = ((!) heading).get_next_sibling() as Gtk.FlowBox;
+        assert(box != null);
+        if (!((!) heading).get_visible() || !((!) box).get_visible()) {
+            return shown;
+        }
+        foreach (var widget in tg_descendants((!) box)) {
+            var button = widget as Gtk.Button;
+            if (button != null) {
+                shown.add(((!) button).get_label());
+            }
+        }
+        return shown;
+    }
+
+    public void settle() {
+        var context = MainContext.default();
+        for (int i = 0; i < 20; i++) {
+            while (context.iteration(false)) {}
+        }
+    }
+
+    public Gtk.Button chip(string tag) {
+        foreach (var widget in tg_descendants(view.widget)) {
+            var button = widget as Gtk.Button;
+            if (button != null && ((!) button).get_label() == tag) {
+                return (!) button;
+            }
+        }
+        assert_not_reached();
+    }
+}
+
+private void test_a_suggested_tag_is_added_to_the_card() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    assert(h.suggested()[0] == "#garden/roses");
+    assert(h.suggested()[1] == "#worms");
+    assert(h.api.last_language == "en");
+    // alpha is written in the card's text.
+    assert(tg_button_with_tooltip(h.view.widget, "Remove tag alpha") == null);
+
+    var roses = h.chip("#garden/roses");
+    roses.clicked();
+    assert(!roses.get_sensitive());
+    assert(wait_for_condition(() => h.suggested().size == 1));
+    assert(h.api.tag_changes.size == 1 && h.api.tag_changes[0] == "+p1/c1/garden/roses");
+    assert(tg_button_with_tooltip(h.view.widget, "Show cards tagged #garden/roses") != null);
+    assert(h.api.update_card_calls == 0);
+    assert(h.errors.size == 0);
+}
+
+private void test_a_tag_holder_keeps_can_be_removed() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    h.chip("#worms").clicked();
+    assert(wait_for_condition(() => tg_button_with_tooltip(h.view.widget, "Remove tag worms") != null));
+
+    ((!) tg_button_with_tooltip(h.view.widget, "Remove tag worms")).clicked();
+    assert(wait_for_condition(() => tg_button_with_tooltip(h.view.widget, "Remove tag worms") == null));
+    assert(h.api.tag_changes.size == 2 && h.api.tag_changes[1] == "-p1/c1/worms");
+    assert(tg_button_with_tooltip(h.view.widget, "Show cards tagged #alpha") != null);
+    // Suggested again, as the card still mentions it.
+    assert(wait_for_condition(() => h.suggested().size == 2));
+}
+
+private void test_a_tag_change_that_fails_says_so_and_can_be_retried() {
+    var h = new TagsSuggestionHarness();
+    h.api.current_card_tags = {"alpha", "heap"};
+    h.api.removable_card_tags = {"heap"};
+    h.api.fail_tags = true;
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => h.suggested().size == 2 &&
+        tg_button_with_tooltip(h.view.widget, "Remove tag heap") != null));
+
+    h.chip("#worms").clicked();
+    assert(wait_for_condition(() => h.errors.size == 1));
+    assert(h.errors[0] == "Could not add the tag|tags failed");
+    assert(wait_for_condition(() => h.chip("#worms").get_sensitive()));
+
+    ((!) tg_button_with_tooltip(h.view.widget, "Remove tag heap")).clicked();
+    assert(wait_for_condition(() => h.errors.size == 2));
+    assert(h.errors[1] == "Could not remove the tag|tags failed");
+
+    h.api.fail_tags = false;
+    h.chip("#worms").clicked();
+    assert(wait_for_condition(() => h.suggested().size == 1));
+}
+
+private void test_suggested_tags_go_at_once_when_the_card_changes() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    var worms = h.chip("#worms");
+
+    h.card_selection.set_selected(1);
+    // Gone before the new card loads, and a chip kept from before tags nothing.
+    assert(h.suggested().size == 0);
+    worms.clicked();
+    assert(worms.get_sensitive());
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    assert(h.api.tag_changes.size == 0);
+}
+
+private void test_suggested_tags_stay_put_when_a_save_refills_the_list() {
+    var h = new TagsSuggestionHarness();
+    h.card_selection.set_autoselect(false);
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    var worms = h.chip("#worms");
+    var calls = h.api.suggest_calls;
+
+    // As StoreSyncController does after each save.
+    h.cards.remove_all();
+    assert(h.card_selection.get_selected_item() == null);
+    assert(h.suggested().size == 2);
+    h.cards.append(tg_card("c1", "Current card"));
+    h.cards.append(tg_card("c2", "Other card"));
+    h.card_selection.set_selected(0);
+    assert(h.suggested().size == 2);
+    assert(wait_for_condition(() => h.api.suggest_calls > calls));
+    h.settle();
+    // The very same chip.
+    assert(h.chip("#worms") == worms);
+
+    // Leaving the card for good clears them.
+    h.card_selection.set_can_unselect(true);
+    h.card_selection.set_selected(Gtk.INVALID_LIST_POSITION);
+    assert(wait_for_condition(() => h.suggested().size == 0));
+}
+
+private void test_suggested_tags_are_asked_for_again_when_incomplete() {
+    var h = new TagsSuggestionHarness();
+    h.api.incomplete_answers = 2;
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => h.suggested().size == 2 && h.api.incomplete_answers == 0, 5000));
+}
+
+private void test_a_failed_second_ask_keeps_the_first_answer() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    var calls = h.api.suggest_calls;
+    h.api.suggestions.complete = false;
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => h.api.suggest_calls == calls + 1));
+    h.api.fail_suggestions = true;
+    assert(wait_for_condition(() => h.api.suggest_calls == calls + 2, 5000));
+    h.settle();
+    assert(h.suggested().size == 2);
+}
+
+private void test_a_card_left_as_its_tag_is_removed_keeps_it() {
+    var h = new TagsSuggestionHarness();
+    h.api.current_card_tags = {"heap"};
+    h.api.removable_card_tags = {"heap"};
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => tg_button_with_tooltip(h.view.widget, "Remove tag heap") != null));
+    var remove = (!) tg_button_with_tooltip(h.view.widget, "Remove tag heap");
+
+    h.card_selection.set_selected(1);
+    // Gone before the new card loads, and a button kept from before removes nothing.
+    assert(tg_button_with_tooltip(h.view.widget, "Remove tag heap") == null);
+    remove.clicked();
+    h.settle();
+    assert(h.api.tag_changes.size == 0);
+    assert(h.errors.size == 0);
+}
+
+private void test_suggested_tags_go_with_their_card_and_on_failure() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+
+    h.api.fail_suggestions = true;
+    h.card_selection.set_selected(1);
+    assert(wait_for_condition(() => h.suggested().size == 0));
+
+    h.api.fail_suggestions = false;
+    h.card_selection.set_selected(0);
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    h.project_selection.set_autoselect(false);
+    h.project_selection.set_can_unselect(true);
+    h.project_selection.set_selected(Gtk.INVALID_LIST_POSITION);
+    assert(h.project_selection.get_selected() == Gtk.INVALID_LIST_POSITION);
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => h.suggested().size == 0));
+}
+
+private void test_suggested_tags_need_the_suggestion_api() {
+    var h = new TagsViewHarness();
+    assert(h.wait_for_tags_loaded());
+    assert(!tg_label_texts(h.view.widget).contains("garden/roses"));
+}
+
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -657,6 +886,16 @@ public static int main(string[] args) {
     }
     Adw.init();
     Test.add_func("/holder/tags-tool/cloud-card-tags-and-results", test_cloud_card_tags_and_results);
+    Test.add_func("/holder/tags-tool/suggested", test_a_suggested_tag_is_added_to_the_card);
+    Test.add_func("/holder/tags-tool/suggested-retry-fails", test_a_failed_second_ask_keeps_the_first_answer);
+    Test.add_func("/holder/tags-tool/remove-tag-stale", test_a_card_left_as_its_tag_is_removed_keeps_it);
+    Test.add_func("/holder/tags-tool/remove-tag", test_a_tag_holder_keeps_can_be_removed);
+    Test.add_func("/holder/tags-tool/tag-change-fails", test_a_tag_change_that_fails_says_so_and_can_be_retried);
+    Test.add_func("/holder/tags-tool/suggested-card-change", test_suggested_tags_go_at_once_when_the_card_changes);
+    Test.add_func("/holder/tags-tool/suggested-save", test_suggested_tags_stay_put_when_a_save_refills_the_list);
+    Test.add_func("/holder/tags-tool/suggested-incomplete", test_suggested_tags_are_asked_for_again_when_incomplete);
+    Test.add_func("/holder/tags-tool/suggested-leave", test_suggested_tags_go_with_their_card_and_on_failure);
+    Test.add_func("/holder/tags-tool/suggested-needs-api", test_suggested_tags_need_the_suggestion_api);
     Test.add_func("/holder/tags-tool/cloud-chips", test_the_cloud_chips_carry_counts_and_singular_or_plural_tooltips);
     Test.add_func("/holder/tags-tool/card-tags", test_the_current_cards_tags_are_offered_and_an_untagged_card_says_so);
     Test.add_func("/holder/tags-tool/filter", test_typing_in_the_filter_narrows_the_cloud_and_explains_an_empty_result);

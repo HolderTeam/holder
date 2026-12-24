@@ -9,6 +9,12 @@ public class TagsToolView : Object, IToolShellAdapter {
     private Gtk.Stack content_stack; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.FlowBox card_tags_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.FlowBox cloud_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Label suggested_heading; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.FlowBox suggested_box; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private uint suggestions_serial = 0;
+    private string? tagged_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private string? suggested_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gee.ArrayList<string> shown_suggestions = new Gee.ArrayList<string>(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label card_tags_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label cloud_empty; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label results_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -54,9 +60,23 @@ public class TagsToolView : Object, IToolShellAdapter {
         project_notify_id = project_selection.notify["selected-item"].connect(() => {
             // The listed cards belong to the previous project, so they must not stay on screen.
             leave_stale_results();
+            clear_suggested_tags();
+            clear_card_tags();
             queue_refresh();
         });
-        card_notify_id = card_selection.notify["selected-item"].connect(() => { queue_refresh(); });
+        card_notify_id = card_selection.notify["selected-item"].connect(() => {
+            // The tags and suggestions are the last card's: they go now, not when the new card
+            // loads. A save refills the card list, which leaves nothing selected for a moment:
+            // that isn't a change of card, and leaving the card for good clears them in the refresh.
+            var card = selected_card();
+            if (card != null && ((!) card).card_id != suggested_card_id) {
+                clear_suggested_tags();
+            }
+            if (card != null && ((!) card).card_id != tagged_card_id) {
+                clear_card_tags();
+            }
+            queue_refresh();
+        });
         queue_refresh();
     }
 
@@ -140,6 +160,15 @@ public class TagsToolView : Object, IToolShellAdapter {
         card_tags_empty = new Gtk.Label("This card has no tags.") { xalign = 0.0f };
         card_tags_empty.add_css_class("dim-label");
         content.append(card_tags_empty);
+        // Project tags the card mentions: they arrive after the rest, below them.
+        suggested_heading = new Gtk.Label("Suggested") { xalign = 0.0f };
+        suggested_heading.add_css_class("caption-heading");
+        suggested_heading.add_css_class("dim-label");
+        suggested_heading.set_visible(false);
+        content.append(suggested_heading);
+        suggested_box = new_flow_box();
+        suggested_box.set_visible(false);
+        content.append(suggested_box);
 
         var separator = new Gtk.Separator(Gtk.Orientation.HORIZONTAL);
         content.append(separator);
@@ -219,6 +248,7 @@ public class TagsToolView : Object, IToolShellAdapter {
             all_tags.clear();
             rebuild_cloud();
             rebuild_card_tags(null);
+            clear_suggested_tags();
             leave_stale_results();
             return;
         }
@@ -236,6 +266,11 @@ public class TagsToolView : Object, IToolShellAdapter {
             TagsPresenter.sort_tags(all_tags);
             rebuild_cloud();
             rebuild_card_tags(detail);
+            if (detail != null) {
+                load_suggested_tags.begin(project.project_id, (!) detail);
+            } else {
+                clear_suggested_tags();
+            }
             if (pending_tag != null) {
                 var selected = (!) pending_tag;
                 pending_tag = null;
@@ -248,7 +283,77 @@ public class TagsToolView : Object, IToolShellAdapter {
         }
     }
 
+    private void clear_suggested_tags() {
+        suggestions_serial++;
+        suggested_card_id = null;
+        shown_suggestions.clear();
+        clear_flow_box(suggested_box);
+        suggested_heading.set_visible(false);
+        suggested_box.set_visible(false);
+    }
+
+    // Asks for the tags [card] mentions, and shows them unless another card is shown by then.
+    private async void load_suggested_tags(string project_id, CardDetail card) {
+        var serial = ++suggestions_serial;
+        var current_api = api;
+        var suggestions = current_api as ICardSuggestionApi;
+        if (current_api == null || suggestions == null) {
+            clear_suggested_tags();
+            return;
+        }
+        try {
+            var language = yield CardSuggestionsPresenter.primary_language((!) current_api);
+            var found = yield CardSuggestionsPresenter.suggest(
+                suggestions, project_id, card.card_id, language, 10, () => serial == suggestions_serial
+            );
+            if (serial != suggestions_serial || api != current_api) {
+                return;
+            }
+            var tags = CardSuggestionsPresenter.tags_to_show(found.tags, card.tags);
+            if (suggested_card_id == card.card_id && shown_suggestions.size == tags.size &&
+                shown_suggestions.contains_all(tags)) {
+                // The same chips stay, so a save doesn't take one from under the pointer. One
+                // that was chosen but not added can be chosen again.
+                for (var child = suggested_box.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+                    ((!) ((Gtk.FlowBoxChild) (!) child).get_child()).set_sensitive(true);
+                }
+                return;
+            }
+            suggested_card_id = card.card_id;
+            shown_suggestions = tags;
+            clear_flow_box(suggested_box);
+            foreach (var tag in tags) {
+                suggested_box.append(build_suggested_tag_button(project_id, card.card_id, tag));
+            }
+            suggested_heading.set_visible(tags.size > 0);
+            suggested_box.set_visible(tags.size > 0);
+        } catch (Error e) {
+            if (serial == suggestions_serial) {
+                clear_suggested_tags();
+            }
+        }
+    }
+
+    private Gtk.Widget build_suggested_tag_button(string project_id, string card_id, string tag) {
+        var button = new Gtk.Button.with_label("#" + tag);
+        button.add_css_class("pill");
+        button.set_tooltip_text("Add tag %s".printf(tag));
+        button.update_property(Gtk.AccessibleProperty.LABEL, "Add tag %s".printf(tag), -1);
+        button.clicked.connect(() => {
+            change_card_tag.begin(project_id, card_id, tag, true, button);
+        });
+        return button;
+    }
+
+    private void clear_card_tags() {
+        tagged_card_id = null;
+        clear_flow_box(card_tags_box);
+        // Not "no tags": the next card's aren't known yet.
+        card_tags_empty.set_visible(false);
+    }
+
     private void rebuild_card_tags(CardDetail? detail) {
+        tagged_card_id = detail != null ? ((!) detail).card_id : null;
         clear_flow_box(card_tags_box);
         var has_tags = detail != null && detail.tags.length > 0;
         card_tags_empty.set_visible(!has_tags);
@@ -256,8 +361,57 @@ public class TagsToolView : Object, IToolShellAdapter {
             return;
         }
         foreach (var tag in detail.tags) {
-            card_tags_box.append(build_tag_button(TagsPresenter.card_tag_chip(tag)));
+            var chip = build_tag_button(TagsPresenter.card_tag_chip(tag));
+            card_tags_box.append(tag in detail.removable_tags
+                ? build_removable_tag(detail.project_id, detail.card_id, tag, chip)
+                : chip);
         }
+    }
+
+    // A tag Holder keeps, with a button to take it off the card. One written in the card's text
+    // has none: it goes when the text is edited.
+    private Gtk.Widget build_removable_tag(string project_id, string card_id, string tag, Gtk.Widget chip) {
+        var remove = new Gtk.Button.from_icon_name("window-close-symbolic");
+        remove.add_css_class("flat");
+        remove.add_css_class("circular");
+        remove.set_valign(Gtk.Align.CENTER);
+        remove.set_tooltip_text("Remove tag %s".printf(tag));
+        remove.update_property(Gtk.AccessibleProperty.LABEL, "Remove tag %s".printf(tag), -1);
+        remove.clicked.connect(() => {
+            change_card_tag.begin(project_id, card_id, tag, false, remove);
+        });
+        var box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+        chip.set_hexpand(true);
+        box.append(chip);
+        box.append(remove);
+        return box;
+    }
+
+    // Adds or removes a tag Holder keeps. The card's text isn't touched, so neither is the editor.
+    private async void change_card_tag(string project_id, string card_id, string tag, bool add,
+                                       Gtk.Button button) {
+        var tag_api = api as ICardTagApi;
+        if (tag_api == null) {
+            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the real API client always has it
+        }
+        // Only for the card the button was shown for, should that card be left as it's clicked.
+        var selected = selected_card();
+        if (selected == null || selected.card_id != card_id || selected.project_id != project_id) {
+            return;
+        }
+        button.set_sensitive(false);
+        try {
+            if (add) {
+                yield ((!) tag_api).add_card_tag(project_id, card_id, tag);
+            } else {
+                yield ((!) tag_api).remove_card_tag(project_id, card_id, tag);
+            }
+        } catch (Error e) {
+            button.set_sensitive(true);
+            error_reported(add ? "Could not add the tag" : "Could not remove the tag", e.message);
+        }
+        // After a failure too: the card may have changed since its tags were read.
+        queue_refresh();
     }
 
     private void rebuild_cloud() {

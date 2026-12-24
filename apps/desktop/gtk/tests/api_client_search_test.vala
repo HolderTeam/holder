@@ -288,8 +288,76 @@ private void test_pdf_translation_transport() {
     assert(wait_for_condition(() => done));
 }
 
+private const string SUGGESTIONS_JSON = "{\"ok\":true,\"data\":{\"language\":\"en\",\"version\":1,\"live_cards\":3,\"counted_cards\":3,\"complete\":true,"
+    + "\"tags\":[{\"tag\":\"garden/roses\",\"found_by\":\"vocabulary\",\"exact\":true,\"score\":0.5,\"title\":[],\"body\":[{\"start\":4,\"end\":9}]}],"
+    + "\"links\":[{\"card\":{\"card_id\":\"c2\",\"title\":\"Quartz Garden\",\"created_at\":5,\"updated_at\":6,\"deleted_at\":null},"
+    + "\"ambiguous\":true,\"found_by\":\"vocabulary\",\"exact\":true,\"score\":0.4,\"title\":[{\"start\":0,\"end\":6}],\"body\":[]}]}}";
+
+private HolderLinux.CardSuggestions? suggest(string body, out bool failed) {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, body);
+    var client = make_client(transport);
+    bool done = false;
+    bool error = false;
+    HolderLinux.CardSuggestions? found = null;
+    client.suggest_card_connections.begin("p1", "c1", null, 5, (obj, res) => {
+        try {
+            found = client.suggest_card_connections.end(res);
+        } catch (Error e) {
+            error = e is HolderLinux.ApiError.PARSE;
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "POST");
+    assert(transport.last_uri.has_suffix("/search/card-connections"));
+    failed = error;
+    return found;
+}
+
+private void test_suggest_card_connections_parses_tags_and_links() {
+    bool failed;
+    var found = suggest(SUGGESTIONS_JSON, out failed);
+    assert(!failed && found != null);
+    assert(found.complete);
+    assert(found.tags.size == 1);
+    assert(found.tags[0].tag == "garden/roses");
+    assert(found.tags[0].title.length == 0);
+    assert(found.tags[0].body.length == 1 && found.tags[0].body[0].start_byte == 4 && found.tags[0].body[0].end_byte == 9);
+    assert(found.links.size == 1);
+    var link = found.links[0];
+    assert(link.card.card_id == "c2" && link.card.project_id == "p1" && link.card.title == "Quartz Garden");
+    assert(link.card.updated_at == 6);
+    assert(link.ambiguous);
+    assert(link.title.length == 1 && link.title[0].end_byte == 6);
+}
+
+private void test_suggest_card_connections_rejects_unreadable_answers() {
+    string[] bodies = {
+        "{\"ok\":true}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[1],\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"\",\"title\":[],\"body\":[]}],\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"body\":[]}],\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"title\":[2],\"body\":[]}],\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"title\":[{\"start\":3,\"end\":3}],\"body\":[]}],\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[],\"links\":[{\"title\":[],\"body\":[]}]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[],\"links\":[{\"card\":{\"title\":\"x\"},\"title\":[],\"body\":[]}]}}",
+    };
+    foreach (var body in bodies) {
+        bool failed;
+        var found = suggest(body, out failed);
+        if (!failed || found != null) {
+            stderr.printf("accepted: %s\n", body);
+        }
+        assert(failed && found == null);
+    }
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/api_client_search/suggest_card_connections", test_suggest_card_connections_parses_tags_and_links);
+    Test.add_func("/api_client_search/suggest_card_connections_unreadable", test_suggest_card_connections_rejects_unreadable_answers);
 
     Test.add_func("/api_client_search/search_cards_sends_query_and_parses_results",
                   test_search_cards_sends_query_and_parses_results);

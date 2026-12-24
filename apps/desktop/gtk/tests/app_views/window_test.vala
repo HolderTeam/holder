@@ -2293,6 +2293,14 @@ private void test_confirmed_conflict_cleanup_removes_the_preserved_copy() {
     f.destroy();
 }
 
+private void test_toasts_show_titles_as_they_are() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.window.add_toast("Linked to Tom & <b>Jerry</b>.");
+    assert(wait_for_condition(() => f.has_toast("Linked to Tom & <b>Jerry</b>.")));
+    f.destroy();
+}
+
 private void test_pull_deletion_preserves_unsaved_editor_text() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -3516,6 +3524,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/keep_other", test_keeping_the_other_version_moves_the_copy_to_trash);
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
+    av_add_test("/app_views/window/toast_plain_text", test_toasts_show_titles_as_they_are);
     av_add_test("/app_views/window/sync_refresh_errors", test_pull_refresh_handles_missing_selection_and_errors);
     av_add_test("/app_views/window/startup_api_diagnostic", test_startup_health_error_shows_advice_and_logs_diagnostics);
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);

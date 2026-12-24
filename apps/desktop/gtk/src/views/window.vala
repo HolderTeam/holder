@@ -177,6 +177,8 @@ public class MainWindow : Adw.ApplicationWindow {
 
         card_store = new GLib.ListStore(typeof(CardSummary));
         card_selection = new Gtk.SingleSelection(card_store);
+        // A save refills the list: the first card isn't chosen in the moment before the open one is.
+        card_selection.set_autoselect(false);
         ai_thread_store = new GLib.ListStore(typeof(AiThreadSummary));
         ai_thread_selection = new Gtk.SingleSelection(ai_thread_store);
         search_store = new GLib.ListStore(typeof(SearchCardResult));

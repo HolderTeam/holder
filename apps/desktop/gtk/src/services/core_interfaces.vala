@@ -221,6 +221,57 @@ public class AutomaticPdfTranslationNeeds : Object {
     }
 }
 
+// A tag the project already uses that a card mentions: suggest_card_connections.
+public class SuggestedTag : Object {
+    public string tag { get; construct; }
+    public PdfSearchRange[] title;
+    public PdfSearchRange[] body;
+
+    public SuggestedTag(string tag) {
+        Object(tag: tag);
+    }
+}
+
+// Another card whose title a card mentions. Ambiguous when another card has the same title.
+public class SuggestedLink : Object {
+    public CardSummary card { get; construct; }
+    public bool ambiguous { get; construct; }
+    public PdfSearchRange[] title;
+    public PdfSearchRange[] body;
+
+    public SuggestedLink(CardSummary card, bool ambiguous) {
+        Object(card: card, ambiguous: ambiguous);
+    }
+}
+
+// Tags and links to suggest for a card, best first.
+public class CardSuggestions : Object {
+    public Gee.ArrayList<SuggestedTag> tags = new Gee.ArrayList<SuggestedTag>();
+    public Gee.ArrayList<SuggestedLink> links = new Gee.ArrayList<SuggestedLink>();
+    public bool complete;
+}
+
+// Suggestions from a project's own tags and titles, and the calls that accept them.
+public interface ICardSuggestionApi : Object {
+    public abstract async CardSuggestions suggest_card_connections(string project_id,
+                                                                  string card_id,
+                                                                  string? language,
+                                                                  int limit = 10) throws Error;
+    // Links with kind ref, unless the card already links there.
+    public abstract async void link_card_if_absent(string project_id,
+                                                   string from_card_id,
+                                                   string to_card_id) throws Error;
+    // The titles of the cards above it, from the top, then its own.
+    public abstract async Gee.ArrayList<string> card_path_titles(string project_id, string card_id) throws Error;
+}
+
+// The tags Holder keeps for a card, apart from its text. Both return the card as it then is.
+public interface ICardTagApi : Object {
+    public abstract async CardDetail add_card_tag(string project_id, string card_id, string tag) throws Error;
+    // Fails for a tag written in the card's text, which Holder doesn't rewrite.
+    public abstract async CardDetail remove_card_tag(string project_id, string card_id, string tag) throws Error;
+}
+
 public interface IPrimaryTranslationApi : Object {
     public abstract async PrimaryTranslationSettings get_primary_translation_settings() throws Error;
     public abstract async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error;
