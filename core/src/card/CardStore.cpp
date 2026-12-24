@@ -1292,34 +1292,27 @@ HierarchyRepairPlan CardStore::repair_hierarchy(
   git_->open_or_init(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
 
+  // Plan again around each damaged card found, as its file can't be given a new place.
   std::set<std::string> damaged;
-  std::optional<holder::model::CardFileError> problem;
-  const auto read_changes = [&] {
-    std::vector<CardChange> changes;
-    std::vector<holder::model::Card> placements;
+  std::vector<CardChange> changes;
+  for (bool complete = false; !complete;) {
+    complete = true;
+    changes.clear();
+    std::optional<holder::model::CardFileError> problem;
     for (const auto& card : plan.placements) {
-      if (damaged.contains(card.card_id)) continue;
       try {
         changes.push_back(placement_change(project, card));
-        placements.push_back(card);
       } catch (const holder::model::CardFileError& error) {
-        spdlog::warn("Hierarchy repair skipped a damaged card: {}", error.what());
-        damaged.insert(card.card_id);
+        // Planned around already, so there is no other place to try.
+        if (!damaged.insert(card.card_id).second) throw;
+        spdlog::warn("Hierarchy repair works around a damaged card: {}", error.what());
         if (!problem) problem = error;
+        complete = false;
       }
     }
-    // A damaged sibling only keeps its old sort key; the hidden cards still become reachable.
-    plan.placements = std::move(placements);
-    return changes;
-  };
-  auto changes = read_changes();
-  if (std::ranges::any_of(plan.moved_card_ids, [&](const auto& id) {
-        return damaged.contains(id);
-      })) {
-    // Plan again without them, so no sibling makes room for a card that isn't coming.
+    if (complete) break;
     plan = holder::card::plan_hierarchy_repair(card_repo_, project_id, updated_at, damaged);
     if (plan.moved_card_ids.empty()) throw *problem;
-    changes = read_changes();
   }
   const auto moved = plan.moved_card_ids.size();
   apply_card_changes(

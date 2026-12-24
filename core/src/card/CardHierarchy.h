@@ -46,12 +46,13 @@ struct HierarchyRepairPlan {
   // Live cards whose parent chain loops. Repair leaves them alone; they need a decision.
   std::vector<std::string> cycle_card_ids;
 };
-// The branches headed by `skipped_card_ids` stay as they are.
+// `fixed_card_ids` can't be changed: a hidden branch headed by one stays hidden, and if making room
+// would re-space one, the cards that need the room go to the end instead.
 HierarchyRepairPlan plan_hierarchy_repair(
     CardRepo& repo,
     const std::string& project_id,
     long long updated_at,
-    const std::set<std::string>& skipped_card_ids = {}
+    const std::set<std::string>& fixed_card_ids = {}
 );
 std::vector<holder::model::Card> restored_card_placement(
     CardRepo& repo,

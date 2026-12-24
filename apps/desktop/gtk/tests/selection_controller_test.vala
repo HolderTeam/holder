@@ -275,8 +275,47 @@ private void test_a_card_that_fails_to_load_closes_the_previous_one() {
     assert(api.get_card_calls == calls);
 }
 
+// Both would open the card, and the slower one would replace what was typed in between.
+private void test_a_retry_leaves_a_card_that_is_loading_alone() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api);
+    select_project(harness);
+    select_card(harness, "c1");
+    api.get_card_before_complete_hook = (card_id) => {
+        api.get_card_before_complete_hook = null;
+        harness.controller.retry_failed_card.begin();
+    };
+    run_card_selected(new HolderLinux.SelectionController(harness.controller), "c1");
+    assert(api.get_card_calls == 1);
+    assert(harness.controller.get_current_card() != null);
+
+    // Nor does one that is under way when the card is selected again.
+    harness = make_harness(api);
+    select_project(harness);
+    select_card(harness, "c1");
+    var controller = new HolderLinux.SelectionController(harness.controller);
+    api.fail_get_card = true;
+    run_card_selected(controller, "c1");
+    api.fail_get_card = false;
+    var opened = 0;
+    harness.controller.editor_state_changed.connect((text, can_edit) => { if (can_edit) opened++; });
+    var selected = false;
+    api.get_card_before_complete_hook = (card_id) => {
+        api.get_card_before_complete_hook = null;
+        controller.on_card_selected.begin("c1", (obj, res) => {
+            controller.on_card_selected.end(res);
+            selected = true;
+        });
+    };
+    run_retry(harness.controller);
+    assert(wait_for_condition(() => selected));
+    assert(opened == 1);
+}
+
 int main(string[] args) {
     Test.init(ref args);
+
+    Test.add_func("/selection/retry_leaves_loading_card", test_a_retry_leaves_a_card_that_is_loading_alone);
 
     Test.add_func("/selection/failed_card_closes_previous", test_a_card_that_fails_to_load_closes_the_previous_one);
     Test.add_func("/selection/project_selected_with_no_api_is_noop", test_project_selected_with_no_api_is_noop);

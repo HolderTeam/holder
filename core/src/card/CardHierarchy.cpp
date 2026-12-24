@@ -214,7 +214,7 @@ HierarchyRepairPlan plan_hierarchy_repair(
     CardRepo& repo,
     const std::string& project_id,
     long long updated_at,
-    const std::set<std::string>& skipped_card_ids
+    const std::set<std::string>& fixed_card_ids
 ) {
   std::map<std::string, Card> by_id;
   for (auto& card : repo.list_all(project_id))
@@ -242,7 +242,7 @@ HierarchyRepairPlan plan_hierarchy_repair(
     const auto* parent = find(*card.parent_card_id);
     // A card under a live parent moves, if at all, with that parent's branch.
     if (parent && !parent->deleted_at) continue;
-    if (skipped_card_ids.contains(id)) continue;
+    if (fixed_card_ids.contains(id)) continue;
     // Anchor on the hidden ancestor that sits among the destination's children, so the branch
     // returns to the place it held there.
     std::optional<Card> anchor;
@@ -283,7 +283,16 @@ HierarchyRepairPlan plan_hierarchy_repair(
     }
     const auto place = [&](std::vector<Card> block, std::size_t at) {
       std::sort(block.begin(), block.end(), card_tree_less);
-      for (auto& card : insert_block_into(siblings, at, std::move(block), destination, updated_at))
+      auto placed = siblings;
+      auto cards = insert_block_into(placed, at, block, destination, updated_at);
+      if (std::ranges::any_of(cards, [&](const auto& card) {
+            return fixed_card_ids.contains(card.card_id);
+          })) {
+        placed = siblings;
+        cards = insert_block_into(placed, placed.size(), std::move(block), destination, updated_at);
+      }
+      siblings = std::move(placed);
+      for (auto& card : cards)
         changed[card.card_id] = std::move(card);
     };
     for (auto& [anchor_id, block] : anchored) {

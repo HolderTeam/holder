@@ -3,6 +3,9 @@ namespace HolderLinux {
 internal class MainCardLoadController : Object {
     private MainController owner; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field declaration-only coverage artifact
 
+    // The card whose last load failed, until another load starts.
+    private string? failed_card_id = null;
+
     public MainCardLoadController(MainController owner) {
         this.owner = owner;
     }
@@ -14,6 +17,7 @@ internal class MainCardLoadController : Object {
             return;
         }
 
+        failed_card_id = null;
         if (owner.card_loading_status_id != 0) {
             owner.scheduler.cancel(owner.card_loading_status_id);
             owner.card_loading_status_id = 0;
@@ -48,6 +52,7 @@ internal class MainCardLoadController : Object {
                 yield load_card_by_id(requested_card_id, false);
                 return;
             }
+            failed_card_id = requested_card_id;
             leave_previous_card(requested_card_id);
             owner.status_changed("Failed to load card.");
             owner.error_reported("Failed to load card", e.message);
@@ -60,7 +65,8 @@ internal class MainCardLoadController : Object {
         var api = owner.api;
         var project_id = owner.selected_project_id();
         var card_id = owner.selected_card_id();
-        if (api == null || project_id == null || card_id == null || owner.current_card != null) {
+        if (api == null || project_id == null || card_id == null || failed_card_id != card_id
+            || owner.current_card != null) {
             return;
         }
         CardDetail card;
@@ -69,11 +75,13 @@ internal class MainCardLoadController : Object {
         } catch (Error e) {
             return;
         }
-        // Another load may have opened it meanwhile, and it may have been typed into since.
+        // Another load may have started or opened it meanwhile, and it may have been typed into.
         if (owner.api != api || owner.selected_project_id() != project_id
-            || owner.selected_card_id() != card_id || owner.current_card != null) {
+            || owner.selected_card_id() != card_id || failed_card_id != card_id
+            || owner.current_card != null) {
             return;
         }
+        failed_card_id = null;
         open_loaded_card(card);
     }
 
