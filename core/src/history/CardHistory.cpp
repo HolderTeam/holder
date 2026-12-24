@@ -612,6 +612,9 @@ CardHistoryPage CardHistoryService::list(
       entry.started_at = commit.committed_at;
       entry.ended_at = commit.committed_at;
       entry.kind = kind_for(commit);
+      // The message is about one card, but trashing that one moves its children out.
+      if (entry.kind == "deleted" && repo.read_blob_at(commit.oid, card_paths_list[0]))
+        entry.kind = "moved";
       entry.commit_count = 1;
       entry.is_merge = commit.parent_oids.size() > 1;
       if (event && !entry.is_merge) {

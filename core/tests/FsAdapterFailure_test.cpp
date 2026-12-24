@@ -923,7 +923,7 @@ TEST_CASE("Rebuilder rejects ai message path mismatch with message_id", "[rebuil
   );
 }
 
-TEST_CASE("Rebuilder rejects cards with unresolved parent graph", "[rebuild]") {
+TEST_CASE("Rebuilder rejects cards whose parents form a loop", "[rebuild]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;
   db.open(dir / "holder.db");
@@ -938,7 +938,7 @@ TEST_CASE("Rebuilder rejects cards with unresolved parent graph", "[rebuild]") {
   child.card_id = "550e8400-e29b-41d4-a716-446655440000";
   child.project_id = project_id;
   child.title = "Child";
-  child.parent_card_id = "01890f3e-7b5a-7cc8-98c4-dc0c0c07398f";
+  child.parent_card_id = child.card_id;
   child.rel_path = holder::core::card_rel_path(child.card_id);
   child.created_at = 1;
   child.updated_at = 1;

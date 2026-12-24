@@ -1573,3 +1573,106 @@ TEST_CASE(
       "Restore 1 card edited here that another device moved to Trash"
   ));
 }
+
+TEST_CASE("Deleting a card for good isn't an edit of the cards that name it", "[sync][trash]") {
+  const auto dir = make_temp_dir();
+  const std::string project_id = "proj-purge";
+  const std::string gone_id = "22222222-2222-4222-8222-222222222222";
+  const auto remote_dir = dir / "remote";
+  const auto local_dir = dir / "local";
+
+  auto remote_db = open_db_with_schema(dir / "remote.db");
+  holder::index::FtsIndexer remote_fts(remote_db);
+  holder::project::ProjectRepo remote_projects(remote_db);
+  holder::git::RealGitOps remote_git;
+  create_plain_project(remote_projects, project_id, remote_dir);
+  holder::card::CardStore remote_store(remote_db, &remote_fts, nullptr, &remote_git);
+  const auto create = [&](holder::card::CardStore& store,
+                          const std::string& id,
+                          const std::optional<std::string>& parent) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = project_id;
+    card.title = id;
+    card.parent_card_id = parent;
+    card.created_at = card.updated_at = 1;
+    store.create(card, "body\n");
+  };
+  create(remote_store, gone_id, std::nullopt);
+  create(remote_store, kSharedCardId, std::nullopt);
+  holder::model::CardLink link;
+  link.project_id = project_id;
+  link.from_card_id = kSharedCardId;
+  link.to_card_id = gone_id;
+  link.to_type = "card";
+  link.kind = "related";
+  link.created_at = 1;
+  holder::card::LinkRepo(remote_db).upsert_links(project_id, kSharedCardId, {link});
+  remote_store.update_links(kSharedCardId, 2);
+
+  const auto section = GENERATE(0, 1, 2, 3);
+  CAPTURE(section);
+  if (section < 2) remote_store.trash(kSharedCardId, 3);
+  if (section < 3) remote_store.trash(gone_id, 3);
+
+  holder::git::RealGitOps local_git;
+  local_git.open_or_init(local_dir);
+  local_git.set_remote("origin", remote_dir.string());
+  local_git.pull_remote_ff_only("origin");
+  auto local_db = open_db_with_schema(dir / "local.db");
+  holder::index::FtsIndexer local_fts(local_db);
+  holder::project::ProjectRepo local_projects(local_db);
+  create_plain_project(local_projects, project_id, local_dir);
+  const auto local_project = local_projects.get(project_id).value();
+  holder::store::Rebuilder(local_db, &local_fts).rebuild_project(local_project);
+  holder::card::CardStore local_store(local_db, &local_fts, nullptr, &local_git);
+
+  const std::string child_id = "33333333-3333-4333-8333-333333333333";
+  if (section == 0) { // Deleted there, while the card that links to it is restored here.
+    remote_store.hard_delete(gone_id);
+    local_store.restore(kSharedCardId, 4);
+  } else if (section == 1) { // Each device deletes one of them for good.
+    local_store.hard_delete(gone_id);
+    remote_store.hard_delete(kSharedCardId);
+  } else if (section == 2) { // Deleted here, while the card that links to it goes to Trash there.
+    local_store.hard_delete(gone_id);
+    remote_store.trash(kSharedCardId, 4);
+  } else { // Deleted there, while it gets a child here.
+    remote_store.trash(gone_id, 4);
+    remote_store.hard_delete(gone_id);
+    create(local_store, child_id, gone_id);
+  }
+
+  holder::git::NonFastForwardPullError diverged("", "", "");
+  bool seen = false;
+  try {
+    local_git.pull_remote_ff_only("origin");
+  } catch (const holder::git::NonFastForwardPullError& error) {
+    diverged = error;
+    seen = true;
+  }
+  REQUIRE(seen);
+  CHECK(
+      holder::sync::resolve_pull_conflicts(
+          local_db,
+          &local_fts,
+          local_project,
+          local_git,
+          diverged,
+          5
+      ) == 0
+  );
+  REQUIRE_NOTHROW(holder::sync::reconcile_index_after_pull(local_db, &local_fts, local_project));
+
+  const holder::card::CardRepo cards(local_db);
+  CHECK_FALSE(cards.get(gone_id));
+  CHECK(holder::card::LinkRepo(local_db).list_outgoing(project_id, kSharedCardId).empty());
+  const auto linked = cards.get(kSharedCardId);
+  CHECK(linked.has_value() == (section != 1));
+  if (linked) CHECK(linked->deleted_at.has_value() == (section == 2));
+  CHECK(cards.list_all(project_id).size() == (section == 1 ? 0 : section == 3 ? 2 : 1));
+  if (section == 3) {
+    REQUIRE(cards.get(child_id));
+    CHECK_FALSE(cards.get(child_id)->parent_card_id);
+  }
+}
