@@ -11215,7 +11215,7 @@
             }
           },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
             "content": {
               "application/json": {
                 "schema": {

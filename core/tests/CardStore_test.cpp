@@ -2320,6 +2320,12 @@ TEST_CASE("No change rewrites a card file whose front matter can't be read", "[c
     std::ofstream(path, std::ios::binary | std::ios::trunc) << bad;
   };
   std::function<void()> change;
+  SECTION("opening it to edit") {
+    damage();
+    change = [&] {
+      f.store.get_text(*f.store.get(kTagged));
+    };
+  }
   SECTION("text") {
     damage();
     change = [&] {
@@ -2417,6 +2423,24 @@ TEST_CASE("No change rewrites a card file whose front matter can't be read", "[c
   CHECK(after.updated_at == before.updated_at);
   CHECK(after.parent_card_id == before.parent_card_id);
   CHECK(after.deleted_at == before.deleted_at);
+}
+
+TEST_CASE("An earlier version replaces a card file that can't be read", "[cardstore][history]") {
+  TagFixture f("Body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  holder::git::GitRepo git;
+  git.open_existing((f.dir / "project_repo").string());
+  const auto version = *git.head_oid();
+  // Text that was never committed goes too, as when a card is saved over its file.
+  std::ofstream(path, std::ios::binary | std::ios::trunc) << "---\ntags: [\n---\nNot committed";
+  f.store.restore_version(kTagged, version, 5);
+  CHECK(f.content() == "Body");
+  std::ifstream in(path, std::ios::binary);
+  const auto parsed = holder::core::parse_card_file(
+      std::string(std::istreambuf_iterator<char>(in), {})
+  );
+  CHECK(parsed.has_front_matter);
+  CHECK(parsed.body == "Body");
 }
 
 TEST_CASE("Saving a card's text gives a plain Markdown file front matter", "[cardstore]") {

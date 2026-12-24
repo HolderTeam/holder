@@ -139,7 +139,8 @@ std::optional<CardText> read_card_text_under(
     holder::core::Fs& fs,
     const std::filesystem::path& root,
     const holder::model::Project& project,
-    const holder::model::Card& card
+    const holder::model::Card& card,
+    bool for_change = false
 ) {
   // A card in the trash keeps its file in the trash directory.
   const std::string live_path = holder::core::card_rel_path(card.card_id);
@@ -155,7 +156,8 @@ std::optional<CardText> read_card_text_under(
 
   const auto raw = fs.read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  auto parsed = holder::core::parse_card_file(plain);
+  auto parsed = for_change ? holder::core::parse_card_for_change(plain, card)
+                           : holder::core::parse_card_file(plain, card.card_id);
   return CardText{std::move(parsed.body), std::move(parsed.tags)};
 }
 
@@ -1433,7 +1435,7 @@ std::optional<CardText> CardStore::get_text(const holder::model::Card& card) {
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
   git_->open_or_init(project.root_path);
-  return read_card_text_locked(*fs_, *git_, project, card);
+  return read_card_text_under(*fs_, git_->repo_dir(), project, card, true);
 }
 
 std::optional<std::string> CardStore::get_content(const holder::model::Card& card) {

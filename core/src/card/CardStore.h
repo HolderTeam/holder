@@ -246,6 +246,8 @@ class CardStore {
   void restore(const std::string& card_id, long long updated_at);
   // Restores the card snapshot at historical_oid through the ordinary CardStore write path.
   // It never checks out or rewrites Git history; the result is a new Restore card commit.
+  // This works on a file whose front matter can't be read, so it can repair one. Like any save, it
+  // replaces what the file held, uncommitted changes included.
   void restore_version(
       const std::string& card_id,
       const std::string& historical_oid,
@@ -256,6 +258,8 @@ class CardStore {
       const std::optional<std::string>& expected_project_id = std::nullopt
   );
   std::optional<holder::model::Card> get(const std::string& card_id) const;
+  // The text to show and edit. A file whose front matter can't be read, or is another card's,
+  // throws CardFileError: its text would hold that front matter, and saving it would keep it there.
   std::optional<CardText> get_text(const holder::model::Card& card);
   std::optional<std::string> get_content(const holder::model::Card& card);
   // Reads one card_id-ordered page while holding one project operation lock across both the

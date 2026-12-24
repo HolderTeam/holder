@@ -3330,7 +3330,7 @@ CardHistorySnapshot get_card_history_snapshot(
 /// still apply: restoring a trashed snapshot promotes live children, and restoring a live snapshot
 /// places the card under a reachable parent.
 /// @param oid The revision containing the snapshot to restore.
-/// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable
+/// @throws NotFound, RevisionAmbiguous, DataCorrupted, HistoryKeyUnavailable, HistoryUnavailable
 CardHistoryRestoreResult restore_card_history_snapshot(
     holder_context& context,
     std::string project_id,

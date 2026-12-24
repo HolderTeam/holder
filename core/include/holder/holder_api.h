@@ -4669,8 +4669,8 @@ int holder_get_card_history_snapshot(
  * Restores the complete snapshot as a new commit, preserving the old history. Lifecycle rules still
  * apply: restoring a trashed snapshot promotes live children, and restoring a live snapshot places
  * the card under a reachable parent. oid: The revision containing the snapshot to restore. Errors:
- * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE,
- * HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE, HOLDER_ERROR_HISTORY_UNAVAILABLE.
  */
 int holder_restore_card_history_snapshot(
     holder_context* context,

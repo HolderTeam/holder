@@ -27,17 +27,12 @@ Line line_at(std::string_view raw, std::size_t start) {
   return {text, end == std::string_view::npos ? raw.size() : end + 1};
 }
 
-// Whether a line gives the card's ID as YAML does: straight after a colon, quoted or not, or in
-// rel_path. In a link or in prose it is only text.
+// Whether a line is the card's own card_id or rel_path field, however broken: with a quote, a brace
+// or its colon missing. The ID anywhere else, as in a link or a reference, is only text.
 bool gives_card_id(std::string_view line, std::string_view card_id) {
-  if (card_id.empty()) return false;
-  for (auto at = line.find(card_id); at != std::string_view::npos;
-       at = line.find(card_id, at + 1)) {
-    if (line.starts_with("rel_path:")) return true;
-    const auto before = line.find_last_not_of(" \t\"'", at == 0 ? 0 : at - 1);
-    if (at > 0 && before != std::string_view::npos && line[before] == ':') return true;
-  }
-  return false;
+  line.remove_prefix(std::min(line.find_first_not_of(" \t\"'{"), line.size()));
+  return !card_id.empty() && (line.starts_with("card_id") || line.starts_with("rel_path")) &&
+         line.find(card_id) != std::string_view::npos;
 }
 
 // Whether the text after an opening "---" is a Markdown divider's rather than front matter too

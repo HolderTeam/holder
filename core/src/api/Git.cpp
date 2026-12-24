@@ -540,6 +540,13 @@ void carry_over(
     }));
   }
 
+  // Each step below is saved on its own, so read every card they change first: one whose file is
+  // damaged stops this before anything is carried over.
+  for (const auto& choice : children)
+    get_card(context, project_id, choice.card_id);
+  for (const auto& link : moved_backlinks)
+    get_card(context, link.source_project_id, link.source_id);
+
   for (const auto& link : new_links)
     add_card_link(context, project_id, original_id, link);
   for (const auto& milestone : new_milestones)
