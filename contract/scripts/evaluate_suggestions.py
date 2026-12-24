@@ -19,6 +19,8 @@ import os
 import signal
 import sys
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -36,9 +38,30 @@ PREPARING_SECONDS = 600
 def clean_up_when_stopped() -> None:
     """Being terminated, or losing the terminal, ends the script as an error does, so the readable
     copy is deleted."""
+    def stop(received: int, _frame: object) -> None:
+        ignore_stops()
+        sys.exit(128 + received)
+
     for name in ("SIGTERM", "SIGHUP"):
         if number := getattr(signal, name, None):
-            signal.signal(number, lambda received, _frame: sys.exit(128 + received))
+            signal.signal(number, stop)
+
+
+def ignore_stops() -> None:
+    for name in ("SIGTERM", "SIGHUP", "SIGINT"):
+        if number := getattr(signal, name, None):
+            signal.signal(number, signal.SIG_IGN)
+
+
+@contextmanager
+def readable_copy() -> Iterator[Path]:
+    """A private folder. Once it is being deleted, being asked to stop doesn't interrupt that."""
+    folder = tempfile.TemporaryDirectory(prefix="holder-evaluation-")
+    try:
+        yield Path(folder.name)
+    finally:
+        ignore_stops()
+        folder.cleanup()
 
 
 def download(name: str, path: Path, url: str | None) -> None:
@@ -108,10 +131,10 @@ def main() -> int:
         parser.error("this reads someone's own cards, so it doesn't run in CI")
 
     clean_up_when_stopped()
-    with tempfile.TemporaryDirectory(prefix="holder-evaluation-") as folder:
-        snapshot = Path(folder) / "snapshot.jsonl"
+    with readable_copy() as folder:
+        snapshot = folder / "snapshot.jsonl"
         download(arguments.project, snapshot, arguments.url)
-        data = Path(folder) / "data"
+        data = folder / "data"
         data.mkdir()
         out = silence_core()
         core = Core(extract(CONTRACT, "interface"), library, data)

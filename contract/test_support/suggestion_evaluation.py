@@ -85,13 +85,15 @@ def ratio(part: float, whole: float) -> float:
 
 
 def without_title(content: str, title: str) -> str:
-    """The content less a first heading that repeats the title, as the apps write it."""
+    """The content less a first line that repeats the title, as a heading or plain, as the apps
+    write it."""
     lines = content.split("\n")
     first = next((i for i, line in enumerate(lines) if line.strip()), None)
     if first is None:
         return content
-    heading = HEADING.match(lines[first].strip())
-    if heading is None or caseless(heading[1].strip()) != caseless(title.strip()):
+    line = lines[first].strip()
+    heading = HEADING.match(line)
+    if caseless(title.strip()) not in (caseless(line), caseless(heading[1].strip()) if heading else None):
         return content
     return "\n".join(lines[first + 1:]).lstrip("\n")
 
@@ -217,7 +219,7 @@ class Evaluation:
         }
 
     def titles(self, cards: list[dict[str, Any]]) -> dict[str, Any]:
-        """Hides each card's title, and a first heading that repeats it."""
+        """Hides each card's title, and a first line that repeats it."""
         overlaps = {name: Overlap() for name in ("best_keyphrase", "best_3_keyphrases", "opening_line")}
         for card in cards:
             content = without_title(card["content"], card["title"])

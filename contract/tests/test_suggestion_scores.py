@@ -34,10 +34,11 @@ def test_nothing_to_score_scores_nothing():
     ("# Quartz Garden\n\nRoses.", "Roses."),
     ("\n## quartz garden ##\nRoses.", "Roses."),
     ("# Quartz Gardens\n\nRoses.", "# Quartz Gardens\n\nRoses."),
-    ("Quartz Garden\n\nRoses.", "Quartz Garden\n\nRoses."),
+    ("Quartz garden\n\nRoses.", "Roses."),
+    ("Quartz Garden plan\n\nRoses.", "Quartz Garden plan\n\nRoses."),
     ("", ""),
 ])
-def test_only_a_first_heading_that_repeats_the_title_goes(content, left):
+def test_only_a_first_line_that_repeats_the_title_goes(content, left):
     assert without_title(content, "Quartz Garden") == left
 
 

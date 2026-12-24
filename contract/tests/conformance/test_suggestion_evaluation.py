@@ -108,11 +108,18 @@ def test_a_phrase_isnt_marked_down_for_the_words_titles_leave_out(core):
 def test_being_stopped_deletes_the_readable_copy(tmp_path, name):
     scripts = Path(__file__).resolve().parents[2] / "scripts"
     code = f"""
-import sys, tempfile, time
+import os, signal, sys, tempfile, time
 sys.path.insert(0, {str(scripts)!r})
-from evaluate_suggestions import clean_up_when_stopped
+from evaluate_suggestions import clean_up_when_stopped, readable_copy
+tempfile.tempdir = {str(tmp_path)!r}
+clean_up = tempfile.TemporaryDirectory.cleanup
+def asked_again(folder):
+    for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        os.kill(os.getpid(), number)
+    clean_up(folder)
+tempfile.TemporaryDirectory.cleanup = asked_again
 clean_up_when_stopped()
-with tempfile.TemporaryDirectory(dir={str(tmp_path)!r}) as folder:
+with readable_copy() as folder:
     print(folder, flush=True)
     time.sleep(60)
 """
