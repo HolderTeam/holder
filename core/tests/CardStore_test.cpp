@@ -2238,6 +2238,48 @@ TEST_CASE("CardStore keeps added tags in the front matter, not the text", "[card
   CHECK(f.store.add_tag("missing", kTagged, "todo", 4) == TagResult::CardNotFound);
 }
 
+TEST_CASE("Tags and milestones give a plain Markdown file front matter", "[cardstore][tags]") {
+  TagFixture f("Body");
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  const auto write = [&](const std::string& text) {
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+  };
+  const auto read = [&] {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  holder::model::Milestone milestone;
+  milestone.project_id = "proj-1";
+  milestone.card_id = kTagged;
+  milestone.dates = {{"due", "2026-12-24", std::nullopt}};
+
+  write("# Moved here\n");
+  CHECK(f.add("worms") == holder::card::TagResult::Changed);
+  auto parsed = holder::core::parse_card_file(read());
+  CHECK(parsed.has_front_matter);
+  CHECK(parsed.card.card_id == kTagged);
+  CHECK(parsed.tags == Tags{"worms"});
+  CHECK(parsed.body == "# Moved here\n");
+
+  write("# Moved here\n");
+  f.store.add_milestone(milestone, 3);
+  parsed = holder::core::parse_card_file(read());
+  CHECK(parsed.has_front_matter);
+  CHECK(parsed.milestones.size() == 1);
+  CHECK(parsed.body == "# Moved here\n");
+
+  // Front matter that can't be read, or is another card's, is left as it is.
+  for (const std::string bad :
+       {"---\ntitle: [\n---\nBody",
+        "---\r\ntitle: [\r\n---\r\nBody",
+        "---\ncard_id: other\n---\nBody"}) {
+    write(bad);
+    CHECK_THROWS(f.add("soil"));
+    CHECK_THROWS(f.remove("worms"));
+    CHECK(read() == bad);
+  }
+}
+
 TEST_CASE("CardStore counts a tag both listed and written once", "[cardstore][tags]") {
   using holder::card::TagResult;
   TagFixture f("Body");

@@ -427,9 +427,12 @@ TEST_CASE("Card front matter keeps tags", "[frontmatter]") {
   card.card_id = "card";
   card.title = "Title";
   // Words YAML gives a meaning of their own come back as tags too.
-  const Tags tags{"garden/roses", "worms", "null", "true", "no"};
+  const Tags tags{"garden/roses", "worms", "null", "true", "no", "nobody"};
   const auto rendered = holder::core::render_card_front_matter(card, {}, {}, tags);
-  CHECK(rendered.find("tags: [garden/roses, worms") != std::string::npos);
+  CHECK(
+      rendered.find("tags: [garden/roses, worms, \"null\", \"true\", \"no\", nobody]") !=
+      std::string::npos
+  );
   const auto parsed = holder::core::parse_card_file(rendered + "Body #written");
   CHECK(parsed.tags == tags);
   CHECK(parsed.body == "Body #written");

@@ -397,7 +397,13 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
 ) {
   static constexpr const char* SQL = "SELECT c.card_id, c.title, c.updated_at, c.created_at, "
                                      "bm25(cards_fts) AS score, "
-                                     "snippet(cards_fts, 3, '[', ']', '...', 10) "
+                                     // The body, unless only a listed tag matches there.
+                                     "CASE WHEN snippet(cards_fts, 3, '[', ']', '...', 10) = "
+                                     "snippet(cards_fts, 3, '', '', '...', 10) "
+                                     "AND snippet(cards_fts, 4, '[', ']', '...', 10) <> "
+                                     "snippet(cards_fts, 4, '', '', '...', 10) "
+                                     "THEN snippet(cards_fts, 4, '[', ']', '...', 10) "
+                                     "ELSE snippet(cards_fts, 3, '[', ']', '...', 10) END "
                                      "FROM cards_fts "
                                      "JOIN cards c ON c.card_id = cards_fts.card_id "
                                      "WHERE cards_fts.project_id = ? AND cards_fts MATCH ? "

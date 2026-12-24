@@ -125,6 +125,23 @@ std::string decode_card_blob(const holder::model::Project& project, const std::s
   return holder::privacy::decrypt_project_blob(project.project_id, project_key_id, blob);
 }
 
+// Reads a card's file to change its front matter. A file with none, such as Markdown added with
+// Git, is all body and gets front matter when it is written. Front matter that can't be read, or is
+// another card's, is refused: writing would leave it in the body and lose what it holds.
+holder::core::ParsedCardFile parse_for_change(
+    const std::string& plain,
+    const holder::model::Card& card
+) {
+  auto parsed = holder::core::parse_card_file(plain);
+  if (!parsed.has_front_matter) {
+    if (plain.starts_with("---\n") || plain.starts_with("---\r\n"))
+      throw std::runtime_error("card front matter cannot be read");
+  } else if (parsed.card.card_id != card.card_id || parsed.card.project_id != card.project_id) {
+    throw std::runtime_error("card front matter identity mismatch");
+  }
+  return parsed;
+}
+
 void assert_project_staged_blobs_safe(
     const holder::model::Project& project,
     const std::vector<std::string>& relative_paths
@@ -922,10 +939,7 @@ bool CardStore::change_milestones(
     throw std::runtime_error("card rel_path does not match card_id");
   const auto path = git_->repo_dir() / card->rel_path;
   if (!fs_->exists(path)) throw std::runtime_error("card content missing");
-  auto target = holder::core::parse_card_file(decode_card_blob(project, fs_->read_file(path)));
-  if (!target.has_front_matter || target.card.card_id != card_id ||
-      target.card.project_id != project_id)
-    throw std::runtime_error("card front matter identity mismatch");
+  auto target = parse_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
   target.card = *card;
   // Even an absent remove must surface a broken projection rather than claim success.
   milestone_repo_.list_for_card(project_id, card_id);
@@ -1575,7 +1589,7 @@ TagResult CardStore::change_tag(
     throw std::runtime_error("card rel_path does not match card_id");
   const auto path = git_->repo_dir() / card->rel_path;
   if (!fs_->exists(path)) return TagResult::ContentMissing;
-  auto target = holder::core::parse_card_file(decode_card_blob(project, fs_->read_file(path)));
+  auto target = parse_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
 
   const auto normalized = holder::core::normalize_tag(tag);
   const auto written = holder::core::extract_tags(target.body);

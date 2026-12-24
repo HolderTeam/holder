@@ -5,6 +5,7 @@
 #include <yaml-cpp/yaml.h>
 
 #include <new>
+#include <set>
 #include <string_view>
 
 namespace holder::core {
@@ -14,6 +15,12 @@ constexpr std::string_view kLfOpeningDelimiter = "---\n";
 constexpr std::string_view kLfClosingDelimiter = "\n---\n";
 constexpr std::string_view kCrlfOpeningDelimiter = "---\r\n";
 constexpr std::string_view kCrlfClosingDelimiter = "\r\n---\r\n";
+
+// Whether a YAML reader may take a tag for a boolean unless it is quoted. The emitter quotes null.
+bool reads_as_boolean(const std::string& tag) {
+  static const std::set<std::string> words{"true", "false", "yes", "no", "on", "off", "y", "n"};
+  return words.contains(tag);
+}
 
 } // namespace
 
@@ -45,8 +52,10 @@ std::string render_card_front_matter(
     out << YAML::Null;
   }
   out << YAML::Key << "tags" << YAML::Value << YAML::Flow << YAML::BeginSeq;
-  for (const auto& tag : tags)
+  for (const auto& tag : tags) {
+    if (reads_as_boolean(tag)) out << YAML::DoubleQuoted;
     out << tag;
+  }
   out << YAML::EndSeq;
   out << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
   for (const auto& link : links) {

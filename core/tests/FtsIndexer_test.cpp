@@ -212,6 +212,30 @@ TEST_CASE("FtsIndexer search_cards handles empty and pre-bracketed snippets", "[
   REQUIRE(bracket_rows[0].snippet.find('[') != std::string::npos);
 }
 
+TEST_CASE("FtsIndexer shows a matching tag when the body does not match", "[fts]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
+          "VALUES('p', 'P', '/tmp/p', 1, 1);");
+  holder::index::FtsIndexer fts(db);
+  const auto snippet = [&](const std::string& title, const std::string& body, bool tagged) {
+    db.exec("DELETE FROM cards;");
+    db.exec("INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at) "
+            "VALUES('c', 'p', 'T', 'c.md', 1, 1);");
+    using Tags = std::vector<std::string>;
+    fts.upsert_card("c", "p", title, body, tagged ? Tags{"garden/roses", "worms"} : Tags{});
+    const auto rows = fts.search_cards("p", "roses", 10, 0);
+    REQUIRE(rows.size() == 1);
+    return rows[0].snippet;
+  };
+  CHECK(snippet("T", "Ordinary body", true) == "garden/[roses] worms");
+  CHECK(snippet("T", "", true) == "garden/[roses] worms");
+  CHECK(snippet("T", "I like roses", true) == "I like [roses]");
+  CHECK(snippet("Roses", "Ordinary body", false) == "Ordinary body");
+}
+
 TEST_CASE("FtsIndexer search_messages handles empty and non-bracket snippets", "[fts]") {
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
