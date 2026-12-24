@@ -14,7 +14,11 @@ import org.junit.Assert.assertTrue
 import kotlinx.coroutines.runBlocking
 import team.holder.android.ui.screens.loadMentions
 import team.holder.android.ui.screens.readSameTitled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -121,6 +125,68 @@ class SuggestionsUiTest {
         composeRule.waitUntil(suggestionTimeoutMs) {
             HolderNative.cardTags(project.projectId, card.cardId).tags == listOf("worms")
         }
+    }
+
+    @Test
+    fun cardTags_showBothKindsAndRemoveOnlyThoseNotInTheText() {
+        val text = "Turning the #heap.\n\n```\ncode"
+        val card = HolderNative.createCard(project.projectId, "Heap", text)
+        HolderNative.addCardTag(project.projectId, card.cardId, "worms")
+        val messages = mutableListOf<String>()
+
+        composeRule.setContent {
+            CardTags(
+                projectId = project.projectId,
+                cardId = card.cardId,
+                refreshKey = 0,
+                onTagClick = {},
+                onMessage = { messages += it },
+                compact = true,
+            )
+        }
+
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            composeRule.onAllNodes(hasText("worms")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("heap").assertExists()
+        composeRule.onNodeWithContentDescription("Remove heap", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Remove worms", useUnmergedTree = true).performClick()
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            composeRule.onAllNodes(hasText("worms")).fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(listOf("heap"), HolderNative.listCardTags(project.projectId, card.cardId))
+        assertEquals(text, HolderNative.getCardContent(project.projectId, card.cardId))
+
+        // Says why: a bad tag, or a card that can't be tagged.
+        composeRule.onNodeWithContentDescription("Add tag").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("two words")
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitUntil(suggestionTimeoutMs) { messages.size == 1 }
+        HolderNative.deleteCard(project.projectId, card.cardId)
+        composeRule.onNodeWithContentDescription("Add tag").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("soil")
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.waitUntil(suggestionTimeoutMs) { messages.size == 2 }
+        assertEquals(listOf("\"two words\" isn't a valid tag.", "Couldn't add \"soil\"."), messages)
+    }
+
+    @Test
+    fun aCardWrittenFromATagsPage_isTaggedOutsideItsText() {
+        var saved: Any? = null
+        composeRule.setContent {
+            saved = with(NewCardStart.Saver) { SaverScope { true }.save(NewCardStart(tag = "garden/roses")) }
+        }
+        val start = composeRule.runOnIdle { NewCardStart.Saver.restore(saved!!)!! }
+        assertTrue(start.hasStepAfterCreate)
+        assertEquals("", start.content)
+
+        val card = HolderNative.createCard(project.projectId, "Pruning", "In winter.")
+        start.afterCreate(project.projectId, card.cardId)
+
+        assertEquals("In winter.", HolderNative.getCardContent(project.projectId, card.cardId))
+        val tags = HolderNative.cardTags(project.projectId, card.cardId)
+        assertEquals(listOf("garden/roses"), tags.tags)
+        assertEquals(listOf("garden/roses"), tags.removable)
     }
 
     @Test

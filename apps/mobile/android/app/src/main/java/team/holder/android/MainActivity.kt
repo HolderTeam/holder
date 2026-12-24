@@ -1185,10 +1185,10 @@ private fun HolderNavHost(
             // The card is created by the editor's first autosave with text in it (issue #447);
             // there's no Save step here any more.
             // Its own copy, kept with this screen: an editor opened on top (the New card shortcut)
-            // can't replace it, and rotating before the first autosave keeps the parent, date and link.
+            // can't replace it, and rotating before the first autosave keeps the parent, date, link and tag.
             val start = rememberSaveable(saver = NewCardStart.Saver) { newCardStart }
             CardEditScreen(
-                screenTitle = "New card",
+                screenTitle = start.tag?.let { "#$it" } ?: "New card",
                 initialTitle = start.title,
                 initialContent = start.content,
                 initialCursorOffset = start.cursor,
@@ -1278,8 +1278,8 @@ private fun HolderNavHost(
             TagResultsScreen(
                 projectId = projectId,
                 tag = tag,
-                // The tag below a blank first line, with the cursor on that line.
-                onWriteCard = { navigateToNewCard(projectId, NewCardStart(content = "\n\n#$tag", cursor = 0)) },
+                refreshKey = connectionsRefreshKey,
+                onWriteCard = { navigateToNewCard(projectId, NewCardStart(tag = tag)) },
                 onNavigateToCard = { targetCardId, title ->
                     selectedCardTitle = title
                     cardListRefreshKey++
@@ -1539,7 +1539,7 @@ private fun HolderNavHost(
 }
 
 /** What a new card starts with: the card it's a child of, text already in it, and a step to
- * take once it exists (a date on it, a connection to it). Set by whichever pencil opened it. */
+ * take once it exists (a date on it, a connection to it, a tag). Set by whichever pencil opened it. */
 data class NewCardStart(
     val parentCardId: String? = null,
     val parentTitle: String = "",
@@ -1552,16 +1552,19 @@ data class NewCardStart(
     val milestoneDay: String? = null,
     // A related_to link from this card (written from its Connections).
     val relatedToCardId: String? = null,
+    // A tag for the card (written from the tag's own page), kept out of its text.
+    val tag: String? = null,
 ) {
-    val hasStepAfterCreate: Boolean get() = milestoneDay != null || relatedToCardId != null
+    val hasStepAfterCreate: Boolean get() = milestoneDay != null || relatedToCardId != null || tag != null
 
-    /** What follows creating the card: its date, as Add milestone stores one (local midnight), and its link. */
+    /** What follows creating the card: its date, as Add milestone stores one (local midnight), its link and its tag. */
     fun afterCreate(projectId: String, cardId: String) {
         milestoneDay?.let { day ->
             val startAt = LocalDate.parse(day).atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
             HolderNative.addCardMilestone(projectId, cardId, startAt = startAt, allDay = true)
         }
         relatedToCardId?.let { HolderNative.addCardLink(projectId, it, cardId, "related_to") }
+        tag?.let { HolderNative.addCardTag(projectId, cardId, it) }
     }
 
     companion object {
@@ -1570,7 +1573,7 @@ data class NewCardStart(
                 mapOf(
                     "parentCardId" to s.parentCardId, "parentTitle" to s.parentTitle, "title" to s.title,
                     "content" to s.content, "cursor" to s.cursor, "milestoneDay" to s.milestoneDay,
-                    "relatedToCardId" to s.relatedToCardId,
+                    "relatedToCardId" to s.relatedToCardId, "tag" to s.tag,
                 )
             },
             restore = { m ->
@@ -1578,6 +1581,7 @@ data class NewCardStart(
                     parentCardId = m["parentCardId"] as String?, parentTitle = m["parentTitle"] as String,
                     title = m["title"] as String, content = m["content"] as String, cursor = m["cursor"] as Int?,
                     milestoneDay = m["milestoneDay"] as String?, relatedToCardId = m["relatedToCardId"] as String?,
+                    tag = m["tag"] as String?,
                 )
             },
         )

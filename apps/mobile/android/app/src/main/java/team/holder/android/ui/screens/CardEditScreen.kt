@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
@@ -183,7 +184,7 @@ fun CardEditScreen(
             } else TopAppBar(
                 title = {
                     Column {
-                        Text(screenTitle)
+                        Text(screenTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         editor.status?.let { SaveStatusLine(it) }
                     }
                 },

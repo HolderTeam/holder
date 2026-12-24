@@ -38,14 +38,16 @@ import team.holder.android.ui.LoadState
 fun TagResultsScreen(
     projectId: String,
     tag: String,
-    // The pencil: write a card with this tag already in it.
+    // Changes when a card written here has been given the tag, after it's created.
+    refreshKey: Any = Unit,
+    // The pencil: write a card with this tag.
     onWriteCard: () -> Unit = {},
     onNavigateToCard: (cardId: String, title: String) -> Unit,
     onBack: () -> Unit,
 ) {
     var state by remember(projectId, tag) { mutableStateOf<LoadState<List<HolderCardRef>>>(LoadState.Loading) }
 
-    LaunchedEffect(projectId, tag) {
+    LaunchedEffect(projectId, tag, refreshKey) {
         state = runCatching {
             withContext(Dispatchers.IO) { HolderNative.cardsWithTag(projectId, tag) }
         }.fold(
