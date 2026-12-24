@@ -133,7 +133,7 @@ holder::core::ParsedCardFile parse_for_change(
     const std::string& plain,
     const holder::model::Card& card
 ) {
-  auto parsed = holder::core::parse_card_file(plain);
+  auto parsed = holder::core::parse_card_file(plain, card.card_id);
   if (parsed.unreadable_front_matter) throw std::runtime_error("card front matter cannot be read");
   if (parsed.has_front_matter && parsed.card.card_id != card.card_id)
     throw std::runtime_error("card front matter identity mismatch");

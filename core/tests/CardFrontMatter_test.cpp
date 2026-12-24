@@ -447,13 +447,13 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
         "---\r\n\r\n# Notes\r\n",
         "---\n\n# Notes\n\n---\n\nMore",
         "---\n\nNote: [\n\n---\n",
-        "---\n\n# Notes\n\n---\ncard_id: in the text\n",
+        "---\n\n# Notes\n\n---\ncard_id: c1\n",
         "---\n\n# Notes\n\n```yaml\ncard_id: example\n```\n",
         "---\n\n\n",
         "\n---\ncard_id: c1\n---\n",
         "----\ncard_id: c1\n---\n"}) {
     INFO(raw);
-    const auto parsed = holder::core::parse_card_file(raw);
+    const auto parsed = holder::core::parse_card_file(raw, "c1");
     CHECK_FALSE(parsed.has_front_matter);
     CHECK_FALSE(parsed.unreadable_front_matter);
     CHECK(parsed.body == raw);
@@ -461,6 +461,9 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
   for (const std::string raw :
        {"---\n\ncard_id: c1\ntags: [soil\n---\nBody",
         "---\n\n\ncard_id: c1\ntags: [soil\n---\nBody",
+        "---\n\n\"card_id\": c1\ntags: [soil\n---\nBody",
+        "---\n\ncard_id : c1\ntags: [soil\n---\nBody",
+        "---\n\ntitle: Card\n\ncard_id: c1\ntags: [soil\n---\nBody",
         "---\n\n\"card_id\": c1\nupdated_at: soon\n---\nBody",
         "---\n\ncard_id : c1\nupdated_at: soon\n---\nBody",
         "---\n\ncard_id: c1\nmilestones:\n  - {milestone_id: m1, dates: [{role: due, date: x}]}\n---\n",
@@ -469,7 +472,7 @@ TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]
         "---\ntitle: Cut off\n",
         "\xEF\xBB\xBF---\ntitle: [\n---\n"}) {
     INFO(raw);
-    const auto parsed = holder::core::parse_card_file(raw);
+    const auto parsed = holder::core::parse_card_file(raw, "c1");
     CHECK_FALSE(parsed.has_front_matter);
     CHECK(parsed.unreadable_front_matter);
     CHECK(parsed.body == raw);

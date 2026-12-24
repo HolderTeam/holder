@@ -25,15 +25,13 @@ Line line_at(std::string_view raw, std::size_t start) {
   return {text, end == std::string_view::npos ? raw.size() : end + 1};
 }
 
-// Whether text after an opening "---" is a Markdown divider's rather than front matter too broken
-// to load: it starts with a blank line, and its first lines of text have no card_id among them.
-bool follows_divider(std::string_view raw, std::size_t start) {
+// Whether the text after an opening "---" is a Markdown divider's rather than front matter too
+// broken to load: it starts with a blank line, and the card's ID isn't in it before the next "---".
+bool follows_divider(std::string_view raw, std::size_t start, std::string_view card_id) {
   auto line = line_at(raw, start);
   if (!line.text.empty()) return false;
-  while (line.text.empty() && line.next < raw.size())
-    line = line_at(raw, line.next);
-  while (!line.text.empty() && line.text != "---") {
-    if (line.text.starts_with("card_id:")) return false;
+  while (line.text != "---") {
+    if (!card_id.empty() && line.text.find(card_id) != std::string_view::npos) return false;
     if (line.next == raw.size()) break;
     line = line_at(raw, line.next);
   }
@@ -148,13 +146,13 @@ void assign_to_card(ParsedCardFile& parsed, const holder::model::Card& card) {
   }
 }
 
-ParsedCardFile parse_card_file(const std::string& raw) {
+ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id) {
   ParsedCardFile parsed;
   parsed.body = raw;
 
   const auto opening = line_at(raw, raw.starts_with(kByteOrderMark) ? kByteOrderMark.size() : 0);
   if (opening.text != "---") return parsed;
-  const bool divider = follows_divider(raw, opening.next);
+  const bool divider = follows_divider(raw, opening.next, card_id);
   parsed.unreadable_front_matter = !divider;
 
   auto end = opening.next;
