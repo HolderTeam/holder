@@ -53,9 +53,13 @@ CancelOutcome cancel_invitation(
     const Invitation& invitation
 );
 
-// Removes a device's record from its project, by its deploy key's ID. It may throw
-// holder::contract::NotFound when there's none.
-using ForgetDevice = std::function<void(long long deploy_key_id)>;
+// The project's own records of its devices. Anyone who can push can write one, so a record is
+// never reason enough to delete a key.
+struct DeviceRecords {
+  std::function<std::vector<holder::contract::ProjectDevice>()> list;
+  // Removes one by its deploy key's ID. It may throw holder::contract::NotFound.
+  std::function<void(long long deploy_key_id)> forget;
+};
 
 enum class DeviceRemoval {
   Removed,
@@ -68,7 +72,7 @@ DeviceRemoval remove_device(
     GitHubClient& client,
     const std::string& repository,
     long long deploy_key_id,
-    const ForgetDevice& forget
+    const DeviceRecords& records
 );
 
 enum class LeftoverRemoval {
@@ -76,7 +80,7 @@ enum class LeftoverRemoval {
   NotForgotten,
   StillThere,
   Kept, // its account can push again, or the key names no account
-  Gone, // the repository doesn't have the key any more
+  Gone, // the repository didn't have the key any more; its record is removed too
 };
 
 // Removes a device from devices_still_syncing, if its account still can't push.
@@ -84,7 +88,7 @@ LeftoverRemoval remove_leftover_device(
     GitHubClient& client,
     const std::string& repository,
     long long deploy_key_id,
-    const ForgetDevice& forget
+    const DeviceRecords& records
 );
 
 enum class RemovalStatus {
@@ -98,20 +102,27 @@ enum class RemovalStatus {
 struct ContributorRemoval {
   RemovalStatus status = RemovalStatus::Removed;
   bool account_gone = false; // there was no one to remove, only their devices
-  int devices_removed = 0;
-  int devices_left = 0; // that can still sync
-  int devices_not_forgotten = 0; // of those removed, how many the project still lists
-  // Why it's unconfirmed, or why their devices couldn't all be checked or removed.
+  // Their devices, by deploy key ID.
+  std::vector<long long> devices_removed;
+  std::vector<long long> devices_left; // that can still sync
+  // That can't sync any more, but that the project still lists: removing the person again, or the
+  // device, finishes it.
+  std::vector<long long> devices_not_forgotten;
+  // That the project lists as theirs and that can still sync, but whose keys don't say so on
+  // GitHub. They're left for the owner to look at.
+  std::vector<long long> devices_unsure;
+  // What went wrong, when it's unconfirmed or their devices couldn't all be checked or removed.
   std::optional<GitHubError> error;
 };
 
-// Removes a contributor, then the keys of their devices and nobody else's. Throws GitHubError only
-// when nothing has changed; from then on, what happened is in the result.
+// Removes a contributor, then the keys of their devices and nobody else's. Repeating it finishes
+// one that was only partly done. Throws GitHubError only when nothing has changed; from then on,
+// what happened is in the result.
 ContributorRemoval remove_contributor(
     GitHubClient& client,
     const std::string& repository,
     long long account_id,
-    const ForgetDevice& forget
+    const DeviceRecords& records
 );
 
 } // namespace holder::github
