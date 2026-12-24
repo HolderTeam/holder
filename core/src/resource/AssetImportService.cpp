@@ -150,10 +150,14 @@ AssetImportResult AssetImportService::import_file(
   if (project->git_remote_url.has_value()) git_->set_remote("origin", *project->git_remote_url);
   const auto card_path = holder::core::card_rel_path(card->card_id);
   if (card->rel_path != card_path) throw std::runtime_error("card rel_path does not match card_id");
-  const auto parsed_card = holder::core::parse_card_for_change(
-      decode_project_blob(*project, fs_->read_file(git_->repo_dir() / card_path)),
-      *card
-  );
+  const auto read_card = [&] {
+    return holder::core::parse_card_for_change(
+        decode_project_blob(*project, fs_->read_file(git_->repo_dir() / card_path)),
+        *card
+    );
+  };
+  // A damaged card stops this before the file is copied.
+  read_card();
   std::filesystem::create_directories(staging_root_);
   const auto provisional_resource_id = uuid_v4_();
   const auto provisional_asset_id = uuid_v4_();
@@ -191,15 +195,6 @@ AssetImportResult AssetImportService::import_file(
 
   auto updated_card = *card;
   updated_card.updated_at = request.now;
-  const auto updated_card_blob = encode_project_blob(
-      *project,
-      holder::core::render_card_front_matter(
-          updated_card,
-          links,
-          parsed_card.milestones,
-          parsed_card.tags
-      ) + parsed_card.body
-  );
 
   holder::model::ResourceBundle bundle;
   std::string object_key;
@@ -244,6 +239,23 @@ AssetImportResult AssetImportService::import_file(
         throw StorageError(StorageErrorCode::Integrity, "stored object did not become available");
       }
       stored_new_object = true;
+    }
+
+    // Copying may take a while, so read the card again: it may have been edited elsewhere.
+    std::string updated_card_blob;
+    if (!link_exists) {
+      const auto parsed_card = read_card();
+      updated_card_blob = encode_project_blob(
+          *project,
+          holder::core::render_card_front_matter(
+              updated_card,
+              links,
+              parsed_card.milestones,
+              parsed_card.tags
+          ) + parsed_card.body
+      );
+    }
+    if (!duplicate.has_value()) {
       const auto resource_path = holder::resource::resource_rel_path(resource_id);
       git_->write_file(
           resource_path,

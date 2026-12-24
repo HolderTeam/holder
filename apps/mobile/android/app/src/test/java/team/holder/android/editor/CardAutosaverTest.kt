@@ -16,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.TrashCardChildren
 
 class CardAutosaverTest {
@@ -191,6 +192,19 @@ class CardAutosaverTest {
     @Test(expected = IllegalArgumentException::class)
     fun storeRejectsPathLikeKeys() {
         store.remove("../escape")
+    }
+
+    @Test
+    fun replayKeepsTheCopyOfACardItCannotRead() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", "c-damaged", null, "T", "text", 0, 1))
+        store.write(EditorRecoveryStore.Draft("k2", "p", "c-gone", null, "T", "wanted", 0, 2))
+        RecoveryReplay.replay(store, writer) { _, cardId ->
+            RecoveryReplay.contentUnlessGone {
+                if (cardId == "c-gone") throw NotFoundException("gone") else throw IllegalStateException("damaged")
+            }
+        }
+        assertEquals(listOf("create: wanted"), writer.calls)
+        assertEquals(listOf("k1"), store.all().map { it.key })
     }
 
     @Test

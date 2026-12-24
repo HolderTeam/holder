@@ -829,10 +829,7 @@ private fun HolderNavHost(
         if (!coldStart) return@LaunchedEffect
         val outcomes = withContext(Dispatchers.IO) {
             RecoveryReplay.replay(EditorRecoveryStore.forContext(context), HolderCardWriter) { projectId, cardId ->
-                runCatching {
-                    val card = HolderNative.getCard(projectId, cardId)
-                    if (card.deletedAt != null) null else HolderNative.getCardContent(projectId, cardId)
-                }.getOrNull()
+                RecoveryReplay.contentUnlessGone { HolderNative.getCardContent(projectId, cardId) }
             }
         }
         val recovered = outcomes.count { it.saved }

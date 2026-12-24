@@ -1023,7 +1023,14 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
       {project_id, child_copy->card_id, "see"}
   };
   // A damaged copy, or a card that would be changed with it, stops this before anything is carried.
-  for (const auto& damaged : {parent_copy->card_id, child_copy->card_id}) {
+  auto child_left = carry;
+  child_left.carry_links.reset();
+  child_left.adopt_children.reset();
+  child_left.retarget_backlinks.reset();
+  for (const auto& [damaged, request] :
+       {std::pair{parent_copy->card_id, carry},
+        std::pair{child_copy->card_id, carry},
+        std::pair{child_copy->card_id, child_left}}) {
     const auto path = std::filesystem::path(local_project.root_path) /
                       holder::core::card_rel_path(damaged);
     std::ifstream in(path, std::ios::binary);
@@ -1031,7 +1038,7 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
     in.close();
     std::ofstream(path, std::ios::binary | std::ios::trunc) << "---\ntags: [\n---\nBody";
     CHECK_THROWS_AS(
-        contract::trash_conflict_copy(context, project_id, parent_copy->card_id, carry),
+        contract::trash_conflict_copy(context, project_id, parent_copy->card_id, request),
         contract::DataCorrupted
     );
     CHECK(contract::list_card_milestones(context, project_id, parent.card_id).empty());

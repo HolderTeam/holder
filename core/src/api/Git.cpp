@@ -546,6 +546,12 @@ void carry_over(
     get_card(context, project_id, choice.card_id);
   for (const auto& link : moved_backlinks)
     get_card(context, link.source_project_id, link.source_id);
+  // Trash moves the children nobody chose, which can shift the cards beside them.
+  holder::card::CardRepo cards(context.db);
+  auto store = card_store(context);
+  const auto copy = live_card(store, project_id, copy_id);
+  for (const auto& moved : holder::card::promoted_card_children(cards, copy, 0))
+    get_card(context, project_id, moved.card_id);
 
   for (const auto& link : new_links)
     add_card_link(context, project_id, original_id, link);

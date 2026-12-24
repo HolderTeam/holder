@@ -218,9 +218,40 @@ private void test_card_selected_reports_load_error_for_still_selected_card() {
     assert(error_details == "card unavailable");
 }
 
+private void test_a_card_that_fails_to_load_closes_the_previous_one() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api);
+    select_project(harness);
+    select_card(harness, "c1");
+    harness.card_store.append(
+        new HolderLinux.CardSummary("c2", "p1", "Card 2", "cards/c2.md", 2048.0, null, 1, 1)
+    );
+    string? shown = null;
+    var editable = true;
+    harness.controller.editor_state_changed.connect((text, can_edit) => {
+        shown = text;
+        editable = can_edit;
+    });
+    var controller = new HolderLinux.SelectionController(harness.controller);
+    run_card_selected(controller, "c1");
+    assert(harness.controller.get_current_card() != null);
+
+    // The same card failing to load again leaves it open.
+    api.fail_get_card = true;
+    run_card_selected(controller, "c1");
+    assert(harness.controller.get_current_card() != null);
+
+    harness.card_selection.set_selected_index(1);
+    run_card_selected(controller, "c2");
+    assert(harness.controller.get_current_card() == null);
+    assert(shown == "This card could not be loaded.");
+    assert(!editable);
+}
+
 int main(string[] args) {
     Test.init(ref args);
 
+    Test.add_func("/selection/failed_card_closes_previous", test_a_card_that_fails_to_load_closes_the_previous_one);
     Test.add_func("/selection/project_selected_with_no_api_is_noop", test_project_selected_with_no_api_is_noop);
     Test.add_func("/selection/project_selected_with_no_project_is_noop", test_project_selected_with_no_project_is_noop);
     Test.add_func(
