@@ -642,7 +642,7 @@ private suspend fun loadBoxCard(context: Context, draftProjectId: String?): BoxC
     // Typing the last save didn't get to (the process ended first) goes in now, as the
     // cold-start replay would, so the box never opens on older text and saves over it.
     EditorRecoveryStore.forContext(context).read(EditorRecoveryStore.keyFor(projectId, cardId))?.let { copy ->
-        if (copy.content != content) {
+        if (!copy.textSaved && copy.content != content) {
             runCatching { HolderCardWriter.update(projectId, cardId, copy.title, copy.content) }.onSuccess {
                 title = copy.title
                 content = copy.content

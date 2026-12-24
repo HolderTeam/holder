@@ -204,6 +204,7 @@ class CardAutosaver(
                     cursor = snap.cursor,
                     updatedAt = now(),
                     tag = pendingTag,
+                    textSaved = cardId != null && sameText(snap, lastSaved),
                 ),
             )
         }
@@ -229,11 +230,12 @@ class CardAutosaver(
                 val created = writer.create(projectId, snap.title, snap.content, parentCardId)
                 cardId = created
                 // The copy so far was keyed as a new card; from now on it's keyed by the card.
-                val newKey = EditorRecoveryStore.keyFor(projectId, created)
-                runCatching { store.remove(recoveryKey) }
-                recoveryKey = newKey
+                // The new one is written first, so there is always one while something is unsaved.
+                val oldKey = recoveryKey
+                recoveryKey = EditorRecoveryStore.keyFor(projectId, created)
                 lastSaved = snap
-                if (pendingTag != null) writeRecovery()
+                if (pendingTag != null || latest != snap) writeRecovery()
+                runCatching { store.remove(oldKey) }
                 onCardCreated(created)
             } else if (!textSaved) {
                 writer.update(projectId, existing, snap.title, snap.content)

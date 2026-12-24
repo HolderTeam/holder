@@ -281,12 +281,61 @@ class CardAutosaverTest {
     fun replayAddsTheTagAndNeverCreatesTheCardTwice() = runBlocking {
         store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, tag = "soil"))
         writer.failTags = 1
-        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().saved)
+        val failed = RecoveryReplay.replay(store, writer) { _, _ -> null }.single()
+        assertFalse(failed.saved)
+        assertEquals("k1", failed.key)
+        assertEquals("new-1", failed.cardId)
+        // Kept where the new card's editor looks for it.
+        assertEquals("soil", store.read(EditorRecoveryStore.keyFor("p", "new-1"))?.tag)
+        assertNull(store.read("k1"))
         val outcome = RecoveryReplay.replay(store, writer) { _, cardId -> "Worms".takeIf { cardId == "new-1" } }.single()
         assertTrue(outcome.saved)
         assertEquals("new-1", outcome.cardId)
         assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
         assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aCopyKeptForItsTagNeverChangesTheText() = runBlocking {
+        writer.failTags = 1
+        val saver = autosaver(cardId = null, tag = "soil", retry = listOf(60_000))
+        saver.onEdited(snap("Worms"))
+        assertFalse(saver.flush())
+        assertTrue(store.all().single().textSaved)
+        // The card was edited since.
+        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
+        assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aCopyKeptForItsTagIsDroppedWithItsCard() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", "gone", null, "Worms", "Worms", 0, 1, "soil", textSaved = true))
+        assertNull(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().cardId)
+        assertTrue(writer.calls.isEmpty())
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun replayWritesTextOnceWhenOnlyTheTagFails() = runBlocking {
+        store.write(EditorRecoveryStore.Draft(EditorRecoveryStore.keyFor("p", "c"), "p", "c", null, "Worms", "Worms", 0, 1, "soil"))
+        writer.failTags = 1
+        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> "older" }.single().saved)
+        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
+        assertEquals(listOf("update c: Worms", "tag c: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun replayNeverCreatesTheCardTwiceWhenTheCopyCannotBeWritten() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, "soil"))
+        writer.failTags = 1
+        // A folder in its place stops the new copy being written.
+        val blocked = File(dir, EditorRecoveryStore.keyFor("p", "new-1") + ".json").apply { mkdirs() }
+        File(blocked, "in-the-way").writeText("")
+        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().saved)
+        RecoveryReplay.replay(store, writer) { _, _ -> null }
+        assertEquals(listOf("create: Worms"), writer.calls)
     }
 
     private class FakeWriter : CardWriter {
