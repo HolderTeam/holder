@@ -20,8 +20,20 @@ constexpr auto kMaxOutput = std::size_t{8} * 1024 * 1024;
 struct Transfer {
   CURL* handle;
   const PlanClient::Receive& receive;
+  const std::atomic<bool>* stopping;
   std::exception_ptr failure{};
 };
+
+int transfer_progress(void* opaque, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noexcept {
+  const auto& transfer = *static_cast<const Transfer*>(opaque);
+  return transfer.stopping && transfer.stopping->load() ? 1 : 0;
+}
+
+void require_running(const std::atomic<bool>* stopping) {
+  if (stopping && stopping->load()) {
+    throw PlanError("provider_request_cancelled", "The daemon is shutting down.");
+  }
+}
 
 std::size_t receive_body(char* bytes, std::size_t size, std::size_t count, void* opaque) noexcept {
   auto& transfer = *static_cast<Transfer*>(opaque);
@@ -41,7 +53,8 @@ long https_request(
     const std::string& url,
     const std::string& access_token,
     const std::optional<std::string>& body,
-    const PlanClient::Receive& receive
+    const PlanClient::Receive& receive,
+    const std::atomic<bool>* stopping
 ) {
   static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
   const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(
@@ -54,7 +67,7 @@ long https_request(
       curl_slist_free_all
   );
   if (!headers) throw PlanError("provider_unavailable", "Could not prepare the provider request.");
-  Transfer transfer{handle.get(), receive};
+  Transfer transfer{handle.get(), receive, stopping};
   curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_PROTOCOLS_STR, "https");
   curl_easy_setopt(handle.get(), CURLOPT_FOLLOWLOCATION, 0L);
@@ -71,6 +84,11 @@ long https_request(
   curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, access_token.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION, receive_body);
   curl_easy_setopt(handle.get(), CURLOPT_WRITEDATA, &transfer);
+  if (stopping) {
+    curl_easy_setopt(handle.get(), CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(handle.get(), CURLOPT_XFERINFOFUNCTION, transfer_progress);
+    curl_easy_setopt(handle.get(), CURLOPT_XFERINFODATA, &transfer);
+  }
   if (body) {
     curl_easy_setopt(handle.get(), CURLOPT_HTTPHEADER, headers.get());
     curl_easy_setopt(
@@ -82,6 +100,7 @@ long https_request(
   }
   const auto result = curl_easy_perform(handle.get());
   if (transfer.failure) std::rethrow_exception(transfer.failure);
+  if (result == CURLE_ABORTED_BY_CALLBACK) require_running(stopping);
   long status = 0;
   if (result != CURLE_OK ||
       curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status) != CURLE_OK) {
@@ -222,12 +241,21 @@ PlanError::PlanError(std::string error_code, const char* message)
 PlanClient::PlanClient(Transport transport)
     : request_(transport ? std::move(transport) : https_request) {}
 
-std::vector<PlanModel> PlanClient::models(const std::string& access_token) const {
+std::vector<PlanModel> PlanClient::models(
+    const std::string& access_token,
+    const std::atomic<bool>* stopping
+) const {
+  require_running(stopping);
   std::string response;
-  const auto status =
-      request_(kModelsUrl, access_token, std::nullopt, [&](long, std::string_view bytes) {
+  const auto status = request_(
+      kModelsUrl,
+      access_token,
+      std::nullopt,
+      [&](long, std::string_view bytes) {
         append_bounded(response, bytes, kMaxFrame);
-      });
+      },
+      stopping
+  );
   require_success(status, response);
   try {
     const auto document = Json::parse(response);
@@ -250,8 +278,10 @@ std::string PlanClient::run(
     const std::string& access_token,
     const std::string& model,
     const std::string& prompt,
-    const TextDelta& on_delta
+    const TextDelta& on_delta,
+    const std::atomic<bool>* stopping
 ) const {
+  require_running(stopping);
   const Json body{
       {"model", model},
       {"input", Json::array({{{"role", "user"}, {"content", prompt}}})},
@@ -270,11 +300,15 @@ std::string PlanClient::run(
             stream.read(bytes);
           else
             append_bounded(error_body, bytes, kMaxFrame);
-        }
+        },
+        stopping
     );
     require_success(status, error_body);
   } catch (const PlanError& error) {
-    if (!stream.completed() || error.code != "provider_unavailable") throw;
+    if (!stream.completed() ||
+        (error.code != "provider_unavailable" && error.code != "provider_request_cancelled")) {
+      throw;
+    }
   }
   return std::move(stream).finish();
 }

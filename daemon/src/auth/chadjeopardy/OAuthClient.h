@@ -85,6 +85,8 @@ class OAuthClient {
   // A body denotes POST. A request without a body is GET.
   using Transport = std::function<
       OAuthHttpResponse(const std::string& url, const std::optional<std::string>& body)>;
+  using GrantIssued =
+      std::function<void(const std::string& client_id, const std::string& refresh_token)>;
 
   explicit OAuthClient(Transport transport = {});
 
@@ -103,7 +105,12 @@ class OAuthClient {
       const std::string& host_id,
       const std::string& issued_client_id
   );
-  SignInResult exchange(const SignInAttempt& attempt, const AuthorizationCallback& callback) const;
+  // Report a newly issued refresh token before validation so its owner can discard a failed grant.
+  SignInResult exchange(
+      const SignInAttempt& attempt,
+      const AuthorizationCallback& callback,
+      const GrantIssued& grant_issued = {}
+  ) const;
   // The session owner serializes refreshes and saves the full result atomically.
   Tokens refresh(const std::string& issued_client_id, const Tokens& current) const;
   void revoke(const std::string& issued_client_id, const std::string& refresh_token) const;

@@ -14,7 +14,8 @@ TEST_CASE("Plan model discovery preserves visible model order", "[provider-plan]
   const PlanClient client([](const auto& url,
                              const auto& token,
                              const auto& body,
-                             const auto& receive) {
+                             const auto& receive,
+                             const auto*) {
     CHECK(url == "https://api.openai.com/v1/models");
     CHECK(token == "oauth-access");
     CHECK_FALSE(body.has_value());
@@ -36,7 +37,7 @@ TEST_CASE(
     "[provider-plan]"
 ) {
   const PlanClient client(
-      [](const auto& url, const auto& token, const auto& body, const auto& receive) {
+      [](const auto& url, const auto& token, const auto& body, const auto& receive, const auto*) {
         CHECK(url == "https://api.openai.com/v1/responses");
         CHECK(token == "oauth-access");
         REQUIRE(body);
@@ -67,11 +68,13 @@ TEST_CASE("Plan inference distinguishes quota errors from incomplete streams", "
       "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n";
   const auto verify_failure = [&](long status, std::string_view terminal, std::string_view expected
                               ) {
-    const PlanClient client([&](const auto&, const auto&, const auto&, const auto& receive) {
-      if (status == 200) receive(status, text_delta);
-      receive(status, terminal);
-      return status;
-    });
+    const PlanClient client(
+        [&](const auto&, const auto&, const auto&, const auto& receive, const auto*) {
+          if (status == 200) receive(status, text_delta);
+          receive(status, terminal);
+          return status;
+        }
+    );
     std::string partial;
     try {
       (void)client.run("oauth-access", "first", "Question", [&](std::string_view delta) {
@@ -103,14 +106,51 @@ TEST_CASE("Plan inference distinguishes quota errors from incomplete streams", "
 }
 
 TEST_CASE("Plan inference keeps its completed response after a transport drop", "[provider-plan]") {
-  const PlanClient client([](const auto&, const auto&, const auto&, const auto& receive) -> long {
-    receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\n");
-    receive(200, "data: {\"type\":\"response.completed\"}\n\n");
-    throw PlanError("provider_unavailable", "Transport dropped");
-  });
+  const PlanClient client(
+      [](const auto&, const auto&, const auto&, const auto& receive, const auto*) -> long {
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\n");
+        receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+        throw PlanError("provider_unavailable", "Transport dropped");
+      }
+  );
   std::string text;
   CHECK(client.run("oauth-access", "first", "Question", [&](auto delta) {
     text += delta;
   }) == "answer");
   CHECK(text == "answer");
+}
+
+TEST_CASE("Plan inference aborts an unfinished request during daemon shutdown", "[provider-plan]") {
+  std::atomic<bool> stopping{false};
+  int requests = 0;
+  const PlanClient client(
+      [&](const auto&, const auto&, const auto&, const auto& receive, const auto* stop) -> long {
+        ++requests;
+        REQUIRE(stop == &stopping);
+        CHECK_FALSE(stop->load());
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n");
+        REQUIRE(stop->load());
+        throw PlanError("provider_request_cancelled", "The daemon is shutting down.");
+      }
+  );
+  const auto run = [&] {
+    return client.run(
+        "oauth-access",
+        "first",
+        "Question",
+        [&](auto) {
+          stopping.store(true);
+        },
+        &stopping
+    );
+  };
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    try {
+      (void)run();
+      FAIL("Shutdown left the inference request running");
+    } catch (const PlanError& error) {
+      CHECK(error.code == "provider_request_cancelled");
+    }
+  }
+  CHECK(requests == 1);
 }

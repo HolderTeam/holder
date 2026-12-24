@@ -299,15 +299,17 @@ TEST_CASE("Model discovery retries a confirmed unauthorized response once", "[pr
   });
   int requests = 0;
   const bool unauthorized = GENERATE(false, true);
-  const PlanClient plan([&](const auto&, const auto& token, const auto&, const auto& receive) {
-    if (++requests == 1) {
-      CHECK(token == "old-access");
-      return unauthorized ? 401 : 503;
-    }
-    CHECK(token == "new-access");
-    receive(200, R"({"models":[{"visibility":"list","slug":"model","display_name":"Model"}]})");
-    return 200;
-  });
+  const PlanClient plan(
+      [&](const auto&, const auto& token, const auto&, const auto& receive, const auto*) {
+        if (++requests == 1) {
+          CHECK(token == "old-access");
+          return unauthorized ? 401 : 503;
+        }
+        CHECK(token == "new-access");
+        receive(200, R"({"models":[{"visibility":"list","slug":"model","display_name":"Model"}]})");
+        return 200;
+      }
+  );
   SessionManager manager({temp.path, *secrets}, client, plan);
   auto authorization = manager.authorization();
   if (unauthorized) {
@@ -347,4 +349,105 @@ TEST_CASE(
     }
   }
   CHECK(backups == 1);
+}
+
+TEST_CASE("An additional sign-in protects the current plan and its grant", "[provider-session]") {
+  TempDirectory temp;
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(temp.path);
+  SessionStore store(temp.path, *secrets);
+  store.save(
+      {"urn:uuid:test",
+       kClient,
+       {{{kClient, kSubject},
+         {},
+         {"working-access", "working-refresh", "verified-id", kPlanScope, 600},
+         holder::api::support::now_epoch_seconds() + 600}}}
+  );
+  std::mutex mutex;
+  nlohmann::json grant;
+  bool keys_unavailable = false;
+  std::string revoked;
+  const OAuthClient client([&](const auto& url, const auto& body) -> OAuthHttpResponse {
+    std::lock_guard lock(mutex);
+    if (!body) {
+      return keys_unavailable ? OAuthHttpResponse{503, {}}
+                              : OAuthHttpResponse{200, holder::test::chadjeopardy::issuer_keys()};
+    }
+    if (url.ends_with("/revoke")) {
+      revoked = *body;
+      return {200, {}};
+    }
+    return {200, grant.dump()};
+  });
+  SessionManager manager({temp.path, *secrets}, client);
+
+  SECTION("Declining consent saves the second identity and keeps the first plan active") {
+    constexpr char second_client[] = "oaiapp_second";
+    const auto started = manager.start();
+    const auto params = auth_parameters(started);
+    {
+      std::lock_guard lock(mutex);
+      grant = {
+          {"id_token",
+           holder::test::chadjeopardy::signed_id_token(
+               second_client,
+               params.at("nonce"),
+               "second-subject"
+           )}
+      };
+    }
+    CHECK(
+        request_callback(
+            params.at("redirect_uri"),
+            "state=" + params.at("state") + "&code=ok&client_id=" + second_client
+        ) == 200
+    );
+    const auto accounts = manager.accounts();
+    REQUIRE(accounts.size() == 2);
+    CHECK(accounts[0].active);
+    CHECK(accounts[1].client_id == second_client);
+    CHECK_FALSE(accounts[1].active);
+    CHECK_FALSE(accounts[1].allows_plan_use);
+    CHECK(manager.authorization().access_token == "working-access");
+  }
+
+  SECTION("A failed identity check discards the newly issued grant") {
+    const std::string_view failure =
+        GENERATE("wrong subject", "invalid token", "missing token", "unavailable keys");
+    const bool same_token = GENERATE(false, true);
+    CAPTURE(failure, same_token);
+    const auto started = manager.start(std::string(kClient));
+    const auto params = auth_parameters(started);
+    {
+      std::lock_guard lock(mutex);
+      keys_unavailable = failure == "unavailable keys";
+      grant = {
+          {"access_token", "issued-access"},
+          {"refresh_token", same_token ? "working-refresh" : "issued-refresh"},
+          {"id_token",
+           failure == "invalid token" ? "invalid-token"
+                                      : holder::test::chadjeopardy::signed_id_token(
+                                            kClient,
+                                            params.at("nonce"),
+                                            "different-subject"
+                                        )},
+          {"scope", kPlanScope},
+          {"expires_in", 600},
+          {"token_type", "Bearer"},
+      };
+      if (failure == "missing token") grant.erase("id_token");
+    }
+    CHECK(
+        request_callback(params.at("redirect_uri"), "state=" + params.at("state") + "&code=ok") ==
+        400
+    );
+    REQUIRE(manager.progress(started.id)->status == SignInStatus::Failed);
+    CHECK(manager.authorization().access_token == "working-access");
+    std::lock_guard lock(mutex);
+    if (same_token) {
+      CHECK(revoked.empty());
+    } else {
+      CHECK(revoked.find("token=issued-refresh") != revoked.npos);
+    }
+  }
 }

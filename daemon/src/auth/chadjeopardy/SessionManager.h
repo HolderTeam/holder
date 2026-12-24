@@ -64,7 +64,13 @@ class SessionManager {
   std::string access_token();
   SessionAuthorization authorization(const SessionAuthorization* rejected = nullptr);
   std::vector<PlanModel> plan_models(SessionAuthorization& session);
-  const PlanClient& plan_client() const { return plan_; }
+  std::string run_plan(
+      const std::string& access_token,
+      const std::string& model,
+      const std::string& prompt,
+      const PlanClient::TextDelta& on_delta
+  );
+  void stop_plan_requests() { stopping_.store(true); }
 
  private:
   SavedSessions& load_locked();
@@ -87,6 +93,7 @@ class SessionManager {
   SessionStore store_;
   OAuthClient client_;
   PlanClient plan_;
+  std::atomic<bool> stopping_{false};
   std::optional<SavedSessions> saved_;
   std::optional<SignInProgress> progress_;
   std::optional<std::string> pending_client_;

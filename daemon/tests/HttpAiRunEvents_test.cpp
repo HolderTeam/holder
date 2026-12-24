@@ -42,22 +42,24 @@ TEST_CASE(
   );
   int model_lists = 0;
   int runs = 0;
-  const PlanClient plan([&](const auto&, const auto& token, const auto& body, const auto& receive) {
-    CHECK(token == "session-token");
-    if (!body) {
-      ++model_lists;
-      receive(
-          200,
-          R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
-      );
-    } else {
-      ++runs;
-      CHECK(nlohmann::json::parse(*body).at("model") == "selected");
-      receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\"}\n\n");
-      receive(200, "data: {\"type\":\"response.completed\"}\n\n");
-    }
-    return 200;
-  });
+  const PlanClient plan(
+      [&](const auto&, const auto& token, const auto& body, const auto& receive, const auto*) {
+        CHECK(token == "session-token");
+        if (!body) {
+          ++model_lists;
+          receive(
+              200,
+              R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
+          );
+        } else {
+          ++runs;
+          CHECK(nlohmann::json::parse(*body).at("model") == "selected");
+          receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\"}\n\n");
+          receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+        }
+        return 200;
+      }
+  );
   SessionManager sessions(std::move(store), OAuthClient{}, plan);
   auto streams = std::make_shared<support::SseRegistry>(1);
   boost::asio::io_context io;

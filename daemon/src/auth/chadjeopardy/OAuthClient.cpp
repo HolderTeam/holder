@@ -100,9 +100,17 @@ bool issued_client(std::string_view value) {
   return valid_credential(value) && value != kDynamicClient;
 }
 
-Tokens parse_tokens(const std::string& response, const Tokens* current = nullptr) {
+Tokens parse_tokens(
+    const std::string& response,
+    const Tokens* current = nullptr,
+    const std::function<void(const std::string&)>& refresh_token_issued = {}
+) {
   try {
     const auto document = nlohmann::json::parse(response);
+    auto refresh_token =
+        document.value("refresh_token", current ? current->refresh_token : std::string{});
+    if (refresh_token_issued && valid_credential(refresh_token))
+      refresh_token_issued(refresh_token);
     const auto lifetime = document.value("expires_in", nlohmann::json(0));
     if (!lifetime.is_number_integer()) throw std::runtime_error("Invalid token lifetime");
     const auto expires = lifetime.get<long long>();
@@ -112,7 +120,7 @@ Tokens parse_tokens(const std::string& response, const Tokens* current = nullptr
     });
     Tokens tokens{
         document.value("access_token", std::string{}),
-        document.value("refresh_token", current ? current->refresh_token : std::string{}),
+        std::move(refresh_token),
         current ? current->id_token : document.at("id_token").get<std::string>(),
         document.value("scope", current ? current->scope : std::string{}),
         0
@@ -219,7 +227,8 @@ SignInAttempt OAuthClient::retry_registration(
 
 SignInResult OAuthClient::exchange(
     const SignInAttempt& attempt,
-    const AuthorizationCallback& callback
+    const AuthorizationCallback& callback,
+    const GrantIssued& grant_issued
 ) const {
   if (!attempt.accepts_state(callback.state)) {
     throw OAuthError(OAuthErrorCode::InvalidCallback, "Could not verify the sign-in callback");
@@ -248,7 +257,9 @@ SignInResult OAuthClient::exchange(
       })
   );
   require_success(response);
-  auto tokens = parse_tokens(response.body);
+  auto tokens = parse_tokens(response.body, nullptr, [&](const auto& token) {
+    if (grant_issued) grant_issued(client_id, token);
+  });
   const auto jwks = request_(kJwksUrl, std::nullopt);
   require_success(jwks);
   AccountIdentity identity;
