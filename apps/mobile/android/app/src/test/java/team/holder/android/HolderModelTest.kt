@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import team.holder.android.ui.screens.shownLines
 
 class HolderModelTest {
     @Test
@@ -126,6 +127,20 @@ class HolderModelTest {
         assertFalse(comparison.from.exists)
         assertTrue(comparison.to.exists)
         assertTrue(comparison.truncated)
+    }
+
+    @Test
+    fun shownLines_putsChangedTagsAboveTheText() {
+        val version = HolderCardHistoryVersion(exists = true, oid = "a".repeat(40), title = "Heap", body = "new")
+        val text = HolderCardHistoryDiffLine(origin = "+", text = "new", oldLine = null, newLine = 1L)
+        val plain = HolderCardHistoryComparison(version, version, "Edited", listOf(text), truncated = false)
+        assertEquals(listOf(text), shownLines(plain))
+        val tagged = plain.copy(addedTags = listOf("worms", "garden/roses"), removedTags = listOf("soil"))
+        assertEquals(
+            listOf("- Tags: #soil", "+ Tags: #worms #garden/roses", "  ", "+ new"),
+            shownLines(tagged).map { "${it.origin} ${it.text}" },
+        )
+        assertEquals(1, shownLines(tagged.copy(removedTags = emptyList(), lines = emptyList())).size)
     }
 
     @Test

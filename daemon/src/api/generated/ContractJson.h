@@ -9009,6 +9009,8 @@ inline json codec<holder::contract::CardHistoryComparison>::encode(
   result["before"] = codec<holder::contract::CardHistoryVersion>::encode(value.before);
   result["after"] = codec<holder::contract::CardHistoryVersion>::encode(value.after);
   result["summary"] = codec<std::string>::encode(value.summary);
+  result["added_tags"] = codec<std::vector<std::string>>::encode(value.added_tags);
+  result["removed_tags"] = codec<std::vector<std::string>>::encode(value.removed_tags);
   result["lines"] = codec<std::vector<holder::contract::CardHistoryDiffLine>>::encode(value.lines);
   result["truncated"] = codec<bool>::encode(value.truncated);
   return result;
@@ -9018,7 +9020,8 @@ inline holder::contract::CardHistoryComparison codec<
   if (!value.is_object()) throw std::invalid_argument("expected a CardHistoryComparison object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "before" && it.key() != "after" && it.key() != "summary" &&
-        it.key() != "lines" && it.key() != "truncated")
+        it.key() != "added_tags" && it.key() != "removed_tags" && it.key() != "lines" &&
+        it.key() != "truncated")
       throw std::invalid_argument("CardHistoryComparison has no field " + it.key());
   holder::contract::CardHistoryComparison out;
   if (value.contains("before") && !value.at("before").is_null()) {
@@ -9043,6 +9046,22 @@ inline holder::contract::CardHistoryComparison codec<
     );
   } else {
     throw std::invalid_argument("summary is required and must not be null");
+  }
+  if (value.contains("added_tags") && !value.at("added_tags").is_null()) {
+    const auto& item = value.at("added_tags");
+    out.added_tags =
+        check_text_items(decode_field<std::vector<std::string>>(item, "added_tags"), "added_tags");
+  } else {
+    throw std::invalid_argument("added_tags is required and must not be null");
+  }
+  if (value.contains("removed_tags") && !value.at("removed_tags").is_null()) {
+    const auto& item = value.at("removed_tags");
+    out.removed_tags = check_text_items(
+        decode_field<std::vector<std::string>>(item, "removed_tags"),
+        "removed_tags"
+    );
+  } else {
+    throw std::invalid_argument("removed_tags is required and must not be null");
   }
   if (value.contains("lines") && !value.at("lines").is_null()) {
     const auto& item = value.at("lines");

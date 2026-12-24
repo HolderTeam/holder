@@ -2621,6 +2621,10 @@ typedef struct holder_card_history_comparison {
   holder_card_history_version before; /* The earlier state. */
   holder_card_history_version after; /* The later state. */
   const char* summary; /* A short description of the difference. */
+  holder_string_list added_tags; /* The tags Holder keeps for the card, outside its text, that it
+                                    gained. Tags written in the text show in the lines. */
+  holder_string_list
+      removed_tags; /* The tags Holder keeps for the card, outside its text, that it lost. */
   holder_card_history_diff_line_list lines; /* The comparison's lines. */
   bool truncated; /* Whether the line comparison was cut short. */
 } holder_card_history_comparison;

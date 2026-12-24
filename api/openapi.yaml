@@ -10070,6 +10070,19 @@ components:
         before: {$ref: '#/components/schemas/CardHistoryVersion', description: The earlier state.}
         after: {$ref: '#/components/schemas/CardHistoryVersion', description: The later state.}
         summary: {type: string, title: Summary, description: A short description of the difference.}
+        added_tags:
+          items: {type: string}
+          type: array
+          title: Added Tags
+          description: 'The tags Holder keeps for the card, outside its text, that it gained. Tags written
+            in the
+
+            text show in the lines.'
+        removed_tags:
+          items: {type: string}
+          type: array
+          title: Removed Tags
+          description: The tags Holder keeps for the card, outside its text, that it lost.
         lines:
           items: {$ref: '#/components/schemas/CardHistoryDiffLine'}
           type: array
@@ -10079,7 +10092,7 @@ components:
             short.}
       additionalProperties: false
       type: object
-      required: [before, after, summary, lines, truncated]
+      required: [before, after, summary, added_tags, removed_tags, lines, truncated]
       title: CardHistoryComparison
       description: A bounded line comparison of two saved card states.
     CardHistoryComparisonResponse:

@@ -88,6 +88,10 @@ struct CardHistoryComparison {
   CardVersion from;
   CardVersion to;
   std::string summary;
+  // The tags kept in the card's front matter that it gained and lost, in order. Those written in
+  // its text show in the lines.
+  std::vector<std::string> added_tags;
+  std::vector<std::string> removed_tags;
   std::vector<CardDiffLine> lines;
   bool truncated = false;
 };

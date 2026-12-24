@@ -22,6 +22,8 @@ def comparison(before, after):
         "before": before,
         "after": after,
         "summary": "Body changed",
+        "added_tags": [],
+        "removed_tags": [],
         "lines": [
             {"origin": "-", "text": "old", "old_line": 1, "new_line": None},
             {"origin": "+", "text": "new", "old_line": None, "new_line": 1},

@@ -1863,6 +1863,11 @@ struct CardHistoryComparison {
   CardHistoryVersion before; ///< The earlier state.
   CardHistoryVersion after; ///< The later state.
   std::string summary; ///< A short description of the difference.
+  std::vector<std::string>
+      added_tags; ///< The tags Holder keeps for the card, outside its text, that it gained. Tags
+                  ///< written in the text show in the lines.
+  std::vector<std::string>
+      removed_tags; ///< The tags Holder keeps for the card, outside its text, that it lost.
   std::vector<CardHistoryDiffLine> lines; ///< The comparison's lines.
   bool truncated{}; ///< Whether the line comparison was cut short.
 };

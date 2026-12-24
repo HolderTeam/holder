@@ -387,7 +387,7 @@ private void test_parse_card_history_page_and_comparison() {
         "{\"data\":{" +
         "\"before\":{\"exists\":true,\"oid\":\"old1\",\"title\":\"Old\",\"body\":\"before\"}," +
         "\"after\":{\"exists\":true,\"oid\":\"head1\",\"title\":\"New\",\"body\":\"after\"}," +
-        "\"summary\":\"Changed 1 line\",\"truncated\":false,\"lines\":[" +
+        "\"summary\":\"Changed 1 line\",\"truncated\":false,\"added_tags\":[\"worms\"],\"removed_tags\":[],\"lines\":[" +
         "{\"origin\":\"-\",\"text\":\"before\",\"old_line\":1,\"new_line\":null}," +
         "{\"origin\":\"+\",\"text\":\"after\",\"old_line\":null,\"new_line\":1}]}}"
     );
@@ -400,6 +400,8 @@ private void test_parse_card_history_page_and_comparison() {
     assert(comparison.from_version.body == "before");
     assert(comparison.to_version.body == "after");
     assert(comparison.lines.length == 2);
+    assert(comparison.added_tags.length == 1 && comparison.added_tags[0] == "worms");
+    assert(comparison.removed_tags.length == 0);
     assert(comparison.lines[0].old_line == 1);
     assert(comparison.lines[0].new_line == null);
     assert(comparison.lines[1].origin == "+");

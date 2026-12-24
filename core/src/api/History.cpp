@@ -490,6 +490,8 @@ CardHistoryComparison compare_card_history(
         history_version(comparison.from),
         history_version(comparison.to),
         comparison.summary,
+        comparison.added_tags,
+        comparison.removed_tags,
         {},
         comparison.truncated
     };
@@ -512,6 +514,8 @@ CardHistoryComparison compare_card_history(
         {{"before", history_json(out.before)},
          {"after", history_json(out.after)},
          {"summary", out.summary},
+         {"added_tags", out.added_tags},
+         {"removed_tags", out.removed_tags},
          {"lines", std::move(lines)},
          {"truncated", out.truncated}}
     );

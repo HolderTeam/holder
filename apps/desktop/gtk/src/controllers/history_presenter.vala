@@ -221,6 +221,24 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
         return new HistoryDetailText(title, meta);
     }
 
+    // The comparison's lines, below the tags that changed outside the text.
+    public static CardHistoryDiffLine[] shown_lines(CardHistoryComparison comparison) {
+        CardHistoryDiffLine[] shown = {};
+        if (comparison.removed_tags.length > 0) {
+            shown += new CardHistoryDiffLine("-", "Tags: #" + string.joinv(" #", comparison.removed_tags), null, null);
+        }
+        if (comparison.added_tags.length > 0) {
+            shown += new CardHistoryDiffLine("+", "Tags: #" + string.joinv(" #", comparison.added_tags), null, null);
+        }
+        if (shown.length > 0 && comparison.lines.length > 0) {
+            shown += new CardHistoryDiffLine(" ", "", null, null);
+        }
+        foreach (var line in comparison.lines) {
+            shown += line;
+        }
+        return shown;
+    }
+
     public static HistoryDiffLineKind diff_line_kind(CardHistoryDiffLine line) {
         if (line.origin == "+") return HistoryDiffLineKind.ADDED;
         if (line.origin == "-") return HistoryDiffLineKind.REMOVED;

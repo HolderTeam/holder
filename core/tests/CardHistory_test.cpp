@@ -1472,22 +1472,54 @@ TEST_CASE("Card history names a change of tags", "[history][git]") {
   card.project_id = "project-history";
   card.title = "Card";
   card.rel_path = holder::core::card_rel_path(card.card_id);
-  const auto commit = [&](const std::vector<std::string>& tags, const std::string& message) {
+  using Tags = std::vector<std::string>;
+  const auto commit = [&](const Tags& tags, const std::string& message, const std::string& body) {
     repo.write_file(
         card.rel_path,
-        holder::core::render_card_front_matter(card, {}, {}, tags) + "Body\n"
+        holder::core::render_card_front_matter(card, {}, {}, tags) + body
     );
     repo.stage_path(card.rel_path);
     repo.commit(message);
+    return *repo.head_oid();
   };
-  commit({}, "Add card Card");
-  commit({"worms"}, "Update card Card");
 
   holder::model::Project project;
   project.project_id = "project-history";
   project.root_path = root.string();
   project.privacy_mode = "plain";
-  const auto page = holder::history::CardHistoryService().list(project, card.card_id);
+  const holder::history::CardHistoryService history;
+  const auto change = [&](const std::string& oid) {
+    return *history.compare_change(project, card.card_id, oid).comparison;
+  };
+  // Each change on its own: saves made together are shown as one.
+  const auto summary = [&](const std::string& oid) {
+    return change(oid).summary;
+  };
+
+  commit({}, "Add card Card", "Body\n");
+  const auto added = commit({"worms"}, "Update card Card", "Body\n");
+  const auto page = history.list(project, card.card_id);
   REQUIRE(page.entries.size() == 2);
-  CHECK(page.entries.front().summary == "Changed tags");
+  CHECK(page.entries.front().summary == "Added #worms");
+  CHECK(change(added).added_tags == Tags{"worms"});
+  CHECK(change(added).removed_tags.empty());
+
+  CHECK(summary(commit({"soil"}, "Update card Card", "Body\n")) == "Added #soil, removed #worms");
+  CHECK(summary(commit({}, "Update card Card", "Body\n")) == "Removed #soil");
+  CHECK(summary(commit({"c", "a", "b"}, "Update card Card", "Body\n")) == "Added #a, #b and #c");
+  CHECK(summary(commit({"b", "a", "c"}, "Update card Card", "Body\n")) == "Changed tags");
+  CHECK(
+      summary(commit({"d", "e", "f", "g"}, "Update card Card", "Body\n")) ==
+      "Added #d, #e and 2 more, removed #a, #b and #c"
+  );
+
+  // With a change of text, the comparison says it.
+  const auto both = change(commit({"d", "e", "f", "heap"}, "Update card Card", "New\n"));
+  CHECK(both.summary == "Edited “New”");
+  CHECK(both.added_tags == Tags{"heap"});
+  CHECK(both.removed_tags == Tags{"g"});
+  // A tag that moves into the text is still the card's.
+  const auto written = change(commit({"e", "f", "heap"}, "Update card Card", "New #d\n"));
+  CHECK(written.added_tags.empty());
+  CHECK(written.removed_tags.empty());
 }

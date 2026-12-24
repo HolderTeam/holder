@@ -2852,6 +2852,8 @@ holder_card_history_comparison to_c(
   out.before = to_c(arena, value.before);
   out.after = to_c(arena, value.after);
   out.summary = copy(arena, value.summary);
+  out.added_tags = copy_strings(arena, value.added_tags);
+  out.removed_tags = copy_strings(arena, value.removed_tags);
   out.lines = to_c_list(arena, value.lines);
   out.truncated = value.truncated;
   return out;

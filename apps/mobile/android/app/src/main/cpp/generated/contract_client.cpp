@@ -2888,19 +2888,23 @@ jobject to_java_holder_card_history_diff_line(JNIEnv* env, const holder_card_his
 jobject to_java_holder_card_history_comparison(JNIEnv* env, const holder_card_history_comparison& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardHistoryComparison");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/CardHistoryVersion;Lteam/holder/android/contract/CardHistoryVersion;Ljava/lang/String;Ljava/util/List;Z)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/CardHistoryVersion;Lteam/holder/android/contract/CardHistoryVersion;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[7] = {};
   args[0].l = locals.add(to_java_holder_card_history_version(env, value.before));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_holder_card_history_version(env, value.after));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(string(env, value.summary));
   if (env->ExceptionCheck()) return nullptr;
-  args[3].l = locals.add(to_java_list(env, (value.lines).items, (value.lines).count, [&](const auto& item) -> jobject { return to_java_holder_card_history_diff_line(env, item); }));
+  args[3].l = locals.add(to_java_list(env, (value.added_tags).items, (value.added_tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[4].z = static_cast<jboolean>(value.truncated ? JNI_TRUE : JNI_FALSE);
+  args[4].l = locals.add(to_java_list(env, (value.removed_tags).items, (value.removed_tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(to_java_list(env, (value.lines).items, (value.lines).count, [&](const auto& item) -> jobject { return to_java_holder_card_history_diff_line(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].z = static_cast<jboolean>(value.truncated ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
