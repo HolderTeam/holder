@@ -10,6 +10,7 @@
 #include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -40,6 +41,14 @@ std::string unique_temp_suffix() {
   const auto pid = static_cast<unsigned long>(::getpid());
 #endif
   return "." + std::to_string(pid) + "." + std::to_string(counter.fetch_add(1));
+}
+
+// Every change to a file here reads all of it and writes it back, so two at once would lose one of
+// them. Shared by all stores, as a process can have several on the same files. Never held while
+// asking the platform's keyring, which may wait for the person to unlock it.
+std::mutex& files_mutex() {
+  static std::mutex mutex;
+  return mutex;
 }
 
 constexpr const char* kMetadataFilename = "secret_store_index.json";
@@ -137,6 +146,7 @@ class SecretMetadataIndex {
       : path_(std::move(path)) {}
 
   std::optional<SecretMetadata> get(const std::string& service, const std::string& account) const {
+    std::lock_guard lock(files_mutex());
     const auto body = read_json_or_empty(path_);
     const auto key = make_key(service, account);
     if (!body.contains(key)) {
@@ -146,6 +156,7 @@ class SecretMetadataIndex {
   }
 
   std::vector<SecretMetadata> list(const std::string& service) const {
+    std::lock_guard lock(files_mutex());
     const auto body = read_json_or_empty(path_);
     std::vector<SecretMetadata> out;
     for (auto it = body.begin(); it != body.end(); ++it) {
@@ -161,6 +172,7 @@ class SecretMetadataIndex {
   }
 
   void upsert(const SecretMetadata& meta) {
+    std::lock_guard lock(files_mutex());
     auto body = read_json_or_empty(path_);
     body[make_key(meta.service, meta.account)] = {
         {"service", meta.service},
@@ -173,6 +185,7 @@ class SecretMetadataIndex {
   }
 
   void remove(const std::string& service, const std::string& account) {
+    std::lock_guard lock(files_mutex());
     auto body = read_json_or_empty(path_);
     body.erase(make_key(service, account));
     write_json(path_, body);
@@ -321,6 +334,7 @@ class EncryptedFileSecretBackend final : public RawSecretBackend {
 
   std::optional<std::string> get(const std::string& service, const std::string& account)
       const override {
+    std::lock_guard lock(files_mutex());
     const auto map = load_map();
     const auto it = map.find(make_key(service, account));
     if (it == map.end()) {
@@ -331,12 +345,14 @@ class EncryptedFileSecretBackend final : public RawSecretBackend {
 
   void set(const std::string& service, const std::string& account, const std::string& secret)
       override {
+    std::lock_guard lock(files_mutex());
     auto map = load_map();
     map[make_key(service, account)] = secret;
     save_map(map);
   }
 
   void remove(const std::string& service, const std::string& account) override {
+    std::lock_guard lock(files_mutex());
     auto map = load_map();
     map.erase(make_key(service, account));
     save_map(map);

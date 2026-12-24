@@ -25,6 +25,8 @@ constexpr const char* kTokenPath = "/login/oauth/access_token";
 // Refresh a little early, so a token doesn't run out on its way to GitHub.
 constexpr long long kRefreshEarlySeconds = 60;
 constexpr seconds kSlowDown{5};
+// How long to keep asking whose sign-in it is, once the person has approved it.
+constexpr long long kAccountLookupSeconds = 600;
 
 void wait_until_stopped(const std::stop_token& stop, seconds time) {
   std::mutex mutex;
@@ -150,19 +152,19 @@ void GitHubSignIn::wait_for_person(
     }
     std::string error;
     if (auto tokens = tokens_in(response, error)) {
-      const auto account = GitHubClient(options_.api, [&] {
-                             return tokens->access;
-                           }).authenticated_user();
+      const auto account = account_of(*tokens, stop, interval);
+      if (!account) return;
       std::lock_guard lock(state_mutex_);
       if (!progress_ || progress_->id != id || progress_->status != SignInStatus::Pending) return;
       auto previous = load_locked();
-      session_ = Session{account, std::move(*tokens), false};
+      const bool previous_unsaved = unsaved_;
+      session_ = Session{*account, std::move(*tokens), false};
       try {
         save_locked();
       } catch (...) {
         // The attempt fails as a whole, leaving whoever was signed in.
         session_ = std::move(previous);
-        unsaved_ = false;
+        unsaved_ = previous_unsaved;
         throw;
       }
       return finish_locked(SignInStatus::Connected, {});
@@ -179,6 +181,29 @@ void GitHubSignIn::wait_for_person(
     } else {
       return finish(id, SignInStatus::Failed, "GitHub refused the sign-in.");
     }
+  }
+}
+
+std::optional<Account> GitHubSignIn::account_of(
+    const Tokens& tokens,
+    const std::stop_token& stop,
+    seconds interval
+) {
+  GitHubClient client(options_.api, [&] {
+    return tokens.access;
+  });
+  const auto deadline = options_.now() + kAccountLookupSeconds;
+  while (true) {
+    try {
+      return client.authenticated_user();
+    } catch (const GitHubError& error) {
+      const bool passing = error.kind == ErrorKind::Offline ||
+                           error.kind == ErrorKind::RateLimited || error.status >= 500;
+      if (!passing || options_.now() >= deadline) throw;
+      interval = std::max(interval, seconds(error.retry_after_seconds.value_or(0)));
+    }
+    options_.wait(stop, interval);
+    if (stop.stop_requested()) return std::nullopt;
   }
 }
 
