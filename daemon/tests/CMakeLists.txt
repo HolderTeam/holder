@@ -45,6 +45,7 @@ else()
 endif()
 
 add_executable(holder_daemon_tests
+  ChatGptIdToken_test.cpp
   EventJournal_test.cpp
   AiContractRuntime_test.cpp
   ChangeFeed_test.cpp
@@ -310,6 +311,7 @@ else()
 endif()
 
 target_link_libraries(holder_daemon_tests PRIVATE
+  holder_chatgpt_auth
   holder_translation_text
   ${HOLDER_CORE_TARGET}
   ${HOLDER_POPPLER_CPP_TARGET}
@@ -326,6 +328,7 @@ target_link_libraries(holder_daemon_tests PRIVATE
   ${HOLDER_YAML_CPP_TARGET}
   ${HOLDER_CASTE_TARGET}
 )
+target_include_directories(holder_daemon_tests SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
 if(TARGET Boost::system)
   target_link_libraries(holder_daemon_tests PRIVATE Boost::system)
 endif()
