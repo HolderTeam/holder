@@ -382,10 +382,19 @@ endif()
 if(NOT EXISTS "${HOLDER_JWT_CPP_SOURCE}/include/jwt-cpp/jwt.h")
   message(FATAL_ERROR "Missing jwt-cpp. From the repository root run: git submodule update --init -- daemon/submodules/jwt-cpp")
 endif()
-add_library(holder_chatgpt_auth STATIC src/auth/chatgpt/IdToken.cpp)
-target_include_directories(holder_chatgpt_auth PRIVATE src)
-target_include_directories(holder_chatgpt_auth SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
-target_link_libraries(holder_chatgpt_auth PRIVATE OpenSSL::Crypto nlohmann_json::nlohmann_json)
+add_library(holder_oauth_request STATIC src/auth/OAuthRequest.cpp)
+target_include_directories(holder_oauth_request PRIVATE src)
+target_link_libraries(holder_oauth_request PRIVATE OpenSSL::Crypto)
+
+add_library(holder_chadjeopardy_auth STATIC
+  src/auth/chadjeopardy/IdToken.cpp
+  src/auth/chadjeopardy/OAuthClient.cpp
+)
+target_include_directories(holder_chadjeopardy_auth PRIVATE src)
+target_include_directories(holder_chadjeopardy_auth SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
+target_link_libraries(holder_chadjeopardy_auth PRIVATE
+  holder_oauth_request CURL::libcurl OpenSSL::Crypto nlohmann_json::nlohmann_json
+)
 
 add_library(holder_translation_text STATIC
   src/translation/LanguageDetection.cpp
@@ -643,7 +652,8 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|FreeBSD)$")
 endif()
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 target_link_libraries(holderd PRIVATE
-  holder_chatgpt_auth
+  holder_chadjeopardy_auth
+  holder_oauth_request
   holder_translation_text
   ${HOLDER_POPPLER_CPP_TARGET}
   ${HOLDER_OCR_TARGETS}
