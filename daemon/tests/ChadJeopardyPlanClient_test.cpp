@@ -1,0 +1,103 @@
+#include "auth/chadjeopardy/PlanClient.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
+
+namespace {
+
+using holder::auth::chadjeopardy::PlanClient;
+using holder::auth::chadjeopardy::PlanError;
+
+} // namespace
+
+TEST_CASE("Plan model discovery preserves visible model order", "[provider-plan]") {
+  const PlanClient client([](const auto& url,
+                             const auto& token,
+                             const auto& body,
+                             const auto& receive) {
+    CHECK(url == "https://api.openai.com/v1/models");
+    CHECK(token == "oauth-access");
+    CHECK_FALSE(body.has_value());
+    receive(200, R"({"models":[{"visibility":"list","slug":"second","display_name":"Second"},)");
+    receive(
+        200,
+        R"({"visibility":"hidden"},{"visibility":"list","slug":"first","display_name":"First"}]})"
+    );
+    return 200;
+  });
+  const auto models = client.models("oauth-access");
+  REQUIRE(models.size() == 2);
+  CHECK(models[0].id == "second");
+  CHECK(models[1].display_name == "First");
+}
+
+TEST_CASE(
+    "Plan inference streams deltas once and requires an explicit completion",
+    "[provider-plan]"
+) {
+  const PlanClient client(
+      [](const auto& url, const auto& token, const auto& body, const auto& receive) {
+        CHECK(url == "https://api.openai.com/v1/responses");
+        CHECK(token == "oauth-access");
+        REQUIRE(body);
+        const auto request = nlohmann::json::parse(*body);
+        CHECK(request.at("stream") == true);
+        CHECK(request.at("store") == false);
+        CHECK(request.at("model") == "first");
+        CHECK(request.at("input")[0].at("content") == "Question");
+        receive(200, ": keepalive\r\n\r\ndata: {\"type\":\"response.output_text.");
+        receive(200, "delta\",\"delta\":\"hello \"}\r\n\r");
+        receive(200, "\ndata: {\"type\":\"response.output_text.delta\",\n");
+        receive(200, "data: \"delta\":\"world\"}\n\ndata: {\"type\":\"response.completed\"}\n\n");
+        return 200;
+      }
+  );
+  std::vector<std::string> chunks;
+  const auto output = client.run("oauth-access", "first", "Question", [&](std::string_view delta) {
+    chunks.emplace_back(delta);
+  });
+  REQUIRE(chunks.size() == 2);
+  CHECK(chunks[0] == "hello ");
+  CHECK(chunks[1] == "world");
+  CHECK(output == "hello world");
+}
+
+TEST_CASE("Plan inference distinguishes quota errors from incomplete streams", "[provider-plan]") {
+  const auto text_delta =
+      "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n";
+  const auto verify_failure = [&](long status, std::string_view terminal, std::string_view expected
+                              ) {
+    const PlanClient client([&](const auto&, const auto&, const auto&, const auto& receive) {
+      if (status == 200) receive(status, text_delta);
+      receive(status, terminal);
+      return status;
+    });
+    std::string partial;
+    try {
+      (void)client.run("oauth-access", "first", "Question", [&](std::string_view delta) {
+        partial += delta;
+      });
+      FAIL("An unfinished response reported success");
+    } catch (const PlanError& error) {
+      CHECK(error.code == expected);
+      CHECK(partial == (status == 200 ? "partial" : ""));
+    }
+  };
+  verify_failure(200, "data: [DONE]\n\n", "provider_stream_interrupted");
+  verify_failure(
+      200,
+      "data: {\"type\":\"response.incomplete\"}\n\n",
+      "provider_response_incomplete"
+  );
+  verify_failure(
+      200,
+      "data: {\"type\":\"response.failed\",\"response\":{\"error\":"
+      "{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n",
+      "plan_usage_limit"
+  );
+  verify_failure(
+      403,
+      R"({"error":{"code":"subscription_sharing_user_not_eligible"}})",
+      "plan_not_eligible"
+  );
+}

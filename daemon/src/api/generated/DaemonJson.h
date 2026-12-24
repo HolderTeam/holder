@@ -330,6 +330,14 @@ template <> struct codec<holder::api::AiProviderAccountsResponse> {
   static json encode(const holder::api::AiProviderAccountsResponse& value);
   static holder::api::AiProviderAccountsResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiProviderPlanModel> {
+  static json encode(const holder::api::AiProviderPlanModel& value);
+  static holder::api::AiProviderPlanModel decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderPlanModelsResponse> {
+  static json encode(const holder::api::AiProviderPlanModelsResponse& value);
+  static holder::api::AiProviderPlanModelsResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AiLocalModelConfigData> {
   static json encode(const holder::api::AiLocalModelConfigData& value);
   static holder::api::AiLocalModelConfigData decode(const json& value);
@@ -993,6 +1001,54 @@ inline holder::api::AiProviderAccountsResponse codec<
   if (value.contains("data")) {
     result.data =
         decode_field<std::vector<holder::api::AiProviderAccount>>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderPlanModel>::encode(
+    const holder::api::AiProviderPlanModel& value
+) {
+  json result = json::object();
+  result["id"] = codec<std::string>::encode(value.id);
+  result["display_name"] = codec<std::string>::encode(value.display_name);
+  return result;
+}
+inline holder::api::AiProviderPlanModel codec<holder::api::AiProviderPlanModel>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderPlanModel result{};
+  if (!value.contains("id")) throw std::invalid_argument("missing id");
+  if (value.contains("id")) {
+    result.id = decode_field<std::string>(value.at("id"), "id");
+  }
+  if (!value.contains("display_name")) throw std::invalid_argument("missing display_name");
+  if (value.contains("display_name")) {
+    result.display_name = decode_field<std::string>(value.at("display_name"), "display_name");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderPlanModelsResponse>::encode(
+    const holder::api::AiProviderPlanModelsResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::AiProviderPlanModel>>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProviderPlanModelsResponse codec<
+    holder::api::AiProviderPlanModelsResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderPlanModelsResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data =
+        decode_field<std::vector<holder::api::AiProviderPlanModel>>(value.at("data"), "data");
   }
   return result;
 }
@@ -4368,6 +4424,10 @@ inline json codec<holder::api::AiRunCreateRequest>::encode(
     result["provider"] = *value.provider ? codec<std::string>::encode(**value.provider)
                                          : json(nullptr);
   }
+  if (value.cloud_auth) {
+    result["cloud_auth"] = *value.cloud_auth ? codec<std::string>::encode(**value.cloud_auth)
+                                             : json(nullptr);
+  }
   if (value.project_id) {
     result["project_id"] = *value.project_id ? codec<std::string>::encode(**value.project_id)
                                              : json(nullptr);
@@ -4414,6 +4474,18 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
       result.provider.emplace();
     } else {
       result.provider = decode_field<std::string>(value.at("provider"), "provider");
+    }
+  }
+  if (value.contains("cloud_auth")) {
+    if (value.at("cloud_auth").is_null()) {
+      result.cloud_auth.emplace();
+    } else {
+      result.cloud_auth = check_literal(
+          decode_field<std::string>(value.at("cloud_auth"), "cloud_auth"),
+          "cloud_auth",
+          {"api_key", "plan"},
+          "invalid cloud_auth"
+      );
     }
   }
   if (value.contains("project_id")) {
@@ -4466,6 +4538,10 @@ inline json codec<holder::api::AiRunEventData>::encode(const holder::api::AiRunE
   }
   if (value.error) {
     result["error"] = *value.error ? codec<std::string>::encode(**value.error) : json(nullptr);
+  }
+  if (value.error_code) {
+    result["error_code"] = *value.error_code ? codec<std::string>::encode(**value.error_code)
+                                             : json(nullptr);
   }
   if (value.runner_id) {
     result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
@@ -4545,6 +4621,13 @@ inline holder::api::AiRunEventData codec<holder::api::AiRunEventData>::decode(co
       result.error.emplace();
     } else {
       result.error = decode_field<std::string>(value.at("error"), "error");
+    }
+  }
+  if (value.contains("error_code")) {
+    if (value.at("error_code").is_null()) {
+      result.error_code.emplace();
+    } else {
+      result.error_code = decode_field<std::string>(value.at("error_code"), "error_code");
     }
   }
   if (value.contains("runner_id")) {

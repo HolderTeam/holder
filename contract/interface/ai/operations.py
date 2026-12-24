@@ -29,6 +29,7 @@ from .models import (
     AiProviderCredentialsListResponse,
     AiProviderCredentialUpsertRequest,
     AiProviderCredentialUpsertResponse,
+    AiProviderPlanModelsResponse,
     AiProviderSettingDeleteResponse,
     AiProviderSettingResponse,
     AiProviderSettingsResponse,
@@ -128,6 +129,10 @@ def register(contract: Contract) -> None:
         provider: Annotated[str, Path()],
     ) -> AiProviderAccountsResponse:
         """List the provider accounts connected to this daemon."""
+
+    @contract.route("GET", "/ai/providers/{provider}/plan/models", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider does not support plan usage"}, 503: {"model": ErrorResponse, "description": "Provider plan model catalog unavailable"}})
+    def list_provider_plan_models(provider: Annotated[str, Path()]) -> AiProviderPlanModelsResponse:
+        """List visible models for the active provider plan account."""
 
     @contract.route("PUT", "/ai/providers/{provider}/accounts/{account}/active", core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": "Provider, account or sign-in attempt not found"}, 503: {"model": ErrorResponse, "description": "Provider sign-in service unavailable"}})
     def select_provider_account(

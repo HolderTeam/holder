@@ -1,6 +1,7 @@
 #pragma once
 
 #include "auth/LoopbackListener.h"
+#include "auth/chadjeopardy/PlanClient.h"
 #include "auth/chadjeopardy/SessionStore.h"
 
 #include <mutex>
@@ -29,7 +30,11 @@ struct ConnectedAccount {
 
 class SessionManager {
  public:
-  explicit SessionManager(SessionStore store, OAuthClient client = OAuthClient{});
+  explicit SessionManager(
+      SessionStore store,
+      OAuthClient client = OAuthClient{},
+      PlanClient plan = PlanClient{}
+  );
 
   SignInProgress start(const std::optional<std::string>& client_id = std::nullopt);
   std::optional<SignInProgress> progress(std::string_view id) const;
@@ -38,6 +43,7 @@ class SessionManager {
   bool select(std::string_view client_id);
   bool disconnect(std::string_view client_id);
   std::string access_token();
+  const PlanClient& plan_client() const { return plan_; }
 
  private:
   SavedSessions& load_locked();
@@ -57,6 +63,7 @@ class SessionManager {
   mutable std::mutex state_mutex_;
   SessionStore store_;
   OAuthClient client_;
+  PlanClient plan_;
   std::optional<SavedSessions> saved_;
   std::optional<SignInProgress> progress_;
   bool unsaved_ = false;

@@ -1,5 +1,6 @@
 """Exercise provider sign-in against a disposable daemon without contacting the provider."""
 
+import json
 import os
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import urlopen
@@ -45,5 +46,14 @@ def test_provider_sign_in_cancellation_and_account_list():
         status, response = daemon.request("GET", f"{provider}/accounts")
         assert status == 200, response
         assert AiProviderAccountsResponse.model_validate(response, strict=True).data == []
+        status, _ = daemon.request("GET", f"{provider}/plan/models")
+        assert status == 503
+        status, response = daemon.request(
+            "POST",
+            "/ai/runs",
+            json.dumps({"prompt": "Question", "provider": "chadjeopardy", "cloud_auth": "plan"}).encode(),
+        )
+        assert status == 503
+        assert response["error"]["code"] == "provider_sign_in_required"
     finally:
         daemon.close()

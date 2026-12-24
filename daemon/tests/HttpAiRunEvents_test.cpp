@@ -6,6 +6,8 @@
 #include "api/routes/ai/runs/AiRunQueryRoutes.h"
 #include "api/support/RunEventStore.h"
 #include "api/support/StreamServer.h"
+#include "api/support/Time.h"
+#include "auth/chadjeopardy/SessionManager.h"
 #include "http_test_helpers.h"
 #include "llm/LocalModelRunner.h"
 #include "llm/LocalRunnerClient.h"
@@ -19,6 +21,89 @@ namespace http = boost::beast::http;
 using holder::test::http_request_raw;
 using holder::test::make_temp_dir;
 using holder::test::open_db_with_schema;
+
+TEST_CASE(
+    "An explicit provider plan run streams once through the connected account",
+    "[http][provider-plan]"
+) {
+  using namespace holder::api;
+  using namespace holder::auth::chadjeopardy;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(root / "keyring");
+  SessionStore store(root / "provider", *secrets);
+  store.save(
+      {"urn:uuid:test",
+       "oaiapp_test",
+       {{{"oaiapp_test", "subject"},
+         {},
+         {"session-token", "refresh-token", "id-token", "chatgpt.tokens.use.direct", 600},
+         support::now_epoch_seconds() + 600}}}
+  );
+  int model_lists = 0;
+  int runs = 0;
+  const PlanClient plan([&](const auto&, const auto& token, const auto& body, const auto& receive) {
+    CHECK(token == "session-token");
+    if (!body) {
+      ++model_lists;
+      receive(
+          200,
+          R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
+      );
+    } else {
+      ++runs;
+      CHECK(nlohmann::json::parse(*body).at("model") == "selected");
+      receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\"}\n\n");
+      receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+    }
+    return 200;
+  });
+  SessionManager sessions(std::move(store), OAuthClient{}, plan);
+  auto streams = std::make_shared<support::SseRegistry>(1);
+  boost::asio::io_context io;
+  using tcp = boost::asio::ip::tcp;
+  tcp::acceptor acceptor(io, tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
+  tcp::socket peer(io);
+  peer.connect(acceptor.local_endpoint());
+  auto socket = acceptor.accept();
+  const std::string run_id = "plan-run-" + root.filename().string();
+  const AiRunCreateRequest request{
+      .prompt = "Test",
+      .provider = "chadjeopardy",
+      .cloud_auth = "plan"
+  };
+  CHECK(routes::ai::runs::execute_ai_run(
+            request,
+            socket,
+            db,
+            nullptr,
+            nullptr,
+            nullptr,
+            [&] {
+              return run_id;
+            },
+            streams,
+            &sessions
+  )
+            .streamed);
+  io.run();
+  CHECK(model_lists == 1);
+  CHECK(runs == 1);
+  const auto run = holder::ai::AiRunRepo(db).get(run_id);
+  REQUIRE(run);
+  CHECK(run->status == "completed");
+  const auto replay = support::get_run_event_stream(run_id);
+  REQUIRE(replay);
+  int chunks = 0;
+  for (const auto& event : replay->events) {
+    if (event.name == "chunk") {
+      ++chunks;
+      CHECK(event.data.at("delta") == "reply");
+    }
+  }
+  CHECK(chunks == 1);
+  CHECK(replay->finished);
+}
 
 TEST_CASE(
     "Generated AI stream dispatch contains a missing response consumer",

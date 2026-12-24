@@ -47,6 +47,7 @@ endif()
 add_executable(holder_daemon_tests
   ChadJeopardyIdToken_test.cpp
   ChadJeopardyOAuthClient_test.cpp
+  ChadJeopardyPlanClient_test.cpp
   ChadJeopardySessions_test.cpp
   EventJournal_test.cpp
   AiContractRuntime_test.cpp

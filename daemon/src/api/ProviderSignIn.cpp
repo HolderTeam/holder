@@ -107,6 +107,24 @@ AiProviderAccountsResponse list_provider_accounts(SessionManager* sessions, std:
   }
 }
 
+AiProviderPlanModelsResponse list_provider_plan_models(
+    SessionManager* sessions,
+    std::string provider
+) {
+  auto& manager = require_manager(sessions, provider);
+  AiProviderPlanModelsResponse response{true, {}};
+  try {
+    for (auto& model : manager.plan_client().models(manager.access_token())) {
+      response.data.push_back({std::move(model.id), std::move(model.display_name)});
+    }
+  } catch (const auth::chadjeopardy::PlanError& error) {
+    throw ProviderPlanUnavailable(error.code, error.what());
+  } catch (const std::exception&) {
+    throw ProviderSignInUnavailable("Connect an account with provider plan permission first.");
+  }
+  return response;
+}
+
 AiProviderAccountsResponse select_provider_account(
     SessionManager* sessions,
     std::string provider,

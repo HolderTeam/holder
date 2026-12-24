@@ -133,6 +133,8 @@ class AiRunEventData(OpenRecord):
     """The message."""
     error: str | None | MISSING = MISSING
     """The error."""
+    error_code: str | None | MISSING = MISSING
+    """A machine-readable provider failure code, when available."""
     runner_id: str | None | MISSING = MISSING
     """The runner id."""
     model_ref: str | None | MISSING = MISSING
@@ -164,6 +166,8 @@ class AiRunCreateRequest(OpenRecord):
     """Optional explicit model id; interpreted for local or cloud selected provider."""
     provider: str | None | MISSING = MISSING
     """Optional cloud provider id when local runner is unavailable."""
+    cloud_auth: Literal["api_key", "plan"] | None | MISSING = MISSING
+    """Use an API key by default. Plan usage requires explicitly selecting a supported cloud provider."""
     project_id: str | None | MISSING = MISSING
     """The project id."""
     thread_id: str | None | MISSING = MISSING
@@ -728,6 +732,24 @@ class AiProviderAccountsResponse(OpenRecord):
     """Whether the request succeeded."""
     data: list[AiProviderAccount]
     """The connected accounts."""
+
+
+class AiProviderPlanModel(OpenRecord):
+    """A model available through the selected provider account's plan."""
+
+    id: str
+    """The model ID to use when starting a run."""
+    display_name: str
+    """The model name returned by the provider."""
+
+
+class AiProviderPlanModelsResponse(OpenRecord):
+    """The active account's visible model catalog, in provider order."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: list[AiProviderPlanModel]
+    """The available models."""
 
 
 class AiLocalModelConfigResponse(OpenRecord):

@@ -5,6 +5,7 @@ STREAM_EXCLUSIONS = {
 }
 
 SERVICE_UNAVAILABLE_OPERATIONS = {
+    "list_provider_plan_models",
     "post_ai_runner_pull",
     "post_ai_runs",
     "get_ai_runs_run_id_events",

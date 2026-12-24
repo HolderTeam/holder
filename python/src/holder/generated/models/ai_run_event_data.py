@@ -23,6 +23,7 @@ class AiRunEventData:
         delta (None | str | Unset): The delta.
         message (None | str | Unset): The message.
         error (None | str | Unset): The error.
+        error_code (None | str | Unset): A machine-readable provider failure code, when available.
         runner_id (None | str | Unset): The runner id.
         model_ref (None | str | Unset): The model ref.
         model (None | str | Unset): The model.
@@ -42,6 +43,7 @@ class AiRunEventData:
     delta: None | str | Unset = UNSET
     message: None | str | Unset = UNSET
     error: None | str | Unset = UNSET
+    error_code: None | str | Unset = UNSET
     runner_id: None | str | Unset = UNSET
     model_ref: None | str | Unset = UNSET
     model: None | str | Unset = UNSET
@@ -85,6 +87,12 @@ class AiRunEventData:
             error = UNSET
         else:
             error = self.error
+
+        error_code: None | str | Unset
+        if isinstance(self.error_code, Unset):
+            error_code = UNSET
+        else:
+            error_code = self.error_code
 
         runner_id: None | str | Unset
         if isinstance(self.runner_id, Unset):
@@ -160,6 +168,8 @@ class AiRunEventData:
             field_dict["message"] = message
         if error is not UNSET:
             field_dict["error"] = error
+        if error_code is not UNSET:
+            field_dict["error_code"] = error_code
         if runner_id is not UNSET:
             field_dict["runner_id"] = runner_id
         if model_ref is not UNSET:
@@ -230,6 +240,15 @@ class AiRunEventData:
             return cast(None | str | Unset, data)
 
         error = _parse_error(d.pop("error", UNSET))
+
+        def _parse_error_code(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        error_code = _parse_error_code(d.pop("error_code", UNSET))
 
         def _parse_runner_id(data: object) -> None | str | Unset:
             if data is None:
@@ -327,6 +346,7 @@ class AiRunEventData:
             delta=delta,
             message=message,
             error=error,
+            error_code=error_code,
             runner_id=runner_id,
             model_ref=model_ref,
             model=model,

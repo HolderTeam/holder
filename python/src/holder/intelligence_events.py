@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 import httpx
 
@@ -166,6 +166,7 @@ class RunStream(_EventStream):
         thread_id: str | None = None,
         model: str | None = None,
         provider: str | None = None,
+        cloud_auth: Literal["api_key", "plan"] | None = None,
         context: dict[str, Any] | None = None,
         run_id: str | None = None,
         after: str | None = None,
@@ -185,6 +186,8 @@ class RunStream(_EventStream):
                 body["model"] = model
             if provider is not None:
                 body["provider"] = provider
+            if cloud_auth is not None:
+                body["cloud_auth"] = cloud_auth
             if context is not None:
                 body["context"] = context
             request = AiRunCreateRequest.from_dict(body)

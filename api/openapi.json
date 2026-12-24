@@ -1867,6 +1867,85 @@
         }
       }
     },
+    "/ai/providers/{provider}/plan/models": {
+      "get": {
+        "summary": "List visible models for the active provider plan account.",
+        "description": "List visible models for the active provider plan account.",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderPlanModelsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Provider does not support plan usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Provider plan model catalog unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/providers/{provider}/sign-in": {
       "post": {
         "summary": "Start or resume a provider sign-in using the system browser.",
@@ -17350,6 +17429,51 @@
         "title": "AiProviderCredentialsListResponse",
         "description": "AI ProviderCredentialsList response."
       },
+      "AiProviderPlanModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The model ID to use when starting a run."
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "The model name returned by the provider."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "AiProviderPlanModel",
+        "description": "A model available through the selected provider account's plan."
+      },
+      "AiProviderPlanModelsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the request succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiProviderPlanModel"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "The available models."
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiProviderPlanModelsResponse",
+        "description": "The active account's visible model catalog, in provider order."
+      },
       "AiProviderSetting": {
         "properties": {
           "provider": {
@@ -17619,6 +17743,22 @@
             "title": "Provider",
             "description": "Optional cloud provider id when local runner is unavailable."
           },
+          "cloud_auth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "api_key",
+                  "plan"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Auth",
+            "description": "Use an API key by default. Plan usage requires explicitly selecting a supported cloud provider."
+          },
           "project_id": {
             "anyOf": [
               {
@@ -17747,6 +17887,18 @@
             ],
             "title": "Error",
             "description": "The error."
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code",
+            "description": "A machine-readable provider failure code, when available."
           },
           "runner_id": {
             "anyOf": [

@@ -119,7 +119,7 @@ int sign_in(
 } // namespace
 
 int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
-  constexpr auto usage = "Usage: holderctl ai provider login|status|use|logout <provider> "
+  constexpr auto usage = "Usage: holderctl ai provider login|status|models|use|logout <provider> "
                          "[account-id] [--no-browser] [--json]";
   if ((argc == 3 || argc == 4) && std::string_view(argv[argc - 1]) == "--help") {
     std::cout << usage << '\n';
@@ -144,12 +144,24 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
       throw CliError("invalid_usage", usage, {}, "", 2);
     }
   }
-  if ((action != "login" && action != "status" && action != "use" && action != "logout") ||
-      (action == "status" && !account.empty()) || (action == "use" && account.empty())) {
+  if ((action != "login" && action != "status" && action != "models" && action != "use" &&
+       action != "logout") ||
+      ((action == "status" || action == "models") && !account.empty()) ||
+      (action == "use" && account.empty())) {
     throw CliError("invalid_usage", usage, {}, "", 2);
   }
   const auto connection = read_secure_daemon_connection(paths);
   if (action == "login") return sign_in(connection, path, account, no_browser, as_json);
+  if (action == "models") {
+    const auto models = provider_request(connection, http::verb::get, path + "/plan/models");
+    if (as_json) {
+      std::cout << models.dump() << '\n';
+    } else {
+      for (const auto& model : models)
+        std::cout << json_string(model, "id") << "  " << json_string(model, "display_name") << '\n';
+    }
+    return 0;
+  }
   const auto accounts = path + "/accounts";
   if (action == "status") {
     print_accounts(provider_request(connection, http::verb::get, accounts), as_json);

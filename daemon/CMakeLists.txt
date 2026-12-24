@@ -390,6 +390,7 @@ add_library(holder_chadjeopardy_auth STATIC
   src/auth/LoopbackListener.cpp
   src/auth/chadjeopardy/IdToken.cpp
   src/auth/chadjeopardy/OAuthClient.cpp
+  src/auth/chadjeopardy/PlanClient.cpp
   src/auth/chadjeopardy/SessionManager.cpp
   src/auth/chadjeopardy/SessionStore.cpp
 )

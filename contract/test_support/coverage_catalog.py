@@ -293,6 +293,9 @@ put_local_model_config get_ai_provider_catalog list_provider_settings set_provid
 start_provider_sign_in get_provider_sign_in cancel_provider_sign_in list_provider_accounts
 select_provider_account disconnect_provider_account
 """,
+    "Exercise model discovery with a connected provider plan account.": """
+list_provider_plan_models
+""",
     "Exercise seeded project/thread/message state and assert changes and scope independently.": """
 get_ai_messages get_ai_message get_ai_message_links get_ai_message_backlinks post_ai_messages
 patch_ai_messages_message_id delete_ai_messages_message_id post_ai_messages_message_id_restore

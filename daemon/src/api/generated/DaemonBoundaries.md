@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-87 complete daemon-only HTTP boundaries.
+88 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -15,6 +15,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_provider_sign_in` | `GET /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::get_provider_sign_in` | provider_sessions |
 | `cancel_provider_sign_in` | `DELETE /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::cancel_provider_sign_in` | provider_sessions |
 | `list_provider_accounts` | `GET /ai/providers/{provider}/accounts` | `holder::api::list_provider_accounts` | provider_sessions |
+| `list_provider_plan_models` | `GET /ai/providers/{provider}/plan/models` | `holder::api::list_provider_plan_models` | provider_sessions |
 | `select_provider_account` | `PUT /ai/providers/{provider}/accounts/{account}/active` | `holder::api::select_provider_account` | provider_sessions |
 | `disconnect_provider_account` | `DELETE /ai/providers/{provider}/accounts/{account}` | `holder::api::disconnect_provider_account` | provider_sessions |
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |
@@ -58,7 +59,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `holder::api::delete_ai_messages_message_id_links` | db, fts |
 | `get_ai_runs` | `GET /ai/runs` | `holder::api::get_ai_runs` | db |
 | `get_ai_run` | `GET /ai/runs/{run_id}` | `holder::api::get_ai_run` | db |
-| `post_ai_runs` | `POST /ai/runs` | `holder::api::post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events |
+| `post_ai_runs` | `POST /ai/runs` | `holder::api::post_ai_runs` | socket, db, fts, secret_store, registry, uuid_v4, events, provider_sessions |
 | `get_ai_runs_run_id_events` | `GET /ai/runs/{run_id}/events` | `holder::api::get_ai_runs_run_id_events` | db, events |
 | `get_openapi_yaml` | `GET /openapi.yaml` | `holder::api::download_openapi_yaml` |  |
 | `get_openapi_json` | `GET /openapi.json` | `holder::api::download_openapi_json` |  |

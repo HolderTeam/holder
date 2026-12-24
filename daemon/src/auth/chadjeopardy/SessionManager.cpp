@@ -39,9 +39,10 @@ std::optional<AuthorizationCallback> parse_callback(std::string_view target) {
 
 } // namespace
 
-SessionManager::SessionManager(SessionStore store, OAuthClient client)
+SessionManager::SessionManager(SessionStore store, OAuthClient client, PlanClient plan)
     : store_(std::move(store)),
-      client_(std::move(client)) {}
+      client_(std::move(client)),
+      plan_(std::move(plan)) {}
 
 SavedSessions& SessionManager::load_locked() {
   if (!saved_) {

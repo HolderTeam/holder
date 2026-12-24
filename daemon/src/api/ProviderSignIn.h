@@ -15,4 +15,8 @@ struct ProviderSignInUnavailable : CodedError {
       : CodedError("provider_sign_in_unavailable", message) {}
 };
 
+struct ProviderPlanUnavailable : CodedError {
+  using CodedError::CodedError;
+};
+
 } // namespace holder::api

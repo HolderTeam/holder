@@ -29,6 +29,10 @@ AiProviderAccountsResponse list_provider_accounts(SessionManager*, std::string) 
   return {true, {{"account+id", "test@example.test", true, true}}};
 }
 
+AiProviderPlanModelsResponse list_provider_plan_models(SessionManager*, std::string) {
+  return {true, {{"model-1", "Plan model"}}};
+}
+
 AiProviderAccountsResponse select_provider_account(
     SessionManager*, std::string, std::string
 ) {
@@ -359,7 +363,8 @@ AiRunGetResponse get_ai_run(holder::platform::Db&, std::string run_id) {
 api_runtime::host_value post_ai_runs(
     holder::api::support::RequestSocket*, holder::platform::Db&, holder::index::FtsIndexer*,
     holder::privacy::SecretStore*, holder::llm::RunnerRegistry*,
-    const std::function<std::string()>& uuid_v4, holder::api::support::EventService*, AiRunCreateRequest request
+    const std::function<std::string()>& uuid_v4, holder::api::support::EventService*, SessionManager*,
+    AiRunCreateRequest request
 ) {
   if (request.prompt == "busy") throw AiRunUnavailable("server_busy", "No stream available");
   assert(request.mode && !*request.mode);
@@ -654,6 +659,8 @@ int main() {
   assert(signin && signin->status == 200 && signin->body["data"]["id"] == "fixture-attempt");
   const auto accounts = daemon_http::dispatch("GET", "/ai/providers/example/accounts", "", context);
   assert(accounts && accounts->status == 200 && accounts->body["data"][0]["active"] == true);
+  const auto models = daemon_http::dispatch("GET", "/ai/providers/example/plan/models", "", context);
+  assert(models && models->status == 200 && models->body["data"][0]["id"] == "model-1");
   const auto primary = daemon_http::dispatch("GET", "/translation/primary-language", "", context);
   assert(primary && primary->status == 200 && primary->body["language"] == "en");
   const auto set_primary = daemon_http::dispatch(

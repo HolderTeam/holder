@@ -18,6 +18,7 @@
 #include "api/support/RunEventStore.h"
 #include "api/support/ThreadCompaction.h"
 #include "api/support/Time.h"
+#include "auth/chadjeopardy/SessionManager.h"
 #include "llm/RunnerClient.h"
 #include "llm/RunnerModelRef.h"
 
@@ -357,6 +358,53 @@ std::pair<long long, long long> effective_cooldown_policy(
   return {base, cap};
 }
 
+struct PlanRun {
+  const auth::chadjeopardy::PlanClient& client;
+  std::string access_token;
+  support::CloudProviderConfig provider;
+};
+
+PlanRun prepare_plan_run(
+    auth::chadjeopardy::SessionManager* sessions,
+    const std::optional<std::string>& model
+) {
+  if (!sessions)
+    throw AiRunUnavailable(
+        "provider_sign_in_required",
+        "Provider plan usage requires a local daemon."
+    );
+  std::string access_token;
+  try {
+    access_token = sessions->access_token();
+  } catch (const std::exception&) {
+    throw AiRunUnavailable(
+        "provider_sign_in_required",
+        "Connect an account with provider plan permission first."
+    );
+  }
+  std::vector<auth::chadjeopardy::PlanModel> models;
+  try {
+    models = sessions->plan_client().models(access_token);
+  } catch (const auth::chadjeopardy::PlanError& error) {
+    throw AiRunUnavailable(error.code, error.what());
+  }
+  const auto chosen = model && !model->empty()
+                          ? std::ranges::find(models, *model, &auth::chadjeopardy::PlanModel::id)
+                          : models.begin();
+  if (chosen == models.end()) {
+    throw AiRunUnavailable(
+        "provider_model_unavailable",
+        "The selected account has no matching plan model."
+    );
+  }
+  support::CloudProviderConfig provider{};
+  provider.id = "chadjeopardy";
+  support::CloudModelConfig selected{};
+  selected.id = chosen->id;
+  provider.models.push_back(std::move(selected));
+  return {sessions->plan_client(), std::move(access_token), std::move(provider)};
+}
+
 RouteDispatchResult execute_cloud_post_path(
     const std::string& requested_provider,
     const std::optional<std::string>& model,
@@ -373,12 +421,14 @@ RouteDispatchResult execute_cloud_post_path(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     std::shared_ptr<support::SseRegistry> streams,
-    bool& streaming_started
+    bool& streaming_started,
+    const PlanRun* plan
 ) {
   RouteDispatchResult out{};
   out.handled = true;
 
-  const auto cloud_cfg = support::load_cloudproviders_config();
+  const auto cloud_cfg = plan ? std::optional(support::CloudProvidersConfig{})
+                              : support::load_cloudproviders_config();
   if (!cloud_cfg.has_value()) {
     throw AiRunUnavailable(
         "runner_unavailable",
@@ -390,7 +440,8 @@ RouteDispatchResult execute_cloud_post_path(
   if (model) mode = "model";
 
   holder::ai::AiProviderCredentialRepo credential_repo(db);
-  const auto credentials = credential_repo.list();
+  const auto credentials = plan ? std::vector<holder::model::AiProviderCredential>{}
+                                : credential_repo.list();
   std::unordered_map<std::string, holder::model::AiProviderCredential> creds_by_key;
   for (const auto& credential : credentials) {
     creds_by_key[credential.provider] = credential;
@@ -401,7 +452,7 @@ RouteDispatchResult execute_cloud_post_path(
     enabled_by_provider[setting.provider] = setting.enabled;
   }
 
-  const support::CloudProviderConfig* selected_provider = nullptr;
+  const support::CloudProviderConfig* selected_provider = plan ? &plan->provider : nullptr;
   static constexpr const char* kSecretService = "holder.ai_provider_credentials";
 
   auto try_select = [&](const support::CloudProviderConfig& provider) -> bool {
@@ -415,7 +466,7 @@ RouteDispatchResult execute_cloud_post_path(
     return true;
   };
 
-  if (!requested_provider.empty()) {
+  if (!plan && !requested_provider.empty()) {
     const auto* provider = support::find_cloud_provider(cloud_cfg.value(), requested_provider);
     if (provider && try_select(*provider)) {
       // selected by request
@@ -443,21 +494,22 @@ RouteDispatchResult execute_cloud_post_path(
   }
 
   if (selected_provider) {
-    if (secret_store == nullptr) {
+    if (!plan && secret_store == nullptr) {
       throw AiRunUnavailable(
           "cloud_not_configured",
           "Cloud provider credential secret store is unavailable."
       );
     }
     const auto selected_secret =
-        secret_store->get(kSecretService, selected_provider->credential_provider_key);
-    if (!selected_secret.has_value()) {
+        plan ? std::nullopt
+             : secret_store->get(kSecretService, selected_provider->credential_provider_key);
+    if (!plan && !selected_secret.has_value()) {
       throw AiRunUnavailable(
           "cloud_not_configured",
           "Cloud provider credential secret is missing."
       );
     }
-    const std::string provider_api_key = selected_secret->secret;
+    const std::string provider_api_key = selected_secret ? selected_secret->secret : std::string{};
     const auto candidate_models =
         support::cloud_model_candidates(*selected_provider, requested_model);
     if (candidate_models.empty()) {
@@ -510,6 +562,7 @@ RouteDispatchResult execute_cloud_post_path(
       nlohmann::json policy_trace;
       policy_trace["path"] = "cloud";
       policy_trace["provider"] = selected_provider->id;
+      if (plan) policy_trace["cloud_auth"] = "plan";
       policy_trace["selection"] = {
           {"requested_provider",
            requested_provider.empty() ? nlohmann::json(nullptr) : nlohmann::json(requested_provider)
@@ -521,7 +574,8 @@ RouteDispatchResult execute_cloud_post_path(
 
       send_event(
           daemon_events::make_progress,
-          {.message = "Using cloud provider", .provider = selected_provider->id}
+          {.message = plan ? "Using provider plan" : "Using cloud provider",
+           .provider = selected_provider->id}
       );
 
       if (thread_id.has_value()) {
@@ -544,6 +598,8 @@ RouteDispatchResult execute_cloud_post_path(
       std::optional<std::string> output;
       long long output_prompt_tokens = 0;
       std::string final_error = "All cloud model attempts failed.";
+      std::optional<std::string> final_error_code;
+      bool plan_output_started = false;
       std::optional<support::ThreadCompactionState> compaction_state;
       bool summary_refreshed = false;
       const long long refresh_threshold_tokens =
@@ -563,7 +619,7 @@ RouteDispatchResult execute_cloud_post_path(
       if (thread_id.has_value()) {
         compaction_state = support::load_thread_compaction_state(db, thread_id.value());
       }
-      if (thread_id.has_value() && !context_json.empty()) {
+      if (!plan && thread_id.has_value() && !context_json.empty()) {
         nlohmann::json compaction_trace;
         compaction_trace["strategy"] = "summary_plus_pinned_plus_tail";
         compaction_trace["summary_refresh"] = {{"status", "skipped"}};
@@ -758,7 +814,8 @@ RouteDispatchResult execute_cloud_post_path(
         const long long now = support::now_epoch_seconds();
 
         const auto cooldown_state =
-            support::load_cloud_model_cooldown(db, selected_provider->id, candidate->id);
+            plan ? std::nullopt
+                 : support::load_cloud_model_cooldown(db, selected_provider->id, candidate->id);
         if (cooldown_state.has_value() && cooldown_state->cooldown_until > now) {
           attempt["decision"] = "rejected";
           attempt["reason"] = "cooldown_active";
@@ -776,14 +833,20 @@ RouteDispatchResult execute_cloud_post_path(
 
         const long long minute_start = now - 60;
         const long long day_start = now - 86400;
-        const auto minute_usage = support::load_cloud_window_usage(
-            db,
-            selected_provider->id,
-            candidate->id,
-            minute_start
-        );
-        const auto day_usage =
-            support::load_cloud_window_usage(db, selected_provider->id, candidate->id, day_start);
+        const auto minute_usage = plan ? support::CloudQuotaWindowUsage{}
+                                       : support::load_cloud_window_usage(
+                                             db,
+                                             selected_provider->id,
+                                             candidate->id,
+                                             minute_start
+                                         );
+        const auto day_usage = plan ? support::CloudQuotaWindowUsage{}
+                                    : support::load_cloud_window_usage(
+                                          db,
+                                          selected_provider->id,
+                                          candidate->id,
+                                          day_start
+                                      );
 
         const long long prompt_tokens = support::estimate_tokens_from_text(prompt);
         const long long model_input_budget = (candidate->tpm > 0)
@@ -856,23 +919,49 @@ RouteDispatchResult execute_cloud_post_path(
         );
 
         std::string cloud_error;
-        const auto candidate_output = support::run_cloud_model(
-            *selected_provider,
-            *candidate,
-            provider_api_key,
-            prompt_full,
-            &cloud_error
-        );
+        std::optional<std::string> candidate_output;
+        if (plan) {
+          try {
+            candidate_output = plan->client.run(
+                plan->access_token,
+                candidate->id,
+                prompt_full,
+                [&](std::string_view delta) {
+                  plan_output_started = true;
+                  send_event(
+                      daemon_events::make_chunk,
+                      {.delta = std::string(delta),
+                       .model = candidate->id,
+                       .provider = selected_provider->id}
+                  );
+                }
+            );
+          } catch (const auth::chadjeopardy::PlanError& error) {
+            final_error = error.what();
+            final_error_code = error.code;
+            break;
+          }
+        } else {
+          candidate_output = support::run_cloud_model(
+              *selected_provider,
+              *candidate,
+              provider_api_key,
+              prompt_full,
+              &cloud_error
+          );
+        }
         if (candidate_output.has_value()) {
           chosen_model_id = candidate->id;
           output = candidate_output.value();
           output_prompt_tokens = prompt_full_tokens;
-          support::clear_cloud_model_cooldown(
-              db,
-              selected_provider->id,
-              candidate->id,
-              support::now_epoch_seconds()
-          );
+          if (!plan) {
+            support::clear_cloud_model_cooldown(
+                db,
+                selected_provider->id,
+                candidate->id,
+                support::now_epoch_seconds()
+            );
+          }
           break;
         }
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
@@ -928,24 +1017,25 @@ RouteDispatchResult execute_cloud_post_path(
             std::optional<std::string>(policy_trace.dump()),
             updated_at
         );
-        send_event(
-            daemon_events::make_failed,
-            {.error = final_error, .provider = selected_provider->id}
-        );
+        AiRunEventData failure{.error = final_error, .provider = selected_provider->id};
+        if (final_error_code) failure.error_code = *final_error_code;
+        if (plan_output_started) failure.partial = true;
+        send_event(daemon_events::make_failed, std::move(failure));
       } else {
         const long long response_tokens = support::estimate_tokens_from_text(output.value());
         if (thread_id.has_value() && !context_json.empty() && !summary_refreshed) {
           support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
         }
-        support::record_cloud_usage_event(
-            db,
-            selected_provider->id,
-            chosen_model_id.value(),
-            output_prompt_tokens,
-            response_tokens,
-            updated_at,
-            run.run_id
-        );
+        if (!plan)
+          support::record_cloud_usage_event(
+              db,
+              selected_provider->id,
+              chosen_model_id.value(),
+              output_prompt_tokens,
+              response_tokens,
+              updated_at,
+              run.run_id
+          );
 
         policy_trace["result"] = {
             {"status", "completed"},
@@ -955,10 +1045,11 @@ RouteDispatchResult execute_cloud_post_path(
             {"response_tokens", response_tokens},
         };
 
-        send_event(
-            daemon_events::make_chunk,
-            {.delta = *output, .model = *chosen_model_id, .provider = selected_provider->id}
-        );
+        if (!plan)
+          send_event(
+              daemon_events::make_chunk,
+              {.delta = *output, .model = *chosen_model_id, .provider = selected_provider->id}
+          );
 
         std::optional<std::string> message_id;
         if (thread_id.has_value()) {
@@ -1429,7 +1520,8 @@ RouteDispatchResult execute_ai_run(
     holder::privacy::SecretStore* secret_store,
     holder::llm::RunnerRegistry* runner_registry,
     const std::function<std::string()>& uuid_v4,
-    const std::shared_ptr<holder::api::support::SseRegistry>& streams
+    const std::shared_ptr<holder::api::support::SseRegistry>& streams,
+    auth::chadjeopardy::SessionManager* provider_sessions
 ) {
   RouteDispatchResult out{};
   out.handled = true;
@@ -1462,6 +1554,19 @@ RouteDispatchResult execute_ai_run(
     const auto requested_provider = support::normalize_provider_name(
         request.provider.value_or(std::nullopt).value_or("")
     );
+    const auto cloud_auth = request.cloud_auth.value_or(std::nullopt).value_or("api_key");
+    if (cloud_auth != "plan" && cloud_auth != "api_key") {
+      throw std::invalid_argument("Unknown cloud authentication mode.");
+    }
+    std::optional<PlanRun> plan;
+    if (cloud_auth == "plan") {
+      if (requested_provider != "chadjeopardy" || request.runner_id.value_or(std::nullopt)) {
+        throw std::invalid_argument(
+            "Plan usage requires selecting a supported cloud provider without a local runner."
+        );
+      }
+      plan.emplace(prepare_plan_run(provider_sessions, model));
+    }
     const bool cloud_provider_requested = !requested_provider.empty();
 
     if (cloud_provider_requested &&
@@ -1496,7 +1601,8 @@ RouteDispatchResult execute_ai_run(
           db,
           fts,
           streams,
-          out.streamed
+          out.streamed,
+          plan ? &*plan : nullptr
       );
     }
     return execute_local_post_path(

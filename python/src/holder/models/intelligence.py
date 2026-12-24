@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field, fields
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 from .._workspace_adapters import read_ai_message_backlinks
 from ..collections import Collection
@@ -126,6 +126,7 @@ class ProjectIntelligence:
         thread: Thread | None = None,
         model: str | None = None,
         provider: str | None = None,
+        cloud_auth: Literal["api_key", "plan"] | None = None,
         context: dict[str, Any] | None = None,
     ) -> RunStream:
         """Prepare a streamed run. Open it with ``with`` to start execution."""
@@ -143,6 +144,7 @@ class ProjectIntelligence:
             thread_id=thread.id if thread is not None else None,
             model=model,
             provider=provider,
+            cloud_auth=cloud_auth,
             context=context,
         )
 
@@ -223,6 +225,7 @@ class Thread:
         *,
         model: str | None = None,
         provider: str | None = None,
+        cloud_auth: Literal["api_key", "plan"] | None = None,
         context: dict[str, Any] | None = None,
     ) -> RunStream:
         """Start a run in this thread when its stream context is entered.
@@ -231,7 +234,7 @@ class Thread:
         prompt separately to ``messages``.
         """
         return self._project.intelligence.run(
-            prompt, thread=self, model=model, provider=provider, context=context
+            prompt, thread=self, model=model, provider=provider, cloud_auth=cloud_auth, context=context
         )
 
     def update(

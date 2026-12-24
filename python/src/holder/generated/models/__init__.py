@@ -46,6 +46,8 @@ from .ai_provider_credential_upsert_request import AiProviderCredentialUpsertReq
 from .ai_provider_credential_upsert_response import AiProviderCredentialUpsertResponse
 from .ai_provider_credentials_list_data import AiProviderCredentialsListData
 from .ai_provider_credentials_list_response import AiProviderCredentialsListResponse
+from .ai_provider_plan_model import AiProviderPlanModel
+from .ai_provider_plan_models_response import AiProviderPlanModelsResponse
 from .ai_provider_setting import AiProviderSetting
 from .ai_provider_setting_delete_data import AiProviderSettingDeleteData
 from .ai_provider_setting_delete_response import AiProviderSettingDeleteResponse
@@ -56,6 +58,7 @@ from .ai_provider_settings_response import AiProviderSettingsResponse
 from .ai_provider_sign_in import AiProviderSignIn
 from .ai_provider_sign_in_response import AiProviderSignInResponse
 from .ai_run_create_request import AiRunCreateRequest
+from .ai_run_create_request_cloud_auth_type_0 import AiRunCreateRequestCloudAuthType0
 from .ai_run_create_request_context_type_0 import AiRunCreateRequestContextType0
 from .ai_run_event_data import AiRunEventData
 from .ai_run_get_response import AiRunGetResponse
@@ -468,6 +471,8 @@ __all__ = (
     "AiProviderCredentialUpsertResponse",
     "AiProviderCredentialsListData",
     "AiProviderCredentialsListResponse",
+    "AiProviderPlanModel",
+    "AiProviderPlanModelsResponse",
     "AiProviderSetting",
     "AiProviderSettingDeleteData",
     "AiProviderSettingDeleteResponse",
@@ -478,6 +483,7 @@ __all__ = (
     "AiProviderSignIn",
     "AiProviderSignInResponse",
     "AiRunCreateRequest",
+    "AiRunCreateRequestCloudAuthType0",
     "AiRunCreateRequestContextType0",
     "AiRunEventData",
     "AiRunGetResponse",

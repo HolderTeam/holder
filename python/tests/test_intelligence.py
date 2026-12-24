@@ -174,8 +174,10 @@ def test_message_links_and_backlinks_stay_project_scoped():
         assert backlink_queries == [{"include_deleted": "0"}, {"include_deleted": "1"}]
 
 
-def test_run_creation_streams_and_replay_uses_cursor():
+@pytest.mark.parametrize("use_plan", [False, True])
+def test_run_creation_streams_and_replay_uses_cursor(use_plan):
     requests = []
+    cloud = {"provider": "chadjeopardy", "cloud_auth": "plan"} if use_plan else {}
 
     def respond(request):
         requests.append(request)
@@ -189,6 +191,7 @@ def test_run_creation_streams_and_replay_uses_cursor():
                 "project_id": "p-0",
                 "thread_id": "t-1",
                 "mode": "auto",
+                **cloud,
             }
             stream = (
                 'id: e1\nevent: run_started\ndata: {"run_id":"r-1","status":"started"}\n\n'
@@ -211,7 +214,7 @@ def test_run_creation_streams_and_replay_uses_cursor():
     with holder_for(respond) as holder:
         project = holder.projects.get("p-0")
         thread = project.intelligence.threads.get("t-1")
-        with thread.ask("Explain this") as stream:
+        with thread.ask("Explain this", **cloud) as stream:
             assert stream.run_id == "r-1"
             events = list(stream)
             assert [event.kind for event in events] == ["run_started", "chunk", "done"]

@@ -100,6 +100,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
                 exceptions={
                     "holder::api::ProviderSignInNotFound": 404,
                     "holder::api::ProviderSignInUnavailable": 503,
+                    **({"holder::api::ProviderPlanUnavailable": 503}
+                       if name == "list_provider_plan_models" else {}),
                 },
                 preserve_status_error_codes=True,
             )
@@ -108,6 +110,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
                 "get_provider_sign_in": ("provider", "attempt"),
                 "cancel_provider_sign_in": ("provider", "attempt"),
                 "list_provider_accounts": ("provider",),
+                "list_provider_plan_models": ("provider",),
                 "select_provider_account": ("provider", "account"),
                 "disconnect_provider_account": ("provider", "account"),
             }.items()
@@ -457,7 +460,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         "post_ai_runs": BoundaryBinding(
             handler="holder::api::post_ai_runs",
             header="api/AiRuns.h",
-            services=("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events"),
+            services=("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events", "provider_sessions"),
             arguments=("request",),
             exceptions={
                 "holder::api::AiRunUnavailable": 503,
