@@ -25,6 +25,9 @@ from .models import (
     GitHubInvitationRequest,
     GitHubInvitationResult,
     GitHubProjectSharing,
+    GitHubSentDevice,
+    GitHubSentRequest,
+    GitHubSentRequestText,
     GitHubSignIn,
 )
 
@@ -187,6 +190,35 @@ def register(contract: Contract) -> None:
 
         What a key on GitHub says is given over the project's record of it, which anyone who can push can change.
         """
+
+    @contract.route("POST", "/projects/{project_id}/github/devices/read", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def read_github_sent_request(
+        project_id: Annotated[str, Path()],
+        request: Annotated[GitHubSentRequestText, Body()],
+    ) -> GitHubSentRequest:
+        """Read a device request that was sent by hand
+
+        Changes nothing. A request for another repository is refused.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/github/devices", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def add_github_sent_device(
+        project_id: Annotated[str, Path()],
+        request: Annotated[GitHubSentDevice, Body()],
+    ) -> GitHubDeviceApprovalResult:
+        """Add a device from a request that was sent by hand"""
 
     @contract.route("DELETE", "/projects/{project_id}/github/devices/{deploy_key_id}", core=False, responses={
         403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},

@@ -30,6 +30,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
 
     internal GitHubAccountBox account_box;
     internal Adw.AlertDialog? confirming;
+    internal SentRequestSection sent_request;
     private Gtk.Label explanation;
     private Gtk.Label result_label;
     private Gtk.Box manage_box;
@@ -56,7 +57,9 @@ public class ContributorsToolView : Object, IToolShellAdapter {
     public signal void share_project_requested();
     public signal void toast_requested(string message);
 
-    public ContributorsToolView(GitHubAccountBox? account_box = null) {
+    public ContributorsToolView(GitHubAccountBox? account_box = null, IFilePicker? file_picker = null) {
+        sent_request = new SentRequestSection(file_picker);
+        sent_request.add_requested.connect((request, account_id) => { add_sent.begin(request, account_id); });
         this.account_box = account_box ?? new GitHubAccountBox();
         this.account_box.account_changed.connect(() => {
             forget();
@@ -146,6 +149,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         people = null;
         requests = null;
         devices = null;
+        sent_request.set_project(github, project != null ? ((!) project).project_id : "");
         result_label.set_text("");
         if (confirming != null) {
             ((!) confirming).force_close();
@@ -306,6 +310,23 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         yield finish_work(started, target, message);
     }
 
+    internal async void add_sent(GitHubSentRequest request, int64 account_id) {
+        if (!begin_work()) return;
+        var started = generation;
+        var target = (!) project;
+        string message;
+        try {
+            var result = yield ((!) github).add_github_sent_device(target.project_id, request, account_id);
+            message = GitHubSharingText.sent_added(request.device_name, result);
+            if (started == generation && result.outcome == "added") {
+                sent_request.clear();
+            }
+        } catch (Error e) {
+            message = "Couldn't add %s: %s".printf(GitHubSharingText.device_label(request.device_name), e.message);
+        }
+        yield finish_work(started, target, message);
+    }
+
     internal async void decline(GitHubDeviceRequest request) {
         if (!begin_work()) return;
         var started = generation;
@@ -453,6 +474,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         manage_box.append(requests_note);
         requests_list = row_list("Device requests");
         manage_box.append(requests_list);
+        manage_box.append(sent_request.widget);
 
         leftover_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         leftover_box.append(heading("Devices that can still sync"));
@@ -520,6 +542,8 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         }
         render_people();
         render_requests();
+        sent_request.set_busy(working);
+        sent_request.set_people((people ?? new GitHubContributorList()).members);
         render_devices();
         setting_switch = true;
         automatic_switch.set_active(((!) sharing).automatic_approval);

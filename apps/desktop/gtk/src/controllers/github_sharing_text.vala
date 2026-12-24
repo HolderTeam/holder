@@ -267,6 +267,28 @@ public class GitHubSharingText : Object {
         }
     }
 
+    public static string sent_added(string device_name, GitHubApprovalResult result) {
+        var device = device_label(device_name);
+        switch (result.outcome) {
+        case "added":
+            return "Added %s. It can sync now.".printf(device);
+        case "added_not_recorded":
+            return "Added %s, but couldn't record it in this project. Add it again to retry.".printf(device);
+        case "key_conflict":
+            return "%s's key is already on the repository, but read-only or for someone else, so it wasn't added."
+                .printf(device);
+        }
+        switch (result.decision) {
+        case "not_allowed":
+            return "%s can't push to this repository, so %s wasn't added.".printf(
+                result.login != "" ? result.login : "That person", device);
+        case "unreadable":
+            return "That request is for another repository.";
+        default:
+            return "Couldn't add %s. Try again.".printf(device);
+        }
+    }
+
     public static string declined(GitHubDeviceRequest request, string outcome) {
         var device = device_label(request.device_name);
         switch (outcome) {

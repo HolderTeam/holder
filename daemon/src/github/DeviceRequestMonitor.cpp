@@ -285,6 +285,25 @@ Approval DeviceRequestMonitor::approve(const std::string& project_id, const Show
   return approval;
 }
 
+Approval DeviceRequestMonitor::add_sent(
+    const std::string& project_id,
+    const std::string& repository,
+    const holder::contract::DeviceRequest& request,
+    std::optional<long long> account_id
+) {
+  std::lock_guard one_check(check_mutex_);
+  auto client = signed_in_client();
+  return add_sent_device(
+      client.client,
+      repository,
+      request,
+      account_id,
+      [&](const holder::contract::ProjectDevice& device, std::optional<long long> replaced) {
+        options_.record(project_id, device, replaced);
+      }
+  );
+}
+
 DeclineOutcome DeviceRequestMonitor::decline(
     const std::string& project_id,
     const std::string& repository,

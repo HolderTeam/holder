@@ -105,6 +105,21 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         projects.add((!) listed);
         return projects;
     }
+    public int64 sent_for = -1;
+    public async HolderLinux.GitHubSentRequest read_github_sent_request(string project_id, string text) throws Error {
+        yield answer("read " + text);
+        var node = new Json.Node(Json.NodeType.OBJECT);
+        node.set_object(new Json.Object());
+        return new HolderLinux.GitHubSentRequest("Bob's laptop", "SHA256:sent", node);
+    }
+    public async HolderLinux.GitHubApprovalResult add_github_sent_device(string project_id,
+                                                                         HolderLinux.GitHubSentRequest request,
+                                                                         int64 account_id) throws Error {
+        yield answer("add-sent");
+        sent_for = account_id;
+        return new HolderLinux.GitHubApprovalResult(outcome == "not_added" ? "not_added" : "added",
+                                                    outcome == "not_added" ? "not_allowed" : "approve", "bob");
+    }
     public HolderLinux.GitHubDeviceAccess device_access = new HolderLinux.GitHubDeviceAccess("not_asked");
     public async HolderLinux.GitHubDeviceAccess get_github_device_access(string project_id) throws Error {
         yield answer("access " + project_id);
@@ -126,7 +141,10 @@ private class SharingFilePicker : Object, HolderLinux.IFilePicker {
     public string suggested = "";
 
     public async File? pick_folder(Gtk.Window parent, string title) throws Error { return null; }
-    public async File? pick_file(Gtk.Window parent, string title, bool images_only) throws Error { return null; }
+    public async File? pick_file(Gtk.Window parent, string title, bool images_only) throws Error {
+        if (path == null) throw new Gtk.DialogError.DISMISSED("Dismissed by user");
+        return File.new_for_path((!) path);
+    }
     public async File? save_file(Gtk.Window parent, string title, string initial_name) throws Error {
         suggested = initial_name;
         if (path == null) throw new Gtk.DialogError.DISMISSED("Dismissed by user");
@@ -166,7 +184,7 @@ private class SharingFixture : Object {
         selection = new Gtk.SingleSelection(projects);
         share = new HolderLinux.SharingToolView(new HolderLinux.ShareProjectSection(
             picker, clipboard, new HolderLinux.GitHubAccountBox(launcher, 1)));
-        people = new HolderLinux.ContributorsToolView(new HolderLinux.GitHubAccountBox(launcher, 1));
+        people = new HolderLinux.ContributorsToolView(new HolderLinux.GitHubAccountBox(launcher, 1), picker);
         share.toast_requested.connect((message) => { toasts.add(message); });
         people.toast_requested.connect((message) => { toasts.add(message); });
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
@@ -583,6 +601,59 @@ private void test_the_toolbox_leads_between_the_two_tools() {
     f.done();
 }
 
+private void test_a_request_that_was_sent_is_added() {
+    var f = new SharingFixture();
+    fill_people(f.api);
+    f.people.set_tool_visible(true);
+    f.expect(f.people.widget, "SHA256:abc");
+    f.click(f.people.widget, "Add from a request you were sent");
+    f.expect(f.people.widget, "Paste the request");
+    assert(!((!) f.button(f.people.widget, "Read request")).get_sensitive());
+    Gtk.TextView? box = null;
+    Gtk.DropDown? whose = null;
+    foreach (var widget in av_descendants(f.people.sent_request.widget)) {
+        if (widget is Gtk.TextView) box = (Gtk.TextView) widget;
+        if (widget is Gtk.DropDown) whose = (Gtk.DropDown) widget;
+    }
+    f.api.failure = "That request is for someone/else.";
+    ((!) box).get_buffer().set_text("ssh-ed25519 wrong");
+    f.click(f.people.widget, "Read request");
+    f.expect(f.people.widget, "That request is for someone/else.");
+    f.api.failure = null;
+
+    f.click(f.people.widget, "Open file…"); // and closing the chooser changes nothing
+    av_settle();
+    f.expect(f.people.widget, "That request is for someone/else.");
+    f.picker.path = Path.build_filename(av_temp_dir(), "sent.holder");
+    try { FileUtils.set_contents((!) f.picker.path, "the message"); } catch (Error e) { assert_not_reached(); }
+    f.click(f.people.widget, "Open file…");
+    f.expect(f.people.widget, "Bob's laptop\nSHA256:sent");
+    assert(f.api.calls.contains("read the message"));
+    // Nothing is added until they say whose it is.
+    assert(!((!) f.button(f.people.widget, "Add device")).get_sensitive());
+    ((!) whose).set_selected(2);
+    f.api.outcome = "not_added";
+    f.click(f.people.widget, "Add device");
+    f.expect(f.people.widget, "bob can't push to this repository, so Bob's laptop wasn't added.");
+    assert(f.api.sent_for == 2 && ((!) whose).get_selected() == 2);
+    ((!) whose).set_selected(3); // nobody listed
+    f.api.outcome = "";
+    f.click(f.people.widget, "Add device");
+    f.expect(f.people.widget, "Added Bob's laptop. It can sync now.");
+    assert(f.api.sent_for == 0);
+    assert(f.button(f.people.widget, "Add device") == null);
+
+    // A changed text has to be read again; another project starts afresh.
+    ((!) box).get_buffer().set_text("again");
+    f.click(f.people.widget, "Read request");
+    f.expect(f.people.widget, "SHA256:sent");
+    ((!) box).get_buffer().set_text("changed");
+    assert(f.button(f.people.widget, "Add device") == null);
+    f.selection.set_selected(1);
+    assert(((!) box).get_buffer().get_char_count() == 0);
+    f.done();
+}
+
 private HolderLinux.Project refused_project(string? remote = "git@github.com:alice/notes.git",
                                              string error = "refused", string push = "") {
     var sync = new HolderLinux.ProjectSyncState();
@@ -726,6 +797,7 @@ private void test_the_sync_tool_offers_it_while_its_shown() {
 }
 
 public void register_github_sharing_tests() {
+    av_add_test("/app_views/github_sharing/sent-request", test_a_request_that_was_sent_is_added);
     av_add_test("/app_views/github_sharing/ask-owner", test_asking_the_owner_to_add_this_device);
     av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_this_device);
     av_add_test("/app_views/github_sharing/not-refused", test_a_device_is_offered_only_where_it_helps);

@@ -256,6 +256,7 @@ sources = [
   'src/views/components/github_account_box.vala',
   'src/views/toolbox/share_project_section.vala',
   'src/views/toolbox/device_access_section.vala',
+  'src/views/toolbox/sent_request_section.vala',
   'src/views/toolbox/sharing_tool_view.vala',
   'src/views/toolbox/contributors_tool_view.vala',
   'src/views/toolbox/trash_tool_view.vala',

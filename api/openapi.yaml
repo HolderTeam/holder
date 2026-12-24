@@ -6957,6 +6957,125 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+    post:
+      summary: Add a device from a request that was sent by hand
+      description: Add a device from a request that was sent by hand
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GitHubSentDevice'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GitHubDeviceApprovalResultResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: GitHub doesn't let the account do this
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: No such project, or GitHub doesn't show the account what was asked for
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: Not signed in to GitHub, or the project isn't on GitHub
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '502':
+          description: GitHub gave an unexpected answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: GitHub or the device's keyring can't be used now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/github/devices/read:
+    post:
+      summary: Read a device request that was sent by hand
+      description: Changes nothing. A request for another repository is refused.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GitHubSentRequestText'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GitHubSentRequestResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: GitHub doesn't let the account do this
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: No such project, or GitHub doesn't show the account what was asked for
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: Not signed in to GitHub, or the project isn't on GitHub
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '502':
+          description: GitHub gave an unexpected answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: GitHub or the device's keyring can't be used now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/github/devices/{deploy_key_id}:
     delete:
       summary: Remove a device's access to a project's repository, and its record in the project
@@ -13361,6 +13480,48 @@ components:
     GitHubRepositoryAccess:
       type: string
       enum: [admin, write, read, not_visible, unknown]
+    GitHubSentDevice:
+      properties:
+        request: {$ref: '#/components/schemas/DeviceRequest', description: 'What it asked, as the owner
+            was shown it.'}
+        account_id:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Account Id
+          description: The contributor whose device it is, so that removing them removes it too; null
+            when it's nobody's on GitHub.
+      additionalProperties: false
+      type: object
+      required: [request, account_id]
+      title: GitHubSentDevice
+      description: A device to add from a request that was sent by hand.
+    GitHubSentRequest:
+      properties:
+        request: {$ref: '#/components/schemas/DeviceRequest', description: What it asks.}
+        key_fingerprint: {type: string, title: Key Fingerprint, description: 'Its key''s fingerprint,
+            to compare with the one on the device.'}
+      additionalProperties: false
+      type: object
+      required: [request, key_fingerprint]
+      title: GitHubSentRequest
+      description: A device request that was sent by hand, for the owner to look at.
+    GitHubSentRequestResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/GitHubSentRequest'}
+      type: object
+      required: [ok, data]
+      title: GitHubSentRequestResponse
+    GitHubSentRequestText:
+      properties:
+        text: {type: string, maxLength: 65536, minLength: 1, title: Text, description: 'A Holder Message,
+            the request as text, or only the device''s public key.'}
+      additionalProperties: false
+      type: object
+      required: [text]
+      title: GitHubSentRequestText
+      description: What someone sent to ask for their device to be added.
     GitHubSignIn:
       properties:
         attempt_id: {type: string, title: Attempt Id, description: The attempt's ID.}

@@ -142,6 +142,15 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.decline(this, request);
     }
 
+    public async GitHubSentRequest read_github_sent_request(string project_id, string text) throws Error {
+        return yield ApiClientGitHubEndpoints.read_sent_request(this, project_id, text);
+    }
+
+    public async GitHubApprovalResult add_github_sent_device(string project_id, GitHubSentRequest request,
+                                                             int64 account_id) throws Error {
+        return yield ApiClientGitHubEndpoints.add_sent_device(this, project_id, request, account_id);
+    }
+
     public async GitHubDeviceAccess get_github_device_access(string project_id) throws Error {
         return yield ApiClientGitHubEndpoints.get_device_access(this, project_id);
     }

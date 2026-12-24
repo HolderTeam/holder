@@ -7,6 +7,7 @@
 #include "platform/ServerInfo.h"
 
 #include <algorithm>
+#include <fstream>
 #include <map>
 #include <mutex>
 #include <set>
@@ -168,6 +169,13 @@ struct FakeGitHub {
     }
     if (name == "POST " + kBase + "/keys") {
       auto key = json::parse(request.body);
+      for (const auto& [id, known] : keys)
+        if (known["key"] == key["key"])
+          return answer(
+              422,
+              {{"message", "Validation Failed"},
+               {"errors", {{{"message", "key is already in use"}}}}}
+          );
       key["id"] = next_key;
       return answer(201, keys[next_key++] = key);
     }
@@ -296,8 +304,13 @@ class Fixture {
     return answer.at(expected == http::status::ok ? "data" : "error");
   }
   json get(const std::string& target) { return call(http::verb::get, target); }
-  std::string refusal(http::verb method, const std::string& target, http::status status) {
-    return call(method, target, json::object(), status).at("code");
+  std::string refusal(
+      http::verb method,
+      const std::string& target,
+      http::status status,
+      const json& body = json::object()
+  ) {
+    return call(method, target, body, status).at("code");
   }
 
   CliResult cli(const std::string& args) {
@@ -367,14 +380,18 @@ class Fixture {
         shared.push_back({project.project_id, project.git_remote_url.value_or("")});
       return shared;
     };
-    options.record =
-        [this](const std::string& project_id, const contract::ProjectDevice& device, std::optional<long long>) {
-          holder::platform::Db own;
-          own.open(dir / "holder.db");
-          holder::index::FtsIndexer fts(own);
-          holder_context context(own, fts);
-          (void)contract::record_project_device(context, project_id, device);
-        };
+    options.record = [this](
+                         const std::string& project_id,
+                         const contract::ProjectDevice& device,
+                         std::optional<long long> replaced
+                     ) {
+      holder::platform::Db own;
+      own.open(dir / "holder.db");
+      holder::index::FtsIndexer fts(own);
+      holder_context context(own, fts);
+      (void)contract::record_project_device(context, project_id, device);
+      if (replaced) contract::remove_project_device(context, project_id, *replaced);
+    };
     return options;
   }
 };
@@ -685,6 +702,54 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("The owner adds a device from a request that was sent by hand", "[github][http]") {
+  Fixture f;
+  f.signed_in();
+  const std::string devices = "/projects/shared/github/devices";
+  const auto text = [](const std::string& repository) {
+    return contract::write_device_request_issue({kKey, "Bob's laptop", repository}).text;
+  };
+  const auto refused = [&](const json& body, http::status expected) {
+    return f.refusal(http::verb::post, devices + "/read", expected, body);
+  };
+  CHECK(refused({{"text", "please add me"}}, http::status::bad_request) == "invalid_argument");
+  CHECK(
+      refused({{"text", "{\"format\":\"holder"}}, http::status::bad_request) == "invalid_argument"
+  );
+  CHECK(
+      refused({{"text", text("bob/other")}}, http::status::conflict) == "github_other_repository"
+  );
+
+  const auto sent = f.call(http::verb::post, devices + "/read", {{"text", text("Alice/Notes")}});
+  CHECK(sent["request"]["device_name"] == "Bob's laptop");
+  CHECK(sent["key_fingerprint"] == kFingerprint);
+  CHECK(f.devices().empty());
+  json body{{"request", sent["request"]}, {"account_id", 4}};
+  auto added = f.call(http::verb::post, devices, body);
+  CHECK(added["outcome"] == "not_added"); // an account that can't push
+  CHECK(added["decision"] == "not_allowed");
+  CHECK(f.fake.keys.empty());
+
+  // Without saying whose, then with: its key is given their name, so it goes when they do.
+  body["account_id"] = nullptr;
+  CHECK(f.call(http::verb::post, devices, body)["outcome"] == "added");
+  REQUIRE(f.devices().size() == 1);
+  CHECK_FALSE(f.devices()[0].host_user_id);
+  body["account_id"] = 2;
+  CHECK(f.call(http::verb::post, devices, body)["outcome"] == "added");
+  REQUIRE(f.devices().size() == 1);
+  CHECK(f.devices()[0].host_user_id == 2);
+  CHECK_FALSE(f.devices()[0].request_number);
+  CHECK(f.fake.keys.size() == 1);
+  CHECK(f.call(http::verb::post, devices, body)["outcome"] == "added"); // again, to finish
+  body["account_id"] = nullptr;
+  CHECK(f.call(http::verb::post, devices, body)["outcome"] == "key_conflict");
+  CHECK(
+      f.call(http::verb::delete_, "/projects/shared/github/contributors/2")["outcome"] == "removed"
+  );
+  CHECK(f.fake.keys.empty());
+}
+
 TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
   Fixture f;
   const std::string shared = " --project Shared";
@@ -723,6 +788,16 @@ TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
   CHECK(result.output == "10  Bob's ?31mphone (bob)\n    " + kFingerprint + "\n");
   CHECK(f.cli("decline 4" + shared).output == "Declined.\n");
   CHECK(f.cli("requests" + shared).output == "No devices are waiting.\n");
+
+  const auto file = f.dir / "request.txt";
+  std::ofstream(file) << contract::write_device_request_issue({kKey, "Laptop", "alice/notes"}).text;
+  CHECK(has(f.cli("add " + file.string() + " --for nobody" + shared).error, "isn't on this project")
+  );
+  CHECK(
+      f.cli("add " + file.string() + " --for bob" + shared).output ==
+      "Added Laptop. It can sync now.\n"
+  );
+  CHECK(has(f.cli("add missing" + shared).error, "Couldn't open"));
 
   CHECK(has(f.cli("invite carol" + shared).output, "Invited carol"));
   CHECK(f.cli("people" + shared).output == "alice  (owner)\nbob\ncarol  (invited)\n");

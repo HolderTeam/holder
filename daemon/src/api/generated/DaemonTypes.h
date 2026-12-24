@@ -163,6 +163,27 @@ struct GitHubDevices {
   bool records_unread{};
 };
 
+struct GitHubSentRequestText {
+  std::string text{};
+};
+
+struct GitHubSentRequest {
+  holder::contract::DeviceRequest request{};
+  std::string key_fingerprint{};
+};
+
+struct GitHubSentDevice {
+  holder::contract::DeviceRequest request{};
+  std::optional<long long> account_id{};
+};
+
+struct GitHubDeviceApprovalResult {
+  std::string outcome{};
+  std::string decision{};
+  std::optional<std::string> login{};
+  std::optional<std::string> message{};
+};
+
 struct GitHubDeviceAccess {
   std::string status{};
   std::optional<std::int32_t> issue_number{};
@@ -178,13 +199,6 @@ struct GitHubDeviceAccessMessage {
 struct GitHubDeviceApproval {
   long long author_id{};
   holder::contract::DeviceRequest request{};
-};
-
-struct GitHubDeviceApprovalResult {
-  std::string outcome{};
-  std::string decision{};
-  std::optional<std::string> login{};
-  std::optional<std::string> message{};
 };
 
 struct GitHubDeviceDecline {
@@ -1102,6 +1116,21 @@ holder::api::GitHubDevices list_github_devices(
     holder::index::FtsIndexer* fts,
     holder::git::GitOps* git_ops,
     std::string project_id
+);
+
+holder::api::GitHubSentRequest read_github_sent_request(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string project_id,
+    holder::api::GitHubSentRequestText request
+);
+
+holder::api::GitHubDeviceApprovalResult add_github_sent_device(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    holder::api::GitHubSentDevice request
 );
 
 holder::api::GitHubDeviceRemoval remove_github_device(

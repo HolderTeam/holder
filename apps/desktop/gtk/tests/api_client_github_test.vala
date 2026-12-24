@@ -164,6 +164,32 @@ private void test_devices() {
     f.sent("DELETE", "/projects/p1/github/devices/10");
 }
 
+private void test_a_sent_request() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    HolderLinux.GitHubSentRequest? found = null;
+    f.answer("{\"request\":" + REQUEST + ",\"key_fingerprint\":\"SHA256:x\"}");
+    f.client.read_github_sent_request.begin("p1", "text", (o, r) => {
+        try { found = f.client.read_github_sent_request.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/devices/read");
+    assert(found.device_name == "Bob's phone" && found.key_fingerprint == "SHA256:x");
+
+    done = false;
+    f.answer("{\"outcome\":\"added\",\"decision\":\"approve\",\"login\":null,\"message\":null}");
+    f.client.add_github_sent_device.begin("p1", (!) found, 2, (o, r) => {
+        try { assert(f.client.add_github_sent_device.end(r).outcome == "added"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/devices");
+    assert(HolderLinux.ApiClientGitHubEndpoints.sent_device_body(f.client, (!) found, 2) ==
+        "{\"request\":" + REQUEST + ",\"account_id\":2}");
+    assert(HolderLinux.ApiClientGitHubEndpoints.sent_device_body(f.client, (!) found, 0).has_suffix("\"account_id\":null}"));
+}
+
 private void test_this_devices_access() {
     var f = new GitHubClientFixture();
     bool done = false;
@@ -288,6 +314,7 @@ public static int main(string[] args) {
     Test.add_func("/api-client-github/account", test_account_and_sign_in);
     Test.add_func("/api-client-github/people", test_people);
     Test.add_func("/api-client-github/devices", test_devices);
+    Test.add_func("/api-client-github/sent-request", test_a_sent_request);
     Test.add_func("/api-client-github/this-device", test_this_devices_access);
     Test.add_func("/api-client-github/device-requests", test_device_requests_are_sent_back_as_shown);
     Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);

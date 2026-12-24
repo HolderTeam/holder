@@ -186,12 +186,58 @@ public class ApiClientGitHubEndpoints : Object {
                                                      GitHubDeviceRequest request) throws Error {
         var data = data_of(yield client.request_json("POST", request_path(request) + "/approve",
                                                      approval_body(client, request), null));
+        return parse_approval(data);
+    }
+
+    private static GitHubApprovalResult parse_approval(Json.Object data) {
         return new GitHubApprovalResult(
             ApiParsersCommon.string_member_or_empty(data, "outcome"),
             ApiParsersCommon.string_member_or_empty(data, "decision"),
             ApiParsersCommon.string_member_or_empty(data, "login"),
             ApiParsersCommon.string_member_or_empty(data, "message")
         );
+    }
+
+    public static async GitHubSentRequest read_sent_request(ApiClient client, string project_id,
+                                                            string text) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("text");
+        body.add_string_value(text);
+        body.end_object();
+        var data = data_of(yield client.request_json("POST", project_path(project_id) + "/devices/read",
+                                                     client.json_string_from_builder(body), null));
+        var request = ApiParsersCommon.object_member_or_null(data, "request");
+        if (request == null) {
+            throw new ApiError.PROTOCOL("Missing request for GitHub response");
+        }
+        return new GitHubSentRequest(
+            ApiParsersCommon.string_member_or_empty((!) request, "device_name"),
+            ApiParsersCommon.string_member_or_empty(data, "key_fingerprint"),
+            data.get_member("request").copy()
+        );
+    }
+
+    public static async GitHubApprovalResult add_sent_device(ApiClient client, string project_id,
+                                                             GitHubSentRequest request,
+                                                             int64 account_id) throws Error {
+        return parse_approval(data_of(yield client.request_json(
+            "POST", project_path(project_id) + "/devices", sent_device_body(client, request, account_id), null)));
+    }
+
+    internal static string sent_device_body(ApiClient client, GitHubSentRequest request, int64 account_id) {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("request");
+        body.add_value(request.request.copy());
+        body.set_member_name("account_id");
+        if (account_id != 0) {
+            body.add_int_value(account_id);
+        } else {
+            body.add_null_value();
+        }
+        body.end_object();
+        return client.json_string_from_builder(body);
     }
 
     public static async string decline(ApiClient client, GitHubDeviceRequest request) throws Error {

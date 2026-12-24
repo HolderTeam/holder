@@ -3,7 +3,9 @@
 Git sync uses none of this: a project on another host, or one shared by hand, works without it.
 """
 
-from typing import Literal
+from typing import Annotated, Literal
+
+from pydantic import Field
 
 from authoring import Int32, Int64, Record
 
@@ -302,6 +304,31 @@ class GitHubDeviceApprovalResult(Record):
     """The requester's username now; null when their account is gone."""
     message: str | None
     """What stopped an approval that was only partly done; null otherwise."""
+
+
+class GitHubSentRequestText(Record):
+    """What someone sent to ask for their device to be added."""
+
+    text: Annotated[str, Field(min_length=1, max_length=65536)]
+    """A Holder Message, the request as text, or only the device's public key."""
+
+
+class GitHubSentRequest(Record):
+    """A device request that was sent by hand, for the owner to look at."""
+
+    request: DeviceRequest
+    """What it asks."""
+    key_fingerprint: str
+    """Its key's fingerprint, to compare with the one on the device."""
+
+
+class GitHubSentDevice(Record):
+    """A device to add from a request that was sent by hand."""
+
+    request: DeviceRequest
+    """What it asked, as the owner was shown it."""
+    account_id: Int64 | None
+    """The contributor whose device it is, so that removing them removes it too; null when it's nobody's on GitHub."""
 
 
 class GitHubDeviceDecline(Record):

@@ -39,6 +39,7 @@ holderctl github login                 # type the code it shows on github.com, o
 holderctl github invite <username>
 holderctl github requests --check      # devices asking to join
 holderctl github approve <number>
+holderctl github add request.holder --for <username>   # a request you were sent as a file
 holderctl github devices               # those with access; remove-device <key-id> stops one
 holderctl github remove <username>     # their access and their devices', nobody else's
 holderctl github join                  # ask to add this device to a project shared with you

@@ -3,7 +3,9 @@
 #include "commands/Support.h"
 
 #include <chrono>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <stdexcept>
@@ -31,6 +33,7 @@ constexpr const char* kUsage =
     "  holderctl github requests [--check] [--project <id-or-name>] [--json]\n"
     "  holderctl github approve <request-number> [--project <id-or-name>] [--json]\n"
     "  holderctl github decline <request-number> [--project <id-or-name>] [--json]\n"
+    "  holderctl github add <file>|- [--for <username>] [--project <id-or-name>] [--json]\n"
     "  holderctl github devices [--project <id-or-name>] [--json]\n"
     "  holderctl github remove-device <key-id> [--project <id-or-name>] [--json]\n"
     "  holderctl github auto-approve on|off [--project <id-or-name>] [--json]\n"
@@ -43,6 +46,8 @@ constexpr const char* kUsage =
     "Auto-approve adds the devices of people who can push without asking you.\n"
     "Join asks the owner of a project shared with you to add this device; --check says how that\n"
     "stands, and --by-hand prints the request for you to send.\n"
+    "Add takes a request you were sent, from a file or typed in. --for says whose device it is, so\n"
+    "that removing them stops it too.\n"
     "Omit --project to use the selected project (or Home by default).";
 
 struct Options {
@@ -52,6 +57,7 @@ struct Options {
   bool json = false;
   bool check = false;
   bool by_hand = false;
+  std::optional<std::string> owner;
   bool no_browser = false;
 };
 
@@ -70,12 +76,14 @@ Options read_options(int argc, char* argv[]) {
       options.check = true;
     } else if (argument == "--by-hand" && options.action == "join") {
       options.by_hand = true;
+    } else if (argument == "--for" && options.action == "add" && i + 1 < argc && !options.owner) {
+      options.owner = argv[++i];
     } else if (argument == "--no-browser" && options.action == "login") {
       options.no_browser = true;
     } else if (argument == "--project" && i + 1 < argc && !options.project &&
                options.action != "login" && options.action != "logout") {
       options.project = argv[++i];
-    } else if (!argument.starts_with("-")) {
+    } else if (!argument.starts_with("-") || (argument == "-" && options.action == "add")) {
       options.values.push_back(argument);
     } else {
       invalid_usage();
@@ -92,6 +100,7 @@ Options read_options(int argc, char* argv[]) {
       {"requests", 0},
       {"approve", 1},
       {"decline", 1},
+      {"add", 1},
       {"devices", 0},
       {"remove-device", 1},
       {"auto-approve", 1},
@@ -533,6 +542,47 @@ int remove_device(
   );
 }
 
+int add(const holder::core::Paths& paths, const Options& options, const std::string& project) {
+  std::string text;
+  if (options.values[0] == "-") {
+    text = read_stdin_all();
+  } else {
+    std::ifstream in(options.values[0], std::ios::binary);
+    if (!in) throw CliError("not_found", "Couldn't open " + printable(options.values[0]) + ".");
+    text.assign(std::istreambuf_iterator<char>(in), {});
+  }
+  const auto sent = request(paths, http::verb::post, project + "/devices/read", {{"text", text}});
+  const auto what = said(sent.at("request"), "device_name", "the device");
+  Json account;
+  if (options.owner)
+    account =
+        account_id_of(request(paths, http::verb::get, project + "/contributors"), *options.owner);
+  if (!options.json)
+    std::cerr << "Adding " << what << " (" << said(sent, "key_fingerprint") << ")\n";
+  const auto result = request(
+      paths,
+      http::verb::post,
+      project + "/devices",
+      {{"request", sent.at("request")}, {"account_id", account}}
+  );
+  const auto outcome = json_string(result, "outcome");
+  return finish(
+      options,
+      result,
+      meaning(
+          {{"added", "Added " + what + ". It can sync now."},
+           {"not_added",
+            "Not added: " + printable(options.owner.value_or("they")) +
+                " can't push to the repository."},
+           {"key_conflict",
+            "Its key is already on the repository, but read-only or for someone else."},
+           {"added_not_recorded", "It can sync, but the project doesn't list it. Add it again."}},
+          outcome
+      ),
+      outcome == "added"
+  );
+}
+
 int join(const holder::core::Paths& paths, const Options& options, const std::string& project) {
   const auto target = project + "/device-access";
   if (options.by_hand) {
@@ -577,6 +627,7 @@ int command_github(const holder::core::Paths& paths, int argc, char* argv[]) {
     return people(options, request(paths, http::verb::get, project + "/contributors"));
   if (options.action == "devices")
     return devices(options, request(paths, http::verb::get, project + "/devices"));
+  if (options.action == "add") return add(paths, options, project);
   if (options.action == "join") return join(paths, options, project);
   if (options.action == "invite") return invite(paths, options, project);
   if (options.action == "uninvite") return uninvite(paths, options, project);

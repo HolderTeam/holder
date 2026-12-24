@@ -241,6 +241,9 @@ NATIVE = {
                 "list_github_contributors", "invite_github_contributor", "cancel_github_invitation",
                 "remove_github_contributor", "list_github_devices", "remove_github_device",
             ),
+            "The owner adds a device from a request that was sent by hand": (
+                "read_github_sent_request", "add_github_sent_device",
+            ),
             "A contributor asks for this device to be added, and syncs with its own key": (
                 "get_github_device_access", "request_github_device_access", "write_github_device_access_message",
             ),

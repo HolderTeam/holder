@@ -173,6 +173,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         case "github_error":
         case "not_on_github":
         case "github_ssh_needed":
+        case "github_other_repository":
         case "internal_error":
             return code;
         default:

@@ -273,6 +273,10 @@ from .git_hub_project_sharing import GitHubProjectSharing
 from .git_hub_project_sharing_response import GitHubProjectSharingResponse
 from .git_hub_removal_outcome import GitHubRemovalOutcome
 from .git_hub_repository_access import GitHubRepositoryAccess
+from .git_hub_sent_device import GitHubSentDevice
+from .git_hub_sent_request import GitHubSentRequest
+from .git_hub_sent_request_response import GitHubSentRequestResponse
+from .git_hub_sent_request_text import GitHubSentRequestText
 from .git_hub_sign_in import GitHubSignIn
 from .git_hub_sign_in_response import GitHubSignInResponse
 from .git_hub_sign_in_status import GitHubSignInStatus
@@ -736,6 +740,10 @@ __all__ = (
     "GitHubProjectSharingResponse",
     "GitHubRemovalOutcome",
     "GitHubRepositoryAccess",
+    "GitHubSentDevice",
+    "GitHubSentRequest",
+    "GitHubSentRequestResponse",
+    "GitHubSentRequestText",
     "GitHubSignIn",
     "GitHubSignInResponse",
     "GitHubSignInStatus",

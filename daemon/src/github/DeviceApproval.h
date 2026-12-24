@@ -59,6 +59,18 @@ Approval approve_device(
     const RecordDevice& record
 );
 
+// Adds a device whose request reached the owner some other way, such as in a file. GitHub can't say
+// whose it is, so the owner does: [account_id] is a contributor, or nothing when it's nobody's
+// there. The decision is Unreadable for another repository's request, and NotAllowed when that
+// account can't push. Throws GitHubError.
+Approval add_sent_device(
+    GitHubClient& client,
+    const std::string& project_repository,
+    const holder::contract::DeviceRequest& request,
+    std::optional<long long> account_id,
+    const RecordDevice& record
+);
+
 enum class DeclineOutcome {
   Declined,
   NotOpen, // it was dealt with since, or isn't a device request; nothing changed

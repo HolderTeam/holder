@@ -102,6 +102,16 @@ GitHubDeviceAccessMessage write_github_device_access_message(
 ) {
   return {"a.holder", "message", "text"};
 }
+GitHubSentRequest read_github_sent_request(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string, GitHubSentRequestText request
+) {
+  return {{request.text, std::nullopt, std::nullopt}, "SHA256:x"};
+}
+GitHubDeviceApprovalResult add_github_sent_device(
+    GitHubSharing*, holder::platform::Db&, std::string, GitHubSentDevice request
+) {
+  return {"added", "approve", request.request.public_key, std::nullopt};
+}
 GitHubDevices list_github_devices(
     GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string
 ) {
@@ -750,6 +760,10 @@ int main() {
   assert(github("GET", "/projects/p/github/device-access").body["data"]["issue_number"].is_null());
   assert(github("POST", "/projects/p/github/device-access/request").body["data"]["status"] == "waiting");
   assert(github("POST", "/projects/p/github/device-access/message").body["data"]["text"] == "text");
+  const auto sent = github("POST", "/projects/p/github/devices/read", R"({"text":"ssh-key"})").body["data"];
+  assert(sent["request"]["public_key"] == "ssh-key");
+  assert(github("POST", "/projects/p/github/devices", R"({"request":{"public_key":"k"},"account_id":null})")
+             .body["data"]["login"] == "k");
   const auto listed = github("GET", "/projects/p/github/devices").body["data"]["devices"][0];
   assert(listed["title"].is_null() && listed["login"] == "bob" && listed["added_at"] == 5);
   const auto removal = github("DELETE", "/projects/p/github/contributors/2");

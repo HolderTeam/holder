@@ -14,6 +14,8 @@ Each device needs your permission once. Compare the code below the request with 
 
 Turn on **Add contributors' devices automatically** to skip this for people you have already invited. Holder still asks you about a request that was changed after it was sent.
 
+Someone can also send you their request in a message or a file. Choose **Add from a request you were sent**, paste it or open the file, and compare the code. Then say whose device it is, so that removing that person later stops the device too.
+
 ## Devices that can still sync
 
 A device is listed here when its owner is no longer a contributor, for example because you removed them on GitHub's own site. Choose **Remove** to stop it syncing.

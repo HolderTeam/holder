@@ -91,6 +91,13 @@ class DeviceRequestMonitor {
   // As approve_device and decline_device, for the owner, on one of [project_id]'s requests. A check
   // running now finishes first, so the two never work on the same request. Throws GitHubError.
   Approval approve(const std::string& project_id, const ShownRequest& shown);
+  // As add_sent_device.
+  Approval add_sent(
+      const std::string& project_id,
+      const std::string& repository,
+      const holder::contract::DeviceRequest& request,
+      std::optional<long long> account_id
+  );
   DeclineOutcome decline(
       const std::string& project_id,
       const std::string& repository,

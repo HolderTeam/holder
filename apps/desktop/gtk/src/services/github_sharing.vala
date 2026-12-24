@@ -161,6 +161,17 @@ public class GitHubApprovalResult : Object {
     }
 }
 
+// A device request that was sent by hand, as the daemon read it.
+public class GitHubSentRequest : Object {
+    public string device_name { get; construct; }
+    public string key_fingerprint { get; construct; }
+    public Json.Node request { get; construct; }
+
+    public GitHubSentRequest(string device_name, string key_fingerprint, Json.Node request) {
+        Object(device_name: device_name, key_fingerprint: key_fingerprint, request: request);
+    }
+}
+
 // This device's own request to join a project's repository.
 public class GitHubDeviceAccess : Object {
     public string status { get; construct; }
@@ -197,6 +208,10 @@ public interface IGitHubSharingApi : Object {
     public abstract async GitHubApprovalResult approve_github_device_request(
         GitHubDeviceRequest request) throws Error;
     public abstract async string decline_github_device_request(GitHubDeviceRequest request) throws Error;
+    public abstract async GitHubSentRequest read_github_sent_request(string project_id, string text) throws Error;
+    // For the account with this ID, or 0 for nobody on GitHub.
+    public abstract async GitHubApprovalResult add_github_sent_device(string project_id, GitHubSentRequest request,
+                                                                      int64 account_id) throws Error;
     public abstract async GitHubDeviceAccess get_github_device_access(string project_id) throws Error;
     public abstract async GitHubDeviceAccess request_github_device_access(string project_id) throws Error;
     // The same request as text, to send by hand. Needs no sign-in.

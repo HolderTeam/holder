@@ -106,6 +106,8 @@ template <class Use> auto on_github(GitHubSharing* sharing, Use use) {
     return use(*sharing);
   } catch (const GitHubError& error) {
     fail(error);
+  } catch (const holder::contract::InvalidArgument& error) {
+    throw std::invalid_argument(error.what());
   }
 }
 
@@ -444,6 +446,15 @@ GitHubDeviceAccess device_access(
   return result;
 }
 
+GitHubDeviceApprovalResult approval_result(github::Approval approval) {
+  return {
+      name_of(approval.status),
+      name_of(approval.decision),
+      unless_empty(std::move(approval.login)),
+      unless_empty(std::move(approval.error)),
+  };
+}
+
 const char* name_of(github::DeclineOutcome outcome) {
   switch (outcome) {
   case github::DeclineOutcome::Declined:
@@ -672,6 +683,56 @@ GitHubDeviceRemoval remove_github_device(
   });
 }
 
+GitHubSentRequest read_github_sent_request(
+    GitHubSharing* sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string project_id,
+    GitHubSentRequestText request
+) {
+  return on_github(sharing, [&](GitHubSharing& github) -> GitHubSentRequest {
+    const auto repository = required_repository(db, project_id);
+    std::optional<holder::contract::DeviceRequest> asked;
+    const auto start = request.text.find_first_not_of(" \t\r\n");
+    // Judged by what it claims to be: a damaged file must not pass for a bare key, which would
+    // lose the repository it names.
+    if (start != std::string::npos && request.text[start] == '{') {
+      std::optional<holder::index::FtsIndexer> own_fts;
+      holder_context core(db, fts ? *fts : own_fts.emplace(db));
+      asked = holder::contract::read_holder_message(core, {request.text}).device_request;
+    } else {
+      asked = holder::contract::read_device_request_text({request.text}).request;
+    }
+    if (!asked)
+      throw std::invalid_argument("That isn't one complete device request. Ask for it again.");
+    if (asked->repository && !client_of(github).same_repository(*asked->repository, repository))
+      throw GitHubConflict(
+          "github_other_repository",
+          "That request is for " + *asked->repository + ", but this project is on " + repository +
+              "."
+      );
+    auto fingerprint =
+        holder::contract::describe_device_key({*asked, repository, std::nullopt}).key_fingerprint;
+    return {std::move(*asked), std::move(fingerprint)};
+  });
+}
+
+GitHubDeviceApprovalResult add_github_sent_device(
+    GitHubSharing* sharing,
+    holder::platform::Db& db,
+    std::string project_id,
+    GitHubSentDevice request
+) {
+  return on_github(sharing, [&](GitHubSharing& github) {
+    return approval_result(github.requests.add_sent(
+        project_id,
+        required_repository(db, project_id),
+        request.request,
+        request.account_id
+    ));
+  });
+}
+
 GitHubDeviceAccess get_github_device_access(
     GitHubSharing* sharing,
     holder::platform::Db& db,
@@ -734,19 +795,13 @@ GitHubDeviceApprovalResult approve_github_device_request(
     GitHubDeviceApproval request
 ) {
   return on_github(sharing, [&](GitHubSharing& github) -> GitHubDeviceApprovalResult {
-    auto approval = github.requests.approve(
+    return approval_result(github.requests.approve(
         project_id,
         {required_repository(db, project_id),
          positive_number<std::int32_t>(issue_number, "issue_number"),
          request.author_id,
          std::move(request.request)}
-    );
-    return {
-        name_of(approval.status),
-        name_of(approval.decision),
-        unless_empty(std::move(approval.login)),
-        unless_empty(std::move(approval.error)),
-    };
+    ));
   });
 }
 
