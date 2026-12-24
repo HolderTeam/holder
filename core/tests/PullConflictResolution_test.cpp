@@ -16,6 +16,7 @@
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
 #include "card/MilestoneRepo.h"
+#include "card/TagRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
@@ -126,7 +127,8 @@ TEST_CASE(
                                    : holder::core::render_card_front_matter(
                                          parsed.card,
                                          parsed.links,
-                                         parsed.milestones
+                                         parsed.milestones,
+                                         {}
                                      ) + "local body to preserve\n";
     local_bytes.emplace(path, changed);
     local_git.write_file(path, changed);
@@ -472,7 +474,7 @@ TEST_CASE("resolve_pull_conflicts creates UUIDv4 copies for UUIDv4 projects", "[
   card.title = "Shared";
   holder::card::CardStore(remote_db, &remote_fts, nullptr, &remote_git).create(card, "base");
   // An unrelated file with valid card-shaped front matter still isn't a card.
-  const auto memo = holder::core::render_card_front_matter(card, {}, {});
+  const auto memo = holder::core::render_card_front_matter(card, {}, {}, {});
   remote_git.write_file("memo.md", memo + "base memo");
   remote_git.stage_path("memo.md");
   remote_git.commit("Initial memo");
@@ -562,7 +564,7 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   child.title = "Child";
   child.parent_card_id = parent.card_id;
   holder::card::CardStore(remote_db, &remote_fts, nullptr, &remote_git)
-      .create(child, "child base", std::nullopt, {child_link});
+      .create(child, "child base", std::nullopt, {child_link}, {}, {"worms"});
 
   holder::git::RealGitOps local_git;
   local_git.open_or_init(local_dir);
@@ -643,6 +645,10 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   REQUIRE(parent_copy != cards.end());
   REQUIRE(child_copy != cards.end());
   REQUIRE(child_copy->parent_card_id == parent_copy->card_id);
+  CHECK(
+      holder::card::TagRepo(local_db).list_tags_for_card(project_id, child_copy->card_id) ==
+      std::vector<std::string>{"worms"}
+  );
   auto links = holder::card::LinkRepo(local_db).list_outgoing(project_id, child_copy->card_id);
   REQUIRE(links.size() == 2);
   CHECK(std::any_of(links.begin(), links.end(), [&](const auto& link) {
@@ -1028,10 +1034,9 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   CHECK(std::ranges::any_of(original_milestones, [](const auto& milestone) {
     return milestone.description == "Only on the copy";
   }));
-  CHECK_THAT(
-      store.get_content(*store.get(parent.card_id)).value_or(""),
-      Catch::Matchers::ContainsSubstring("#copy-only")
-  );
+  const auto original = store.get_text(*store.get(parent.card_id));
+  CHECK(original->content == "parent remote");
+  CHECK(original->tags == std::vector<std::string>{"copy-only"});
   CHECK(store.get(child_copy->card_id)->parent_card_id == parent.card_id);
   const auto child_links =
       contract::list_card_links(context, project_id, child_copy->card_id, true);

@@ -35,7 +35,17 @@ std::vector<TagOccurrence> extract_tag_occurrences(const std::string& markdown_b
 bool is_valid_tag(const std::string& tag);
 
 // Lowercases `tag` the same way extract_tags canonicalizes every tag it finds, so a caller
-// writing a tag into a card's body can match how it will be read back.
+// can match a tag however it was typed.
 std::string normalize_tag(const std::string& tag);
+
+// The valid tags in `tags`, normalized and each listed once, in their order.
+std::vector<std::string> normalize_tags(const std::vector<std::string>& tags);
+
+// Every tag a card carries, each listed once: those listed in its front matter, in order, then
+// any others written in its body.
+std::vector<std::string> card_tags(
+    const std::vector<std::string>& listed,
+    const std::string& markdown_body
+);
 
 } // namespace holder::core

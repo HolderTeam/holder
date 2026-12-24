@@ -995,12 +995,12 @@ struct CardMetadata {
 /// A card, with its content and tags.
 struct Card : CardMetadata {
   std::string content; ///< The card's body.
-  std::vector<std::string> tags; ///< The card's normalized tags.
+  std::vector<std::string> tags; ///< The card's normalized tags: those Holder keeps with the card,
+                                 ///< and those written in its content.
   std::vector<TagOccurrence> tag_occurrences; ///< Each tag written in the content, in order.
-  std::vector<std::string>
-      removable_tags; ///< The tags remove_card_tag would take off the card: each is on its trailing
-                      ///< tag line and nowhere else in its content. A tag also written in prose
-                      ///< stays until the content is edited.
+  std::vector<std::string> removable_tags; ///< The tags remove_card_tag would take off the card:
+                                           ///< those not written in its content. A tag written in
+                                           ///< the content stays until the content is edited.
 };
 
 /// Whether this step names the project or a card.
@@ -1472,6 +1472,8 @@ struct RecoverySnapshotCard {
   RecoverySnapshotCardPrivacyMode privacy_mode; ///< That project's privacy mode.
   std::string title; ///< The card's title.
   std::string content; ///< The card's body.
+  std::vector<std::string> tags; ///< The tags kept with the card, normalized. Tags written in its
+                                 ///< content are not listed.
   std::optional<std::string>
       parent_card_id; ///< The card's parent; null for a root card. Restore keeps a parent it also
                       ///< restores, and otherwise makes the card a root.
@@ -2516,9 +2518,9 @@ Card move_card(
 );
 
 /// Tag a card.
-/// The tag is added to the card's trailing tag line, which is made when the card has none. A card
-/// that already carries the tag, anywhere in its content, is left as it is. A card in the trash or
-/// in another project is not found.
+/// The tag is kept with the card, apart from its content, which is not changed. A card that already
+/// carries the tag, kept with it or written in its content, is left as it is. A card in the trash
+/// or in another project is not found.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
 Card add_card_tag(
     holder_context& context,
@@ -2528,10 +2530,9 @@ Card add_card_tag(
 );
 
 /// Take a tag off a card.
-/// The tag is removed from the card's trailing tag line, and the line with it when it is left
-/// empty, so that the card no longer carries it. A card that does not carry the tag is left as it
-/// is. Holder does not rewrite prose, so a card that would still carry the tag in its prose is a
-/// Conflict, and is left as it is. A card in the trash or in another project is not found.
+/// A card that does not carry the tag is left as it is. Holder does not rewrite a card's content,
+/// so a tag that is written there is a Conflict, and the card is left as it is. A card in the trash
+/// or in another project is not found.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
 Card remove_card_tag(
     holder_context& context,

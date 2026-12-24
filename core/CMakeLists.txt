@@ -210,7 +210,6 @@ set(HOLDER_CORE_SOURCES
   src/card/LinkVisibility.cpp
   src/card/MilestoneRepo.cpp
   src/card/TagExtractor.cpp
-  src/card/TagLineEditor.cpp
   src/card/TagRepo.cpp
   src/git/EcdsaDerSigningCredentialProvider.cpp
   src/git/GitOps.cpp

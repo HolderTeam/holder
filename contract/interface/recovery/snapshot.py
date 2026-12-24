@@ -140,6 +140,8 @@ class RecoverySnapshotCard(Record):
     """The card's title."""
     content: str
     """The card's body."""
+    tags: list[str]
+    """The tags kept with the card, normalized. Tags written in its content are not listed."""
     parent_card_id: CardId | None
     """The card's parent; null for a root card. Restore keeps a parent it also restores, and otherwise makes
     the card a root."""

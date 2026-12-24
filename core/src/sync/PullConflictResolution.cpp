@@ -155,7 +155,12 @@ int resolve_pull_conflicts(
     }
   };
   const auto render = [](const holder::core::ParsedCardFile& card) {
-    return holder::core::render_card_front_matter(card.card, card.links, card.milestones) +
+    return holder::core::render_card_front_matter(
+               card.card,
+               card.links,
+               card.milestones,
+               card.tags
+           ) +
            card.body;
   };
 
@@ -454,7 +459,7 @@ int resolve_pull_conflicts(
       }
 
       try {
-        store.create(duplicate, parsed.body, std::nullopt, links, milestones);
+        store.create(duplicate, parsed.body, std::nullopt, links, milestones, parsed.tags);
         resolved++;
         if (preserved_count) *preserved_count = resolved;
         created_card_ids.insert(duplicate.card_id);

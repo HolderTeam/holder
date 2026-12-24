@@ -1718,7 +1718,10 @@ TEST_CASE("holderctl tags query and mutate live card tags", "[holderctl][tags]")
   );
   const auto prose = nlohmann::json::parse(read_text(prose_path));
   REQUIRE(prose["error"]["code"] == "conflict");
-  REQUIRE(prose["error"]["message"].get<std::string>().find("in its prose") != std::string::npos);
+  REQUIRE(
+      prose["error"]["message"].get<std::string>().find("written in the card's text") !=
+      std::string::npos
+  );
   REQUIRE(
       card_store.get_content(*card_store.get(prose_id)).value() == "Keep #Prose in this sentence."
   );

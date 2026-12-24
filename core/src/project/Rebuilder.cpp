@@ -141,6 +141,7 @@ struct CardRecord {
   std::string body;
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
+  std::vector<std::string> tags;
 };
 
 bool is_sha256(const std::string& value) {
@@ -422,6 +423,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     CardRecord record;
     record.card = std::move(card);
     record.body = parsed.body;
+    record.tags = parsed.tags;
     record.links = parsed.links;
     for (auto& link : record.links) {
       link.project_id = record.card.project_id;
@@ -467,17 +469,18 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
               record.card.card_id,
               record.card.project_id,
               record.card.title,
-              record.body
+              record.body,
+              record.tags
           );
         }
-        const auto extracted_tags = holder::core::extract_tags(record.body);
+        const auto tags = holder::core::card_tags(record.tags, record.body);
         tag_repo.set_tags_for_card(
             record.card.project_id,
             record.card.card_id,
-            extracted_tags,
+            tags,
             record.card.created_at
         );
-        stats.tags += extracted_tags.size();
+        stats.tags += tags.size();
 
         if (!record.milestones.empty()) {
           milestone_repo

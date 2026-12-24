@@ -1293,39 +1293,30 @@ object HolderNative {
         return kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-    /** cardId's #tags, as extracted from its body (including any added via addCardTag). */
+    /** cardId's tags: those added with addCardTag, and those written in its text. */
     fun listCardTags(projectId: String, cardId: String): List<String> =
         readLane.call { Cards.getCard(it, projectId, cardId) }.tags
 
-    /** Holder's semantic tag operation -- callers should use this instead of editing #tag text
-     * into a card's body themselves, so core stays free to change how tags are represented
-     * later without every caller changing too.
-     *
-     * Adds tag to cardId, normalized to lowercase. Writes it to the card's trailing tag line
-     * (its last non-blank line, when that line is nothing but #tags), creating one if none
-     * exists yet. A card that already carries the tag, anywhere in it, is left as it is -- a
-     * card is either tagged or it isn't, regardless of where the tag text lives. */
+    /** Adds tag to cardId, normalized to lowercase, without changing its text. A card that already
+     * carries the tag, added or written in its text, is left as it is. */
     fun addCardTag(projectId: String, cardId: String, tag: String) {
         saveLane.call { Cards.addCardTag(it, projectId, cardId, tag) }
     }
 
-    enum class RemoveTagResult { REMOVED, PRESENT_OUTSIDE_EDITABLE_TAG_LINE }
+    enum class RemoveTagResult { REMOVED, WRITTEN_IN_TEXT }
 
-    /** Removes tag from cardId, normalized to lowercase. Only ever removes text from the card's
-     * trailing tag line (see addCardTag) -- this never rewrites prose; a card that does not
-     * carry the tag is left as it is. If tag occurs only in prose, returns
-     * PRESENT_OUTSIDE_EDITABLE_TAG_LINE rather than silently failing: the card remains tagged
-     * since nothing was removed, and the caller should point the user at the text itself. */
+    /** Removes tag from cardId, normalized to lowercase. A card that does not carry it is left as
+     * it is. WRITTEN_IN_TEXT means the card stays tagged, since its text is never rewritten: the
+     * caller should point the user at the text itself. */
     fun removeCardTag(projectId: String, cardId: String, tag: String): RemoveTagResult = try {
         saveLane.call { Cards.removeCardTag(it, projectId, cardId, tag) }
         RemoveTagResult.REMOVED
     } catch (_: ConflictException) {
-        RemoveTagResult.PRESENT_OUTSIDE_EDITABLE_TAG_LINE
+        RemoveTagResult.WRITTEN_IN_TEXT
     }
 
-    /** cardId's tags, and those of them removeCardTag would take off: each is on the card's
-     * trailing tag line and nowhere else in it. A tag also written in prose stays until the
-     * content is edited, so callers should offer removal only for [HolderCardTags.removable]. */
+    /** cardId's tags, and those of them removeCardTag would take off: the ones not written in its
+     * text. Callers should offer removal only for [HolderCardTags.removable]. */
     fun cardTags(projectId: String, cardId: String): HolderCardTags {
         val card = readLane.call { Cards.getCard(it, projectId, cardId) }
         return HolderCardTags(card.tags, card.removableTags)

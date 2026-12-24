@@ -603,7 +603,7 @@ TEST_CASE("Project sync keeps external changes under the user's control", "[sync
     checkout_completed = true;
     auto wrong_id = card;
     wrong_id.card_id = trashed.card_id;
-    edited_bytes = holder::core::render_card_front_matter(wrong_id, {}, {}) + "external body";
+    edited_bytes = holder::core::render_card_front_matter(wrong_id, {}, {}, {}) + "external body";
     expected_error = "card path does not match card_id";
   }
   SECTION("an unstaged deletion is preserved") {
@@ -738,7 +738,7 @@ TEST_CASE(
   std::filesystem::create_directories((remote_root / trash_rel).parent_path());
   remote_git.write_file(
       trash_rel,
-      holder::core::render_card_front_matter(parsed.card, parsed.links, parsed.milestones) +
+      holder::core::render_card_front_matter(parsed.card, parsed.links, parsed.milestones, {}) +
           parsed.body
   );
   remote_git.stage_path(trash_rel);

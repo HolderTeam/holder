@@ -140,6 +140,8 @@ std::string describe_change(
   }
   if (before.card.links.size() != after.card.links.size()) return "Changed links";
   if (before.card.milestones.size() != after.card.milestones.size()) return "Changed milestones";
+  if (before.card.body == after.card.body && before.card.tags != after.card.tags)
+    return "Changed tags";
   const auto line = first_meaningful_line(after.card.body);
   return line.empty() ? "Edited card" : "Edited “" + line + "”";
 }

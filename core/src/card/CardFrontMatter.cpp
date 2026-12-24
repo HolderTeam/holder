@@ -1,8 +1,11 @@
 #include "card/CardFrontMatter.h"
 
+#include "card/TagExtractor.h"
+
 #include <yaml-cpp/yaml.h>
 
 #include <new>
+#include <set>
 #include <string_view>
 
 namespace holder::core {
@@ -13,12 +16,19 @@ constexpr std::string_view kLfClosingDelimiter = "\n---\n";
 constexpr std::string_view kCrlfOpeningDelimiter = "---\r\n";
 constexpr std::string_view kCrlfClosingDelimiter = "\r\n---\r\n";
 
+// Whether a YAML reader may take a tag for a boolean unless it is quoted. The emitter quotes null.
+bool reads_as_boolean(const std::string& tag) {
+  static const std::set<std::string> words{"true", "false", "yes", "no", "on", "off", "y", "n"};
+  return words.contains(tag);
+}
+
 } // namespace
 
 std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,
-    const std::vector<holder::model::Milestone>& milestones
+    const std::vector<holder::model::Milestone>& milestones,
+    const std::vector<std::string>& tags
 ) {
   YAML::Emitter out;
   out << YAML::BeginMap;
@@ -41,6 +51,12 @@ std::string render_card_front_matter(
   } else {
     out << YAML::Null;
   }
+  out << YAML::Key << "tags" << YAML::Value << YAML::Flow << YAML::BeginSeq;
+  for (const auto& tag : tags) {
+    if (reads_as_boolean(tag)) out << YAML::DoubleQuoted;
+    out << tag;
+  }
+  out << YAML::EndSeq;
   out << YAML::Key << "links" << YAML::Value << YAML::BeginSeq;
   for (const auto& link : links) {
     out << YAML::BeginMap;
@@ -145,6 +161,13 @@ ParsedCardFile parse_card_file(const std::string& raw) {
     }
     if (node["deleted_at"] && !node["deleted_at"].IsNull()) {
       card.deleted_at = node["deleted_at"].as<long long>();
+    }
+
+    if (node["tags"] && node["tags"].IsSequence()) {
+      std::vector<std::string> listed;
+      for (const auto& item : node["tags"])
+        if (item.IsScalar()) listed.push_back(item.Scalar());
+      parsed.tags = normalize_tags(listed);
     }
 
     if (node["links"] && node["links"].IsSequence()) {

@@ -194,8 +194,12 @@ AssetImportResult AssetImportService::import_file(
   updated_card.updated_at = request.now;
   const auto updated_card_blob = encode_project_blob(
       *project,
-      holder::core::render_card_front_matter(updated_card, links, parsed_card.milestones) +
-          parsed_card.body
+      holder::core::render_card_front_matter(
+          updated_card,
+          links,
+          parsed_card.milestones,
+          parsed_card.tags
+      ) + parsed_card.body
   );
 
   holder::model::ResourceBundle bundle;

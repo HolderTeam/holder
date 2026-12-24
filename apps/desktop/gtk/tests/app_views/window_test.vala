@@ -309,11 +309,21 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
     }
 }
 
+private enum TranslationLookupDisconnect { NONE, SETTINGS, REQUIREMENTS, REFRESH }
+
 private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.IPrimaryTranslationApi {
     public int primary_lookups;
     public int needs_lookups;
+    public TranslationLookupDisconnect disconnect_on_request = TranslationLookupDisconnect.NONE;
+
+    private void disconnect_once(TranslationLookupDisconnect request) throws Error {
+        if (disconnect_on_request != request) return;
+        disconnect_on_request = TranslationLookupDisconnect.NONE;
+        throw new HolderLinux.ApiError.TRANSPORT("Temporary disconnect");
+    }
 
     public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
+        disconnect_once(TranslationLookupDisconnect.SETTINGS);
         return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
     }
 
@@ -325,6 +335,7 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
         string project_id, string extraction_id
     ) throws Error {
         needs_lookups++;
+        disconnect_once(TranslationLookupDisconnect.REQUIREMENTS);
         return new HolderLinux.AutomaticPdfTranslationNeeds({}, {});
     }
 
@@ -333,6 +344,7 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
     ) throws Error {
         assert(language == "en");
         primary_lookups++;
+        if (primary_lookups == 2) disconnect_once(TranslationLookupDisconnect.REFRESH);
         return yield list_pdf_translations(project_id, extraction_id);
     }
 }
@@ -1433,7 +1445,8 @@ private void test_translate_saved_pdf_text() {
     f.destroy();
 }
 
-private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false) {
+private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false,
+    TranslationLookupDisconnect disconnect = TranslationLookupDisconnect.NONE) {
     var f = new WindowFixture();
     f.advance_to_slow_pdf_polling = slow_polling;
     var api = new WindowAutomaticTranslationApi();
@@ -1441,6 +1454,7 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
+    api.disconnect_on_request = disconnect;
     var w = f.window;
     var workspace = w.workspace_for_tests;
     var pane = workspace.asset_preview;
@@ -1455,7 +1469,8 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     assert(api.needs_lookups == 0);
     if (slow_polling) assert(wait_for_condition(() => api.pdf_text_reads >= 3));
     api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
-    assert(wait_for_condition(() => api.needs_lookups == 1));
+    var initial_needs_lookups = disconnect == TranslationLookupDisconnect.REQUIREMENTS ? 2 : 1;
+    assert(wait_for_condition(() => api.needs_lookups == initial_needs_lookups));
 
     if (change_settings) workspace.automatic_translation_settings_changed();
     var read = preview_button(pane, "Translation");
@@ -1475,7 +1490,8 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
-    assert(api.needs_lookups == (change_settings ? 2 : 1));
+    assert(api.needs_lookups == initial_needs_lookups + (change_settings ? 1 : 0));
+    assert(api.disconnect_on_request == TranslationLookupDisconnect.NONE);
     assert(read.get_mapped() && f.preview_state() == "pdf");
     assert(read.label == "English Translation");
     assert(read.get_prev_sibling() == preview_button(pane, "Text"));
@@ -3676,6 +3692,12 @@ internal void register_window_tests() {
                 () => test_open_pdf_waits_for_automatic_translation(true));
     av_add_test("/app_views/window/automatic_translation_slow_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false, true));
+    av_add_test("/app_views/window/automatic_translation_retries_after_disconnect",
+                () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REFRESH));
+    av_add_test("/app_views/window/automatic_translation_retries_settings_after_disconnect",
+                () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.SETTINGS));
+    av_add_test("/app_views/window/automatic_translation_retries_requirements_after_disconnect",
+                () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REQUIREMENTS));
     av_add_test("/app_views/window/review_ocr_during_automatic_extraction",
                 test_review_ocr_while_automatic_extraction_is_pending);
     av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));

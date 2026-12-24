@@ -13,14 +13,15 @@
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "card/TagExtractor.h"
-#include "card/TagLineEditor.h"
 #include "card/TagRepo.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <limits>
 #include <set>
 #include <string>
@@ -33,23 +34,24 @@ namespace {
 constexpr int MAX_CONTENT_PAGE = 1000;
 
 Card full_card(holder::card::CardStore& store, const holder::model::Card& card) {
-  auto content = store.get_content(card);
-  if (!content) throw NotFound("card content missing: " + card.card_id);
-  // Tags are read from the content, so a card in the trash, which the tag index leaves out, has
-  // them too.
-  Card out{card, std::move(*content), {}, {}, {}};
-  std::set<std::string> tags;
+  auto text = store.get_text(card);
+  if (!text) throw NotFound("card content missing: " + card.card_id);
+  // Tags are read from the file, so a card in the trash, which the tag index leaves out, has them
+  // too.
+  Card out{card, std::move(text->content), {}, {}, {}};
+  std::set<std::string> written;
   for (const auto& occurrence : holder::core::extract_tag_occurrences(out.content)) {
     out.tag_occurrences.push_back(
         {occurrence.tag,
          static_cast<long long>(occurrence.byte_start),
          static_cast<long long>(occurrence.byte_end)}
     );
-    tags.insert(occurrence.tag);
+    written.insert(occurrence.tag);
   }
+  auto tags = written;
+  tags.insert(text->tags.begin(), text->tags.end());
   out.tags.assign(tags.begin(), tags.end());
-  for (const auto& tag : out.tags)
-    if (holder::core::tag_removable(out.content, tag)) out.removable_tags.push_back(tag);
+  std::ranges::set_difference(tags, written, std::back_inserter(out.removable_tags));
   return out;
 }
 
@@ -136,11 +138,11 @@ Page<CardListItem> list_page(
   if (page.next_cursor) {
     out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
-  for (auto& [card, content] : page.cards) {
+  for (auto& [card, text] : page.cards) {
     CardListItem item{card, std::nullopt, std::nullopt};
     if (include_child_count)
       item.child_count = cards.count_children_not_deleted(project_id, card.card_id);
-    if (include_content) item.content = std::move(content);
+    if (include_content) item.content = std::move(text.content);
     out.items.push_back(std::move(item));
   }
   return out;
@@ -367,17 +369,39 @@ Card move(
   return read_back(store, card_id);
 }
 
+// Throws the contract's error for a tag change that could not be made.
+void check_tag_result(
+    holder::card::TagResult result,
+    const std::string& card_id,
+    const std::string& tag
+) {
+  using Result = holder::card::TagResult;
+  switch (result) {
+  case Result::InvalidTag:
+    throw InvalidArgument("not a tag: " + tag);
+  case Result::CardNotFound:
+    throw NotFound("card not found: " + card_id);
+  case Result::ContentMissing:
+    throw NotFound("card content missing: " + card_id);
+  case Result::WrittenInText:
+    throw Conflict(
+        "#" + holder::core::normalize_tag(tag) +
+        " is written in the card's text, which Holder does not rewrite; edit the text to remove it"
+    );
+  case Result::Changed:
+  case Result::Unchanged:
+    break;
+  }
+}
+
 Card add_tag(
     holder_context& context,
     const std::string& project_id,
     const std::string& card_id,
     const std::string& tag
 ) {
-  if (!holder::core::is_valid_tag(tag)) throw InvalidArgument("not a tag: " + tag);
   auto store = card_store(context);
-  live_card(store, project_id, card_id);
-  // A card that already carries the tag, anywhere in its content, is left as it is.
-  store.add_tag(card_id, tag, now_epoch_seconds());
+  check_tag_result(store.add_tag(project_id, card_id, tag, now_epoch_seconds()), card_id, tag);
   return read_back(store, card_id);
 }
 
@@ -388,23 +412,7 @@ Card remove_tag(
     const std::string& tag
 ) {
   auto store = card_store(context);
-  using Result = holder::card::RemoveTagResult;
-  switch (store.remove_live_card_tag(project_id, card_id, tag, now_epoch_seconds())) {
-  case Result::InvalidTag:
-    throw InvalidArgument("not a tag: " + tag);
-  case Result::CardNotFound:
-    throw NotFound("card not found: " + card_id);
-  case Result::ContentMissing:
-    throw NotFound("card content missing: " + card_id);
-  case Result::PresentOutsideEditableTagLine:
-    throw Conflict(
-        "the card carries #" + holder::core::normalize_tag(tag) +
-        " in its prose, which Holder does not rewrite; edit its content to remove it"
-    );
-  case Result::Removed:
-  case Result::NotPresent:
-    break;
-  }
+  check_tag_result(store.remove_tag(project_id, card_id, tag, now_epoch_seconds()), card_id, tag);
   return read_back(store, card_id);
 }
 

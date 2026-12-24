@@ -226,6 +226,7 @@ json bare_card(
       {"privacy_mode", "plain"},
       {"title", title},
       {"content", title + " body"},
+      {"tags", json::array()},
       {"parent_card_id", parent},
       {"sort_key", sort_key},
       {"created_at", 1},
@@ -309,6 +310,27 @@ TEST_CASE("Recovery capture stops before reading cards beyond its budget", "[rec
       contract::capture_recovery_snapshot(host.context, host.project_id, 1024),
       std::length_error
   );
+}
+
+TEST_CASE("A recovery snapshot keeps a card's tags", "[recovery]") {
+  Host host;
+  const auto id = host.card("Tagged", std::nullopt, std::nullopt, "Body #written");
+  contract::add_card_tag(host.context, host.project_id, id, "Worms");
+  const auto page = host.read(host.project_id, std::nullopt, 10);
+  REQUIRE(page.cards.size() == 1);
+  CHECK(page.cards[0].tags == std::vector<std::string>{"worms"});
+  CHECK(page.cards[0].content == "Body #written");
+  CHECK(card_of(page.lines[0]).at("tags") == json::array({"worms"}));
+
+  contract::RecoverySnapshotRestore request;
+  request.project_name = "Copy";
+  request.privacy_mode = contract::RecoverySnapshotRestorePrivacyMode::Plain;
+  request.snapshot = contract::capture_recovery_snapshot(host.context, host.project_id, 4096);
+  request.commit_message = "Restore a copy";
+  const auto copy = contract::restore_recovery_snapshot(host.context, request);
+  CHECK(host.read(copy.project_id).cards.at(0).tags == std::vector<std::string>{"worms"});
+  const auto counts = contract::list_project_tags(host.context, copy.project_id);
+  CHECK(counts.size() == 2);
 }
 
 TEST_CASE("A captured recovery snapshot is bounded and restores independently", "[recovery]") {
@@ -602,6 +624,8 @@ TEST_CASE("Restore refuses a snapshot it cannot read and leaves no project behin
   other_format["format"] = "something-else";
   auto missing_field = bare_card("card-1", "Card");
   missing_field.erase("sort_key");
+  auto bad_tag = bare_card("card-1", "Card");
+  bad_tag["tags"] = json::array({"two words"});
   auto bad_date = bare_card("card-1", "Card");
   bad_date["milestones"] = json::array(
       {{{"dates", json::array({{{"role", "due"}, {"date", "2026-13-40"}}})},
@@ -643,6 +667,7 @@ TEST_CASE("Restore refuses a snapshot it cannot read and leaves no project behin
            {future.dump()},
            {other_format.dump()},
            {line_of(missing_field)},
+           {line_of(bad_tag)},
            {line_of(bad_date)},
            {line_of(stray_placement)},
            {good, good},

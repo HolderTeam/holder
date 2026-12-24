@@ -151,6 +151,8 @@ data class RecoverySnapshotCard(
     val title: String,
     /** The card's body. */
     val content: String,
+    /** The tags kept with the card, normalized. Tags written in its content are not listed. */
+    val tags: List<String>,
     /** The card's parent; null for a root card. Restore keeps a parent it also restores, and otherwise makes the card a root. */
     val parentCardId: String? = null,
     /** The card's place among its siblings; lower comes first. */

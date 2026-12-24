@@ -601,7 +601,7 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
   std::filesystem::create_directories((project_root / card.rel_path).parent_path());
   const std::string card_body = "Check the boiler.\n";
   std::ofstream card_file(project_root / card.rel_path, std::ios::binary);
-  card_file << holder::core::render_card_front_matter(card, {}, {}) << card_body;
+  card_file << holder::core::render_card_front_matter(card, {}, {}, {}) << card_body;
   card_file.close();
 
   holder::model::Location location;
@@ -866,7 +866,7 @@ TEST_CASE("Asset import encrypts durable manifests and card updates", "[asset][p
       holder::privacy::encrypt_project_blob(
           project.project_id,
           *project.project_key_id,
-          holder::core::render_card_front_matter(card, {}, {}) + "Secret body\n"
+          holder::core::render_card_front_matter(card, {}, {}, {}) + "Secret body\n"
       )
   );
 
