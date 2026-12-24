@@ -46,6 +46,7 @@ class CardAutosaverTest {
         retry: List<Long> = listOf(30),
         tag: String? = null,
         recoveryKey: String? = null,
+        store: EditorRecoveryStore = this.store,
     ) = CardAutosaver(
         scope = scope,
         writer = writer,
@@ -305,6 +306,34 @@ class CardAutosaverTest {
         // The card was edited since.
         assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
         assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun stoppingBeforeTheOldCopyIsRemovedNeverCreatesTheCardTwice() = runBlocking {
+        // An old copy that can't be removed is what stopping there leaves behind.
+        val stuck = object : EditorRecoveryStore(dir) {
+            override fun remove(key: String) {
+                if (!key.startsWith("new_") && key != "k1") super.remove(key)
+            }
+        }
+        writer.failTags = 1
+        val saver = autosaver(cardId = null, tag = "soil", retry = listOf(60_000), store = stuck)
+        saver.onEdited(snap("Worms"))
+        assertFalse(saver.flush())
+        assertEquals(2, store.all().size)
+        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.all { it.saved })
+        assertEquals(listOf("create: Worms", "tag new-1: soil", "tag new-1: soil"), writer.calls)
+        assertTrue(store.all().isEmpty())
+
+        // The same while replaying.
+        writer.calls.clear()
+        store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, "soil"))
+        writer.failTags = 1
+        RecoveryReplay.replay(stuck, writer) { _, _ -> null }
+        assertEquals(2, store.all().size)
+        RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }
+        assertEquals(listOf("create: Worms", "tag new-2: soil", "tag new-2: soil"), writer.calls)
         assertTrue(store.all().isEmpty())
     }
 

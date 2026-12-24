@@ -19,7 +19,7 @@ import org.json.JSONObject
  * Not project state (see "flat files are the source of truth"): these are transient copies of
  * typing in flight; the card file is still the record once saved.
  */
-class EditorRecoveryStore(private val dir: File) {
+open class EditorRecoveryStore(private val dir: File) {
 
     data class Draft(
         /** File key: [keyFor] for an existing card, [newCardKey] for one not created yet. */
@@ -63,7 +63,7 @@ class EditorRecoveryStore(private val dir: File) {
 
     fun read(key: String): Draft? = parse(key, fileFor(key))
 
-    fun remove(key: String) {
+    open fun remove(key: String) {
         fileFor(key).delete()
     }
 

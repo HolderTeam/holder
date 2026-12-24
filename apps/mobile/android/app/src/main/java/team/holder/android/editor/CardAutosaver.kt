@@ -230,10 +230,12 @@ class CardAutosaver(
                 val created = writer.create(projectId, snap.title, snap.content, parentCardId)
                 cardId = created
                 // The copy so far was keyed as a new card; from now on it's keyed by the card.
-                // The new one is written first, so there is always one while something is unsaved.
+                // The old one first learns which card that is: if Android stops the app before it's
+                // removed, the next start must not create the card again.
+                lastSaved = snap
+                writeRecovery()
                 val oldKey = recoveryKey
                 recoveryKey = EditorRecoveryStore.keyFor(projectId, created)
-                lastSaved = snap
                 if (pendingTag != null || latest != snap) writeRecovery()
                 runCatching { store.remove(oldKey) }
                 onCardCreated(created)

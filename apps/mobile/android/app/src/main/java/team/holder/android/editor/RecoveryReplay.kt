@@ -56,10 +56,12 @@ object RecoveryReplay {
     }
 
     /** Now that the text is in [cardId], keeps the copy only for its tag, where that card's editor
-     * looks for it. If that can't be written the old copy goes too: a lost tag is better than the
-     * text being saved again, over later edits or as a second card. */
+     * looks for it. The old copy is marked first, in case Android stops the app before it's removed.
+     * If the new one can't be written the old one goes too: a lost tag is better than the text
+     * being saved again, over later edits or as a second card. */
     private fun keepOnlyTag(store: EditorRecoveryStore, draft: EditorRecoveryStore.Draft, cardId: String): EditorRecoveryStore.Draft {
         val copy = draft.copy(key = EditorRecoveryStore.keyFor(draft.projectId, cardId), cardId = cardId, textSaved = true)
+        if (copy.key != draft.key) runCatching { store.write(copy.copy(key = draft.key)) }
         val written = runCatching { store.write(copy) }.isSuccess
         if (!written || copy.key != draft.key) runCatching { store.remove(draft.key) }
         return copy
