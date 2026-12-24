@@ -18,7 +18,10 @@ CUTOFFS = (1, 3, 5, 10)
 SUGGESTIONS = 50
 HIDDEN_TITLE = "-"
 """A title can't be empty; this one has no words."""
-HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)[ \t]*#*[ \t]*$")
+HEADING = re.compile(r"^#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+"""A run of #s closes a heading only after a space: "# Learn C#" is titled "Learn C#"."""
+LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+RESOURCE_ID = re.compile(r"(holder://resource/)[\w-]+")
 Call = Callable[..., Any]
 
 
@@ -105,8 +108,8 @@ def has_tags_to_hide(card: dict[str, Any]) -> bool:
 
 
 def opening(content: str) -> str:
-    """The first line with any words, without its Markdown markers."""
-    lines = (line.strip().lstrip("#>*-+ \t") for line in content.split("\n"))
+    """The first line with any words, without its Markdown markers or its links' addresses."""
+    lines = (LINK.sub(r"\1", line).strip().lstrip("#>*-+ \t") for line in content.split("\n"))
     return next((line for line in lines if any(c.isalnum() for c in line)), "")
 
 
@@ -121,9 +124,11 @@ def cards_of(call: Call, project_id: str) -> Iterator[dict[str, Any]]:
 
 
 def sample(cards: Iterable[dict[str, Any]], count: int | None, seed: int) -> list[dict[str, Any]]:
-    """The same cards for the same seed. A copy's card IDs are new, so their text orders them."""
+    """The same cards for the same seed. A copy's card IDs are new, so their text orders them, less
+    the IDs of its attachments, which are new too."""
     def key(card: dict[str, Any]) -> bytes:
-        return hashlib.sha256(f"{seed}\0{card['title']}\0{card['content']}".encode()).digest()
+        content = RESOURCE_ID.sub(r"\1", card["content"])
+        return hashlib.sha256(f"{seed}\0{card['title']}\0{content}".encode()).digest()
     return sorted(cards, key=key)[:count]
 
 
@@ -222,7 +227,8 @@ class Evaluation:
             try:
                 self.call("update_card", project_id=self.project_id, card_id=card["card_id"],
                           update={"title": HIDDEN_TITLE, "content": content})
-                phrases = [phrase["key"].split() for phrase in
+                # Read as the title is, so the "of" inside a phrase doesn't count against it.
+                phrases = [self.title_words(phrase["text"]) for phrase in
                            self.ask("get_card_keyphrases", card["card_id"], limit=3)["keyphrases"]]
             finally:
                 self.restore(card)

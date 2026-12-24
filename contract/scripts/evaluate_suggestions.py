@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -28,12 +29,24 @@ from holder_capi import Core
 from test_support.contract import extract
 from test_support.suggestion_evaluation import CUTOFFS, evaluate
 
+PREPARING_SECONDS = 600
+"""Holder prepares the whole snapshot before it sends any of it."""
+
+
+def clean_up_when_stopped() -> None:
+    """Being terminated, or losing the terminal, ends the script as an error does, so the readable
+    copy is deleted."""
+    for name in ("SIGTERM", "SIGHUP"):
+        if number := getattr(signal, name, None):
+            signal.signal(number, lambda received, _frame: sys.exit(128 + received))
+
 
 def download(name: str, path: Path, url: str | None) -> None:
     """The project's live cards as a recovery snapshot, from the running app."""
     from holder import Holder
 
-    with Holder(url=url, token=os.environ["HOLDER_TOKEN"]) if url else Holder() as holder:
+    address = {"url": url, "token": os.environ["HOLDER_TOKEN"]} if url else {}
+    with Holder(**address, timeout=PREPARING_SECONDS) as holder:
         project = holder.projects.get(name=name)
         with path.open("xb") as output:
             # The public download is capped at 2 MiB; this is the stream copy_project_to uses.
@@ -94,6 +107,7 @@ def main() -> int:
     if os.environ.get("CI"):
         parser.error("this reads someone's own cards, so it doesn't run in CI")
 
+    clean_up_when_stopped()
     with tempfile.TemporaryDirectory(prefix="holder-evaluation-") as folder:
         snapshot = Path(folder) / "snapshot.jsonl"
         download(arguments.project, snapshot, arguments.url)

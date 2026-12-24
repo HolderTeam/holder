@@ -2,13 +2,16 @@
 
 import json
 import os
+import signal
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from holder_capi import Core
 from test_support.contract import extract
-from test_support.suggestion_evaluation import evaluate
+from test_support.suggestion_evaluation import Evaluation, evaluate, opening, sample, without_title
 
 IR = extract(Path(__file__).resolve().parents[2], "interface")
 
@@ -70,3 +73,53 @@ def test_hidden_tags_and_titles_are_scored_and_put_back(core):
     written = json.dumps(report).lower()
     assert not any(word in written for word in ("compost", "worms", "accounts", "allotment", "ledger", "evaluated"))
     assert evaluate(core.call, project, "en") == report
+
+
+def test_a_title_ending_in_a_hash_is_hidden():
+    assert without_title("# Learn C#\n\nBody", "Learn C#") == "Body"
+    assert without_title("## Notes ##\n\nBody", "Notes") == "Body"
+    assert without_title("# Other\n\nBody", "Notes") == "# Other\n\nBody"
+
+
+def test_the_opening_line_leaves_out_link_addresses():
+    assert opening("![](holder://resource/r1)\n\n- See [the shed](https://example.org/plans) first") == "See the shed first"
+
+
+def test_a_seed_picks_the_same_cards_from_every_copy():
+    def copy(resource_id):
+        return [{"title": f"Card {n}", "content": f"![Photo](holder://resource/{resource_id}-{n}) {n}"} for n in range(20)]
+
+    def picked(resource_id):
+        return [card["title"] for card in sample(copy(resource_id), 5, 0)]
+
+    assert picked("first") == picked("second")
+
+
+def test_a_phrase_isnt_marked_down_for_the_words_titles_leave_out(core):
+    project = core.create_project("Phrases")
+    text = "The history of Rome is long. Every history of Rome starts with a wolf."
+    core.call("create_card", project_id=project, card={"title": "History of Rome", "content": text})
+    asked = Evaluation(core.call, project, "en").titles(Evaluation(core.call, project, "en").cards())
+    assert asked["approaches"]["best_keyphrase"]["f1"] == 1.0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such signals")
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGHUP"])
+def test_being_stopped_deletes_the_readable_copy(tmp_path, name):
+    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    code = f"""
+import sys, tempfile, time
+sys.path.insert(0, {str(scripts)!r})
+from evaluate_suggestions import clean_up_when_stopped
+clean_up_when_stopped()
+with tempfile.TemporaryDirectory(dir={str(tmp_path)!r}) as folder:
+    print(folder, flush=True)
+    time.sleep(60)
+"""
+    script = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
+    folder = Path(script.stdout.readline().strip())
+    assert folder.is_dir()
+    script.send_signal(getattr(signal, name))
+    assert script.wait(timeout=30) == 128 + getattr(signal, name)
+    script.stdout.close()
+    assert not folder.exists()
