@@ -103,6 +103,11 @@ if(WIN32)
     NOMINMAX
   )
 endif()
+if(APPLE)
+  # Apple's libc++ has std::jthread and std::stop_token, but hides them until LLVM 20. They are
+  # header-only, so this needs no extra library.
+  add_compile_definitions(_LIBCPP_ENABLE_EXPERIMENTAL)
+endif()
 
 # Sensible defaults for a service-like binary
 if(NOT CMAKE_BUILD_TYPE)
