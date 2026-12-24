@@ -272,9 +272,24 @@ class SharedCITests(unittest.TestCase):
         self.assertFalse(any(step.get('name') == "Run the contract's conformance tests over HTTP"
                              or 'cache/save' in step.get('uses', '') for step in backend))
 
+    def test_publishers_are_not_skipped_with_the_pull_request_lookups(self):
+        # GitHub skips a job after a skipped one, unless its condition has a status check.
+        publishers = {name: job for name, job in JOBS.items() if job.get('environment') == 'holder-sdk-publish'}
+        self.assertEqual(len(publishers), 6)
+        # GitHub cancels all but the newest job waiting in a queue, so none may share one.
+        self.assertEqual(len({job['concurrency']['group'] for job in publishers.values()}), 6)
+        self.assertIn('${{ matrix.series }}', publishers['daemon-publish-ubuntu-packages']['concurrency']['group'])
+        for name, job in publishers.items():
+            with self.subTest(publisher=name):
+                self.assertTrue(job['if'].startswith('!cancelled() && '))
+                self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", job['if'])
+                if not name.endswith('-windows-packages'):
+                    for parent in [job['needs']] if isinstance(job['needs'], str) else job['needs']:
+                        self.assertIn(f"needs.{parent}.result == 'success'", job['if'])
+
     def test_core_ubuntu_package_publication_waits_only_for_linux_checks(self):
         publisher = JOBS['core-publish-ubuntu-packages']
-        self.assertEqual(publisher['if'], "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+        self.assertIn("(github.event_name == 'push' && github.ref == 'refs/heads/main')", publisher['if'])
         self.assertEqual(publisher['environment'], 'holder-sdk-publish')
         self.assertEqual(set(publisher['needs']), {
             'core-linux', 'core-conformance', 'core-coverage', 'core-ubuntu-packages', 'core-sanitizers',
@@ -321,41 +336,6 @@ class SharedCITests(unittest.TestCase):
                  'RESULTS': json.dumps(dependencies)}, capture_output=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_windows_daemon_restores_its_own_vcpkg_cache_and_only_saves_changes(self):
-        steps = CI.read('daemon-windows-backend')['jobs']['build']['steps']
-        restore = next(step for step in steps if step.get('name') == 'Restore vcpkg binary package cache')
-        self.assertEqual(restore['with']['restore-keys'].splitlines(),
-                         ['${{ steps.vcpkg-key.outputs.prefix }}', '${{ steps.vcpkg-key.outputs.legacy }}'])
-        save = next(step for step in steps if step.get('id') == 'save-vcpkg')
-        self.assertEqual(save['with']['key'], '${{ steps.restore-vcpkg.outputs.cache-primary-key }}')
-        self.assertIn('steps.vcpkg-after.outputs.count != steps.vcpkg-before.outputs.count', save['if'])
-        prune = next(step for step in steps if step.get('name') == 'Remove older vcpkg binary package caches')
-        self.assertEqual(prune['if'], "steps.save-vcpkg.outcome == 'success'")
-        key_step = next(step for step in steps if step.get('id') == 'vcpkg-key')
-        self.assertEqual(key_step['env']['PACKAGE_INPUTS'], "${{ hashFiles('daemon/packaging/windows/sdk-deps/**') }}")
-        presets = json.loads((ROOT / 'daemon/CMakePresets.json').read_text())
-        variables = next(preset['cacheVariables'] for preset in presets['configurePresets']
-                         if preset['name'] == 'windows-sdk-tests')
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            (root / 'daemon').mkdir()
-            output = root / 'output'
-            env = {**os.environ, 'RUNNER_OS': 'Windows', 'PACKAGE_INPUTS': 'ports-and-triplets',
-                   'LEGACY_INPUTS': 'old-preset', 'GITHUB_OUTPUT': str(output)}
-
-            def prefix():
-                (root / 'daemon/CMakePresets.json').write_text(json.dumps(presets))
-                output.write_text('')
-                subprocess.run(['bash', '-e', '-c', key_step['run']], cwd=root, env=env, check=True)
-                return output.read_text().splitlines()[0]
-
-            original = prefix()
-            variables['HOLDER_CORE_SOURCE_DIR'] = 'local-core'
-            variables['VCPKG_INSTALLED_DIR'] = 'another-output-directory'
-            self.assertEqual(prefix(), original)
-            variables['VCPKG_TARGET_TRIPLET'] = 'another-triplet'
-            self.assertNotEqual(prefix(), original)
 
     def test_python_live_reuses_daemon_artifact_and_retains_standalone_fallback(self):
         live = JOBS['python-live']

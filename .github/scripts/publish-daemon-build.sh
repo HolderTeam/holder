@@ -41,6 +41,4 @@ A development build: see the README. Each archive's SHA-256 checksum is in the .
 
 gh release create "$tag" --repo "$repo" --target main --draft --prerelease --latest=false \
   --title "$(date -u +%Y-%m-%d-%H-%M) Daemon (Linux) ${key##*-}" --notes "$notes" "$dir"/*
-read -r id draft < <(release)
-gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false > /dev/null
-echo "Published https://github.com/$repo/releases/tag/$tag"
+"$(dirname "$0")/publish-sdk-draft.sh" "$tag"

@@ -33,8 +33,4 @@ notes="Core Ubuntu 24.04 and 26.04 packages built from HolderTeam/holder commit 
 gh release create "$tag" --repo "$repo" --target main --draft --prerelease --latest=false \
   --title "$(date -u +%Y-%m-%d-%H-%M) Core Ubuntu packages ${tree:0:12}" --notes "$notes" \
   "$dir"/*.deb "$dir"/libholder-{noble,resolute}.sha256
-existing=$(release)
-read -r id draft <<< "$existing"
-[[ -n "$id" && "$draft" == true ]]
-gh api -X PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false > /dev/null
-echo "Published https://github.com/$repo/releases/tag/$tag"
+"$(dirname "$0")/publish-sdk-draft.sh" "$tag"

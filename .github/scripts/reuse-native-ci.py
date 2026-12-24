@@ -31,7 +31,7 @@ SOURCE_INPUTS = {
 
 
 # Inputs that only one platform's jobs use, such as the MSVC setup on Windows.
-PLATFORM_INPUTS = {'windows': ('.github/actions/msvc-env',)}
+PLATFORM_INPUTS = {'windows': ('.github/actions/msvc-env', '.github/actions/windows-packages')}
 
 
 def source_inputs(suite, platform):
