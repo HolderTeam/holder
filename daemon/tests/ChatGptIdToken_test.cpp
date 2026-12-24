@@ -1,3 +1,4 @@
+#include "ChatGptTestTokens.h"
 #include "auth/chatgpt/IdToken.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -51,6 +52,24 @@ std::string sign(const jwt::builder<jwt::default_clock, jwt::traits::nlohmann_js
 }
 
 } // namespace
+
+namespace holder::test::chatgpt {
+
+std::string issuer_keys() { return jwks(); }
+
+std::string signed_id_token(
+    const std::string& client_id,
+    const std::string& nonce,
+    const std::string& subject
+) {
+  return sign(claims()
+                  .set_audience(client_id)
+                  .set_subject(subject)
+                  .set_payload_claim("nonce", jwt::claim(nonce))
+                  .set_expires_at(jwt::default_clock{}.now() + 5min));
+}
+
+} // namespace holder::test::chatgpt
 
 TEST_CASE("ChatGPT ID token validates against the issuer's RSA JWK", "[chatgpt-auth]") {
   const auto token = sign(claims().set_expires_at(jwt::default_clock{}.now() + 5min));
