@@ -73,21 +73,21 @@ std::string head_reference_name(git_repository* repo) {
 Json snapshot(holder::core::Fs& fs, const std::filesystem::path& path) {
   if (!fs.exists(path)) return nullptr;
   const auto bytes = fs.read_file(path);
-  // Byte arrays also work with the project's minimum nlohmann-json version and
-  // never interpret encrypted blobs or the Git index as UTF-8 text.
-  return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
+  // Binary, as an array would hold each byte as a JSON value of its own, and a string must be
+  // UTF-8.
+  return Json::binary({bytes.begin(), bytes.end()});
 }
 
 Json bytes_json(const std::optional<std::string>& bytes) {
   if (!bytes) return nullptr;
-  return std::vector<std::uint8_t>(bytes->begin(), bytes->end());
+  return Json::binary({bytes->begin(), bytes->end()});
 }
 
 void restore(holder::core::Fs& fs, const std::filesystem::path& path, const Json& data) {
   if (data.is_null()) {
     if (fs.exists(path)) fs.remove(path);
   } else {
-    const auto bytes = data.get<std::vector<std::uint8_t>>();
+    const auto& bytes = data.get_binary();
     fs.create_directories(path.parent_path());
     const std::string content(bytes.begin(), bytes.end());
     fs.write_file(path, content);
@@ -152,7 +152,7 @@ bool is_operation_commit(git_repository* repo, const git_oid& oid, const Json& s
     }
     if (result == GIT_ENOTFOUND) return false;
     check(result);
-    const auto bytes = file.at("after").get<std::vector<std::uint8_t>>();
+    const auto& bytes = file.at("after").get_binary();
     git_oid expected{};
     check(git_odb_hash(&expected, bytes.data(), bytes.size(), GIT_OBJECT_BLOB));
     if (!git_oid_equal(&expected, git_tree_entry_id(entry.get()))) return false;
@@ -268,7 +268,7 @@ void recover_journal(
     Repository& repository,
     const Json& saved
 ) {
-  if (saved.at("version") != 2) throw std::runtime_error("unsupported card mutation journal");
+  if (saved.at("version") != 3) throw std::runtime_error("unsupported card mutation journal");
   if (!repository.repo) {
     restore_original_files(fs, root, saved);
     return;
@@ -321,7 +321,7 @@ CardMutation::CardMutation(
   auto& s = *state_;
   if (fs.exists(s.repository.journal(root)))
     throw std::runtime_error("card mutation recovery required");
-  s.saved = {{"version", 2}, {"files", Json::object()}, {"head", nullptr}, {"index", nullptr}};
+  s.saved = {{"version", 3}, {"files", Json::object()}, {"head", nullptr}, {"index", nullptr}};
   // Every path is checked before anything is read or the journal is written, so a link refused
   // here leaves nothing to recover.
   for (const auto& path : paths)
@@ -363,8 +363,8 @@ void CardMutation::begin() {
   auto& s = *state_;
   const auto path = s.repository.journal(s.root);
   const auto temporary = path.string() + ".tmp";
-  const auto bytes = Json::to_msgpack(s.saved);
-  const std::string content(bytes.begin(), bytes.end());
+  std::string content;
+  Json::to_msgpack(s.saved, content);
   s.fs.write_file(temporary, content);
   if (s.fs.read_file(temporary) != content)
     throw std::runtime_error("incomplete card recovery journal");
@@ -475,15 +475,17 @@ void commit_project_mutation(
   CardMutation mutation(fs, project.root_path, paths, file_changes);
   try {
     mutation.begin();
+    std::vector<std::filesystem::path> removed;
     for (const auto& path : deletions) {
       fs.remove(git.repo_dir() / path);
-      git.remove_path(path);
+      removed.push_back(path);
     }
     for (const auto& [from, to] : renames) {
       fs.create_directories((git.repo_dir() / to).parent_path());
       fs.rename(git.repo_dir() / from, git.repo_dir() / to);
-      git.remove_path(from);
+      removed.push_back(from);
     }
+    git.remove_paths(removed);
     std::vector<std::string> staged;
     for (const auto& [path, bytes] : writes) {
       git.write_file(path, bytes);

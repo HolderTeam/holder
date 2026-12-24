@@ -115,6 +115,8 @@ class GitRepo {
   void stage_paths(const std::vector<std::filesystem::path>& relative_paths);
   // Stage a deletion (relative to repo root).
   void remove_path(const std::filesystem::path& relative_path);
+  // Stage many deletions in one open/write of the index, as stage_paths does.
+  void remove_paths(const std::vector<std::filesystem::path>& relative_paths);
 
   // Create a commit from current index (tree).
   // If it's the first commit, parent list is empty.

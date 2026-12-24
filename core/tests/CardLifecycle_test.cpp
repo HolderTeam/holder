@@ -1030,6 +1030,62 @@ TEST_CASE(
   REQUIRE(static_cast<bool>(f.cards.get(parent_id)->deleted_at) == landed);
 }
 
+TEST_CASE("An interrupted Empty Trash is undone or kept as a whole", "[cardstore][lifecycle]") {
+  Fixture f;
+  f.add(before_id);
+  const std::vector<std::string> ids{parent_id, child_id, after_id};
+  for (const auto& id : ids) {
+    f.add(id);
+    f.store.trash(id, 5);
+  }
+  const std::filesystem::path root = f.project.root_path;
+  // The journal must keep any bytes, not only text.
+  const std::string binary("\0\x7f\x80\xff\n", 5);
+  const auto first = holder::core::card_trash_rel_path(ids[0]);
+  f.git.real.write_file(first, binary);
+  f.git.real.stage_path(first);
+  f.git.real.commit("Binary");
+
+  std::vector<std::string> paths;
+  std::map<std::string, std::optional<std::string>> changes;
+  std::map<std::string, std::string> original;
+  for (const auto& id : ids) {
+    paths.push_back(holder::core::card_trash_rel_path(id));
+    changes[paths.back()] = std::nullopt;
+    original[paths.back()] = f.bytes(id, true);
+  }
+  bool landed = false;
+  {
+    holder::card::CardMutation mutation(f.fs, root, paths, changes);
+    mutation.begin();
+    const auto raw = f.fs.read_file(root / ".git/holder-card-mutation");
+    const auto saved = nlohmann::json::from_msgpack(raw.begin(), raw.end());
+    REQUIRE(saved["files"][first]["before"].is_binary());
+    REQUIRE(saved["index"].is_binary());
+    SECTION("while its files are being deleted") {
+      f.fs.remove(root / paths[0]);
+      f.fs.remove(root / paths[1]);
+    }
+    SECTION("after its commit") {
+      for (const auto& path : paths)
+        f.fs.remove(root / path);
+      f.git.real.open_or_init(root);
+      f.git.real.remove_paths({paths.begin(), paths.end()});
+      f.git.real.commit("Empty Trash");
+      landed = true;
+    }
+    // Deliberately leave the durable journal, as abrupt termination would.
+  }
+  const auto head = f.head();
+  REQUIRE(f.store.get_content(*f.cards.get(before_id)));
+  REQUIRE_FALSE(holder::card::CardMutation::pending(root));
+  REQUIRE(f.head() == head);
+  for (const auto& path : paths) {
+    REQUIRE(f.fs.exists(root / path) != landed);
+    if (!landed) REQUIRE(f.fs.read_file(root / path) == original[path]);
+  }
+}
+
 TEST_CASE(
     "Rebuilding inside an import transaction does not consume a recovery journal",
     "[cardstore][lifecycle]"

@@ -22,6 +22,7 @@ class RecordingGitOps final : public holder::git::GitOps {
   std::filesystem::path opened_repo;
   std::filesystem::path last_path;
   std::vector<std::filesystem::path> staged_paths;
+  std::vector<std::filesystem::path> removed_paths;
   std::string last_name;
   std::string last_url;
   std::string last_message;
@@ -53,6 +54,7 @@ class RecordingGitOps final : public holder::git::GitOps {
     last_path = relative_path;
   }
   void remove_path(const std::filesystem::path& relative_path) override {
+    removed_paths.push_back(relative_path);
     last_path = relative_path;
   }
   void commit(const std::string& message) override { last_message = message; }
@@ -169,7 +171,7 @@ TEST_CASE("ExecutorGitOps delegates all operations through SerialExecutor", "[gi
   REQUIRE(git.repo_dir() == std::filesystem::path("/tmp/repo"));
 }
 
-TEST_CASE("ExecutorGitOps stages a batch in order through the default adapter", "[git][executor]") {
+TEST_CASE("ExecutorGitOps stages and removes a batch in order", "[git][executor]") {
   holder::core::SerialExecutor executor("git-executor-test");
   RecordingGitOps inner;
   holder::git::ExecutorGitOps git(inner, executor);
@@ -179,6 +181,8 @@ TEST_CASE("ExecutorGitOps stages a batch in order through the default adapter", 
   const std::vector<std::filesystem::path> paths{"cards/b.md", "cards/a.md", "cards/c.md"};
   git.stage_paths(paths);
   CHECK(inner.staged_paths == paths);
+  git.remove_paths(paths);
+  CHECK(inner.removed_paths == paths);
 }
 
 TEST_CASE(

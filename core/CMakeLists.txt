@@ -54,7 +54,7 @@ endif()
 
 find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
-find_package(nlohmann_json 3.6.0 REQUIRED)
+find_package(nlohmann_json 3.8.0 REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(spdlog REQUIRED)
 
