@@ -932,8 +932,8 @@ RouteDispatchResult execute_cloud_post_path(
         std::optional<std::string> candidate_output;
         if (plan) {
           const auto run_plan = [&](const std::string& token) {
-            return plan->sessions.plan_client()
-                .run(token, candidate->id, prompt_full, [&](std::string_view delta) {
+            return plan->sessions
+                .run_plan(token, candidate->id, prompt_full, [&](std::string_view delta) {
                   plan_output_started = true;
                   send_event(
                       daemon_events::make_chunk,

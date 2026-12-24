@@ -212,14 +212,17 @@ oauth::CallbackReply SessionManager::receive(
     }
   }
   std::optional<std::pair<std::string, std::string>> uncommitted_grant;
+  const auto discard_uncommitted_grant = [&] {
+    if (uncommitted_grant) discard_grant(uncommitted_grant->first, uncommitted_grant->second);
+  };
   try {
-    auto result = client_.exchange(attempt, *callback);
-    uncommitted_grant.emplace(result.registration.client_id, result.tokens.refresh_token);
-    const auto& [client_id, refresh_token] = *uncommitted_grant;
+    auto result = client_.exchange(attempt, *callback, [&](const auto& client, const auto& token) {
+      uncommitted_grant.emplace(client, token);
+    });
     std::unique_lock lock(state_mutex_);
     if (!progress_ || progress_->id != id || progress_->status != SignInStatus::Pending) {
       lock.unlock();
-      discard_grant(client_id, refresh_token);
+      discard_uncommitted_grant();
       return {400, "Sign-in was cancelled. Return to Holder.", true};
     }
     auto next = load_locked();
@@ -228,7 +231,7 @@ oauth::CallbackReply SessionManager::receive(
         account->registration.subject != result.registration.subject) {
       finish_locked(SignInStatus::Failed, "The provider returned a different account.");
       lock.unlock();
-      discard_grant(client_id, refresh_token);
+      discard_uncommitted_grant();
       return {400, "Sign-in failed. Return to Holder for details.", true};
     }
     const auto expires_at = api::support::now_epoch_seconds() + result.tokens.expires_in;
@@ -239,7 +242,11 @@ oauth::CallbackReply SessionManager::receive(
         std::move(result.tokens),
         expires_at
     };
-    next.active_client_id = session.registration.client_id;
+    const auto active = find_account(next, next.active_client_id);
+    if (allows_plan_use || active == next.accounts.end() || active->needs_sign_in ||
+        !active->tokens.allows_plan_use()) {
+      next.active_client_id = session.registration.client_id;
+    }
     if (account == next.accounts.end()) {
       next.accounts.push_back(std::move(session));
     } else {
@@ -253,6 +260,7 @@ oauth::CallbackReply SessionManager::receive(
     );
     return {200, "Sign-in completed. You can return to Holder.", true};
   } catch (const OAuthError& error) {
+    discard_uncommitted_grant();
     std::lock_guard lock(state_mutex_);
     if (!progress_ || progress_->id != id || progress_->status != SignInStatus::Pending) {
       return {400, "Sign-in was cancelled. Return to Holder.", true};
@@ -268,7 +276,7 @@ oauth::CallbackReply SessionManager::receive(
     }
     finish_locked(SignInStatus::Failed, error.what());
   } catch (const std::exception&) {
-    if (uncommitted_grant) discard_grant(uncommitted_grant->first, uncommitted_grant->second);
+    discard_uncommitted_grant();
     std::lock_guard lock(state_mutex_);
     if (progress_ && progress_->id == id && progress_->status == SignInStatus::Pending) {
       finish_locked(SignInStatus::Failed, "Could not save the provider sign-in.");
@@ -341,6 +349,9 @@ std::string SessionManager::access_token() { return authorization().access_token
 
 SessionAuthorization SessionManager::authorization(const SessionAuthorization* rejected) {
   std::lock_guard renewal_lock(refresh_mutex_);
+  if (stopping_.load()) {
+    throw PlanError("provider_request_cancelled", "The daemon is shutting down.");
+  }
   std::unique_lock lock(state_mutex_);
   auto& sessions = load_locked();
   const auto account = find_account(sessions, sessions.active_client_id);
@@ -404,12 +415,21 @@ SessionAuthorization SessionManager::authorization(const SessionAuthorization* r
 
 std::vector<PlanModel> SessionManager::plan_models(SessionAuthorization& session) {
   try {
-    return plan_.models(session.access_token);
+    return plan_.models(session.access_token, &stopping_);
   } catch (const PlanError& error) {
     if (error.code != "provider_authentication_failed") throw;
   }
   session = authorization(&session);
-  return plan_.models(session.access_token);
+  return plan_.models(session.access_token, &stopping_);
+}
+
+std::string SessionManager::run_plan(
+    const std::string& access_token,
+    const std::string& model,
+    const std::string& prompt,
+    const PlanClient::TextDelta& on_delta
+) {
+  return plan_.run(access_token, model, prompt, on_delta, &stopping_);
 }
 
 } // namespace holder::auth::chadjeopardy
