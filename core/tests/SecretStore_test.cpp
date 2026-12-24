@@ -7,13 +7,17 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -182,6 +186,44 @@ TEST_CASE(
 
   REQUIRE_NOTHROW(holder::ai::recover_ai_provider_credentials_from_secret_store(db, *store));
   REQUIRE(repo.get("switchyard")->updated_at == 240);
+}
+
+TEST_CASE("SecretStore keeps every secret saved at the same time", "[privacy]") {
+  constexpr int kEach = 20;
+  const auto dir = holder::test::make_temp_dir();
+  // Several stores on the same files, as in the daemon.
+  std::vector<std::unique_ptr<holder::privacy::SecretStore>> stores;
+  for (int i = 0; i < 4; ++i)
+    stores.push_back(holder::privacy::make_encrypted_file_secret_store_for_tests(dir / "server"));
+  // Creates the key that encrypts them.
+  stores[0]->set("service", "first", "secret", "", 1, 1);
+
+  std::atomic<int> failures{0};
+  std::vector<std::thread> threads;
+  for (std::size_t i = 0; i < stores.size(); ++i)
+    threads.emplace_back([&, i] {
+      for (int n = 0; n < kEach; ++n) {
+        const auto account = std::to_string(i) + "-" + std::to_string(n);
+        try {
+          stores[i]->set("service", account, "secret-" + account, "", 1, 1);
+          if (!stores[i]->get("service", account)) ++failures;
+        } catch (const std::exception&) {
+          ++failures;
+        }
+      }
+    });
+  for (auto& thread : threads)
+    thread.join();
+
+  REQUIRE(failures == 0);
+  REQUIRE(stores[0]->list("service").size() == stores.size() * kEach + 1);
+  for (std::size_t i = 0; i < stores.size(); ++i)
+    for (int n = 0; n < kEach; ++n) {
+      const auto account = std::to_string(i) + "-" + std::to_string(n);
+      const auto stored = stores[0]->get("service", account);
+      REQUIRE(stored.has_value());
+      REQUIRE(stored->secret == "secret-" + account);
+    }
 }
 
 TEST_CASE("SecretStore handles sanitized filenames and tolerant metadata edge cases", "[privacy]") {

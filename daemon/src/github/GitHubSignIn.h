@@ -93,6 +93,13 @@ class GitHubSignIn {
       std::chrono::seconds interval,
       long long expires_at
   );
+  // Whose tokens these are, or nothing once stopped. The code is spent by now, so a passing
+  // problem is waited out rather than making the person start again.
+  std::optional<Account> account_of(
+      const Tokens& tokens,
+      const std::stop_token& stop,
+      std::chrono::seconds interval
+  );
   void finish(const std::string& id, SignInStatus status, const std::string& message = {});
   void finish_locked(SignInStatus status, const std::string& message);
   std::optional<Session>& load_locked();

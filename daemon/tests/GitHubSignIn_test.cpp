@@ -60,8 +60,10 @@ struct Fixture {
   std::mutex mutex;
   std::condition_variable_any changed;
   std::deque<std::pair<int, std::string>> answers; // status 0: no connection
+  std::deque<int> account_failures; // statuses to answer before saying whose sign-in it is
   std::vector<std::pair<std::string, std::string>> requests;
   std::vector<seconds> waits;
+  bool looking_up = false;
   long long clock = 1000;
 
   void answer(int status, const std::string& body) {
@@ -100,7 +102,17 @@ struct Fixture {
       if (status == 0) throw github::TransportError("no connection");
       return github::HttpResponse{status, body, {}, false};
     };
-    options.api = [](const github::HttpRequest&, const std::string&) {
+    options.api = [this](const github::HttpRequest&, const std::string&) {
+      std::lock_guard lock(mutex);
+      if (!account_failures.empty()) {
+        const auto status = account_failures.front();
+        account_failures.pop_front();
+        // The wait after it needs no new answer.
+        looking_up = true;
+        if (status == 0) throw github::TransportError("no connection");
+        return github::HttpResponse{status, "", {}, false};
+      }
+      looking_up = false;
       return github::HttpResponse{200, R"({"id":2,"login":"bob"})", {}, false};
     };
     options.now = [this] {
@@ -111,7 +123,7 @@ struct Fixture {
     options.wait = [this](std::stop_token stop, seconds time) {
       std::unique_lock lock(mutex);
       if (!changed.wait(lock, stop, [&] {
-            return !answers.empty();
+            return looking_up || !answers.empty();
           }))
         return;
       waits.push_back(time);
@@ -241,6 +253,26 @@ TEST_CASE("A sign-in that doesn't finish says why, and another can start", "[git
   CHECK(sign_in.start().id != id);
 }
 
+TEST_CASE("A passing problem after approval doesn't lose the sign-in", "[github][sign-in]") {
+  Fixture f;
+  github::GitHubSignIn sign_in(f.secrets, f.options());
+  f.code();
+  auto expected = SignInStatus::Connected;
+  SECTION("waited out") { f.account_failures = {0, 502, 429}; }
+  SECTION("refused, not passing") {
+    f.account_failures = {401};
+    expected = SignInStatus::Failed;
+  }
+  SECTION("not for ever") {
+    f.account_failures.assign(1000, 0);
+    expected = SignInStatus::Failed;
+  }
+  const auto id = sign_in.start().id;
+  f.tokens(1);
+  CHECK(f.finished(sign_in, id).status == expected);
+  CHECK(sign_in.account().has_value() == (expected == SignInStatus::Connected));
+}
+
 TEST_CASE("No code means no sign-in to wait for", "[github][sign-in]") {
   Fixture f;
   github::GitHubSignIn sign_in(f.secrets, f.options());
@@ -292,6 +324,18 @@ TEST_CASE("An expired token is refreshed, once, and kept", "[github][sign-in]") 
     f.secrets.fail = false;
     CHECK(sign_in.access_token() == "access-2");
     CHECK(f.requests.size() == 1);
+    CHECK(json::parse(*f.secrets.secret)["refresh_token"] == "refresh-2");
+  }
+  SECTION("a new token still waits to be saved after another sign-in fails") {
+    f.tokens(2);
+    f.secrets.fail = true;
+    CHECK_THROWS_AS(sign_in.access_token(), std::runtime_error);
+    f.code();
+    const auto id = sign_in.start().id;
+    f.tokens(3);
+    CHECK(f.finished(sign_in, id).status == SignInStatus::Failed);
+    f.secrets.fail = false;
+    CHECK(sign_in.access_token() == "access-2");
     CHECK(json::parse(*f.secrets.secret)["refresh_token"] == "refresh-2");
   }
   SECTION("refused: sign in again") {
