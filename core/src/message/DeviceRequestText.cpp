@@ -72,6 +72,13 @@ std::optional<std::string> key_at(std::string_view type, std::string_view text) 
   return std::nullopt;
 }
 
+// What follows a key's type: its Base64, which a mail client may have wrapped onto the next line.
+std::string_view after_type(std::string_view text) {
+  text = without_leading(text, kSpace);
+  if (!text.starts_with('\n')) return text;
+  return without_leading(text.substr(1), kQuote);
+}
+
 struct Keys {
   std::set<std::string> complete;
   bool any_incomplete = false;
@@ -82,7 +89,7 @@ Keys keys_in(std::string_view text) {
   for (const auto type : kSshKeyTypes) {
     for (auto at = text.find(type); at != std::string_view::npos; at = text.find(type, at + 1)) {
       const auto after = text.substr(at + type.size());
-      const auto data = without_leading(after, " \t");
+      const auto data = after_type(after);
       // Every key's Base64 starts with AAAA, the high bytes of its type name's length; without
       // that, the text only names a key type.
       if (data.size() == after.size() || !data.starts_with("AAAA")) continue;
@@ -176,10 +183,11 @@ std::string device_key_title(
 
 std::optional<KeyTitle> read_device_key_title(const std::string& title) {
   const std::string_view all = title;
-  const auto open = all.rfind('(');
-  if (!all.starts_with(kTitleStart) || open == std::string_view::npos || !all.ends_with(')'))
-    return std::nullopt;
-  const auto end = all.substr(open + 1, all.size() - open - 2);
+  if (!all.starts_with(kTitleStart) || !all.ends_with(')')) return std::nullopt;
+  const auto rest = all.substr(kTitleStart.size());
+  const auto open = rest.rfind('(');
+  if (open == std::string_view::npos) return std::nullopt;
+  const auto end = rest.substr(open + 1, rest.size() - open - 2);
   constexpr std::string_view kBeforeId = ", #";
   const auto comma = end.find(kBeforeId);
   if (comma == std::string_view::npos) return std::nullopt;
@@ -194,8 +202,10 @@ std::optional<KeyTitle> read_device_key_title(const std::string& title) {
   if (parsed.ec != std::errc{} || read.account.id < 1) return std::nullopt;
 
   // What's between the repository, which can't hold a separator, and the account.
-  const auto base = without_trailing(all.substr(0, open), " ").substr(kTitleStart.size());
-  if (const auto at = base.find(kTitleSeparator); at != std::string_view::npos) {
+  const auto base = without_trailing(rest.substr(0, open), " ");
+  const auto at = base.find(kTitleSeparator);
+  if (without_leading(base.substr(0, at), " ").empty()) return std::nullopt;
+  if (at != std::string_view::npos) {
     const auto name = base.substr(at + kTitleSeparator.size());
     if (!without_leading(name, " ").empty()) read.device_name = name;
   }
