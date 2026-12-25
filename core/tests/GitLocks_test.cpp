@@ -205,6 +205,36 @@ TEST_CASE("A locked project says so, and saves once its locks are cleared", "[gi
   CHECK(contract::clear_git_locks(host.context, host.project_id).removed.empty());
 }
 
+TEST_CASE("A folder where a lock goes stops a save before it writes", "[git][locks]") {
+  Host host;
+  const auto folder = [&] {
+    return host.root() / ".git" / "index.lock";
+  };
+  fs::create_directories(folder());
+  fs::last_write_time(folder(), fs::file_time_type::clock::now() - kOld);
+  REQUIRE_THROWS_AS(host.save("After"), contract::RepositoryLocked);
+  CHECK(host.committed());
+
+  // Not cleared without being asked, however old, nor with something in it when asked.
+  host.restart();
+  REQUIRE_THROWS_AS(host.save("After"), contract::RepositoryLocked);
+  std::ofstream(folder() / "note.txt") << "Someone's.";
+  REQUIRE_THROWS_AS(
+      contract::clear_git_locks(host.context, host.project_id),
+      contract::RepositoryLocked
+  );
+  REQUIRE(fs::exists(folder() / "note.txt"));
+
+  fs::remove(folder() / "note.txt");
+  CHECK(
+      contract::clear_git_locks(host.context, host.project_id).removed ==
+      std::vector<std::string>{"index.lock"}
+  );
+  host.save("After");
+  CHECK(host.content().find("After") != std::string::npos);
+  CHECK(host.committed());
+}
+
 TEST_CASE("With no branch checked out, a lock on HEAD stops a save", "[git][locks]") {
   Host host;
   git_repository* raw = nullptr;

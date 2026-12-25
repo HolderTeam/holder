@@ -28,12 +28,13 @@ void clear_leftover_locks(
 );
 
 // Throws GitLockedError if a lock would stop a commit to the current branch, or to HEAD itself when
-// no branch is checked out. Checked before a change writes any file, so a locked project isn't left
-// with a change that was saved but never committed.
+// no branch is checked out, or anything else is in its place. Checked before a change writes any
+// file, so a locked project isn't left with a change that was saved but never committed.
 void require_unlocked(git_repository* repo);
 
-// Removes every lock file in the repository, because someone asked for it. Returns their names,
-// relative to the Git directory; throws GitLockedError if one can't be removed.
+// Removes every lock file in the repository, because someone asked for it, and any empty folder in
+// a lock's place. Returns their names, relative to the Git directory; throws GitLockedError if one
+// can't be removed, such as a folder with something in it.
 std::vector<std::string> clear_all_locks(git_repository* repo);
 
 } // namespace holder::git
