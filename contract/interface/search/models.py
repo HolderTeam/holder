@@ -225,6 +225,56 @@ class CardKeyphrases(Record):
     """The phrases, best first; equal scores in text order."""
 
 
+class SimilarCardsRequest(Record):
+    """A card to find similar cards to, within its project."""
+
+    project_id: ProjectId
+    """The card's project."""
+    card_id: CardId
+    """The card."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The card's language, or null to read it without one. Required: the caller chooses."""
+    limit: Annotated[Int32, Field(ge=1, le=50)] = 10
+    """The most cards to return."""
+    budget_ms: Annotated[Int32, Field(ge=0, le=2000)] = 2000
+    """How long to spend counting the project's changed cards, in milliseconds, as
+    get_card_keyphrases does: with 0, nothing is counted and nothing is written. Comparing cards
+    isn't budgeted, but stops early while people's work is waiting."""
+
+
+class SimilarCard(Record):
+    """Another live card in the project that shares telling words with the card."""
+
+    card: CardSummary
+    """The similar card."""
+    score: Float64
+    """How similar the two cards' words are, above 0 and at most 1: the cosine of their word
+    counts, rarer words weighing more. The same whichever of the two is asked about."""
+    shared: Annotated[list[str], Field(min_length=1, max_length=5)]
+    """Up to five words the two share, as the card asked about writes them, those that counted most
+    first. Never only stopwords."""
+
+
+class SimilarCards(Record):
+    """Cards similar to one card, best first."""
+
+    language: str | None
+    """The primary subtag the cards were tokenised with, or null for none."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of finding similar cards. Raised when the same cards may give another
+    answer."""
+    live_cards: Annotated[Int64, Field(ge=0)]
+    """How many live cards the project has, as term statistics report it."""
+    counted_cards: Annotated[Int64, Field(ge=0)]
+    """How many of them could be found, and rarity was measured across, as term statistics report
+    it."""
+    complete: bool
+    """Whether every live card was counted and nothing stopped the comparison early. When false,
+    ask again. It doesn't promise that no closer card exists."""
+    cards: list[SimilarCard]
+    """The similar cards, highest score first; equal scores by card ID."""
+
+
 class CardConnectionsRequest(Record):
     """A card to suggest tags and links for, from its project's own vocabulary."""
 

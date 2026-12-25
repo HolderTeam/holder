@@ -377,6 +377,10 @@ from .segment_request import SegmentRequest
 from .segmentation import Segmentation
 from .segmentation_response import SegmentationResponse
 from .separate_conflict_copy_request import SeparateConflictCopyRequest
+from .similar_card import SimilarCard
+from .similar_cards import SimilarCards
+from .similar_cards_request import SimilarCardsRequest
+from .similar_cards_response import SimilarCardsResponse
 from .span import Span
 from .storage_location_list_response import StorageLocationListResponse
 from .storage_location_update import StorageLocationUpdate
@@ -778,6 +782,10 @@ __all__ = (
     "Segmentation",
     "SegmentationResponse",
     "SeparateConflictCopyRequest",
+    "SimilarCard",
+    "SimilarCards",
+    "SimilarCardsRequest",
+    "SimilarCardsResponse",
     "Span",
     "StorageLocationListResponse",
     "StorageLocationUpdate",

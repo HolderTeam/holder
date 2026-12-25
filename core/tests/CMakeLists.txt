@@ -200,6 +200,7 @@ add_executable(holder_core_tests
   Reindexer_test.cpp
   TermStatistics_test.cpp
   CardConnections_test.cpp
+  SimilarCards_test.cpp
   RemoteProbe_test.cpp
   GitHubHostTrust_test.cpp
   RepoSyncMetrics_test.cpp

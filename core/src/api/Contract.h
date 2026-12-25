@@ -849,6 +849,19 @@ struct CardKeyphrasesRequest {
             ///< behind, or were never made, are incomplete.
 };
 
+/// A card to find similar cards to, within its project.
+struct SimilarCardsRequest {
+  std::string project_id; ///< The card's project.
+  std::string card_id; ///< The card.
+  std::optional<std::string> language; ///< The card's language, or null to read it without one.
+                                       ///< Required: the caller chooses.
+  std::int32_t limit = 10; ///< The most cards to return.
+  std::int32_t budget_ms =
+      2000; ///< How long to spend counting the project's changed cards, in milliseconds, as
+            ///< get_card_keyphrases does: with 0, nothing is counted and nothing is written.
+            ///< Comparing cards isn't budgeted, but stops early while people's work is waiting.
+};
+
 /// A card to suggest tags and links for, from its project's own vocabulary.
 struct CardConnectionsRequest {
   std::string project_id; ///< The card's project.
@@ -2197,6 +2210,32 @@ struct CardKeyphrases {
   bool complete{}; ///< Whether every live card was counted, as term statistics report it. When
                    ///< false, ask again for rarity across more of the project.
   std::vector<CardKeyphrase> keyphrases; ///< The phrases, best first; equal scores in text order.
+};
+
+/// Another live card in the project that shares telling words with the card.
+struct SimilarCard {
+  CardSummary card; ///< The similar card.
+  double score{
+  }; ///< How similar the two cards' words are, above 0 and at most 1: the cosine of their word
+     ///< counts, rarer words weighing more. The same whichever of the two is asked about.
+  std::vector<std::string>
+      shared; ///< Up to five words the two share, as the card asked about writes them, those that
+              ///< counted most first. Never only stopwords.
+};
+
+/// Cards similar to one card, best first.
+struct SimilarCards {
+  std::optional<std::string>
+      language; ///< The primary subtag the cards were tokenised with, or null for none.
+  std::int32_t version{}; ///< Holder's version of finding similar cards. Raised when the same cards
+                          ///< may give another answer.
+  long long live_cards{}; ///< How many live cards the project has, as term statistics report it.
+  long long counted_cards{}; ///< How many of them could be found, and rarity was measured across,
+                             ///< as term statistics report it.
+  bool complete{}; ///< Whether every live card was counted and nothing stopped the comparison
+                   ///< early. When false, ask again. It doesn't promise that no closer card exists.
+  std::vector<SimilarCard>
+      cards; ///< The similar cards, highest score first; equal scores by card ID.
 };
 
 /// How it was found: vocabulary, by matching the card's words against the project's tags.
@@ -3659,6 +3698,15 @@ TermStatistics get_term_statistics(holder_context& context, const TermStatistics
 /// get_term_statistics counts them. A missing or trashed card is not found.
 /// @throws NotFound
 CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrasesRequest& request);
+
+/// Find cards similar to a card among its project's cards.
+/// Compares the words and numbers in cards' titles and bodies, as get_term_statistics counts
+/// them, words rarer in the project weighing more. Tags listed in a card's front matter don't
+/// count. Every card returned shares a telling word with this one, but they are not promised
+/// to be the most similar in the project: in a large one, a closer card may be missed. How
+/// cards are found may change between versions. A missing or trashed card is not found.
+/// @throws NotFound
+SimilarCards find_similar_cards(holder_context& context, const SimilarCardsRequest& request);
 
 /// Suggest tags and links for a card from its project's own tags and card titles.
 /// Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems

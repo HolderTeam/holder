@@ -1874,6 +1874,14 @@ template <> struct codec<holder::contract::CardKeyphrases> {
   static json encode(const holder::contract::CardKeyphrases& value);
   static holder::contract::CardKeyphrases decode(const json& value);
 };
+template <> struct codec<holder::contract::SimilarCard> {
+  static json encode(const holder::contract::SimilarCard& value);
+  static holder::contract::SimilarCard decode(const json& value);
+};
+template <> struct codec<holder::contract::SimilarCards> {
+  static json encode(const holder::contract::SimilarCards& value);
+  static holder::contract::SimilarCards decode(const json& value);
+};
 template <> struct codec<holder::contract::SuggestedTag> {
   static json encode(const holder::contract::SuggestedTag& value);
   static holder::contract::SuggestedTag decode(const json& value);
@@ -2129,6 +2137,10 @@ template <> struct codec<holder::contract::TermStatisticsRequest> {
 template <> struct codec<holder::contract::CardKeyphrasesRequest> {
   static json encode(const holder::contract::CardKeyphrasesRequest& value);
   static holder::contract::CardKeyphrasesRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::SimilarCardsRequest> {
+  static json encode(const holder::contract::SimilarCardsRequest& value);
+  static holder::contract::SimilarCardsRequest decode(const json& value);
 };
 template <> struct codec<holder::contract::CardConnectionsRequest> {
   static json encode(const holder::contract::CardConnectionsRequest& value);
@@ -10837,6 +10849,122 @@ inline holder::contract::CardKeyphrases codec<holder::contract::CardKeyphrases>:
   return out;
 }
 
+inline json codec<holder::contract::SimilarCard>::encode(const holder::contract::SimilarCard& value
+) {
+  json result = json::object();
+  result["card"] = codec<holder::contract::CardSummary>::encode(value.card);
+  result["score"] = codec<double>::encode(value.score);
+  result["shared"] = codec<std::vector<std::string>>::encode(value.shared);
+  return result;
+}
+inline holder::contract::SimilarCard codec<holder::contract::SimilarCard>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SimilarCard object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card" && it.key() != "score" && it.key() != "shared")
+      throw std::invalid_argument("SimilarCard has no field " + it.key());
+  holder::contract::SimilarCard out;
+  if (value.contains("card") && !value.at("card").is_null()) {
+    const auto& item = value.at("card");
+    out.card = codec<holder::contract::CardSummary>::decode(item);
+  } else {
+    throw std::invalid_argument("card is required and must not be null");
+  }
+  if (value.contains("score") && !value.at("score").is_null()) {
+    const auto& item = value.at("score");
+    out.score = decode_field<double>(item, "score");
+  } else {
+    throw std::invalid_argument("score is required and must not be null");
+  }
+  if (value.contains("shared") && !value.at("shared").is_null()) {
+    const auto& item = value.at("shared");
+    out.shared = check_text_items(decode_field<std::vector<std::string>>(item, "shared"), "shared");
+  } else {
+    throw std::invalid_argument("shared is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::SimilarCards>::encode(
+    const holder::contract::SimilarCards& value
+) {
+  json result = json::object();
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["version"] = codec<std::int32_t>::encode(value.version);
+  result["live_cards"] = codec<long long>::encode(value.live_cards);
+  result["counted_cards"] = codec<long long>::encode(value.counted_cards);
+  result["complete"] = codec<bool>::encode(value.complete);
+  result["cards"] = codec<std::vector<holder::contract::SimilarCard>>::encode(value.cards);
+  return result;
+}
+inline holder::contract::SimilarCards codec<holder::contract::SimilarCards>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SimilarCards object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "language" && it.key() != "version" && it.key() != "live_cards" &&
+        it.key() != "counted_cards" && it.key() != "complete" && it.key() != "cards")
+      throw std::invalid_argument("SimilarCards has no field " + it.key());
+  holder::contract::SimilarCards out;
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("version") && !value.at("version").is_null()) {
+    const auto& item = value.at("version");
+    out.version = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "version"),
+        "version",
+        1,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("version is required and must not be null");
+  }
+  if (value.contains("live_cards") && !value.at("live_cards").is_null()) {
+    const auto& item = value.at("live_cards");
+    out.live_cards = check_range<long long>(
+        decode_field<long long>(item, "live_cards"),
+        "live_cards",
+        0,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("live_cards is required and must not be null");
+  }
+  if (value.contains("counted_cards") && !value.at("counted_cards").is_null()) {
+    const auto& item = value.at("counted_cards");
+    out.counted_cards = check_range<long long>(
+        decode_field<long long>(item, "counted_cards"),
+        "counted_cards",
+        0,
+        std::numeric_limits<long long>::max()
+    );
+  } else {
+    throw std::invalid_argument("counted_cards is required and must not be null");
+  }
+  if (value.contains("complete") && !value.at("complete").is_null()) {
+    const auto& item = value.at("complete");
+    out.complete = decode_field<bool>(item, "complete");
+  } else {
+    throw std::invalid_argument("complete is required and must not be null");
+  }
+  if (value.contains("cards") && !value.at("cards").is_null()) {
+    const auto& item = value.at("cards");
+    out.cards = decode_field<std::vector<holder::contract::SimilarCard>>(item, "cards");
+  } else {
+    throw std::invalid_argument("cards is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::SuggestedTag>::encode(
     const holder::contract::SuggestedTag& value
 ) {
@@ -13970,6 +14098,80 @@ inline holder::contract::CardKeyphrasesRequest codec<
         check_range<std::int32_t>(decode_field<std::int32_t>(item, "max_words"), "max_words", 1, 5);
   } else if (value.contains("max_words")) {
     throw std::invalid_argument("max_words must not be null");
+  }
+  if (value.contains("budget_ms") && !value.at("budget_ms").is_null()) {
+    const auto& item = value.at("budget_ms");
+    out.budget_ms = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "budget_ms"),
+        "budget_ms",
+        0,
+        2000
+    );
+  } else if (value.contains("budget_ms")) {
+    throw std::invalid_argument("budget_ms must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::SimilarCardsRequest>::encode(
+    const holder::contract::SimilarCardsRequest& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  result["limit"] = codec<std::int32_t>::encode(value.limit);
+  result["budget_ms"] = codec<std::int32_t>::encode(value.budget_ms);
+  return result;
+}
+inline holder::contract::SimilarCardsRequest codec<holder::contract::SimilarCardsRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a SimilarCardsRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "language" &&
+        it.key() != "limit" && it.key() != "budget_ms")
+      throw std::invalid_argument("SimilarCardsRequest has no field " + it.key());
+  holder::contract::SimilarCardsRequest out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("card_id") && !value.at("card_id").is_null()) {
+    const auto& item = value.at("card_id");
+    out.card_id = check_text(
+        decode_field<std::string>(item, "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("card_id is required and must not be null");
+  }
+  if (value.contains("language") && !value.at("language").is_null()) {
+    const auto& item = value.at("language");
+    out.language = check_text(
+        decode_field<std::string>(item, "language"),
+        "language",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("language")) {
+    throw std::invalid_argument("language is required");
+  }
+  if (value.contains("limit") && !value.at("limit").is_null()) {
+    const auto& item = value.at("limit");
+    out.limit =
+        check_range<std::int32_t>(decode_field<std::int32_t>(item, "limit"), "limit", 1, 50);
+  } else if (value.contains("limit")) {
+    throw std::invalid_argument("limit must not be null");
   }
   if (value.contains("budget_ms") && !value.at("budget_ms").is_null()) {
     const auto& item = value.at("budget_ms");
