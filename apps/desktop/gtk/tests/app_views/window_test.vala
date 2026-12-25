@@ -1465,7 +1465,8 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     workspace.asset_preview_toggled(true);
     assert(wait_for_condition(() => f.preview_state() == "pdf"));
     preview_button(pane, "Next page").clicked();
-    assert(wait_for_condition(() => api.pdf_text_reads == 1));
+    // Reads repeat while there is no text, so a slow machine can already be past the first.
+    assert(wait_for_condition(() => api.pdf_text_reads >= 1));
     assert(api.needs_lookups == 0);
     if (slow_polling) assert(wait_for_condition(() => api.pdf_text_reads >= 3));
     api.current_pdf_pages = { "Texte français", "Pain and fatigue" };

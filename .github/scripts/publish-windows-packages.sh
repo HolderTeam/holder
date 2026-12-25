@@ -16,6 +16,9 @@ tag="$prefix$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
 
 (cd "$dir" && sha256sum -c windows-packages.tar.sha256)
 
+# Leave only the sets that Windows jobs fetch, so that an older one doesn't count as a duplicate.
+"$(dirname "$0")/prune-sdk-releases.sh" "$prefix" 2 by-run
+
 # Packages are named after a hash of what they were built from, so their names identify the set.
 # A release that lacks a file doesn't count, so that this one replaces it.
 packages="Package set $(tar -tf "$dir/windows-packages.tar" | LC_ALL=C sort | sha256sum | cut -c1-32)"

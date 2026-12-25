@@ -54,7 +54,6 @@ jobs:
         uses: ./.github/actions/windows-packages
         with:
           name: daemon
-          actions-cache: vcpkg-${{ runner.os }}-daemon-${{ hashFiles('daemon/packaging/windows/sdk-deps/**') }}-
 
       - name: Install and configure ccache
         shell: pwsh
