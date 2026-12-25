@@ -3332,7 +3332,7 @@
             }
           },
           "503": {
-            "description": "No local runner or configured cloud provider available, or stream limit reached",
+            "description": "The chosen local runner or cloud provider is not available, or stream limit reached",
             "content": {
               "application/json": {
                 "schema": {
@@ -18015,7 +18015,7 @@
               }
             ],
             "title": "Provider",
-            "description": "Optional cloud provider id when local runner is unavailable."
+            "description": "The cloud provider to use. Without it only a local runner is used: the daemon never chooses a cloud provider itself."
           },
           "cloud_auth": {
             "anyOf": [

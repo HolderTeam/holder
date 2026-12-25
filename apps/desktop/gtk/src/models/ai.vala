@@ -278,9 +278,23 @@ public class AiTranscript : Object {
     }
 }
 
-// A run target that is not a runner: the request builder turns it into a cloud plan request.
+// Run targets that are not runners: the request builder turns them into cloud requests.
 namespace AiRunTarget {
     public const string CHATGPT_PLAN = "plan:chadjeopardy";
+    private const string API_KEY_PREFIX = "key:";
+
+    public string for_api_key(string provider_id) {
+        return API_KEY_PREFIX + provider_id;
+    }
+
+    // The provider whose API key the target uses, or null for any other target.
+    public string? api_key_provider(string target_id) {
+        return target_id.has_prefix(API_KEY_PREFIX) ? target_id.substring(API_KEY_PREFIX.length) : null;
+    }
+
+    public bool is_cloud(string target_id) {
+        return target_id == CHATGPT_PLAN || api_key_provider(target_id) != null;
+    }
 }
 
 public errordomain AiProviderSessionError {

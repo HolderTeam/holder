@@ -745,6 +745,34 @@ private void test_two_model_choices_in_a_row_are_saved_once_after_the_last() {
     assert(api.last_strong_model == "r1::llama3.2");
 }
 
+private void test_an_installed_model_can_be_chosen_at_once() {
+    var api = new MainControllerFakeApi();
+    api.ai_runners.add(runner("r1", "Local Ollama", "auto_local", true, "http://localhost:11434", {"llama3.2"}));
+    var scheduler = new TestScheduler();
+    var view = new HolderLinux.AiConfigPanelView(null, scheduler);
+    view.set_api_client(api);
+    refresh_view(view);
+    var dropdowns = config_dropdowns(view);
+    var capabilities = new HolderLinux.AiCapabilitiesInfo(true, "", 1, "1", "ollama", strings({}), strings({}));
+    var status = new HolderLinux.AiStatusInfo(1, true, "", 0, 1, 0, new Gee.ArrayList<HolderLinux.AiRunnerPullInfo>());
+
+    // While the download runs, a choice that is about to be saved is left alone.
+    var same = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    same.add(runner("r1", "Local Ollama", "auto_local", true, "http://localhost:11434", {"llama3.2"}));
+    dropdowns[0].set_selected(1);
+    view.render_local_models(capabilities, status, same);
+    assert(dropdowns[0].get_selected() == 1);
+    assert(scheduler.pending_one_shots() == 1);
+    assert(scheduler.run_due(HolderLinux.AiConfigPresenter.LOCAL_MODEL_SAVE_DELAY_MS) == 1);
+    settle();
+
+    var more = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    more.add(runner("r1", "Local Ollama", "auto_local", true, "http://localhost:11434", {"llama3.2", "qwen3"}));
+    view.render_local_models(capabilities, status, more);
+    assert(dropdown_item_count(dropdowns[0]) == 3);
+    assert(collect_widget_text(view.widget).contains("Installed: llama3.2, qwen3"));
+}
+
 private void test_choosing_the_saved_value_again_does_not_announce_a_save() {
     var api = new MainControllerFakeApi();
     api.ai_runners.add(runner("r1", "Local Ollama", "manual", true, "http://localhost:11434", {"llama3.2"}));
@@ -1099,6 +1127,26 @@ private void check_switching_the_plan_off(bool save_fails, bool settings_fail) {
     }
 }
 
+private void test_a_key_switched_off_is_not_offered_when_the_reload_fails() {
+    var api = new MainControllerFakeApi();
+    api.ai_runtime_providers.add(provider("mechatropic", "Mechatropic", true, true));
+    api.ai_provider_credentials.add(new HolderLinux.AiProviderCredentialState("mechatropic", true, "...1234", 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("mechatropic", true, 1));
+    var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), new TestScheduler());
+    int offered = -1;
+    view.usable_keys_changed.connect((providers) => { offered = providers.size; });
+    view.set_api_client(api);
+    refresh_view(view);
+    assert(offered == 1);
+
+    api.fail_list_ai_runners = true;
+    var switches = new Gee.ArrayList<Gtk.Switch>();
+    collect_switches(view.widget, switches);
+    switches[0].set_active(false);
+    settle();
+    assert(offered == 0);
+}
+
 private void test_the_plan_switch_matches_the_saved_setting() {
     check_switching_the_plan_off(false, false);
     check_switching_the_plan_off(false, true);
@@ -1285,6 +1333,8 @@ public static int main(string[] args) {
     Test.add_func("/ai_config_panel_view/plan_account_actions", test_provider_plan_sign_in_and_account_actions);
     Test.add_func("/ai_config_panel_view/plan_sign_in_enables", test_provider_plan_sign_in_enables_the_provider);
     Test.add_func("/ai_config_panel_view/plan_models", test_provider_plan_models_follow_the_enabled_setting);
+    Test.add_func("/ai_config_panel_view/installed_model_at_once", test_an_installed_model_can_be_chosen_at_once);
+    Test.add_func("/ai_config_panel_view/key_switched_off_not_offered", test_a_key_switched_off_is_not_offered_when_the_reload_fails);
     Test.add_func("/ai_config_panel_view/plan_switch_matches_setting", test_the_plan_switch_matches_the_saved_setting);
     Test.add_func("/ai_config_panel_view/separate_switches", test_the_plan_and_the_api_key_have_their_own_switches);
     Test.add_func("/ai_config_panel_view/plan_models_per_account", test_plan_models_belong_to_the_active_account);

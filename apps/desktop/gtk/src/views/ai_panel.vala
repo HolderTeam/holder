@@ -27,6 +27,7 @@ public class AiPanel : Object {
     // Null until the runners are known, so that a plan is never the default just by loading first.
     private Gee.ArrayList<AiRunnerInfo>? local_runners = null;
     private AiRunnerInfo? plan_target = null;
+    private Gee.ArrayList<AiRunnerInfo> key_targets = new Gee.ArrayList<AiRunnerInfo>();
     // The runner and model someone chose. They can be missing for a while, as a plan loads later and
     // a computer can be off, so they are kept apart from what the lists show now.
     private string wanted_runner_id = "";
@@ -58,6 +59,7 @@ public class AiPanel : Object {
             pull_model_requested(model_tag);
         });
         ai_config_panel.plan_models_changed.connect(update_plan_target);
+        ai_config_panel.usable_keys_changed.connect(update_key_targets);
         widget = build_ui();
         apply_render_state();
     }
@@ -72,7 +74,10 @@ public class AiPanel : Object {
             render_nudges(new Gee.ArrayList<AiNudge>());
         }
         ai_config_panel.set_api_client(api);
-        if (changed) local_runners = null;
+        if (changed) {
+            local_runners = null;
+            key_targets.clear();
+        }
         languages.set_api_client(api as ILanguagePackApi);
     }
 
@@ -171,7 +176,7 @@ public class AiPanel : Object {
     public void render_status(AiCapabilitiesInfo capabilities,
                               AiStatusInfo status,
                               Gee.ArrayList<AiRunnerInfo> runners) {
-        ai_config_panel.render_local_models(capabilities, status);
+        ai_config_panel.render_local_models(capabilities, status, runners);
         local_runners = runners;
         update_run_target_controls();
     }
@@ -326,28 +331,51 @@ public class AiPanel : Object {
     private void apply_render_state() {
         ai_assistant_thread_label.set_text(render_state.thread_title);
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
-        var waiting_for_plan = !run_target_ready();
-        send_btn.set_sensitive(render_state.send_enabled && !waiting_for_plan);
-        send_btn.set_tooltip_text(waiting_for_plan
-            ? "Your ChatGPT subscription is not available. Check it in Config, or choose another runner."
-            : null);
+        var ready = run_target_ready();
+        send_btn.set_sensitive(render_state.send_enabled && ready);
+        send_btn.set_tooltip_text(ready ? null : unavailable_reason());
     }
 
-    // Another runner can end up using an API key, which is paid for separately, so it must not take
-    // over from a chosen plan by itself.
+    // Cloud targets are paid for separately and see the prompt, so one is only used when it was
+    // chosen, and nothing else takes over from it by itself.
     private bool run_target_ready() {
-        return wanted_runner_id != AiRunTarget.CHATGPT_PLAN ||
-            (plan_target != null && get_selected_runner_id() == AiRunTarget.CHATGPT_PLAN);
+        var selected = selected_run_target_runner();
+        if (AiRunTarget.is_cloud(wanted_runner_id)) {
+            return selected != null && selected.runner_id == wanted_runner_id && selected.runtime.available;
+        }
+        return selected == null || AiRunTarget.api_key_provider(selected.runner_id) == null;
     }
 
-    private static AiRunnerInfo plan_runner(string name, bool available, Gee.ArrayList<string> models) {
-        var runtime = new AiRunnerRuntimeInfo(available, available, false, 0, "", "", models,
+    private string unavailable_reason() {
+        if (wanted_runner_id == AiRunTarget.CHATGPT_PLAN) {
+            return "Your ChatGPT subscription is not available. Check it in Config, or choose another runner.";
+        }
+        return "This API key is not available. Check it in Config, or choose another runner.";
+    }
+
+    private static AiRunnerInfo cloud_target(string id, string name, bool available,
+                                             Gee.ArrayList<string>? models = null) {
+        var runtime = new AiRunnerRuntimeInfo(available, available, false, 0, "", "",
+                                              models ?? new Gee.ArrayList<string>(),
                                               new Gee.ArrayList<AiRunnerPullInfo>());
-        return new AiRunnerInfo(AiRunTarget.CHATGPT_PLAN, name, "plan", null, "plan", true, 0, 0, runtime);
+        return new AiRunnerInfo(id, name, "cloud", null, "cloud", true, 0, 0, runtime);
+    }
+
+    private void update_key_targets(Gee.ArrayList<AiRuntimeProvider> providers) {
+        key_targets.clear();
+        foreach (var provider in providers) {
+            // The same name as in Config, where this provider also has the ChatGPT subscription.
+            var name = provider.id == AiProviderPlanView.PROVIDER_ID ? "OpenAI" : provider.display_name;
+            if (name.strip().length == 0) name = provider.id;
+            key_targets.add(cloud_target(AiRunTarget.for_api_key(provider.id), "%s API key".printf(name), true));
+        }
+        if (local_runners != null) update_run_target_controls();
+        apply_render_state();
     }
 
     private void update_plan_target(Gee.ArrayList<string>? models) {
-        plan_target = models != null ? plan_runner("ChatGPT subscription", true, (!) models) : null;
+        plan_target = models != null
+            ? cloud_target(AiRunTarget.CHATGPT_PLAN, "ChatGPT subscription", true, models) : null;
         if (local_runners != null) update_run_target_controls();
         apply_render_state();
     }
@@ -355,10 +383,15 @@ public class AiPanel : Object {
     private void update_run_target_controls() {
         var runners = new Gee.ArrayList<AiRunnerInfo>();
         runners.add_all(local_runners);
-        if (plan_target != null) {
-            runners.add(plan_target);
-        } else if (wanted_runner_id == AiRunTarget.CHATGPT_PLAN) {
-            runners.add(plan_runner("ChatGPT (unavailable)", false, new Gee.ArrayList<string>()));
+        if (plan_target != null) runners.add(plan_target);
+        runners.add_all(key_targets);
+        var wanted_is_listed = false;
+        foreach (var runner in runners) {
+            if (runner.runner_id == wanted_runner_id) wanted_is_listed = true;
+        }
+        if (AiRunTarget.is_cloud(wanted_runner_id) && !wanted_is_listed) {
+            var name = wanted_runner_id == AiRunTarget.CHATGPT_PLAN ? "ChatGPT" : "API key";
+            runners.add(cloud_target(wanted_runner_id, "%s (unavailable)".printf(name), false));
         }
 
         filling_run_targets = true;
@@ -370,7 +403,7 @@ public class AiPanel : Object {
         foreach (var runner in runners) {
             run_target_runners.add(runner);
             var label = runner.name;
-            if (runner.runtime.available && runner != plan_target) {
+            if (runner.runtime.available && !AiRunTarget.is_cloud(runner.runner_id)) {
                 label += " (available)";
             }
             ai_runner_options.append(label);

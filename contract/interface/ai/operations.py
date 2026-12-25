@@ -413,7 +413,7 @@ def register(contract: Contract) -> None:
         """Remove a cloud provider enabled override"""
 
 
-    @contract.route('POST', '/ai/runs', core=False, sse_events={'run_started': AiRunEventData, 'progress': AiRunEventData, 'router': AiRunEventData, 'router_result': AiRunEventData, 'chunk': AiRunEventData, 'fallback': AiRunEventData, 'done': AiRunEventData, 'failed': AiRunEventData}, responses={503: {"model": ErrorResponse, "description": 'No local runner or configured cloud provider available, or stream limit reached'}})
+    @contract.route('POST', '/ai/runs', core=False, sse_events={'run_started': AiRunEventData, 'progress': AiRunEventData, 'router': AiRunEventData, 'router_result': AiRunEventData, 'chunk': AiRunEventData, 'fallback': AiRunEventData, 'done': AiRunEventData, 'failed': AiRunEventData}, responses={503: {"model": ErrorResponse, "description": 'The chosen local runner or cloud provider is not available, or stream limit reached'}})
     def post_ai_runs(
         request: Annotated[AiRunCreateRequest, Body()],
     ) -> Stream[AiRunEventData]:

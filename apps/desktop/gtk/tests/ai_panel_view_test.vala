@@ -752,6 +752,72 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 0"));
 }
 
+private string chosen_runner_label(HolderLinux.AiPanel panel) {
+    return ((Gtk.StringObject) panel_dropdown(panel, 0).get_selected_item()).get_string();
+}
+
+private void test_saved_api_keys_are_run_targets() {
+    var api = new FakePlanTargetApi();
+    api.connected = false;
+    foreach (var id in new string[] { "chadjeopardy", "mechatropic", "switchyard" }) {
+        api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+            id, id == "mechatropic" ? "Mechatropic" : id, false, false, "", ""
+        ));
+        api.ai_provider_credentials.add(new HolderLinux.AiProviderCredentialState(id, true, "...1234", 1));
+        // The last one has a key, but is switched off.
+        api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState(id, id != "switchyard", 1));
+    }
+    var openai = HolderLinux.AiRunTarget.for_api_key("chadjeopardy");
+    var mechatropic = HolderLinux.AiRunTarget.for_api_key("mechatropic");
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    var runner_dropdown = panel_dropdown(panel, 0);
+    var send = (!) find_button_with_label(panel.widget, "Send");
+
+    // A key is never the default, even when nothing else can run.
+    panel.refresh_config();
+    settle();
+    assert(panel.get_selected_runner_id() == null);
+    panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
+    assert(!send.get_sensitive());
+    panel.render_status(capabilities(), status(), two_runners());
+    assert(dropdown_item_count(runner_dropdown) == 4);
+    assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
+    assert(send.get_sensitive());
+
+    runner_dropdown.set_selected(2);
+    assert(panel.get_selected_runner_id() == openai);
+    assert(chosen_runner_label(panel) == "OpenAI API key");
+    runner_dropdown.set_selected(3);
+    assert(panel.get_selected_runner_id() == mechatropic);
+    assert(chosen_runner_label(panel) == "Mechatropic API key");
+    assert(send.get_sensitive());
+
+    // Switched off or removed, it stays the choice and nothing takes over from it.
+    api.ai_provider_settings.clear();
+    panel.refresh_config();
+    settle();
+    assert(panel.get_selected_runner_id() == mechatropic);
+    assert(chosen_runner_label(panel) == "API key (unavailable)");
+    assert(!send.get_sensitive());
+    assert(((!) send.get_tooltip_text()).contains("API key"));
+    runner_dropdown.set_selected(0);
+    assert(send.get_sensitive() && send.get_tooltip_text() == null);
+
+    // A saved choice waits for its key to load.
+    var restored = new HolderLinux.AiPanel();
+    restored.restore_run_target(mechatropic, "");
+    restored.set_api_client(api);
+    restored.render_status(capabilities(), status(), two_runners());
+    var restored_send = (!) find_button_with_label(restored.widget, "Send");
+    assert(!restored_send.get_sensitive());
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("mechatropic", true, 2));
+    restored.refresh_config();
+    settle();
+    assert(chosen_runner_label(restored) == "Mechatropic API key");
+    assert(restored_send.get_sensitive());
+}
+
 private void test_the_run_target_is_restored_when_it_becomes_available() {
     var api = new FakePlanTargetApi();
     api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
@@ -1345,6 +1411,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
+    Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);
     Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
