@@ -1,0 +1,19 @@
+# Renaming the photos
+
+The camera calls everything IMG_0042.JPG, so this script renames each photo by its date. Run it from the photos' folder: `python3 rename.py --dry-run` first, then without the flag.
+
+```python
+def new_name(path: Path, taken: datetime) -> str:
+    """2024-05-01_0930.jpg, or None if there's no date."""
+    stem = taken.strftime("%Y-%m-%d_%H%M")
+    return f"{stem}{path.suffix.lower()}"  # .JPG -> .jpg
+
+for photo in sorted(Path(".").glob("*.JPG")):
+    if photo.stat().st_size > 0 and not photo.name.startswith("."):
+        photo.rename(new_name(photo, date_of(photo)))
+```
+
+It doesn't handle two photos taken in the same minute: the second rename overwrites the first! Add a counter (`_2`, `_3`...) when `os.path.exists(target)` is true. The dates come from EXIF's DateTimeOriginal, which is local time, not UTC+00:00.
+
+    $ python3 rename.py
+    IMG_0042.JPG -> 2024-05-01_0930.jpg
