@@ -28,6 +28,25 @@ TEST_CASE("CloudClient parses generic responses response", "[cloud_client]") {
   REQUIRE(parsed.text.value() == "responses answer");
 }
 
+TEST_CASE("CloudClient parses the Responses API's own output list", "[cloud_client]") {
+  const std::string body = R"({"object":"response","status":"completed","output":[
+    {"type":"reasoning","id":"rs_1","summary":[]},
+    {"type":"message","id":"msg_1","role":"assistant","content":[
+      {"type":"output_text","text":"responses ","annotations":[]},
+      {"type":"refusal","refusal":"no"},
+      {"type":"output_text","text":"answer","annotations":[]}]}]})";
+  const auto parsed = holder::api::support::parse_cloud_response("generic_responses", 200, body);
+  REQUIRE(parsed.text == std::optional<std::string>("responses answer"));
+
+  const auto unanswered = holder::api::support::parse_cloud_response(
+      "generic_responses",
+      200,
+      R"({"output":[{"type":"reasoning","summary":[]},{"type":"message"}]})"
+  );
+  REQUIRE_FALSE(unanswered.text.has_value());
+  REQUIRE(unanswered.error_code == "malformed_response");
+}
+
 TEST_CASE("CloudClient parses mechatropic messages response", "[cloud_client]") {
   const std::string body =
       R"({"content":[{"type":"text","text":"mecha "},{"type":"text","text":"answer"}]})";
