@@ -1,7 +1,7 @@
 // The daemon's GitHub sign-in, for managing who can work on a shared project. It uses GitHub's
 // device flow: the person types a short code on github.com, on any device, so it works the same in
-// the desktop app and in holderctl over SSH, and needs no client secret. Git sync doesn't use it:
-// each device syncs with its own SSH key, whatever the host.
+// the desktop app and in holderctl over SSH, and needs no client secret. Git sync uses it too, for
+// repositories on GitHub (see SignInCredentials.h).
 #pragma once
 
 #include "github/GitHubClient.h"

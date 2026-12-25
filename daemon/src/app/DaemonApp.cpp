@@ -22,6 +22,7 @@
 #include "github/GitHubSharing.h"
 #include "github/GitHubSignIn.h"
 #include "github/SharingSettings.h"
+#include "github/SignInCredentials.h"
 #include "index/FtsIndexer.h"
 #include "index/Reindexer.h"
 #include "llm/LocalModelRunner.h"
@@ -544,8 +545,11 @@ int run_daemon(int argc, char* argv[]) {
   );
   const auto bound = server.start();
 
-  holder::sync::ProjectSyncWorker sync_worker(paths.db_path(), {}, [&device_keys] {
-    return device_keys.credentials();
+  holder::sync::ProjectSyncWorker sync_worker(paths.db_path(), {}, [&github_sharing] {
+    return holder::github::sign_in_credentials(
+        github_sharing.sign_in,
+        github_sharing.keys.credentials()
+    );
   });
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE
     sync_worker.run(signals);

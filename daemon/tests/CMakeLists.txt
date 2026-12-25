@@ -158,6 +158,7 @@ add_executable(holder_daemon_tests
   GitHubClient_test.cpp
   GitHubDeviceApproval_test.cpp
   GitHubSignIn_test.cpp
+  GitHubSyncAsAccount_test.cpp
   GitHubContributors_test.cpp
   GitHubDeviceRequestMonitor_test.cpp
   ../src/platform/LockFile.cpp
@@ -263,6 +264,7 @@ add_executable(holder_daemon_tests
   ../src/github/DeviceKeys.cpp
   ../src/github/DeviceRequestMonitor.cpp
   ../src/github/SharingSettings.cpp
+  ../src/github/SignInCredentials.cpp
   ../src/app/Bootstrap.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Common.cpp
