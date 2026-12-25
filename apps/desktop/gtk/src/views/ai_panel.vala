@@ -195,10 +195,13 @@ public class AiPanel : Object {
         var switcher = new Gtk.StackSwitcher();
         switcher.set_stack(stack);
         switcher.set_halign(Gtk.Align.START);
+        NarrowLayout.narrow_tabs(switcher);
         box.append(switcher);
 
         var assistant = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
-        ai_assistant_thread_label = new Gtk.Label("Thread: none selected") { xalign = 0.0f };
+        ai_assistant_thread_label = new Gtk.Label("Thread: none selected") {
+            xalign = 0.0f, ellipsize = Pango.EllipsizeMode.END
+        };
         ai_assistant_thread_label.add_css_class("dim-label");
         assistant.append(ai_assistant_thread_label);
 
@@ -206,12 +209,14 @@ public class AiPanel : Object {
         ai_runner_options = new Gtk.StringList(null);
         ai_runner_dropdown = new Gtk.DropDown(ai_runner_options, null);
         ai_runner_dropdown.set_hexpand(true);
+        NarrowLayout.shorten_choice(ai_runner_dropdown);
         ai_runner_dropdown.notify["selected"].connect(() => {
             refresh_model_dropdown_for_selected_runner();
         });
         ai_model_options = new Gtk.StringList(null);
         ai_model_dropdown = new Gtk.DropDown(ai_model_options, null);
         ai_model_dropdown.set_hexpand(true);
+        NarrowLayout.shorten_choice(ai_model_dropdown);
         run_target_box.append(ai_runner_dropdown);
         run_target_box.append(ai_model_dropdown);
         assistant.append(run_target_box);
@@ -298,6 +303,7 @@ public class AiPanel : Object {
 
     private void apply_render_state() {
         ai_assistant_thread_label.set_text(render_state.thread_title);
+        ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
         send_btn.set_sensitive(render_state.send_enabled);
     }
 
@@ -440,6 +446,8 @@ public class AiPanel : Object {
         var title = new Gtk.Label(nudge.title) { xalign = 0.0f };
         title.add_css_class("heading");
         title.set_hexpand(true);
+        title.set_wrap(true);
+        title.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         var dismiss_btn = new Gtk.Button.with_label("Dismiss");
         // The handler takes the button from the signal: capturing it, the button would keep itself.
         dismiss_btn.clicked.connect((clicked) => {
@@ -457,6 +465,7 @@ public class AiPanel : Object {
                 var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
                 var suggestion_label = new Gtk.Label(suggestion) { xalign = 0.0f };
                 suggestion_label.set_wrap(true);
+                suggestion_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
                 suggestion_label.set_hexpand(true);
                 var apply_btn = new Gtk.Button.with_label("Apply");
                 apply_btn.clicked.connect(() => {
@@ -469,6 +478,7 @@ public class AiPanel : Object {
         } else {
             var body = new Gtk.Label(nudge.body) { xalign = 0.0f };
             body.set_wrap(true);
+            body.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
             box.append(body);
         }
         frame.set_child(box);

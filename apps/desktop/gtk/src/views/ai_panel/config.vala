@@ -121,6 +121,7 @@ public class AiConfigPanelView : Object {
         status_label = new Gtk.Label("");
         status_label.set_halign(Gtk.Align.START);
         status_label.set_wrap(true);
+        status_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         root.append(status_label);
 
         var runners_heading = new Gtk.Label("Model Runners");
@@ -133,7 +134,7 @@ public class AiConfigPanelView : Object {
         runners_list.add_css_class("boxed-list");
         root.append(runners_list);
 
-        var add_runner_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        var add_runner_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
         add_runner_name_entry = new Gtk.Entry();
         add_runner_name_entry.set_hexpand(true);
         add_runner_name_entry.set_placeholder_text("Runner name");
@@ -141,6 +142,7 @@ public class AiConfigPanelView : Object {
         add_runner_base_url_entry.set_hexpand(true);
         add_runner_base_url_entry.set_placeholder_text("http://host:11434");
         add_runner_button = new Gtk.Button.with_label("Add Runner");
+        add_runner_button.set_halign(Gtk.Align.START);
         add_runner_button.clicked.connect(() => {
             create_manual_runner.begin();
         });
@@ -157,6 +159,7 @@ public class AiConfigPanelView : Object {
         local_runtime_label = new Gtk.Label("");
         local_runtime_label.set_halign(Gtk.Align.START);
         local_runtime_label.set_wrap(true);
+        local_runtime_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         root.append(local_runtime_label);
 
         fast_model_options = new Gtk.StringList(null);
@@ -195,6 +198,7 @@ public class AiConfigPanelView : Object {
         local_recommended_label = new Gtk.Label("");
         local_recommended_label.set_halign(Gtk.Align.START);
         local_recommended_label.set_wrap(true);
+        local_recommended_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         root.append(local_recommended_label);
 
         local_recommended_buttons_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
@@ -203,11 +207,13 @@ public class AiConfigPanelView : Object {
         local_activity_label = new Gtk.Label("");
         local_activity_label.set_halign(Gtk.Align.START);
         local_activity_label.set_wrap(true);
+        local_activity_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         root.append(local_activity_label);
 
         local_pulls_label = new Gtk.Label("");
         local_pulls_label.set_halign(Gtk.Align.START);
         local_pulls_label.set_wrap(true);
+        local_pulls_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         local_pulls_label.add_css_class("dim-label");
         root.append(local_pulls_label);
 
@@ -234,7 +240,10 @@ public class AiConfigPanelView : Object {
         var title = new Gtk.Label(title_text) { xalign = 0.0f };
         var subtitle = new Gtk.Label(subtitle_text) { xalign = 0.0f };
         subtitle.add_css_class("dim-label");
+        subtitle.set_wrap(true);
+        subtitle.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         dropdown.set_hexpand(true);
+        NarrowLayout.shorten_choice(dropdown);
         row.append(title);
         row.append(subtitle);
         row.append(dropdown);
@@ -443,6 +452,8 @@ public class AiConfigPanelView : Object {
         if (recommended_models.size == 0) {
             var label = new Gtk.Label(AiConfigPresenter.NO_RECOMMENDED_INSTALLS_HINT) { xalign = 0.0f };
             label.add_css_class("dim-label");
+            label.set_wrap(true);
+            label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
             local_recommended_buttons_box.append(label);
             return;
         }
@@ -451,6 +462,8 @@ public class AiConfigPanelView : Object {
             var model_tag = recommended_models[i];
             var btn = new Gtk.Button.with_label("Install %s".printf(model_tag));
             btn.set_halign(Gtk.Align.START);
+            btn.set_can_shrink(true);
+            btn.set_tooltip_text(model_tag);
             btn.clicked.connect(() => {
                 pull_model_requested(model_tag);
             });
@@ -470,20 +483,25 @@ public class AiConfigPanelView : Object {
 
         var title = new Gtk.Label(presentation.title) { xalign = 0.0f };
         title.add_css_class("heading");
+        title.set_wrap(true);
+        title.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         row.append(title);
 
         var summary = new Gtk.Label(presentation.summary) { xalign = 0.0f };
         summary.set_wrap(true);
+        summary.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         summary.add_css_class("dim-label");
         row.append(summary);
 
         var runtime = new Gtk.Label(presentation.runtime) { xalign = 0.0f };
         runtime.set_wrap(true);
+        runtime.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         row.append(runtime);
 
         if (presentation.error != null) {
             var error = new Gtk.Label(presentation.error) { xalign = 0.0f };
             error.set_wrap(true);
+            error.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
             error.add_css_class("error");
             row.append(error);
         }
@@ -491,6 +509,7 @@ public class AiConfigPanelView : Object {
         if (presentation.installed != null) {
             var models = new Gtk.Label(presentation.installed) { xalign = 0.0f };
             models.set_wrap(true);
+            models.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
             models.add_css_class("dim-label");
             row.append(models);
         }
@@ -498,12 +517,13 @@ public class AiConfigPanelView : Object {
         if (presentation.pulls != null) {
             var pulls = new Gtk.Label(presentation.pulls) { xalign = 0.0f };
             pulls.set_wrap(true);
+            pulls.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
             pulls.add_css_class("dim-label");
             row.append(pulls);
         }
 
         if (presentation.is_manual) {
-            var edit_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+            var edit_row = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
             var name_entry = new Gtk.Entry();
             name_entry.set_hexpand(true);
             name_entry.set_text(runner.name);
@@ -514,7 +534,6 @@ public class AiConfigPanelView : Object {
             edit_row.append(base_url_entry);
             row.append(edit_row);
 
-            var controls = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
             var enabled_switch = new Gtk.Switch();
             enabled_switch.set_active(runner.enabled);
             handlers.add(enabled_switch, enabled_switch.notify["active"].connect(() => {
@@ -529,11 +548,7 @@ public class AiConfigPanelView : Object {
             handlers.add(delete_btn, delete_btn.clicked.connect(() => {
                 delete_manual_runner.begin(runner.runner_id);
             }));
-            controls.append(enabled_label);
-            controls.append(enabled_switch);
-            controls.append(save_btn);
-            controls.append(delete_btn);
-            row.append(controls);
+            row.append(NarrowLayout.wrapping_row({ enabled_label, enabled_switch, save_btn, delete_btn }));
         }
 
         runners_list.append(row);
@@ -633,13 +648,14 @@ public class AiConfigPanelView : Object {
 
         var info = new Gtk.Label(presentation.configured_text);
         info.set_halign(Gtk.Align.START);
+        info.set_xalign(0.0f);
+        info.set_wrap(true);
+        info.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         info.add_css_class("dim-label");
         row.append(info);
 
-        var key_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
         var key_entry = new Gtk.Entry();
         key_entry.set_visibility(false);
-        key_entry.set_hexpand(true);
         key_entry.set_placeholder_text(presentation.key_placeholder);
         var save_btn = new Gtk.Button.with_label("Save Key");
         handlers.add(save_btn, save_btn.clicked.connect(() => {
@@ -650,12 +666,9 @@ public class AiConfigPanelView : Object {
         handlers.add(remove_btn, remove_btn.clicked.connect(() => {
             remove_provider_key.begin(provider_id);
         }));
-        key_row.append(key_entry);
-        key_row.append(save_btn);
-        key_row.append(remove_btn);
-        row.append(key_row);
+        row.append(key_entry);
+        row.append(NarrowLayout.wrapping_row({ save_btn, remove_btn }));
 
-        var controls_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
         var enabled_label = new Gtk.Label("Enabled");
         enabled_label.set_halign(Gtk.Align.START);
         var enabled_switch = new Gtk.Switch();
@@ -673,10 +686,7 @@ public class AiConfigPanelView : Object {
         handlers.add(docs_btn, docs_btn.clicked.connect(() => {
             open_provider_link(provider.docs_url);
         }));
-        controls_row.append(enabled_label);
-        controls_row.append(enabled_switch);
-        controls_row.append(setup_btn);
-        controls_row.append(docs_btn);
+        var controls_row = NarrowLayout.wrapping_row({ enabled_label, enabled_switch, setup_btn, docs_btn });
         if (has_plan) {
             row.insert_child_after(controls_row, title);
         } else {

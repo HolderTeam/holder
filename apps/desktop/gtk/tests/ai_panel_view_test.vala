@@ -580,6 +580,84 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
 }
 
+// The narrowest the panel opens is 360 pixels, less its own margins.
+private const int NARROWEST_CONTENT = 344;
+
+private void check_pages_fit(Gtk.Widget widget) {
+    if (widget is Gtk.Popover) return; // Opens over the window, so the panel does not limit it.
+    var scroller = widget as Gtk.ScrolledWindow;
+    if (scroller != null) {
+        var page = ((!) scroller).get_child();
+        if (page is Gtk.Viewport) page = ((Gtk.Viewport) page).get_child();
+        if (!(page is Gtk.TextView)) {
+            int minimum;
+            ((!) page).measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+            if (minimum > NARROWEST_CONTENT) {
+                report_wide_widgets((!) page);
+                Test.message("A page needs %d pixels, and has %d", minimum, NARROWEST_CONTENT);
+                Test.fail();
+            }
+        }
+    }
+    for (var child = widget.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        check_pages_fit((!) child);
+    }
+}
+
+private void report_wide_widgets(Gtk.Widget widget) {
+    int minimum;
+    widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+    if (widget is Gtk.Popover || minimum <= NARROWEST_CONTENT) return;
+    Test.message("%s needs %d pixels: %s", widget.get_type().name(), minimum, collect_widget_text(widget));
+    for (var child = widget.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        report_wide_widgets((!) child);
+    }
+}
+
+private void test_every_page_fits_the_narrowest_panel() {
+    const string LONG_MODEL = "hf.co/example-publisher/a-very-long-model-name-instruct-GGUF:Q4_K_M";
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "other", "Another provider", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    var runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    runners.add(runner("r1", "The big computer in the back bedroom", true, { LONG_MODEL, "llama" }));
+    api.ai_runners.add_all(runners);
+    api.ai_nudges.add(title_nudge());
+
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window();
+    window.set_child(panel.widget);
+    window.present();
+    panel.set_api_client(api);
+    panel.set_thread_title("What should we plant along the north wall of the garden this spring?");
+    panel.refresh_config("p1");
+    panel.refresh_nudges("p1", "c1");
+    settle();
+    var recommended = strings({ LONG_MODEL });
+    panel.render_status(new HolderLinux.AiCapabilitiesInfo(true, "", 1, "1.0", "user", strings({ LONG_MODEL }),
+                                                           recommended), status(), runners);
+    settle();
+    assert(collect_widget_text(panel.widget).contains("person@example.test"));
+
+    // A list measures its rows only once its page has been shown.
+    var pages = find_languages_stack(panel.widget);
+    foreach (var page in new string[] { "languages", "config", "assistant" }) {
+        ((!) pages).set_visible_child_name(page);
+        settle();
+        check_pages_fit(panel.widget);
+    }
+    report_wide_widgets(panel.widget);
+    int minimum;
+    panel.widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+    assert(minimum <= NARROWEST_CONTENT);
+    window.destroy();
+}
+
 private void test_no_runners_means_nothing_to_choose() {
     var panel = new HolderLinux.AiPanel();
     panel.render_status(capabilities(), status(), two_runners());
@@ -1030,6 +1108,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
     Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);
     Test.add_func("/holder/ai-panel/run-target-survives-refresh", test_the_run_target_selection_survives_a_status_refresh);
+    Test.add_func("/holder/ai-panel/fits-narrowest-width", test_every_page_fits_the_narrowest_panel);
     Test.add_func("/holder/ai-panel/no-runners", test_no_runners_means_nothing_to_choose);
     Test.add_func("/holder/ai-panel/nudge-body", test_a_nudge_that_is_not_a_title_suggestion_shows_its_body);
     Test.add_func("/holder/ai-panel/nudge-stale-load", test_an_older_nudge_load_does_not_overwrite_a_newer_one);
