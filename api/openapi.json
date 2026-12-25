@@ -5475,6 +5475,16 @@
               }
             }
           },
+          "409": {
+            "description": "Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected failure.",
             "content": {
@@ -5701,6 +5711,16 @@
               }
             }
           },
+          "409": {
+            "description": "Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected failure.",
             "content": {
@@ -5770,7 +5790,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6876,7 +6896,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7040,7 +7060,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7427,7 +7447,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7523,7 +7543,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7619,7 +7639,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7723,7 +7743,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7843,7 +7863,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8322,7 +8342,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8459,7 +8479,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8715,7 +8735,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8829,7 +8849,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8931,7 +8951,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9037,7 +9057,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9303,7 +9323,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9405,7 +9425,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9501,7 +9521,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9605,7 +9625,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9707,7 +9727,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10370,6 +10390,84 @@
         }
       }
     },
+    "/projects/{project_id}/git/clear-locks": {
+      "post": {
+        "summary": "Remove the lock files Git left in a project's repository, for RepositoryLocked.",
+        "description": "Holder clears old leftovers itself, so call this only when the user asks for it: they know\nwhether another program, such as a Git client, is still working on the project. Cards, history and\nsettings stay as they are. A lock file that can't be removed is RepositoryLocked.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearedGitLocksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/git/conflict-copies/{copy_id}/comparison": {
       "get": {
         "summary": "Compare a preserved copy with its recorded original.",
@@ -10434,7 +10532,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10540,7 +10638,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10646,7 +10744,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10752,7 +10850,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11836,7 +11934,7 @@
             }
           },
           "409": {
-            "description": "A commit ID prefix matches more than one revision; use a longer prefix or the full ID. This device cannot use the encrypted project's key to read its history.",
+            "description": "A commit ID prefix matches more than one revision; use a longer prefix or the full ID. This device cannot use the encrypted project's key to read its history. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12195,7 +12293,7 @@
             }
           },
           "409": {
-            "description": "A commit ID prefix matches more than one revision; use a longer prefix or the full ID. This device cannot use the encrypted project's key to read its history.",
+            "description": "A commit ID prefix matches more than one revision; use a longer prefix or the full ID. This device cannot use the encrypted project's key to read its history. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12822,6 +12920,16 @@
               }
             }
           },
+          "409": {
+            "description": "Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
             "content": {
@@ -12911,7 +13019,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13075,7 +13183,7 @@
             }
           },
           "409": {
-            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13255,7 +13363,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13349,7 +13457,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13919,7 +14027,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14100,7 +14208,7 @@
             }
           },
           "409": {
-            "description": "The item still exists but is not in Trash, so permanent removal is refused. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The item still exists but is not in Trash, so permanent removal is refused. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14187,6 +14295,16 @@
               }
             }
           },
+          "409": {
+            "description": "Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Unexpected failure.",
             "content": {
@@ -14257,6 +14375,16 @@
           },
           "404": {
             "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14591,7 +14719,7 @@
     "/search/card-connections": {
       "post": {
         "summary": "Suggest tags and links for a card from its project's own tags and card titles.",
-        "description": "Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times. A missing or trashed card is not found.",
+        "description": "Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times.\n\nTags that similar cards carry are suggested too, whether or not the card mentions them.\nOf the ten cards find_similar_cards gives, at least two must carry the tag, and theirs\nmust be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are\ncounted. A missing or trashed card is not found.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -14997,6 +15125,74 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search/similar-cards": {
+      "post": {
+        "summary": "Find cards similar to a card among its project's cards.",
+        "description": "Compares the words and numbers in cards' titles and bodies, as get_term_statistics counts\nthem, words rarer in the project weighing more. Tags listed in a card's front matter don't\ncount. Every card returned shares a telling word with this one, but they are not promised\nto be the most similar in the project: in a large one, a closer card may be missed. How\ncards are found may change between versions. A missing or trashed card is not found.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimilarCardsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimilarCardsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15657,7 +15853,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15754,7 +15950,7 @@
             }
           },
           "409": {
-            "description": "The item still exists but is not in Trash, so permanent removal is refused. An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "description": "The item still exists but is not in Trash, so permanent removal is refused. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19834,7 +20030,7 @@
             "minimum": 1,
             "format": "int32",
             "title": "Version",
-            "description": "Holder's version of vocabulary matching."
+            "description": "Holder's version of suggesting connections. Raised when the same cards may give another\nanswer."
           },
           "live_cards": {
             "type": "integer",
@@ -19855,7 +20051,7 @@
           "complete": {
             "type": "boolean",
             "title": "Complete",
-            "description": "Whether the card was checked against every tag and title, and rarity covers every live\ncard. When false, ask again: once people's work is done, or for rarity across more cards."
+            "description": "Whether the card was checked against every tag and title, and rarity and similar cards cover\nevery live card. When false, ask again: once people's work is done, or for more cards."
           },
           "tags": {
             "items": {
@@ -19863,7 +20059,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Tags the card doesn't carry yet, best first."
+            "description": "Tags the card doesn't carry yet, best first: those similar cards carry, the ones the card\nalso mentions before the others, then the rest it mentions."
           },
           "links": {
             "items": {
@@ -21831,6 +22027,43 @@
         ],
         "title": "ChangeEventData",
         "description": "One entity invalidation from the live change feed."
+      },
+      "ClearedGitLocks": {
+        "properties": {
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed",
+            "description": "The lock files removed, relative to the repository's Git directory. Empty when there were none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "removed"
+        ],
+        "title": "ClearedGitLocks",
+        "description": "What clearing a project's Git lock files removed."
+      },
+      "ClearedGitLocksResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ClearedGitLocks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "ClearedGitLocksResponse"
       },
       "ConflictChangedLine": {
         "properties": {
@@ -27445,6 +27678,174 @@
         "title": "SeparateConflictCopyRequest",
         "description": "The reviewed pair and the title the preserved copy keeps as a card of its own."
       },
+      "SimilarCard": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/CardSummary",
+            "description": "The similar card."
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "title": "Score",
+            "description": "How similar the two cards' words are, above 0 and at most 1: the cosine of their word\ncounts, rarer words weighing more. The same whichever of the two is asked about."
+          },
+          "shared": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Shared",
+            "description": "Up to five words the two share, as the card asked about writes them, those that counted most\nfirst. Never only stopwords."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card",
+          "score",
+          "shared"
+        ],
+        "title": "SimilarCard",
+        "description": "Another live card in the project that shares telling words with the card."
+      },
+      "SimilarCards": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The primary subtag the cards were tokenised with, or null for none."
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Version",
+            "description": "Holder's version of finding similar cards. Raised when the same cards may give another\nanswer."
+          },
+          "live_cards": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "format": "int64",
+            "title": "Live Cards",
+            "description": "How many live cards the project has, as term statistics report it."
+          },
+          "counted_cards": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "format": "int64",
+            "title": "Counted Cards",
+            "description": "How many of them could be found, and rarity was measured across, as term statistics report\nit."
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "description": "Whether every live card was counted and nothing stopped the comparison early. When false,\nask again. It doesn't promise that no closer card exists."
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/SimilarCard"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "The similar cards, highest score first; equal scores by card ID."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language",
+          "version",
+          "live_cards",
+          "counted_cards",
+          "complete",
+          "cards"
+        ],
+        "title": "SimilarCards",
+        "description": "Cards similar to one card, best first."
+      },
+      "SimilarCardsRequest": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The card's project."
+          },
+          "card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "The card."
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The card's language, or null to read it without one. Required: the caller chooses."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50,
+            "minimum": 1,
+            "format": "int32",
+            "title": "Limit",
+            "description": "The most cards to return.",
+            "default": 10
+          },
+          "budget_ms": {
+            "type": "integer",
+            "maximum": 2000,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Budget Ms",
+            "description": "How long to spend counting the project's changed cards, in milliseconds, as\nget_card_keyphrases does: with 0, nothing is counted and nothing is written. Comparing cards\nisn't budgeted, but stops early while people's work is waiting.",
+            "default": 2000
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_id",
+          "language"
+        ],
+        "title": "SimilarCardsRequest",
+        "description": "A card to find similar cards to, within its project."
+      },
+      "SimilarCardsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SimilarCards"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "SimilarCardsResponse"
+      },
       "Span": {
         "properties": {
           "start": {
@@ -27604,20 +28005,23 @@
           },
           "found_by": {
             "type": "string",
-            "const": "vocabulary",
+            "enum": [
+              "vocabulary",
+              "similar"
+            ],
             "title": "Found By",
-            "description": "How it was found: vocabulary, by matching the card's words against the project's tags."
+            "description": "How it was found: vocabulary, by matching the card's words against the project's tags;\nsimilar, only because similar cards carry it."
           },
           "exact": {
             "type": "boolean",
             "title": "Exact",
-            "description": "Whether the words matched as written, ignoring case; false when only their stems did."
+            "description": "Whether the words matched as written, ignoring case; false when only their stems did, or\nthe card doesn't mention it."
           },
           "score": {
             "type": "number",
             "format": "double",
             "title": "Score",
-            "description": "How strongly the card mentions it, above 0 and below 1. For ordering within one result:\nexact matches come first, then by score."
+            "description": "How strongly the card mentions it, below 1; 0 when it doesn't."
           },
           "title": {
             "items": {
@@ -27634,6 +28038,15 @@
             "type": "array",
             "title": "Body",
             "description": "Where the card's body mentions it, in order."
+          },
+          "similar_cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardSummary"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Similar Cards",
+            "description": "The similar cards that carry it, most similar first, when enough do to count for the tag;\notherwise empty. Never empty when found_by is similar."
           }
         },
         "additionalProperties": false,
@@ -27644,10 +28057,11 @@
           "exact",
           "score",
           "title",
-          "body"
+          "body",
+          "similar_cards"
         ],
         "title": "SuggestedTag",
-        "description": "A tag the project already uses that the card's text mentions."
+        "description": "A tag the project already uses that the card's text mentions, or that similar cards carry."
       },
       "SyncResult": {
         "properties": {

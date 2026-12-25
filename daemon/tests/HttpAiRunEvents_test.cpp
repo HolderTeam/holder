@@ -1,3 +1,4 @@
+#include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiRunRepo.h"
 #include "api/AiRuns.h"
@@ -12,10 +13,13 @@
 #include "llm/LocalModelRunner.h"
 #include "llm/LocalRunnerClient.h"
 
+#include <catch2/generators/catch_generators.hpp>
+
 #include <any>
 #include <array>
-#include <catch2/generators/catch_generators.hpp>
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 namespace http = boost::beast::http;
 
@@ -41,6 +45,16 @@ TEST_CASE(
          {"session-token", "refresh-token", "id-token", "chatgpt.tokens.use.direct", 600},
          support::now_epoch_seconds() + 600}}}
   );
+  // An answer that is ready while another program uses the project waits for it.
+  const bool locked = GENERATE(false, true);
+  const auto git = root / "project" / ".git";
+  const auto lock = git / "index.lock";
+  if (locked) {
+    holder::test::create_project(db, "project", (root / "project").string());
+    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
+            "VALUES('thread', 'project', 'Thread', 1, 1);");
+  }
+  std::jthread other_program;
   int model_lists = 0;
   int runs = 0;
   const bool oversized = GENERATE(false, true);
@@ -81,6 +95,14 @@ TEST_CASE(
       for (int index = 0; index < deltas; ++index)
         receive(200, delta_event);
       receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+      if (locked) {
+        REQUIRE(std::filesystem::exists(git));
+        std::ofstream(lock).close();
+        other_program = std::jthread([lock] {
+          std::this_thread::sleep_for(std::chrono::milliseconds(400));
+          std::filesystem::remove(lock);
+        });
+      }
     }
     return 200;
   });
@@ -92,13 +114,17 @@ TEST_CASE(
   tcp::socket peer(io);
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
-  const std::string run_id = "plan-run-" + root.filename().string();
-  const AiRunCreateRequest request{
+  std::vector<std::string> ids;
+  AiRunCreateRequest request{
       .prompt = "Test",
       .provider = "chadjeopardy",
       .cloud_auth = "plan",
       .context = nlohmann::json{{"content", context}}
   };
+  if (locked) {
+    request.project_id = "project";
+    request.thread_id = "thread";
+  }
   CHECK(routes::ai::runs::execute_ai_run(
             request,
             socket,
@@ -107,7 +133,8 @@ TEST_CASE(
             nullptr,
             nullptr,
             [&] {
-              return run_id;
+              ids.push_back("plan-" + std::to_string(ids.size()) + root.filename().string());
+              return ids.back();
             },
             streams,
             &sessions
@@ -116,10 +143,21 @@ TEST_CASE(
   io.run();
   CHECK(model_lists == 1);
   CHECK(runs == 1);
-  const auto run = holder::ai::AiRunRepo(db).get(run_id);
+  std::optional<holder::model::AiRun> run;
+  for (const auto& id : ids)
+    if (!run) run = holder::ai::AiRunRepo(db).get(id);
   REQUIRE(run);
   CHECK(run->status == "completed");
-  const auto replay = support::read_run_events(run_id, "");
+  std::string expected;
+  for (int index = 0; index < deltas; ++index)
+    expected += "reply\xe7\x95\x8c\xc3\xa9";
+  if (locked) {
+    REQUIRE(run->message_id);
+    const auto answer = holder::ai::AiMessageRepo(db, nullptr).get(*run->message_id);
+    REQUIRE(answer);
+    CHECK(answer->content == expected);
+  }
+  const auto replay = support::read_run_events(run->run_id, "");
   REQUIRE(replay);
   CHECK_FALSE(replay->truncated);
   REQUIRE(replay->events.size() >= 2);
@@ -140,15 +178,12 @@ TEST_CASE(
       answer += delta;
     }
   }
-  std::string expected;
-  for (int index = 0; index < deltas; ++index)
-    expected += "reply\xe7\x95\x8c\xc3\xa9";
   CHECK(answer == expected);
   CHECK(chunks < 512);
   CHECK(replay->finished);
 
   REQUIRE_FALSE(first_chunk_id.empty());
-  const auto resumed = support::read_run_events(run_id, first_chunk_id);
+  const auto resumed = support::read_run_events(run->run_id, first_chunk_id);
   REQUIRE(resumed);
   CHECK_FALSE(resumed->resync_required);
   CHECK(resumed->finished);

@@ -119,7 +119,7 @@ ProjectDevice record_project_device(
     auto operation = git.lock_operation(project.root_path);
     project = find(context, project_id);
     require_pulled(project);
-    git.open_or_init(project.root_path);
+    git.open_for_writing(project.root_path);
     const auto path = device_path(device.deploy_key_id);
     auto merged = device;
     // A key recorded again, say pasted after its request was approved, keeps what the earlier
@@ -175,7 +175,7 @@ void remove_project_device(
     if (!std::filesystem::exists(std::filesystem::path(project.root_path) / path))
       throw NotFound("no device recorded with deploy key " + std::to_string(deploy_key_id));
     require_pulled(project);
-    git.open_or_init(project.root_path);
+    git.open_for_writing(project.root_path);
     holder::core::require_no_link_below(project.root_path, path);
     git.remove_path(path);
     std::filesystem::remove(std::filesystem::path(project.root_path) / path);

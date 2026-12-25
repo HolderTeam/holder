@@ -6,7 +6,7 @@ from fastapi import Body, Path
 
 from authoring import Contract
 
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .errors import RebuildFailed
 from .models import HierarchyRepair, HierarchyRepairRequest, ProjectEncryptionCheck
@@ -23,7 +23,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/repair-hierarchy",
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def repair_project_hierarchy(
         project_id: Annotated[ProjectId, Path()], request: Annotated[HierarchyRepairRequest, Body()],
     ) -> HierarchyRepair:
@@ -34,7 +34,7 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("POST", "/rebuild", errors=[NotFound, RebuildFailed])
+    @contract.route("POST", "/rebuild", errors=[NotFound, RebuildFailed, RepositoryLocked])
     def rebuild_project(request: Annotated[RebuildRequest, Body()]) -> RebuildResult:
         """Rebuild a project's database state from its files.
 

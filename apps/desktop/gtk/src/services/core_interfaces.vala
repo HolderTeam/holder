@@ -221,11 +221,14 @@ public class AutomaticPdfTranslationNeeds : Object {
     }
 }
 
-// A tag the project already uses that a card mentions: suggest_card_connections.
+// A tag the project already uses that a card mentions, or that similar cards carry:
+// suggest_card_connections.
 public class SuggestedTag : Object {
     public string tag { get; construct; }
     public PdfSearchRange[] title;
     public PdfSearchRange[] body;
+    // How many similar cards carry it, or 0 when that isn't why it's suggested.
+    public int similar_cards = 0;
 
     public SuggestedTag(string tag) {
         Object(tag: tag);
@@ -578,6 +581,12 @@ public interface IPresence : Object {
 // need not implement it.
 public interface IProjectSyncStatusApi : Object {
     public abstract async ProjectSyncState get_project_sync_status(string project_id) throws Error;
+}
+
+// Removes the lock files Git left in a project. Its own capability so small API fakes need not
+// implement it.
+public interface IGitLocksApi : Object {
+    public abstract async void clear_git_locks(string project_id) throws Error;
 }
 
 public interface IClock : Object {

@@ -41,6 +41,9 @@ class GitOps {
   virtual void set_credential_provider(std::shared_ptr<GitCredentialProvider> /*provider*/) {}
 
   virtual void open_or_init(const std::filesystem::path& repo_dir) = 0;
+  // open_or_init for a change (GitRepo::open_for_writing). A wrapper around another adapter must
+  // forward it, or a locked project is noticed only once the change's files are written.
+  virtual void open_for_writing(const std::filesystem::path& repo_dir) { open_or_init(repo_dir); }
   virtual void write_file(
       const std::filesystem::path& relative_path,
       const std::string& content
@@ -144,6 +147,7 @@ class RealGitOps final : public GitOps {
  public:
   void set_credential_provider(std::shared_ptr<GitCredentialProvider> provider) override;
   void open_or_init(const std::filesystem::path& repo_dir) override;
+  void open_for_writing(const std::filesystem::path& repo_dir) override;
   void write_file(const std::filesystem::path& relative_path, const std::string& content) override;
   void stage_path(const std::filesystem::path& relative_path) override;
   void stage_paths(const std::vector<std::filesystem::path>& relative_paths) override;

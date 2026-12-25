@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -326,17 +327,16 @@ class TranslationModelCatalogueTest {
 
     @Test
     fun aDeletionDuringTheResumedClaimIsNeverUndone() = runBlocking {
-        val deleted = mutableListOf<String>()
+        val done = java.util.Collections.synchronizedList(mutableListOf<String>())
         val store = object : TranslationModelStore {
             val models = java.util.Collections.synchronizedSet(mutableSetOf("fr"))
-            val downloads = java.util.Collections.synchronizedList(mutableListOf<String>())
             override suspend fun downloaded() = models.toSet()
             override suspend fun download(language: String, wifiOnly: Boolean) {
-                downloads += language
+                done += "download"
                 models += language
             }
             override suspend fun delete(language: String) {
-                synchronized(deleted) { deleted += language }
+                done += "delete"
                 models -= language
             }
         }
@@ -363,8 +363,8 @@ class TranslationModelCatalogueTest {
         withTimeout(5_000) { catalogue.changes.first { it.isEmpty() } }
         scope.cancel()
 
-        // Deleted and then reinstalled would undo the user's deletion.
-        val undone = synchronized(deleted) { "fr" in deleted } && "fr" in store.downloads
-        assertEquals(false, undone)
+        // Deleted and then downloaded would undo the user's deletion. The other way round is fine:
+        // the download can finish before the deletion gets its turn.
+        assertFalse(done.toString(), done.toList().zipWithNext().any { it == "delete" to "download" })
     }
 }

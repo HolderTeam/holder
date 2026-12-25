@@ -3,7 +3,9 @@
 #include "platform/Fs.h"
 
 #include "git/GitHubHostTrust.h"
+#include "git/GitLocks.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
+#include "model/GitLockedError.h"
 
 #include <git2.h>
 #include <spdlog/spdlog.h>
@@ -22,6 +24,7 @@ namespace fs = std::filesystem;
 
 namespace holder::git {
 
+// Always thrown; a locked repository throws its own error from here, so callers can name it.
 static std::runtime_error git_err(const std::string& what, int rc) {
   const git_error* e = git_error_last();
   std::string msg = what + " (rc=" + std::to_string(rc) + ")";
@@ -29,6 +32,7 @@ static std::runtime_error git_err(const std::string& what, int rc) {
     msg += ": ";
     msg += e->message;
   }
+  if (rc == GIT_ELOCKED) throw holder::model::GitLockedError(msg);
   return std::runtime_error(msg);
 }
 
@@ -669,6 +673,7 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc == 0) {
     repo_ = r;
+    clear_leftover_locks(r);
     refuse_symlinks_on_checkout();
     spdlog::info("Opened existing git repo: {}", repo_dir_.string());
     return;
@@ -687,6 +692,11 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   repo_ = r;
   refuse_symlinks_on_checkout();
   spdlog::info("Initialized new git repo: {}", repo_dir_.string());
+}
+
+void GitRepo::open_for_writing(const fs::path& repo_dir) {
+  open_or_init(repo_dir);
+  require_unlocked(reinterpret_cast<git_repository*>(repo_));
 }
 
 // A project's files come from every device that syncs it: a committed symlink is checked out as a
@@ -722,6 +732,12 @@ void GitRepo::open_existing_without_config_changes(const fs::path& repo_dir) {
   const int rc = git_repository_open(&r, repo_dir_.string().c_str());
   if (rc != 0) throw git_err("git_repository_open failed", rc);
   repo_ = r;
+  clear_leftover_locks(r);
+}
+
+std::vector<std::string> GitRepo::clear_locks() {
+  ensure_open();
+  return clear_all_locks(reinterpret_cast<git_repository*>(repo_));
 }
 
 std::optional<fs::path> GitRepo::working_directory() const {

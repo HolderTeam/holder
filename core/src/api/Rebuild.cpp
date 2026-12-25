@@ -3,6 +3,7 @@
 
 #include "capi/Context.h"
 #include "index/Reindexer.h"
+#include "model/GitLockedError.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 
@@ -34,6 +35,8 @@ RebuildResult rebuild_project(holder_context& context, const RebuildRequest& req
     };
   } catch (const RebuildFailed&) {
     throw;
+  } catch (const holder::model::GitLockedError& error) {
+    throw RepositoryLocked(error.what());
   } catch (const std::exception& error) {
     throw RebuildFailed(error.what());
   }

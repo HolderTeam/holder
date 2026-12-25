@@ -1686,6 +1686,12 @@ object HolderNative {
         )
     }
 
+    /** Removes the lock files Git left in projectId, after a [RepositoryLockedException] and only when
+     * the user asks for it. */
+    fun clearGitLocks(projectId: String) {
+        saveLane.call { Git.clearGitLocks(it, projectId) }
+    }
+
     fun pushGit(projectId: String, branch: String? = null, setUpstream: Boolean = true): GitPushResult {
         val result = backgroundLane.call {
             selectGitSignerForProject(it, projectId)

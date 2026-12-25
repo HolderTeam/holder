@@ -166,7 +166,12 @@ std::optional<std::string> title_thread_from_prompt(
        }},
   });
   const auto title = result.output.value_or(thread->title);
-  save_thread_title(db, *thread, title, updated_at);
+  try {
+    save_thread_title(db, *thread, title, updated_at);
+  } catch (const std::exception& ex) {
+    // Another program may have the project locked. The answer is saved, so the run hasn't failed.
+    spdlog::warn("Cannot save AI thread title: {}", ex.what());
+  }
   return stopgap ? std::optional(title) : std::nullopt;
 }
 

@@ -2603,6 +2603,70 @@ private void assert_api_error_advice(int status, string code, string advice) {
     assert(message.contains(advice));
 }
 
+private void test_a_locked_project_is_reported_and_can_be_cleared() {
+    const string LOCKED =
+        "{\"ok\":false,\"error\":{\"code\":\"repository_locked\",\"message\":\"index.lock exists\"}}";
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(409, LOCKED);
+    transport.enqueue_read(409, LOCKED);
+    transport.enqueue_read(409, LOCKED);
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"removed\":[\"index.lock\"]}}");
+    var client = make_client(transport);
+    string reported = "";
+    client.repository_locked.connect((project_id) => { reported += project_id + ";"; });
+
+    bool refused = false;
+    client.update_card.begin("p 1", "c1", "Title", "Text", 5, (obj, res) => {
+        try {
+            client.update_card.end(res);
+            assert_not_reached();
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED && !e.message.contains("index.lock");
+        }
+    });
+    assert(wait_for_condition(() => refused));
+    assert(reported == "p 1;");
+
+    // Emptying the Trash names its project in the query.
+    refused = false;
+    client.empty_trash.begin("p 2", "all", (obj, res) => {
+        try {
+            client.empty_trash.end(res);
+            assert_not_reached();
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED;
+        }
+    });
+    assert(wait_for_condition(() => refused));
+    assert(reported == "p 1;p 2;");
+    reported = "p 1;";
+
+    // Failing to clear the locks doesn't offer to clear them again.
+    refused = false;
+    client.clear_git_locks.begin("p 1", (obj, res) => {
+        try {
+            client.clear_git_locks.end(res);
+            assert_not_reached();
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED;
+        }
+    });
+    assert(wait_for_condition(() => refused));
+    assert(reported == "p 1;");
+
+    bool cleared = false;
+    client.clear_git_locks.begin("p 1", (obj, res) => {
+        try {
+            client.clear_git_locks.end(res);
+            cleared = true;
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => cleared));
+    assert(transport.last_uri.has_suffix("/projects/p%201/git/clear-locks"));
+}
+
 private void test_request_json_gives_recovery_advice_for_backend_errors() {
     assert_api_error_advice(503, "keyring_unavailable", "Unlock it or check its permissions");
     assert_api_error_advice(409, "key_missing", "Import its recovery key");
@@ -3118,6 +3182,7 @@ int main(string[] args) {
                   test_request_json_transport_error_maps_to_api_transport);
     Test.add_func("/api_client/request_json_http_error_parses_error_object",
                   test_request_json_http_error_parses_error_object);
+    Test.add_func("/api_client/locked_project", test_a_locked_project_is_reported_and_can_be_cleared);
     Test.add_func("/api_client/request_json_recovery_advice",
                   test_request_json_gives_recovery_advice_for_backend_errors);
     Test.add_func("/api_client/request_json_incomplete_git_sync",

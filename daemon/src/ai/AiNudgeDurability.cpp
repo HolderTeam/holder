@@ -1,11 +1,13 @@
 #include "ai/AiNudgeDurability.h"
 
 #include "git/GitOps.h"
+#include "model/GitLockedError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 #include <sqlite3.h>
 
 #include <filesystem>
@@ -199,7 +201,7 @@ bool persist_nudge_dismissal(holder::platform::Db& db, const std::string& nudge_
   auto operation = git.lock_operation(project->root_path);
   if (!holder::project::has_project_manifest(project->root_path)) return false;
   const auto path = relative_path(nudge_id);
-  git.open_or_init(project->root_path);
+  git.open_for_writing(project->root_path);
   git.write_file(path, encode(*project, *nudge));
   git.stage_path(path);
   git.commit("Record AI nudge dismissal");
@@ -232,7 +234,12 @@ std::size_t backfill_nudge_dismissals(holder::platform::Db& db) {
             std::filesystem::path(project->root_path) / relative_path(id)
         ))
       continue;
-    if (persist_nudge_dismissal(db, id)) ++count;
+    // It can wait for the next start: a locked project must not stop the daemon.
+    try {
+      if (persist_nudge_dismissal(db, id)) ++count;
+    } catch (const holder::model::GitLockedError& error) {
+      spdlog::warn("Skipping an AI nudge dismissal for a locked project: {}", error.what());
+    }
   }
 
   return count;

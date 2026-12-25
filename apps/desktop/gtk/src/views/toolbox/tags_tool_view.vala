@@ -297,7 +297,7 @@ public class TagsToolView : Object, IToolShellAdapter {
         suggested_box.set_visible(false);
     }
 
-    // Asks for the tags [card] mentions, and shows them unless another card is shown by then.
+    // Asks for tags to suggest for [card], and shows them unless another card is shown by then.
     private async void load_suggested_tags(string project_id, CardDetail card) {
         var serial = ++suggestions_serial;
         var current_api = api;
@@ -315,8 +315,12 @@ public class TagsToolView : Object, IToolShellAdapter {
                 return;
             }
             var tags = CardSuggestionsPresenter.tags_to_show(found.tags, card.tags);
-            if (suggested_card_id == card.card_id && shown_suggestions.size == tags.size &&
-                shown_suggestions.contains_all(tags)) {
+            var labels = new Gee.ArrayList<string>();
+            foreach (var tag in tags) {
+                labels.add(CardSuggestionsPresenter.tag_label(tag));
+            }
+            if (suggested_card_id == card.card_id && shown_suggestions.size == labels.size &&
+                shown_suggestions.contains_all(labels)) {
                 // The same chips stay, so a save doesn't take one from under the pointer. One
                 // that was chosen but not added can be chosen again.
                 for (var child = suggested_box.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
@@ -325,7 +329,7 @@ public class TagsToolView : Object, IToolShellAdapter {
                 return;
             }
             suggested_card_id = card.card_id;
-            shown_suggestions = tags;
+            shown_suggestions = labels;
             clear_flow_box(suggested_box);
             foreach (var tag in tags) {
                 suggested_box.append(build_suggested_tag_button(project_id, card.card_id, tag));
@@ -339,13 +343,14 @@ public class TagsToolView : Object, IToolShellAdapter {
         }
     }
 
-    private Gtk.Widget build_suggested_tag_button(string project_id, string card_id, string tag) {
-        var button = new Gtk.Button.with_label("#" + tag);
+    private Gtk.Widget build_suggested_tag_button(string project_id, string card_id, SuggestedTag suggestion) {
+        var button = new Gtk.Button.with_label(CardSuggestionsPresenter.tag_label(suggestion));
+        var description = CardSuggestionsPresenter.tag_description(suggestion);
         button.add_css_class("pill");
-        button.set_tooltip_text("Add tag %s".printf(tag));
-        button.update_property(Gtk.AccessibleProperty.LABEL, "Add tag %s".printf(tag), -1);
+        button.set_tooltip_text(description);
+        button.update_property(Gtk.AccessibleProperty.LABEL, description, -1);
         button.clicked.connect(() => {
-            change_card_tag.begin(project_id, card_id, tag, true, button);
+            change_card_tag.begin(project_id, card_id, suggestion.tag, true, button);
         });
         return button;
     }

@@ -225,6 +225,56 @@ class CardKeyphrases(Record):
     """The phrases, best first; equal scores in text order."""
 
 
+class SimilarCardsRequest(Record):
+    """A card to find similar cards to, within its project."""
+
+    project_id: ProjectId
+    """The card's project."""
+    card_id: CardId
+    """The card."""
+    language: Annotated[str, Field(min_length=1)] | None
+    """The card's language, or null to read it without one. Required: the caller chooses."""
+    limit: Annotated[Int32, Field(ge=1, le=50)] = 10
+    """The most cards to return."""
+    budget_ms: Annotated[Int32, Field(ge=0, le=2000)] = 2000
+    """How long to spend counting the project's changed cards, in milliseconds, as
+    get_card_keyphrases does: with 0, nothing is counted and nothing is written. Comparing cards
+    isn't budgeted, but stops early while people's work is waiting."""
+
+
+class SimilarCard(Record):
+    """Another live card in the project that shares telling words with the card."""
+
+    card: CardSummary
+    """The similar card."""
+    score: Float64
+    """How similar the two cards' words are, above 0 and at most 1: the cosine of their word
+    counts, rarer words weighing more. The same whichever of the two is asked about."""
+    shared: Annotated[list[str], Field(min_length=1, max_length=5)]
+    """Up to five words the two share, as the card asked about writes them, those that counted most
+    first. Never only stopwords."""
+
+
+class SimilarCards(Record):
+    """Cards similar to one card, best first."""
+
+    language: str | None
+    """The primary subtag the cards were tokenised with, or null for none."""
+    version: Annotated[Int32, Field(ge=1)]
+    """Holder's version of finding similar cards. Raised when the same cards may give another
+    answer."""
+    live_cards: Annotated[Int64, Field(ge=0)]
+    """How many live cards the project has, as term statistics report it."""
+    counted_cards: Annotated[Int64, Field(ge=0)]
+    """How many of them could be found, and rarity was measured across, as term statistics report
+    it."""
+    complete: bool
+    """Whether every live card was counted and nothing stopped the comparison early. When false,
+    ask again. It doesn't promise that no closer card exists."""
+    cards: list[SimilarCard]
+    """The similar cards, highest score first; equal scores by card ID."""
+
+
 class CardConnectionsRequest(Record):
     """A card to suggest tags and links for, from its project's own vocabulary."""
 
@@ -245,21 +295,25 @@ class CardConnectionsRequest(Record):
 
 
 class SuggestedTag(Record):
-    """A tag the project already uses that the card's text mentions."""
+    """A tag the project already uses that the card's text mentions, or that similar cards carry."""
 
     tag: Tag
     """The tag, in full, such as garden/roses."""
-    found_by: Literal["vocabulary"]
-    """How it was found: vocabulary, by matching the card's words against the project's tags."""
+    found_by: Literal["vocabulary", "similar"]
+    """How it was found: vocabulary, by matching the card's words against the project's tags;
+    similar, only because similar cards carry it."""
     exact: bool
-    """Whether the words matched as written, ignoring case; false when only their stems did."""
+    """Whether the words matched as written, ignoring case; false when only their stems did, or
+    the card doesn't mention it."""
     score: Float64
-    """How strongly the card mentions it, above 0 and below 1. For ordering within one result:
-    exact matches come first, then by score."""
+    """How strongly the card mentions it, below 1; 0 when it doesn't."""
     title: list[Span]
     """Where the card's title mentions it, in order."""
     body: list[Span]
     """Where the card's body mentions it, in order."""
+    similar_cards: Annotated[list[CardSummary], Field(max_length=10)]
+    """The similar cards that carry it, most similar first, when enough do to count for the tag;
+    otherwise empty. Never empty when found_by is similar."""
 
 
 class SuggestedLink(Record):
@@ -289,15 +343,17 @@ class CardConnections(Record):
     language: str | None
     """The primary subtag the card and its project's vocabulary were tokenised with, or null."""
     version: Annotated[Int32, Field(ge=1)]
-    """Holder's version of vocabulary matching."""
+    """Holder's version of suggesting connections. Raised when the same cards may give another
+    answer."""
     live_cards: Annotated[Int64, Field(ge=0)]
     """How many live cards the project has, as term statistics report it."""
     counted_cards: Annotated[Int64, Field(ge=0)]
     """How many of them rarity was measured across, as term statistics report it."""
     complete: bool
-    """Whether the card was checked against every tag and title, and rarity covers every live
-    card. When false, ask again: once people's work is done, or for rarity across more cards."""
+    """Whether the card was checked against every tag and title, and rarity and similar cards cover
+    every live card. When false, ask again: once people's work is done, or for more cards."""
     tags: list[SuggestedTag]
-    """Tags the card doesn't carry yet, best first."""
+    """Tags the card doesn't carry yet, best first: those similar cards carry, the ones the card
+    also mentions before the others, then the rest it mentions."""
     links: list[SuggestedLink]
     """Cards it doesn't link to yet, best first."""

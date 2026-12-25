@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import team.holder.android.contract.NotFoundException
+import team.holder.android.contract.RepositoryLockedException
 import team.holder.android.contract.TrashCardChildren
 
 class CardAutosaverTest {
@@ -146,6 +147,42 @@ class CardAutosaverTest {
         val saver = autosaver(cardId = null)
         assertEquals("new-1", saver.ensureCreated(snap("Untitled", blank = true)))
         assertEquals(listOf("create: Untitled"), writer.calls)
+    }
+
+    @Test
+    fun aLockedProjectSavesOnceItsLocksAreRemoved() = runBlocking {
+        writer.locked = true
+        val statuses = mutableListOf<CardAutosaver.Status>()
+        val saver = CardAutosaver(
+            scope, writer, store, "p1", parentCardId = null, initialCardId = "c1",
+            initialSaved = null, onStatus = { statuses += it }, retryDelaysMs = listOf(60_000),
+        )
+        saver.markSaved(snap("Original"))
+        saver.onEdited(snap("Original plus more"))
+
+        assertFalse(saver.flush())
+        assertTrue((statuses.last() as CardAutosaver.Status.Failed).locked)
+        assertEquals("the text is kept meanwhile", "Original plus more", store.all().single().content)
+
+        assertTrue(saver.removeLocksAndSave())
+        assertEquals(listOf("clear locks p1", "update c1: Original plus more"), writer.calls)
+        assertEquals(CardAutosaver.Status.Saved, statuses.last())
+    }
+
+    @Test
+    fun aLockWhileTaggingANewCardIsStillReportedAsALock() = runBlocking {
+        val statuses = mutableListOf<CardAutosaver.Status>()
+        val saver = CardAutosaver(
+            scope, writer, store, "p1", parentCardId = null, initialCardId = null, newCardTag = "soil",
+            initialSaved = null, onStatus = { statuses += it }, retryDelaysMs = listOf(60_000),
+            onCardCreated = { writer.locked = true },
+        )
+        saver.onEdited(snap("New"))
+
+        assertFalse(saver.flush())
+        assertTrue((statuses.last() as CardAutosaver.Status.Failed).locked)
+        assertTrue(saver.removeLocksAndSave())
+        assertEquals(listOf("create: New", "clear locks p1", "tag new-1: soil"), writer.calls)
     }
 
     @Test
@@ -385,9 +422,11 @@ class CardAutosaverTest {
         val calls = mutableListOf<String>()
         var failNext = 0
         var failTags = 0
+        var locked = false
         private var created = 0
 
         private fun maybeFail() {
+            if (locked) throw RepositoryLockedException("index.lock exists")
             if (failNext > 0) {
                 failNext--
                 throw IllegalStateException("backend unavailable")
@@ -406,6 +445,7 @@ class CardAutosaverTest {
         }
 
         override suspend fun addTag(projectId: String, cardId: String, tag: String) {
+            if (locked) throw RepositoryLockedException("index.lock exists")
             if (failTags > 0) {
                 failTags--
                 throw IllegalStateException("backend unavailable")
@@ -421,6 +461,11 @@ class CardAutosaverTest {
             children: TrashCardChildren,
         ) {
             calls += "trash $cardId"
+        }
+
+        override suspend fun clearLocks(projectId: String) {
+            calls += "clear locks $projectId"
+            locked = false
         }
     }
 }

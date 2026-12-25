@@ -8,7 +8,7 @@ from authoring import Contract, Field, ProjectAuthority
 from authoring.routes import ErrorResponse
 
 from ..cards.models import CardId
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from ..resources.models import ResourceId
 from .attachments import AttachmentSummary
@@ -126,7 +126,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("POST", "/projects/{project_id}/translations", status=201,
-                    authority=ProjectAuthority("write"), errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+                    authority=ProjectAuthority("write"), errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted, RepositoryLocked])
     def create_translation(
         project_id: Annotated[ProjectId, Path()],
         translation: Annotated[NewTranslation, Body()],
@@ -164,7 +164,7 @@ def register(contract: Contract) -> None:
         newer saves come first. Each result remains readable without the PDF or its source history.
         """
 
-    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted, RepositoryLocked])
     def save_automatic_extraction(project_id: ProjectId, request: AutomaticExtraction) -> ExtractionSaveResult:
         """Save the first automatic extraction for these exact asset bytes.
 
@@ -199,7 +199,7 @@ def register(contract: Contract) -> None:
         deleted an earlier automatic translation of it.
         """
 
-    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted])
+    @contract.core_operation(errors=[NotFound, KeyMissing, KeyringUnavailable, DataCorrupted, RepositoryLocked])
     def save_automatic_translation(project_id: ProjectId, translation: NewTranslation) -> AutomaticTranslationSave:
         """Save the automatic translation of text pinned by pending_automatic_translation.
 

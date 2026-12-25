@@ -103,6 +103,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private IUriLauncher uri_launcher; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IFilePicker file_picker; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private UpdateDialogAdapter update_dialog_adapter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private RepositoryLockDialogAdapter repository_lock_dialog_adapter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private CardActionDialogAdapter card_action_dialog_adapter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateDialogAdapter project_create_dialog_adapter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private PrintService print_service; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -148,6 +149,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private bool pull_report_recheck = false;
     private ApiClient? diagnostic_client; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: declaration maps to generated finalizer cleanup
     private ulong request_failed_handler = 0;
+    private ulong repository_locked_handler = 0;
 
     public MainWindow(Adw.Application app,
                       int startup_width = 0,
@@ -309,6 +311,7 @@ public class MainWindow : Adw.ApplicationWindow {
         );
         window_actions_adapter = new WindowActionsAdapter(this);
         update_dialog_adapter = new UpdateDialogAdapter(this);
+        repository_lock_dialog_adapter = new RepositoryLockDialogAdapter(this);
         card_action_dialog_adapter = new CardActionDialogAdapter(this);
         project_create_dialog_adapter = new ProjectCreateDialogAdapter(this);
         print_service = new PrintService();
@@ -2020,6 +2023,7 @@ public class MainWindow : Adw.ApplicationWindow {
         diagnostic_client = api_client as ApiClient;
         if (diagnostic_client != null) {
             request_failed_handler = diagnostic_client.request_failed.connect(log_debug_line);
+            repository_locked_handler = diagnostic_client.repository_locked.connect(offer_lock_removal);
         }
         ai_panel.set_api_client(api_client);
         if (workspace.is_ai_panel_visible()) {
@@ -2034,8 +2038,33 @@ public class MainWindow : Adw.ApplicationWindow {
         if (diagnostic_client != null && request_failed_handler != 0) {
             diagnostic_client.disconnect(request_failed_handler);
             request_failed_handler = 0;
+            diagnostic_client.disconnect(repository_locked_handler);
+            repository_locked_handler = 0;
         }
         diagnostic_client = null;
+    }
+
+    private void offer_lock_removal(string project_id) {
+        repository_lock_dialog_adapter.offer_removal(project_id, (id) => { remove_locks.begin(id); });
+    }
+
+    private async void remove_locks(string project_id) {
+        var api = controller.get_api_client() as IGitLocksApi;
+        if (api == null) {
+            return; // LCOV_EXCL_LINE: the client that reported the lock can always remove it
+        }
+        try {
+            yield api.clear_git_locks(project_id);
+        } catch (Error e) {
+            show_error("Could not remove the lock", e.message);
+            return;
+        }
+        // Text waiting to be saved is saved now; any other change is the user's to repeat.
+        if (controller.has_unsaved_editor_changes()) {
+            yield controller.save_now();
+        } else {
+            add_toast("Lock removed. Try that again.");
+        }
     }
 
     internal void refresh_trash_tool() {

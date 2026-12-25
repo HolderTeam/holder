@@ -43,6 +43,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,13 +61,17 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" oasdiff
       - name: Compare the contract with the base branch
         env:
-          UNRELEASED: "${{ contains(github.event.pull_request.labels.*.name, 'api: unreleased change') }}"
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          # The labels as they are now. The event's are from when it happened, so a push and a label
+          # together would leave a run that never sees the label, and running it again wouldn't help.
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST" --jq '.labels[].name')
           git show HEAD^1:api/openapi.yaml > "$RUNNER_TEMP/base-openapi.yaml"
           git show HEAD^1:api/API_VERSION > "$RUNNER_TEMP/base-API_VERSION"
           options=()
-          if [ "$UNRELEASED" = true ]; then options=(--unreleased); fi
+          if grep -Fxq 'api: unreleased change' <<< "$labels"; then options=(--unreleased); fi
           python3 .github/scripts/check-api-contract.py --oasdiff "$RUNNER_TEMP/oasdiff" \
             --base-spec "$RUNNER_TEMP/base-openapi.yaml" --head-spec api/openapi.yaml \
             --base-version "$RUNNER_TEMP/base-API_VERSION" --head-version api/API_VERSION "${options[@]}"

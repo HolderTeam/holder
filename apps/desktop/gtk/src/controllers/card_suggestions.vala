@@ -188,19 +188,38 @@ public class CardSuggestionsPresenter : Object {
     }
 
     // The suggested tags to show: not on the card already, in the order suggested.
-    public static Gee.ArrayList<string> tags_to_show(Gee.List<SuggestedTag> suggested,
-                                                     string[] card_tags,
-                                                     int limit = 8) {
-        var shown = new Gee.ArrayList<string>();
+    public static Gee.ArrayList<SuggestedTag> tags_to_show(Gee.List<SuggestedTag> suggested,
+                                                           string[] card_tags,
+                                                           int limit = 8) {
+        var shown = new Gee.ArrayList<SuggestedTag>();
+        var seen = new Gee.HashSet<string>();
         foreach (var suggestion in suggested) {
             if (shown.size >= limit) {
                 break;
             }
-            if (!(suggestion.tag in card_tags) && !shown.contains(suggestion.tag)) {
-                shown.add(suggestion.tag);
+            if (!(suggestion.tag in card_tags) && seen.add(suggestion.tag)) {
+                shown.add(suggestion);
             }
         }
         return shown;
+    }
+
+    // A suggested tag's button: the tag, and how many similar cards carry it when that's why.
+    public static string tag_label(SuggestedTag suggestion) {
+        return suggestion.similar_cards > 0
+            ? "#%s · %s".printf(suggestion.tag, similar_cards(suggestion.similar_cards))
+            : "#" + suggestion.tag;
+    }
+
+    // What that button does, in full.
+    public static string tag_description(SuggestedTag suggestion) {
+        return suggestion.similar_cards > 0
+            ? "Add tag %s. Used on %s.".printf(suggestion.tag, similar_cards(suggestion.similar_cards))
+            : "Add tag %s".printf(suggestion.tag);
+    }
+
+    private static string similar_cards(int count) {
+        return count == 1 ? "1 similar card" : "%d similar cards".printf(count);
     }
 
     private static string one_line(string text) {

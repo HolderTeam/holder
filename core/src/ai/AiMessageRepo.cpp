@@ -110,7 +110,7 @@ void AiMessageRepo::append(const holder::model::AiMessage& message) {
   }
 
   auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_or_init(project_opt->root_path);
+  git_->open_for_writing(project_opt->root_path);
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -211,7 +211,7 @@ void AiMessageRepo::update(const holder::model::AiMessage& message) {
   }
 
   auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_or_init(project_opt->root_path);
+  git_->open_for_writing(project_opt->root_path);
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -302,7 +302,7 @@ void AiMessageRepo::trash(const std::string& message_id, long long deleted_at) {
   }
 
   auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_or_init(project_opt->root_path);
+  git_->open_for_writing(project_opt->root_path);
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -358,7 +358,7 @@ void AiMessageRepo::restore(const std::string& message_id) {
   }
 
   auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_or_init(project_opt->root_path);
+  git_->open_for_writing(project_opt->root_path);
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -451,7 +451,7 @@ void AiMessageRepo::remove(const std::string& message_id) {
       const auto project_opt = project_repo_.get(thread_opt->project_id);
       if (project_opt.has_value()) {
         auto operation = git_->lock_operation(project_opt->root_path);
-        git_->open_or_init(project_opt->root_path);
+        git_->open_for_writing(project_opt->root_path);
         if (project_opt->git_remote_url.has_value()) {
           git_->set_remote("origin", project_opt->git_remote_url.value());
         }
@@ -496,7 +496,7 @@ void AiMessageRepo::update_links(const std::string& message_id) {
   }
 
   auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_or_init(project_opt->root_path);
+  git_->open_for_writing(project_opt->root_path);
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }

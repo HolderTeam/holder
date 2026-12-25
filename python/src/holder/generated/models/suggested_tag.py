@@ -1,18 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import (
-    TYPE_CHECKING,
-    Any,
-    Literal,
-    TypeVar,
-    cast,
-)
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
+from ..models.suggested_tag_found_by import SuggestedTagFoundBy
+
 if TYPE_CHECKING:
+    from ..models.card_summary import CardSummary
     from ..models.span import Span
 
 
@@ -21,30 +18,35 @@ T = TypeVar("T", bound="SuggestedTag")
 
 @_attrs_define
 class SuggestedTag:
-    """A tag the project already uses that the card's text mentions.
+    """A tag the project already uses that the card's text mentions, or that similar cards carry.
 
     Attributes:
         tag (str):
-        found_by (Literal['vocabulary']): How it was found: vocabulary, by matching the card's words against the
-            project's tags.
-        exact (bool): Whether the words matched as written, ignoring case; false when only their stems did.
-        score (float): How strongly the card mentions it, above 0 and below 1. For ordering within one result:
-            exact matches come first, then by score.
+        found_by (SuggestedTagFoundBy): How it was found: vocabulary, by matching the card's words against the project's
+            tags;
+            similar, only because similar cards carry it.
+        exact (bool): Whether the words matched as written, ignoring case; false when only their stems did, or
+            the card doesn't mention it.
+        score (float): How strongly the card mentions it, below 1; 0 when it doesn't.
         title (list[Span]): Where the card's title mentions it, in order.
         body (list[Span]): Where the card's body mentions it, in order.
+        similar_cards (list[CardSummary]): The similar cards that carry it, most similar first, when enough do to count
+            for the tag;
+            otherwise empty. Never empty when found_by is similar.
     """
 
     tag: str
-    found_by: Literal["vocabulary"]
+    found_by: SuggestedTagFoundBy
     exact: bool
     score: float
     title: list[Span]
     body: list[Span]
+    similar_cards: list[CardSummary]
 
     def to_dict(self) -> dict[str, Any]:
         tag = self.tag
 
-        found_by = self.found_by
+        found_by = self.found_by.value
 
         exact = self.exact
 
@@ -60,6 +62,11 @@ class SuggestedTag:
             body_item = body_item_data.to_dict()
             body.append(body_item)
 
+        similar_cards = []
+        for similar_cards_item_data in self.similar_cards:
+            similar_cards_item = similar_cards_item_data.to_dict()
+            similar_cards.append(similar_cards_item)
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -70,6 +77,7 @@ class SuggestedTag:
                 "score": score,
                 "title": title,
                 "body": body,
+                "similar_cards": similar_cards,
             }
         )
 
@@ -77,16 +85,13 @@ class SuggestedTag:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.card_summary import CardSummary
         from ..models.span import Span
 
         d = dict(src_dict)
         tag = d.pop("tag")
 
-        found_by = cast(Literal["vocabulary"], d.pop("found_by"))
-        if found_by != "vocabulary":
-            raise ValueError(
-                f"found_by must match const 'vocabulary', got '{found_by}'"
-            )
+        found_by = SuggestedTagFoundBy(d.pop("found_by"))
 
         exact = d.pop("exact")
 
@@ -106,6 +111,13 @@ class SuggestedTag:
 
             body.append(body_item)
 
+        similar_cards = []
+        _similar_cards = d.pop("similar_cards")
+        for similar_cards_item_data in _similar_cards:
+            similar_cards_item = CardSummary.from_dict(similar_cards_item_data)
+
+            similar_cards.append(similar_cards_item)
+
         suggested_tag = cls(
             tag=tag,
             found_by=found_by,
@@ -113,6 +125,7 @@ class SuggestedTag:
             score=score,
             title=title,
             body=body,
+            similar_cards=similar_cards,
         )
 
         return suggested_tag

@@ -23,6 +23,7 @@
 #include "auth/chadjeopardy/SessionManager.h"
 #include "llm/RunnerClient.h"
 #include "llm/RunnerModelRef.h"
+#include "model/GitLockedError.h"
 
 #include <boost/asio/write.hpp>
 #include <boost/beast/http.hpp>
@@ -31,10 +32,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <exception>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -105,6 +108,22 @@ std::optional<holder::model::AiLocalModelConfig> load_local_model_config(holder:
     return repo.get();
   } catch (const std::exception&) {
     return std::nullopt;
+  }
+}
+
+// Another Git program may be using the project just as an answer is ready, so tries for a while
+// rather than lose it.
+void append_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiMessage& answer) {
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while (true) {
+    try {
+      messages.append(answer);
+      return;
+    } catch (const holder::model::GitLockedError&) {
+      if (messages.get(answer.message_id)) return; // LCOV_EXCL_LINE - only its commit was stopped
+      if (std::chrono::steady_clock::now() >= deadline) throw; // LCOV_EXCL_LINE
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
   }
 }
 
@@ -906,7 +925,7 @@ RouteDispatchResult execute_cloud_post_path(
           assistant_msg.model = chosen_model_id.value();
           assistant_msg.content = output.value();
           assistant_msg.created_at = updated_at;
-          msg_repo.append(assistant_msg);
+          append_answer(msg_repo, assistant_msg);
           message_id = assistant_msg.message_id;
         }
 
@@ -1317,7 +1336,7 @@ RouteDispatchResult execute_local_post_path(
       assistant_msg.model = chosen_model;
       assistant_msg.content = assistant_text;
       assistant_msg.created_at = updated_at;
-      msg_repo.append(assistant_msg);
+      append_answer(msg_repo, assistant_msg);
       message_id = assistant_msg.message_id;
     }
     std::optional<std::string> stopgap_title;

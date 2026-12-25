@@ -51,6 +51,10 @@ typedef struct holder_arena holder_arena;
 #define HOLDER_ERROR_REVISION_AMBIGUOUS 4094
 /* The item still exists but is not in Trash, so permanent removal is refused. */
 #define HOLDER_ERROR_NOT_TRASHED 4095
+/* Git's lock files stop Holder changing the project: another program is using its repository, or
+ * one stopped before it finished and left them behind. The change is not saved. Trying again works
+ * once the other program is done; if none is running, clear_git_locks removes them. */
+#define HOLDER_ERROR_REPOSITORY_LOCKED 4096
 /* The bounded History response would exceed 2 MiB. */
 #define HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE 4130
 /* A card cannot go where it was asked to: under itself or one of its descendants, beside a card
@@ -1198,6 +1202,19 @@ typedef struct holder_card_keyphrases_request {
                     that may not write: counts that are behind, or were never made, are incomplete.
                     NULL for the default, 2000. */
 } holder_card_keyphrases_request;
+
+/* A card to find similar cards to, within its project. */
+typedef struct holder_similar_cards_request {
+  const char* project_id; /* The card's project. */
+  const char* card_id; /* The card. */
+  const char* language; /* The card's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  const int32_t* limit; /* The most cards to return. NULL for the default, 10. */
+  const int32_t* budget_ms; /* How long to spend counting the project's changed cards, in
+                               milliseconds, as get_card_keyphrases does: with 0, nothing is counted
+                               and nothing is written. Comparing cards isn't budgeted, but stops
+                               early while people's work is waiting. NULL for the default, 2000. */
+} holder_similar_cards_request;
 
 /* A card to suggest tags and links for, from its project's own vocabulary. */
 typedef struct holder_card_connections_request {
@@ -2593,6 +2610,12 @@ typedef struct holder_due_sync_result {
   holder_push_phase push; /* The push, or not attempted when it is not due. */
 } holder_due_sync_result;
 
+/* What clearing a project's Git lock files removed. */
+typedef struct holder_cleared_git_locks {
+  holder_string_list removed; /* The lock files removed, relative to the repository's Git directory.
+                                 Empty when there were none. */
+} holder_cleared_git_locks;
+
 /* What testing the remote found; remote_unset when there was none to test. */
 typedef enum holder_remote_test_result_status {
   HOLDER_REMOTE_TEST_RESULT_STATUS_REACHABLE = 1,
@@ -3033,24 +3056,59 @@ typedef struct holder_card_keyphrases {
   holder_card_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
 } holder_card_keyphrases;
 
-/* How it was found: vocabulary, by matching the card's words against the project's tags. */
+/* Another live card in the project that shares telling words with the card. */
+typedef struct holder_similar_card {
+  holder_card_summary card; /* The similar card. */
+  double score; /* How similar the two cards' words are, above 0 and at most 1: the cosine of their
+                   word counts, rarer words weighing more. The same whichever of the two is asked
+                   about. */
+  holder_string_list shared; /* Up to five words the two share, as the card asked about writes them,
+                                those that counted most first. Never only stopwords. */
+} holder_similar_card;
+
+typedef struct holder_similar_card_list {
+  const holder_similar_card* items;
+  size_t count;
+} holder_similar_card_list;
+
+/* Cards similar to one card, best first. */
+typedef struct holder_similar_cards {
+  const char* language; /* The primary subtag the cards were tokenised with, or null for none. May
+                           be NULL. */
+  int32_t version; /* Holder's version of finding similar cards. Raised when the same cards may give
+                      another answer. */
+  int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
+  int64_t counted_cards; /* How many of them could be found, and rarity was measured across, as term
+                            statistics report it. */
+  bool complete; /* Whether every live card was counted and nothing stopped the comparison early.
+                    When false, ask again. It doesn't promise that no closer card exists. */
+  holder_similar_card_list
+      cards; /* The similar cards, highest score first; equal scores by card ID. */
+} holder_similar_cards;
+
+/* How it was found: vocabulary, by matching the card's words against the project's tags; similar,
+ * only because similar cards carry it. */
 typedef enum holder_suggested_tag_found_by {
   HOLDER_SUGGESTED_TAG_FOUND_BY_VOCABULARY = 1,
+  HOLDER_SUGGESTED_TAG_FOUND_BY_SIMILAR = 2,
   HOLDER_SUGGESTED_TAG_FOUND_BY_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_suggested_tag_found_by;
 
-/* A tag the project already uses that the card's text mentions. */
+/* A tag the project already uses that the card's text mentions, or that similar cards carry. */
 typedef struct holder_suggested_tag {
   const char* tag; /* The tag, in full, such as garden/roses. */
-  holder_suggested_tag_found_by found_by; /* How it was found: vocabulary, by matching the card's
-                                             words against the project's tags. */
+  holder_suggested_tag_found_by
+      found_by; /* How it was found: vocabulary, by matching the card's words against the project's
+                   tags; similar, only because similar cards carry it. */
   bool exact; /* Whether the words matched as written, ignoring case; false when only their stems
-                 did. */
-  double score; /* How strongly the card mentions it, above 0 and below 1. For ordering within one
-                   result: exact matches come first, then by score. */
+                 did, or the card doesn't mention it. */
+  double score; /* How strongly the card mentions it, below 1; 0 when it doesn't. */
   holder_span_list title; /* Where the card's title mentions it, in order. */
   holder_span_list body; /* Where the card's body mentions it, in order. */
+  holder_card_summary_list
+      similar_cards; /* The similar cards that carry it, most similar first, when enough do to count
+                        for the tag; otherwise empty. Never empty when found_by is similar. */
 } holder_suggested_tag;
 
 typedef struct holder_suggested_tag_list {
@@ -3089,14 +3147,17 @@ typedef struct holder_suggested_link_list {
 typedef struct holder_card_connections {
   const char* language; /* The primary subtag the card and its project's vocabulary were tokenised
                            with, or null. May be NULL. */
-  int32_t version; /* Holder's version of vocabulary matching. */
+  int32_t version; /* Holder's version of suggesting connections. Raised when the same cards may
+                      give another answer. */
   int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
   int64_t counted_cards; /* How many of them rarity was measured across, as term statistics report
                             it. */
-  bool complete; /* Whether the card was checked against every tag and title, and rarity covers
-                    every live card. When false, ask again: once people's work is done, or for
-                    rarity across more cards. */
-  holder_suggested_tag_list tags; /* Tags the card doesn't carry yet, best first. */
+  bool complete; /* Whether the card was checked against every tag and title, and rarity and similar
+                    cards cover every live card. When false, ask again: once people's work is done,
+                    or for more cards. */
+  holder_suggested_tag_list
+      tags; /* Tags the card doesn't carry yet, best first: those similar cards carry, the ones the
+               card also mentions before the others, then the rest it mentions. */
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
 
@@ -3330,7 +3391,7 @@ int holder_get_storage_location(
 );
 
 /* Create a project's portable storage declaration.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_create_storage_location(
     holder_context* context,
@@ -3341,7 +3402,7 @@ int holder_create_storage_location(
 );
 
 /* Change a storage declaration; configuration replaces the whole map.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_update_storage_location(
     holder_context* context,
@@ -3353,7 +3414,7 @@ int holder_update_storage_location(
 );
 
 /* Delete an unused declaration, its binding and its preferred setting on this device.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_delete_storage_location(
     holder_context* context,
@@ -3366,7 +3427,7 @@ int holder_delete_storage_location(
 /* Fetch a card.
  * A card in the trash or in another project is not found.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_get_card(
     holder_context* context,
@@ -3491,7 +3552,7 @@ typedef enum holder_list_cards_order {
  * filters and order unchanged. May be NULL. include_content: Include each card's body.
  * include_child_count: Include each card's count of live children.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_cards(
     holder_context* context,
@@ -3511,7 +3572,7 @@ int holder_list_cards(
 /* Create a card.
  * Fails with NotFound when the project or the parent does not exist.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_create_card(
     holder_context* context,
@@ -3528,7 +3589,7 @@ int holder_create_card(
  * project's history. A card in the trash or in another project is not found, and neither is a new
  * parent that does not exist or is in the trash; a parent under the card itself is an InvalidMove.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_update_card(
     holder_context* context,
@@ -3554,7 +3615,7 @@ typedef enum holder_trash_card_children {
  * the trash. children: promote moves the card's live children into its place among its siblings,
  * keeping their own descendants; trash_subtree moves every live descendant to the trash with it.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_trash_card(
     holder_context* context,
@@ -3572,7 +3633,8 @@ int holder_trash_card(
  * trashed stay where they are; descendants trashed with it stay in the trash, and come back under
  * it when restored. A card in another project is not found, and one that is not in the trash is a
  * Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_card(
     holder_context* context,
@@ -3589,7 +3651,7 @@ int holder_restore_card(
  * out of date. A card in the trash or in another project is not found, and neither is a target or
  * parent that does not exist or is in the trash. A move that changes nothing writes nothing.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_move_card(
     holder_context* context,
@@ -3605,7 +3667,8 @@ int holder_move_card(
  * The tag is kept with the card, apart from its content, which is not changed. A card that already
  * carries the tag, kept with it or written in its content, is left as it is. A card in the trash or
  * in another project is not found. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_add_card_tag(
     holder_context* context,
@@ -3621,7 +3684,8 @@ int holder_add_card_tag(
  * A card that does not carry the tag is left as it is. Holder does not rewrite a card's content, so
  * a tag that is written there is a Conflict, and the card is left as it is. A card in the trash or
  * in another project is not found. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_remove_card_tag(
     holder_context* context,
@@ -3703,7 +3767,8 @@ int holder_list_card_backlinks(
  * target in the card's project must exist and not be in the trash; a card in another project may be
  * one this device does not have. A card in the trash or in another project is not found, and
  * neither is a target that does not exist or is in the trash. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_add_card_link(
     holder_context* context,
@@ -3730,7 +3795,7 @@ typedef enum holder_remove_card_link_target_type {
  * left as it is. A card in the trash or in another project is not found. kind: NULL for ref.
  * target_project_id: Omit for the card's own project. May be NULL.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_remove_card_link(
     holder_context* context,
@@ -3761,7 +3826,7 @@ int holder_list_card_milestones(
 /* Put a milestone on a card.
  * The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
  * another project is not found. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_add_card_milestone(
     holder_context* context,
@@ -3777,7 +3842,8 @@ int holder_add_card_milestone(
  * Each field left out keeps its value, and an update that changes nothing writes nothing. Each date
  * must be a real day or instant. A card in the trash or in another project is not found, and
  * neither is a milestone that is not on the card. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_update_card_milestone(
     holder_context* context,
@@ -3794,7 +3860,7 @@ int holder_update_card_milestone(
  * Returns the card's remaining milestones, as list_card_milestones lists them. A card without the
  * milestone is left as it is. A card in the trash or in another project is not found. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_remove_card_milestone(
     holder_context* context,
@@ -3871,7 +3937,7 @@ int holder_get_calendar(
  * resource; its content is not changed. The source path is never saved. The source must be a
  * readable regular file. The daemon does not serve this: its asset imports run as jobs.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_asset_file(
     holder_context* context,
@@ -3930,7 +3996,8 @@ int holder_get_resource(
  * A project that does not exist is not found. Resource IDs are unique on this device, so an ID
  * already in use, in this project or another, is a Conflict. Use the translation operation to
  * create a translation resource. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_create_resource(
     holder_context* context,
@@ -3945,7 +4012,7 @@ int holder_create_resource(
  * Each field left out keeps its value. A resource in another project is not found.
  * A resource update can rename a translation. Its type and metadata are protected.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_update_resource(
     holder_context* context,
@@ -3961,7 +4028,7 @@ int holder_update_resource(
  * The resource goes, and so do the links to it from cards. Its files' stored copies are left where
  * they are. Returns the resource as it was. A resource in another project is not found. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_delete_resource(
     holder_context* context,
@@ -4005,7 +4072,7 @@ int holder_list_card_resources(
  * is left as it is. Returns the card's attached resources, as list_card_resources lists them. A
  * card in the trash or in another project is not found, and neither is a resource that is not in
  * the card's project. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_attach_card_resource(
     holder_context* context,
@@ -4022,7 +4089,7 @@ int holder_attach_card_resource(
  * no longer exists can still be detached. Returns the card's attached resources, as
  * list_card_resources lists them. A card in the trash or in another project is not found. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_detach_card_resource(
     holder_context* context,
@@ -4039,7 +4106,7 @@ int holder_detach_card_resource(
  * A missing or foreign source is not found. Submitted page numbers must exactly match the source
  * pages, in order, including pages with empty text. Each successful call creates a separate
  * resource. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_create_translation(
     holder_context* context,
@@ -4086,7 +4153,7 @@ int holder_list_extraction_translations(
  * A base revision enables completion of deferred PDF pages only. The saved
  * embedded text is preserved. Stale, deleted or suppressed sources are skipped.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_save_automatic_extraction(
     holder_context* context,
@@ -4144,7 +4211,7 @@ int holder_pending_automatic_translation(
  * it. Every device derives the same ID for an extraction and language, so devices don't
  * duplicate each other's work.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_save_automatic_translation(
     holder_context* context,
@@ -4217,7 +4284,7 @@ int holder_get_extraction_ocr(
  * content. The check and the making happen together, so calling this again, or from a second
  * context, never makes a second Home. Projects that already exist keep their privacy mode. The app
  * decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
- * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_ensure_home_project(
     holder_context* context,
@@ -4231,6 +4298,7 @@ int holder_ensure_home_project(
  * contain independent ordinary files. This preserves project and card identities,
  * rebuilds indexes, and leaves the durable files untouched. Encrypted projects are
  * not supported. No other operation may use this context during import.
+ * Errors: HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_project(
     holder_context* context,
@@ -4302,7 +4370,7 @@ int holder_get_project(
  * Its repository is made, with its settings, and an encrypted project's key. An ID a project on
  * this device has is a Conflict. Making a project that was removed from this device makes it known
  * here again. Errors: HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_create_project(
     holder_context* context,
@@ -4316,7 +4384,8 @@ int holder_create_project(
  * Each field left out keeps its value, and an update that changes nothing writes nothing. The
  * settings are committed to the project's repository; a Git remote is set there before it is
  * stored, and one Git does not accept is an invalid argument. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_update_project(
     holder_context* context,
@@ -4347,7 +4416,7 @@ int holder_delete_project(
  * earlier time. Returns the record as stored. A recovered project that has not pulled yet is a
  * Conflict: a commit there would start a history unrelated to its remote's. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_record_project_device(
     holder_context* context,
@@ -4372,7 +4441,7 @@ int holder_list_project_devices(
 
 /* Remove a device's record from the project, and commit that.
  * Only the record: removing the access on the Git host is the caller's. A device not recorded is
- * NotFound. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT.
+ * NotFound. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_remove_project_device(
     holder_context* context,
@@ -4397,7 +4466,7 @@ int holder_check_project_encryption(
  * An empty body plans without writing. Applying moves each hidden branch to its nearest reachable
  * ancestor in one commit; a second apply changes nothing. Parent cycles are reported and left
  * alone. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_repair_project_hierarchy(
     holder_context* context,
@@ -4410,7 +4479,7 @@ int holder_repair_project_hierarchy(
 
 /* Rebuild a project's database state from its files.
  * A missing project is NotFound. Files that cannot be read back give RebuildFailed.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REBUILD_FAILED.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REBUILD_FAILED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_rebuild_project(
     holder_context* context,
@@ -4449,7 +4518,7 @@ int holder_read_recovery_snapshot(
  * Cards, resources, assets, placements and storage locations get new IDs; links between the
  * restored cards and resources, holder://resource/ references in content and the card tree follow
  * them. Lines are restored in any order. A line core cannot read fails the restore and leaves no
- * project behind. The daemon does not serve this.
+ * project behind. The daemon does not serve this. Errors: HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_recovery_snapshot(
     holder_context* context,
@@ -4463,7 +4532,7 @@ int holder_restore_recovery_snapshot(
  * The caller extracts each plaintext payload as a file named by its SHA-256 in
  * asset_directory. Core checks the bytes, copies them into the private workspace,
  * and replaces source placements with local ones. A failed restore leaves no project.
- * Errors: HOLDER_ERROR_DATA_CORRUPTED.
+ * Errors: HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_recovery_bundle(
     holder_context* context,
@@ -4480,7 +4549,7 @@ int holder_restore_recovery_bundle(
  * asset directory with SHA-256-named plaintext files to verify and restore
  * local copies of the assets in a private workspace.
  * asset_directory: May be NULL.
- * Errors: HOLDER_ERROR_DATA_CORRUPTED.
+ * Errors: HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_recovery_snapshot_file(
     holder_context* context,
@@ -4511,7 +4580,7 @@ int holder_export_project_recovery_token(
 /* Restore an encrypted project's key from a token for that project. A plain project's token holds
  * no key, so it's RecoveryTokenInvalid. Errors: HOLDER_ERROR_NOT_FOUND,
  * HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_project_recovery_token(
     holder_context* context,
@@ -4529,7 +4598,7 @@ int holder_import_project_recovery_token(
  * project's token needs no PIN; one for a project this device holds in the other privacy mode is
  * RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_recovery_token_global(
     holder_context* context,
@@ -4651,7 +4720,8 @@ int holder_get_project_sync_state(
  * Reads both saved cards together. A missing association, an original or copy in Trash, or a card
  * that no longer exists is NotFound. A pair changed during the read is Conflict. The operation does
  * not change either card. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_compare_conflict_copy(
     holder_context* context,
@@ -4669,7 +4739,7 @@ int holder_compare_conflict_copy(
  * milestones are retained. Saving the existing title and content makes no commit. The result
  * includes a review for optional cleanup of the preserved copy.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_resolve_conflict_copy(
     holder_context* context,
@@ -4687,7 +4757,7 @@ int holder_resolve_conflict_copy(
  * the new title and loses its recorded association with the original, in one Git commit, so it is
  * no longer listed as a conflict copy. Both cards keep their content, place, links and milestones.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_separate_conflict_copy(
     holder_context* context,
@@ -4708,7 +4778,7 @@ int holder_separate_conflict_copy(
  * instead. Each is its own change. The original is otherwise untouched. The copy can be restored,
  * and its other live children move up a level.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_trash_conflict_copy(
     holder_context* context,
@@ -4778,6 +4848,20 @@ int holder_sync_project_if_due(
     int32_t pull_interval_seconds,
     holder_arena* arena,
     const holder_due_sync_result** out_due_sync_result,
+    holder_error** out_error
+);
+
+/* Remove the lock files Git left in a project's repository, for RepositoryLocked.
+ * Holder clears old leftovers itself, so call this only when the user asks for it: they know
+ * whether another program, such as a Git client, is still working on the project. Cards, history
+ * and settings stay as they are. A lock file that can't be removed is RepositoryLocked. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_clear_git_locks(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_cleared_git_locks** out_cleared_git_locks,
     holder_error** out_error
 );
 
@@ -4894,7 +4978,8 @@ int holder_get_card_history_snapshot(
  * apply: restoring a trashed snapshot promotes live children, and restoring a live snapshot places
  * the card under a reachable parent. oid: The revision containing the snapshot to restore. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_DATA_CORRUPTED,
- * HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ * HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE, HOLDER_ERROR_HISTORY_UNAVAILABLE,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_card_history_snapshot(
     holder_context* context,
@@ -4948,7 +5033,7 @@ int holder_get_resource_history_snapshot(
  * both now and at the selected revision. A successful restore is recorded even when the selected
  * metadata already matches. oid: The revision containing the snapshot to restore. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_REVISION_AMBIGUOUS, HOLDER_ERROR_HISTORY_KEY_UNAVAILABLE,
- * HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ * HOLDER_ERROR_HISTORY_UNAVAILABLE, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_resource_history_snapshot(
     holder_context* context,
@@ -4986,7 +5071,8 @@ typedef enum holder_empty_trash_type {
 /* Permanently remove a project's trashed items.
  * An empty or unregistered project succeeds without changes. Old Git revisions of cards remain
  * available. project_id: The project whose Trash is emptied. type: Which item kinds to remove.
- * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_empty_trash(
     holder_context* context,
@@ -5006,7 +5092,7 @@ typedef enum holder_delete_trash_item_type {
 
 /* Permanently remove a trashed item by its global ID (legacy route).
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_NOT_TRASHED, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_delete_trash_item(
     holder_context* context,
@@ -5027,7 +5113,7 @@ typedef enum holder_delete_project_trash_item_type {
 /* Permanently remove a trashed item from the named project.
  * Old Git revisions of cards remain available.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_NOT_TRASHED, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_delete_project_trash_item(
     holder_context* context,
@@ -5165,6 +5251,22 @@ int holder_get_card_keyphrases(
     holder_error** out_error
 );
 
+/* Find cards similar to a card among its project's cards.
+ * Compares the words and numbers in cards' titles and bodies, as get_term_statistics counts
+ * them, words rarer in the project weighing more. Tags listed in a card's front matter don't
+ * count. Every card returned shares a telling word with this one, but they are not promised
+ * to be the most similar in the project: in a large one, a closer card may be missed. How
+ * cards are found may change between versions. A missing or trashed card is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_find_similar_cards(
+    holder_context* context,
+    const holder_similar_cards_request* request,
+    holder_arena* arena,
+    const holder_similar_cards** out_similar_cards,
+    holder_error** out_error
+);
+
 /* Suggest tags and links for a card from its project's own tags and card titles.
  * Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
  * scheme, run as a project tag's words or another live card's title does, next to each
@@ -5173,7 +5275,12 @@ int holder_get_card_keyphrases(
  * carries, itself, and cards it already links to. A title of one word matches only as
  * written, ignoring case. Exact matches come first, then those whose words are rarer across
  * the project, by term statistics, and that occur more often and earlier, the title
- * counting three times. A missing or trashed card is not found.
+ * counting three times.
+ *
+ * Tags that similar cards carry are suggested too, whether or not the card mentions them.
+ * Of the ten cards find_similar_cards gives, at least two must carry the tag, and theirs
+ * must be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are
+ * counted. A missing or trashed card is not found.
  * Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_suggest_card_connections(

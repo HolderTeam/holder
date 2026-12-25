@@ -7,7 +7,7 @@ from fastapi import Body, Path, Query
 from authoring import Contract, Parameter
 from authoring.routes import ErrorResponse
 
-from ..errors import Conflict, NotFound
+from ..errors import Conflict, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .models import (
     GoogleDriveAuthorizeResponse,
@@ -50,7 +50,7 @@ def register(contract: Contract) -> None:
         "create",
         name="create_storage_location",
         doc="Create a project's portable storage declaration.",
-        errors=[NotFound],
+        errors=[NotFound, RepositoryLocked],
         body="request",
     )
 
@@ -59,7 +59,7 @@ def register(contract: Contract) -> None:
         "update",
         name="update_storage_location",
         doc="Change a storage declaration; configuration replaces the whole map.",
-        errors=[NotFound],
+        errors=[NotFound, RepositoryLocked],
         body="request",
     )
 
@@ -68,7 +68,7 @@ def register(contract: Contract) -> None:
         "delete",
         name="delete_storage_location",
         doc="Delete an unused declaration, its binding and its preferred setting on this device.",
-        errors=[NotFound, Conflict],
+        errors=[NotFound, Conflict, RepositoryLocked],
         returns=LocationDeleteResult,
     )
 
