@@ -1690,6 +1690,52 @@ private void test_find_and_replace_edit_the_card() {
     f.destroy();
 }
 
+private class WindowThreadsApi : MainControllerFakeApi {
+    private bool created = false;
+
+    public override async Gee.ArrayList<HolderLinux.AiThreadSummary> list_ai_threads(string project_id) throws Error {
+        var threads = new Gee.ArrayList<HolderLinux.AiThreadSummary>();
+        if (created) threads.add(new HolderLinux.AiThreadSummary("t-created", project_id, "Thread 1234", 40, 40));
+        threads.add(new HolderLinux.AiThreadSummary("t1", project_id, "Thread 1", 30, 30));
+        return threads;
+    }
+
+    public override async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+        var messages = new Gee.ArrayList<HolderLinux.AiMessage>();
+        if (thread_id == "t1") {
+            messages.add(new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "Earlier question", 1));
+        }
+        return messages;
+    }
+
+    public override async string create_ai_thread(string project_id, string title) throws Error {
+        created = true;
+        return "t-created";
+    }
+}
+
+private void test_threads_the_app_selects_show_their_conversation() {
+    var f = new WindowFixture();
+    f.api = new WindowThreadsApi();
+    f.open_loaded();
+    assert(wait_for_condition(() => f.debug_log().contains("Earlier question")));
+
+    Gtk.Button? new_thread = null;
+    foreach (var widget in av_descendants(f.window)) {
+        var button = widget as Gtk.Button;
+        if (button != null && button.label == "New Thread") new_thread = button;
+    }
+    assert(new_thread != null);
+    ((!) new_thread).clicked();
+    assert(wait_for_condition(() => f.shows_label("Thread: Thread 1234")));
+    assert(wait_for_condition(() => !f.debug_log().contains("Earlier question")));
+
+    f.window.select_ai_thread_from_history("t1");
+    assert(f.shows_label("Thread: Thread 1"));
+    assert(wait_for_condition(() => f.debug_log().contains("Earlier question")));
+    f.destroy();
+}
+
 private void test_the_window_shows_what_the_controller_reports() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -3506,6 +3552,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/pdf_refresh_during_download",
                 () => test_pdf_preview_recovers_when_original_becomes_available(true, true));
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
+    av_add_test("/app_views/window/app_selected_thread_conversation",
+                test_threads_the_app_selects_show_their_conversation);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);
     av_add_test("/app_views/window/background_pull_report",

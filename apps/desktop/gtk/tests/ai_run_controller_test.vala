@@ -448,6 +448,41 @@ private void test_refresh_selected_thread_output_discards_stale_failure_result()
     assert(!errored);
 }
 
+private void test_show_selected_thread_loads_only_a_different_thread() {
+    var ctx = new AiRunFakeContext();
+    ctx.api = new AiRunFakeApi();
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "first", 1)
+    );
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+
+    int replacements = 0;
+    string transcript = "";
+    controller.replace_output_requested.connect((text) => {
+        replacements++;
+        transcript = text;
+    });
+
+    controller.show_selected_thread();
+    assert(wait_for_condition(() => transcript.contains("first")));
+
+    var before = replacements;
+    controller.show_selected_thread();
+    assert(replacements == before);
+
+    ctx.thread = new HolderLinux.AiThreadSummary("t2", "p1", "T2", 1, 1);
+    ctx.transcript_messages.clear();
+    controller.show_selected_thread();
+    assert(wait_for_condition(() => transcript == ""));
+
+    ctx.thread = null;
+    before = replacements;
+    controller.show_selected_thread();
+    assert(replacements > before);
+    assert(transcript == "");
+}
+
 private void test_refresh_selected_thread_output_covers_system_default_and_provider_only_headings() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -1029,6 +1064,10 @@ int main(string[] args) {
     Test.add_func(
         "/ai_run/refresh_selected_thread_output_discards_stale_success_result",
         test_refresh_selected_thread_output_discards_stale_success_result
+    );
+    Test.add_func(
+        "/ai_run/show_selected_thread_loads_only_a_different_thread",
+        test_show_selected_thread_loads_only_a_different_thread
     );
     Test.add_func(
         "/ai_run/refresh_selected_thread_output_discards_stale_failure_result",

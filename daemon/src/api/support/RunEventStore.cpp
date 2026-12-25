@@ -15,6 +15,8 @@ struct StoredRun {
 std::mutex g_run_events_mu;
 std::unordered_map<std::string, StoredRun> g_run_events;
 constexpr std::size_t kMaxRetainedRuns = 128;
+// Plan runs emit up to two timed chunks a second for up to 15 minutes.
+constexpr std::size_t kMaxProviderPlanEvents = 2048;
 
 } // namespace
 
@@ -22,7 +24,8 @@ StreamEvent append_run_event(
     const std::string& run_id,
     RunEventConstructor make,
     AiRunEventData data,
-    bool finished
+    bool finished,
+    RunEventRetention retention
 ) {
   data.run_id = run_id;
   auto event = make(data);
@@ -35,8 +38,11 @@ StreamEvent append_run_event(
     g_run_events.erase(oldest);
   }
   auto& stream = g_run_events[run_id];
-  if (!stream.journal || event.name == "run_started")
-    stream.journal = std::make_shared<EventJournal>();
+  if (!stream.journal || event.name == "run_started") {
+    stream.journal = retention == RunEventRetention::ProviderPlan
+                         ? std::make_shared<EventJournal>(kMaxProviderPlanEvents)
+                         : std::make_shared<EventJournal>();
+  }
   stream.updated_at = std::chrono::duration_cast<std::chrono::seconds>(
                           std::chrono::system_clock::now().time_since_epoch()
   )

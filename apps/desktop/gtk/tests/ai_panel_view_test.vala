@@ -269,6 +269,25 @@ private void test_prompt_output_thread_state_and_buttons() {
     assert(refresh_calls == 1);
 }
 
+private void test_empty_boxes_say_what_they_are_for() {
+    var panel = new HolderLinux.AiPanel();
+    var ask = (!) find_label_with_prefix(panel.widget, "Ask something");
+    var replies = (!) find_label_with_prefix(panel.widget, "Replies appear here");
+    assert(ask.get_visible() && !ask.get_can_target());
+    assert(replies.get_visible() && !replies.get_can_target());
+
+    panel_prompt_view(panel).get_buffer().set_text("Hello", -1);
+    assert(!ask.get_visible());
+    assert(replies.get_visible());
+    panel.clear_prompt();
+    assert(ask.get_visible());
+
+    panel.set_output_text("Hi");
+    assert(!replies.get_visible());
+    panel.set_output_text("");
+    assert(replies.get_visible());
+}
+
 private void test_render_status_updates_runner_and_model_selection() {
     var panel = new HolderLinux.AiPanel();
     var runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
@@ -477,6 +496,88 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
     panel.render_status(capabilities(), status(), only_local);
     assert(panel.get_selected_runner_id() == "r1");
     assert(panel.get_selected_model_name() == null);
+}
+
+private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi {
+    public bool connected = true;
+    public bool fail_models = false;
+
+    public async Gee.ArrayList<HolderLinux.AiProviderAccount> list_provider_accounts(string provider) throws Error {
+        var accounts = new Gee.ArrayList<HolderLinux.AiProviderAccount>();
+        if (connected) {
+            accounts.add(new HolderLinux.AiProviderAccount("account", "person@example.test", true, true, false));
+        }
+        return accounts;
+    }
+
+    public async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error {
+        if (fail_models) throw new IOError.FAILED("offline");
+        return strings({ "gpt-one", "gpt-two" });
+    }
+
+    public async HolderLinux.AiProviderSignIn start_provider_sign_in(string provider, string? account,
+                                                                     string? mode) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+
+    public async HolderLinux.AiProviderSignIn get_provider_sign_in(string provider, string attempt) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+
+    public async HolderLinux.AiProviderSignIn cancel_provider_sign_in(string provider, string attempt) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+
+    public async Gee.ArrayList<HolderLinux.AiProviderAccount> select_provider_account(string provider,
+                                                                                     string account) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+
+    public async HolderLinux.AiProviderDisconnect disconnect_provider_account(string provider,
+                                                                              string account) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+}
+
+private void test_a_connected_chatgpt_plan_is_a_run_target() {
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    var runner_dropdown = panel_dropdown(panel, 0);
+    var model_dropdown = panel_dropdown(panel, 1);
+
+    // The plan loads before the runners here, and must still not become the default.
+    panel.refresh_config();
+    settle();
+    assert(panel.get_selected_runner_id() == null);
+    panel.render_status(capabilities(), status(), two_runners());
+    assert(dropdown_item_count(runner_dropdown) == 3);
+    assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
+
+    runner_dropdown.set_selected(2);
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    assert(panel.get_selected_model_name() == null);
+    model_dropdown.set_selected(2);
+    assert(panel.get_selected_model_name() == "gpt-two");
+
+    // The choice survives a status refresh and a model listing that fails.
+    api.fail_models = true;
+    panel.render_status(capabilities(), status(), two_runners());
+    panel.refresh_config();
+    settle();
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    assert(panel.get_selected_model_name() == "gpt-two");
+
+    // Disconnecting takes it away and goes back to a local runner.
+    api.connected = false;
+    panel.refresh_config();
+    settle();
+    assert(dropdown_item_count(runner_dropdown) == 2);
+    assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
 }
 
 private void test_no_runners_means_nothing_to_choose() {
@@ -925,6 +1026,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
+    Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);
     Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
     Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);
     Test.add_func("/holder/ai-panel/run-target-survives-refresh", test_the_run_target_selection_survives_a_status_refresh);
@@ -947,6 +1049,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
+    Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }

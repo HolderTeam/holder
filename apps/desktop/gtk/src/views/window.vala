@@ -2007,6 +2007,7 @@ public class MainWindow : Adw.ApplicationWindow {
             selection_request_controller.request_ai_thread(ai_thread_selection, thread_id);
         });
         selection_intent_orchestrator.on_ai_thread_selection_changed();
+        ai_run_controller.show_selected_thread();
     }
 
     internal void on_api_client_connected(IHolderApi api_client) {

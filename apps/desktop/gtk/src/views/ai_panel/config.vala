@@ -3,6 +3,13 @@ namespace HolderLinux {
 public class AiConfigPanelView : Object {
     private IHolderApi? api_client = null;
     private IUriLauncher uri_launcher;
+    private AiProviderPlanView plan_view;
+    private bool plan_enabled = false;
+    private uint plan_models_serial = 0;
+
+    // The models a connected ChatGPT plan can run, or null when no plan can be used. An empty list
+    // means the plan is usable but its models could not be listed.
+    internal signal void plan_models_changed(Gee.ArrayList<string>? models);
 
     private Gtk.Label status_label;
     private Gtk.ListBox runners_list;
@@ -52,12 +59,18 @@ public class AiConfigPanelView : Object {
     public AiConfigPanelView(IUriLauncher? uri_launcher = null, IScheduler? scheduler = null) {
         this.uri_launcher = uri_launcher ?? new AppInfoUriLauncher();
         this.scheduler = scheduler ?? new MainLoopScheduler();
+        plan_view = new AiProviderPlanView(this.uri_launcher, this.scheduler);
+        plan_view.plan_ready.connect(on_plan_ready);
+        plan_view.accounts_changed.connect((usable) => {
+            load_plan_models.begin(usable);
+        });
         widget = build_ui();
         set_idle_state(AiConfigPresenter.CONNECT_MESSAGE);
     }
 
     public void set_api_client(IHolderApi? api) {
         api_client = api;
+        plan_view.set_api(api as IAiProviderSessionApi);
         // A load still running for the previous API must not render into this one, and a model choice
         // waiting to be saved was made against the previous API's models.
         refresh_serial++;
@@ -265,6 +278,7 @@ public class AiConfigPanelView : Object {
     }
 
     private void clear_provider_rows() {
+        plan_view.detach();
         Gtk.Widget? child = providers_list.get_first_child();
         while (child != null) {
             var next = child.get_next_sibling();
@@ -607,6 +621,16 @@ public class AiConfigPanelView : Object {
         title.add_css_class("heading");
         row.append(title);
 
+        bool has_plan = provider_id == AiProviderPlanView.PROVIDER_ID && api_client is IAiProviderSessionApi;
+        if (has_plan) {
+            plan_enabled = presentation.enabled;
+            plan_view.attach(row);
+            plan_view.refresh.begin();
+            var key_heading = new Gtk.Label("Or use an OpenAI API key") { xalign = 0.0f };
+            key_heading.add_css_class("caption-heading");
+            row.append(key_heading);
+        }
+
         var info = new Gtk.Label(presentation.configured_text);
         info.set_halign(Gtk.Align.START);
         info.add_css_class("dim-label");
@@ -653,7 +677,11 @@ public class AiConfigPanelView : Object {
         controls_row.append(enabled_switch);
         controls_row.append(setup_btn);
         controls_row.append(docs_btn);
-        row.append(controls_row);
+        if (has_plan) {
+            row.insert_child_after(controls_row, title);
+        } else {
+            row.append(controls_row);
+        }
 
         providers_list.append(row);
     }
@@ -688,6 +716,27 @@ public class AiConfigPanelView : Object {
             error_reported("AI Config", e.message);
             debug_log_requested("Remove key failed (%s): %s".printf(provider_id, e.message));
         }
+    }
+
+    private async void load_plan_models(bool usable) {
+        var serial = ++plan_models_serial;
+        var api = api_client as IAiProviderSessionApi;
+        if (api == null || !usable || !plan_enabled) {
+            plan_models_changed(null);
+            return;
+        }
+        var models = new Gee.ArrayList<string>();
+        try {
+            models = yield api.list_provider_plan_models(AiProviderPlanView.PROVIDER_ID);
+        } catch (Error e) {
+            debug_log_requested("Plan models failed: %s".printf(e.message));
+        }
+        if (serial == plan_models_serial) plan_models_changed(models);
+    }
+
+    // Signing in is a request to use the provider, so do not leave it switched off.
+    private void on_plan_ready() {
+        set_provider_enabled.begin(AiProviderPlanView.PROVIDER_ID, true);
     }
 
     private async void set_provider_enabled(string provider_id, bool enabled) {

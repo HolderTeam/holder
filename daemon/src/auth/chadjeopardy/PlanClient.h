@@ -23,12 +23,14 @@ struct PlanError : std::runtime_error {
 class PlanClient {
  public:
   using Receive = std::function<void(long status, std::string_view chunk)>;
+  using Progress = std::function<void()>;
   using Transport = std::function<long(
       const std::string& url,
       const std::string& access_token,
       const std::optional<std::string>& body,
       const Receive& receive,
-      const std::atomic<bool>* stopping
+      const std::atomic<bool>* stopping,
+      const Progress& progress
   )>;
   using TextDelta = std::function<void(std::string_view)>;
 

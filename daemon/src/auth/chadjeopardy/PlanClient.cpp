@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <memory>
 #include <utility>
@@ -12,21 +13,32 @@ namespace holder::auth::chadjeopardy {
 namespace {
 
 using Json = nlohmann::json;
+using Clock = std::chrono::steady_clock;
 constexpr char kModelsUrl[] = "https://api.openai.com/v1/models";
 constexpr char kResponsesUrl[] = "https://api.openai.com/v1/responses";
 constexpr auto kMaxFrame = std::size_t{1024} * 1024;
 constexpr auto kMaxOutput = std::size_t{8} * 1024 * 1024;
+constexpr std::size_t kChunkBytes = 4096;
+constexpr auto kChunkInterval = std::chrono::milliseconds(500);
 
 struct Transfer {
   CURL* handle;
   const PlanClient::Receive& receive;
   const std::atomic<bool>* stopping;
+  const PlanClient::Progress& progress;
   std::exception_ptr failure{};
 };
 
 int transfer_progress(void* opaque, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noexcept {
-  const auto& transfer = *static_cast<const Transfer*>(opaque);
-  return transfer.stopping && transfer.stopping->load() ? 1 : 0;
+  auto& transfer = *static_cast<Transfer*>(opaque);
+  if (transfer.stopping && transfer.stopping->load()) return 1;
+  try {
+    if (transfer.progress) transfer.progress();
+    return 0;
+  } catch (...) {
+    transfer.failure = std::current_exception();
+    return 1;
+  }
 }
 
 void require_running(const std::atomic<bool>* stopping) {
@@ -54,7 +66,8 @@ long https_request(
     const std::string& access_token,
     const std::optional<std::string>& body,
     const PlanClient::Receive& receive,
-    const std::atomic<bool>* stopping
+    const std::atomic<bool>* stopping,
+    const PlanClient::Progress& progress
 ) {
   static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
   const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(
@@ -67,7 +80,7 @@ long https_request(
       curl_slist_free_all
   );
   if (!headers) throw PlanError("provider_unavailable", "Could not prepare the provider request.");
-  Transfer transfer{handle.get(), receive, stopping};
+  Transfer transfer{handle.get(), receive, stopping, progress};
   curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_PROTOCOLS_STR, "https");
   curl_easy_setopt(handle.get(), CURLOPT_FOLLOWLOCATION, 0L);
@@ -84,7 +97,7 @@ long https_request(
   curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, access_token.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION, receive_body);
   curl_easy_setopt(handle.get(), CURLOPT_WRITEDATA, &transfer);
-  if (stopping) {
+  if (stopping || progress) {
     curl_easy_setopt(handle.get(), CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(handle.get(), CURLOPT_XFERINFOFUNCTION, transfer_progress);
     curl_easy_setopt(handle.get(), CURLOPT_XFERINFODATA, &transfer);
@@ -161,6 +174,28 @@ class ResponseStream {
 
   bool completed() const { return completed_; }
 
+  void flush_if_ready() {
+    // Deliver the first text immediately. Batch later deltas so the replay journal
+    // can retain more of the response without delaying sparse text until completion.
+    if (emitted_ == 0 || output_.size() - emitted_ >= kChunkBytes ||
+        Clock::now() - last_emitted_ >= kChunkInterval) {
+      flush();
+    }
+  }
+
+  void flush() {
+    if (!on_delta_ || emitted_ == output_.size()) return;
+    last_emitted_ = Clock::now();
+    while (emitted_ < output_.size()) {
+      auto end = std::min(emitted_ + kChunkBytes, output_.size());
+      while (end < output_.size() && (static_cast<unsigned char>(output_[end]) & 0xc0) == 0x80)
+        --end;
+      const auto chunk = std::string_view(output_).substr(emitted_, end - emitted_);
+      emitted_ = end;
+      on_delta_(chunk);
+    }
+  }
+
   void read(std::string_view chunk) {
     while (!chunk.empty()) {
       const auto newline = chunk.find('\n');
@@ -210,9 +245,10 @@ class ResponseStream {
       }
       const auto& text = delta.get_ref<const std::string&>();
       append_bounded(output_, text, kMaxOutput);
-      if (on_delta_ && !text.empty()) on_delta_(text);
+      flush_if_ready();
     } else if (type == "response.completed") {
       completed_ = true;
+      flush();
     } else if (type == "response.incomplete") {
       throw PlanError("provider_response_incomplete", "The provider response was incomplete.");
     } else if (type == "response.failed" || type == "error") {
@@ -229,6 +265,8 @@ class ResponseStream {
   std::string line_;
   std::string data_;
   std::string output_;
+  std::size_t emitted_ = 0;
+  Clock::time_point last_emitted_{};
   bool completed_ = false;
 };
 
@@ -254,7 +292,8 @@ std::vector<PlanModel> PlanClient::models(
       [&](long, std::string_view bytes) {
         append_bounded(response, bytes, kMaxFrame);
       },
-      stopping
+      stopping,
+      {}
   );
   require_success(status, response);
   try {
@@ -301,15 +340,20 @@ std::string PlanClient::run(
           else
             append_bounded(error_body, bytes, kMaxFrame);
         },
-        stopping
+        stopping,
+        [&] {
+          stream.flush_if_ready();
+        }
     );
     require_success(status, error_body);
   } catch (const PlanError& error) {
     if (!stream.completed() ||
         (error.code != "provider_unavailable" && error.code != "provider_request_cancelled")) {
+      stream.flush();
       throw;
     }
   }
+  stream.flush();
   return std::move(stream).finish();
 }
 

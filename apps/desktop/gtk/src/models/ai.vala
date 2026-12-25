@@ -249,6 +249,50 @@ public class AiRuntimeProvider : Object {
     }
 }
 
+// A run target that is not a runner: the request builder turns it into a cloud plan request.
+namespace AiRunTarget {
+    public const string CHATGPT_PLAN = "plan:chadjeopardy";
+}
+
+public errordomain AiProviderSessionError {
+    RECOVERY_REQUIRED,
+    ATTEMPT_NOT_FOUND
+}
+
+public class AiProviderAccount : Object {
+    public string id { get; construct; }
+    public string email { get; construct; }
+    public bool active { get; construct; }
+    public bool allows_plan_use { get; construct; }
+    public bool needs_sign_in { get; construct; }
+
+    public AiProviderAccount(string id, string email, bool active, bool allows_plan_use, bool needs_sign_in) {
+        Object(id: id, email: email, active: active,
+               allows_plan_use: allows_plan_use, needs_sign_in: needs_sign_in);
+    }
+}
+
+public class AiProviderSignIn : Object {
+    public string id { get; construct; }
+    public string status { get; construct; }
+    public string authorization_url { get; construct; }
+    public string message { get; construct; }
+
+    public AiProviderSignIn(string id, string status, string authorization_url, string message) {
+        Object(id: id, status: status, authorization_url: authorization_url, message: message);
+    }
+}
+
+public class AiProviderDisconnect : Object {
+    public Gee.ArrayList<AiProviderAccount> accounts { get; private set; }
+    public bool revocation_confirmed { get; construct; }
+
+    public AiProviderDisconnect(Gee.ArrayList<AiProviderAccount> accounts, bool revocation_confirmed) {
+        Object(revocation_confirmed: revocation_confirmed);
+        this.accounts = accounts;
+    }
+}
+
 public class AiProviderCredentialState : Object {
     public string provider { get; construct; }
     public bool configured { get; construct; }

@@ -299,17 +299,20 @@ TEST_CASE("Model discovery retries a confirmed unauthorized response once", "[pr
   });
   int requests = 0;
   const bool unauthorized = GENERATE(false, true);
-  const PlanClient plan(
-      [&](const auto&, const auto& token, const auto&, const auto& receive, const auto*) {
-        if (++requests == 1) {
-          CHECK(token == "old-access");
-          return unauthorized ? 401 : 503;
-        }
-        CHECK(token == "new-access");
-        receive(200, R"({"models":[{"visibility":"list","slug":"model","display_name":"Model"}]})");
-        return 200;
-      }
-  );
+  const PlanClient plan([&](const auto&,
+                            const auto& token,
+                            const auto&,
+                            const auto& receive,
+                            const auto*,
+                            const auto&) {
+    if (++requests == 1) {
+      CHECK(token == "old-access");
+      return unauthorized ? 401 : 503;
+    }
+    CHECK(token == "new-access");
+    receive(200, R"({"models":[{"visibility":"list","slug":"model","display_name":"Model"}]})");
+    return 200;
+  });
   SessionManager manager({temp.path, *secrets}, client, plan);
   auto authorization = manager.authorization();
   if (unauthorized) {

@@ -25,13 +25,15 @@ struct RunEventStream {
 
 // A generated constructor for one of the run events, such as daemon_events::make_chunk.
 using RunEventConstructor = api_runtime::event<nlohmann::json> (*)(const AiRunEventData&);
+enum class RunEventRetention { Standard, ProviderPlan };
 
 // Records a run event for replay; it carries run_id whatever data says.
 StreamEvent append_run_event(
     const std::string& run_id,
     RunEventConstructor make,
     AiRunEventData data,
-    bool finished
+    bool finished,
+    RunEventRetention retention = RunEventRetention::Standard
 );
 std::optional<RunEventStream> get_run_event_stream(const std::string& run_id);
 std::optional<EventBatch> read_run_events(const std::string& run_id, const std::string& after);

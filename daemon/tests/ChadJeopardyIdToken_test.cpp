@@ -112,10 +112,10 @@ TEST_CASE(
   const auto verify = [&](const auto& token) {
     return verify_id_token(token, jwks(), "oaiapp_holder_test", "expected-nonce");
   };
-  const auto near = sign(
+  const auto nearly_valid = sign(
       claims().set_expires_at(now + 5min).set_issued_at(now + 2s).set_not_before(now + 2s)
   );
-  CHECK(verify(near).subject == "verified-account");
+  CHECK(verify(nearly_valid).subject == "verified-account");
   CHECK_THROWS_AS(verify(sign(claims().set_expires_at(now - 2s))), std::runtime_error);
   CHECK_THROWS_AS(
       verify(sign(claims().set_expires_at(now + 5min).set_issued_at(now + 2min))),
