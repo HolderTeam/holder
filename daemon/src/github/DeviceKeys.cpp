@@ -106,7 +106,7 @@ Key stored_key(const privacy::SecretStore& secrets, const std::string& repositor
 
 class DeviceKeyCredentials final : public git::GitCredentialProvider {
  public:
-  explicit DeviceKeyCredentials(const DeviceKeys& keys, const privacy::SecretStore& secrets)
+  explicit DeviceKeyCredentials(DeviceKeys& keys, const privacy::SecretStore& secrets)
       : keys_(keys),
         secrets_(secrets) {}
 
@@ -144,7 +144,10 @@ class DeviceKeyCredentials final : public git::GitCredentialProvider {
           "git",
           public_blob(key.get()),
           [this, name = *repository](const unsigned char* data, std::size_t size) {
-            return keys_.sign(name, data, size);
+            auto signature = keys_.sign(name, data, size);
+            // SSH offers a key first, and asks for a signature only once the server knows the key.
+            keys_.set_accepted(name);
+            return signature;
           }
       );
       return own_->acquire(out, url, username_from_url, allowed_types);
@@ -154,7 +157,7 @@ class DeviceKeyCredentials final : public git::GitCredentialProvider {
     }
   }
 
-  const DeviceKeys& keys_;
+  DeviceKeys& keys_;
   const privacy::SecretStore& secrets_;
   bool offered_ = false;
   // Kept while the connection is made: the credential it gave signs with it.
@@ -182,6 +185,7 @@ std::vector<DeviceKeys::Entry> DeviceKeys::read() const {
     };
     if (const auto& asked = item.at("asked"); !asked.is_null())
       entry.asked = asked.get<std::int32_t>();
+    entry.accepted = item.value("accepted", false);
     entries.push_back(std::move(entry));
   }
   return entries;
@@ -193,7 +197,8 @@ void DeviceKeys::write(const std::vector<Entry>& entries) const {
     saved.push_back(
         {{"repository", entry.repository},
          {"public_key", entry.public_key},
-         {"asked", entry.asked ? nlohmann::json(*entry.asked) : nlohmann::json()}}
+         {"asked", entry.asked ? nlohmann::json(*entry.asked) : nlohmann::json()},
+         {"accepted", entry.accepted}}
     );
   const nlohmann::json body{{"version", 1}, {"keys", std::move(saved)}};
   const holder::core::RealFs fs;
@@ -255,10 +260,30 @@ void DeviceKeys::set_asked(const std::string& repository, std::int32_t issue_num
   const auto known = std::ranges::find(entries, lower(repository), &Entry::repository);
   if (known == entries.end()) return;
   known->asked = issue_number;
+  known->accepted = false;
   write(entries);
 }
 
-std::shared_ptr<git::GitCredentialProvider> DeviceKeys::credentials() const {
+bool DeviceKeys::accepted(const std::string& repository) const {
+  const auto entry = find(repository);
+  return entry && entry->accepted;
+}
+
+void DeviceKeys::set_accepted(const std::string& repository) {
+  std::lock_guard lock(mutex_);
+  try {
+    auto entries = read();
+    const auto known = std::ranges::find(entries, lower(repository), &Entry::repository);
+    if (known == entries.end() || known->accepted) return;
+    known->accepted = true;
+    write(entries);
+  } catch (const std::exception& error) {
+    // Only what's said if it's removed later depends on this, so a sync goes on.
+    spdlog::warn("couldn't save that a repository let this device in: {}", error.what());
+  }
+}
+
+std::shared_ptr<git::GitCredentialProvider> DeviceKeys::credentials() {
   return std::make_shared<DeviceKeyCredentials>(*this, secrets_);
 }
 

@@ -48,6 +48,30 @@ public class GitHubSharingText : Object {
         }
     }
 
+    // For a device that could sync and is refused now.
+    private static string device_removed_from(string repository, string permission) {
+        var owner = repository.split("/")[0];
+        var kept = "What's already on this device stays here.";
+        switch (permission) {
+        case "admin":
+            return "This device was removed from %s, so it can't sync any more. %s It's your repository, so you can ask here and add it again from Contributors."
+                .printf(repository, kept);
+        case "write":
+            return "This device was removed from %s, so it can't sync any more. %s You can still push there, so you can ask %s to add it again."
+                .printf(repository, kept, owner);
+        case "read":
+        case "not_visible":
+            return "This device was removed from %s, as this account can't push there any more. %s If you should still have access, ask %s to invite you again."
+                .printf(repository, kept, owner);
+        case "":
+            return "This device was removed from %s, so it can't sync any more. %s Sign in to GitHub to see whether you can ask %s to add it again."
+                .printf(repository, kept, owner);
+        default:
+            return "This device was removed from %s, so it can't sync any more. %s Couldn't check what this account can do there. Try again."
+                .printf(repository, kept);
+        }
+    }
+
     // How this device's request to join the repository stands, and what to do next.
     public static string device_access(string repository, GitHubDeviceAccess? access, string permission) {
         var owner = repository.split("/")[0];
@@ -59,6 +83,8 @@ public class GitHubSharingText : Object {
                 .printf(((!) access).issue_number);
         case "declined":
             return "%s declined this device's request.".printf(owner);
+        case "accepted":
+            return device_removed_from(repository, permission);
         }
         switch (permission) {
         case "admin":

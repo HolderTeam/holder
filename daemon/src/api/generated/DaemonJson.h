@@ -2133,7 +2133,7 @@ inline holder::api::GitHubDeviceAccess codec<holder::api::GitHubDeviceAccess>::d
     result.status = check_literal(
         decode_field<std::string>(value.at("status"), "status"),
         "status",
-        {"not_asked", "waiting", "added", "declined"}
+        {"not_asked", "waiting", "added", "declined", "accepted"}
     );
   }
   if (!value.contains("issue_number"))

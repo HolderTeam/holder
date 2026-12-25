@@ -99,6 +99,16 @@ TEST_CASE("A repository's key is made once and kept in the keyring", "[github][d
   CHECK(later.asked(kRepo) == 7);
   CHECK_FALSE(later.asked("alice/other"));
 
+  // Asking again starts afresh.
+  CHECK_FALSE(later.accepted(kRepo));
+  f.keys.set_accepted("Alice/Notes");
+  f.keys.set_accepted("alice/none");
+  CHECK(later.accepted(kRepo));
+  CHECK_FALSE(later.accepted("alice/other"));
+  CHECK(later.asked(kRepo) == 7);
+  f.keys.set_asked(kRepo, 8);
+  CHECK_FALSE(later.accepted(kRepo));
+
   f.secrets.saved.erase(kRepo); // the keyring was reset
   CHECK(f.keys.ensure(kRepo) != key);
   CHECK_FALSE(f.keys.asked(kRepo));

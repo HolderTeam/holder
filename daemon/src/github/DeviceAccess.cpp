@@ -13,13 +13,14 @@ AccessStatus status_of(const Issue& issue) {
 } // namespace
 
 AccessRequest access_request(
-    GitHubClient& client,
+    const std::function<GitHubClient()>& client,
     const std::string& repository,
     const DeviceKeys& keys
 ) {
   const auto number = keys.asked(repository);
+  if (keys.accepted(repository)) return {AccessStatus::Accepted, number};
   if (!number) return {};
-  return {status_of(client.issue(repository, *number)), number};
+  return {status_of(client().issue(repository, *number)), number};
 }
 
 holder::contract::DeviceRequest device_request_for(

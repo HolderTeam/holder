@@ -30,10 +30,15 @@ class DeviceKeys {
   std::optional<std::int32_t> asked(const std::string& repository) const;
   void set_asked(const std::string& repository, std::int32_t issue_number);
 
+  // Whether GitHub has recognised the key since the owner was last asked to add it. Then it was
+  // added, and if it's refused now, it was removed.
+  bool accepted(const std::string& repository) const;
+  void set_accepted(const std::string& repository);
+
   // For Git's SSH: a GitHub repository's own key when there is one, then what Holder uses for any
   // other remote. One for each GitOps, as it keeps track of what it has offered. It uses this
   // object, which has to outlive it.
-  std::shared_ptr<git::GitCredentialProvider> credentials() const;
+  std::shared_ptr<git::GitCredentialProvider> credentials();
 
   // A DER ECDSA signature by the repository's key. Throws when there's no usable key.
   std::vector<unsigned char> sign(
@@ -47,6 +52,7 @@ class DeviceKeys {
     std::string repository; // in lower case
     std::string public_key;
     std::optional<std::int32_t> asked;
+    bool accepted = false;
   };
 
   std::vector<Entry> read() const;

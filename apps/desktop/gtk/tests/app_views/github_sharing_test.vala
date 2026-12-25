@@ -813,6 +813,36 @@ private void test_asking_the_owner_to_add_this_device() {
     a.done();
 }
 
+private void test_a_removed_device_says_so() {
+    var a = new AccessFixture();
+    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("accepted", 7, "SHA256:mine");
+    a.check();
+    a.f.expect(a.section.widget, "This device can't sync any more");
+    a.f.expect(a.section.widget, "This device was removed from alice/notes");
+    a.f.expect(a.section.widget, "You can still push there");
+    assert(!a.f.says(a.section.widget, "wasn't added"));
+    // Not when they can't push either: the owner has to invite them first.
+    a.f.api.access = "not_visible";
+    a.check();
+    a.f.expect(a.section.widget, "as this account can't push there any more");
+    assert(a.f.button(a.section.widget, "Ask alice to add it again") == null);
+    assert(a.f.button(a.section.widget, "Open the invitation on GitHub") == null);
+    a.f.api.access = "";
+    a.check();
+    a.f.expect(a.section.widget, "Sign in to GitHub to see whether you can ask alice");
+
+    a.f.api.access = "write";
+    a.check();
+    a.f.click(a.section.widget, "Ask alice to add it again");
+    a.f.expect(a.section.widget, "request (#7) is waiting for alice");
+    a.f.expect(a.section.widget, "This device can't sync yet");
+    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("accepted", 7, "SHA256:mine");
+    a.f.api.test_project_git_remote_status = "reachable";
+    a.check();
+    assert(a.syncs == 1 && a.f.toasts.contains("alice added this device."));
+    a.done();
+}
+
 private void test_what_else_stops_this_device() {
     var a = new AccessFixture();
     a.f.api.access = "not_visible";
@@ -883,6 +913,7 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/removed-devices", test_the_owner_is_told_of_removed_devices);
     av_add_test("/app_views/github_sharing/sent-request", test_a_request_that_was_sent_is_added);
     av_add_test("/app_views/github_sharing/ask-owner", test_asking_the_owner_to_add_this_device);
+    av_add_test("/app_views/github_sharing/removed-here", test_a_removed_device_says_so);
     av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_this_device);
     av_add_test("/app_views/github_sharing/not-refused", test_a_device_is_offered_only_where_it_helps);
     av_add_test("/app_views/github_sharing/sync-tool", test_the_sync_tool_offers_it_while_its_shown);

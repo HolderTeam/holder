@@ -6,6 +6,7 @@
 #include "github/GitHubClient.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -18,6 +19,8 @@ enum class AccessStatus {
   // proves that the owner added the device.
   Added,
   Declined,
+  // GitHub has known its key since it asked, so it was added. If it's refused now, it was removed.
+  Accepted,
 };
 
 struct AccessRequest {
@@ -25,9 +28,10 @@ struct AccessRequest {
   std::optional<std::int32_t> issue_number;
 };
 
-// How this device's last request stands. Asks GitHub nothing when it hasn't asked.
+// How this device's last request stands. [client] is called only when GitHub has to be asked: not
+// when this device hasn't asked, or was let in, as someone who lost access can't see the issue.
 AccessRequest access_request(
-    GitHubClient& client,
+    const std::function<GitHubClient()>& client,
     const std::string& repository,
     const DeviceKeys& keys
 );

@@ -602,7 +602,9 @@ int join(const holder::core::Paths& paths, const Options& options, const std::st
       {{"not_asked", "This device hasn't asked. Use 'holderctl github join'."},
        {"waiting", "Request " + number + " is waiting for the repository's owner."},
        {"added", "Request " + number + " was closed as done. Sync to check that it works."},
-       {"declined", "Request " + number + " was declined. Join again to ask again."}},
+       {"declined", "Request " + number + " was declined. Join again to ask again."},
+       {"accepted",
+        "This device was added. If it can't sync now, it was removed: join again to ask again."}},
       status
   );
   if (!access.at("key_fingerprint").is_null())

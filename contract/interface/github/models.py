@@ -54,8 +54,9 @@ type GitHubApprovalOutcome = Literal["added", "not_added", "key_conflict", "adde
 added_not_recorded and added_not_closed: it can sync, but the project doesn't list it, or its request is still open;
 approving it again finishes that."""
 
-type GitHubDeviceAccessStatus = Literal["not_asked", "waiting", "added", "declined"]
-"""How this device's request to join a repository stands. added: it was closed as done, which only a sync proves."""
+type GitHubDeviceAccessStatus = Literal["not_asked", "waiting", "added", "declined", "accepted"]
+"""How this device's request to join a repository stands. added: it was closed as done, which only a sync proves.
+accepted: GitHub has known this device's key since it asked, so if it's refused now, it was removed."""
 
 type GitHubDeclineOutcome = Literal["declined", "not_open", "has_access"]
 """What declining a request did: closed it; nothing, as it was dealt with since; or nothing, as the device's key is on

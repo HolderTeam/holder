@@ -18,6 +18,7 @@ public class DeviceAccessSection : Object {
     private uint generation = 0;
 
     internal GitHubAccountBox account_box;
+    private Gtk.Label heading;
     private Gtk.Label state_label;
     private Gtk.Label key_label;
     private Gtk.Button ask_btn;
@@ -89,7 +90,7 @@ public class DeviceAccessSection : Object {
             if (is_refused || (reached && refused)) {
                 found = yield ((!) github).get_github_device_access(target.project_id);
                 if (current != generation) return;
-                if (found.status == "not_asked") {
+                if (found.status == "not_asked" || found.status == "accepted") {
                     shared = yield ((!) github).get_github_sharing(target.project_id);
                     if (current != generation) return;
                 }
@@ -103,7 +104,9 @@ public class DeviceAccessSection : Object {
         if (found_trouble == "") {
             access = found;
             sharing = shared;
-            if (found != null && ((!) found).status == "added" && reached && !tried) {
+            var added = found != null &&
+                (((!) found).status == "added" || ((!) found).status == "accepted");
+            if (added && reached && !tried) {
                 tried = true;
                 is_refused = false;
                 toast_requested("%s added this device.".printf(owner()));
@@ -195,7 +198,7 @@ public class DeviceAccessSection : Object {
     private Gtk.Widget build_ui() {
         var root = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         root.set_name("git-device-access");
-        var heading = new Gtk.Label("This device can't sync yet") { xalign = 0.0f };
+        heading = new Gtk.Label("") { xalign = 0.0f };
         heading.add_css_class("heading");
         root.append(heading);
         root.append(account_box.widget);
@@ -237,8 +240,11 @@ public class DeviceAccessSection : Object {
         key_label.set_visible(fingerprint != "" && status == "waiting");
 
         var again = status == "added" || status == "declined";
-        ask_btn.set_label(again ? "Ask again" : "Ask %s to add this device".printf(owner()));
-        ask_btn.set_visible(again || (status == "not_asked" && (permission == "write" || permission == "admin")));
+        var can_ask = permission == "write" || permission == "admin";
+        heading.set_text(status == "accepted" ? "This device can't sync any more" : "This device can't sync yet");
+        ask_btn.set_label(again ? "Ask again"
+            : (status == "accepted" ? "Ask %s to add it again" : "Ask %s to add this device").printf(owner()));
+        ask_btn.set_visible(again || ((status == "not_asked" || status == "accepted") && can_ask));
         ask_btn.set_sensitive(!working);
         invitation_btn.set_visible(status == "not_asked" && permission == "not_visible");
         check_btn.set_sensitive(!working);

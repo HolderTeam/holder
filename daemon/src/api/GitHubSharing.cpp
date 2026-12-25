@@ -428,6 +428,8 @@ const char* name_of(github::AccessStatus status) {
     return "added";
   case github::AccessStatus::Declined:
     return "declined";
+  case github::AccessStatus::Accepted:
+    return "accepted";
   case github::AccessStatus::NotAsked:
     break;
   }
@@ -749,12 +751,16 @@ GitHubDeviceAccess get_github_device_access(
 ) {
   return on_github(sharing, [&](GitHubSharing& github) {
     const auto repository = ssh_repository(db, project_id);
-    if (!github.keys.asked(repository)) return device_access(github, repository, {});
-    auto client = client_of(github);
     return device_access(
         github,
         repository,
-        github::access_request(client, repository, github.keys)
+        github::access_request(
+            [&] {
+              return client_of(github);
+            },
+            repository,
+            github.keys
+        )
     );
   });
 }

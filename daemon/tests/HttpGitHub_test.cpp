@@ -669,6 +669,14 @@ TEST_CASE(
     CHECK(f.get(access)["status"] == "declined");
     f.fake.issues[7]["state_reason"] = "completed";
     CHECK(f.get(access)["status"] == "added");
+    // Once GitHub has let it in, that's known without the issue, which someone who lost their
+    // access can't see.
+    f.keys.set_accepted("alice/notes");
+    f.fake.issues.clear();
+    f.fake.sent.clear();
+    CHECK(f.get(access)["status"] == "accepted");
+    CHECK(f.fake.sent.empty());
+    CHECK(f.call(http::verb::post, access + "/request")["status"] == "waiting");
   }
   SECTION("by hand, without signing in") {
     const auto message = f.call(http::verb::post, access + "/message");

@@ -13214,7 +13214,7 @@ components:
       title: GitHubDeviceAccessResponse
     GitHubDeviceAccessStatus:
       type: string
-      enum: [not_asked, waiting, added, declined]
+      enum: [not_asked, waiting, added, declined, accepted]
     GitHubDeviceApproval:
       properties:
         author_id: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
