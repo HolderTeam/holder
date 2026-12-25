@@ -331,8 +331,6 @@ public class AiPanel : Object {
     private void update_plan_target(Gee.ArrayList<string>? models) {
         if (models == null) {
             plan_target = null;
-        } else if (models.is_empty && plan_target != null) {
-            return; // Keep the known models when a later listing fails.
         } else {
             var runtime = new AiRunnerRuntimeInfo(true, true, false, 0, "", "", models,
                                                   new Gee.ArrayList<AiRunnerPullInfo>());

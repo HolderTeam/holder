@@ -20,6 +20,10 @@ public class AiRunController : Object {
     // complete, so this is needed to show the conversation again after looking at another one.
     private string current_run_prompt = "";
     private AiTranscript current_run_output = new AiTranscript();
+    // A failed run's prompt and output, for a conversation that was still loading when it failed.
+    private bool transcript_loading = false;
+    private string failed_run_prompt = "";
+    private AiTranscript? failed_run_output = null;
     private Gee.ArrayList<AiRunnerInfo> last_rendered_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public signal void status_changed(string text);
@@ -91,22 +95,25 @@ public class AiRunController : Object {
         var request_serial = ++transcript_request_serial;
         shown_thread_id = current_thread != null ? current_thread.thread_id : null;
         if (current_thread == null) {
+            transcript_loading = false;
             replace_output_requested(new AiTranscript());
             return;
         }
+        transcript_loading = true;
+        failed_run_output = null;
         try {
             var messages = yield main_controller.list_ai_messages(current_thread.thread_id);
             if (request_serial != transcript_request_serial) {
                 return;
             }
-            replace_output_requested(is_running_in(current_thread.thread_id)
-                ? running_transcript(messages)
-                : stored_transcript(messages));
+            transcript_loading = false;
+            replace_output_requested(with_run_output(current_thread.thread_id, messages));
         } catch (Error e) {
             if (request_serial != transcript_request_serial) {
                 return;
             }
-            replace_output_requested(new AiTranscript());
+            transcript_loading = false;
+            replace_output_requested(with_run_output(current_thread.thread_id, new Gee.ArrayList<AiMessage>()));
             error_reported("Failed to load AI thread", e.message);
         }
     }
@@ -245,8 +252,12 @@ public class AiRunController : Object {
         current_run_prompt_chars = prompt.length;
         current_run_prompt = prompt;
         ai_run_in_flight = true;
-        // A transcript still loading would replace the prompt and reply.
-        transcript_request_serial++;
+        // A transcript still loading for this thread will include the run. One for another must not appear.
+        if (shown_thread_id != thread_id) {
+            transcript_request_serial++;
+            transcript_loading = false;
+        }
+        failed_run_output = null;
         shown_thread_id = thread_id;
         append_run_output(AiMessageKind.PROMPT, "", prompt);
         clear_prompt_requested();
@@ -317,6 +328,10 @@ public class AiRunController : Object {
         } catch (Error e) {
             status_changed("AI run failed");
             append_run_output(AiMessageKind.NOTE, "", "AI run failed: %s".printf(e.message));
+            if (transcript_loading && shown_thread_id == thread_id) {
+                failed_run_prompt = prompt;
+                failed_run_output = current_run_output;
+            }
             activity_requested(
                 "result.ai.run_failed",
                 "AI run failed: %s".printf(e.message),
@@ -447,17 +462,20 @@ public class AiRunController : Object {
         if (shows_current_run()) append_output_chunk_requested(text);
     }
 
-    // The stored conversation up to the prompt being answered, then the run so far.
-    private AiTranscript running_transcript(Gee.List<AiMessage> messages) {
-        var end = messages.size;
-        for (int i = messages.size - 1; i >= 0; i--) {
-            if (messages[i].role == "user" && messages[i].content == current_run_prompt) {
-                end = i;
-                break;
-            }
+    // The stored conversation, then what a run has added to it so far.
+    private AiTranscript with_run_output(string thread_id, Gee.List<AiMessage> messages) {
+        var prompt = failed_run_prompt;
+        var output = failed_run_output;
+        if (is_running_in(thread_id)) {
+            prompt = current_run_prompt;
+            output = current_run_output;
         }
+        if (output == null) return stored_transcript(messages);
+        // The daemon may have stored the prompt already. An earlier, answered one can have the same text.
+        var end = messages.size;
+        if (end > 0 && messages[end - 1].role == "user" && messages[end - 1].content == prompt) end--;
         var result = stored_transcript(messages.slice(0, end));
-        result.messages.add_all(current_run_output.messages);
+        result.messages.add_all(((!) output).messages);
         return result;
     }
 

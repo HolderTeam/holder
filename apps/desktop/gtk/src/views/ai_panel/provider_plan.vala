@@ -30,7 +30,8 @@ internal class AiProviderPlanView : Object {
 
     // A sign-in finished and the active account can use its plan.
     public signal void plan_ready();
-    public signal void accounts_changed(bool plan_usable);
+    // The active account if its plan can be used, or null.
+    public signal void accounts_changed(string? plan_account);
 
     public AiProviderPlanView(IUriLauncher launcher, IScheduler scheduler) {
         this.launcher = launcher;
@@ -119,7 +120,7 @@ internal class AiProviderPlanView : Object {
             recovery_required = false;
             account_retry = false;
             render_accounts(result);
-            ready = just_connected && has_usable_plan(result);
+            ready = just_connected && usable_plan_account(result) != null;
             just_connected = false;
         } catch (Error e) {
             if (generation != api_generation) return;
@@ -138,11 +139,11 @@ internal class AiProviderPlanView : Object {
         if (ready) plan_ready();
     }
 
-    private static bool has_usable_plan(Gee.ArrayList<AiProviderAccount> accounts) {
+    private static string? usable_plan_account(Gee.ArrayList<AiProviderAccount> accounts) {
         foreach (var account in accounts) {
-            if (account.active && account.allows_plan_use && !account.needs_sign_in) return true;
+            if (account.active && account.allows_plan_use && !account.needs_sign_in) return account.id;
         }
-        return false;
+        return null;
     }
 
     private void render_accounts(Gee.ArrayList<AiProviderAccount> result) {
@@ -178,7 +179,7 @@ internal class AiProviderPlanView : Object {
             status.set_text(result.is_empty ? "No connected account." : "");
         }
         update_buttons();
-        accounts_changed(has_usable_plan(result));
+        accounts_changed(usable_plan_account(result));
     }
 
     private void update_buttons() {

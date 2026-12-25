@@ -8,6 +8,8 @@ public class AiConfigPanelView : Object {
     private bool plan_usable = false;
     private AiStatusInfo? last_status = null;
     private uint plan_models_serial = 0;
+    private string? plan_account = null;
+    private Gee.ArrayList<string> plan_models = new Gee.ArrayList<string>();
 
     // The models a connected ChatGPT plan can run, or null when no plan can be used. An empty list
     // means the plan is usable but its models could not be listed.
@@ -63,10 +65,10 @@ public class AiConfigPanelView : Object {
         this.scheduler = scheduler ?? new MainLoopScheduler();
         plan_view = new AiProviderPlanView(this.uri_launcher, this.scheduler);
         plan_view.plan_ready.connect(on_plan_ready);
-        plan_view.accounts_changed.connect((usable) => {
-            plan_usable = usable;
+        plan_view.accounts_changed.connect((account) => {
+            plan_usable = account != null;
             render_activity();
-            load_plan_models.begin(usable);
+            load_plan_models.begin(account);
         });
         widget = build_ui();
         set_idle_state(AiConfigPresenter.CONNECT_MESSAGE);
@@ -745,20 +747,30 @@ public class AiConfigPanelView : Object {
         }
     }
 
-    private async void load_plan_models(bool usable) {
+    private async void load_plan_models(string? account) {
         var serial = ++plan_models_serial;
         var api = api_client as IAiProviderSessionApi;
-        if (api == null || !usable || !plan_enabled) {
-            plan_models_changed(null);
-            return;
+        var usable = api != null && account != null && plan_enabled;
+        if (!usable || account != plan_account) {
+            // Another account may not have the same models.
+            var had_models = !plan_models.is_empty;
+            plan_account = usable ? account : null;
+            plan_models = new Gee.ArrayList<string>();
+            if (!usable) {
+                plan_models_changed(null);
+                return;
+            }
+            if (had_models) plan_models_changed(plan_models);
         }
-        var models = new Gee.ArrayList<string>();
         try {
-            models = yield api.list_provider_plan_models(AiProviderPlanView.PROVIDER_ID);
+            var models = yield ((!) api).list_provider_plan_models(AiProviderPlanView.PROVIDER_ID);
+            if (serial != plan_models_serial) return;
+            plan_models = models;
         } catch (Error e) {
             debug_log_requested("Plan models failed: %s".printf(e.message));
         }
-        if (serial == plan_models_serial) plan_models_changed(models);
+        // After a failed listing, these are still the same account's models from before.
+        if (serial == plan_models_serial) plan_models_changed(plan_models);
     }
 
     // Signing in is a request to use the provider, so do not leave it switched off.

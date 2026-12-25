@@ -557,6 +557,29 @@ private void check_reply_after_switching_threads(bool switch_back) {
     }
 }
 
+private void test_a_failed_send_keeps_a_conversation_that_is_still_loading() {
+    var api = new AiRunFakeApi();
+    api.fail_stream = true;
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.list_ai_messages_delay_ms = 50;
+    ctx.delayed_list_ai_messages_calls_remaining = 1;
+    // The new prompt repeats an answered one, which has to stay.
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "again", 1));
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m2", "t1", "assistant", "local", null, null, "answer", 2));
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+    controller.show_selected_thread();
+    controller.on_send_clicked("again");
+    assert(wait_for_condition(() => shown.text.contains("answer")));
+    assert(shown.text == "prompt: again\n\nreply (Assistant): answer\n\n" +
+           "prompt: again\n\nnote: AI run failed: stream failed");
+}
+
 private void test_a_reply_stays_out_of_another_thread() {
     check_reply_after_switching_threads(false);
 }
@@ -1162,6 +1185,10 @@ int main(string[] args) {
     Test.add_func(
         "/ai_run/refresh_selected_thread_output_discards_stale_success_result",
         test_refresh_selected_thread_output_discards_stale_success_result
+    );
+    Test.add_func(
+        "/ai_run/failed_send_while_loading",
+        test_a_failed_send_keeps_a_conversation_that_is_still_loading
     );
     Test.add_func(
         "/ai_run/show_selected_thread_loads_only_a_different_thread",
