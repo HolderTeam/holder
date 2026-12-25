@@ -8,7 +8,9 @@
 #include "model/GitLockedError.h"
 
 #include <git2.h>
+#if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
+#endif // Older libgit2 releases have git_error_set_str in the public error header.
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
