@@ -194,6 +194,12 @@ struct GitHubDeviceApprovalResult {
   std::optional<std::string> message{};
 };
 
+struct GitHubSetupResult {
+  std::string outcome{};
+  std::optional<std::string> repository{};
+  std::optional<std::string> url{};
+};
+
 struct GitHubShareFileRequest {
   std::string pin{};
   std::optional<long long> invitation_id{};
@@ -1168,6 +1174,14 @@ holder::api::GitHubDeviceRemoval remove_github_device(
     std::string project_id,
     std::string deploy_key_id,
     bool only_if_left_over
+);
+
+holder::api::GitHubSetupResult set_up_github_repository(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string project_id
 );
 
 holder::api::GitHubShareFile write_github_share_file(

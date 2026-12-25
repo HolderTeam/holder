@@ -418,6 +418,10 @@ template <> struct codec<holder::api::GitHubDeviceApprovalResult> {
   static json encode(const holder::api::GitHubDeviceApprovalResult& value);
   static holder::api::GitHubDeviceApprovalResult decode(const json& value);
 };
+template <> struct codec<holder::api::GitHubSetupResult> {
+  static json encode(const holder::api::GitHubSetupResult& value);
+  static holder::api::GitHubSetupResult decode(const json& value);
+};
 template <> struct codec<holder::api::GitHubShareFileRequest> {
   static json encode(const holder::api::GitHubShareFileRequest& value);
   static holder::api::GitHubShareFileRequest decode(const json& value);
@@ -2128,6 +2132,61 @@ inline holder::api::GitHubDeviceApprovalResult codec<
       result.message = check_text(
           decode_field<std::string>(value.at("message"), "message"),
           "message",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubSetupResult>::encode(
+    const holder::api::GitHubSetupResult& value
+) {
+  json result = json::object();
+  result["outcome"] = codec<std::string>::encode(value.outcome);
+  result["repository"] = value.repository ? codec<std::string>::encode(*value.repository)
+                                          : json(nullptr);
+  result["url"] = value.url ? codec<std::string>::encode(*value.url) : json(nullptr);
+  return result;
+}
+inline holder::api::GitHubSetupResult codec<holder::api::GitHubSetupResult>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "outcome" && it.key() != "repository" && it.key() != "url")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubSetupResult result{};
+  if (!value.contains("outcome")) throw std::invalid_argument("outcome must be a string");
+  if (value.contains("outcome")) {
+    result.outcome = check_literal(
+        decode_field<std::string>(value.at("outcome"), "outcome"),
+        "outcome",
+        {"ready", "app_needed", "repository_public"}
+    );
+  }
+  if (!value.contains("repository")) throw std::invalid_argument("repository must be a string");
+  if (value.contains("repository")) {
+    if (value.at("repository").is_null()) {
+      result.repository.reset();
+    } else {
+      result.repository = check_text(
+          decode_field<std::string>(value.at("repository"), "repository"),
+          "repository",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("url")) throw std::invalid_argument("url must be a string");
+  if (value.contains("url")) {
+    if (value.at("url").is_null()) {
+      result.url.reset();
+    } else {
+      result.url = check_text(
+          decode_field<std::string>(value.at("url"), "url"),
+          "url",
           0,
           std::numeric_limits<std::size_t>::max()
       );

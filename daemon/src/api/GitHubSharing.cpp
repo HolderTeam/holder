@@ -8,6 +8,7 @@
 #include "index/FtsIndexer.h"
 #include "message/HolderMessage.h"
 #include "platform/Db.h"
+#include "platform/Paths.h"
 #include "project/ProjectRepo.h"
 
 #include <boost/asio/ip/host_name.hpp>
@@ -27,6 +28,7 @@ namespace {
 using github::ErrorKind;
 using github::GitHubError;
 using github::GitHubSharing;
+using github::RepositoryAccess;
 
 const char* code_of(ErrorKind kind) {
   switch (kind) {
@@ -145,6 +147,23 @@ std::string ssh_repository(holder::platform::Db& db, const std::string& project_
             repository + ".git first."
     );
   return repository;
+}
+
+// What a project's own repository is called: GitHub's names can't hold every project's.
+std::string repository_name(const std::string& project_name, const std::string& project_id) {
+  constexpr std::size_t kMaxSlug = 40;
+  std::string slug;
+  for (const char c : github::lower(project_name)) {
+    const bool kept = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    if (kept) {
+      slug += c;
+    } else if (!slug.empty() && slug.back() != '-') {
+      slug += '-';
+    }
+  }
+  slug.resize(std::min(slug.size(), kMaxSlug));
+  if (!slug.empty() && slug.back() == '-') slug.pop_back();
+  return "holder-" + (slug.empty() ? "" : slug + "-") + project_id;
 }
 
 // Where a project's file names the invitation of whoever it was made for.
@@ -771,6 +790,56 @@ GitHubDeviceApprovalResult add_github_sent_device(
         request.request,
         request.account_id
     ));
+  });
+}
+
+GitHubSetupResult set_up_github_repository(
+    GitHubSharing* sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git,
+    std::string project_id
+) {
+  return on_github(sharing, [&](GitHubSharing& github) -> GitHubSetupResult {
+    if (const auto known = repository_of(db, project_id)) return {"ready", *known, std::nullopt};
+    const auto project = holder::project::ProjectRepo(db).get(project_id);
+    if (project->git_remote_url && !project->git_remote_url->empty())
+      throw GitHubConflict("not_on_github", "This project already syncs somewhere else.");
+
+    auto client = client_of(github);
+    const auto account = client.authenticated_user();
+    const auto installation = client.own_installation(account.id);
+    if (!installation) return {"app_needed", std::nullopt, github::github_app_url()};
+
+    // Android gives it the same name, so either finds what the other made.
+    const auto name = repository_name(project->name, project_id);
+    auto repository = client.create_repository(name, project->name);
+    if (!repository) repository = client.own_repository(account.login + "/" + name);
+    // It's there, but only the repositories picked for the app can be used.
+    if (!repository || client.repository_info(repository->name).access != RepositoryAccess::Admin)
+      return {
+          "app_needed",
+          account.login + "/" + name,
+          "https://github.com/settings/installations/" + std::to_string(installation->id)
+      };
+    // Never put a project that's meant to be private in it.
+    if (!repository->is_private)
+      return {
+          "repository_public",
+          repository->name,
+          "https://github.com/" + repository->name + "/settings"
+      };
+
+    std::optional<holder::index::FtsIndexer> own_fts;
+    holder_context core(db, fts ? *fts : own_fts.emplace(db), git);
+    core.registry_path = holder::core::Paths::resolve("holder").project_registry_path();
+    holder::contract::ProjectUpdate update;
+    update.git_remote_url = std::optional<std::string>(
+        "git@github.com:" + repository->name + ".git"
+    );
+    update.git_provider = std::optional<std::string>("github");
+    holder::contract::update_project(core, project_id, update);
+    return {"ready", repository->name, std::nullopt};
   });
 }
 

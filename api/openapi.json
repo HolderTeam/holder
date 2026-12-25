@@ -13664,6 +13664,115 @@
         }
       }
     },
+    "/projects/{project_id}/github/repository": {
+      "post": {
+        "summary": "Give a project a private repository on the signed-in account",
+        "description": "Makes the repository and sets it as the project's remote. Sync the project afterwards to fill it. Repeating this\nafter a failure uses the repository already made. A project already on GitHub keeps the repository it has.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSetupResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project syncs somewhere else",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/github/share-file": {
       "post": {
         "summary": "Make a project's file for someone invited to its repository",
@@ -26788,6 +26897,73 @@
         ],
         "title": "GitHubSentRequestText",
         "description": "What someone sent to ask for their device to be added."
+      },
+      "GitHubSetupOutcome": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "app_needed",
+          "repository_public"
+        ]
+      },
+      "GitHubSetupResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubSetupOutcome",
+            "description": "What happened. The project can sync once it's ready."
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repository",
+            "description": "The repository, as owner/repo; null before there is one."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The page on GitHub where it can be put right; null when it's ready."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "repository",
+          "url"
+        ],
+        "title": "GitHubSetupResult",
+        "description": "What setting up a project's repository did."
+      },
+      "GitHubSetupResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubSetupResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubSetupResultResponse"
       },
       "GitHubShareFile": {
         "properties": {

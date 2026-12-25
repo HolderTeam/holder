@@ -30,6 +30,7 @@ from .models import (
     GitHubSentDevice,
     GitHubSentRequest,
     GitHubSentRequestText,
+    GitHubSetupResult,
     GitHubShareFile,
     GitHubShareFileRequest,
     GitHubSignIn,
@@ -270,6 +271,20 @@ def register(contract: Contract) -> None:
         request: Annotated[GitHubDeviceDecline, Body()],
     ) -> GitHubDeviceDeclineResult:
         """Close a device's request without adding it"""
+
+    @contract.route("POST", "/projects/{project_id}/github/repository", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project syncs somewhere else"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def set_up_github_repository(project_id: Annotated[str, Path()]) -> GitHubSetupResult:
+        """Give a project a private repository on the signed-in account
+
+        Makes the repository and sets it as the project's remote. Sync the project afterwards to fill it. Repeating this
+        after a failure uses the repository already made. A project already on GitHub keeps the repository it has.
+        """
 
     @contract.route("POST", "/projects/{project_id}/github/share-file", core=False, responses={
         403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},

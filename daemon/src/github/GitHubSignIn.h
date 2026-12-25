@@ -38,6 +38,8 @@ struct SignedInAccount {
 
 // HOLDER_GITHUB_CLIENT_ID, or the Holder GitHub App's public client ID.
 std::string github_client_id();
+// Where someone allows that app on their account.
+std::string github_app_url();
 
 struct SignInOptions {
   std::string client_id = github_client_id();

@@ -81,6 +81,10 @@ struct FakeGitHub {
   std::map<long long, std::string> invited;
   bool outsider = false; // whoever is signed in can't see the repository
   std::vector<json> my_invitations;
+  json installations = json::array();
+  std::map<std::string, bool> made; // repositories, and whether each is private
+  std::string made_for;
+  bool app_sees_made = true;
   std::map<long long, json> keys; // by ID
   std::map<int, json> issues;
   std::vector<std::string> sent;
@@ -128,6 +132,24 @@ struct FakeGitHub {
       return json{{"id", id}, {"login", accounts.at(id)}};
     };
     if (name == "GET /user") return answer(200, account(1));
+    if (name == "GET /user/installations") return answer(200, {{"installations", installations}});
+    if (name == "POST /user/repos") {
+      const auto asked = json::parse(request.body);
+      const auto full_name = "alice/" + asked["name"].get<std::string>();
+      if (made.contains(full_name))
+        return answer(422, {{"errors", {{{"message", "name already exists on this account"}}}}});
+      made[full_name] = asked["private"];
+      made_for = asked["description"];
+      return answer(201, {{"full_name", full_name}, {"private", made[full_name]}});
+    }
+    for (const auto& [full_name, is_private] : made)
+      if (name == "GET /repos/" + full_name) {
+        if (!app_sees_made) return answer(404);
+        return answer(
+            200,
+            {{"full_name", full_name}, {"private", is_private}, {"permissions", {{"admin", true}}}}
+        );
+      }
     if (name == "GET /user/repository_invitations") return answer(200, my_invitations);
     if (name == "PATCH /user/repository_invitations/40") {
       outsider = false;
@@ -720,6 +742,65 @@ TEST_CASE(
     );
     CHECK_FALSE(f.keys.public_key("alice/notes"));
   }
+}
+
+TEST_CASE("A project gets a repository of its own on GitHub", "[github][http]") {
+  Fixture f;
+  f.signed_in();
+  const std::string set_up = "/github/repository";
+  // One that has a home already keeps it.
+  CHECK(f.call(http::verb::post, "/projects/shared" + set_up).at("repository") == "alice/notes");
+  CHECK(
+      f.refusal(http::verb::post, "/projects/own" + set_up, http::status::conflict) ==
+      "not_on_github"
+  );
+
+  std::filesystem::create_directories(f.dir / "new");
+  holder::git::GitRepo().open_or_init(f.dir / "new");
+  holder::test::create_project(f.db, "new", (f.dir / "new").string());
+  holder::project::ProjectRepo projects(f.db);
+  projects.update_name("new", "Mum's  Shopping!", 1);
+  const auto result = [&] {
+    return f.call(http::verb::post, "/projects/new" + set_up);
+  };
+
+  // An organization's installation isn't the person's own, nor is a suspended one any use.
+  f.fake.installations = {
+      {{"id", 5}, {"account", {{"id", 99}}}},
+      {{"id", 6}, {"account", {{"id", 1}}}, {"suspended_at", "2026-01-01T00:00:00Z"}}
+  };
+  auto answer = result();
+  CHECK(answer.at("outcome") == "app_needed");
+  CHECK(answer.at("url") == "https://github.com/apps/holder-project-setup/installations/new");
+  CHECK(f.fake.made.empty());
+  {
+    const holder::test::EnvGuard development("HOLDER_GITHUB_CLIENT_ID", "Iv23liFvueeHnGLLdbRz");
+    CHECK(has(result().at("url").get<std::string>(), "holder-project-setup-development/"));
+  }
+
+  f.fake.installations = {{{"id", 7}, {"account", {{"id", 1}}}, {"suspended_at", nullptr}}};
+  f.fake.app_sees_made = false;
+  answer = result();
+  CHECK(answer.at("outcome") == "app_needed");
+  CHECK(answer.at("url") == "https://github.com/settings/installations/7");
+  const std::string repository = "alice/holder-mum-s-shopping-new";
+  CHECK(f.fake.made == std::map<std::string, bool>{{repository, true}});
+  CHECK(f.fake.made_for == "Mum's  Shopping!");
+
+  f.fake.app_sees_made = true;
+  f.fake.made[repository] = false;
+  CHECK(result().at("outcome") == "repository_public");
+  CHECK_FALSE(projects.get("new")->git_remote_url);
+
+  // The one made by the first attempt is used, rather than another.
+  f.fake.made[repository] = true;
+  answer = result();
+  CHECK(answer.at("outcome") == "ready");
+  CHECK(answer.at("repository") == repository);
+  CHECK(f.fake.made.size() == 1);
+  CHECK(projects.get("new")->git_remote_url == "git@github.com:" + repository + ".git");
+  CHECK(projects.get("new")->git_provider == "github");
+  CHECK(result().at("outcome") == "ready");
 }
 
 TEST_CASE("Someone joins a project they were invited to", "[github][http]") {

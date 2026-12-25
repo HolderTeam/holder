@@ -247,6 +247,7 @@ NATIVE = {
             "A contributor asks for this device to be added, and syncs with its own key": (
                 "get_github_device_access", "request_github_device_access", "write_github_device_access_message",
             ),
+            "A project gets a repository of its own on GitHub": ("set_up_github_repository",),
             "Someone joins a project they were invited to": (
                 "write_github_share_file", "join_github_project",
             ),

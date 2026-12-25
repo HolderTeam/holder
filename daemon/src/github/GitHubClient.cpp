@@ -102,6 +102,10 @@ Account account_in(const json& user) {
   return {user.at("id").get<long long>(), user.at("login").get<std::string>()};
 }
 
+OwnRepository own_repository_in(const json& repo) {
+  return {repo.at("full_name").get<std::string>(), repo.at("private").get<bool>()};
+}
+
 DeployKey key_in(const json& key) {
   return {
       key.at("id").get<long long>(),
@@ -247,6 +251,52 @@ Account GitHubClient::repository_owner(const std::string& repository) {
   return read_json(send_ok({"GET", repo_path(repository), {}}), [](const json& repo) {
     return account_in(repo.at("owner"));
   });
+}
+
+std::optional<Installation> GitHubClient::own_installation(long long account_id) {
+  for (int page = 1;; ++page) {
+    const auto response = send_ok(
+        {"GET",
+         "/user/installations?per_page=" + std::to_string(kPageSize) +
+             "&page=" + std::to_string(page),
+         {}}
+    );
+    std::optional<Installation> found;
+    const auto count = read_json(response, [&](const json& answer) {
+      const auto& installations = answer.at("installations");
+      for (const auto& item : installations) {
+        const auto& account = item.at("account");
+        if (account.is_null() || account.at("id").get<long long>() != account_id) continue;
+        const auto suspended = item.find("suspended_at");
+        if (suspended != item.end() && !suspended->is_null()) continue;
+        found = Installation{item.at("id").get<long long>()};
+      }
+      return installations.size();
+    });
+    if (found || count < kPageSize) return found;
+  }
+}
+
+std::optional<OwnRepository> GitHubClient::create_repository(
+    const std::string& name,
+    const std::string& description
+) {
+  const auto response = send({
+      "POST",
+      "/user/repos",
+      json{{"name", name}, {"description", description}, {"private", true}}.dump(),
+  });
+  if (response.status == 422 && response.body.find("name already exists") != std::string::npos)
+    return std::nullopt;
+  if (!succeeded(response)) throw error_from(response);
+  return read_json(response, own_repository_in);
+}
+
+std::optional<OwnRepository> GitHubClient::own_repository(const std::string& repository) {
+  const auto response = send({"GET", repo_path(repository), {}});
+  if (response.status == 404) return std::nullopt;
+  if (!succeeded(response)) throw error_from(response);
+  return read_json(response, own_repository_in);
 }
 
 std::vector<Account> GitHubClient::collaborators(const std::string& repository) {

@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-112 complete daemon-only HTTP boundaries.
+113 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -28,6 +28,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `read_github_sent_request` | `POST /projects/{project_id}/github/devices/read` | `holder::api::read_github_sent_request` | github_sharing, db, fts |
 | `add_github_sent_device` | `POST /projects/{project_id}/github/devices` | `holder::api::add_github_sent_device` | github_sharing, db |
 | `remove_github_device` | `DELETE /projects/{project_id}/github/devices/{deploy_key_id}` | `holder::api::remove_github_device` | github_sharing, db, fts, git_ops |
+| `set_up_github_repository` | `POST /projects/{project_id}/github/repository` | `holder::api::set_up_github_repository` | github_sharing, db, fts, git_ops |
 | `write_github_share_file` | `POST /projects/{project_id}/github/share-file` | `holder::api::write_github_share_file` | github_sharing, db, fts |
 | `join_github_project` | `POST /projects/{project_id}/github/join` | `holder::api::join_github_project` | github_sharing, db |
 | `get_github_device_access` | `GET /projects/{project_id}/github/device-access` | `holder::api::get_github_device_access` | github_sharing, db |

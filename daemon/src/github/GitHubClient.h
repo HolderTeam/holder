@@ -64,6 +64,16 @@ struct Invitation {
   bool expired = false; // it can't be accepted any more
 };
 
+// Where a person has allowed the app on their own account.
+struct Installation {
+  long long id = 0;
+};
+
+struct OwnRepository {
+  std::string name; // owner/repo
+  bool is_private = false;
+};
+
 enum class InviteResult { Invited, AlreadyHasAccess };
 
 struct DeployKey {
@@ -119,6 +129,17 @@ class GitHubClient {
   bool same_repository(const std::string& a, const std::string& b);
   // A person or an organization.
   Account repository_owner(const std::string& repository);
+
+  // The app on the account's own repositories, rather than on an organization's; nothing when it
+  // isn't allowed there.
+  std::optional<Installation> own_installation(long long account_id);
+  // A private repository of the account's own, or nothing when it has one of that name already.
+  std::optional<OwnRepository> create_repository(
+      const std::string& name,
+      const std::string& description
+  );
+  // Nothing when it isn't visible.
+  std::optional<OwnRepository> own_repository(const std::string& repository);
 
   // The repository's own collaborators, with its owner; not those with access through an
   // organization, which only permission() tells.

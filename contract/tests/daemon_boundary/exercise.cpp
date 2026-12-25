@@ -96,6 +96,11 @@ GitHubContributorRemoval remove_github_contributor(
 ) {
   throw GitHubConflict("github_sign_in_required", "Sign in.");
 }
+GitHubSetupResult set_up_github_repository(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string
+) {
+  return {"ready", "alice/holder-p", std::nullopt};
+}
 GitHubShareFile write_github_share_file(
     GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string, GitHubShareFileRequest request
 ) {
@@ -771,6 +776,7 @@ int main() {
   assert(github("GET", "/github/sign-in/old").status == 404);
   assert(github("GET", "/projects/p/github").status == 403);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
+  assert(github("POST", "/projects/p/github/repository").body["data"]["outcome"] == "ready");
   assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");
   assert(github("POST", "/projects/p/github/join", R"({"file":"file"})").body["data"]["outcome"] == "joined");
   assert(github("POST", "/projects/p/github/join", R"({"file":null})").body["data"]["outcome"] == "not_invited");

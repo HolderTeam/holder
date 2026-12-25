@@ -19,6 +19,7 @@ using std::chrono::seconds;
 
 // The Holder Project Setup App, the one Android uses. A client ID is public.
 constexpr const char* kClientId = "Iv23linTTVwa07QTSWAB";
+constexpr const char* kDevelopmentClientId = "Iv23liFvueeHnGLLdbRz";
 constexpr const char* kService = "holder.github";
 constexpr const char* kStoredAccount = "sign-in";
 constexpr const char* kCodePath = "/login/device/code";
@@ -78,6 +79,11 @@ json parsed(const HttpResponse& response) {
 std::string github_client_id() {
   const auto* id = std::getenv("HOLDER_GITHUB_CLIENT_ID");
   return id && *id ? id : kClientId;
+}
+
+std::string github_app_url() {
+  return std::string("https://github.com/apps/holder-project-setup") +
+         (github_client_id() == kDevelopmentClientId ? "-development" : "") + "/installations/new";
 }
 
 GitHubSignIn::GitHubSignIn(privacy::SecretStore& secrets, SignInOptions options)

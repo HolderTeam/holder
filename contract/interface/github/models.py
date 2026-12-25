@@ -62,6 +62,11 @@ type GitHubJoinOutcome = Literal["joined", "already_in", "read_only", "invitatio
 """What joining did: accepted the invitation; nothing, as the account can push already; or nothing, as it can only
 read the repository, its invitation can't be accepted any more, or it has none and can't see the repository."""
 
+type GitHubSetupOutcome = Literal["ready", "app_needed", "repository_public"]
+"""What setting up a project's repository did: it's there, private, and is the project's remote now; nothing, as the
+account's owner has to allow Holder's GitHub App on it first; or nothing, as a repository made for the project earlier
+has become public since."""
+
 type GitHubDeclineOutcome = Literal["declined", "not_open", "has_access"]
 """What declining a request did: closed it; nothing, as it was dealt with since; or nothing, as the device's key is on
 the repository, so the device has to be removed first."""
@@ -185,6 +190,17 @@ class GitHubJoinResult(Record):
 
     outcome: GitHubJoinOutcome
     """What happened. The project can sync after joined and already_in."""
+
+
+class GitHubSetupResult(Record):
+    """What setting up a project's repository did."""
+
+    outcome: GitHubSetupOutcome
+    """What happened. The project can sync once it's ready."""
+    repository: str | None
+    """The repository, as owner/repo; null before there is one."""
+    url: str | None
+    """The page on GitHub where it can be put right; null when it's ready."""
 
 
 class GitHubInvitationRequest(Record):

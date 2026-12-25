@@ -282,6 +282,9 @@ from .git_hub_sent_device import GitHubSentDevice
 from .git_hub_sent_request import GitHubSentRequest
 from .git_hub_sent_request_response import GitHubSentRequestResponse
 from .git_hub_sent_request_text import GitHubSentRequestText
+from .git_hub_setup_outcome import GitHubSetupOutcome
+from .git_hub_setup_result import GitHubSetupResult
+from .git_hub_setup_result_response import GitHubSetupResultResponse
 from .git_hub_share_file import GitHubShareFile
 from .git_hub_share_file_request import GitHubShareFileRequest
 from .git_hub_share_file_response import GitHubShareFileResponse
@@ -757,6 +760,9 @@ __all__ = (
     "GitHubSentRequest",
     "GitHubSentRequestResponse",
     "GitHubSentRequestText",
+    "GitHubSetupOutcome",
+    "GitHubSetupResult",
+    "GitHubSetupResultResponse",
     "GitHubShareFile",
     "GitHubShareFileRequest",
     "GitHubShareFileResponse",

@@ -26,6 +26,7 @@ constexpr const char* kUsage =
     "  holderctl github login [--no-browser] [--json]\n"
     "  holderctl github logout [--json]\n"
     "  holderctl github status [--project <id-or-name>] [--json]\n"
+    "  holderctl github setup [--project <id-or-name>] [--json]\n"
     "  holderctl github people [--project <id-or-name>] [--json]\n"
     "  holderctl github invite <username> [--project <id-or-name>] [--json]\n"
     "  holderctl github uninvite <username> [--project <id-or-name>] [--json]\n"
@@ -41,6 +42,7 @@ constexpr const char* kUsage =
     "\nManage who can work on a project shared through a GitHub repository.\n"
     "Syncing doesn't need this, whatever host a project is on.\n"
     "Login shows a code to type on github.com, on any device.\n"
+    "Setup gives a project a private repository on your account, to share it from.\n"
     "Requests lists the devices asking to join, as last checked; --check looks now.\n"
     "Remove takes away someone's access and their devices', not what they already have.\n"
     "Auto-approve adds the devices of people who can push without asking you.\n"
@@ -92,6 +94,7 @@ Options read_options(int argc, char* argv[]) {
       {"login", 0},
       {"logout", 0},
       {"status", 0},
+      {"setup", 0},
       {"people", 0},
       {"invite", 1},
       {"uninvite", 1},
@@ -611,6 +614,23 @@ int join(const holder::core::Paths& paths, const Options& options, const std::st
   );
 }
 
+int setup(const holder::core::Paths& paths, const Options& options, const std::string& project) {
+  const auto result = request(paths, http::verb::post, project + "/repository");
+  const auto outcome = json_string(result, "outcome");
+  return finish(
+      options,
+      result,
+      outcome == "ready" ? "The project is set up in " + json_string(result, "repository") +
+                               ". Use 'holderctl sync now' to fill it."
+      : outcome == "app_needed"
+          ? "Allow Holder on your GitHub account, then run this again: " +
+                json_string(result, "url")
+          : json_string(result, "repository") +
+                " is public. Make it private, then run this again: " + json_string(result, "url"),
+      outcome == "ready"
+  );
+}
+
 } // namespace
 
 int command_github(const holder::core::Paths& paths, int argc, char* argv[]) {
@@ -632,6 +652,7 @@ int command_github(const holder::core::Paths& paths, int argc, char* argv[]) {
   if (options.action == "devices")
     return devices(options, request(paths, http::verb::get, project + "/devices"));
   if (options.action == "add") return add(paths, options, project);
+  if (options.action == "setup") return setup(paths, options, project);
   if (options.action == "join") return join(paths, options, project);
   if (options.action == "invite") return invite(paths, options, project);
   if (options.action == "uninvite") return uninvite(paths, options, project);
