@@ -253,7 +253,8 @@ TEST_CASE(
   const auto path = holder::test::make_temp_dir() / "holder.db";
   auto db = holder::test::open_db_with_schema(path);
   holder::test::create_project(db, "p", (path.parent_path() / "project").string());
-  boost::asio::io_context io; // Outlives the service, whose worker can still hold the stream.
+  // Outlives the service, whose workers may still hold the stream when the test ends.
+  boost::asio::io_context io;
   EventService service(path);
   const auto before = service.current_checkpoint("p");
   REQUIRE(before);
