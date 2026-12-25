@@ -127,6 +127,7 @@ RecoveryTokenGlobalImportResult import_global(
 
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git ? *context.git : own_git.emplace();
+  if (own_git) holder::capi::set_git_credentials(context, *own_git);
   auto operation = git.lock_operation(project->root_path);
   // Read again under the lock: a remote saved while this waited must not be overwritten, and a
   // project removed meanwhile is NotFound.

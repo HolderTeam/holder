@@ -218,6 +218,46 @@ class CSshSignerCallbacks final : public holder::contract::SshSigner {
   holder_destroy_fn destroy_;
 };
 
+class CGitSignInCallbacks final : public holder::contract::GitSignIn {
+ public:
+  CGitSignInCallbacks(
+      holder_git_sign_in_callbacks callbacks,
+      void* user_data,
+      holder_destroy_fn destroy
+  )
+      : callbacks_(callbacks),
+        user_data_(user_data),
+        destroy_(destroy) {}
+  ~CGitSignInCallbacks() override {
+    if (destroy_) destroy_(user_data_);
+  }
+
+  std::optional<std::string> access_token() override {
+    char* value_ = nullptr;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.access_token(user_data_, &value_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    std::unique_ptr<char, decltype(&std::free)> value_owner_(value_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "git_sign_in access_token failed");
+    return value_ ? std::optional<std::string>(value_) : std::nullopt;
+  }
+
+  std::optional<std::string> account() override {
+    char* value_ = nullptr;
+    char* error_ = nullptr;
+    const int status_ = callbacks_.account(user_data_, &value_, &error_);
+    std::unique_ptr<char, decltype(&std::free)> error_owner_(error_, &std::free);
+    std::unique_ptr<char, decltype(&std::free)> value_owner_(value_, &std::free);
+    if (status_ != 0) throw std::runtime_error(error_ ? error_ : "git_sign_in account failed");
+    return value_ ? std::optional<std::string>(value_) : std::nullopt;
+  }
+
+ private:
+  holder_git_sign_in_callbacks callbacks_;
+  void* user_data_;
+  holder_destroy_fn destroy_;
+};
+
 class CStorageProviderCallbacks final : public holder::contract::StorageProvider {
  public:
   CStorageProviderCallbacks(
@@ -551,6 +591,48 @@ extern "C" int holder_register_ssh_signer(
   } catch (const std::exception& error) {
     return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, error.what());
   } catch (...) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, "unknown holder error");
+  }
+  // LCOV_EXCL_STOP
+}
+
+extern "C" int holder_register_git_sign_in(
+    const holder_git_sign_in_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
+    holder_error** out_error
+) {
+  if (out_error) *out_error = nullptr;
+  std::shared_ptr<CGitSignInCallbacks> provider;
+  try {
+    provider = std::make_shared<CGitSignInCallbacks>(
+        callbacks ? *callbacks : holder_git_sign_in_callbacks{},
+        user_data,
+        destroy_user_data
+    );
+  } catch (const std::bad_alloc&) {
+    if (destroy_user_data) destroy_user_data(user_data);
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");
+  }
+  if (!callbacks || callbacks->access_token == nullptr || callbacks->account == nullptr)
+    return holder::contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_INVALID_ARGUMENT,
+        "GitSignIn callbacks are required"
+    );
+  try {
+    holder::contract::register_git_sign_in(provider);
+    return HOLDER_OK;
+  } catch (const std::bad_alloc&) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_ALLOCATION, "allocation failed");
+  } catch (const std::invalid_argument& error) {
+    // LCOV_EXCL_START - defensive registration fallback; see core coverage audit.
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_INVALID_ARGUMENT, error.what());
+    // LCOV_EXCL_STOP
+  } catch (const std::exception& error) {
+    return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, error.what());
+  } catch (...) {
+    // LCOV_EXCL_START - defensive registration fallback; see core coverage audit.
     return holder::contract::detail::fail(out_error, HOLDER_ERROR_RUNTIME, "unknown holder error");
   }
   // LCOV_EXCL_STOP

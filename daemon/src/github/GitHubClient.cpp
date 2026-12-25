@@ -131,38 +131,6 @@ std::string lower(std::string_view name) {
 
 bool same_name(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
 
-std::optional<std::string> github_repository(const std::string& remote_url) {
-  // Git's forms: scheme://[user@]host[:port]/path, and [user@]host:path for SSH.
-  std::string_view rest = remote_url;
-  std::string scheme;
-  char path_after = ':';
-  if (const auto end = rest.find("://"); end != std::string_view::npos) {
-    scheme = lower(rest.substr(0, end));
-    rest.remove_prefix(end + 3);
-    path_after = '/';
-  }
-  const auto end = rest.find(path_after);
-  if (end == std::string_view::npos) return std::nullopt;
-  auto host = rest.substr(0, end);
-  if (host.find('/') != std::string_view::npos)
-    return std::nullopt; // a path that happens to have a colon
-  rest.remove_prefix(end + 1);
-  if (const auto user = host.rfind('@'); user != std::string_view::npos)
-    host.remove_prefix(user + 1);
-  const auto name = lower(host);
-  const bool on_github = scheme.empty()    ? name == "github.com"
-                         : scheme == "ssh" ? name == "github.com" || name == "github.com:22" ||
-                                                 name == "ssh.github.com:443"
-                                           : scheme == "https" &&
-                                                 (name == "github.com" || name == "github.com:443");
-  if (!on_github) return std::nullopt;
-  if (rest.ends_with('/')) rest.remove_suffix(1);
-  if (rest.ends_with(".git")) rest.remove_suffix(4);
-  std::string repository(rest);
-  if (!holder::message::is_repository(repository)) return std::nullopt;
-  return repository;
-}
-
 bool stops_everything(ErrorKind kind) {
   return kind == ErrorKind::Unauthorized || kind == ErrorKind::RateLimited ||
          kind == ErrorKind::Offline || kind == ErrorKind::KeyringUnavailable;
