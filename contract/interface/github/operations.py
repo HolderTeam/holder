@@ -24,6 +24,7 @@ from .models import (
     GitHubDevices,
     GitHubInvitationRequest,
     GitHubInvitationResult,
+    GitHubJoinResult,
     GitHubProjectSharing,
     GitHubSentDevice,
     GitHubSentRequest,
@@ -45,8 +46,8 @@ def register(contract: Contract) -> None:
     def sign_out_of_github() -> GitHubAccountStatus:
         """Sign out of GitHub on this device
 
-        GitHub keeps the authorization until the person removes it in their settings there. Projects go on syncing:
-        that uses each device's own key.
+        GitHub keeps the authorization until the person removes it in their settings there. Projects on
+        GitHub go on syncing only if an SSH key on this device can reach them.
         """
 
     @contract.route("POST", "/github/sign-in", core=False, responses={
@@ -266,6 +267,19 @@ def register(contract: Contract) -> None:
         request: Annotated[GitHubDeviceDecline, Body()],
     ) -> GitHubDeviceDeclineResult:
         """Close a device's request without adding it"""
+
+    @contract.route("POST", "/projects/{project_id}/github/join", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def join_github_project(project_id: Annotated[str, Path()]) -> GitHubJoinResult:
+        """Join a project someone shared with the signed-in account
+
+        Accepts the invitation to its repository, if one is waiting. Sync the project afterwards to get its cards.
+        """
 
     @contract.route("GET", "/projects/{project_id}/github/device-access", core=False, responses={
         403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},

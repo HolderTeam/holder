@@ -37,15 +37,14 @@ constexpr const char* kUsage =
     "  holderctl github devices [--project <id-or-name>] [--json]\n"
     "  holderctl github remove-device <key-id> [--project <id-or-name>] [--json]\n"
     "  holderctl github auto-approve on|off [--project <id-or-name>] [--json]\n"
-    "  holderctl github join [--check | --by-hand] [--project <id-or-name>] [--json]\n"
+    "  holderctl github join [--project <id-or-name>] [--json]\n"
     "\nManage who can work on a project shared through a GitHub repository.\n"
     "Syncing doesn't need this, whatever host a project is on.\n"
     "Login shows a code to type on github.com, on any device.\n"
     "Requests lists the devices asking to join, as last checked; --check looks now.\n"
     "Remove takes away someone's access and their devices', not what they already have.\n"
     "Auto-approve adds the devices of people who can push without asking you.\n"
-    "Join asks the owner of a project shared with you to add this device; --check says how that\n"
-    "stands, and --by-hand prints the request for you to send.\n"
+    "Join accepts the invitation to a project someone shared with you.\n"
     "Add takes a request you were sent, from a file or typed in. --for says whose device it is, so\n"
     "that removing them stops it too.\n"
     "Omit --project to use the selected project (or Home by default).";
@@ -56,7 +55,6 @@ struct Options {
   std::optional<std::string> project;
   bool json = false;
   bool check = false;
-  bool by_hand = false;
   std::optional<std::string> owner;
   bool no_browser = false;
 };
@@ -71,11 +69,8 @@ Options read_options(int argc, char* argv[]) {
     const std::string argument = argv[i];
     if (argument == "--json") {
       options.json = true;
-    } else if (argument == "--check" &&
-               (options.action == "requests" || options.action == "join")) {
+    } else if (argument == "--check" && options.action == "requests") {
       options.check = true;
-    } else if (argument == "--by-hand" && options.action == "join") {
-      options.by_hand = true;
     } else if (argument == "--for" && options.action == "add" && i + 1 < argc && !options.owner) {
       options.owner = argv[++i];
     } else if (argument == "--no-browser" && options.action == "login") {
@@ -110,7 +105,6 @@ Options read_options(int argc, char* argv[]) {
   if (expected == kValues.end() || options.values.size() != expected->second) invalid_usage();
   if (options.action == "auto-approve" && options.values[0] != "on" && options.values[0] != "off")
     invalid_usage();
-  if (options.check && options.by_hand) invalid_usage();
   return options;
 }
 
@@ -587,29 +581,24 @@ int add(const holder::core::Paths& paths, const Options& options, const std::str
 }
 
 int join(const holder::core::Paths& paths, const Options& options, const std::string& project) {
-  const auto target = project + "/device-access";
-  if (options.by_hand) {
-    const auto message = request(paths, http::verb::post, target + "/message");
-    return finish(options, message, json_string(message, "text"));
-  }
-  const auto access = options.check ? request(paths, http::verb::get, target)
-                                    : request(paths, http::verb::post, target + "/request");
-  const auto status = json_string(access, "status");
-  const auto number = access.at("issue_number").is_null()
-                          ? std::string()
-                          : std::to_string(access.at("issue_number").get<int>());
-  auto text = meaning(
-      {{"not_asked", "This device hasn't asked. Use 'holderctl github join'."},
-       {"waiting", "Request " + number + " is waiting for the repository's owner."},
-       {"added", "Request " + number + " was closed as done. Sync to check that it works."},
-       {"declined", "Request " + number + " was declined. Join again to ask again."},
-       {"accepted",
-        "This device was added. If it can't sync now, it was removed: join again to ask again."}},
-      status
+  const auto result = request(paths, http::verb::post, project + "/join");
+  const auto outcome = json_string(result, "outcome");
+  return finish(
+      options,
+      result,
+      meaning(
+          {{"joined", "You're in. Use 'holderctl sync now' to get the project's cards."},
+           {"already_in", "You can already work on this project."},
+           {"read_only", "You can only read this project. Ask its owner to invite you."},
+           {"invitation_expired", "Your invitation has expired. Ask the owner to invite you again."
+           },
+           {"not_invited",
+            "This account has no invitation to this project. Check that you're signed in as the "
+            "person who was invited."}},
+          outcome
+      ),
+      outcome == "joined" || outcome == "already_in"
   );
-  if (!access.at("key_fingerprint").is_null())
-    text += "\nThis device's key: " + said(access, "key_fingerprint");
-  return finish(options, access, text);
 }
 
 } // namespace

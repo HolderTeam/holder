@@ -79,6 +79,8 @@ struct FakeGitHub {
   std::map<long long, std::string> accounts{{1, "alice"}, {2, "bob"}, {3, "carol"}};
   std::set<long long> members{1, 2};
   std::map<long long, std::string> invited;
+  bool outsider = false; // whoever is signed in can't see the repository
+  std::vector<json> my_invitations;
   std::map<long long, json> keys; // by ID
   std::map<int, json> issues;
   std::vector<std::string> sent;
@@ -126,6 +128,13 @@ struct FakeGitHub {
       return json{{"id", id}, {"login", accounts.at(id)}};
     };
     if (name == "GET /user") return answer(200, account(1));
+    if (name == "GET /user/repository_invitations") return answer(200, my_invitations);
+    if (name == "PATCH /user/repository_invitations/40") {
+      outsider = false;
+      my_invitations.clear();
+      return answer(204);
+    }
+    if (outsider && name == "GET " + kBase) return answer(404);
     for (const auto& [id, login] : accounts) {
       if (name == "GET /user/" + std::to_string(id) || name == "GET /users/" + login)
         return answer(200, account(id));
@@ -713,6 +722,46 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("Someone joins a project they were invited to", "[github][http]") {
+  const std::string join = "/projects/shared/github/join";
+  {
+    Fixture signed_out;
+    CHECK(
+        signed_out.refusal(http::verb::post, join, http::status::conflict) ==
+        "github_sign_in_required"
+    );
+  }
+  Fixture f;
+  f.signed_in();
+  CHECK(
+      f.refusal(http::verb::post, "/projects/own/github/join", http::status::conflict) ==
+      "not_on_github"
+  );
+  const auto outcome = [&] {
+    return f.call(http::verb::post, join).at("outcome").get<std::string>();
+  };
+  const auto invitation = [](int id, const std::string& repository, bool expired) {
+    return json{{"id", id}, {"repository", {{"full_name", repository}}}, {"expired", expired}};
+  };
+  CHECK(outcome() == "already_in");
+  f.fake.outsider = true;
+  f.fake.my_invitations = {invitation(39, "carol/other", false)};
+  CHECK(outcome() == "not_invited");
+  f.fake.my_invitations = {invitation(38, "alice/notes", true)};
+  CHECK(outcome() == "invitation_expired");
+  f.fake.my_invitations = {
+      invitation(39, "carol/other", false),
+      invitation(38, "alice/notes", true),
+      invitation(40, "Alice/Notes", false)
+  };
+  CHECK(outcome() == "joined");
+  CHECK(outcome() == "already_in");
+  // Cancelled while it was being accepted.
+  f.fake.outsider = true;
+  f.fake.my_invitations = {invitation(41, "alice/notes", false)};
+  CHECK(outcome() == "not_invited");
+}
+
 TEST_CASE("The owner adds a device from a request that was sent by hand", "[github][http]") {
   Fixture f;
   f.signed_in();
@@ -825,10 +874,11 @@ TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
   const auto status = json::parse(f.cli("status --json" + shared).output);
   CHECK(status["sharing"]["automatic_approval"] == true);
 
-  CHECK(has(f.cli("join --check" + shared).output, "hasn't asked"));
-  CHECK(has(f.cli("join" + shared).output, "Request 7 is waiting"));
-  CHECK(has(f.cli("join --check" + shared).output, "This device's key: SHA256:"));
-  CHECK(has(f.cli("join --by-hand" + shared).output, "ecdsa-sha2-nistp256 "));
+  CHECK(has(f.cli("join" + shared).output, "You can already work on this project."));
+  f.fake.outsider = true;
+  const auto not_invited = f.cli("join" + shared);
+  CHECK(not_invited.code != 0);
+  CHECK(has(not_invited.output + not_invited.error, "no invitation"));
   CHECK(f.cli("logout").output == "Signed out.\n");
 
   for (const auto* wrong :
@@ -839,7 +889,7 @@ TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {
         "login --project Shared",
         "auto-approve maybe",
         "people --check",
-        "join --check --by-hand"}) {
+        "join --check"}) {
     CAPTURE(wrong);
     CHECK(f.cli(wrong).code == 2);
   }

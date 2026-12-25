@@ -96,6 +96,7 @@ GitHubContributorRemoval remove_github_contributor(
 ) {
   throw GitHubConflict("github_sign_in_required", "Sign in.");
 }
+GitHubJoinResult join_github_project(GitHubSharing*, holder::platform::Db&, std::string) { return {"joined"}; }
 GitHubDeviceAccess get_github_device_access(GitHubSharing*, holder::platform::Db&, std::string) {
   return {"not_asked", std::nullopt, std::nullopt};
 }
@@ -762,6 +763,7 @@ int main() {
   assert(github("GET", "/github/sign-in/old").status == 404);
   assert(github("GET", "/projects/p/github").status == 403);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
+  assert(github("POST", "/projects/p/github/join").body["data"]["outcome"] == "joined");
   assert(github("GET", "/projects/p/github/device-access").body["data"]["issue_number"].is_null());
   assert(github("POST", "/projects/p/github/device-access/request").body["data"]["status"] == "waiting");
   assert(github("POST", "/projects/p/github/device-access/message").body["data"]["text"] == "text");

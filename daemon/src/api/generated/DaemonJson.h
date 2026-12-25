@@ -418,6 +418,10 @@ template <> struct codec<holder::api::GitHubDeviceApprovalResult> {
   static json encode(const holder::api::GitHubDeviceApprovalResult& value);
   static holder::api::GitHubDeviceApprovalResult decode(const json& value);
 };
+template <> struct codec<holder::api::GitHubJoinResult> {
+  static json encode(const holder::api::GitHubJoinResult& value);
+  static holder::api::GitHubJoinResult decode(const json& value);
+};
 template <> struct codec<holder::api::GitHubDeviceAccess> {
   static json encode(const holder::api::GitHubDeviceAccess& value);
   static holder::api::GitHubDeviceAccess decode(const json& value);
@@ -2104,6 +2108,29 @@ inline holder::api::GitHubDeviceApprovalResult codec<
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubJoinResult>::encode(const holder::api::GitHubJoinResult& value
+) {
+  json result = json::object();
+  result["outcome"] = codec<std::string>::encode(value.outcome);
+  return result;
+}
+inline holder::api::GitHubJoinResult codec<holder::api::GitHubJoinResult>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "outcome") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubJoinResult result{};
+  if (!value.contains("outcome")) throw std::invalid_argument("outcome must be a string");
+  if (value.contains("outcome")) {
+    result.outcome = check_literal(
+        decode_field<std::string>(value.at("outcome"), "outcome"),
+        "outcome",
+        {"joined", "already_in", "read_only", "invitation_expired", "not_invited"}
+    );
   }
   return result;
 }

@@ -267,6 +267,9 @@ from .git_hub_invitation_outcome import GitHubInvitationOutcome
 from .git_hub_invitation_request import GitHubInvitationRequest
 from .git_hub_invitation_result import GitHubInvitationResult
 from .git_hub_invitation_result_response import GitHubInvitationResultResponse
+from .git_hub_join_outcome import GitHubJoinOutcome
+from .git_hub_join_result import GitHubJoinResult
+from .git_hub_join_result_response import GitHubJoinResultResponse
 from .git_hub_pending_request import GitHubPendingRequest
 from .git_hub_problem import GitHubProblem
 from .git_hub_project_sharing import GitHubProjectSharing
@@ -735,6 +738,9 @@ __all__ = (
     "GitHubInvitationRequest",
     "GitHubInvitationResult",
     "GitHubInvitationResultResponse",
+    "GitHubJoinOutcome",
+    "GitHubJoinResult",
+    "GitHubJoinResultResponse",
     "GitHubPendingRequest",
     "GitHubProblem",
     "GitHubProjectSharing",

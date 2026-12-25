@@ -135,6 +135,11 @@ class GitHubClient {
   // can't push yet.
   InviteResult invite(const std::string& repository, const std::string& login);
   std::vector<Invitation> invitations(const std::string& repository);
+  // The invitation to [repository] waiting for the signed-in account, which can't see a private
+  // repository before accepting it.
+  std::optional<Invitation> my_invitation(const std::string& repository);
+  // False when it's gone, as when it was cancelled or accepted meanwhile.
+  bool accept_invitation(long long invitation_id);
   // Neither says whether there was anything to remove: list again to check.
   void remove_collaborator(const std::string& repository, const std::string& login);
   void cancel_invitation(const std::string& repository, long long invitation_id);

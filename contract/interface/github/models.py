@@ -58,6 +58,10 @@ type GitHubDeviceAccessStatus = Literal["not_asked", "waiting", "added", "declin
 """How this device's request to join a repository stands. added: it was closed as done, which only a sync proves.
 accepted: GitHub has known this device's key since it asked, so if it's refused now, it was removed."""
 
+type GitHubJoinOutcome = Literal["joined", "already_in", "read_only", "invitation_expired", "not_invited"]
+"""What joining did: accepted the invitation; nothing, as the account can push already; or nothing, as it can only
+read the repository, its invitation can't be accepted any more, or it has none and can't see the repository."""
+
 type GitHubDeclineOutcome = Literal["declined", "not_open", "has_access"]
 """What declining a request did: closed it; nothing, as it was dealt with since; or nothing, as the device's key is on
 the repository, so the device has to be removed first."""
@@ -174,6 +178,13 @@ class GitHubDevices(Record):
     """Those that can sync, then those that only the project still lists. Not keys added by hand."""
     records_unread: bool
     """Whether the project's own list of devices couldn't be read, so one that only it names may be missing."""
+
+
+class GitHubJoinResult(Record):
+    """What joining a project shared with the signed-in account did."""
+
+    outcome: GitHubJoinOutcome
+    """What happened. The project can sync after joined and already_in."""
 
 
 class GitHubInvitationRequest(Record):

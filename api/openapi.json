@@ -5130,7 +5130,7 @@
       },
       "delete": {
         "summary": "Sign out of GitHub on this device",
-        "description": "GitHub keeps the authorization until the person removes it in their settings there. Projects go on syncing:\nthat uses each device's own key.",
+        "description": "GitHub keeps the authorization until the person removes it in their settings there. Projects on\nGitHub go on syncing only if an SSH key on this device can reach them.",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -13458,6 +13458,115 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GitHubCancellationResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/join": {
+      "post": {
+        "summary": "Join a project someone shared with the signed-in account",
+        "description": "Accepts the invitation to its repository, if one is waiting. Sync the project afterwards to get its cards.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubJoinResultResponse"
                 }
               }
             }
@@ -26163,6 +26272,49 @@
           "data"
         ],
         "title": "GitHubInvitationResultResponse"
+      },
+      "GitHubJoinOutcome": {
+        "type": "string",
+        "enum": [
+          "joined",
+          "already_in",
+          "read_only",
+          "invitation_expired",
+          "not_invited"
+        ]
+      },
+      "GitHubJoinResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubJoinOutcome",
+            "description": "What happened. The project can sync after joined and already_in."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "GitHubJoinResult",
+        "description": "What joining a project shared with the signed-in account did."
+      },
+      "GitHubJoinResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubJoinResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubJoinResultResponse"
       },
       "GitHubPendingRequest": {
         "properties": {

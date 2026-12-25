@@ -319,6 +319,40 @@ std::vector<Invitation> GitHubClient::invitations(const std::string& repository)
   return all;
 }
 
+std::optional<Invitation> GitHubClient::my_invitation(const std::string& repository) {
+  struct Mine {
+    std::string repository;
+    Invitation invitation;
+  };
+  const auto all = all_pages(
+      [this](const HttpRequest& request) {
+        return send_ok(request);
+      },
+      "/user/repository_invitations",
+      [](const json& item) {
+        Mine mine;
+        mine.repository = lower(item.at("repository").at("full_name").get<std::string>());
+        mine.invitation.id = item.at("id").get<long long>();
+        mine.invitation.expired = item.value("expired", false);
+        return mine;
+      }
+  );
+  // One that can still be accepted, if there's also an old one.
+  std::optional<Invitation> found;
+  for (const auto& mine : all)
+    if (mine.repository == lower(repository) && (!found || found->expired)) found = mine.invitation;
+  return found;
+}
+
+bool GitHubClient::accept_invitation(long long invitation_id) {
+  const auto response = send(
+      {"PATCH", "/user/repository_invitations/" + std::to_string(invitation_id), {}}
+  );
+  if (response.status == 404) return false;
+  if (!succeeded(response) && response.status != 304) throw error_from(response);
+  return true;
+}
+
 void GitHubClient::remove_collaborator(const std::string& repository, const std::string& login) {
   const auto response = send(
       {"DELETE", repo_path(repository) + "/collaborators/" + checked_login(login), {}}

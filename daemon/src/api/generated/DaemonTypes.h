@@ -193,6 +193,10 @@ struct GitHubDeviceApprovalResult {
   std::optional<std::string> message{};
 };
 
+struct GitHubJoinResult {
+  std::string outcome{};
+};
+
 struct GitHubDeviceAccess {
   std::string status{};
   std::optional<std::int32_t> issue_number{};
@@ -1150,6 +1154,12 @@ holder::api::GitHubDeviceRemoval remove_github_device(
     std::string project_id,
     std::string deploy_key_id,
     bool only_if_left_over
+);
+
+holder::api::GitHubJoinResult join_github_project(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    std::string project_id
 );
 
 holder::api::GitHubDeviceAccess get_github_device_access(

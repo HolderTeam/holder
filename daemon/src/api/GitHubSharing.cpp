@@ -744,6 +744,35 @@ GitHubDeviceApprovalResult add_github_sent_device(
   });
 }
 
+GitHubJoinResult join_github_project(
+    GitHubSharing* sharing,
+    holder::platform::Db& db,
+    std::string project_id
+) {
+  return on_github(sharing, [&](GitHubSharing& github) -> GitHubJoinResult {
+    const auto repository = required_repository(db, project_id);
+    auto client = client_of(github);
+    const auto access = [&] {
+      return client.repository_info(repository).access;
+    };
+    const auto can_push = [](github::RepositoryAccess now) {
+      return now == github::RepositoryAccess::Admin || now == github::RepositoryAccess::Write;
+    };
+    const auto now = access();
+    if (can_push(now)) return {"already_in"};
+    // Someone who can only read it, such as a public one, may have been invited to do more.
+    const auto invitation = client.my_invitation(repository);
+    if (invitation && !invitation->expired) {
+      if (client.accept_invitation(invitation->id)) return {"joined"};
+      // Dealt with meanwhile, on GitHub or on another device.
+      if (can_push(access())) return {"already_in"};
+      return {"not_invited"};
+    }
+    if (invitation) return {"invitation_expired"};
+    return {now == github::RepositoryAccess::Read ? "read_only" : "not_invited"};
+  });
+}
+
 GitHubDeviceAccess get_github_device_access(
     GitHubSharing* sharing,
     holder::platform::Db& db,

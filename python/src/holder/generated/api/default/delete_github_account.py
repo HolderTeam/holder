@@ -71,9 +71,8 @@ def sync_detailed(
 ) -> Response[ErrorResponse | GitHubAccountStatusResponse]:
     """Sign out of GitHub on this device
 
-     GitHub keeps the authorization until the person removes it in their settings there. Projects go on
-    syncing:
-    that uses each device's own key.
+     GitHub keeps the authorization until the person removes it in their settings there. Projects on
+    GitHub go on syncing only if an SSH key on this device can reach them.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -98,9 +97,8 @@ def sync(
 ) -> ErrorResponse | GitHubAccountStatusResponse | None:
     """Sign out of GitHub on this device
 
-     GitHub keeps the authorization until the person removes it in their settings there. Projects go on
-    syncing:
-    that uses each device's own key.
+     GitHub keeps the authorization until the person removes it in their settings there. Projects on
+    GitHub go on syncing only if an SSH key on this device can reach them.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -121,9 +119,8 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | GitHubAccountStatusResponse]:
     """Sign out of GitHub on this device
 
-     GitHub keeps the authorization until the person removes it in their settings there. Projects go on
-    syncing:
-    that uses each device's own key.
+     GitHub keeps the authorization until the person removes it in their settings there. Projects on
+    GitHub go on syncing only if an SSH key on this device can reach them.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,9 +143,8 @@ async def asyncio(
 ) -> ErrorResponse | GitHubAccountStatusResponse | None:
     """Sign out of GitHub on this device
 
-     GitHub keeps the authorization until the person removes it in their settings there. Projects go on
-    syncing:
-    that uses each device's own key.
+     GitHub keeps the authorization until the person removes it in their settings there. Projects on
+    GitHub go on syncing only if an SSH key on this device can reach them.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
