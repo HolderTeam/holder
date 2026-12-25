@@ -306,6 +306,7 @@ CardConnections suggest_card_connections(
     std::size_t first = 0;
     std::vector<Span> title;
     std::vector<Span> body;
+    bool title_exact = false; // An occurrence in the title is as written.
   };
   std::vector<Ranked> ranked;
   for (const auto& [source, match] : matches) {
@@ -321,6 +322,7 @@ CardConnections suggest_card_connections(
       const auto end = occurrence.source.end;
       if (start < title_end) {
         mentions += kTitleWeight;
+        out.title_exact = out.title_exact || occurrence.exact;
         out.title.push_back({static_cast<std::int32_t>(start), static_cast<std::int32_t>(end)});
       } else {
         mentions += occurrence.weight;
@@ -361,9 +363,8 @@ CardConnections suggest_card_connections(
   std::vector<TagChoice> chosen;
   for (auto& item : ranked) {
     if (item.source.tag) {
-      const bool named_in_title = item.exact && !item.title.empty();
       TagChoice choice{
-          named_in_title ? 1 : 3,
+          item.title_exact ? 1 : 3,
           0,
           {tags[item.source.index],
            SuggestedTagFoundBy::Vocabulary,

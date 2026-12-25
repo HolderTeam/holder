@@ -2303,8 +2303,8 @@ struct CardConnections {
                    ///< work is done, or for more cards.
   std::vector<SuggestedTag>
       tags; ///< Tags the card doesn't carry yet, best first: those the card mentions and similar
-            ///< cards carry, then those its title mentions and that match exactly, then the rest
-            ///< similar cards carry, then the rest it mentions.
+            ///< cards carry, then those its title mentions exactly, then the rest similar cards
+            ///< carry, then the rest it mentions.
   std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
 };
 

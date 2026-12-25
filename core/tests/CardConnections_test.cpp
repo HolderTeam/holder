@@ -191,6 +191,16 @@ TEST_CASE(
   CHECK(found.tags[1].found_by == holder::contract::SuggestedTagFoundBy::Similar);
 }
 
+TEST_CASE("Card connections want the title itself to name a tag exactly", "[connections]") {
+  Fixture f;
+  for (const auto* title : {"Rye", "Spelt", "White"})
+    f.create(title, "Knead the dough, then bake. #kitchen");
+  f.create("Starter", "Feed it daily. #garden");
+  // Exact in the text, but the title only shares its stem.
+  const auto card = f.create("Gardens", "Knead the dough and bake it in the garden.");
+  CHECK(tags(f.suggest(card)) == std::vector<std::string>{"kitchen", "garden"});
+}
+
 TEST_CASE("Card connections rank exact matches before stem matches", "[connections]") {
   Fixture f;
   f.create("Tagged", "#machine-learning #garden-path\n");

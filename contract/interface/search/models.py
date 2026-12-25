@@ -354,7 +354,6 @@ class CardConnections(Record):
     every live card. When false, ask again: once people's work is done, or for more cards."""
     tags: list[SuggestedTag]
     """Tags the card doesn't carry yet, best first: those the card mentions and similar cards
-    carry, then those its title mentions and that match exactly, then the rest similar cards
-    carry, then the rest it mentions."""
+    carry, then those its title mentions exactly, then the rest similar cards carry, then the rest it mentions."""
     links: list[SuggestedLink]
     """Cards it doesn't link to yet, best first."""
