@@ -1737,6 +1737,56 @@ private void test_threads_the_app_selects_show_their_conversation() {
     f.destroy();
 }
 
+private bool assistant_is_open(WindowFixture f) {
+    foreach (var widget in av_descendants(f.window.workspace_for_tests.ai_panel.widget)) {
+        var stack = widget as Gtk.Stack;
+        if (stack != null && ((!) stack).get_child_by_name("assistant") != null) {
+            return f.window.workspace_for_tests.is_ai_panel_visible() &&
+                ((!) stack).get_visible_child_name() == "assistant";
+        }
+    }
+    assert_not_reached();
+}
+
+private void test_clicking_a_thread_opens_the_assistant() {
+    var f = new WindowFixture();
+    f.api = new WindowThreadsApi();
+    f.open_loaded();
+    assert(wait_for_condition(() => f.shows_label("Thread: Thread 1")));
+    // The app selecting a thread by itself leaves the panel closed.
+    assert(!assistant_is_open(f));
+
+    var row = (!) av_find_label(f.window, "Thread 1");
+    var list = (Gtk.Widget) row.get_ancestor(typeof(Gtk.ListView));
+    Graphene.Point center;
+    assert(row.compute_point(list, Graphene.Point().init(row.get_width() / 2, row.get_height() / 2), out center));
+    // This thread is already selected, so only the click itself can open the panel.
+    var controllers = list.observe_controllers();
+    for (uint i = 0; i < controllers.get_n_items(); i++) {
+        var click = controllers.get_item(i) as Gtk.GestureClick;
+        if (click != null) ((!) click).released(1, center.x, center.y);
+    }
+    assert(assistant_is_open(f));
+
+    f.window.workspace_for_tests.show_ai_languages(null);
+    assert(!assistant_is_open(f));
+    f.window.select_ai_thread_from_history("t1");
+    assert(assistant_is_open(f));
+    f.destroy();
+}
+
+private void test_the_chosen_runner_is_saved() {
+    var f = new WindowFixture();
+    f.settings.set_string("ai-runner", "gone");
+    f.open_loaded();
+    // A runner that is missing for now is not forgotten.
+    assert(f.settings.get_string("ai-runner") == "gone");
+    f.window.workspace_for_tests.ai_panel.run_target_chosen("r2", "llama");
+    assert(f.settings.get_string("ai-runner") == "r2");
+    assert(f.settings.get_string("ai-model") == "llama");
+    f.destroy();
+}
+
 private void test_the_window_shows_what_the_controller_reports() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -2670,6 +2720,28 @@ private void test_saved_preferences_are_applied_at_startup() {
     g.destroy();
 }
 
+private void test_the_editor_follows_the_app_between_light_and_dark() {
+    var theme = Adw.StyleManager.get_default();
+    var original = theme.color_scheme;
+    var f = new WindowFixture();
+    f.settings.set_string(HolderLinux.AppSettings.KEY_STYLE_VARIANT, "force-dark");
+    f.open_loaded();
+    var buffer = f.window.workspace_for_tests.editor_buffer;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic-dark");
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic");
+    theme.color_scheme = Adw.ColorScheme.FORCE_DARK;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic-dark");
+
+    // A theme picked in Preferences stays.
+    f.settings.set_string(HolderLinux.AppSettings.KEY_STYLE_SCHEME_ID, "classic");
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    theme.color_scheme = Adw.ColorScheme.FORCE_DARK;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic");
+    f.destroy();
+    theme.color_scheme = original;
+}
+
 private void test_the_window_works_without_saved_settings() {
     var f = new WindowFixture();
     f.without_settings = true;
@@ -3575,42 +3647,44 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
-    av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
-    av_add_test("/app_views/window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
-    av_add_test("/app_views/window/pdf_search_vietnamese_ranges", test_pdf_text_highlights_only_the_indexed_occurrence);
-    av_add_test("/app_views/window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
-    av_add_test("/app_views/window/pdf_translation_search_without_original",
+    av_add_test("/app_views/document_window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
+    av_add_test("/app_views/document_window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
+    av_add_test("/app_views/document_window/pdf_search_vietnamese_ranges", test_pdf_text_highlights_only_the_indexed_occurrence);
+    av_add_test("/app_views/document_window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
+    av_add_test("/app_views/document_window/pdf_translation_search_without_original",
                 () => test_pdf_translation_search_opens_the_matched_page(false));
-    av_add_test("/app_views/window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
-    av_add_test("/app_views/window/saved_pdf_text", () => test_read_saved_pdf_text(true));
-    av_add_test("/app_views/window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));
-    av_add_test("/app_views/window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
-    av_add_test("/app_views/window/changed_pdf_search_extraction", () => test_read_saved_pdf_text(true, true, true));
-    av_add_test("/app_views/window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
-    av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
-    av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
-    av_add_test("/app_views/window/translate_saved_pdf_text", test_translate_saved_pdf_text);
-    av_add_test("/app_views/window/automatic_translation_refresh",
+    av_add_test("/app_views/document_window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
+    av_add_test("/app_views/document_window/saved_pdf_text", () => test_read_saved_pdf_text(true));
+    av_add_test("/app_views/document_window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));
+    av_add_test("/app_views/document_window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
+    av_add_test("/app_views/document_window/changed_pdf_search_extraction", () => test_read_saved_pdf_text(true, true, true));
+    av_add_test("/app_views/document_window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
+    av_add_test("/app_views/document_window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
+    av_add_test("/app_views/document_window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
+    av_add_test("/app_views/document_window/translate_saved_pdf_text", test_translate_saved_pdf_text);
+    av_add_test("/app_views/document_window/automatic_translation_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false));
-    av_add_test("/app_views/window/automatic_translation_settings_refresh",
+    av_add_test("/app_views/document_window/automatic_translation_settings_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(true));
-    av_add_test("/app_views/window/automatic_translation_slow_refresh",
+    av_add_test("/app_views/document_window/automatic_translation_slow_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false, true));
-    av_add_test("/app_views/window/automatic_translation_retries_after_disconnect",
+    av_add_test("/app_views/document_window/automatic_translation_retries_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REFRESH));
-    av_add_test("/app_views/window/automatic_translation_retries_settings_after_disconnect",
+    av_add_test("/app_views/document_window/automatic_translation_retries_settings_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.SETTINGS));
-    av_add_test("/app_views/window/automatic_translation_retries_requirements_after_disconnect",
+    av_add_test("/app_views/document_window/automatic_translation_retries_requirements_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REQUIREMENTS));
-    av_add_test("/app_views/window/review_ocr_during_automatic_extraction",
+    av_add_test("/app_views/document_window/review_ocr_during_automatic_extraction",
                 test_review_ocr_while_automatic_extraction_is_pending);
-    av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
-    av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
-    av_add_test("/app_views/window/pdf_refresh_during_download",
+    av_add_test("/app_views/document_window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
+    av_add_test("/app_views/document_window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
+    av_add_test("/app_views/document_window/pdf_refresh_during_download",
                 () => test_pdf_preview_recovers_when_original_becomes_available(true, true));
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/app_selected_thread_conversation",
                 test_threads_the_app_selects_show_their_conversation);
+    av_add_test("/app_views/window/thread_click_opens_assistant", test_clicking_a_thread_opens_the_assistant);
+    av_add_test("/app_views/window/chosen_runner_saved", test_the_chosen_runner_is_saved);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);
     av_add_test("/app_views/window/background_pull_report",
@@ -3640,6 +3714,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/update_offer", test_a_newer_release_is_offered_once);
     av_add_test("/app_views/window/preferences_at_startup", test_saved_preferences_are_applied_at_startup);
+    av_add_test("/app_views/window/editor_follows_light_and_dark", test_the_editor_follows_the_app_between_light_and_dark);
     av_add_test("/app_views/window/without_settings", test_the_window_works_without_saved_settings);
     av_add_test("/app_views/window/unsafe_close", test_an_unsaveable_card_asks_before_closing);
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
@@ -3651,8 +3726,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/image_without_resources", test_ctrl_enter_on_an_image_without_resources_says_so);
     av_add_test("/app_views/window/drop_not_ready", test_a_dropped_file_needs_a_card_storage_and_a_location);
     av_add_test("/app_views/window/drop_imports", test_a_dropped_image_is_imported_and_placed_where_it_landed);
-    av_add_test("/app_views/window/text_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(false));
-    av_add_test("/app_views/window/scanned_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(true));
+    av_add_test("/app_views/document_window/text_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(false));
+    av_add_test("/app_views/document_window/scanned_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(true));
     av_add_test("/app_views/window/resource_preview", test_a_resource_preview_downloads_shows_and_opens_the_asset);
     av_add_test("/app_views/window/asset_unavailable", test_an_asset_that_cannot_be_fetched_shows_why);
     av_add_test("/app_views/window/card_attachments", test_a_cards_attachments_fill_the_preview);

@@ -217,11 +217,22 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.set_asset_preview_width(settings.get_int(AppSettings.KEY_ASSET_PREVIEW_WIDTH));
         }
         apply_persisted_preferences();
+        apply_editor_scheme();
+        Adw.StyleManager.get_default().notify["dark"].connect(apply_editor_scheme);
         search_entry = workspace.search_entry;
         search_summary_label = workspace.search_summary_label;
         search_selection = workspace.search_selection;
         search_list = workspace.search_list;
         ai_panel = workspace.ai_panel;
+        if (settings != null) {
+            var saved = (!) settings;
+            ai_panel.restore_run_target(saved.get_string(AppSettings.KEY_AI_RUNNER),
+                                        saved.get_string(AppSettings.KEY_AI_MODEL));
+            ai_panel.run_target_chosen.connect((runner_id, model_name) => {
+                saved.set_string(AppSettings.KEY_AI_RUNNER, runner_id);
+                saved.set_string(AppSettings.KEY_AI_MODEL, model_name);
+            });
+        }
         asset_preview = workspace.asset_preview;
         toolbox = workspace.toolbox;
         editor_renderer = new WindowEditorRenderer(this, workspace, search_summary_label, ai_panel);
@@ -393,6 +404,7 @@ public class MainWindow : Adw.ApplicationWindow {
         window_action_binder = new WindowActionBinder(this, new WindowActionSink(this));
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
+        sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -2442,17 +2454,18 @@ public class MainWindow : Adw.ApplicationWindow {
         set_inline_image_previews_enabled(
             settings.get_boolean(AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS)
         );
+    }
 
-        var scheme_id = settings.get_string(AppSettings.KEY_STYLE_SCHEME_ID);
-        if (scheme_id == null || scheme_id.length == 0) {
-            return;
-        }
-
-        var scheme = GtkSource.StyleSchemeManager.get_default().get_scheme(scheme_id);
-        if (scheme != null) {
-            editor_buffer.set_style_scheme(scheme);
-        }
-
+    // An editor theme picked in Preferences stays as picked. The default one follows the app between
+    // light and dark.
+    private void apply_editor_scheme() {
+        var picked_id = settings != null ? settings.get_string(AppSettings.KEY_STYLE_SCHEME_ID) : "";
+        var picked = picked_id.length > 0
+            ? GtkSource.StyleSchemeManager.get_default().get_scheme(picked_id)
+            : null;
+        editor_buffer.set_style_scheme(
+            picked ?? MarkdownHighlighting.matching_app(editor_buffer.get_style_scheme())
+        );
     }
 
     private bool is_applying_state() {
@@ -2501,7 +2514,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void select_ai_thread_from_history(string thread_id) {
-        controller.select_ai_thread_by_id(thread_id);
+        if (controller.select_ai_thread_by_id(thread_id)) workspace.show_ai_assistant();
     }
 
     private void show_preferences_dialog() {

@@ -67,14 +67,14 @@ internal class AiPanelEventOrchestrator : Object {
         ai_run_controller.render_status_error_requested.connect((message) => {
             ai_panel.render_status_error(message);
         });
-        ai_run_controller.append_output_requested.connect((role, text) => {
-            ai_panel.append_output(role, text);
+        ai_run_controller.append_output_requested.connect((kind, heading, text) => {
+            ai_panel.append_output(kind, heading, text);
         });
         ai_run_controller.append_output_chunk_requested.connect((text) => {
             ai_panel.append_output_chunk(text);
         });
-        ai_run_controller.replace_output_requested.connect((text) => {
-            ai_panel.set_output_text(text);
+        ai_run_controller.replace_output_requested.connect((transcript) => {
+            ai_panel.show_transcript(transcript);
         });
         ai_run_controller.clear_prompt_requested.connect(() => {
             ai_panel.clear_prompt();

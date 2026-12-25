@@ -249,6 +249,35 @@ public class AiRuntimeProvider : Object {
     }
 }
 
+public enum AiMessageKind {
+    PROMPT,
+    REPLY,
+    NOTE // Something about the run, such as which model was tried.
+}
+
+// One part of a conversation as the Assistant shows it. The heading can be empty.
+public class AiTranscriptMessage : Object {
+    public AiMessageKind kind { get; construct; }
+    public string heading { get; construct; }
+    public string text { get; set; }
+
+    public AiTranscriptMessage(AiMessageKind kind, string heading, string text) {
+        Object(kind: kind, heading: heading, text: text);
+    }
+}
+
+public class AiTranscript : Object {
+    public Gee.ArrayList<AiTranscriptMessage> messages { get; private set; }
+
+    construct {
+        messages = new Gee.ArrayList<AiTranscriptMessage>();
+    }
+
+    public void add(AiMessageKind kind, string heading, string text) {
+        messages.add(new AiTranscriptMessage(kind, heading, text));
+    }
+}
+
 // A run target that is not a runner: the request builder turns it into a cloud plan request.
 namespace AiRunTarget {
     public const string CHATGPT_PLAN = "plan:chadjeopardy";

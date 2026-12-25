@@ -39,38 +39,29 @@ internal class AiProviderPlanView : Object {
         var title = new Gtk.Label("Use your ChatGPT subscription") { xalign = 0.0f };
         title.add_css_class("caption-heading");
         root.append(title);
-        status = new Gtk.Label("") { xalign = 0.0f, wrap = true };
+        status = new Gtk.Label("") { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
         status.add_css_class("dim-label");
         root.append(status);
         accounts = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
         root.append(accounts);
 
-        var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         sign_in_button = new Gtk.Button.with_label("Sign in with ChatGPT");
         bind_click(sign_in_button, this, (view) => view.start.begin(null, null));
-        actions.append(sign_in_button);
         recover_button = new Gtk.Button.with_label("Set Aside Sign-in Data");
         bind_click(recover_button, this, (view) => view.start.begin(null, "recover"));
-        actions.append(recover_button);
         retry_button = new Gtk.Button.with_label("Refresh Accounts");
         bind_click(retry_button, this, (view) => view.refresh.begin());
-        actions.append(retry_button);
         var usage = new Gtk.Button.with_label("Manage Usage");
         bind_click(usage, this, (view) => view.open_usage());
-        actions.append(usage);
-        root.append(actions);
+        root.append(NarrowLayout.wrapping_row({ sign_in_button, recover_button, retry_button, usage }));
 
-        var pending = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         browser_button = new Gtk.Button.with_label("Open Browser");
         bind_click(browser_button, this, (view) => view.open_browser());
-        pending.append(browser_button);
         check_button = new Gtk.Button.with_label("Check Sign-in");
         bind_click(check_button, this, (view) => view.poll.begin());
-        pending.append(check_button);
         cancel_button = new Gtk.Button.with_label("Cancel Sign-in");
         bind_click(cancel_button, this, (view) => view.cancel.begin());
-        pending.append(cancel_button);
-        root.append(pending);
+        root.append(NarrowLayout.wrapping_row({ browser_button, check_button, cancel_button }));
         update_buttons();
     }
 
@@ -164,22 +155,22 @@ internal class AiProviderPlanView : Object {
                                 account.allows_plan_use ? "Plan access granted" : "Plan access not granted";
             var label = new Gtk.Label("%s • %s%s".printf(
                 identity, account.active ? "Active account • " : "", permission
-            )) { xalign = 0.0f, wrap = true };
+            )) { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
             row.append(label);
-            var controls = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+            Gtk.Widget[] controls = {};
             if (!account.active && account.allows_plan_use && !account.needs_sign_in) {
                 var use_button = new Gtk.Button.with_label("Use Account");
                 handlers.add(use_button, bind_click(use_button, this, (view) => view.change_account.begin(account.id, false)));
-                controls.append(use_button);
+                controls += use_button;
             }
             bool consent = !account.needs_sign_in && !account.allows_plan_use;
             var reconnect = new Gtk.Button.with_label(consent ? "Enable Plan Access" : "Reconnect");
             handlers.add(reconnect, bind_click(reconnect, this, (view) => view.start.begin(account.id, consent ? "consent" : null)));
-            controls.append(reconnect);
+            controls += reconnect;
             var disconnect = new Gtk.Button.with_label("Disconnect");
             handlers.add(disconnect, bind_click(disconnect, this, (view) => view.change_account.begin(account.id, true)));
-            controls.append(disconnect);
-            row.append(controls);
+            controls += disconnect;
+            row.append(NarrowLayout.wrapping_row(controls));
             accounts.append(row);
         }
         sign_in_button.set_label(result.is_empty ? "Sign in with ChatGPT" : "Add Another Account");

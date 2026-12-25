@@ -240,14 +240,17 @@ private void test_prompt_output_thread_state_and_buttons() {
     panel.set_thread_title("Planning");
     assert(((!) find_label_with_prefix(panel.widget, "Thread:")).get_text() == "Thread: Planning");
 
-    panel.append_output("user", "First");
-    panel.append_output("assistant", "Second");
-    assert(output_text(panel).contains("user:\nFirst"));
-    assert(output_text(panel).contains("assistant:\nSecond"));
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "First");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "gpt", "Second");
+    assert(output_text(panel).has_prefix("First"));
+    assert(output_text(panel).has_suffix("\n\ngpt\nSecond"));
     panel.append_output_chunk(" chunk");
     assert(output_text(panel).has_suffix(" chunk"));
-    panel.set_output_text("replacement");
-    assert(output_text(panel) == "replacement");
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "Question");
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant", "Answer");
+    panel.show_transcript(transcript);
+    assert(output_text(panel) == "Question\n\nAssistant\nAnswer");
 
     panel.set_send_enabled(false);
     assert(!((!) find_button_with_label(panel.widget, "Send")).get_sensitive());
@@ -269,6 +272,158 @@ private void test_prompt_output_thread_state_and_buttons() {
     assert(refresh_calls == 1);
 }
 
+private bool shows_markdown(HolderLinux.AiPanel panel, string needle) {
+    Gtk.TextIter start;
+    Gtk.TextIter found;
+    panel_output_view(panel).get_buffer().get_start_iter(out start);
+    assert(start.forward_search(needle, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    foreach (var tag in found.get_tags()) {
+        if (tag.name == null || !tag.name.has_prefix("holder-")) return true;
+    }
+    return false;
+}
+
+private void test_replies_are_highlighted_like_cards() {
+    var panel = new HolderLinux.AiPanel();
+    var cards = new GtkSource.Buffer(null);
+    panel.follow_scheme_of(cards);
+    var schemes = GtkSource.StyleSchemeManager.get_default();
+    var replies = (GtkSource.Buffer) panel_output_view(panel).get_buffer();
+    var theme = Adw.StyleManager.get_default();
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    cards.set_style_scheme(schemes.get_scheme("classic"));
+    assert(replies.get_style_scheme().get_id() == "classic");
+    // The variant follows the app, even where the cards' own scheme does not.
+    cards.set_style_scheme(schemes.get_scheme("Adwaita-dark"));
+    assert(replies.get_style_scheme().get_id() == "Adwaita");
+    theme.color_scheme = Adw.ColorScheme.FORCE_DARK;
+    assert(replies.get_style_scheme().get_id() == "Adwaita-dark");
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "# asked **this**");
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant (gpt)", "# Heading\n\nSome **strong** and plain words");
+    panel.show_transcript(transcript);
+    assert(!shows_markdown(panel, "# asked"));
+    assert(!shows_markdown(panel, "**this"));
+    assert(!shows_markdown(panel, "Assistant"));
+    assert(shows_markdown(panel, "# Heading"));
+    assert(shows_markdown(panel, "**strong"));
+    assert(!shows_markdown(panel, "plain words"));
+
+    // Markdown is recognised when it arrives in pieces, and the text stays as it was written.
+    panel.append_output(HolderLinux.AiMessageKind.NOTE, "", "# note");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "Assistant", "Now *");
+    panel.append_output_chunk("*bold");
+    panel.append_output_chunk("** text");
+    assert(!shows_markdown(panel, "# note"));
+    assert(shows_markdown(panel, "**bold"));
+    assert(output_text(panel).has_suffix("# note\n\nAssistant\nNow **bold** text"));
+
+    // Code left open in one message must not turn the next one into code.
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "```\nleft open");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "Assistant", "ordinary answer\n\n```\ncode");
+    assert(!shows_markdown(panel, "ordinary answer"));
+    panel.append_output_chunk(" stays open");
+    assert(shows_markdown(panel, "stays open"));
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "Assistant", "another answer");
+    assert(!shows_markdown(panel, "another answer"));
+
+    // A new colour scheme reaches the styles already on screen.
+    Gtk.TextIter start;
+    Gtk.TextIter found;
+    panel_output_view(panel).get_buffer().get_start_iter(out start);
+    assert(start.forward_search("# Heading", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    var style = found.get_tags().nth_data(0);
+    var before = style.foreground_rgba;
+    cards.set_style_scheme(schemes.get_scheme("classic"));
+    assert(!style.foreground_rgba.equal(before));
+}
+
+private Gdk.RGBA pixel_at(Gdk.Texture texture, int x, int y) {
+    var pixels = new uint8[texture.width * texture.height * 4];
+    texture.download(pixels, texture.width * 4);
+    var i = (y * texture.width + x) * 4;
+    return { pixels[i] / 255f, pixels[i + 1] / 255f, pixels[i + 2] / 255f, 1 };
+}
+
+private void test_prompts_have_a_bubble() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
+    window.present();
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "Question");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "gpt", "Answer");
+    var view = panel_output_view(panel);
+    assert(wait_for_condition(() => view.get_width() > 0 && view.get_mapped()));
+    settle();
+
+    var snapshot = new Gtk.Snapshot();
+    new Gtk.WidgetPaintable(view).snapshot(snapshot, view.get_width(), view.get_height());
+    var bounds = Graphene.Rect().init(0, 0, view.get_width(), view.get_height());
+    var texture = ((!) window.get_renderer()).render_texture((!) snapshot.free_to_node(), bounds);
+    Gtk.TextIter line;
+    Gdk.Rectangle at;
+    view.get_buffer().get_start_iter(out line);
+    view.get_iter_location(line, out at);
+    int right = view.get_width() - 14; // Past the text, inside the bubble.
+    int x;
+    int y;
+    view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, 0, at.y + at.height / 2, out x, out y);
+    var bubble = pixel_at(texture, right, y);
+    assert(!bubble.equal(pixel_at(texture, 3, y))); // The indent beside the bubble.
+    view.get_buffer().get_end_iter(out line);
+    view.get_iter_location(line, out at);
+    view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, 0, at.y + at.height / 2, out x, out y);
+    assert(!bubble.equal(pixel_at(texture, right, y))); // The reply has none.
+    window.destroy();
+}
+
+private void test_a_bubble_fits_after_switching_threads() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
+    window.present();
+    var view = panel_output_view(panel);
+    assert(wait_for_condition(() => view.get_width() > 0 && view.get_mapped()));
+    var before = new HolderLinux.AiTranscript();
+    before.add(HolderLinux.AiMessageKind.PROMPT, "", "Hello");
+    before.add(HolderLinux.AiMessageKind.REPLY, "gpt", "One\n\nTwo\n\nThree");
+    var after = new HolderLinux.AiTranscript();
+    after.add(HolderLinux.AiMessageKind.PROMPT, "", "Question");
+    after.add(HolderLinux.AiMessageKind.REPLY, "gpt", "a\nb\nc\nd\ne\nf\ng\nh");
+
+    for (int i = 0; i < 6; i++) {
+        // Change the text as a frame starts, so that GTK has no idle time to measure it before drawing.
+        // Take what that same frame drew, as later ones would correct a wrong bubble.
+        var changed = false;
+        var drawn = false;
+        var clock = (!) view.get_frame_clock();
+        var starting = clock.update.connect(() => {
+            if (!changed) panel.show_transcript(i % 2 == 0 ? before : after);
+            changed = true;
+        });
+        var finished = clock.after_paint.connect(() => { drawn = changed; });
+        view.queue_draw();
+        clock.request_phase(Gdk.FrameClockPhase.UPDATE);
+        while (!drawn) MainContext.default().iteration(true);
+        clock.disconnect(starting);
+        clock.disconnect(finished);
+
+        var snapshot = new Gtk.Snapshot();
+        new Gtk.WidgetPaintable(view).snapshot(snapshot, view.get_width(), view.get_height());
+        var bounds = Graphene.Rect().init(0, 0, view.get_width(), view.get_height());
+        var texture = ((!) window.get_renderer()).render_texture((!) snapshot.free_to_node(), bounds);
+        Gtk.TextIter line;
+        Gdk.Rectangle at;
+        view.get_buffer().get_iter_at_line(out line, 3); // The reply's first line.
+        view.get_iter_location(line, out at);
+        int x;
+        int y;
+        view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, 0, at.y + at.height / 2, out x, out y);
+        assert(pixel_at(texture, view.get_width() - 14, y).equal(pixel_at(texture, 3, y)));
+    }
+    window.destroy();
+}
+
 private void test_empty_boxes_say_what_they_are_for() {
     var panel = new HolderLinux.AiPanel();
     var ask = (!) find_label_with_prefix(panel.widget, "Ask something");
@@ -282,9 +437,9 @@ private void test_empty_boxes_say_what_they_are_for() {
     panel.clear_prompt();
     assert(ask.get_visible());
 
-    panel.set_output_text("Hi");
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "Hi");
     assert(!replies.get_visible());
-    panel.set_output_text("");
+    panel.show_transcript(new HolderLinux.AiTranscript());
     assert(replies.get_visible());
 }
 
@@ -564,6 +719,9 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     model_dropdown.set_selected(2);
     assert(panel.get_selected_model_name() == "gpt-two");
 
+    // The daemon counts only API keys, and this provider has none.
+    assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 1"));
+
     // The choice survives a status refresh and a model listing that fails.
     api.fail_models = true;
     panel.render_status(capabilities(), status(), two_runners());
@@ -578,6 +736,118 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     settle();
     assert(dropdown_item_count(runner_dropdown) == 2);
     assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
+    assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 0"));
+}
+
+private void test_the_run_target_is_restored_when_it_becomes_available() {
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    var panel = new HolderLinux.AiPanel();
+    int choices = 0;
+    string chosen = "";
+    panel.run_target_chosen.connect((runner_id, model_name) => {
+        choices++;
+        chosen = runner_id + "/" + model_name;
+    });
+    panel.restore_run_target(HolderLinux.AiRunTarget.CHATGPT_PLAN, "gpt-two");
+    panel.set_api_client(api);
+
+    // A local runner stands in until the plan loads, without becoming the choice.
+    panel.render_status(capabilities(), status(), two_runners());
+    assert(panel.get_selected_runner_id() == "r1");
+    assert(panel.get_selected_model_name() == null);
+    panel.refresh_config();
+    settle();
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    assert(panel.get_selected_model_name() == "gpt-two");
+    assert(choices == 0);
+
+    panel_dropdown(panel, 0).set_selected(0);
+    assert(chosen == "r1/");
+    panel_dropdown(panel, 1).set_selected(2);
+    assert(chosen == "r1/llama");
+    assert(choices == 2);
+}
+
+// The narrowest the panel opens is 360 pixels, less its own margins.
+private const int NARROWEST_CONTENT = 344;
+
+private void check_pages_fit(Gtk.Widget widget) {
+    if (widget is Gtk.Popover) return; // Opens over the window, so the panel does not limit it.
+    var scroller = widget as Gtk.ScrolledWindow;
+    if (scroller != null) {
+        var page = ((!) scroller).get_child();
+        if (page is Gtk.Viewport) page = ((Gtk.Viewport) page).get_child();
+        if (!(page is Gtk.TextView)) {
+            int minimum;
+            ((!) page).measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+            if (minimum > NARROWEST_CONTENT) {
+                report_wide_widgets((!) page);
+                Test.message("A page needs %d pixels, and has %d", minimum, NARROWEST_CONTENT);
+                Test.fail();
+            }
+        }
+    }
+    for (var child = widget.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        check_pages_fit((!) child);
+    }
+}
+
+private void report_wide_widgets(Gtk.Widget widget) {
+    int minimum;
+    widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+    if (widget is Gtk.Popover || minimum <= NARROWEST_CONTENT) return;
+    Test.message("%s needs %d pixels: %s", widget.get_type().name(), minimum, collect_widget_text(widget));
+    for (var child = widget.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        report_wide_widgets((!) child);
+    }
+}
+
+private void test_every_page_fits_the_narrowest_panel() {
+    const string LONG_MODEL = "hf.co/example-publisher/a-very-long-model-name-instruct-GGUF:Q4_K_M";
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "other", "Another provider", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    var runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    runners.add(runner("r1", "The big computer in the back bedroom", true, { LONG_MODEL, "llama" }));
+    api.ai_runners.add_all(runners);
+    api.ai_nudges.add(title_nudge());
+
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window();
+    window.set_child(panel.widget);
+    window.present();
+    panel.set_api_client(api);
+    panel.set_thread_title("What should we plant along the north wall of the garden this spring?");
+    panel.refresh_config("p1");
+    panel.refresh_nudges("p1", "c1");
+    settle();
+    var recommended = strings({ LONG_MODEL });
+    panel.render_status(new HolderLinux.AiCapabilitiesInfo(true, "", 1, "1.0", "user", strings({ LONG_MODEL }),
+                                                           recommended), status(), runners);
+    settle();
+    assert(collect_widget_text(panel.widget).contains("person@example.test"));
+
+    // A list measures its rows only once its page has been shown.
+    var pages = find_languages_stack(panel.widget);
+    foreach (var page in new string[] { "languages", "config", "assistant" }) {
+        ((!) pages).set_visible_child_name(page);
+        settle();
+        check_pages_fit(panel.widget);
+    }
+    report_wide_widgets(panel.widget);
+    int minimum;
+    panel.widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+    assert(minimum <= NARROWEST_CONTENT);
+    window.destroy();
 }
 
 private void test_no_runners_means_nothing_to_choose() {
@@ -1019,6 +1289,11 @@ public static int main(string[] args) {
         return 0;
     }
     Adw.init();
+    var language_dir = Environment.get_variable("HOLDER_MARKDOWN_LANGUAGE_DIR");
+    if (language_dir != null) {
+        GtkSource.LanguageManager.get_default().prepend_search_path((!) language_dir);
+    }
+    Adw.init();
 
     Test.add_func("/holder/ai-panel/prompt-output-thread-buttons", test_prompt_output_thread_state_and_buttons);
     Test.add_func("/holder/ai-panel/render-status-runners-models", test_render_status_updates_runner_and_model_selection);
@@ -1026,10 +1301,14 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
+    Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
+    Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
+    Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);
     Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);
     Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
     Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);
     Test.add_func("/holder/ai-panel/run-target-survives-refresh", test_the_run_target_selection_survives_a_status_refresh);
+    Test.add_func("/holder/ai-panel/fits-narrowest-width", test_every_page_fits_the_narrowest_panel);
     Test.add_func("/holder/ai-panel/no-runners", test_no_runners_means_nothing_to_choose);
     Test.add_func("/holder/ai-panel/nudge-body", test_a_nudge_that_is_not_a_title_suggestion_shows_its_body);
     Test.add_func("/holder/ai-panel/nudge-stale-load", test_an_older_nudge_load_does_not_overwrite_a_newer_one);
@@ -1050,6 +1329,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
+    Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);
     Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }
