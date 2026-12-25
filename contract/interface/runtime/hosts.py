@@ -50,6 +50,22 @@ class SshSigner(Protocol):
         """Return a DER-encoded P-256 ECDSA signature for the challenge bytes."""
 
 
+@host_interface
+class GitSignIn(Protocol):
+    """The GitHub account the person is signed in to on this device, for Git to sync with."""
+
+    def access_token(self) -> str | None:
+        """A token that works now, or null when there is no sign-in to use.
+
+        Asked for before each connection to a repository on GitHub. It may wait for GitHub to
+        renew the token. After a failure, as after null, Git uses the SSH key it has."""
+
+    def account(self) -> str | None:
+        """Who is signed in, or null: the account's ID and login as ID+login, such as 583231+octocat.
+
+        Asked for every commit, so answer without waiting for the network."""
+
+
 @host_interface(error_codes=("unavailable", "authentication", "permission", "capacity",
                              "integrity", "conflict", "invalid_configuration", "transient"))
 class StorageProvider(Protocol):

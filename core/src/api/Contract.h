@@ -2363,6 +2363,16 @@ class SshSigner {
   virtual std::vector<unsigned char> sign(const std::vector<unsigned char>& data) = 0;
 };
 
+/// The GitHub account the person is signed in to on this device, for Git to sync with.
+class GitSignIn {
+ public:
+  virtual ~GitSignIn() = default;
+  /// A token that works now, or null when there is no sign-in to use.
+  virtual std::optional<std::string> access_token() = 0;
+  /// Who is signed in, or null: the account's ID and login as ID+login, such as 583231+octocat.
+  virtual std::optional<std::string> account() = 0;
+};
+
 class StorageProviderFailure : public std::runtime_error {
  public:
   StorageProviderFailure(int error_code, const std::string& message)
@@ -2435,6 +2445,15 @@ void register_ssh_signer(
     std::vector<unsigned char> public_key_blob,
     std::shared_ptr<SshSigner> provider
 );
+
+/// Install this process's GitHub sign-in, so projects on GitHub sync as that person.
+/// Git connects to repositories on github.com over HTTPS with the account's token, and with
+/// the context's SSH signer when there is no token or GitHub refuses it. Changes to those
+/// projects, and to ones without a remote, name the account as their author. Other hosts
+/// never see the sign-in. Registration takes ownership even when validation fails; a
+/// replacement releases the previous provider after active callbacks finish. Callbacks may
+/// run on any thread.
+void register_git_sign_in(std::shared_ptr<GitSignIn> provider);
 
 enum class RegisterStorageProviderKind { S3Compatible, GoogleDrive };
 

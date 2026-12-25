@@ -127,13 +127,23 @@ private class UnavailableBrowserLauncher(
     }
 }
 
+private class FakeAccountStore : GitHubAccountStore {
+    @Volatile var account: GitHubAuthenticatedUser? = null
+    override fun read(context: Context) = account
+    override fun write(context: Context, account: GitHubAuthenticatedUser?) {
+        this.account = account
+    }
+}
+
 class GitHubConnectionCoordinatorTest {
+    private val fakeAccounts = FakeAccountStore()
     private val durableBackend = FakeDurableCredentialState()
     private val fakeStore = FakeCredentialStore(durableBackend)
     private val fakeContext = FakeContext()
 
     init {
         GitHubConnectionCoordinator.credentialStore = fakeStore
+        GitHubConnectionCoordinator.accountStore = fakeAccounts
     }
 
     @After
@@ -151,6 +161,7 @@ class GitHubConnectionCoordinatorTest {
             kotlinx.coroutines.withTimeout(5_000) { shutdown?.await() }
         }
         GitHubConnectionCoordinator.credentialStore = RealGitHubCredentialStore
+        GitHubConnectionCoordinator.accountStore = RealGitHubAccountStore
         GitHubConnectionCoordinator.storedCredentialStatusOverride = null
         GitHubConnectionCoordinator.relayRefreshOverride = null
         GitHubConnectionCoordinator.standaloneStatusOverride = null
@@ -1794,6 +1805,45 @@ class GitHubConnectionCoordinatorTest {
         )
         assertEquals(credential, fakeStore.credential)
         assertEquals(cache, GitHubConnectionCoordinator.accessTokenCache)
+    }
+
+    @Test
+    fun coreSyncsAsTheAccountGitHubConfirmed() = runBlocking {
+        val signIn = GitHubGitSignIn(fakeContext)
+        assertNull(signIn.account())
+        assertNull(signIn.accessToken())
+
+        fakeStore.credential = StoredGitHubCredential("ghr_current", "cap_current", Long.MAX_VALUE)
+        GitHubConnectionCoordinator.accessTokenCache =
+            GitHubConnectionCoordinator.AccessTokenCache("gho_current", 60_000L)
+        GitHubConnectionCoordinator.statusAuthenticatedUserOverride = {
+            GitHubResult.Success(GitHubAuthenticatedUser(id = 583231L, login = "octocat"))
+        }
+        // Someone invited needn't have the app installed.
+        GitHubConnectionCoordinator.statusInstallationsOverride = { GitHubResult.Success(emptyList()) }
+        GitHubConnectionCoordinator.status(fakeContext)
+        assertEquals("583231+octocat", signIn.account())
+        assertEquals("gho_current", signIn.accessToken())
+
+        // Still them once GitHub wants a new sign-in, but there's nothing to sync with.
+        fakeStore.credential = null
+        GitHubConnectionCoordinator.accessTokenCache = null
+        assertEquals("583231+octocat", signIn.account())
+        assertNull(signIn.accessToken())
+
+        GitHubConnectionCoordinator.disconnect(fakeContext)
+        assertNull(signIn.account())
+    }
+
+    @Test
+    fun coreIsToldWhenTheSignInCouldNotBeRenewed() = runBlocking {
+        fakeStore.credential = StoredGitHubCredential("ghr_current", "cap_current", Long.MAX_VALUE)
+        GitHubConnectionCoordinator.accessTokenCache = null
+        GitHubConnectionCoordinator.relayRefreshOverride = { _, _, _ ->
+            RelayResult.Failure(RelayError.NetworkError(IOException("offline")))
+        }
+        val failure = runCatching { GitHubGitSignIn(fakeContext).accessToken() }.exceptionOrNull()
+        assertTrue(failure is IOException)
     }
 
     @Test

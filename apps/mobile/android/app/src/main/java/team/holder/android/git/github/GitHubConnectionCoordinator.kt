@@ -90,6 +90,9 @@ object GitHubConnectionCoordinator {
      * doc comment for why this seam exists. Never swapped at runtime in production. */
     internal var credentialStore: GitHubCredentialStore = RealGitHubCredentialStore
 
+    /** Whose sign-in it is. Swapped only by tests, as [credentialStore] is. */
+    internal var accountStore: GitHubAccountStore = RealGitHubAccountStore
+
     /** Test seam for the stored-credential branch of [connect]. Production always uses
      * [statusAgainstStoredCredential]; plain JVM tests can exercise its terminal handling
      * without a real relay/GitHub call. */
@@ -620,6 +623,8 @@ object GitHubConnectionCoordinator {
                 }
                 accessTokenCache = cache
                 credentialEpoch.incrementAndGet()
+                // May be someone else's: nobody until GitHub says who.
+                accountStore.write(appContext, null)
                 val committed = currentSnapshotLocked(DurableGitHubCredentialState.Ready(credential))
                 adoptGenerationLocked(operation, committed.epoch, committed.statusRevision)
                 committed
@@ -759,6 +764,7 @@ object GitHubConnectionCoordinator {
                     ) { "GitHub credential authority changed during disconnect" }
                     accessTokenCache = null
                     credentialEpoch.incrementAndGet()
+                    accountStore.write(appContext, null)
                     mutableStatusFlow.value = GitHubStatus.NotConnected
 
                     if (current == null) {
@@ -867,6 +873,9 @@ object GitHubConnectionCoordinator {
         val user = when (val result = (userRequest as SnapshotRequestResult.Completed).result) {
             is GitHubResult.Success -> result.value
             is GitHubResult.Failure -> return CredentialStatusQueryResult.Completed(GitHubResult.Failure(result.error), authority.snapshot)
+        }
+        credentialMutationMutex.withLock {
+            if (credentialEpoch.get() == authority.snapshot.epoch) accountStore.write(appContext, user)
         }
         statusBetweenRequestsOverride?.invoke()
         val installationsRequest = withStatusAccessToken(appContext, authority, gateWaitMillis) { accessToken ->

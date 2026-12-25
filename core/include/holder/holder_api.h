@@ -175,6 +175,19 @@ typedef struct holder_ssh_signer_callbacks {
  * Null strings mean absence only for nullable results.
  * A null numeric result sets *out_present=0. */
 
+/* The GitHub account the person is signed in to on this device, for Git to sync with. */
+typedef struct holder_git_sign_in_callbacks {
+  /* A token that works now, or null when there is no sign-in to use. */
+  int (*access_token)(void* user_data, char** out_value, char** out_error);
+  /* Who is signed in, or null: the account's ID and login as ID+login, such as 583231+octocat. */
+  int (*account)(void* user_data, char** out_value, char** out_error);
+} holder_git_sign_in_callbacks;
+
+/* Each callback returns zero on success; nonzero may set malloc-owned *out_error.
+ * String and byte results must be malloc-allocated; core frees them after copying.
+ * Null strings mean absence only for nullable results.
+ * A null numeric result sets *out_present=0. */
+
 typedef enum holder_storage_error_code {
   HOLDER_STORAGE_ERROR_UNAVAILABLE = 0,
   HOLDER_STORAGE_ERROR_AUTHENTICATION = 1,
@@ -3219,6 +3232,21 @@ int holder_register_ssh_signer(
     const unsigned char* public_key_blob,
     size_t public_key_blob_len,
     const holder_ssh_signer_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
+    holder_error** out_error
+);
+
+/* Install this process's GitHub sign-in, so projects on GitHub sync as that person.
+ * Git connects to repositories on github.com over HTTPS with the account's token, and with
+ * the context's SSH signer when there is no token or GitHub refuses it. Changes to those
+ * projects, and to ones without a remote, name the account as their author. Other hosts
+ * never see the sign-in. Registration takes ownership even when validation fails; a
+ * replacement releases the previous provider after active callbacks finish. Callbacks may
+ * run on any thread.
+ */
+int holder_register_git_sign_in(
+    const holder_git_sign_in_callbacks* callbacks,
     void* user_data,
     holder_destroy_fn destroy_user_data,
     holder_error** out_error

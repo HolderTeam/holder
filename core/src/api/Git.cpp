@@ -65,7 +65,7 @@ holder::model::Project find(holder_context& context, const std::string& project_
 holder::git::GitOps& git_for(holder_context& context, std::optional<holder::git::RealGitOps>& own) {
   if (context.git != nullptr) return *context.git;
   auto& git = own.emplace();
-  if (context.credential_provider) git.set_credential_provider(context.credential_provider);
+  holder::capi::set_git_credentials(context, git);
   return git;
 }
 

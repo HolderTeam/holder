@@ -5,7 +5,7 @@ from typing import Annotated
 from authoring import Bytes, Contract, Field
 
 from ..locations.models import HostedStorageProvider
-from .hosts import KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider, UserWork
+from .hosts import GitSignIn, KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider, UserWork
 from .models import CoreVersion, DatabaseRebuildReport
 
 
@@ -51,6 +51,18 @@ def register(contract: Contract) -> None:
         public_key_blob is the raw SSH wire-format ecdsa-sha2-nistp256 key. Registration
         takes ownership of the signer even when validation fails; replacement or context
         destruction releases it after active signing calls finish. Callbacks may run on any thread.
+        """
+
+    @contract.runtime_operation(context="none", host=GitSignIn)
+    def register_git_sign_in() -> None:
+        """Install this process's GitHub sign-in, so projects on GitHub sync as that person.
+
+        Git connects to repositories on github.com over HTTPS with the account's token, and with
+        the context's SSH signer when there is no token or GitHub refuses it. Changes to those
+        projects, and to ones without a remote, name the account as their author. Other hosts
+        never see the sign-in. Registration takes ownership even when validation fails; a
+        replacement releases the previous provider after active callbacks finish. Callbacks may
+        run on any thread.
         """
 
     @contract.runtime_operation(context="none", host=StorageProvider)
