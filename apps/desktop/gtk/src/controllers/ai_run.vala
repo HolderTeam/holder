@@ -8,7 +8,6 @@ public class AiRunController : Object {
     private uint ai_poll_id = 0;
     private uint transcript_request_serial = 0;
     private string? shown_thread_id = null;
-    private const string ASSISTANT = "Assistant";
     private const uint AI_POLL_INTERVAL_MS = 2000;
     private string current_run_thread_id = "";
     private string current_run_id = "";
@@ -33,7 +32,7 @@ public class AiRunController : Object {
                                           ActivityDetails? details);
     public signal void render_status_requested(AiCapabilitiesInfo capabilities, AiStatusInfo status);
     public signal void render_status_error_requested(string message);
-    public signal void append_output_requested(string role, string text);
+    public signal void append_output_requested(AiMessageKind kind, string heading, string text);
     public signal void append_output_chunk_requested(string text);
     public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
@@ -249,7 +248,7 @@ public class AiRunController : Object {
         // A transcript still loading would replace the prompt and reply.
         transcript_request_serial++;
         shown_thread_id = thread_id;
-        append_run_output("You", prompt);
+        append_run_output(AiMessageKind.PROMPT, "", prompt);
         clear_prompt_requested();
         activity_requested(
             "action.ai.run.start",
@@ -317,7 +316,7 @@ public class AiRunController : Object {
             status_changed("AI run complete");
         } catch (Error e) {
             status_changed("AI run failed");
-            append_run_output("System", "AI run failed: %s".printf(e.message));
+            append_run_output(AiMessageKind.NOTE, "", "AI run failed: %s".printf(e.message));
             activity_requested(
                 "result.ai.run_failed",
                 "AI run failed: %s".printf(e.message),
@@ -381,7 +380,7 @@ public class AiRunController : Object {
                 var target = describe_run_target(data);
                 if (message.length > 0) {
                     append_run_output(
-                        "System",
+                        AiMessageKind.NOTE, "",
                         target.length > 0 ? "%s (%s)".printf(message, target) : message
                     );
                 }
@@ -393,14 +392,14 @@ public class AiRunController : Object {
                 if (error.length > 0) {
                     detail += ": " + error;
                 }
-                append_run_output("System", detail);
+                append_run_output(AiMessageKind.NOTE, "", detail);
                 break;
             case "failed":
                 break;
             case "done":
                 var model_done = describe_run_target(data);
                 if (model_done.length > 0) {
-                    append_run_output("System", "Completed with %s".printf(model_done));
+                    append_run_output(AiMessageKind.NOTE, "", "Completed with %s".printf(model_done));
                 }
                 break;
             case "router_result":
@@ -429,17 +428,19 @@ public class AiRunController : Object {
         return current_run_thread_id == "" || shown_thread_id == current_run_thread_id;
     }
 
-    private void append_run_output(string role, string text) {
-        current_run_output.add(role, text, role == ASSISTANT);
-        if (shows_current_run()) append_output_requested(role, text);
+    private void append_run_output(AiMessageKind kind, string heading, string text) {
+        current_run_output.add(kind, heading, text);
+        if (shows_current_run()) append_output_requested(kind, heading, text);
     }
 
     // Notes about the run can come in between, so each stretch of reply gets its own heading.
     private void append_run_chunk(string text) {
         if (text.length == 0) return;
         var last = current_run_output.messages.is_empty ? null : current_run_output.messages.last();
-        if (last == null || !last.markdown) {
-            append_run_output(ASSISTANT, text);
+        if (last == null || last.kind != AiMessageKind.REPLY) {
+            append_run_output(
+                AiMessageKind.REPLY, reply_heading(current_run_provider, current_run_model), text
+            );
             return;
         }
         last.text += text;
@@ -463,18 +464,40 @@ public class AiRunController : Object {
     private AiTranscript stored_transcript(Gee.List<AiMessage> messages) {
         var result = new AiTranscript();
         foreach (var message in messages) {
-            result.add(message_heading(message), message.content, message.role == "assistant");
+            switch (message.role) {
+                case "user":
+                    result.add(AiMessageKind.PROMPT, "", message.content);
+                    break;
+                case "assistant":
+                    result.add(AiMessageKind.REPLY, reply_heading(message.provider, message.model), message.content);
+                    break;
+                default:
+                    result.add(AiMessageKind.NOTE, message.role == "system" ? "" : message.role, message.content);
+                    break;
+            }
         }
         return result;
     }
 
-    private string message_heading(AiMessage message) {
-        var label = message_role_label(message.role);
-        var target = describe_provider_model(message.provider, message.model);
-        if (target.length == 0) {
-            return label;
+    // What wrote the reply, such as "gpt-5.4 · OpenAI".
+    private static string reply_heading(string? provider, string? model) {
+        var source = provider_label(provider ?? "");
+        var name = (model ?? "").strip();
+        if (name.length == 0) return source.length > 0 ? source : "Assistant";
+        return source.length > 0 ? "%s · %s".printf(name, source) : name;
+    }
+
+    private static string provider_label(string provider) {
+        switch (provider.strip()) {
+            case "chadjeopardy":
+                return "ChatGPT";
+            case "openai":
+                return "OpenAI";
+            case "LocalRunner":
+                return "Local";
+            default:
+                return provider.strip();
         }
-        return "%s (%s)".printf(label, target);
     }
 
     private string describe_run_target(Json.Object data) {
@@ -552,19 +575,6 @@ public class AiRunController : Object {
         current_run_prompt_chars = 0;
         current_run_prompt = "";
         current_run_output = new AiTranscript();
-    }
-
-    private string message_role_label(string role) {
-        switch (role) {
-            case "user":
-                return "You";
-            case "assistant":
-                return ASSISTANT;
-            case "system":
-                return "System";
-            default:
-                return role;
-        }
     }
 }
 

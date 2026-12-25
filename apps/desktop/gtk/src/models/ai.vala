@@ -249,14 +249,20 @@ public class AiRuntimeProvider : Object {
     }
 }
 
-// One part of a conversation as the Assistant shows it.
+public enum AiMessageKind {
+    PROMPT,
+    REPLY,
+    NOTE // Something about the run, such as which model was tried.
+}
+
+// One part of a conversation as the Assistant shows it. The heading can be empty.
 public class AiTranscriptMessage : Object {
+    public AiMessageKind kind { get; construct; }
     public string heading { get; construct; }
     public string text { get; set; }
-    public bool markdown { get; construct; }
 
-    public AiTranscriptMessage(string heading, string text, bool markdown) {
-        Object(heading: heading, text: text, markdown: markdown);
+    public AiTranscriptMessage(AiMessageKind kind, string heading, string text) {
+        Object(kind: kind, heading: heading, text: text);
     }
 }
 
@@ -267,17 +273,8 @@ public class AiTranscript : Object {
         messages = new Gee.ArrayList<AiTranscriptMessage>();
     }
 
-    public void add(string heading, string text, bool markdown) {
-        messages.add(new AiTranscriptMessage(heading, text, markdown));
-    }
-
-    public string to_string() {
-        var builder = new StringBuilder();
-        foreach (var message in messages) {
-            if (builder.len > 0) builder.append("\n\n");
-            builder.append("%s:\n%s".printf(message.heading, message.text));
-        }
-        return builder.str;
+    public void add(AiMessageKind kind, string heading, string text) {
+        messages.add(new AiTranscriptMessage(kind, heading, text));
     }
 }
 

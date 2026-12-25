@@ -62,9 +62,9 @@ public class AiPanel : Object {
         last_render_status_error = message;
     }
 
-    public void append_output(string role, string text) {
+    public void append_output(HolderLinux.AiMessageKind kind, string heading, string text) {
         append_output_calls++;
-        last_append_role = role;
+        last_append_role = heading;
         last_append_text = text;
     }
 
@@ -74,9 +74,8 @@ public class AiPanel : Object {
     }
 
     public void show_transcript(HolderLinux.AiTranscript transcript) {
-        var text = transcript.to_string();
-        set_output_text_calls++;
-        last_output_text = text;
+                set_output_text_calls++;
+        last_output_text = transcript.messages[0].text;
     }
 
     public void clear_prompt() {
@@ -100,7 +99,7 @@ public class AiRunController : Object {
                                           ActivityDetails? details);
     public signal void render_status_requested(AiCapabilitiesInfo capabilities, AiStatusInfo status);
     public signal void render_status_error_requested(string message);
-    public signal void append_output_requested(string role, string text);
+    public signal void append_output_requested(AiMessageKind kind, string heading, string text);
     public signal void append_output_chunk_requested(string text);
     public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
@@ -330,10 +329,10 @@ private void test_controller_signals_forward_to_sink_and_panel() {
     controller.activity_requested("kind.example", "Activity happened", "proj-1", "card-1", activity_details);
     controller.render_status_requested(capabilities, status);
     controller.render_status_error_requested("status failed");
-    controller.append_output_requested("Assistant", "Hello");
+    controller.append_output_requested(HolderLinux.AiMessageKind.REPLY, "Assistant", "Hello");
     controller.append_output_chunk_requested(" world");
     var transcript = new HolderLinux.AiTranscript();
-    transcript.add("You", "New output", false);
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "New output");
     controller.replace_output_requested(transcript);
     controller.clear_prompt_requested();
     controller.set_send_enabled_requested(false);
@@ -364,7 +363,7 @@ private void test_controller_signals_forward_to_sink_and_panel() {
     assert(panel.append_output_chunk_calls == 1);
     assert(panel.last_append_chunk == " world");
     assert(panel.set_output_text_calls == 1);
-    assert(panel.last_output_text == "You:\nNew output");
+    assert(panel.last_output_text == "New output");
     assert(panel.clear_prompt_calls == 1);
     assert(panel.set_send_enabled_calls == 1);
     assert(!panel.last_send_enabled);

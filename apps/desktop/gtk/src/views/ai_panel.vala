@@ -151,8 +151,8 @@ public class AiPanel : Object {
         apply_render_state();
     }
 
-    public void append_output(string role, string text) {
-        conversation.append(role, text, role == "Assistant");
+    public void append_output(AiMessageKind kind, string heading, string text) {
+        conversation.append(kind, heading, text);
     }
 
     public void append_output_chunk(string text) {
@@ -255,6 +255,9 @@ public class AiPanel : Object {
         output_scroll.set_vexpand(true);
         output_scroll.set_child(conversation.widget);
         assistant.append(with_hint(output_scroll, conversation.widget, "Replies appear here"));
+        // Room for a bubble around the first and last lines.
+        conversation.widget.set_top_margin(12);
+        conversation.widget.set_bottom_margin(12);
 
         ai_prompt_view = new Gtk.TextView();
         ai_prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);

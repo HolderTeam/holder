@@ -240,17 +240,17 @@ private void test_prompt_output_thread_state_and_buttons() {
     panel.set_thread_title("Planning");
     assert(((!) find_label_with_prefix(panel.widget, "Thread:")).get_text() == "Thread: Planning");
 
-    panel.append_output("user", "First");
-    panel.append_output("assistant", "Second");
-    assert(output_text(panel).contains("user:\nFirst"));
-    assert(output_text(panel).contains("assistant:\nSecond"));
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "First");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "gpt", "Second");
+    assert(output_text(panel).has_prefix("First"));
+    assert(output_text(panel).has_suffix("\n\ngpt\nSecond"));
     panel.append_output_chunk(" chunk");
     assert(output_text(panel).has_suffix(" chunk"));
     var transcript = new HolderLinux.AiTranscript();
-    transcript.add("You", "Question", false);
-    transcript.add("Assistant", "Answer", true);
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "Question");
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant", "Answer");
     panel.show_transcript(transcript);
-    assert(output_text(panel) == "You:\nQuestion\n\nAssistant:\nAnswer");
+    assert(output_text(panel) == "Question\n\nAssistant\nAnswer");
 
     panel.set_send_enabled(false);
     assert(!((!) find_button_with_label(panel.widget, "Send")).get_sensitive());
@@ -277,7 +277,10 @@ private bool shows_markdown(HolderLinux.AiPanel panel, string needle) {
     Gtk.TextIter found;
     panel_output_view(panel).get_buffer().get_start_iter(out start);
     assert(start.forward_search(needle, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
-    return found.get_tags().length() > 0;
+    foreach (var tag in found.get_tags()) {
+        if (tag.name == null || !tag.name.has_prefix("holder-")) return true;
+    }
+    return false;
 }
 
 private void test_replies_are_highlighted_like_cards() {
@@ -285,14 +288,21 @@ private void test_replies_are_highlighted_like_cards() {
     var cards = new GtkSource.Buffer(null);
     panel.follow_scheme_of(cards);
     var schemes = GtkSource.StyleSchemeManager.get_default();
-    foreach (var id in new string[] { "classic", "Adwaita-dark" }) {
-        cards.set_style_scheme(schemes.get_scheme(id));
-        assert(((GtkSource.Buffer) panel_output_view(panel).get_buffer()).get_style_scheme().get_id() == id);
-    }
+    var replies = (GtkSource.Buffer) panel_output_view(panel).get_buffer();
+    var theme = Adw.StyleManager.get_default();
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    cards.set_style_scheme(schemes.get_scheme("classic"));
+    assert(replies.get_style_scheme().get_id() == "classic");
+    // The variant follows the app, even where the cards' own scheme does not.
+    cards.set_style_scheme(schemes.get_scheme("Adwaita-dark"));
+    assert(replies.get_style_scheme().get_id() == "Adwaita");
+    theme.color_scheme = Adw.ColorScheme.FORCE_DARK;
+    assert(replies.get_style_scheme().get_id() == "Adwaita-dark");
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
 
     var transcript = new HolderLinux.AiTranscript();
-    transcript.add("You", "# asked **this**", false);
-    transcript.add("Assistant (gpt)", "# Heading\n\nSome **strong** and plain words", true);
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "# asked **this**");
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant (gpt)", "# Heading\n\nSome **strong** and plain words");
     panel.show_transcript(transcript);
     assert(!shows_markdown(panel, "# asked"));
     assert(!shows_markdown(panel, "**this"));
@@ -302,21 +312,21 @@ private void test_replies_are_highlighted_like_cards() {
     assert(!shows_markdown(panel, "plain words"));
 
     // Markdown is recognised when it arrives in pieces, and the text stays as it was written.
-    panel.append_output("System", "# note");
-    panel.append_output("Assistant", "Now *");
+    panel.append_output(HolderLinux.AiMessageKind.NOTE, "", "# note");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "Assistant", "Now *");
     panel.append_output_chunk("*bold");
     panel.append_output_chunk("** text");
     assert(!shows_markdown(panel, "# note"));
     assert(shows_markdown(panel, "**bold"));
-    assert(output_text(panel).has_suffix("System:\n# note\n\nAssistant:\nNow **bold** text"));
+    assert(output_text(panel).has_suffix("# note\n\nAssistant\nNow **bold** text"));
 
     // Code left open in one message must not turn the next one into code.
-    panel.append_output("You", "```\nleft open");
-    panel.append_output("Assistant", "ordinary answer\n\n```\ncode");
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "```\nleft open");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "Assistant", "ordinary answer\n\n```\ncode");
     assert(!shows_markdown(panel, "ordinary answer"));
     panel.append_output_chunk(" stays open");
     assert(shows_markdown(panel, "stays open"));
-    panel.append_output("Assistant", "another answer");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "Assistant", "another answer");
     assert(!shows_markdown(panel, "another answer"));
 
     // A new colour scheme reaches the styles already on screen.
@@ -325,9 +335,93 @@ private void test_replies_are_highlighted_like_cards() {
     panel_output_view(panel).get_buffer().get_start_iter(out start);
     assert(start.forward_search("# Heading", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
     var style = found.get_tags().nth_data(0);
-    var dark = style.foreground_rgba;
+    var before = style.foreground_rgba;
     cards.set_style_scheme(schemes.get_scheme("classic"));
-    assert(!style.foreground_rgba.equal(dark));
+    assert(!style.foreground_rgba.equal(before));
+}
+
+private Gdk.RGBA pixel_at(Gdk.Texture texture, int x, int y) {
+    var pixels = new uint8[texture.width * texture.height * 4];
+    texture.download(pixels, texture.width * 4);
+    var i = (y * texture.width + x) * 4;
+    return { pixels[i] / 255f, pixels[i + 1] / 255f, pixels[i + 2] / 255f, 1 };
+}
+
+private void test_prompts_have_a_bubble() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
+    window.present();
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "Question");
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "gpt", "Answer");
+    var view = panel_output_view(panel);
+    assert(wait_for_condition(() => view.get_width() > 0 && view.get_mapped()));
+    settle();
+
+    var snapshot = new Gtk.Snapshot();
+    new Gtk.WidgetPaintable(view).snapshot(snapshot, view.get_width(), view.get_height());
+    var bounds = Graphene.Rect().init(0, 0, view.get_width(), view.get_height());
+    var texture = ((!) window.get_renderer()).render_texture((!) snapshot.free_to_node(), bounds);
+    Gtk.TextIter line;
+    Gdk.Rectangle at;
+    view.get_buffer().get_start_iter(out line);
+    view.get_iter_location(line, out at);
+    int right = view.get_width() - 14; // Past the text, inside the bubble.
+    int x;
+    int y;
+    view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, 0, at.y + at.height / 2, out x, out y);
+    var bubble = pixel_at(texture, right, y);
+    assert(!bubble.equal(pixel_at(texture, 3, y))); // The indent beside the bubble.
+    view.get_buffer().get_end_iter(out line);
+    view.get_iter_location(line, out at);
+    view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, 0, at.y + at.height / 2, out x, out y);
+    assert(!bubble.equal(pixel_at(texture, right, y))); // The reply has none.
+    window.destroy();
+}
+
+private void test_a_bubble_fits_after_switching_threads() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
+    window.present();
+    var view = panel_output_view(panel);
+    assert(wait_for_condition(() => view.get_width() > 0 && view.get_mapped()));
+    var before = new HolderLinux.AiTranscript();
+    before.add(HolderLinux.AiMessageKind.PROMPT, "", "Hello");
+    before.add(HolderLinux.AiMessageKind.REPLY, "gpt", "One\n\nTwo\n\nThree");
+    var after = new HolderLinux.AiTranscript();
+    after.add(HolderLinux.AiMessageKind.PROMPT, "", "Question");
+    after.add(HolderLinux.AiMessageKind.REPLY, "gpt", "a\nb\nc\nd\ne\nf\ng\nh");
+
+    for (int i = 0; i < 6; i++) {
+        // Change the text as a frame starts, so that GTK has no idle time to measure it before drawing.
+        // Take what that same frame drew, as later ones would correct a wrong bubble.
+        var changed = false;
+        var drawn = false;
+        var clock = (!) view.get_frame_clock();
+        var starting = clock.update.connect(() => {
+            if (!changed) panel.show_transcript(i % 2 == 0 ? before : after);
+            changed = true;
+        });
+        var finished = clock.after_paint.connect(() => { drawn = changed; });
+        view.queue_draw();
+        clock.request_phase(Gdk.FrameClockPhase.UPDATE);
+        while (!drawn) MainContext.default().iteration(true);
+        clock.disconnect(starting);
+        clock.disconnect(finished);
+
+        var snapshot = new Gtk.Snapshot();
+        new Gtk.WidgetPaintable(view).snapshot(snapshot, view.get_width(), view.get_height());
+        var bounds = Graphene.Rect().init(0, 0, view.get_width(), view.get_height());
+        var texture = ((!) window.get_renderer()).render_texture((!) snapshot.free_to_node(), bounds);
+        Gtk.TextIter line;
+        Gdk.Rectangle at;
+        view.get_buffer().get_iter_at_line(out line, 3); // The reply's first line.
+        view.get_iter_location(line, out at);
+        int x;
+        int y;
+        view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, 0, at.y + at.height / 2, out x, out y);
+        assert(pixel_at(texture, view.get_width() - 14, y).equal(pixel_at(texture, 3, y)));
+    }
+    window.destroy();
 }
 
 private void test_empty_boxes_say_what_they_are_for() {
@@ -343,7 +437,7 @@ private void test_empty_boxes_say_what_they_are_for() {
     panel.clear_prompt();
     assert(ask.get_visible());
 
-    panel.append_output("You", "Hi");
+    panel.append_output(HolderLinux.AiMessageKind.PROMPT, "", "Hi");
     assert(!replies.get_visible());
     panel.show_transcript(new HolderLinux.AiTranscript());
     assert(replies.get_visible());
@@ -1194,6 +1288,7 @@ public static int main(string[] args) {
         stdout.printf("Skipping AI panel view tests: GTK display is unavailable.\n");
         return 0;
     }
+    Adw.init();
     var language_dir = Environment.get_variable("HOLDER_MARKDOWN_LANGUAGE_DIR");
     if (language_dir != null) {
         GtkSource.LanguageManager.get_default().prepend_search_path((!) language_dir);
@@ -1207,6 +1302,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
     Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
+    Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
+    Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);
     Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);
     Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
     Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);
