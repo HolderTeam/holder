@@ -31,7 +31,7 @@ namespace holder::contract {
 
 namespace {
 
-constexpr std::int32_t kConnectionsVersion = 2;
+constexpr std::int32_t kConnectionsVersion = 3;
 // The most words a title may have to be matched: longer ones read as sentences, not names.
 constexpr std::size_t kMaxTitleWords = 8;
 // Entries tokenised at once; people's work is checked between batches.
@@ -350,8 +350,9 @@ CardConnections suggest_card_connections(
   result.counted_cards = found.totals.counted_cards;
   result.complete = checked_all && found.totals.complete && similar.complete;
   const auto limit = static_cast<std::size_t>(request.limit);
-  // Tags similar cards carry come first, those the card mentions before the rest; then the others
-  // it mentions, as ranked.
+  // Tags the card mentions and similar cards carry come first, then those its title names exactly,
+  // which many tags of similar cards must not push out; then the rest similar cards carry, and the
+  // others it mentions, as ranked.
   struct TagChoice {
     int group = 0;
     double share = 0;
@@ -360,8 +361,9 @@ CardConnections suggest_card_connections(
   std::vector<TagChoice> chosen;
   for (auto& item : ranked) {
     if (item.source.tag) {
+      const bool named_in_title = item.exact && !item.title.empty();
       TagChoice choice{
-          2,
+          named_in_title ? 1 : 3,
           0,
           {tags[item.source.index],
            SuggestedTagFoundBy::Vocabulary,
@@ -394,7 +396,7 @@ CardConnections suggest_card_connections(
   }
   for (auto& [tag, by] : carried_by_similar)
     chosen.push_back(
-        {1, by.share, {tag, SuggestedTagFoundBy::Similar, false, 0, {}, {}, std::move(by.cards)}}
+        {2, by.share, {tag, SuggestedTagFoundBy::Similar, false, 0, {}, {}, std::move(by.cards)}}
     );
   std::stable_sort(chosen.begin(), chosen.end(), [](const TagChoice& a, const TagChoice& b) {
     return std::tuple(a.group, -a.share) < std::tuple(b.group, -b.share);

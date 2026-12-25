@@ -26,9 +26,10 @@ class CardConnections:
         counted_cards (int): How many of them rarity was measured across, as term statistics report it.
         complete (bool): Whether the card was checked against every tag and title, and rarity and similar cards cover
             every live card. When false, ask again: once people's work is done, or for more cards.
-        tags (list[SuggestedTag]): Tags the card doesn't carry yet, best first: those similar cards carry, the ones the
-            card
-            also mentions before the others, then the rest it mentions.
+        tags (list[SuggestedTag]): Tags the card doesn't carry yet, best first: those the card mentions and similar
+            cards
+            carry, then those its title mentions and that match exactly, then the rest similar cards
+            carry, then the rest it mentions.
         links (list[SuggestedLink]): Cards it doesn't link to yet, best first.
     """
 

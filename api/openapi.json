@@ -19981,7 +19981,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Tags the card doesn't carry yet, best first: those similar cards carry, the ones the card\nalso mentions before the others, then the rest it mentions."
+            "description": "Tags the card doesn't carry yet, best first: those the card mentions and similar cards\ncarry, then those its title mentions and that match exactly, then the rest similar cards\ncarry, then the rest it mentions."
           },
           "links": {
             "items": {
