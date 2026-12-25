@@ -15,6 +15,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <fstream>
 #include <functional>
 
 namespace {
@@ -114,6 +115,24 @@ TEST_CASE("A prompt without words keeps the thread's automatic name", "[ai][titl
   TitleFixture fixture;
   CHECK(fixture.from_prompt("?!") == std::optional<std::string>("Thread 1798200729"));
   CHECK(fixture.title() == "Thread 1798200729");
+}
+
+TEST_CASE("A title that cannot be saved to the project does not fail the run", "[ai][titles]") {
+  TitleFixture fixture;
+  std::filesystem::remove_all(fixture.dir / "repo");
+  std::ofstream(fixture.dir / "repo") << "not a folder";
+  CHECK_NOTHROW(fixture.from_prompt("How do tadpoles breathe?"));
+}
+
+TEST_CASE("A name that only looks automatic is kept", "[ai][titles]") {
+  const std::string name =
+      GENERATE("Thread pools in Java", "Thread 7 of the screw", "AI Thread safety");
+  TitleFixture fixture(name);
+  CHECK_FALSE(fixture.from_prompt("And what about Go?").has_value());
+  CHECK(fixture.title() == name);
+  TitleFixture rebuilt("AI Thread 01a2ab26");
+  rebuilt.from_prompt("How do tadpoles breathe?");
+  CHECK(rebuilt.title() == "How do tadpoles breathe?");
 }
 
 TEST_CASE("A thread someone has named keeps its name", "[ai][titles]") {

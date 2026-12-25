@@ -1,5 +1,7 @@
 #include "ai/AiProviderCredentialRepo.h"
+#include "ai/AiProviderSettingRepo.h"
 #include "api/GeneratedRoutes.h"
+#include "api/ProviderCredentials.h"
 #include "api/support/ProviderUtils.h"
 #include "http_test_helpers.h"
 #include "platform/Paths.h"
@@ -7,6 +9,7 @@
 
 #include <array>
 #include <boost/beast/http.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <nlohmann/json.hpp>
 
 using holder::test::http_json_request;
@@ -63,6 +66,22 @@ http::request<http::string_body> make_req(
   return req;
 }
 } // namespace
+
+TEST_CASE("Removing ChadJeopardy's API key leaves its plan switched on", "[http][provider-plan]") {
+  const auto dir = make_temp_dir();
+  auto db = open_db_with_schema(dir / "holder.db");
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(dir / "keyring");
+  const std::string provider = GENERATE("chadjeopardy", "chocolatefactory");
+  holder::api::upsert_provider_credential(
+      db,
+      secrets.get(),
+      {.provider = provider, .api_key = "test-key-1234567890"}
+  );
+  holder::api::delete_provider_credential(db, secrets.get(), provider);
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get(provider);
+  REQUIRE(setting);
+  CHECK(setting->enabled == (provider == "chadjeopardy"));
+}
 
 TEST_CASE("API key preview preserves UTF-8 characters", "[ai-credentials]") {
   const std::string key = "abc€defghij";

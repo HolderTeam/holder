@@ -414,6 +414,40 @@ TEST_CASE("An additional sign-in protects the current plan and its grant", "[pro
     CHECK(manager.authorization().access_token == "working-access");
   }
 
+  SECTION("Declining consent for a working account keeps its sign-in") {
+    const auto started = manager.start(std::string(kClient));
+    const auto params = auth_parameters(started);
+    {
+      std::lock_guard lock(mutex);
+      grant = {
+          {"id_token",
+           holder::test::chadjeopardy::signed_id_token(kClient, params.at("nonce"), kSubject)}
+      };
+    }
+    CHECK(
+        request_callback(params.at("redirect_uri"), "state=" + params.at("state") + "&code=ok") ==
+        200
+    );
+    const auto progress = manager.progress(started.id);
+    CHECK(progress->status == SignInStatus::Connected);
+    CHECK(progress->message.find("not granted") != progress->message.npos);
+    CHECK(manager.authorization().access_token == "working-access");
+    CHECK(store.load()->accounts.at(0).tokens.refresh_token == "working-refresh");
+    std::lock_guard lock(mutex);
+    CHECK(revoked.empty());
+  }
+
+  SECTION("Recovery works when the key disappears after the accounts were read") {
+    REQUIRE(manager.accounts().size() == 1);
+    secrets->remove("holder.ai_provider_sessions", "chadjeopardy");
+    CHECK_THROWS_AS(manager.start(), UnreadableSessionStore);
+    const auto started = manager.start(std::nullopt, false, true);
+    CHECK(manager.cancel(started.id));
+    // The accounts were still in memory, so they are saved again under a new key.
+    CHECK(manager.authorization().access_token == "working-access");
+    CHECK(store.load()->accounts.size() == 1);
+  }
+
   SECTION("A failed identity check discards the newly issued grant") {
     const std::string_view failure =
         GENERATE("wrong subject", "invalid token", "missing token", "unavailable keys");

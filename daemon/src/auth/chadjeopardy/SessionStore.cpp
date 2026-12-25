@@ -130,7 +130,7 @@ void SessionStore::save(const SavedSessions& sessions) {
   try {
     auto key = secrets_.get(kKeyService, kKeyAccount);
     if (!key) {
-      if (fs.exists(path_)) throw std::runtime_error("Missing sign-in encryption key");
+      if (fs.exists(path_)) throw UnreadableSessionStore{};
       const auto encoded = privacy::key_to_base64(privacy::generate_random_key());
       const auto now = std::chrono::duration_cast<std::chrono::seconds>(
                            std::chrono::system_clock::now().time_since_epoch()
@@ -155,6 +155,8 @@ void SessionStore::save(const SavedSessions& sessions) {
         std::filesystem::perm_options::replace
     );
 #endif
+  } catch (const UnreadableSessionStore&) {
+    throw;
   } catch (const std::exception&) {
     throw std::runtime_error("Could not save the provider sign-in");
   }

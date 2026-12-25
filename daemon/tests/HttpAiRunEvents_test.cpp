@@ -194,6 +194,77 @@ TEST_CASE(
   CHECK(suffix == expected.substr(first_chunk_bytes));
 }
 
+TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http][provider-plan]") {
+  using namespace holder::api;
+  using namespace holder::auth::chadjeopardy;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(root / "keyring");
+  SessionStore store(root / "provider", *secrets);
+  store.save(
+      {"urn:uuid:test",
+       "oaiapp_test",
+       {{{"oaiapp_test", "subject"},
+         {},
+         {"session-token", "refresh-token", "id-token", "chatgpt.tokens.use.direct", 600},
+         support::now_epoch_seconds() + 600}}}
+  );
+  int runs = 0;
+  const PlanClient plan([&](const auto&,
+                            const auto&,
+                            const auto& body,
+                            const auto& receive,
+                            const auto*,
+                            const auto&) {
+    if (body) {
+      ++runs;
+    } else {
+      receive(
+          200,
+          R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
+      );
+    }
+    return 200;
+  });
+  SessionManager sessions(std::move(store), OAuthClient{}, plan);
+  auto streams = std::make_shared<support::SseRegistry>(1);
+  boost::asio::io_context io;
+  using tcp = boost::asio::ip::tcp;
+  tcp::acceptor acceptor(io, tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
+  tcp::socket peer(io);
+  peer.connect(acceptor.local_endpoint());
+  auto socket = acceptor.accept();
+  const AiRunCreateRequest request{
+      .prompt = std::string(160000, 'x'),
+      .provider = "chadjeopardy",
+      .cloud_auth = "plan"
+  };
+  const std::string run_id = "long-" + root.filename().string();
+  CHECK(routes::ai::runs::execute_ai_run(
+            request,
+            socket,
+            db,
+            nullptr,
+            nullptr,
+            nullptr,
+            [&] {
+              return run_id;
+            },
+            streams,
+            &sessions
+  )
+            .streamed);
+  io.run();
+  CHECK(runs == 0);
+  const auto run = holder::ai::AiRunRepo(db).get(run_id);
+  REQUIRE(run);
+  CHECK(run->status == "failed");
+  const auto replay = support::read_run_events(run_id, "");
+  REQUIRE(replay);
+  CHECK(replay->events.back().name == "failed");
+  CHECK(replay->events.back().data.at("error_code") == "prompt_too_long");
+}
+
 TEST_CASE(
     "Generated AI stream dispatch contains a missing response consumer",
     "[http][generated]"

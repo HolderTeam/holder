@@ -701,6 +701,16 @@ RouteDispatchResult execute_cloud_post_path(
                                       );
 
         const long long prompt_tokens = support::estimate_tokens_from_text(prompt);
+        if (plan && prompt_tokens > kPlanInputBudget) {
+          final_error = "This prompt is too long for a plan run: about " +
+                        std::to_string(prompt_tokens) + " tokens, and the limit is " +
+                        std::to_string(kPlanInputBudget) + ". Shorten it and try again.";
+          final_error_code = "prompt_too_long";
+          attempt["decision"] = "rejected";
+          attempt["reason"] = "prompt_too_long";
+          policy_trace["attempts"].push_back(attempt);
+          break;
+        }
         const long long api_key_input_budget = candidate->tpm > 0
                                                    ? std::max(256LL, (candidate->tpm * 7) / 10)
                                                    : 6000LL;

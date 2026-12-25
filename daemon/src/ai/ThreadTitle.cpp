@@ -16,6 +16,7 @@
 #include <cctype>
 #include <chrono>
 #include <sstream>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -43,12 +44,20 @@ std::string collapse_whitespace(const std::string& input) {
   return trim_copy(out);
 }
 
+// "Thread " and the time, from Desktop, or "AI Thread " and the start of an ID, from core's
+// rebuild.
+bool is_automatic_title(std::string_view title) {
+  const auto rest_is = [&](std::string_view prefix, std::string_view allowed) {
+    return title.size() > prefix.size() && title.starts_with(prefix) &&
+           title.find_first_not_of(allowed, prefix.size()) == title.npos;
+  };
+  return rest_is("Thread ", "0123456789") || rest_is("AI Thread ", "0123456789abcdefABCDEF-");
+}
+
 bool should_refresh_thread_title(const std::string& current_title, const std::string& prompt) {
   const auto normalized_title = collapse_whitespace(current_title);
   if (normalized_title.empty()) return true;
-  if (normalized_title.rfind("Thread ", 0) == 0 || normalized_title.rfind("AI Thread ", 0) == 0) {
-    return true;
-  }
+  if (is_automatic_title(normalized_title)) return true;
   const auto prompt_seed = collapse_whitespace(std::string(utf8_prefix(prompt, 80)));
   return !prompt_seed.empty() && normalized_title == prompt_seed;
 }

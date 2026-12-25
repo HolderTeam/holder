@@ -103,9 +103,11 @@ SignInProgress SessionManager::start(
   if (worker_.joinable()) worker_.join();
 
   std::lock_guard lock(state_mutex_);
-  if (recover && !saved_) {
+  if (recover) {
+    // Check the file even if its accounts are in memory: its key may have gone since they were
+    // read. Accounts in memory are then saved again under a new key.
     try {
-      (void)load_locked();
+      (void)store_.load();
     } catch (const UnreadableSessionStore&) {
       store_.quarantine();
     }
@@ -242,6 +244,17 @@ oauth::CallbackReply SessionManager::receive(
         std::move(result.tokens),
         expires_at
     };
+    if (!allows_plan_use && account != next.accounts.end() && !account->needs_sign_in &&
+        account->tokens.allows_plan_use()) {
+      // Keep the sign-in that works. Revoking the new grant could end the account's earlier one
+      // too.
+      uncommitted_grant.reset();
+      finish_locked(
+          SignInStatus::Connected,
+          "Permission to use the plan was not granted, so your earlier sign-in is still in use."
+      );
+      return {200, "Nothing changed. You can return to Holder.", true};
+    }
     const auto active = find_account(next, next.active_client_id);
     if (allows_plan_use || active == next.accounts.end() || active->needs_sign_in ||
         !active->tokens.allows_plan_use()) {
