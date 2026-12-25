@@ -151,6 +151,18 @@ fun GitSyncScreen(
         refreshSyncStatus()
     }
 
+    /** Syncs. When GitHub refused last time, first accepts an invitation that may be waiting, so
+     * being invited, or invited again, needs nothing more than this. */
+    suspend fun syncNow(): Output {
+        if (githubOwnerRepo != null && syncStatus?.lastSyncError?.let(::syncErrorKind)?.isRefusal == true &&
+            GitHubConnection.statusFlow.value.isSignedIn
+        ) {
+            // Whatever it comes to, the sync says whether the project can be reached.
+            GitHubConnection.joinRepository(context, githubOwnerRepo.first, githubOwnerRepo.second, invitationId = null)
+        }
+        return syncNowOutput(HolderNative.gitSyncNow(project.projectId))
+    }
+
     /** Asks for local network access before running [action] against the saved remote.
      * Its result goes to the output pane under [label], then [after] runs. A sync's failure
      * that the status line now explains is marked as on the page, so the pane doesn't repeat it. */
@@ -235,13 +247,10 @@ fun GitSyncScreen(
                         modifier = Modifier.padding(top = 4.dp),
                     )
                     Text(
-                        "If $owner has invited you again, open the file they sent, or accept on GitHub and then tap Sync now.",
+                        "If $owner has invited you again, tap Sync now.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
-                    TextButton(onClick = { openUrlExternally(context, "https://github.com/${githubOwnerRepo.first}/${githubOwnerRepo.second}/invitations") }) {
-                        Text("Open the invitation on GitHub")
-                    }
                     // GitHub can't always tell removal apart. Sync now asks again (see refreshSyncStatus):
                     // re-invited, or Holder given the repository again, the usual guidance comes back.
                 }
@@ -259,10 +268,9 @@ fun GitSyncScreen(
 
                     // GitHub refused: a sign-in is all it takes, unless this account isn't let in.
                     if (githubOwnerRepo != null && lastErrorKind?.isRefusal == true) {
-                        val repository = "${githubOwnerRepo.first}/${githubOwnerRepo.second}"
                         if (signedOut) {
                             Text(
-                                "Sign in to GitHub as someone who can open $repository, and Holder does the rest.",
+                                "Sign in to GitHub as ${githubOwnerRepo.first}, or as someone they invited, and Holder does the rest.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
@@ -274,7 +282,7 @@ fun GitSyncScreen(
                                         when (val connected = withContext(Dispatchers.Main) { GitHubConnection.connect(context, browserLauncher) }) {
                                             is GitHubResult.Failure -> Output.needsYou("Couldn't sign in: ${githubErrorMessage(connected.error)}")
                                             is GitHubResult.Success ->
-                                                if (connected.value.isSignedIn) syncNowOutput(HolderNative.gitSyncNow(project.projectId))
+                                                if (connected.value.isSignedIn) syncNow()
                                                 else Output.needsYou("GitHub didn't sign you in. Try again.")
                                         }
                                     }
@@ -285,7 +293,7 @@ fun GitSyncScreen(
                             }
                         } else if (signedIn) {
                             Text(
-                                refusedText(repository, repositoryAccess),
+                                refusedText(githubOwnerRepo.first, repositoryAccess),
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
@@ -305,7 +313,7 @@ fun GitSyncScreen(
                                     // A single forced pull-then-push operation, not two independent
                                     // calls -- a failed pull always skips the push phase, so this can
                                     // never push on top of a pull that didn't actually succeed.
-                                    syncNowOutput(HolderNative.gitSyncNow(project.projectId))
+                                    syncNow()
                                 }
                             },
                         ) { Text(if (busyLabel == "Sync") "Syncing…" else "Sync now") }

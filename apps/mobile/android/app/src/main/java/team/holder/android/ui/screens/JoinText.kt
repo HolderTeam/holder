@@ -16,18 +16,15 @@ internal fun notJoinedText(login: String?, outcome: JoinOutcome): String? {
     }
 }
 
-/** Why GitHub refuses to sync [repository] as the account signed in, and what to do about it;
- * [access] is null when GitHub couldn't be asked. */
-internal fun refusedText(repository: String, access: RepositoryAccess?): String {
-    val owner = repository.substringBefore('/')
-    return when (access) {
-        RepositoryAccess.Admin, RepositoryAccess.Write ->
-            "Your GitHub account can change $repository, but GitHub still refuses it. Check that Holder is allowed to use the " +
-                "repository, or try again in a moment."
-        RepositoryAccess.Read -> "Your GitHub account can only read $repository. Ask $owner to invite you."
-        RepositoryAccess.NotVisible ->
-            "Your GitHub account can't open $repository. Ask $owner to invite you, or sign in as the account they invited in " +
-                "Settings, under Sync. What's already on this phone stays here."
-        RepositoryAccess.Unknown, null -> "Couldn't check what your GitHub account can do with $repository. Try again."
-    }
+/** Why GitHub refuses to sync a project in [owner]'s repository as the account signed in, and
+ * what to do about it; [access] is null when GitHub couldn't be asked. */
+internal fun refusedText(owner: String, access: RepositoryAccess?): String = when (access) {
+    RepositoryAccess.Admin, RepositoryAccess.Write ->
+        "Your GitHub account can change this project, but GitHub still refuses Holder. Check that Holder is allowed to use its " +
+            "repository, or try again in a moment."
+    RepositoryAccess.Read -> "Your GitHub account can only read this project. Ask $owner to invite you."
+    RepositoryAccess.NotVisible ->
+        "Your GitHub account can't open this project. Ask $owner to invite you, or sign in as the account they invited in " +
+            "Settings, under Sync. What's already on this phone stays here."
+    RepositoryAccess.Unknown, null -> "Couldn't check what your GitHub account can do with this project. Try again."
 }

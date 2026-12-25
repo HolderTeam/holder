@@ -73,10 +73,10 @@ class SyncErrorTextTest {
 
     @Test
     fun whatToDoAboutARefusalDependsOnWhatTheAccountMayDo() {
-        assertTrue(refusedText("alice/family", RepositoryAccess.NotVisible).contains("Ask alice to invite you"))
-        assertTrue(refusedText("alice/family", RepositoryAccess.Read).contains("only read alice/family"))
-        assertTrue(refusedText("alice/family", RepositoryAccess.Write).contains("Check that Holder is allowed"))
-        assertTrue(refusedText("alice/family", null).contains("Try again"))
+        assertTrue(refusedText("alice", RepositoryAccess.NotVisible).contains("Ask alice to invite you"))
+        assertTrue(refusedText("alice", RepositoryAccess.Read).contains("only read this project"))
+        assertTrue(refusedText("alice", RepositoryAccess.Write).contains("Check that Holder is allowed"))
+        assertTrue(refusedText("alice", null).contains("Try again"))
     }
 
     @Test
