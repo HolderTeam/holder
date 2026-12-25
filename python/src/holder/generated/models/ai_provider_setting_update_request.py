@@ -17,7 +17,7 @@ class AiProviderSettingUpdateRequest:
     """AI ProviderSettingUpdateRequest.
 
     Attributes:
-        provider (str): The provider.
+        provider (str): The provider whose API key this is for, or `chadjeopardy-plan` for a connected ChatGPT plan.
         enabled (bool): The enabled.
         updated_at (int | None | Unset): The updated at.
     """

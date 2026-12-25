@@ -9708,7 +9708,8 @@ components:
       description: AI ProviderSetting response.
     AiProviderSettingUpdateRequest:
       properties:
-        provider: {type: string, title: Provider, description: The provider.}
+        provider: {type: string, title: Provider, description: 'The provider whose API key this is for,
+            or `chadjeopardy-plan` for a connected ChatGPT plan.'}
         enabled: {type: boolean, title: Enabled, description: The enabled.}
         updated_at:
           anyOf:

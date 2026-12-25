@@ -17838,7 +17838,7 @@
           "provider": {
             "type": "string",
             "title": "Provider",
-            "description": "The provider."
+            "description": "The provider whose API key this is for, or `chadjeopardy-plan` for a connected ChatGPT plan."
           },
           "enabled": {
             "type": "boolean",

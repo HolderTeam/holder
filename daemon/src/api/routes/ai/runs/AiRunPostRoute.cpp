@@ -210,9 +210,9 @@ PlanRun prepare_plan_run(
     auth::chadjeopardy::SessionManager* sessions,
     const std::optional<std::string>& model
 ) {
-  const auto setting = holder::ai::AiProviderSettingRepo(db).get("chadjeopardy");
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get(auth::chadjeopardy::kPlanSetting);
   if (setting && !setting->enabled) {
-    throw AiRunUnavailable("cloud_provider_disabled", "The cloud provider is disabled.");
+    throw AiRunUnavailable("cloud_provider_disabled", "The ChatGPT subscription is switched off.");
   }
   if (!sessions)
     throw AiRunUnavailable(
