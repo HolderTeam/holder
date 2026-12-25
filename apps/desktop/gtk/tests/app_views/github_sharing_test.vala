@@ -301,6 +301,7 @@ private void test_sharing_waits_for_holder_to_be_allowed() {
     f.type("bob", "");
     f.click(f.share.widget, "Share");
     f.expect(f.share.widget, "allow Holder on your account, once");
+    f.expect(f.share.widget, "choose Only select repositories and pick any one");
     assert(!f.api.calls.contains("invite bob"));
     f.click(f.share.widget, "Open GitHub");
     assert(f.launcher.uri == "https://github.com/apps/holder/installations/new");

@@ -25,9 +25,11 @@ public class GitHubSharingText : Object {
                 .printf(result.repository);
         }
         return result.repository == ""
-            ? "GitHub needs you to allow Holder on your account, once. Open GitHub, choose All repositories, then Install. " +
-              "Holder carries on by itself."
-            : ("Holder isn't allowed to use %s yet. Open GitHub, choose All repositories, then Save. " +
+            ? "GitHub needs you to allow Holder on your account, once. Open GitHub and choose which repositories it may " +
+              "use, then Install. Holder carries on by itself.\n" +
+              "All repositories is simplest if this account is new. To keep Holder away from others you have, choose " +
+              "Only select repositories and pick any one: Holder adds those it makes."
+            : ("Holder isn't allowed to use %s yet. Open GitHub, add it to the selected repositories, then Save. " +
               "Holder carries on by itself.").printf(result.repository);
     }
 

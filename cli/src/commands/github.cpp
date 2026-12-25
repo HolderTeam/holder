@@ -374,8 +374,12 @@ int setup(const holder::core::Paths& paths, const Options& options, const std::s
       outcome == "ready" ? "The project is set up in " + json_string(result, "repository") +
                                ". Use 'holderctl sync now' to fill it."
       : outcome == "app_needed"
-          ? "Allow Holder on your GitHub account, then run this again: " +
-                json_string(result, "url")
+          ? "Allow Holder to use " +
+                (json_string(result, "repository").empty()
+                     ? "your GitHub account. All repositories is simplest; with Only select "
+                       "repositories, pick any one, and Holder adds those it makes"
+                     : json_string(result, "repository")) +
+                ". Then run this again: " + json_string(result, "url")
           : json_string(result, "repository") +
                 " is public. Make it private, then run this again: " + json_string(result, "url"),
       outcome == "ready"
