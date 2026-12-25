@@ -110,6 +110,7 @@ public class ApiClientSearchEndpoints : Object { // LCOV_EXCL_BR_LINE: declarati
             var suggestion = new SuggestedTag(tag);
             suggestion.title = parse_spans(item, "title");
             suggestion.body = parse_spans(item, "body");
+            suggestion.similar_cards = suggestion_items(item, "similar_cards").size;
             result.tags.add(suggestion);
         }
         foreach (var item in suggestion_items((!) data, "links")) {

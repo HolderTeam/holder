@@ -44,10 +44,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.contract.InvalidArgumentException
+import team.holder.android.contract.SuggestedTag
 import team.holder.android.language.PrimaryLanguage
 
 /** A card's tags as chips, with Add tag and suggestions from the project's tags: those whose
- * words the card mentions arrive once Add tag opens. Shown on the card itself and on its Details
+ * words the card mentions, or that similar cards carry, arrive once Add tag opens. Shown on the card itself and on its Details
  * page. [onMessage] reports a tag that couldn't be added or removed. */
 @Composable
 fun CardTags(
@@ -69,7 +70,7 @@ fun CardTags(
     // Asked for each time Add tag opens, on the derived lane, unless they are already loaded for
     // the card as it now is: a sync (refreshKey) or a tag added asks again. A failure keeps the
     // last ones and asks again next time. Kept per card, so another card's never show.
-    var suggestedTags by remember(projectId, cardId) { mutableStateOf<List<String>>(emptyList()) }
+    var suggestedTags by remember(projectId, cardId) { mutableStateOf<List<SuggestedTag>>(emptyList()) }
     var suggestedFor by remember(projectId, cardId) { mutableStateOf<Any?>(null) }
     var suggestionAsks by remember(projectId, cardId) { mutableStateOf(0) }
     val context = LocalContext.current
@@ -94,7 +95,7 @@ fun CardTags(
         }
         found.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         found.getOrNull()?.let { connections ->
-            suggestedTags = connections.tags.map { it.tag }
+            suggestedTags = connections.tags
             suggestedFor = wanted
         }
     }
@@ -165,9 +166,9 @@ internal fun TagsRow(
     tags: List<String>,
     removableTags: List<String>,
     suggestions: List<String>,
-    // Tags the card mentions, best first: shown in a row of their own below [suggestions], so
+    // Tags the card mentions or similar cards carry, best first: shown in a row of their own below [suggestions], so
     // arriving late moves nothing already shown.
-    suggested: List<String> = emptyList(),
+    suggested: List<SuggestedTag> = emptyList(),
     onStartAdding: () -> Unit = {},
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -259,8 +260,8 @@ internal fun TagsRow(
                 }
             }
         }
-        val mentioned = suggestedTagsToShow(suggested, tags, matches, input)
-        if (mentioned.isNotEmpty()) {
+        val shown = suggestedTagsToShow(suggested.map { it.tag }, tags, matches, input)
+        if (shown.isNotEmpty()) {
             Text(
                 "Suggested",
                 style = MaterialTheme.typography.labelMedium,
@@ -271,8 +272,9 @@ internal fun TagsRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = modifier.fillMaxWidth(),
             ) {
-                mentioned.forEach { suggestion ->
-                    AssistChip(onClick = { submit(suggestion) }, label = { Text(suggestion) })
+                shown.forEach { tag ->
+                    val similar = suggested.first { it.tag == tag }.similarCards.size
+                    AssistChip(onClick = { submit(tag) }, label = { Text(suggestedTagLabel(tag, similar)) })
                 }
             }
         }

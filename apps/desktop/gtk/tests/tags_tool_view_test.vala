@@ -783,6 +783,18 @@ private void test_a_tag_change_that_fails_says_so_and_can_be_retried() {
     assert(wait_for_condition(() => h.suggested().size == 1));
 }
 
+private void test_a_suggested_tag_shows_its_similar_cards() {
+    var h = new TagsSuggestionHarness();
+    assert(wait_for_condition(() => h.suggested().size == 2));
+    h.api.suggestions.tags[2].similar_cards = 3;
+    h.view.set_api_client(h.api);
+    assert(wait_for_condition(() => h.suggested().contains("#worms · 3 similar cards")));
+    var chip = h.chip("#worms · 3 similar cards");
+    assert(chip.get_tooltip_text() == "Add tag worms. Used on 3 similar cards.");
+    chip.clicked();
+    assert(wait_for_condition(() => h.suggested().size == 1));
+}
+
 private void test_suggested_tags_go_at_once_when_the_card_changes() {
     var h = new TagsSuggestionHarness();
     assert(wait_for_condition(() => h.suggested().size == 2));
@@ -899,6 +911,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/tags-tool/remove-tag-stale", test_a_card_left_as_its_tag_is_removed_keeps_it);
     Test.add_func("/holder/tags-tool/remove-tag", test_a_tag_holder_keeps_can_be_removed);
     Test.add_func("/holder/tags-tool/tag-change-fails", test_a_tag_change_that_fails_says_so_and_can_be_retried);
+    Test.add_func("/holder/tags-tool/suggested-similar", test_a_suggested_tag_shows_its_similar_cards);
     Test.add_func("/holder/tags-tool/suggested-card-change", test_suggested_tags_go_at_once_when_the_card_changes);
     Test.add_func("/holder/tags-tool/suggested-save", test_suggested_tags_stay_put_when_a_save_refills_the_list);
     Test.add_func("/holder/tags-tool/suggested-incomplete", test_suggested_tags_are_asked_for_again_when_incomplete);

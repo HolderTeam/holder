@@ -74,4 +74,10 @@ class MentionsTest {
         assertEquals(listOf("compost", "garden/roses"), shown)
         assertEquals(listOf("garden/roses"), suggestedTagsToShow(listOf("compost", "garden/roses"), emptyList(), emptyList(), "Gar"))
     }
+
+    @Test
+    fun suggestedTagLabel_saysHowManySimilarCardsHaveIt() {
+        assertEquals("compost", suggestedTagLabel("compost", 0))
+        assertEquals("compost · 4 similar cards", suggestedTagLabel("compost", 4))
+    }
 }
