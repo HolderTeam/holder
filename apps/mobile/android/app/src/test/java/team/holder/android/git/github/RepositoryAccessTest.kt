@@ -1,7 +1,6 @@
 package team.holder.android.git.github
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,24 +23,7 @@ class RepositoryAccessTest {
     }
 
     @Test
-    fun githubsAnswerDecidesOverTheOwnersName() {
-        // An organisation's admin, and an owner renamed since the remote was set.
-        assertTrue(canAddDevices(RepositoryAccess.Admin, "alice", "acme"))
-        // A collaborator, even one whose login matches a stale owner name.
-        assertFalse(canAddDevices(RepositoryAccess.Write, "alice", "alice"))
-        assertFalse(canAddDevices(RepositoryAccess.Read, "alice", "bob"))
-    }
-
-    @Test
-    fun theOwnersNameDecidesWhenGitHubCantSay() {
-        // Not shown to the app: the owner still goes on to grant Holder's app access.
-        assertTrue(canAddDevices(RepositoryAccess.NotVisible, "Alice", "alice"))
-        assertFalse(canAddDevices(RepositoryAccess.NotVisible, "bob", "alice"))
-        // Shown without permissions, as GitHub can for a public repository.
-        assertTrue(canAddDevices(RepositoryAccess.Unknown, "alice", "alice"))
-        assertFalse(canAddDevices(RepositoryAccess.Unknown, "bob", "alice"))
-        // The check itself failed.
-        assertTrue(canAddDevices(null, "alice", "alice"))
-        assertFalse(canAddDevices(null, "bob", "alice"))
+    fun onlyOwnersAndCollaboratorsCanPush() {
+        assertEquals(listOf(RepositoryAccess.Admin, RepositoryAccess.Write), RepositoryAccess.entries.filter { it.canPush })
     }
 }

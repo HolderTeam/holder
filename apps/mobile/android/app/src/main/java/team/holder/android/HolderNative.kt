@@ -25,7 +25,6 @@ import team.holder.android.contract.Change
 import team.holder.android.contract.ConflictComparison
 import team.holder.android.contract.ConflictResolution
 import team.holder.android.contract.ProjectDevice
-import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.contract.TrashConflictCopyRequest
 import team.holder.android.contract.ConflictCopyLinkTarget
 import team.holder.android.contract.ConflictCopyLinkTargetTargetType
@@ -1616,25 +1615,6 @@ object HolderNative {
             Projects.updateProject(it, projectId, ProjectUpdate(gitRemoteUrl = change))
         })
 
-    /** Records [device] in [projectId]'s files and commits it, for the next sync to share. */
-    fun recordProjectDevice(projectId: String, device: ProjectDevice): ProjectDevice =
-        saveLane.call { Projects.recordProjectDevice(it, projectId, device) }
-
-    /** Records [device] in [projectId] only while the project syncs with [repository]
-     * (`owner/repo` on GitHub); false, recording nothing, when it syncs elsewhere. Checked in
-     * the same save-lane call as the commit, and a remote only changes on this lane, so it
-     * can't change in between. */
-    fun recordProjectDeviceFor(projectId: String, repository: String, device: ProjectDevice): Boolean =
-        saveLane.call {
-            val remote = Projects.getProject(it, projectId).gitRemoteUrl?.let(::parseGitHubOwnerRepo)
-            if (remote == null || !"${remote.first}/${remote.second}".equals(repository, ignoreCase = true)) {
-                false
-            } else {
-                Projects.recordProjectDevice(it, projectId, device)
-                true
-            }
-        }
-
     /** The devices recorded in [projectId], oldest first. */
     fun listProjectDevices(projectId: String): List<ProjectDevice> =
         saveLane.callWithoutChange { Projects.listProjectDevices(it, projectId) }
@@ -1913,23 +1893,6 @@ object HolderNative {
             unsafeFiles = check.unsafeFiles,
             unsafePaths = check.unsafePaths,
             message = check.message,
-        )
-    }
-
-    /** What a Holder Message is, without acting on it; InvalidArgumentException says why it can't be read. */
-    fun readHolderMessage(text: String): team.holder.android.contract.HolderMessageSummary = readLane.call {
-        team.holder.android.contract.Messages.readHolderMessage(it, team.holder.android.contract.HolderMessageRead(message = text))
-    }
-
-    /** This device's request to be added to a repository, as a Holder Message to send. */
-    fun writeDeviceRequestMessage(
-        request: team.holder.android.contract.DeviceRequest,
-        projectId: String?,
-        projectName: String?,
-    ): team.holder.android.contract.HolderMessageFile = readLane.call {
-        team.holder.android.contract.Messages.writeDeviceRequestMessage(
-            it,
-            team.holder.android.contract.DeviceRequestMessageRequest(request = request, projectId = projectId, projectName = projectName),
         )
     }
 

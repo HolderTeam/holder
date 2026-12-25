@@ -4,9 +4,8 @@ import android.content.Context
 import android.net.Uri
 import org.json.JSONException
 import org.json.JSONObject
-import team.holder.android.git.DeviceKeyRequest
 
-/** Recovery keys and device key requests are well under this; anything bigger isn't one. */
+/** Project files are well under this; anything bigger isn't one. */
 private const val MAX_OPENED_FILE_BYTES = 64 * 1024
 
 /** The text of a small file at [uri], or null when it is bigger than any file Holder opens. */
@@ -15,14 +14,6 @@ fun readSmallTextFile(context: Context, uri: Uri): String? =
         val bytes = input.readNBytesCompat(MAX_OPENED_FILE_BYTES + 1)
         if (bytes.size > MAX_OPENED_FILE_BYTES) null else bytes.toString(Charsets.UTF_8)
     }
-
-/** The name a file app gives the file at [uri], or null when it gives none. */
-fun displayNameOf(context: Context, uri: Uri): String? = runCatching {
-    context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
-    }
-}.getOrNull()
 
 private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
     val out = java.io.ByteArrayOutputStream()
@@ -38,10 +29,9 @@ private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
 /** What a Holder Message file (.holder, by email, Files or Drive) declares itself to be, read by
  * its contents rather than its name, which providers often don't pass on. Only sorted here, as a
  * file can arrive before Holder's store is open: core reads it properly when it's used (Import
- * Project for a recovery key, [deviceKeyRequestFrom] for a device request). */
+ * Project). */
 sealed interface OpenedFile {
     data class RecoveryKey(val text: String) : OpenedFile
-    data class DeviceRequest(val text: String) : OpenedFile
 
     /** A Holder Message this Holder can't use, such as a kind it doesn't know; [reason] says so,
      * for the person. Never read any other way. */
@@ -66,9 +56,30 @@ sealed interface OpenedFile {
             }
             return when (message.optString("type")) {
                 "recovery.key" -> RecoveryKey(text)
-                "device.request" -> DeviceRequest(text)
+                // From an earlier Holder, when each device had to be added to the repository.
+                "device.request" -> Refused(
+                    "Holder no longer needs this file. Share the project with the person instead: they sign in to GitHub, and their devices can sync.",
+                )
                 else -> Refused("This is a kind of Holder file this version doesn't know. Update Holder to open it.")
             }
+        }
+
+        private const val INVITATION = "github_invitation_id"
+
+        /** [text], a project's file, naming the GitHub invitation of whoever it's for, so their
+         * Holder can accept it. Outside the encryption, as nobody else can use it. */
+        fun withInvitation(text: String, invitationId: Long?): String {
+            if (invitationId == null) return text
+            val message = JSONObject(text)
+            message.getJSONObject("payload").put(INVITATION, invitationId)
+            return message.toString()
+        }
+
+        /** The invitation [text], a project's file, names; null when it names none. */
+        fun invitationIn(text: String): Long? = try {
+            (JSONObject(text.trim()).optJSONObject("payload")?.opt(INVITATION) as? Number)?.toLong()?.takeIf { it > 0 }
+        } catch (_: JSONException) {
+            null
         }
 
         /** Whether [text], a recovery key message, is a plain project's file, which needs no password. */
@@ -78,10 +89,4 @@ sealed interface OpenedFile {
             false
         }
     }
-}
-
-/** The device request in message [text], as core reads it: a complete key, a tidy name. */
-fun deviceKeyRequestFrom(text: String): DeviceKeyRequest {
-    val request = requireNotNull(HolderNative.readHolderMessage(text).deviceRequest) { "That file isn't a device request." }
-    return DeviceKeyRequest(request.publicKey, request.deviceName, request.repository)
 }

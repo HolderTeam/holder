@@ -1,40 +1,24 @@
 package team.holder.android.ui.screens
 
 import android.content.ClipData
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -59,26 +43,17 @@ import kotlinx.coroutines.withContext
 import team.holder.android.GitSyncNowResult
 import team.holder.android.GitSyncStatus
 import team.holder.android.HolderNative
-import team.holder.android.contract.ProjectDevice
 import team.holder.android.HolderProject
-import team.holder.android.readSmallTextFile
-import team.holder.android.ui.shareDeviceKeyRequest
-import team.holder.android.git.DeviceKeyRequest
-import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
-import team.holder.android.git.github.DeviceRequestStore
-import team.holder.android.ui.DeviceRequestOffer
-import team.holder.android.ui.addedCheck
+import team.holder.android.git.github.GitHubConnectionCoordinator
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import team.holder.android.HolderSettings
-import team.holder.android.git.github.DeviceRequestIssue
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.RepositoryAccess
-import team.holder.android.git.github.canAddDevices
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.network.LocalNetworkAccess
 import team.holder.android.ui.LocalNetworkPermissionDialog
@@ -107,9 +82,13 @@ private fun conflictsSuffix(conflictsResolved: Int): String =
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () -> Unit, onOpenContributors: () -> Unit) {
+fun GitSyncScreen(
+    project: HolderProject,
+    onBack: () -> Unit,
+    onSetUpSync: () -> Unit,
+    browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
+) {
     val currentRemoteUrl = project.gitRemoteUrl
-    var pubkeyLine by remember { mutableStateOf("") }
     var syncStatus by remember(project.projectId) { mutableStateOf<GitSyncStatus?>(null) }
     // Everything the screen's actions report goes to the output pane, so the controls stay put.
     val output = remember(project.projectId) { OutputLog() }
@@ -127,45 +106,20 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
         .collectAsState(initial = HolderSettings.GIT_BACKGROUND_SYNC_DEFAULT)
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     val githubOwnerRepo = currentRemoteUrl?.let(::parseGitHubOwnerRepo)
-    // Shown once registering this device has failed: the owner may be someone else.
-    var offerKeyRequest by remember(project.projectId, currentRemoteUrl) { mutableStateOf(false) }
-    // Signed in to GitHub as an account that can't add devices to the repository: registering
-    // this device can only fail, so only the key request is offered. GitHub's answer decides;
-    // until it comes, or if it can't be had, the owner's name in the URL does.
     val githubStatus by GitHubConnection.statusFlow.collectAsState()
-    val connectedLogin = (githubStatus as? GitHubStatus.Connected)?.login
+    val signedIn = githubStatus.isSignedIn
+    val signedOut = githubStatus is GitHubStatus.NotConnected || githubStatus is GitHubStatus.AuthorizationRequired
     // Loaded here too: a notification can open this screen before any other has loaded it.
     LaunchedEffect(Unit) { runCatching { GitHubConnection.status(context) } }
     var repositoryAccess by remember(project.projectId) { mutableStateOf<RepositoryAccess?>(null) }
-    LaunchedEffect(connectedLogin, githubOwnerRepo) { repositoryAccess = null }
+    LaunchedEffect(signedIn, githubOwnerRepo) { repositoryAccess = null }
     // Asked again on returning to the page and after each sync GitHub refused: the owner may
     // have removed or re-invited this account meanwhile. The last answer stays until the next.
     var accessCheck by remember(project.projectId) { mutableIntStateOf(0) }
-    LaunchedEffect(connectedLogin, githubOwnerRepo, accessCheck) {
+    LaunchedEffect(signedIn, githubOwnerRepo, accessCheck) {
         val (owner, repo) = githubOwnerRepo ?: return@LaunchedEffect
-        if (connectedLogin == null) return@LaunchedEffect
+        if (!signedIn) return@LaunchedEffect
         (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value?.let { repositoryAccess = it }
-    }
-    val signedInAsSomeoneElse = githubOwnerRepo != null && connectedLogin != null &&
-        !canAddDevices(repositoryAccess, connectedLogin, githubOwnerRepo.first)
-
-    // Other devices' requests, for an account that can add them: a line here, added on Contributors.
-    var otherRequests by remember(project.projectId) { mutableStateOf<List<DeviceRequestIssue>>(emptyList()) }
-    // Read again on returning to the page, as after adding one on Contributors.
-    var otherRequestsReload by remember(project.projectId) { mutableIntStateOf(0) }
-    LaunchedEffect(repositoryAccess, githubOwnerRepo, otherRequestsReload) {
-        // Never shown against another repository: issue numbers are per repository.
-        if (otherRequests.any { it.repository != githubOwnerRepo?.let { (o, r) -> "$o/$r" } }) otherRequests = emptyList()
-        val (owner, repo) = githubOwnerRepo ?: return@LaunchedEffect
-        if (repositoryAccess != RepositoryAccess.Admin) return@LaunchedEffect
-        // A failed reload keeps the rows shown, so a retry stays possible during an outage.
-        (GitHubConnection.openDeviceRequests(context, owner, repo) as? GitHubResult.Success)?.value?.let { otherRequests = it }
-    }
-    fun shareKeyRequest() {
-        scope.launch {
-            runCatching { shareDeviceKeyRequest(context, project.projectId, project.name, githubOwnerRepo) }
-                .onFailure { output.add("Device key request", Output.needsYou("Couldn't send the request.", it.message ?: it::class.java.simpleName)) }
-        }
     }
     val localNetwork = rememberLocalNetworkPermission()
     LocalNetworkPermissionDialog(localNetwork)
@@ -175,7 +129,7 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
         runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }
             .onSuccess {
                 syncStatus = it
-                if (it.lastSyncError?.let(::syncErrorKind)?.offersRegisterDevice == true) accessCheck++
+                if (it.lastSyncError?.let(::syncErrorKind)?.isRefusal == true) accessCheck++
             }
     }
 
@@ -188,20 +142,12 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
         }
     }
     LifecycleResumeEffect(project.projectId) {
-        otherRequestsReload++
         accessCheck++
         val job = scope.launch { refreshSyncStatus() }
         onPauseOrDispose { job.cancel() }
     }
 
     LaunchedEffect(project.projectId, currentRemoteUrl) {
-        pubkeyLine = runCatching {
-            // This project's own key, not a device-wide one -- most git hosts (GitHub
-            // included) reject the same public key being registered as a deploy key on more
-            // than one repository, so a shared key would only ever actually work for
-            // whichever project registered it first.
-            withContext(Dispatchers.IO) { GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(project.projectId)) }
-        }.getOrElse { "" }
         refreshSyncStatus()
     }
 
@@ -266,14 +212,14 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                 Button(onClick = onSetUpSync, enabled = !isBusy, modifier = Modifier.padding(top = 16.dp)) { Text("Set up sync") }
             }
             syncStatus?.takeUnless { currentRemoteUrl.isNullOrBlank() }?.let { status ->
-                val lostAccess = signedInAsSomeoneElse && githubOwnerRepo != null &&
+                val lostAccess = signedIn && githubOwnerRepo != null &&
                     lostAccessToRepository(repositoryAccess, status)
-                // Removed, nothing here can fix it: no key to register, no request to send.
+                // Removed, nothing here can fix it: signing in again would change nothing.
                 val lastErrorKind = status.lastSyncError?.let(::syncErrorKind).takeUnless { lostAccess }
                 val line = if (lostAccess) {
-                    SyncStatusLine("Holder can't reach ${githubOwnerRepo?.first}'s repository any more.", needsYou = true)
+                    SyncStatusLine("Holder can't reach ${githubOwnerRepo.first}'s repository any more.", needsYou = true)
                 } else {
-                    syncStatusLine(status, nowSeconds, backgroundSync)
+                    syncStatusLine(status, nowSeconds, backgroundSync, onGitHub = githubOwnerRepo != null)
                 }
                 Text(
                     line.text,
@@ -281,20 +227,19 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                     color = if (line.needsYou) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 )
                 if (lostAccess) {
-                    val owner = githubOwnerRepo?.first
+                    val owner = githubOwnerRepo.first
                     Text(
                         "$owner may have removed you from the project, or deleted its repository. The cards already on " +
                             "this phone stay here, but they won't sync. If you think this is a mistake, ask $owner.",
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                    // GitHub hides the repository until a new invitation is accepted, so its link stays here.
                     Text(
-                        "If $owner has invited you again, accept on GitHub, then tap Sync now.",
+                        "If $owner has invited you again, open the file they sent, or accept on GitHub and then tap Sync now.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
-                    TextButton(onClick = { openUrlExternally(context, "https://github.com/${githubOwnerRepo?.first}/${githubOwnerRepo?.second}/invitations") }) {
+                    TextButton(onClick = { openUrlExternally(context, "https://github.com/${githubOwnerRepo.first}/${githubOwnerRepo.second}/invitations") }) {
                         Text("Open the invitation on GitHub")
                     }
                     // GitHub can't always tell removal apart. Sync now asks again (see refreshSyncStatus):
@@ -312,69 +257,42 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                         )
                     }
 
-                    // A GitHub remote's deploy key is something Holder registers automatically
-                    // (ensureProjectRepo/RecoverProjectScreen), never something a regular user is
-                    // expected to paste by hand -- so when it's this specific remote failing, the
-                    // real fix is re-running that same registration, not surfacing the raw device
-                    // key section above (which stays collapsed for a GitHub remote regardless, see
-                    // defaultShowDeviceKey). Covers exactly the case a pre-per-project-key-fix
-                    // project actually hits: a genuinely new key that was simply never registered.
-                    if (githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true && !signedInAsSomeoneElse) {
-                        val (owner, repo) = githubOwnerRepo
-                        Button(
-                            enabled = !isBusy,
-                            modifier = Modifier.padding(top = 8.dp),
-                            onClick = {
-                                runAction("Register device") {
-                                    when (val result = GitHubConnection.registerDeployKey(context, project.projectId, owner, repo)) {
-                                        is GitHubResult.Success -> {
-                                            val retry = HolderNative.pullGit(project.projectId)
-                                            if (retry.errorMessage == null) {
-                                                Output.done("Registered this device with GitHub, and pulled.")
-                                            } else {
-                                                Output.needsYou("Registered this device with GitHub, but the pull failed.", retry.errorMessage)
-                                            }
-                                        }
-                                        is GitHubResult.Failure -> {
-                                            offerKeyRequest = true
-                                            Output.needsYou("Couldn't register this device: ${githubErrorMessage(result.error)}")
+                    // GitHub refused: a sign-in is all it takes, unless this account isn't let in.
+                    if (githubOwnerRepo != null && lastErrorKind?.isRefusal == true) {
+                        val repository = "${githubOwnerRepo.first}/${githubOwnerRepo.second}"
+                        if (signedOut) {
+                            Text(
+                                "Sign in to GitHub as someone who can open $repository, and Holder does the rest.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            Button(
+                                enabled = !isBusy,
+                                modifier = Modifier.padding(top = 8.dp),
+                                onClick = {
+                                    runAction("Sign in", syncs = true) {
+                                        when (val connected = withContext(Dispatchers.Main) { GitHubConnection.connect(context, browserLauncher) }) {
+                                            is GitHubResult.Failure -> Output.needsYou("Couldn't sign in: ${githubErrorMessage(connected.error)}")
+                                            is GitHubResult.Success ->
+                                                if (connected.value.isSignedIn) syncNowOutput(HolderNative.gitSyncNow(project.projectId))
+                                                else Output.needsYou("GitHub didn't sign you in. Try again.")
                                         }
                                     }
-                                }
-                            },
-                        ) { Text(if (busyLabel == "Register device") "Registering…" else "Register device with GitHub") }
-                    }
-                    // Also while this device's request awaits confirmation: the sync that checks it
-                    // can fail for other reasons, such as no connection, and Retry must stay.
-                    val requestPending = githubOwnerRepo != null &&
-                        DeviceRequestStore.issueNumber(context, project.projectId, "${githubOwnerRepo.first}/${githubOwnerRepo.second}") != null
-                    if (signedInAsSomeoneElse && githubOwnerRepo != null && !lostAccess &&
-                        (lastErrorKind?.offersRegisterDevice == true || requestPending)
-                    ) {
-                        DeviceRequestOffer(project.projectId, githubOwnerRepo.first, githubOwnerRepo.second, repositoryAccess, onAdded = {
-                            val result = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) } }.getOrNull()
-                            if (result != null) output.add("Sync", syncNowOutput(result))
-                            refreshSyncStatus()
-                            addedCheck(result != null && result.pullAttempted && result.pullError == null, result?.pullError)
-                        })
-                    }
-                    if (offerKeyRequest || (githubOwnerRepo != null && lastErrorKind?.offersRegisterDevice == true)) {
-                        Text(
-                            if (signedInAsSomeoneElse) {
-                                "This repository belongs to ${githubOwnerRepo?.first}, so only they can add this " +
-                                    "device. Send them a device key request to add from their Holder."
-                            } else {
-                                "If someone else owns this repository, only they can add this device. " +
-                                    "Send them a device key request to add from their Holder."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                        Button(
-                            enabled = pubkeyLine.isNotBlank(),
-                            onClick = { shareKeyRequest() },
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) { Text("Send device key request") }
+                                },
+                            ) { Text(if (busyLabel == "Sign in") "Signing in…" else "Sign in to GitHub") }
+                            if (busyLabel == "Sign in") {
+                                TextButton(onClick = { scope.launch { GitHubConnection.cancelConnect() } }) { Text("Cancel sign-in") }
+                            }
+                        } else if (signedIn) {
+                            Text(
+                                refusedText(repository, repositoryAccess),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                            val settings = (githubStatus as? GitHubStatus.Connected)
+                                ?.takeIf { repositoryAccess?.canPush == true || it.login.equals(githubOwnerRepo.first, ignoreCase = true) }
+                            settings?.let { TextButton(onClick = { openUrlExternally(context, it.installationSettingsUrl) }) { Text("Manage repository access") } }
+                        }
                     }
                 }
 
@@ -412,18 +330,6 @@ fun GitSyncScreen(project: HolderProject, onBack: () -> Unit, onSetUpSync: () ->
                                     }
                                 },
                             ) { Text(if (busyLabel == "Pull") "Pulling…" else "Pull") }
-                        }
-                    }
-                }
-
-                // Other devices waiting to be added: someone is waiting, so it shows here, and the
-                // page where they're added is the project's Contributors.
-                if (githubOwnerRepo != null && repositoryAccess == RepositoryAccess.Admin) {
-                    deviceRequestsLine(otherRequests)?.let { line ->
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(line, modifier = Modifier.weight(1f))
-                            TextButton(onClick = onOpenContributors) { Text("Review") }
                         }
                     }
                 }

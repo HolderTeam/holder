@@ -52,7 +52,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
@@ -62,19 +64,13 @@ import team.holder.android.RecoveryTokenImportGlobalResult
 import team.holder.android.git.github.GitHubBackfill
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
-import team.holder.android.git.github.GitHubError
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
-import team.holder.android.git.github.RepositoryAccess
-import team.holder.android.git.github.canAddDevices
-import team.holder.android.ui.DeviceRequestOffer
-import team.holder.android.ui.addedCheck
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.OpenedFile
 import team.holder.android.contract.RecoveryTokenInvalidException
 import team.holder.android.readSmallTextFile
 import team.holder.android.ui.GitHubBackfillDialog
-import team.holder.android.ui.shareDeviceKeyRequest
 import team.holder.android.ui.githubCheckFailureReason
 import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.openUrlExternally
@@ -117,13 +113,9 @@ fun RecoverProjectScreen(
     var pullStatus by remember { mutableStateOf<String?>(null) }
     var pullError by remember { mutableStateOf<String?>(null) }
 
-    // GITHUB_INTEGRATION_ANDROID_PLAN.md's wiring point 3: only meaningful once a pull has
-    // actually failed against a github.com remote -- null otherwise, including the entire
-    // happy path where the pull just succeeds. Deliberately does not gate on
-    // GitHubConnection's connection status the way New Project's checkbox does (see the
-    // plan's "Contrast with point 2" note): a device recovering a GitHub-backed project has
-    // no alternative, so this section discovers and drives a GitHub connection from a cold
-    // start rather than requiring one already exist.
+    // Set once a pull has failed against a github.com remote: the project is there, but this
+    // account isn't signed in, or hasn't accepted its invitation yet. Null otherwise, including
+    // the whole happy path, where the import's own pull brings the cards.
     var githubOwnerRepo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var githubStatus by remember { mutableStateOf<GitHubStatus?>(null) }
     var githubBusy by remember { mutableStateOf(false) }
@@ -131,18 +123,13 @@ fun RecoverProjectScreen(
     // moved on, so Cancel also works during the status check before Connect exists.
     var githubRun by remember { mutableStateOf(0) }
     var githubError by remember { mutableStateOf<String?>(null) }
-    // Set only for GitHubError.RepositoryNotAccessible -- the friendly recovery route the
-    // plan's "Selective-repository installations" section designed: a direct link to where
-    // the user grants access, rather than just a generic error message.
+    // Where the repository's own owner lets Holder use it, when GitHub says it may not yet.
     var githubActionUrl by remember { mutableStateOf<String?>(null) }
     // Non-null only while the one-time "sync your existing projects?" offer is showing --
-    // see GitHubBackfill.checkAndMarkOfferedOnce, called from continueGithubRecovery below.
+    // see GitHubBackfill.checkAndMarkOfferedOnce, called from joinAndPull below.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
-    // Signed in as someone other than the repository's owner: only the owner can add this
-    // device, so the screen offers a device key request instead of registering.
-    var someoneElsesRepository by remember { mutableStateOf(false) }
-    // GitHub's answer on what the signed-in account may do with the repository.
-    var githubAccess by remember { mutableStateOf<RepositoryAccess?>(null) }
+    // The invitation the imported file named, to accept once signed in.
+    var invitationId by remember { mutableStateOf<Long?>(null) }
     val chooseKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         when (val opened = runCatching { readSmallTextFile(context, uri) }.getOrNull()?.let(OpenedFile::of)) {
@@ -155,10 +142,6 @@ fun RecoverProjectScreen(
             null -> {
                 token = ""
                 error = "Couldn't read that file."
-            }
-            is OpenedFile.DeviceRequest -> {
-                token = ""
-                error = "That file is a device request, not a recovery key. Open it from your Files or email app."
             }
             is OpenedFile.Refused -> {
                 token = ""
@@ -173,110 +156,79 @@ fun RecoverProjectScreen(
 
     val scope = rememberCoroutineScope()
 
-    suspend fun shareRequest(projectId: String, owner: String, repo: String) {
-        val name = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrNull()
-            ?.firstOrNull { it.projectId == projectId }?.name ?: repo
-        runCatching { shareDeviceKeyRequest(context, projectId, name, owner to repo) }
-            .onFailure { githubError = "Couldn't send the request: ${it.message ?: it::class.java.simpleName}" }
-    }
     val requestNotificationPermission = rememberSyncNotificationPermissionRequest()
 
-    /** Registers this device's key against [owner]/[repo] and retries the pull -- the
-     * "register device → resync" half of the plan's authorize → install → register →
-     * resync chain. Only reached once [githubStatus] is already [GitHubStatus.Connected]. */
-    suspend fun registerAndRetryPull(projectId: String, owner: String, repo: String) {
-        when (val keyResult = GitHubConnection.registerDeployKey(context, projectId, owner, repo)) {
-            is GitHubResult.Success -> {
-                runCatching {
-                    withContext(Dispatchers.IO) { HolderNative.pullGit(projectId) }
-                }.onSuccess { retried ->
-                    pullStatus = retried.status
-                    pullError = retried.errorMessage
-                }.onFailure { failure ->
-                    // The deploy key really was registered at this point -- worth being
-                    // explicit that this failure is something else, and worth actually
-                    // showing what, rather than a swallowed-exception generic message.
-                    githubError = "Registered this device, but the retry pull failed to run: " +
-                        (failure.message ?: failure::class.java.simpleName)
+    /** Fetches the project's cards, giving GitHub a moment: access it has just given can take a
+     * few seconds to work. */
+    suspend fun pull(projectId: String) {
+        for (wait in listOf(0L, 3_000L)) {
+            delay(wait)
+            runCatching { withContext(Dispatchers.IO) { HolderNative.pullGit(projectId) } }
+                .onSuccess { pulled ->
+                    pullStatus = pulled.status
+                    pullError = pulled.errorMessage
                 }
-            }
-            is GitHubResult.Failure -> {
-                val failure = keyResult.error
-                githubError = githubErrorMessage(failure)
-                githubActionUrl = (failure as? GitHubError.RepositoryNotAccessible)?.installationSettingsUrl
-            }
+                .onFailure { pullError = it.message ?: it::class.java.simpleName }
+            if (pullStatus == "succeeded") return
         }
+        githubError = "The project is open to you, but its cards couldn't be fetched. Try again in a moment."
     }
 
-    /** The full authorize → install → register → resync chain from one call, driving
-     * whatever the current status turns out to be -- see the plan's wiring point 3:
-     * "authorize → install → register device → resync all happen on this one screen... no
-     * detour through Settings." Checks status; if it's [GitHubStatus.NotConnected] or
-     * [GitHubStatus.AuthorizationRequired], runs [GitHubConnection.connect] when [connect]
-     * is set (a tap on Connect or Retry). Right after import it isn't: someone without
-     * GitHub, or who doesn't own the repository, sends a device key request instead, so
-     * sign-in waits to be chosen. Once [GitHubStatus.Connected], continues straight into
-     * [registerAndRetryPull]. [GitHubStatus.InstallationRequired] is left alone here --
-     * unlike Connect, "finish installing" opens a heavier one-time GitHub page and stays an
-     * explicit tap (`GitHubRecoverySection`'s own button), so a stale/failed attempt here
-     * never turns into a surprise repeated browser-switch on its own.
-     *
-     * One function, not two mutually-calling ones (an earlier draft tried a separate
-     * startGithubConnect calling back into this) -- Kotlin local functions can't
-     * forward-reference each other in a Composable body, and a single linear chain reads
-     * more clearly here anyway. Called right after a GitHub-eligible import failure, and by
-     * the explicit "check again"/"Retry" buttons alike. */
-    suspend fun continueGithubRecovery(projectId: String, owner: String, repo: String, connect: Boolean = true) {
+    /** Takes someone from the imported file to its cards: signs in when [connect] is set (a tap on
+     * Sign in), accepts their invitation, then pulls. Right after the import it isn't set, so the
+     * browser never opens by surprise. Joining needs only the sign-in: Holder's app is on the
+     * repository already, through its owner. */
+    suspend fun joinAndPull(projectId: String, owner: String, repo: String, connect: Boolean) {
         val run = ++githubRun
         githubError = null
         githubActionUrl = null
         githubBusy = true
-
-        val statusOutcome = runCatching { GitHubConnection.status(context) }
-        if (run != githubRun) return
-        var status = statusOutcome
-            .onFailure { githubError = it.message ?: "Could not check GitHub status" }
-            .getOrNull()
-        githubStatus = status
-
-        if (connect && (status is GitHubStatus.NotConnected || status is GitHubStatus.AuthorizationRequired)) {
-            val connectOutcome = runCatching { GitHubConnection.connect(context, browserLauncher) }
+        try {
+            var status = GitHubConnection.status(context)
             if (run != githubRun) return
-            connectOutcome.onFailure { failure -> githubError = failure.message ?: "Could not connect to GitHub" }
-            when (val connectResult = connectOutcome.getOrNull()) {
-                is GitHubResult.Success -> {
-                    status = connectResult.value
-                    requestNotificationPermission()
-                }
-                is GitHubResult.Failure -> githubError = githubErrorMessage(connectResult.error)
-                null -> {} // exception already recorded above
-            }
             githubStatus = status
-        }
-
-        // GitHub says whether this account can add devices: the owner's name in the URL can be
-        // an organisation's, or out of date after a rename.
-        val access = if (status is GitHubStatus.Connected) {
-            (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value
-        } else {
-            null
-        }
-        if (run != githubRun) return
-        githubAccess = access
-        if (status is GitHubStatus.Connected && !canAddDevices(access, status.login, owner)) {
-            someoneElsesRepository = true
-        } else if (status is GitHubStatus.Connected) {
-            // Idempotent (no-ops after the first real time) -- see
-            // GitHubBackfill.checkAndMarkOfferedOnce's doc comment on why it's safe and
-            // correct to call this from every place a screen learns status is Connected,
-            // not just one canonical trigger. The project being recovered right now is
-            // never a candidate itself: it already has a remote configured by this point.
-            GitHubBackfill.checkAndMarkOfferedOnce(context).let { eligible ->
-                if (eligible.isNotEmpty()) backfillCandidates = eligible
+            if (connect && (status is GitHubStatus.NotConnected || status is GitHubStatus.AuthorizationRequired)) {
+                val connected = GitHubConnection.connect(context, browserLauncher)
+                if (run != githubRun) return
+                status = when (connected) {
+                    is GitHubResult.Success -> connected.value
+                    is GitHubResult.Failure -> {
+                        githubError = githubErrorMessage(connected.error)
+                        return
+                    }
+                }
+                githubStatus = status
+                if (status.isSignedIn) requestNotificationPermission()
             }
-            registerAndRetryPull(projectId, owner, repo)
+            if (!status.isSignedIn) return
+            // One-time offer to put projects kept on this phone on GitHub too. This one is never
+            // among them: it has its remote already.
+            if (status is GitHubStatus.Connected) {
+                GitHubBackfill.checkAndMarkOfferedOnce(context).let { if (it.isNotEmpty()) backfillCandidates = it }
+            }
+            when (val joined = GitHubConnection.joinRepository(context, owner, repo, invitationId)) {
+                is GitHubResult.Failure -> if (run == githubRun) githubError = githubErrorMessage(joined.error)
+                is GitHubResult.Success -> {
+                    if (run != githubRun) return
+                    val login = GitHubConnection.signedInLogin(context)
+                    if (joined.value.canFetch) {
+                        pull(projectId)
+                    } else if (login.equals(owner, ignoreCase = true)) {
+                        // Their own repository: Holder just isn't allowed to use it.
+                        githubError = "Holder isn't allowed to use $owner/$repo yet. Open GitHub and add it to the repositories Holder may use."
+                        githubActionUrl = (status as? GitHubStatus.Connected)?.installationSettingsUrl
+                    } else {
+                        githubError = notJoinedText(login, joined.value)
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (run == githubRun) githubError = error.message ?: "Couldn't reach GitHub"
+        } finally {
+            if (run == githubRun) githubBusy = false
         }
-        if (run == githubRun) githubBusy = false
     }
 
     Scaffold(
@@ -360,8 +312,7 @@ fun RecoverProjectScreen(
                         githubOwnerRepo = null
                         githubStatus = null
                         githubError = null
-                        someoneElsesRepository = false
-                        githubAccess = null
+                        invitationId = OpenedFile.invitationIn(token)
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {
@@ -372,8 +323,8 @@ fun RecoverProjectScreen(
                                     result = imported
                                     pullStatus = imported.pullStatus
                                     pullError = imported.pullError
-                                    // Eligible for GitHub device-registration only once a pull
-                                    // was actually attempted against a real remote and failed
+                                    // GitHub comes into it only once a pull was actually
+                                    // attempted against a real remote and failed
                                     // -- the happy path (pullStatus == "succeeded") and the
                                     // no-remote-hint path both skip this entirely.
                                     if (imported.remoteHintPresent && imported.remoteConfigured &&
@@ -385,7 +336,7 @@ fun RecoverProjectScreen(
                                         val ownerRepo = remoteUrl?.let(::parseGitHubOwnerRepo)
                                         if (ownerRepo != null) {
                                             githubOwnerRepo = ownerRepo
-                                            continueGithubRecovery(imported.projectId, ownerRepo.first, ownerRepo.second, connect = false)
+                                            joinAndPull(imported.projectId, ownerRepo.first, ownerRepo.second, connect = false)
                                         }
                                     }
                                 },
@@ -436,8 +387,8 @@ fun RecoverProjectScreen(
                             !r.remoteHintPresent -> "It syncs as it did before."
                             !r.remoteConfigured -> "Holder couldn't set up syncing for it."
                             synced -> "Its cards are here, and it syncs."
-                            githubOwnerRepo != null && r.projectCreated -> "Its cards arrive once this device can sync. See below."
-                            githubOwnerRepo != null -> "It syncs again once this device can. See below."
+                            githubOwnerRepo != null && r.projectCreated -> "Its cards are on GitHub. One more step, below, and they're here."
+                            githubOwnerRepo != null -> "It syncs again once you're signed in. See below."
                             else -> "It couldn't sync yet."
                         }
                     summary?.let {
@@ -470,55 +421,23 @@ fun RecoverProjectScreen(
                 if (ownerRepo != null && pullStatus != "succeeded") {
                     val (owner, repo) = ownerRepo
 
-                    // Unlike SyncSettingsScreen, this screen drives its own multi-step recovery
-                    // chain (continueGithubRecovery) rather than just mirroring GitHubConnection
-                    // .statusFlow directly -- so it watches that Flow itself here, and re-runs
-                    // the chain once when it sees Connected arrive while still waiting on
-                    // installation. MainActivity forwards the Setup URL return (see
-                    // onFinishSetup below) into GitHubConnectionCoordinator, which is what
-                    // actually updates statusFlow -- this effect is just what turns that
-                    // update into finishing recovery, with no second button to press.
+                    // Coming back from GitHub with Holder's app now on their own account.
                     val coordinatorStatus by GitHubConnection.statusFlow.collectAsState()
                     LaunchedEffect(coordinatorStatus) {
                         if (githubStatus is GitHubStatus.InstallationRequired && coordinatorStatus is GitHubStatus.Connected) {
-                            continueGithubRecovery(r.projectId, owner, repo)
+                            joinAndPull(r.projectId, owner, repo, connect = false)
                         }
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-                    if (someoneElsesRepository) {
-                        Text("GitHub sync", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "This repository belongs to $owner, so only they can add this device. " +
-                                "Send them a device key request to add from their Holder.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                        DeviceRequestOffer(r.projectId, owner, repo, githubAccess, onAdded = {
-                            val retried = runCatching { withContext(Dispatchers.IO) { HolderNative.pullGit(r.projectId) } }
-                                .onSuccess { retried ->
-                                    pullStatus = retried.status
-                                    pullError = retried.errorMessage
-                                }
-                                .getOrNull()
-                            addedCheck(retried?.status == "succeeded", retried?.errorMessage)
-                        })
-                        Button(
-                            modifier = Modifier.padding(top = 8.dp),
-                            onClick = {
-                                githubError = null
-                                scope.launch { shareRequest(r.projectId, owner, repo) }
-                            },
-                        ) { Text("Send device key request") }
-                        githubError?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    } else GitHubRecoverySection(
+                    JoinSection(
+                        owner = owner,
                         status = githubStatus,
                         busy = githubBusy,
                         error = githubError,
                         actionUrl = githubActionUrl,
-                        onConnect = { scope.launch { continueGithubRecovery(r.projectId, owner, repo) } },
+                        ownRepository = GitHubConnection.signedInLogin(context).equals(owner, ignoreCase = true),
+                        onSignIn = { scope.launch { joinAndPull(r.projectId, owner, repo, connect = true) } },
                         onCancel = {
                             githubRun++
                             githubBusy = false
@@ -531,20 +450,8 @@ fun RecoverProjectScreen(
                                 openUrlExternally(context, "$installUrl/installations/new?state=$state")
                             }
                         },
-                        onCheckInstallation = { scope.launch { continueGithubRecovery(r.projectId, owner, repo) } },
-                        onRetry = { scope.launch { continueGithubRecovery(r.projectId, owner, repo) } },
+                        onRetry = { scope.launch { joinAndPull(r.projectId, owner, repo, connect = false) } },
                     )
-                    if (!someoneElsesRepository) {
-                        Text(
-                            "No GitHub account, or someone else owns this repository? Send its owner a " +
-                                "device key request instead.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 16.dp),
-                        )
-                        TextButton(onClick = { scope.launch { shareRequest(r.projectId, owner, repo) } }) {
-                            Text("Send device key request")
-                        }
-                    }
 
                     backfillCandidates?.let { candidates ->
                         GitHubBackfillDialog(
@@ -558,72 +465,52 @@ fun RecoverProjectScreen(
     }
 }
 
-/**
- * The device-registration half of GITHUB_INTEGRATION_ANDROID_PLAN.md's wiring point 3:
- * authorize (if needed) -> finish installing (if needed) -> register this device -> retry
- * the pull, all from this one section. [status] null means "not checked yet" (shown as a
- * brief loading state, not a fifth [GitHubStatus]); [RecoverProjectScreen] only shows this
- * section at all once it already knows the failed remote is a GitHub one.
- */
+/** Gets someone from an imported project to its cards on GitHub: sign in, and the rest happens
+ * by itself. [status] null means it hasn't been checked yet. [ownRepository] when the repository
+ * is the signed-in account's own, which Holder's app must be allowed to use. */
 @Composable
-private fun GitHubRecoverySection(
+private fun JoinSection(
+    owner: String,
     status: GitHubStatus?,
     busy: Boolean,
     error: String?,
     actionUrl: String?,
-    onConnect: () -> Unit,
+    ownRepository: Boolean,
+    onSignIn: () -> Unit,
     onCancel: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onFinishSetup: (String) -> Unit,
-    onCheckInstallation: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    Text("GitHub sync", style = MaterialTheme.typography.titleMedium)
-    Text(
-        when (status) {
-            null -> "Checking GitHub..."
-            GitHubStatus.NotConnected, is GitHubStatus.AuthorizationRequired ->
-                "This project syncs through GitHub. If the repository is yours, connect your " +
-                    "GitHub account to add this device."
-            is GitHubStatus.InstallationRequired ->
-                "Signed in to GitHub -- one more step is needed before this device can sync."
-            is GitHubStatus.Connected -> "Registering this device with GitHub..."
-            is GitHubStatus.Unchecked ->
-                "Your GitHub sign-in is saved, but Holder couldn't check it " +
-                    "(${githubCheckFailureReason(status.reason)}). Retry once you're online."
-        },
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 4.dp),
-    )
+    val signedOut = status is GitHubStatus.NotConnected || status is GitHubStatus.AuthorizationRequired
+    Text(if (signedOut) "Sign in to get the cards" else "Getting the cards", style = MaterialTheme.typography.titleMedium)
+    val explanation = when {
+        status == null -> "Checking GitHub…"
+        signedOut -> "This project is shared through $owner's GitHub. Sign in with the GitHub account $owner invited, and " +
+            "Holder does the rest. If the project is yours, sign in as $owner."
+        status is GitHubStatus.Unchecked -> "Your GitHub sign-in is saved, but Holder couldn't check it " +
+            "(${githubCheckFailureReason(status.reason)}). Try again once you're online."
+        busy -> "Joining the project…"
+        else -> null
+    }
+    explanation?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp)) }
 
     when {
         busy -> Row(modifier = Modifier.padding(top = 12.dp)) {
             CircularProgressIndicator()
-            TextButton(onClick = onCancel) { Text("Cancel sign-in") }
+            if (signedOut) TextButton(onClick = onCancel) { Text("Cancel sign-in") }
         }
         status == null -> {}
-        status is GitHubStatus.InstallationRequired -> {
-            Button(onClick = { onFinishSetup(status.installUrl) }, modifier = Modifier.padding(top = 8.dp)) {
-                Text("Finish installing Holder Project Setup")
-            }
-            TextButton(onClick = onCheckInstallation) { Text("Check installation") }
+        signedOut -> Button(onClick = onSignIn, modifier = Modifier.padding(top = 8.dp)) { Text("Sign in to GitHub") }
+        ownRepository && status is GitHubStatus.InstallationRequired -> {
+            Button(onClick = { onFinishSetup(status.installUrl) }, modifier = Modifier.padding(top = 8.dp)) { Text("Open GitHub") }
+            TextButton(onClick = onRetry) { Text("Try again") }
         }
-        status is GitHubStatus.NotConnected || status is GitHubStatus.AuthorizationRequired ->
-            Button(onClick = onConnect, modifier = Modifier.padding(top = 8.dp)) { Text("Connect to GitHub") }
-        status is GitHubStatus.Unchecked -> TextButton(onClick = onRetry) { Text("Retry") }
         actionUrl != null -> {
-            // Connected, but registration hit GitHubError.RepositoryNotAccessible -- the
-            // friendly recovery route: a direct link to grant access, not just a retry.
-            Button(onClick = { onOpenUrl(actionUrl) }, modifier = Modifier.padding(top = 8.dp)) {
-                Text("Grant access on GitHub")
-            }
-            TextButton(onClick = onRetry) { Text("Retry") }
+            Button(onClick = { onOpenUrl(actionUrl) }, modifier = Modifier.padding(top = 8.dp)) { Text("Open GitHub") }
+            TextButton(onClick = onRetry) { Text("Try again") }
         }
-        error != null ->
-            // Connected, but the last registration/retry attempt itself failed for some
-            // other reason (rate limited, network error, ...) -- offer a plain retry.
-            TextButton(onClick = onRetry) { Text("Retry") }
-        else -> {}
+        else -> TextButton(onClick = onRetry) { Text("Try again") }
     }
 }

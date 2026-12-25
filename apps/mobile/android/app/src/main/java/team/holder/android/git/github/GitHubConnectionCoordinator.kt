@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.browser.auth.AuthTabIntent
 import java.util.concurrent.TimeUnit
-import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -981,7 +980,7 @@ object GitHubConnectionCoordinator {
 
     // ================= refresh / single-flight / access-token cache =================
 
-    /** The gate every direct GitHub REST call (createRepository/registerDeployKey/
+    /** The gate every direct GitHub REST call (createRepository/repositoryAccess/
      * listInstallations/etc.) goes through -- never called with a bare, unmanaged access
      * token. If there is no stored credential at all, returns [GitHubError.AuthorizationRequired]
      * without ever touching the network. */

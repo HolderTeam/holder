@@ -12,10 +12,28 @@ class OpenedFileTest {
     @Test
     fun aMessageIsSortedByTheTypeItDeclares() {
         val key = message("recovery.key")
-        val request = message("device.request")
 
         assertEquals(OpenedFile.RecoveryKey(key), OpenedFile.of(key))
-        assertEquals(OpenedFile.DeviceRequest(request), OpenedFile.of(request))
+    }
+
+    @Test
+    fun aDeviceRequestFromAnEarlierHolderSaysWhatToDoInstead() {
+        val refused = OpenedFile.of(message("device.request")) as OpenedFile.Refused
+        assertTrue(refused.reason, refused.reason.contains("Share the project with the person instead"))
+    }
+
+    @Test
+    fun aFileNamesTheInvitationOfWhoeverItsFor_besideItsOwnContents() {
+        val file = message("recovery.key", """{"cipher": {"name": "aes-256-gcm"}}""")
+        val named = OpenedFile.withInvitation(file, 314159265)
+        assertEquals(314159265L, OpenedFile.invitationIn(named))
+        assertTrue(OpenedFile.of(named) is OpenedFile.RecoveryKey)
+        assertTrue(named.contains("aes-256-gcm"))
+        // Someone who can already push has none to accept.
+        assertEquals(file, OpenedFile.withInvitation(file, null))
+        for (none in listOf(file, "not json", message("recovery.key", """{"github_invitation_id": "7"}"""), message("recovery.key", """{"github_invitation_id": 0}"""))) {
+            assertEquals(none, null, OpenedFile.invitationIn(none))
+        }
     }
 
     @Test

@@ -69,7 +69,6 @@ import team.holder.android.diagnostics.ACTION_OPEN_DIAGNOSTICS
 import team.holder.android.editor.EditorRecoveryStore
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.editor.RecoveryReplay
-import team.holder.android.git.DeviceKeyRequest
 import team.holder.android.git.backup.RestoreOffer
 import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotScheduler
@@ -85,7 +84,6 @@ import team.holder.android.sync.ACTION_OPEN_PROJECT_CONTRIBUTORS
 import team.holder.android.sync.EXTRA_PROJECT_ID
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.ui.CenteredMessage
-import team.holder.android.ui.DeviceKeyApprovalDialog
 import team.holder.android.ui.ProjectPickerDialog
 import team.holder.android.ui.screens.AboutSettingsScreen
 import team.holder.android.ui.screens.AddConnectionScreen
@@ -134,7 +132,6 @@ import team.holder.android.ui.theme.HolderTheme
 
 private const val KEY_AUTH_TAB_OUTSTANDING_ATTEMPT_ID = "authTabOutstandingAttemptId"
 private const val KEY_PENDING_RECOVERY_TOKEN = "pendingRecoveryToken"
-private const val KEY_PENDING_DEVICE_KEY_REQUESTS = "pendingDeviceKeyRequests"
 private const val KEY_PENDING_SHARED_TEXT = "pendingSharedText"
 private const val KEY_PENDING_SHARED_FILES = "pendingSharedFiles"
 private const val KEY_PENDING_NEW_CARD_SHORTCUT = "pendingNewCardShortcut"
@@ -193,12 +190,6 @@ class MainActivity : ComponentActivity() {
     // writable from onNewIntent, which runs outside the setContent{} composition entirely.
     private var pendingRecoveryToken by mutableStateOf<String?>(null)
 
-    // Device request messages (.holder) opened the same way, for the repository owner to approve
-    // one after another; see DeviceKeyApprovalDialog. A list, so opening several at once loses none.
-    // Device request messages waiting for the person, as their files hold them: core reads each
-    // when it's shown, once the store is open.
-    private var pendingDeviceKeyRequests by mutableStateOf<List<String>>(emptyList())
-
     // Set from another app's Share action (see the SEND/SEND_MULTIPLE intent-filters in
     // AndroidManifest.xml) -- mirrors pendingRecoveryToken exactly, same onCreate/onNewIntent
     // shape, same reason it's a plain mutableStateOf field rather than composable state.
@@ -219,7 +210,7 @@ class MainActivity : ComponentActivity() {
     // pendingNewCardShortcut above.
     private var pendingOpenDiagnostics by mutableStateOf(false)
 
-    // The project whose Contributors page a device notification opens (see DeviceRequestCheck).
+    // The project whose Contributors page a device notification opens (see LostDeviceCheck).
     private var pendingOpenContributors by mutableStateOf<String?>(null)
 
     // Whether HolderNative.initialize has finished, set from onCreate's background open.
@@ -341,15 +332,6 @@ class MainActivity : ComponentActivity() {
                         coldStart = savedInstanceState == null,
                         pendingRecoveryToken = pendingRecoveryToken,
                         onRecoveryTokenHandled = { pendingRecoveryToken = null },
-                        pendingDeviceKeyRequest = pendingDeviceKeyRequests.firstOrNull()?.let { text ->
-                            remember(text) {
-                                runCatching { deviceKeyRequestFrom(text) }.onFailure { failure ->
-                                    Toast.makeText(this@MainActivity, failure.message ?: "Couldn't read that device request.", Toast.LENGTH_LONG).show()
-                                    pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1)
-                                }.getOrNull()
-                            }
-                        },
-                        onDeviceKeyRequestHandled = { pendingDeviceKeyRequests = pendingDeviceKeyRequests.drop(1) },
                         pendingSharedContent = pendingSharedContent,
                         // Each acts only on the share it names (compared by identity): a newer share
                         // that arrived meanwhile stays waiting.
@@ -390,10 +372,6 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_AUTH_TAB_OUTSTANDING_ATTEMPT_ID, authTabOutstandingAttemptId)
         outState.putString(KEY_PENDING_RECOVERY_TOKEN, pendingRecoveryToken)
-        outState.putStringArrayList(
-            KEY_PENDING_DEVICE_KEY_REQUESTS,
-            ArrayList(pendingDeviceKeyRequests),
-        )
         when (val shared = pendingSharedContent.takeUnless { sharedContentTaken }) {
             is PendingSharedContent.Text -> outState.putString(KEY_PENDING_SHARED_TEXT, shared.text)
             is PendingSharedContent.Files -> outState.putParcelableArrayList(KEY_PENDING_SHARED_FILES, ArrayList(shared.uris))
@@ -408,7 +386,6 @@ class MainActivity : ComponentActivity() {
      * file, a share or a shortcut still waiting. */
     private fun restorePending(state: Bundle) {
         pendingRecoveryToken = state.getString(KEY_PENDING_RECOVERY_TOKEN)
-        pendingDeviceKeyRequests = state.getStringArrayList(KEY_PENDING_DEVICE_KEY_REQUESTS).orEmpty()
         pendingSharedContent = state.getString(KEY_PENDING_SHARED_TEXT)?.let { PendingSharedContent.Text(it) }
             ?: BundleCompat.getParcelableArrayList(state, KEY_PENDING_SHARED_FILES, Uri::class.java)
                 ?.let { PendingSharedContent.Files(it) }
@@ -433,15 +410,12 @@ class MainActivity : ComponentActivity() {
         openContributorsIntentProject(intent)?.let { pendingOpenContributors = it }
     }
 
-    /** Sorts a file this activity was opened on into a device key request or a recovery token
-     * (see [OpenedFile]), and says so when it's neither. Does nothing for any other launch. */
+    /** Sorts a file this activity was opened on (see [OpenedFile]), and says so when it isn't a project's
+     * file. Does nothing for any other launch. */
     private fun takeOpenedFile(intent: Intent?) {
         val text = openedFileText(intent) ?: return
         fun tell(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         when (val opened = OpenedFile.of(text)) {
-            is OpenedFile.DeviceRequest -> if (opened.text !in pendingDeviceKeyRequests) {
-                pendingDeviceKeyRequests = pendingDeviceKeyRequests + opened.text
-            }
             is OpenedFile.RecoveryKey -> pendingRecoveryToken = opened.text
             is OpenedFile.Refused -> tell(opened.reason)
             OpenedFile.NotAMessage -> tell("This file isn't one Holder opens.")
@@ -612,8 +586,6 @@ private fun HolderNavHost(
     coldStart: Boolean = true,
     pendingRecoveryToken: String? = null,
     onRecoveryTokenHandled: () -> Unit = {},
-    pendingDeviceKeyRequest: DeviceKeyRequest? = null,
-    onDeviceKeyRequestHandled: () -> Unit = {},
     pendingSharedContent: PendingSharedContent? = null,
     onSharedContentTaken: (PendingSharedContent) -> Unit = {},
     onSharedContentHandled: (PendingSharedContent) -> Unit = {},
@@ -631,7 +603,7 @@ private fun HolderNavHost(
     // Read as the app opens, before the effects below handle and clear what's pending.
     val launchedWithRecoveryKey = remember { pendingRecoveryToken != null }
     val launchedWithSomewhereToGo = remember {
-        pendingRecoveryToken != null || pendingDeviceKeyRequest != null || pendingSharedContent != null ||
+        pendingRecoveryToken != null || pendingSharedContent != null ||
             pendingNewCardShortcut || pendingOpenDiagnostics || pendingOpenContributors != null
     }
 
@@ -718,10 +690,6 @@ private fun HolderNavHost(
         openedRecoveryToken = token
         navController.navigate("recover-project")
         onRecoveryTokenHandled()
-    }
-
-    pendingDeviceKeyRequest?.let { request ->
-        DeviceKeyApprovalDialog(request = request, onDismiss = onDeviceKeyRequestHandled)
     }
 
     // Shares text/URL/files straight into a new card, then jumps to it so the user can tidy
@@ -842,7 +810,7 @@ private fun HolderNavHost(
             ).show()
         }
         val session = HolderSettings.editorSession(context).first() ?: return@LaunchedEffect
-        val elsewhere = launchedWithSomewhereToGo || pendingRecoveryToken != null || pendingDeviceKeyRequest != null ||
+        val elsewhere = launchedWithSomewhereToGo || pendingRecoveryToken != null ||
             pendingSharedContent != null || pendingNewCardShortcut || pendingOpenDiagnostics || pendingOpenContributors != null
         val cardId = session.cardId ?: outcomes.firstOrNull { it.key == session.recoveryKey }?.cardId
         val exists = cardId != null && runCatching {
@@ -1065,7 +1033,7 @@ private fun HolderNavHost(
                     project = project,
                     onBack = { navController.popBackStack() },
                     onSetUpSync = { navController.navigate("projects/$projectId/set-up-sync") },
-                    onOpenContributors = { navController.navigate("projects/$projectId/share/contributors") },
+                    browserLauncher = githubBrowserLauncher,
                 )
             }
         }
@@ -1085,9 +1053,12 @@ private fun HolderNavHost(
                 browserLauncher = githubBrowserLauncher,
                 onBack = { navController.popBackStack() },
                 onAdvanced = { navController.navigate("projects/$projectId/settings/remote") },
-                // Into the project, leaving this page and the one that opened it behind.
-                onDone = {
+                // Back to sharing it, if that's what this was for; otherwise into the project,
+                // leaving this page and the one that opened it behind.
+                doneLabel = "Share it".takeIf { navController.previousBackStackEntry?.destination?.route == "projects/{projectId}/share" },
+                onDone = done@{
                     navController.popBackStack()
+                    if (navController.currentDestination?.route == "projects/{projectId}/share") return@done
                     navController.popBackStack()
                     if (navController.currentDestination?.route != "projects/{projectId}/cards") {
                         navController.navigate("projects/$projectId/cards")

@@ -89,8 +89,8 @@ sealed interface GitHubStatus {
     data class InstallationRequired(val installUrl: String) : GitHubStatus
 
     /** Token valid and a personal-account installation exists. The only state
-     * [GitHubConnection.createRepository]/[GitHubConnection.registerDeployKey]/
-     * [GitHubConnection.ensureProjectRepo] are expected to succeed from.
+     * [GitHubConnection.ensureProjectRepo] is expected to succeed from; joining someone
+     * else's repository needs only a sign-in ([isSignedIn]).
      * [installationSettingsUrl] is this installation's own settings page (e.g.
      * `https://github.com/settings/installations/{id}`) -- usable to drive a "Manage GitHub
      * repository access" link in Settings even outside any error path. */
@@ -104,4 +104,8 @@ sealed interface GitHubStatus {
      * check has succeeded in this run, a later failed one keeps that result and records the
      * error in [GitHubConnection.lastStatusCheckError] instead. */
     data class Unchecked(val reason: GitHubError) : GitHubStatus
+
+    /** Signed in and checked, whether or not Holder's app is installed on the account: enough to
+     * join and sync a project someone else shared. */
+    val isSignedIn: Boolean get() = this is Connected || this is InstallationRequired
 }
