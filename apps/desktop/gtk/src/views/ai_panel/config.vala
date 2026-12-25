@@ -615,7 +615,7 @@ public class AiConfigPanelView : Object {
         if (has_plan) {
             plan_view.attach(row);
             plan_view.refresh.begin();
-            var key_heading = new Gtk.Label("API Key") { xalign = 0.0f };
+            var key_heading = new Gtk.Label("Or use an OpenAI API key") { xalign = 0.0f };
             key_heading.add_css_class("caption-heading");
             row.append(key_heading);
         }

@@ -31,7 +31,7 @@ internal class AiProviderPlanView : Object {
         this.launcher = launcher;
         this.scheduler = scheduler;
         root = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
-        var title = new Gtk.Label("OAuth") { xalign = 0.0f };
+        var title = new Gtk.Label("Use your ChatGPT subscription") { xalign = 0.0f };
         title.add_css_class("caption-heading");
         root.append(title);
         status = new Gtk.Label("") { xalign = 0.0f, wrap = true };
