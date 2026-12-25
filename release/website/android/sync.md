@@ -35,8 +35,8 @@ narrow: true
       Most people don't want to think about Git hosts, access tokens, or SSH keys. Settings → Sync has a "Connect"
       button that signs you into GitHub and installs a small, purpose-built GitHub App (Holder Project Setup) —
       Device Flow is never used, and the app never sees your GitHub password. Once that's done, creating a new
-      project with the default options is enough: Holder creates a private repository for it, registers this
-      device's own key against it, and pushes and pulls in the background from then on.
+      project with the default options is enough: Holder creates a private repository for it, and pushes and pulls
+      in the background from then on, as the GitHub account you signed in with.
     </p>
     <p>
       You never need a GitHub account to just use Holder locally — this is entirely optional, and a project only
@@ -74,11 +74,28 @@ narrow: true
 
 <section class="section">
   <div class="section-head">
+    <h2>Working on a project with someone</h2>
+    <p>
+      Open the project's Share project page, type the other person's GitHub username, choose a password for the file
+      and tap Invite. Holder invites them on GitHub and opens the share sheet with the project's file. Send the
+      password some other way, never with the file.
+    </p>
+    <p>
+      They open the file in Holder, on a phone or a computer, enter the password and sign in to GitHub. Holder
+      accepts the invitation and brings the cards. That's all: there is nothing to approve afterwards, on any of
+      their devices. Changes carry the name of whoever made them. You can take someone's access away from See
+      contributors; what they already downloaded stays with them.
+    </p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
     <h2>Using your own Git server instead</h2>
     <p>
       GitHub is the paved road, not the only road. Every project's own Project Sync screen has a plain "Remote
       repository" field you can point at any Git URL — a self-hosted server, GitLab, Bitbucket, whatever you
-      already use. A "See device key" toggle reveals this device's own SSH key for that specific project (each
+      already use. "Show device key", on the project's settings page, reveals this device's own SSH key for that specific project (each
       project gets its own key, since most Git hosts, GitHub included, won't let the same key act as a deploy key
       on two different repositories), ready to paste in wherever your Git host wants a deploy key.
     </p>
@@ -92,9 +109,9 @@ narrow: true
       If a device already has the project's own history somewhere reachable, connecting it to the same remote and
       pulling is enough. Settings → Import Project (or the same option on an empty project list) exists for a
       slightly different case: you have a recovery key — exported earlier from the Project Sync screen's
-      Encryption recovery section — and want to open that project on a device that doesn't have it yet. Paste the
-      key and its PIN, and Holder either recreates the project fresh or re-registers this device's own key,
-      whichever the situation calls for.
+      Encryption recovery section — and want to open that project on a device that doesn't have it yet. Open
+      its file, or paste the key, and enter its password. If the project is on GitHub, sign in and Holder brings its
+      cards.
     </p>
   </div>
 </section>
