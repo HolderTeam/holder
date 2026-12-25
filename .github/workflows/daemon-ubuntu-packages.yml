@@ -42,7 +42,7 @@ jobs:
     needs: resolve
     runs-on: ubuntu-24.04
     container: ${{ needs.resolve.outputs.image }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     # The lock spans cache restore, build and save, including concurrent callers.
     concurrency:
       group: ${{ needs.resolve.outputs.key }}-${{ github.ref }}
