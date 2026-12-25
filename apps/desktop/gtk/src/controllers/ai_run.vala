@@ -16,6 +16,10 @@ public class AiRunController : Object {
     private string current_run_model = "";
     private string current_run_router_model = "";
     private int current_run_prompt_chars = 0;
+    // What the current run has added to its conversation. The daemon stores a reply only when it is
+    // complete, so this is needed to show the conversation again after looking at another one.
+    private string current_run_prompt = "";
+    private StringBuilder current_run_output = new StringBuilder();
     private Gee.ArrayList<AiRunnerInfo> last_rendered_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public signal void status_changed(string text);
@@ -95,7 +99,9 @@ public class AiRunController : Object {
             if (request_serial != transcript_request_serial) {
                 return;
             }
-            replace_output_requested(render_transcript(messages));
+            replace_output_requested(is_running_in(current_thread.thread_id)
+                ? render_running_transcript(messages)
+                : render_transcript(messages));
         } catch (Error e) {
             if (request_serial != transcript_request_serial) {
                 return;
@@ -232,11 +238,19 @@ public class AiRunController : Object {
             return;
         }
 
+        reset_current_run_metadata();
+        current_run_thread_id = thread_id;
+        current_run_runner_id = selected_runner_id ?? "";
+        current_run_model = selected_model_name ?? "";
+        current_run_prompt_chars = prompt.length;
+        current_run_prompt = prompt;
+        ai_run_in_flight = true;
         // A transcript still loading would replace the prompt and reply.
         transcript_request_serial++;
-        append_output_requested("You", prompt);
+        shown_thread_id = thread_id;
+        append_run_output("You", prompt);
         clear_prompt_requested();
-        append_output_requested("Assistant", "");
+        append_run_output("Assistant", "");
         activity_requested(
             "action.ai.run.start",
             "Started AI run",
@@ -251,12 +265,6 @@ public class AiRunController : Object {
                              false)
         );
 
-        reset_current_run_metadata();
-        current_run_thread_id = thread_id;
-        current_run_runner_id = selected_runner_id ?? "";
-        current_run_model = selected_model_name ?? "";
-        current_run_prompt_chars = prompt.length;
-        ai_run_in_flight = true;
         set_send_enabled_requested(false);
         status_changed("Running AI...");
         bool received_done = false;
@@ -290,7 +298,7 @@ public class AiRunController : Object {
             if (!received_done) {
                 throw new IOError.FAILED("AI run interrupted: the stream closed before the run finished.");
             }
-            append_output_chunk_requested("\n");
+            append_run_chunk("\n");
             activity_requested(
                 "result.ai.run_complete",
                 "AI run complete",
@@ -298,12 +306,19 @@ public class AiRunController : Object {
                 current_card != null ? current_card.card_id : null,
                 build_current_run_details(true)
             );
-            yield main_controller.reload_ai_threads_for_project(current_project.project_id, thread_id);
-            refresh_selected_thread_output.begin();
+            // Stay where the person is now, which may be another thread or project.
+            var project = main_controller.get_current_project();
+            if (project != null && project.project_id == current_project.project_id) {
+                yield main_controller.reload_ai_threads_for_project(
+                    project.project_id, shown_thread_id == thread_id ? thread_id : null
+                );
+            }
+            ai_run_in_flight = false;
+            if (shown_thread_id == thread_id) refresh_selected_thread_output.begin();
             status_changed("AI run complete");
         } catch (Error e) {
             status_changed("AI run failed");
-            append_output_requested("System", "AI run failed: %s".printf(e.message));
+            append_run_output("System", "AI run failed: %s".printf(e.message));
             activity_requested(
                 "result.ai.run_failed",
                 "AI run failed: %s".printf(e.message),
@@ -360,13 +375,13 @@ public class AiRunController : Object {
         update_current_run_metadata(data);
         switch (event_name) {
             case "chunk":
-                append_output_chunk_requested(json_string_member_or_empty(data, "delta"));
+                append_run_chunk(json_string_member_or_empty(data, "delta"));
                 break;
             case "progress":
                 var message = json_string_member_or_empty(data, "message");
                 var target = describe_run_target(data);
                 if (message.length > 0) {
-                    append_output_requested(
+                    append_run_output(
                         "System",
                         target.length > 0 ? "%s (%s)".printf(message, target) : message
                     );
@@ -379,14 +394,14 @@ public class AiRunController : Object {
                 if (error.length > 0) {
                     detail += ": " + error;
                 }
-                append_output_requested("System", detail);
+                append_run_output("System", detail);
                 break;
             case "failed":
                 break;
             case "done":
                 var model_done = describe_run_target(data);
                 if (model_done.length > 0) {
-                    append_output_requested("System", "Completed with %s".printf(model_done));
+                    append_run_output("System", "Completed with %s".printf(model_done));
                 }
                 break;
             case "router_result":
@@ -405,6 +420,38 @@ public class AiRunController : Object {
             return "";
         }
         return obj.get_string_member(key);
+    }
+
+    private bool is_running_in(string thread_id) {
+        return ai_run_in_flight && current_run_thread_id == thread_id;
+    }
+
+    private bool shows_current_run() {
+        return current_run_thread_id == "" || shown_thread_id == current_run_thread_id;
+    }
+
+    private void append_run_output(string role, string text) {
+        if (current_run_output.len > 0) current_run_output.append("\n\n");
+        current_run_output.append("%s:\n%s".printf(role, text));
+        if (shows_current_run()) append_output_requested(role, text);
+    }
+
+    private void append_run_chunk(string text) {
+        current_run_output.append(text);
+        if (shows_current_run()) append_output_chunk_requested(text);
+    }
+
+    // The stored conversation up to the prompt being answered, then the run so far.
+    private string render_running_transcript(Gee.List<AiMessage> messages) {
+        var end = messages.size;
+        for (int i = messages.size - 1; i >= 0; i--) {
+            if (messages[i].role == "user" && messages[i].content == current_run_prompt) {
+                end = i;
+                break;
+            }
+        }
+        var earlier = render_transcript(messages.slice(0, end));
+        return earlier.length > 0 ? earlier + "\n\n" + current_run_output.str : current_run_output.str;
     }
 
     private string render_transcript(Gee.List<AiMessage> messages) {
@@ -502,6 +549,8 @@ public class AiRunController : Object {
         current_run_model = "";
         current_run_router_model = "";
         current_run_prompt_chars = 0;
+        current_run_prompt = "";
+        current_run_output.truncate();
     }
 
     private string message_role_label(string role) {

@@ -483,6 +483,72 @@ private void test_show_selected_thread_loads_only_a_different_thread() {
     assert(transcript == "");
 }
 
+// Follows the reply box: what it was set to, and what was added since.
+private class ShownOutput : Object {
+    public string text = "";
+
+    public ShownOutput(HolderLinux.AiRunController controller) {
+        controller.replace_output_requested.connect((value) => { text = value; });
+        controller.append_output_chunk_requested.connect((value) => { text += value; });
+        controller.append_output_requested.connect((role, value) => {
+            text += "%s%s:\n%s".printf(text.length > 0 ? "\n\n" : "", role, value);
+        });
+    }
+}
+
+private void check_reply_after_switching_threads(bool switch_back) {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    var asked = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.thread = asked;
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+    bool finished = false;
+    controller.status_changed.connect((text) => { if (text == "AI run complete") finished = true; });
+
+    string on_return = "";
+    api.between_chunks = () => {
+        ctx.thread = new HolderLinux.AiThreadSummary("t2", "p1", "Other", 1, 1);
+        ctx.transcript_messages.clear();
+        controller.show_selected_thread();
+        assert(wait_for_condition(() => shown.text == ""));
+        if (switch_back) {
+            // By now the daemon has stored the prompt, but not the reply.
+            ctx.thread = asked;
+            ctx.transcript_messages.add(
+                new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "before", 1));
+            ctx.transcript_messages.add(
+                new HolderLinux.AiMessage("m2", "t1", "user", "local", null, null, "prompt", 2));
+            controller.show_selected_thread();
+            assert(wait_for_condition(() => shown.text.contains("hello")));
+            on_return = shown.text;
+        }
+        return Source.REMOVE;
+    };
+
+    controller.on_send_clicked("prompt");
+    assert(wait_for_condition(() => finished));
+    if (switch_back) {
+        assert(on_return == "You:\nbefore\n\nYou:\nprompt\n\nAssistant:\nhello");
+        assert(ctx.thread.thread_id == "t1");
+    } else {
+        // Neither the reply nor the end of the run disturbs the other conversation.
+        assert(shown.text == "");
+        assert(ctx.thread.thread_id == "t2");
+        assert(ctx.reload_threads_calls == 1);
+    }
+}
+
+private void test_a_reply_stays_out_of_another_thread() {
+    check_reply_after_switching_threads(false);
+}
+
+private void test_a_running_reply_is_shown_again_on_return() {
+    check_reply_after_switching_threads(true);
+}
+
 private void test_refresh_selected_thread_output_covers_system_default_and_provider_only_headings() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -1069,6 +1135,8 @@ int main(string[] args) {
         "/ai_run/show_selected_thread_loads_only_a_different_thread",
         test_show_selected_thread_loads_only_a_different_thread
     );
+    Test.add_func("/ai_run/reply_stays_out_of_another_thread", test_a_reply_stays_out_of_another_thread);
+    Test.add_func("/ai_run/running_reply_shown_on_return", test_a_running_reply_is_shown_again_on_return);
     Test.add_func(
         "/ai_run/refresh_selected_thread_output_discards_stale_failure_result",
         test_refresh_selected_thread_output_discards_stale_failure_result

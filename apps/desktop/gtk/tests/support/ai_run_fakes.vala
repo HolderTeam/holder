@@ -15,6 +15,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
     public bool fail_pull = false;
     public bool fail_stream = false;
     public bool slow_stream = false;
+    public SourceFunc? between_chunks = null;
     public bool emit_progress = false;
     public bool emit_progress_empty = false;
     public bool emit_fallback = false;
@@ -345,6 +346,11 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
             chunk_obj.set_string_member("delta", "hello");
         }
         on_event("chunk", chunk_obj);
+
+        if (between_chunks != null) {
+            between_chunks();
+            on_event("chunk", chunk_obj);
+        }
 
         if (emit_progress) {
             var progress_obj = new Json.Object();
