@@ -146,11 +146,13 @@ TEST_CASE("GitHub repositories are reached as the person signed in", "[github][s
   CHECK(author->name == "bob");
   CHECK(author->email == "2+bob@users.noreply.github.com");
   CHECK_FALSE(github::signed_in_author(sign_in, "git@gitlab.com:alice/notes.git"));
-  CHECK_FALSE(github::signed_in_author(sign_in, ""));
+  // One only here may be shared later, and then shows who wrote it from the start.
+  CHECK(github::signed_in_author(sign_in, "").value().name == "bob");
 
   sign_in.sign_out();
   CHECK_FALSE(credentials->signed_in_url(address));
   CHECK_FALSE(github::signed_in_author(sign_in, address));
+  CHECK_FALSE(github::signed_in_author(sign_in, ""));
   git_libgit2_shutdown();
 }
 

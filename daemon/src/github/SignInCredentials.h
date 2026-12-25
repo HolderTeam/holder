@@ -19,8 +19,9 @@ std::shared_ptr<git::GitCredentialProvider> sign_in_credentials(
 );
 
 // The person signed in, as the author of changes to a project on GitHub, so that the others can see
-// who made them. The address is the one GitHub gives accounts for this: it links to them without
-// showing their own. Nothing for projects anywhere else, or when nobody is signed in.
+// who made them, or to one that isn't anywhere yet, for when it's shared. The address is the one
+// GitHub gives accounts for this: it links to them without showing their own. Nothing for projects
+// on another host, or when nobody is signed in.
 std::optional<git::CommitAuthor> signed_in_author(
     GitHubSignIn& sign_in,
     const std::string& remote_url

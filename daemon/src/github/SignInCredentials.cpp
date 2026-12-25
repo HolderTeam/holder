@@ -76,7 +76,7 @@ std::optional<git::CommitAuthor> signed_in_author(
     GitHubSignIn& sign_in,
     const std::string& remote_url
 ) {
-  if (!github_repository(remote_url)) return std::nullopt;
+  if (!remote_url.empty() && !github_repository(remote_url)) return std::nullopt;
   // Still them when GitHub wants them to sign in again.
   const auto signed_in = sign_in.account();
   if (!signed_in) return std::nullopt;
