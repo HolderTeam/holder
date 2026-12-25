@@ -94,6 +94,7 @@ def expected(transport, project, ids, index, linked=(), cards=CARDS):
     rarities = {row["term"]: rarity(stats["counted_cards"], row["cards"]) for row in stats["terms"]}
     length = read["tokens"][-1]["end"] if read["tokens"] else 1
     ranked = []
+    named_in_title = set()
     for e, hit in found.items():
         kind, what = sources[e]
         name = what if kind == "tag" else what[1]
@@ -105,6 +106,9 @@ def expected(transport, project, ids, index, linked=(), cards=CARDS):
                 spans["body"].append({"start": start - body_start, "end": end - body_start})
         ranked.append((not hit.exact, -score(hit.occurrences, entries[e].stems, rarities, title_end, length),
                        hit.occurrences[0][0], name, kind, what, hit.exact, spans))
+        if kind == "tag" and any(exact and start < title_end for (start, _), exact in
+                                 zip(hit.occurrences, hit.exacts, strict=True)):
+            named_in_title.add(what)
     ranked.sort(key=lambda row: row[:4])
     similar = transport.call("find_similar_cards", request={
         "project_id": project, "card_id": card, "language": "en", "limit": 10, "budget_ms": 2000})
@@ -124,9 +128,10 @@ def expected(transport, project, ids, index, linked=(), cards=CARDS):
     out["tags"] += [{"tag": tag, "found_by": "similar", "exact": False, "score": 0, "title": [], "body": [],
                      "similar_cards": cards_with} for tag, (_, cards_with) in sorted(shared.items())
                     if tag not in mentioned]
-    # Similar cards' tags first, those also mentioned before the others; the rest stay as ranked.
-    out["tags"].sort(key=lambda row: (row["tag"] not in mentioned, -shared[row["tag"]][0]) if row["tag"] in shared
-                     else (2, 0))
+    # Mentioned and on similar cards, then named exactly in the title, then only on similar cards;
+    # the rest stay as ranked.
+    out["tags"].sort(key=lambda row: (0 if row["tag"] in mentioned else 2, -shared[row["tag"]][0])
+                     if row["tag"] in shared else (1 if row["tag"] in named_in_title else 3, 0))
     return out
 
 
@@ -191,19 +196,26 @@ def test_tags_of_similar_cards_match_the_reference(transport):
         for _ in range(6):
             cards.append((" ".join(generator.sample(words, 2)), " ".join(generator.choices([*words, "warm"], k=8))))
     cards.append(("Loaf", "Dough for bread, with flour, in the oven."))
+    cards.append(("Seed list", "Compost, soil, a spade and warm seed. #loaf #list"))
+    cards.append(("My list", "Soil, compost, seed and a spade."))
+    cards.append(("Lists", "Soil, compost, seed and a spade: a list."))
     project, ids = project_with_cards(transport, cards)
     for i, card in enumerate(ids[:12]):
         tags = [list(topics)[i // 6]] + (["weekend"] if i % 3 else [])
         for tag in tags[:0 if i in (0, 6) else None]:
             transport.call("add_card_tag", project_id=project, card_id=card, tag=tag)
     ways = set()
-    for index in (0, 6, 12, 1, 7):
+    for index in (0, 6, 12, 14, 15, 1, 7):
         result = suggest(transport, project, ids[index])
         assert result["complete"]
         check(result, expected(transport, project, ids, index, cards=cards))
         ways |= {(tag["found_by"], bool(tag["similar_cards"])) for tag in result["tags"]}
     assert {("vocabulary", True), ("similar", True)} <= ways
     assert suggest(transport, project, ids[12])["tags"][0]["tag"] == "bread"
+    # Named in the title, before a tag only similar cards carry.
+    assert [tag["tag"] for tag in suggest(transport, project, ids[14])["tags"][:2]] == ["list", "garden/beds"]
+    # An exact mention in the body doesn't count as the title's.
+    assert [tag["tag"] for tag in suggest(transport, project, ids[15])["tags"][:2]] == ["garden/beds", "list"]
 
 
 def test_suggestions_leave_out_linked_cards_and_keep_existing_links(transport):

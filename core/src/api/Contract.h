@@ -2302,8 +2302,9 @@ struct CardConnections {
                    ///< similar cards cover every live card. When false, ask again: once people's
                    ///< work is done, or for more cards.
   std::vector<SuggestedTag>
-      tags; ///< Tags the card doesn't carry yet, best first: those similar cards carry, the ones
-            ///< the card also mentions before the others, then the rest it mentions.
+      tags; ///< Tags the card doesn't carry yet, best first: those the card mentions and similar
+            ///< cards carry, then those its title mentions exactly, then the rest similar cards
+            ///< carry, then the rest it mentions.
   std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
 };
 

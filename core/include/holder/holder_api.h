@@ -3156,8 +3156,9 @@ typedef struct holder_card_connections {
                     cards cover every live card. When false, ask again: once people's work is done,
                     or for more cards. */
   holder_suggested_tag_list
-      tags; /* Tags the card doesn't carry yet, best first: those similar cards carry, the ones the
-               card also mentions before the others, then the rest it mentions. */
+      tags; /* Tags the card doesn't carry yet, best first: those the card mentions and similar
+               cards carry, then those its title mentions exactly, then the rest similar cards
+               carry, then the rest it mentions. */
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
 
