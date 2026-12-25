@@ -2609,6 +2609,7 @@ private void test_a_locked_project_is_reported_and_can_be_cleared() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(409, LOCKED);
     transport.enqueue_read(409, LOCKED);
+    transport.enqueue_read(409, LOCKED);
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"removed\":[\"index.lock\"]}}");
     var client = make_client(transport);
     string reported = "";
@@ -2625,6 +2626,20 @@ private void test_a_locked_project_is_reported_and_can_be_cleared() {
     });
     assert(wait_for_condition(() => refused));
     assert(reported == "p 1;");
+
+    // Emptying the Trash names its project in the query.
+    refused = false;
+    client.empty_trash.begin("p 2", "all", (obj, res) => {
+        try {
+            client.empty_trash.end(res);
+            assert_not_reached();
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED;
+        }
+    });
+    assert(wait_for_condition(() => refused));
+    assert(reported == "p 1;p 2;");
+    reported = "p 1;";
 
     // Failing to clear the locks doesn't offer to clear them again.
     refused = false;

@@ -2,11 +2,13 @@
 
 #include "ai/AiThreadRepo.h"
 #include "git/GitOps.h"
+#include "model/GitLockedError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 #include <sqlite3.h>
 
 #include <filesystem>
@@ -175,7 +177,12 @@ std::size_t backfill_thread_compaction_states(holder::platform::Db& db) {
             std::filesystem::path(project->root_path) / relative_path(state.thread_id)
         ))
       continue;
-    if (persist_thread_compaction_state(db, state)) ++count;
+    // It can wait for the next start: a locked project must not stop the daemon.
+    try {
+      if (persist_thread_compaction_state(db, state)) ++count;
+    } catch (const holder::model::GitLockedError& error) {
+      spdlog::warn("Skipping AI thread state for a locked project: {}", error.what());
+    }
   }
 
   return count;

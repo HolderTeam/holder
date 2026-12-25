@@ -110,6 +110,7 @@ void require_unlocked(git_repository* repo) {
     return;
   }
   git_reference_free(head);
+  refuse_if_locked(from_git(git_repository_path(repo)) / "HEAD.lock");
 }
 
 std::vector<std::string> clear_all_locks(git_repository* repo) {

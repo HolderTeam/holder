@@ -33,6 +33,9 @@ namespace contract = holder::contract;
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
 
+// Old enough to be a leftover.
+constexpr auto kOld = holder::git::LEFTOVER_LOCK_AGE + 1min;
+
 void make_lock(const fs::path& path, std::chrono::minutes age) {
   fs::create_directories(path.parent_path());
   std::ofstream(path).close();
@@ -133,7 +136,7 @@ TEST_CASE("Old locks from before Holder opened the project are cleared", "[git][
       "refs/remotes/origin/main.lock"
   };
   for (const auto& lock : locks)
-    make_lock(repo.git / lock, 6min);
+    make_lock(repo.git / lock, kOld);
 
   holder::git::GitRepo git;
   git.open_existing(repo.root);
@@ -149,7 +152,7 @@ TEST_CASE("A lock that may be in use is left alone", "[git][locks]") {
   const auto lock = repo.git / "index.lock";
   holder::git::GitRepo git;
 
-  SECTION("it's recent, until it has gone unchanged for five minutes") {
+  SECTION("it's recent, until it has gone unchanged long enough") {
     make_lock(lock, 1min);
     git.open_existing(repo.root);
     CHECK(fs::exists(lock));
@@ -157,22 +160,22 @@ TEST_CASE("A lock that may be in use is left alone", "[git][locks]") {
     git_repository* raw = nullptr;
     REQUIRE(git_repository_open(&raw, repo.root.string().c_str()) == 0);
     const auto now = fs::file_time_type::clock::now();
-    holder::git::clear_leftover_locks(raw, now + 3min);
+    holder::git::clear_leftover_locks(raw, now + holder::git::LEFTOVER_LOCK_AGE - 2min);
     CHECK(fs::exists(lock));
-    holder::git::clear_leftover_locks(raw, now + 5min);
+    holder::git::clear_leftover_locks(raw, now + holder::git::LEFTOVER_LOCK_AGE);
     CHECK_FALSE(fs::exists(lock));
     git_repository_free(raw);
   }
   SECTION("it appeared after Holder opened the project, however old it looks") {
     git.open_existing(repo.root);
-    make_lock(lock, 60min);
+    make_lock(lock, kOld);
     git.open_existing(repo.root);
     CHECK(fs::exists(lock));
   }
   SECTION("it changed after Holder opened the project") {
     make_lock(lock, 1min);
     git.open_existing(repo.root);
-    make_lock(lock, 60min);
+    make_lock(lock, kOld);
     git.open_existing(repo.root);
     CHECK(fs::exists(lock));
   }
@@ -184,7 +187,7 @@ TEST_CASE("A locked project says so, and saves once its locks are cleared", "[gi
   const auto branch = host.branch_lock();
   const auto lock = GENERATE(true, false) ? index : branch;
   INFO(lock.string());
-  make_lock(lock, 60min);
+  make_lock(lock, kOld);
 
   REQUIRE_THROWS_AS(host.save("After"), contract::RepositoryLocked);
   CHECK(fs::exists(lock));
@@ -202,6 +205,23 @@ TEST_CASE("A locked project says so, and saves once its locks are cleared", "[gi
   CHECK(contract::clear_git_locks(host.context, host.project_id).removed.empty());
 }
 
+TEST_CASE("With no branch checked out, a lock on HEAD stops a save", "[git][locks]") {
+  Host host;
+  git_repository* raw = nullptr;
+  REQUIRE(git_repository_open(&raw, host.root().string().c_str()) == 0);
+  REQUIRE(git_repository_detach_head(raw) == 0);
+  git_repository_free(raw);
+  make_lock(host.root() / ".git" / "HEAD.lock", 1min);
+
+  REQUIRE_THROWS_AS(host.save("After"), contract::RepositoryLocked);
+  CHECK(host.content().find("Before") != std::string::npos);
+  CHECK(host.committed());
+
+  contract::clear_git_locks(host.context, host.project_id);
+  host.save("After");
+  CHECK(host.committed());
+}
+
 TEST_CASE("Clearing the locks of a project that doesn't exist is not found", "[git][locks]") {
   Host host;
   REQUIRE_THROWS_AS(contract::clear_git_locks(host.context, "missing"), contract::NotFound);
@@ -211,8 +231,8 @@ TEST_CASE("A save after a restart clears the locks a killed Holder left", "[git]
   Host host;
   host.restart();
   const auto index = host.root() / ".git" / "index.lock";
-  make_lock(index, 6min);
-  make_lock(host.branch_lock(), 6min);
+  make_lock(index, kOld);
+  make_lock(host.branch_lock(), kOld);
 
   host.save("After");
 
@@ -225,8 +245,8 @@ TEST_CASE("Leftover locks are cleared before an interrupted change is recovered"
   Host host;
   host.interrupt();
   host.restart();
-  make_lock(host.root() / ".git" / "index.lock", 6min);
-  make_lock(host.branch_lock(), 6min);
+  make_lock(host.root() / ".git" / "index.lock", kOld);
+  make_lock(host.branch_lock(), kOld);
 
   CHECK(host.content().find("Before") != std::string::npos);
   host.save("After");

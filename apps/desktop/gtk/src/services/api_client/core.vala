@@ -776,12 +776,14 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
                 (line) => { request_failed(line); }
             );
         } catch (ApiError.REPOSITORY_LOCKED e) {
-            // Paths are /projects/{project_id}/…; the few others name no project here. Failing to
-            // clear the locks must not offer to clear them again.
+            // The project is in the path, /projects/{project_id}/…, or in the query, as for emptying
+            // the Trash. Failing to clear the locks must not offer to clear them again.
             var parts = path.split("/");
-            if (parts.length > 2 && parts[1] == "projects" && !path.has_suffix("/git/clear-locks")) {
-                repository_locked(Uri.unescape_string(parts[2]) ?? parts[2]);
+            string? project_id = query == null ? null : query.lookup("project_id");
+            if (parts.length > 2 && parts[1] == "projects") {
+                project_id = Uri.unescape_string(parts[2]) ?? parts[2];
             }
+            if (project_id != null && !path.has_suffix("/git/clear-locks")) repository_locked(project_id);
             throw e;
         }
     }

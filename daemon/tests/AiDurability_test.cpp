@@ -4,6 +4,7 @@
 #include "ai/AiThreadRepo.h"
 #include "ai/AiThreadStateDurability.h"
 #include "api/AiThreadWrite.h"
+#include "app/Bootstrap.h"
 #include "git/GitRepo.h"
 #include "http_test_helpers.h"
 #include "platform/Fs.h"
@@ -425,6 +426,36 @@ TEST_CASE("AI nudge restore rejects corrupt tombstones and SQL failures", "[dura
       Catch::Matchers::ContainsSubstring(expected)
   );
   check_no_busy_statements(f.db);
+}
+
+TEST_CASE("Startup skips a locked project and finishes it next time", "[durability][locks]") {
+  DurabilityFixture f;
+  const auto root = std::filesystem::path(f.project.root_path);
+  f.db.exec(
+      "INSERT INTO ai_thread_compaction_state VALUES('thread-one','summary','[]','message-last',12)"
+  );
+  f.db.exec(
+      "INSERT INTO ai_nudges(nudge_id,kind,project_id,title,body,meta_json,created_at,dismissed_at) VALUES('nudge-one','test','project','Title','Body','{}',1,2)"
+  );
+  const auto lock = root / ".git" / "index.lock";
+  std::ofstream(lock).close();
+
+  CHECK(holder::ai::backfill_ai_thread_manifests(f.db) == 0);
+  CHECK(holder::ai::backfill_thread_compaction_states(f.db) == 0);
+  CHECK(holder::ai::backfill_nudge_dismissals(f.db) == 0);
+  const auto manifest = root / ".holder" / "project.json";
+  const auto saved = root / "project.json.saved";
+  std::filesystem::rename(manifest, saved);
+  REQUIRE_NOTHROW(holder::app::backfill_project_manifests(f.db));
+  CHECK_FALSE(std::filesystem::exists(manifest));
+
+  std::filesystem::remove(lock);
+  std::filesystem::remove(saved);
+  holder::app::backfill_project_manifests(f.db);
+  CHECK(std::filesystem::exists(manifest));
+  CHECK(holder::ai::backfill_ai_thread_manifests(f.db) == 1);
+  CHECK(holder::ai::backfill_thread_compaction_states(f.db) == 1);
+  CHECK(holder::ai::backfill_nudge_dismissals(f.db) == 1);
 }
 
 TEST_CASE("AI thread manifest backfill only writes missing manifests", "[durability]") {
