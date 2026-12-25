@@ -564,6 +564,9 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     model_dropdown.set_selected(2);
     assert(panel.get_selected_model_name() == "gpt-two");
 
+    // The daemon counts only API keys, and this provider has none.
+    assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 1"));
+
     // The choice survives a status refresh and a model listing that fails.
     api.fail_models = true;
     panel.render_status(capabilities(), status(), two_runners());
@@ -578,6 +581,40 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     settle();
     assert(dropdown_item_count(runner_dropdown) == 2);
     assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
+    assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 0"));
+}
+
+private void test_the_run_target_is_restored_when_it_becomes_available() {
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    var panel = new HolderLinux.AiPanel();
+    int choices = 0;
+    string chosen = "";
+    panel.run_target_chosen.connect((runner_id, model_name) => {
+        choices++;
+        chosen = runner_id + "/" + model_name;
+    });
+    panel.restore_run_target(HolderLinux.AiRunTarget.CHATGPT_PLAN, "gpt-two");
+    panel.set_api_client(api);
+
+    // A local runner stands in until the plan loads, without becoming the choice.
+    panel.render_status(capabilities(), status(), two_runners());
+    assert(panel.get_selected_runner_id() == "r1");
+    assert(panel.get_selected_model_name() == null);
+    panel.refresh_config();
+    settle();
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    assert(panel.get_selected_model_name() == "gpt-two");
+    assert(choices == 0);
+
+    panel_dropdown(panel, 0).set_selected(0);
+    assert(chosen == "r1/");
+    panel_dropdown(panel, 1).set_selected(2);
+    assert(chosen == "r1/llama");
+    assert(choices == 2);
 }
 
 // The narrowest the panel opens is 360 pixels, less its own margins.
@@ -1129,6 +1166,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
+    Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);
     Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }

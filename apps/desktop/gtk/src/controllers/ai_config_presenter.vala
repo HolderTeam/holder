@@ -142,13 +142,14 @@ public class AiConfigPresenter { // LCOV_EXCL_LINE: declaration-only coverage ar
         return "Recommended installs: %s".printf(join_list(recommended));
     }
 
-    public static string activity_summary(AiStatusInfo status) {
+    // The daemon counts API keys. [plan_only] adds a provider connected through a subscription instead.
+    public static string activity_summary(AiStatusInfo status, bool plan_only = false) {
         return ("Active runs: %" + int64.FORMAT
                 + " | Active pulls: %" + int64.FORMAT
                 + " | Cloud providers configured: %" + int64.FORMAT).printf(
             status.active_runs,
             status.active_pull_jobs,
-            status.cloud_configured_providers
+            status.cloud_configured_providers + (plan_only ? 1 : 0)
         );
     }
 

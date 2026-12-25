@@ -220,6 +220,15 @@ public class MainWindow : Adw.ApplicationWindow {
         search_selection = workspace.search_selection;
         search_list = workspace.search_list;
         ai_panel = workspace.ai_panel;
+        if (settings != null) {
+            var saved = (!) settings;
+            ai_panel.restore_run_target(saved.get_string(AppSettings.KEY_AI_RUNNER),
+                                        saved.get_string(AppSettings.KEY_AI_MODEL));
+            ai_panel.run_target_chosen.connect((runner_id, model_name) => {
+                saved.set_string(AppSettings.KEY_AI_RUNNER, runner_id);
+                saved.set_string(AppSettings.KEY_AI_MODEL, model_name);
+            });
+        }
         asset_preview = workspace.asset_preview;
         toolbox = workspace.toolbox;
         editor_renderer = new WindowEditorRenderer(this, workspace, search_summary_label, ai_panel);
@@ -390,6 +399,7 @@ public class MainWindow : Adw.ApplicationWindow {
         window_action_binder = new WindowActionBinder(this, new WindowActionSink(this));
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
+        sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -2472,7 +2482,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void select_ai_thread_from_history(string thread_id) {
-        controller.select_ai_thread_by_id(thread_id);
+        if (controller.select_ai_thread_by_id(thread_id)) workspace.show_ai_assistant();
     }
 
     private void show_preferences_dialog() {

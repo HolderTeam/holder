@@ -27,6 +27,11 @@ public class AiPanel : Object {
     // Null until the runners are known, so that a plan is never the default just by loading first.
     private Gee.ArrayList<AiRunnerInfo>? local_runners = null;
     private AiRunnerInfo? plan_target = null;
+    // The runner and model someone chose. They can be missing for a while, as a plan loads later and
+    // a computer can be off, so they are kept apart from what the lists show now.
+    private string wanted_runner_id = "";
+    private string wanted_model_name = "";
+    private bool filling_run_targets = false;
     private Gee.ArrayList<AiRunnerInfo> run_target_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public Gtk.Widget widget { get; private set; }
@@ -34,6 +39,7 @@ public class AiPanel : Object {
     public signal void send_requested();
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
+    public signal void run_target_chosen(string runner_id, string model_name);
     public signal void pull_model_requested(string model_tag);
     public signal void error_reported(string title, string details);
     public signal void debug_log_requested(string line);
@@ -72,6 +78,16 @@ public class AiPanel : Object {
 
     public void refresh_config(string? project_id = null) {
         ai_config_panel.refresh.begin(project_id);
+    }
+
+    internal void show_assistant() {
+        page_stack.set_visible_child_name("assistant");
+    }
+
+    public void restore_run_target(string runner_id, string model_name) {
+        wanted_runner_id = runner_id;
+        wanted_model_name = model_name;
+        if (local_runners != null) update_run_target_controls();
     }
 
     internal void show_languages(string? language) {
@@ -211,12 +227,23 @@ public class AiPanel : Object {
         ai_runner_dropdown.set_hexpand(true);
         NarrowLayout.shorten_choice(ai_runner_dropdown);
         ai_runner_dropdown.notify["selected"].connect(() => {
+            if (filling_run_targets) return;
+            wanted_runner_id = get_selected_runner_id() ?? "";
+            wanted_model_name = "";
             refresh_model_dropdown_for_selected_runner();
+            run_target_chosen(wanted_runner_id, wanted_model_name);
         });
         ai_model_options = new Gtk.StringList(null);
         ai_model_dropdown = new Gtk.DropDown(ai_model_options, null);
         ai_model_dropdown.set_hexpand(true);
         NarrowLayout.shorten_choice(ai_model_dropdown);
+        ai_model_dropdown.notify["selected"].connect(() => {
+            if (filling_run_targets) return;
+            // Choosing a model also settles on the runner it belongs to.
+            wanted_runner_id = get_selected_runner_id() ?? "";
+            wanted_model_name = get_selected_model_name() ?? "";
+            run_target_chosen(wanted_runner_id, wanted_model_name);
+        });
         run_target_box.append(ai_runner_dropdown);
         run_target_box.append(ai_model_dropdown);
         assistant.append(run_target_box);
@@ -326,9 +353,7 @@ public class AiPanel : Object {
         runners.add_all(local_runners);
         if (plan_target != null) runners.add(plan_target);
 
-        var previous_runner_id = get_selected_runner_id();
-        var previous_model_name = get_selected_model_name();
-
+        filling_run_targets = true;
         run_target_runners.clear();
         while (ai_runner_options.get_n_items() > 0) {
             ai_runner_options.remove(ai_runner_options.get_n_items() - 1);
@@ -344,33 +369,35 @@ public class AiPanel : Object {
         }
 
         uint selected_runner_index = 0;
-        if (previous_runner_id != null) {
-            for (int i = 0; i < run_target_runners.size; i++) {
-                if (run_target_runners[i].runner_id == previous_runner_id) {
-                    selected_runner_index = (uint) i;
-                    break;
-                }
+        for (int i = 0; i < run_target_runners.size; i++) {
+            if (run_target_runners[i].runner_id == wanted_runner_id) {
+                selected_runner_index = (uint) i;
+                break;
             }
         }
 
         ai_runner_dropdown.set_selected(selected_runner_index);
         ai_runner_dropdown.set_sensitive(run_target_runners.size > 0);
-        refresh_model_dropdown_for_selected_runner(previous_model_name);
+        filling_run_targets = false;
+        refresh_model_dropdown_for_selected_runner();
     }
 
-    private void refresh_model_dropdown_for_selected_runner(string? preferred_model_name = null) {
+    private void refresh_model_dropdown_for_selected_runner() {
+        filling_run_targets = true;
         while (ai_model_options.get_n_items() > 0) {
             ai_model_options.remove(ai_model_options.get_n_items() - 1);
         }
         ai_model_options.append("(auto)");
 
         var runner = selected_run_target_runner();
+        // Another runner standing in for the wanted one may not have its model.
+        var preferred_model_name = runner != null && runner.runner_id == wanted_runner_id ? wanted_model_name : "";
         uint selected_model_index = 0;
         if (runner != null) {
             for (int i = 0; i < runner.runtime.models.size; i++) {
                 var model_name = runner.runtime.models[i];
                 ai_model_options.append(model_name);
-                if (preferred_model_name != null && preferred_model_name == model_name) {
+                if (preferred_model_name == model_name) {
                     selected_model_index = (uint) i + 1;
                 }
             }
@@ -378,6 +405,7 @@ public class AiPanel : Object {
 
         ai_model_dropdown.set_selected(selected_model_index);
         ai_model_dropdown.set_sensitive(runner != null && runner.runtime.models.size > 0);
+        filling_run_targets = false;
     }
 
     private AiRunnerInfo? selected_run_target_runner() {

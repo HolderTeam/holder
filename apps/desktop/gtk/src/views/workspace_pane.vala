@@ -230,6 +230,11 @@ public class WorkspacePane : Object {
         }
     }
 
+    internal void show_ai_assistant() {
+        ai_toggle_btn.set_active(true);
+        ai_panel.show_assistant();
+    }
+
     internal void show_ai_languages(string? language) {
         ai_toggle_btn.set_active(true);
         ai_panel.show_languages(language);

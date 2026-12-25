@@ -5,6 +5,8 @@ public class AiConfigPanelView : Object {
     private IUriLauncher uri_launcher;
     private AiProviderPlanView plan_view;
     private bool plan_enabled = false;
+    private bool plan_usable = false;
+    private AiStatusInfo? last_status = null;
     private uint plan_models_serial = 0;
 
     // The models a connected ChatGPT plan can run, or null when no plan can be used. An empty list
@@ -62,6 +64,8 @@ public class AiConfigPanelView : Object {
         plan_view = new AiProviderPlanView(this.uri_launcher, this.scheduler);
         plan_view.plan_ready.connect(on_plan_ready);
         plan_view.accounts_changed.connect((usable) => {
+            plan_usable = usable;
+            render_activity();
             load_plan_models.begin(usable);
         });
         widget = build_ui();
@@ -75,6 +79,8 @@ public class AiConfigPanelView : Object {
         // waiting to be saved was made against the previous API's models.
         refresh_serial++;
         cancel_pending_local_model_save();
+        last_status = null;
+        plan_usable = false;
         if (api_client == null) {
             set_idle_state(AiConfigPresenter.CONNECT_MESSAGE);
         }
@@ -273,11 +279,21 @@ public class AiConfigPanelView : Object {
         );
         rebuild_recommended_pull_buttons(capabilities.recommended_install);
 
-        local_activity_label.set_text(AiConfigPresenter.activity_summary(status));
+        last_status = status;
+        render_activity();
         local_pulls_label.set_text(AiConfigPresenter.pull_jobs_summary(status.pulls, runners_cache));
     }
 
+    private void render_activity() {
+        if (last_status == null) return;
+        var has_key = credential_by_provider.contains(AiProviderPlanView.PROVIDER_ID);
+        local_activity_label.set_text(
+            AiConfigPresenter.activity_summary((!) last_status, plan_usable && !has_key)
+        );
+    }
+
     public void render_local_models_error(string message) {
+        last_status = null;
         local_runtime_label.set_text(AiConfigPresenter.LOCAL_RUNTIME_UNAVAILABLE);
         local_recommended_label.set_text("");
         local_activity_label.set_text(message);
@@ -330,6 +346,7 @@ public class AiConfigPanelView : Object {
         foreach (var setting in settings) {
             setting_by_provider.insert(setting.provider, setting);
         }
+        render_activity();
 
         update_local_model_dropdowns();
         clear_runner_rows();

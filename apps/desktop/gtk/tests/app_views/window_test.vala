@@ -1736,6 +1736,56 @@ private void test_threads_the_app_selects_show_their_conversation() {
     f.destroy();
 }
 
+private bool assistant_is_open(WindowFixture f) {
+    foreach (var widget in av_descendants(f.window.workspace_for_tests.ai_panel.widget)) {
+        var stack = widget as Gtk.Stack;
+        if (stack != null && ((!) stack).get_child_by_name("assistant") != null) {
+            return f.window.workspace_for_tests.is_ai_panel_visible() &&
+                ((!) stack).get_visible_child_name() == "assistant";
+        }
+    }
+    assert_not_reached();
+}
+
+private void test_clicking_a_thread_opens_the_assistant() {
+    var f = new WindowFixture();
+    f.api = new WindowThreadsApi();
+    f.open_loaded();
+    assert(wait_for_condition(() => f.shows_label("Thread: Thread 1")));
+    // The app selecting a thread by itself leaves the panel closed.
+    assert(!assistant_is_open(f));
+
+    var row = (!) av_find_label(f.window, "Thread 1");
+    var list = (Gtk.Widget) row.get_ancestor(typeof(Gtk.ListView));
+    Graphene.Point center;
+    assert(row.compute_point(list, Graphene.Point().init(row.get_width() / 2, row.get_height() / 2), out center));
+    // This thread is already selected, so only the click itself can open the panel.
+    var controllers = list.observe_controllers();
+    for (uint i = 0; i < controllers.get_n_items(); i++) {
+        var click = controllers.get_item(i) as Gtk.GestureClick;
+        if (click != null) ((!) click).released(1, center.x, center.y);
+    }
+    assert(assistant_is_open(f));
+
+    f.window.workspace_for_tests.show_ai_languages(null);
+    assert(!assistant_is_open(f));
+    f.window.select_ai_thread_from_history("t1");
+    assert(assistant_is_open(f));
+    f.destroy();
+}
+
+private void test_the_chosen_runner_is_saved() {
+    var f = new WindowFixture();
+    f.settings.set_string("ai-runner", "gone");
+    f.open_loaded();
+    // A runner that is missing for now is not forgotten.
+    assert(f.settings.get_string("ai-runner") == "gone");
+    f.window.workspace_for_tests.ai_panel.run_target_chosen("r2", "llama");
+    assert(f.settings.get_string("ai-runner") == "r2");
+    assert(f.settings.get_string("ai-model") == "llama");
+    f.destroy();
+}
+
 private void test_the_window_shows_what_the_controller_reports() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -3554,6 +3604,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/app_selected_thread_conversation",
                 test_threads_the_app_selects_show_their_conversation);
+    av_add_test("/app_views/window/thread_click_opens_assistant", test_clicking_a_thread_opens_the_assistant);
+    av_add_test("/app_views/window/chosen_runner_saved", test_the_chosen_runner_is_saved);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);
     av_add_test("/app_views/window/background_pull_report",
