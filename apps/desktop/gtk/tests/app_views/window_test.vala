@@ -1465,7 +1465,8 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     workspace.asset_preview_toggled(true);
     assert(wait_for_condition(() => f.preview_state() == "pdf"));
     preview_button(pane, "Next page").clicked();
-    assert(wait_for_condition(() => api.pdf_text_reads == 1));
+    // The text is read again on a timer, so a busy machine can be past the first read already.
+    assert(wait_for_condition(() => api.pdf_text_reads >= 1));
     assert(api.needs_lookups == 0);
     if (slow_polling) assert(wait_for_condition(() => api.pdf_text_reads >= 3));
     api.current_pdf_pages = { "Texte français", "Pain and fatigue" };
@@ -3568,38 +3569,38 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
-    av_add_test("/app_views/window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
-    av_add_test("/app_views/window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
-    av_add_test("/app_views/window/pdf_search_vietnamese_ranges", test_pdf_text_highlights_only_the_indexed_occurrence);
-    av_add_test("/app_views/window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
-    av_add_test("/app_views/window/pdf_translation_search_without_original",
+    av_add_test("/app_views/document_window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
+    av_add_test("/app_views/document_window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
+    av_add_test("/app_views/document_window/pdf_search_vietnamese_ranges", test_pdf_text_highlights_only_the_indexed_occurrence);
+    av_add_test("/app_views/document_window/pdf_translation_search", () => test_pdf_translation_search_opens_the_matched_page(true));
+    av_add_test("/app_views/document_window/pdf_translation_search_without_original",
                 () => test_pdf_translation_search_opens_the_matched_page(false));
-    av_add_test("/app_views/window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
-    av_add_test("/app_views/window/saved_pdf_text", () => test_read_saved_pdf_text(true));
-    av_add_test("/app_views/window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));
-    av_add_test("/app_views/window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
-    av_add_test("/app_views/window/changed_pdf_search_extraction", () => test_read_saved_pdf_text(true, true, true));
-    av_add_test("/app_views/window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
-    av_add_test("/app_views/window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
-    av_add_test("/app_views/window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
-    av_add_test("/app_views/window/translate_saved_pdf_text", test_translate_saved_pdf_text);
-    av_add_test("/app_views/window/automatic_translation_refresh",
+    av_add_test("/app_views/document_window/pdf_search_attach_file", test_attach_file_takes_over_pdf_search_preview);
+    av_add_test("/app_views/document_window/saved_pdf_text", () => test_read_saved_pdf_text(true));
+    av_add_test("/app_views/document_window/saved_pdf_text_without_original", () => test_read_saved_pdf_text(false));
+    av_add_test("/app_views/document_window/missing_pdf_search_extraction", () => test_read_saved_pdf_text(true, false));
+    av_add_test("/app_views/document_window/changed_pdf_search_extraction", () => test_read_saved_pdf_text(true, true, true));
+    av_add_test("/app_views/document_window/saved_pdf_text_refresh", test_pdf_text_survives_card_attachment_refresh);
+    av_add_test("/app_views/document_window/review_pdf_ocr_replace", () => test_review_pdf_ocr(true));
+    av_add_test("/app_views/document_window/review_pdf_ocr_create", () => test_review_pdf_ocr(false));
+    av_add_test("/app_views/document_window/translate_saved_pdf_text", test_translate_saved_pdf_text);
+    av_add_test("/app_views/document_window/automatic_translation_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false));
-    av_add_test("/app_views/window/automatic_translation_settings_refresh",
+    av_add_test("/app_views/document_window/automatic_translation_settings_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(true));
-    av_add_test("/app_views/window/automatic_translation_slow_refresh",
+    av_add_test("/app_views/document_window/automatic_translation_slow_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false, true));
-    av_add_test("/app_views/window/automatic_translation_retries_after_disconnect",
+    av_add_test("/app_views/document_window/automatic_translation_retries_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REFRESH));
-    av_add_test("/app_views/window/automatic_translation_retries_settings_after_disconnect",
+    av_add_test("/app_views/document_window/automatic_translation_retries_settings_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.SETTINGS));
-    av_add_test("/app_views/window/automatic_translation_retries_requirements_after_disconnect",
+    av_add_test("/app_views/document_window/automatic_translation_retries_requirements_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REQUIREMENTS));
-    av_add_test("/app_views/window/review_ocr_during_automatic_extraction",
+    av_add_test("/app_views/document_window/review_ocr_during_automatic_extraction",
                 test_review_ocr_while_automatic_extraction_is_pending);
-    av_add_test("/app_views/window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
-    av_add_test("/app_views/window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
-    av_add_test("/app_views/window/pdf_refresh_during_download",
+    av_add_test("/app_views/document_window/pdf_attachment_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(false));
+    av_add_test("/app_views/document_window/pdf_search_download_retry", () => test_pdf_preview_recovers_when_original_becomes_available(true));
+    av_add_test("/app_views/document_window/pdf_refresh_during_download",
                 () => test_pdf_preview_recovers_when_original_becomes_available(true, true));
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/app_selected_thread_conversation",
@@ -3643,8 +3644,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/image_without_resources", test_ctrl_enter_on_an_image_without_resources_says_so);
     av_add_test("/app_views/window/drop_not_ready", test_a_dropped_file_needs_a_card_storage_and_a_location);
     av_add_test("/app_views/window/drop_imports", test_a_dropped_image_is_imported_and_placed_where_it_landed);
-    av_add_test("/app_views/window/text_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(false));
-    av_add_test("/app_views/window/scanned_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(true));
+    av_add_test("/app_views/document_window/text_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(false));
+    av_add_test("/app_views/document_window/scanned_pdf_attachment", () => test_pick_and_reopen_pdf_attachment(true));
     av_add_test("/app_views/window/resource_preview", test_a_resource_preview_downloads_shows_and_opens_the_asset);
     av_add_test("/app_views/window/asset_unavailable", test_an_asset_that_cannot_be_fetched_shows_why);
     av_add_test("/app_views/window/card_attachments", test_a_cards_attachments_fill_the_preview);

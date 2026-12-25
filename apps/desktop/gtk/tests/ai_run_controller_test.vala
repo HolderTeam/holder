@@ -22,6 +22,9 @@ private void test_send_with_existing_thread_streams_and_completes() {
     controller.set_send_enabled_requested.connect((enabled) => {
         send_enabled_events++;
     });
+    controller.append_output_requested.connect((role, text) => {
+        if (role == "Assistant") output_chunks += text;
+    });
     controller.append_output_chunk_requested.connect((text) => {
         output_chunks += text;
     });
@@ -332,7 +335,7 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
 
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = text.to_string();
     });
 
     controller.refresh_selected_thread_output.begin();
@@ -352,7 +355,7 @@ private void test_refresh_selected_thread_output_without_thread_clears_output() 
     string transcript = "not-cleared";
     controller.replace_output_requested.connect((text) => {
         replaced = true;
-        transcript = text;
+        transcript = text.to_string();
     });
 
     controller.refresh_selected_thread_output.begin();
@@ -373,7 +376,7 @@ private void test_refresh_selected_thread_output_error_clears_output_and_reports
     string transcript = "not-cleared";
     controller.replace_output_requested.connect((text) => {
         replaced = true;
-        transcript = text;
+        transcript = text.to_string();
     });
     controller.error_reported.connect((title, details) => {
         if (title == "Failed to load AI thread" && details.contains("list ai messages failed")) {
@@ -400,7 +403,7 @@ private void test_refresh_selected_thread_output_discards_stale_success_result()
 
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = text.to_string();
     });
 
     controller.refresh_selected_thread_output.begin();
@@ -433,7 +436,7 @@ private void test_refresh_selected_thread_output_discards_stale_failure_result()
     string transcript = "";
     bool errored = false;
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = text.to_string();
     });
     controller.error_reported.connect((title, details) => {
         if (title == "Failed to load AI thread") {
@@ -461,7 +464,7 @@ private void test_show_selected_thread_loads_only_a_different_thread() {
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
         replacements++;
-        transcript = text;
+        transcript = text.to_string();
     });
 
     controller.show_selected_thread();
@@ -488,7 +491,7 @@ private class ShownOutput : Object {
     public string text = "";
 
     public ShownOutput(HolderLinux.AiRunController controller) {
-        controller.replace_output_requested.connect((value) => { text = value; });
+        controller.replace_output_requested.connect((value) => { text = value.to_string(); });
         controller.append_output_chunk_requested.connect((value) => { text += value; });
         controller.append_output_requested.connect((role, value) => {
             text += "%s%s:\n%s".printf(text.length > 0 ? "\n\n" : "", role, value);
@@ -567,7 +570,7 @@ private void test_refresh_selected_thread_output_covers_system_default_and_provi
 
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = text.to_string();
     });
 
     controller.refresh_selected_thread_output.begin();
@@ -844,7 +847,23 @@ private void test_stream_event_edge_defaults() {
     assert(wait_for_condition(() => saw_fallback_default));
     assert(!saw_working);
     assert(!saw_completed);
-    assert(chunks.contains("\n"));
+    assert(chunks == "");
+}
+
+private void test_a_reply_after_a_note_gets_its_own_heading() {
+    var ctx = new AiRunFakeContext();
+    ctx.api = new AiRunFakeApi();
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+    var note = new Json.Object();
+    note.set_string_member("message", "Using provider plan");
+    var chunk = new Json.Object();
+    chunk.set_string_member("delta", "hi");
+
+    controller.handle_ai_run_event("progress", note);
+    controller.handle_ai_run_event("chunk", chunk);
+    controller.handle_ai_run_event("chunk", chunk);
+    assert(shown.text == "System:\nUsing provider plan\n\nAssistant:\nhihi");
 }
 
 private void test_stop_without_polling_is_noop() {
@@ -1136,6 +1155,7 @@ int main(string[] args) {
         test_show_selected_thread_loads_only_a_different_thread
     );
     Test.add_func("/ai_run/reply_stays_out_of_another_thread", test_a_reply_stays_out_of_another_thread);
+    Test.add_func("/ai_run/reply_after_note", test_a_reply_after_a_note_gets_its_own_heading);
     Test.add_func("/ai_run/running_reply_shown_on_return", test_a_running_reply_is_shown_again_on_return);
     Test.add_func(
         "/ai_run/refresh_selected_thread_output_discards_stale_failure_result",

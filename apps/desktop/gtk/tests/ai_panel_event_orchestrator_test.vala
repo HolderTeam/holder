@@ -73,7 +73,8 @@ public class AiPanel : Object {
         last_append_chunk = text;
     }
 
-    public void set_output_text(string text) {
+    public void show_transcript(HolderLinux.AiTranscript transcript) {
+        var text = transcript.to_string();
         set_output_text_calls++;
         last_output_text = text;
     }
@@ -101,7 +102,7 @@ public class AiRunController : Object {
     public signal void render_status_error_requested(string message);
     public signal void append_output_requested(string role, string text);
     public signal void append_output_chunk_requested(string text);
-    public signal void replace_output_requested(string text);
+    public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
     public signal void set_send_enabled_requested(bool enabled);
 
@@ -331,7 +332,9 @@ private void test_controller_signals_forward_to_sink_and_panel() {
     controller.render_status_error_requested("status failed");
     controller.append_output_requested("Assistant", "Hello");
     controller.append_output_chunk_requested(" world");
-    controller.replace_output_requested("New output");
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add("You", "New output", false);
+    controller.replace_output_requested(transcript);
     controller.clear_prompt_requested();
     controller.set_send_enabled_requested(false);
 
@@ -361,7 +364,7 @@ private void test_controller_signals_forward_to_sink_and_panel() {
     assert(panel.append_output_chunk_calls == 1);
     assert(panel.last_append_chunk == " world");
     assert(panel.set_output_text_calls == 1);
-    assert(panel.last_output_text == "New output");
+    assert(panel.last_output_text == "You:\nNew output");
     assert(panel.clear_prompt_calls == 1);
     assert(panel.set_send_enabled_calls == 1);
     assert(!panel.last_send_enabled);

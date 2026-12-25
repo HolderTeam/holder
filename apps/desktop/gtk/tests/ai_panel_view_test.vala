@@ -246,8 +246,11 @@ private void test_prompt_output_thread_state_and_buttons() {
     assert(output_text(panel).contains("assistant:\nSecond"));
     panel.append_output_chunk(" chunk");
     assert(output_text(panel).has_suffix(" chunk"));
-    panel.set_output_text("replacement");
-    assert(output_text(panel) == "replacement");
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add("You", "Question", false);
+    transcript.add("Assistant", "Answer", true);
+    panel.show_transcript(transcript);
+    assert(output_text(panel) == "You:\nQuestion\n\nAssistant:\nAnswer");
 
     panel.set_send_enabled(false);
     assert(!((!) find_button_with_label(panel.widget, "Send")).get_sensitive());
@@ -269,6 +272,64 @@ private void test_prompt_output_thread_state_and_buttons() {
     assert(refresh_calls == 1);
 }
 
+private bool shows_markdown(HolderLinux.AiPanel panel, string needle) {
+    Gtk.TextIter start;
+    Gtk.TextIter found;
+    panel_output_view(panel).get_buffer().get_start_iter(out start);
+    assert(start.forward_search(needle, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    return found.get_tags().length() > 0;
+}
+
+private void test_replies_are_highlighted_like_cards() {
+    var panel = new HolderLinux.AiPanel();
+    var cards = new GtkSource.Buffer(null);
+    panel.follow_scheme_of(cards);
+    var schemes = GtkSource.StyleSchemeManager.get_default();
+    foreach (var id in new string[] { "classic", "Adwaita-dark" }) {
+        cards.set_style_scheme(schemes.get_scheme(id));
+        assert(((GtkSource.Buffer) panel_output_view(panel).get_buffer()).get_style_scheme().get_id() == id);
+    }
+
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add("You", "# asked **this**", false);
+    transcript.add("Assistant (gpt)", "# Heading\n\nSome **strong** and plain words", true);
+    panel.show_transcript(transcript);
+    assert(!shows_markdown(panel, "# asked"));
+    assert(!shows_markdown(panel, "**this"));
+    assert(!shows_markdown(panel, "Assistant"));
+    assert(shows_markdown(panel, "# Heading"));
+    assert(shows_markdown(panel, "**strong"));
+    assert(!shows_markdown(panel, "plain words"));
+
+    // Markdown is recognised when it arrives in pieces, and the text stays as it was written.
+    panel.append_output("System", "# note");
+    panel.append_output("Assistant", "Now *");
+    panel.append_output_chunk("*bold");
+    panel.append_output_chunk("** text");
+    assert(!shows_markdown(panel, "# note"));
+    assert(shows_markdown(panel, "**bold"));
+    assert(output_text(panel).has_suffix("System:\n# note\n\nAssistant:\nNow **bold** text"));
+
+    // Code left open in one message must not turn the next one into code.
+    panel.append_output("You", "```\nleft open");
+    panel.append_output("Assistant", "ordinary answer\n\n```\ncode");
+    assert(!shows_markdown(panel, "ordinary answer"));
+    panel.append_output_chunk(" stays open");
+    assert(shows_markdown(panel, "stays open"));
+    panel.append_output("Assistant", "another answer");
+    assert(!shows_markdown(panel, "another answer"));
+
+    // A new colour scheme reaches the styles already on screen.
+    Gtk.TextIter start;
+    Gtk.TextIter found;
+    panel_output_view(panel).get_buffer().get_start_iter(out start);
+    assert(start.forward_search("# Heading", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    var style = found.get_tags().nth_data(0);
+    var dark = style.foreground_rgba;
+    cards.set_style_scheme(schemes.get_scheme("classic"));
+    assert(!style.foreground_rgba.equal(dark));
+}
+
 private void test_empty_boxes_say_what_they_are_for() {
     var panel = new HolderLinux.AiPanel();
     var ask = (!) find_label_with_prefix(panel.widget, "Ask something");
@@ -282,9 +343,9 @@ private void test_empty_boxes_say_what_they_are_for() {
     panel.clear_prompt();
     assert(ask.get_visible());
 
-    panel.set_output_text("Hi");
+    panel.append_output("You", "Hi");
     assert(!replies.get_visible());
-    panel.set_output_text("");
+    panel.show_transcript(new HolderLinux.AiTranscript());
     assert(replies.get_visible());
 }
 
@@ -1133,6 +1194,10 @@ public static int main(string[] args) {
         stdout.printf("Skipping AI panel view tests: GTK display is unavailable.\n");
         return 0;
     }
+    var language_dir = Environment.get_variable("HOLDER_MARKDOWN_LANGUAGE_DIR");
+    if (language_dir != null) {
+        GtkSource.LanguageManager.get_default().prepend_search_path((!) language_dir);
+    }
     Adw.init();
 
     Test.add_func("/holder/ai-panel/prompt-output-thread-buttons", test_prompt_output_thread_state_and_buttons);
@@ -1141,6 +1206,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
+    Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
     Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);
     Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
     Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);

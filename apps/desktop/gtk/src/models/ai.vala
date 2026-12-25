@@ -249,6 +249,38 @@ public class AiRuntimeProvider : Object {
     }
 }
 
+// One part of a conversation as the Assistant shows it.
+public class AiTranscriptMessage : Object {
+    public string heading { get; construct; }
+    public string text { get; set; }
+    public bool markdown { get; construct; }
+
+    public AiTranscriptMessage(string heading, string text, bool markdown) {
+        Object(heading: heading, text: text, markdown: markdown);
+    }
+}
+
+public class AiTranscript : Object {
+    public Gee.ArrayList<AiTranscriptMessage> messages { get; private set; }
+
+    construct {
+        messages = new Gee.ArrayList<AiTranscriptMessage>();
+    }
+
+    public void add(string heading, string text, bool markdown) {
+        messages.add(new AiTranscriptMessage(heading, text, markdown));
+    }
+
+    public string to_string() {
+        var builder = new StringBuilder();
+        foreach (var message in messages) {
+            if (builder.len > 0) builder.append("\n\n");
+            builder.append("%s:\n%s".printf(message.heading, message.text));
+        }
+        return builder.str;
+    }
+}
+
 // A run target that is not a runner: the request builder turns it into a cloud plan request.
 namespace AiRunTarget {
     public const string CHATGPT_PLAN = "plan:chadjeopardy";

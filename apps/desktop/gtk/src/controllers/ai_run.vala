@@ -8,6 +8,7 @@ public class AiRunController : Object {
     private uint ai_poll_id = 0;
     private uint transcript_request_serial = 0;
     private string? shown_thread_id = null;
+    private const string ASSISTANT = "Assistant";
     private const uint AI_POLL_INTERVAL_MS = 2000;
     private string current_run_thread_id = "";
     private string current_run_id = "";
@@ -19,7 +20,7 @@ public class AiRunController : Object {
     // What the current run has added to its conversation. The daemon stores a reply only when it is
     // complete, so this is needed to show the conversation again after looking at another one.
     private string current_run_prompt = "";
-    private StringBuilder current_run_output = new StringBuilder();
+    private AiTranscript current_run_output = new AiTranscript();
     private Gee.ArrayList<AiRunnerInfo> last_rendered_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public signal void status_changed(string text);
@@ -34,7 +35,7 @@ public class AiRunController : Object {
     public signal void render_status_error_requested(string message);
     public signal void append_output_requested(string role, string text);
     public signal void append_output_chunk_requested(string text);
-    public signal void replace_output_requested(string text);
+    public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
     public signal void set_send_enabled_requested(bool enabled);
 
@@ -82,7 +83,7 @@ public class AiRunController : Object {
         if (current_thread != null && current_thread.thread_id == shown_thread_id) {
             return;
         }
-        replace_output_requested("");
+        replace_output_requested(new AiTranscript());
         refresh_selected_thread_output.begin();
     }
 
@@ -91,7 +92,7 @@ public class AiRunController : Object {
         var request_serial = ++transcript_request_serial;
         shown_thread_id = current_thread != null ? current_thread.thread_id : null;
         if (current_thread == null) {
-            replace_output_requested("");
+            replace_output_requested(new AiTranscript());
             return;
         }
         try {
@@ -100,13 +101,13 @@ public class AiRunController : Object {
                 return;
             }
             replace_output_requested(is_running_in(current_thread.thread_id)
-                ? render_running_transcript(messages)
-                : render_transcript(messages));
+                ? running_transcript(messages)
+                : stored_transcript(messages));
         } catch (Error e) {
             if (request_serial != transcript_request_serial) {
                 return;
             }
-            replace_output_requested("");
+            replace_output_requested(new AiTranscript());
             error_reported("Failed to load AI thread", e.message);
         }
     }
@@ -250,7 +251,6 @@ public class AiRunController : Object {
         shown_thread_id = thread_id;
         append_run_output("You", prompt);
         clear_prompt_requested();
-        append_run_output("Assistant", "");
         activity_requested(
             "action.ai.run.start",
             "Started AI run",
@@ -298,7 +298,6 @@ public class AiRunController : Object {
             if (!received_done) {
                 throw new IOError.FAILED("AI run interrupted: the stream closed before the run finished.");
             }
-            append_run_chunk("\n");
             activity_requested(
                 "result.ai.run_complete",
                 "AI run complete",
@@ -431,18 +430,24 @@ public class AiRunController : Object {
     }
 
     private void append_run_output(string role, string text) {
-        if (current_run_output.len > 0) current_run_output.append("\n\n");
-        current_run_output.append("%s:\n%s".printf(role, text));
+        current_run_output.add(role, text, role == ASSISTANT);
         if (shows_current_run()) append_output_requested(role, text);
     }
 
+    // Notes about the run can come in between, so each stretch of reply gets its own heading.
     private void append_run_chunk(string text) {
-        current_run_output.append(text);
+        if (text.length == 0) return;
+        var last = current_run_output.messages.is_empty ? null : current_run_output.messages.last();
+        if (last == null || !last.markdown) {
+            append_run_output(ASSISTANT, text);
+            return;
+        }
+        last.text += text;
         if (shows_current_run()) append_output_chunk_requested(text);
     }
 
     // The stored conversation up to the prompt being answered, then the run so far.
-    private string render_running_transcript(Gee.List<AiMessage> messages) {
+    private AiTranscript running_transcript(Gee.List<AiMessage> messages) {
         var end = messages.size;
         for (int i = messages.size - 1; i >= 0; i--) {
             if (messages[i].role == "user" && messages[i].content == current_run_prompt) {
@@ -450,21 +455,17 @@ public class AiRunController : Object {
                 break;
             }
         }
-        var earlier = render_transcript(messages.slice(0, end));
-        return earlier.length > 0 ? earlier + "\n\n" + current_run_output.str : current_run_output.str;
+        var result = stored_transcript(messages.slice(0, end));
+        result.messages.add_all(current_run_output.messages);
+        return result;
     }
 
-    private string render_transcript(Gee.List<AiMessage> messages) {
-        var builder = new StringBuilder();
+    private AiTranscript stored_transcript(Gee.List<AiMessage> messages) {
+        var result = new AiTranscript();
         foreach (var message in messages) {
-            if (builder.len > 0) {
-                builder.append("\n\n");
-            }
-            builder.append(message_heading(message));
-            builder.append(":\n");
-            builder.append(message.content);
+            result.add(message_heading(message), message.content, message.role == "assistant");
         }
-        return builder.str;
+        return result;
     }
 
     private string message_heading(AiMessage message) {
@@ -550,7 +551,7 @@ public class AiRunController : Object {
         current_run_router_model = "";
         current_run_prompt_chars = 0;
         current_run_prompt = "";
-        current_run_output.truncate();
+        current_run_output = new AiTranscript();
     }
 
     private string message_role_label(string role) {
@@ -558,7 +559,7 @@ public class AiRunController : Object {
             case "user":
                 return "You";
             case "assistant":
-                return "Assistant";
+                return ASSISTANT;
             case "system":
                 return "System";
             default:

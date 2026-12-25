@@ -7,7 +7,7 @@ public class AiPanel : Object {
     }
 
     private IHolderApi? api_client;
-    private Gtk.TextBuffer ai_output_buffer;
+    private AiConversationView conversation = new AiConversationView();
     private Gtk.TextView ai_prompt_view;
     private Gtk.Label ai_assistant_thread_label;
     private Gtk.DropDown ai_runner_dropdown;
@@ -152,22 +152,19 @@ public class AiPanel : Object {
     }
 
     public void append_output(string role, string text) {
-        Gtk.TextIter start;
-        Gtk.TextIter end;
-        ai_output_buffer.get_bounds(out start, out end);
-        var existing = ai_output_buffer.get_text(start, end, false);
-        var prefix = existing.length > 0 ? "\n\n" : "";
-        ai_output_buffer.insert(ref end, "%s%s:\n%s".printf(prefix, role, text), -1);
+        conversation.append(role, text, role == "Assistant");
     }
 
     public void append_output_chunk(string text) {
-        Gtk.TextIter end;
-        ai_output_buffer.get_end_iter(out end);
-        ai_output_buffer.insert(ref end, text, -1);
+        conversation.append_to_reply(text);
     }
 
-    public void set_output_text(string text) {
-        ai_output_buffer.set_text(text, -1);
+    public void show_transcript(AiTranscript transcript) {
+        conversation.show(transcript);
+    }
+
+    internal void follow_scheme_of(GtkSource.Buffer cards) {
+        conversation.follow_scheme_of(cards);
     }
 
     public void render_status(AiCapabilitiesInfo capabilities,
@@ -254,16 +251,10 @@ public class AiPanel : Object {
         ai_nudges_section.set_visible(false);
         assistant.append(ai_nudges_section);
 
-        ai_output_buffer = new Gtk.TextBuffer(null);
-        var ai_output_view = new Gtk.TextView.with_buffer(ai_output_buffer);
-        ai_output_view.set_editable(false);
-        ai_output_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
-        ai_output_view.set_vexpand(true);
-
         var output_scroll = new Gtk.ScrolledWindow();
         output_scroll.set_vexpand(true);
-        output_scroll.set_child(ai_output_view);
-        assistant.append(with_hint(output_scroll, ai_output_view, "Replies appear here"));
+        output_scroll.set_child(conversation.widget);
+        assistant.append(with_hint(output_scroll, conversation.widget, "Replies appear here"));
 
         ai_prompt_view = new Gtk.TextView();
         ai_prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
