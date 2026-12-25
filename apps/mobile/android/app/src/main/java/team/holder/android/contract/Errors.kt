@@ -18,3 +18,6 @@ class KeyMissingException(message: String) : ContractException(4091, message)
  * plaintext, or the YAML at the top of a card's file cannot be read.
  */
 class DataCorruptedException(message: String) : ContractException(5002, message)
+
+/** Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. */
+class RepositoryLockedException(message: String) : ContractException(4096, message)

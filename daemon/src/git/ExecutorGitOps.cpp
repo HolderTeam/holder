@@ -12,6 +12,12 @@ void ExecutorGitOps::open_or_init(const std::filesystem::path& repo_dir) {
   });
 }
 
+void ExecutorGitOps::open_for_writing(const std::filesystem::path& repo_dir) {
+  executor_.call([&]() {
+    inner_.open_for_writing(repo_dir);
+  });
+}
+
 void ExecutorGitOps::write_file(
     const std::filesystem::path& relative_path,
     const std::string& content

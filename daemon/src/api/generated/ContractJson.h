@@ -1749,6 +1749,10 @@ template <> struct codec<holder::contract::DueSyncResult> {
   static json encode(const holder::contract::DueSyncResult& value);
   static holder::contract::DueSyncResult decode(const json& value);
 };
+template <> struct codec<holder::contract::ClearedGitLocks> {
+  static json encode(const holder::contract::ClearedGitLocks& value);
+  static holder::contract::ClearedGitLocks decode(const json& value);
+};
 template <> struct codec<holder::contract::RemoteTestResult> {
   static json encode(const holder::contract::RemoteTestResult& value);
   static holder::contract::RemoteTestResult decode(const json& value);
@@ -8601,6 +8605,31 @@ inline holder::contract::DueSyncResult codec<holder::contract::DueSyncResult>::d
     out.push = codec<holder::contract::PushPhase>::decode(item);
   } else {
     throw std::invalid_argument("push is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClearedGitLocks>::encode(
+    const holder::contract::ClearedGitLocks& value
+) {
+  json result = json::object();
+  result["removed"] = codec<std::vector<std::string>>::encode(value.removed);
+  return result;
+}
+inline holder::contract::ClearedGitLocks codec<holder::contract::ClearedGitLocks>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClearedGitLocks object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "removed")
+      throw std::invalid_argument("ClearedGitLocks has no field " + it.key());
+  holder::contract::ClearedGitLocks out;
+  if (value.contains("removed") && !value.at("removed").is_null()) {
+    const auto& item = value.at("removed");
+    out.removed =
+        check_text_items(decode_field<std::vector<std::string>>(item, "removed"), "removed");
+  } else {
+    throw std::invalid_argument("removed is required and must not be null");
   }
   return out;
 }

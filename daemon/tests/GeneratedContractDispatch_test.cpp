@@ -397,6 +397,10 @@ DueSyncResult sync_project_if_due(
   context.invoke("sync_project_if_due");
   return {};
 }
+ClearedGitLocks clear_git_locks(holder_context& context, std::string) {
+  context.invoke("clear_git_locks");
+  return {};
+}
 RemoteTestResult test_project_remote(holder_context& context, std::string, const RemoteTest&) {
   context.invoke("test_project_remote");
   return {};
@@ -597,6 +601,11 @@ TEST_CASE(
             [] {
               throw holder::contract::NotFound("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"update_storage_location",
        "PATCH",
@@ -607,6 +616,11 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"delete_storage_location",
@@ -623,6 +637,11 @@ TEST_CASE(
             409,
             [] {
               throw holder::contract::Conflict("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"get_card",
@@ -649,6 +668,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"get_card_metadata",
@@ -780,6 +804,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"create_card",
        "POST",
@@ -810,6 +839,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"update_card",
@@ -842,6 +876,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"trash_card",
        "DELETE",
@@ -867,6 +906,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"restore_card",
@@ -899,6 +943,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"move_card",
        "POST",
@@ -930,6 +979,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"add_card_tag",
        "PUT",
@@ -955,6 +1009,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"remove_card_tag",
@@ -986,6 +1045,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"list_project_tags",
@@ -1047,6 +1111,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"remove_card_link",
        "DELETE",
@@ -1072,6 +1141,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"list_card_milestones",
@@ -1110,6 +1184,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"update_card_milestone",
        "PATCH",
@@ -1136,6 +1215,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"remove_card_milestone",
        "DELETE",
@@ -1161,6 +1245,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"list_milestones_by_day",
@@ -1301,6 +1390,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"update_resource",
        "PATCH",
@@ -1327,6 +1421,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"delete_resource",
        "DELETE",
@@ -1352,6 +1451,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"list_resource_backlinks",
@@ -1401,6 +1505,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"detach_card_resource",
        "DELETE",
@@ -1426,6 +1535,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"list_projects", "GET", "/projects", "", {}},
@@ -1465,6 +1579,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"update_project",
        "PATCH",
@@ -1490,6 +1609,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"delete_project",
@@ -1539,6 +1663,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"rebuild_project",
        "POST",
@@ -1554,6 +1683,11 @@ TEST_CASE(
             400,
             [] {
               throw holder::contract::RebuildFailed("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"reindex_search", "POST", "/reindex", "", {}},
@@ -1608,6 +1742,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"import_recovery_token_global",
        "POST",
@@ -1628,6 +1767,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"get_project_sync_state",
@@ -1671,6 +1815,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"resolve_conflict_copy",
        "POST",
@@ -1701,6 +1850,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"trash_conflict_copy",
@@ -1733,6 +1887,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"separate_conflict_copy",
        "POST",
@@ -1763,6 +1922,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"pull_project",
@@ -1867,6 +2031,22 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+       }},
+      {"clear_git_locks",
+       "POST",
+       "/projects/a/git/clear-locks",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"test_project_remote",
@@ -2019,6 +2199,11 @@ TEST_CASE(
             [] {
               throw holder::contract::HistoryUnavailable("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"list_resource_history",
        "GET",
@@ -2102,6 +2287,11 @@ TEST_CASE(
             [] {
               throw holder::contract::HistoryUnavailable("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"list_trash", "GET", "/trash?project_id=a", "", {}},
       {"empty_trash",
@@ -2123,6 +2313,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"delete_trash_item",
@@ -2155,6 +2350,11 @@ TEST_CASE(
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
             }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
        }},
       {"delete_project_trash_item",
        "DELETE",
@@ -2185,6 +2385,11 @@ TEST_CASE(
             500,
             [] {
               throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
             }},
        }},
       {"search_cards", "GET", "/search/cards?project_id=a&q=a", "", {}},

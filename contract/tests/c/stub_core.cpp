@@ -636,6 +636,12 @@ HierarchyRepair repair_project_hierarchy(holder_context& context, std::string pr
   return {false, {}, 0, {}};
 }
 
+// The stand-in keeps no repositories, so there is never a lock to clear.
+ClearedGitLocks clear_git_locks(holder_context& context, std::string project_id) {
+  project_named(context, project_id);
+  return {};
+}
+
 // Git sync: the stand-in has no remotes, so every project has none.
 SyncState get_project_sync_state(holder_context& context, std::string project_id) {
   project_named(context, project_id);

@@ -2325,6 +2325,62 @@ private void test_pull_deletion_preserves_unsaved_editor_text() {
     f.destroy();
 }
 
+private class WindowLockedApi : MainControllerFakeApi, HolderLinux.IGitLocksApi {
+    public string cleared = "";
+    public bool stuck = false;
+
+    public async void clear_git_locks(string project_id) throws Error {
+        if (stuck) {
+            throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
+        }
+        cleared += project_id;
+    }
+}
+
+private HolderLinux.ApiClient connect_lockable_client(WindowFixture f) {
+    var client = new HolderLinux.ApiClient(
+        "http://127.0.0.1:8080", "test-credential", new WindowFailureTransport());
+    f.window.on_api_client_connected(client);
+    return client;
+}
+
+private void test_removing_a_lock_saves_the_waiting_text() {
+    var f = new WindowFixture();
+    var api = new WindowLockedApi();
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var client = connect_lockable_client(f);
+    f.window.workspace_for_tests.editor_buffer.set_text("# Card 1\n\nWaiting for the lock", -1);
+
+    api.stuck = true;
+    client.repository_locked("p1");
+    var dialog = f.wait_for_dialog();
+    dialog.response("remove");
+    assert(wait_for_condition(() => f.reports_error("Could not remove the lock", "Git has locked this project.")));
+    assert(f.controller().has_unsaved_editor_changes());
+
+    api.stuck = false;
+    client.repository_locked("p1");
+    f.wait_for_dialog(dialog).response("remove");
+    assert(wait_for_condition(() => !f.controller().has_unsaved_editor_changes()));
+    assert(api.cleared == "p1");
+    assert(f.editor_text() == "# Card 1\n\nWaiting for the lock");
+    f.destroy();
+}
+
+private void test_removing_a_lock_with_nothing_waiting_asks_to_try_again() {
+    var f = new WindowFixture();
+    var api = new WindowLockedApi();
+    f.api = api;
+    f.open_loaded();
+    connect_lockable_client(f).repository_locked("p1");
+    f.wait_for_dialog().response("remove");
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
+    assert(api.cleared == "p1");
+    f.destroy();
+}
+
 private void test_pull_refresh_handles_missing_selection_and_errors() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -3524,6 +3580,9 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/trash_copy", test_confirmed_conflict_cleanup_removes_the_preserved_copy);
     av_add_test("/app_views/conflict_comparison/keep_other", test_keeping_the_other_version_moves_the_copy_to_trash);
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
+    av_add_test("/app_views/window/locked_project", test_removing_a_lock_saves_the_waiting_text);
+    av_add_test("/app_views/window/locked_project_nothing_waiting",
+                test_removing_a_lock_with_nothing_waiting_asks_to_try_again);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
     av_add_test("/app_views/window/toast_plain_text", test_toasts_show_titles_as_they_are);
     av_add_test("/app_views/window/sync_refresh_errors", test_pull_refresh_handles_missing_selection_and_errors);

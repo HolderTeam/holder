@@ -3,6 +3,7 @@ namespace HolderLinux {
 public errordomain ApiError {
     TRANSPORT,
     HTTP,
+    REPOSITORY_LOCKED,
     PROTOCOL,
     PARSE
 }

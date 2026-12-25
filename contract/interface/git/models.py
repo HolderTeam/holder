@@ -340,3 +340,10 @@ class RemoteTestResult(Record):
     """Whether the remote has any commits."""
     error_message: str | None
     """Why the remote could not be reached; null when it could."""
+
+
+class ClearedGitLocks(Record):
+    """What clearing a project's Git lock files removed."""
+
+    removed: list[str]
+    """The lock files removed, relative to the repository's Git directory. Empty when there were none."""

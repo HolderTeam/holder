@@ -1,7 +1,10 @@
 #include "app/Bootstrap.h"
 
+#include "git/GitOps.h"
+#include "model/GitLockedError.h"
 #include "platform/Paths.h"
 #include "project/DefaultProject.h"
+#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "project/StartupRecovery.h"
@@ -52,6 +55,26 @@ std::optional<holder::model::Project> bootstrap_default_home_project(
     spdlog::info("Bootstrapped default Home project ({})", home->project_id);
   }
   return home;
+}
+
+void backfill_project_manifests(holder::platform::Db& db) {
+  for (const auto& project : holder::project::ProjectRepo(db).list()) {
+    holder::git::RealGitOps git;
+    auto operation = git.lock_operation(project.root_path);
+    if (std::filesystem::exists(
+            std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+        ) ||
+        holder::project::has_project_manifest(project.root_path))
+      continue;
+    // It can wait for the next start: a locked project must not stop the daemon.
+    try {
+      holder::project::write_project_manifest(git, project);
+      git.commit("Add durable project metadata");
+      spdlog::info("Added durable project metadata: {}", project.root_path);
+    } catch (const holder::model::GitLockedError& error) {
+      spdlog::warn("Skipping project metadata for a locked project: {}", error.what());
+    }
+  }
 }
 
 } // namespace holder::app

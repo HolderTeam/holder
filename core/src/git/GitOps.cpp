@@ -10,6 +10,10 @@ void RealGitOps::open_or_init(const std::filesystem::path& repo_dir) {
   repo_.open_or_init(repo_dir);
 }
 
+void RealGitOps::open_for_writing(const std::filesystem::path& repo_dir) {
+  repo_.open_for_writing(repo_dir);
+}
+
 void RealGitOps::write_file(
     const std::filesystem::path& relative_path,
     const std::string& content

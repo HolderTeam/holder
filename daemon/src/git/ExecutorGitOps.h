@@ -10,6 +10,7 @@ class ExecutorGitOps final : public GitOps {
   ExecutorGitOps(GitOps& inner, const holder::core::SerialExecutor& executor);
 
   void open_or_init(const std::filesystem::path& repo_dir) override;
+  void open_for_writing(const std::filesystem::path& repo_dir) override;
   void write_file(const std::filesystem::path& relative_path, const std::string& content) override;
   void stage_path(const std::filesystem::path& relative_path) override;
   void stage_paths(const std::vector<std::filesystem::path>& relative_paths) override;

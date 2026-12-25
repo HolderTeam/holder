@@ -329,6 +329,20 @@ fun rememberCardEditor(
         }
     }
 
+    fun removeLocksAndFinish() {
+        if (leaving) return
+        leaving = true
+        scope.launch(Dispatchers.Main.immediate) {
+            val saved = autosaver.removeLocksAndSave()
+            leaving = false
+            when {
+                !saved -> showLeaveAnywayDialog = true
+                liveSnapshot().blank -> showDeleteEmptyDialog = true
+                else -> finish(autosaver.cardId)
+            }
+        }
+    }
+
     val dialogs: @Composable () -> Unit = {
         // The save didn't go through (it keeps retrying in the background meanwhile). Leaving is
         // still safe: the text stays in the recovery copy and is saved when Holder next starts.
@@ -337,13 +351,26 @@ fun rememberCardEditor(
                 onDismissRequest = { showLeaveAnywayDialog = false },
                 title = { Text("Not saved yet") },
                 text = {
-                    val reason = (status as? CardAutosaver.Status.Failed)?.message
+                    val failed = status as? CardAutosaver.Status.Failed
+                    val reason = failed?.message
                     Text(
                         (if (reason != null) "Holder couldn't save this card ($reason). " else "Holder couldn't save this card yet. ") +
-                            "Your text is kept on this device and will be saved when Holder can.",
+                            "Your text is kept on this device and will be saved when Holder can." +
+                            if (failed?.locked == true) {
+                                "\n\nHolder probably stopped before it finished a change, and left the lock behind. " +
+                                    "You can remove the lock. Your cards and history stay as they are."
+                            } else {
+                                ""
+                            },
                     )
                 },
                 confirmButton = {
+                    if ((status as? CardAutosaver.Status.Failed)?.locked == true) {
+                        TextButton(onClick = {
+                            showLeaveAnywayDialog = false
+                            removeLocksAndFinish()
+                        }) { Text("Remove lock and save") }
+                    }
                     TextButton(onClick = { showLeaveAnywayDialog = false }) { Text("Keep editing") }
                 },
                 dismissButton = {

@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -21,6 +21,8 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
     private string base_url;
     private string auth_token;
     public signal void request_failed(string diagnostic);
+    // A change was refused because Git's lock files are in the way (ApiError.REPOSITORY_LOCKED).
+    public signal void repository_locked(string project_id);
 
     public ApiClient(string base_url, string auth_token, IApiHttpTransport? transport = null) { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         this.base_url = base_url;
@@ -567,6 +569,10 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitEndpoints.test_project_git_remote(this, project_id, remote_url); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
+    public async void clear_git_locks(string project_id) throws Error {
+        yield ApiClientGitEndpoints.clear_git_locks(this, project_id);
+    }
+
     public async GitSyncResult sync_project_git(string project_id,
                                                         string branch = "") throws Error {
         return yield ApiClientGitEndpoints.sync_project_git(this, project_id, branch);
@@ -758,16 +764,28 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
                                             string path,
                                             string? request_body,
                                             HashTable<string, string>? query) throws Error {
-        return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-            transport,
-            base_url,
-            auth_token,
-            method,
-            path,
-            request_body,
-            query,
-            (line) => { request_failed(line); }
-        );
+        try {
+            return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+                transport,
+                base_url,
+                auth_token,
+                method,
+                path,
+                request_body,
+                query,
+                (line) => { request_failed(line); }
+            );
+        } catch (ApiError.REPOSITORY_LOCKED e) {
+            // The project is in the path, /projects/{project_id}/…, or in the query, as for emptying
+            // the Trash. Failing to clear the locks must not offer to clear them again.
+            var parts = path.split("/");
+            string? project_id = query == null ? null : query.lookup("project_id");
+            if (parts.length > 2 && parts[1] == "projects") {
+                project_id = Uri.unescape_string(parts[2]) ?? parts[2];
+            }
+            if (project_id != null && !path.has_suffix("/git/clear-locks")) repository_locked(project_id);
+            throw e;
+        }
     }
 
     internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {

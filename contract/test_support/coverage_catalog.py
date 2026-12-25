@@ -202,6 +202,11 @@ NATIVE = {
     "discard_translation_preview": (
         "HTTP", "daemon/tests/TranslationPreview_test.cpp", "Discard a translation preview job in its project",
     ),
+    "clear_git_locks": (
+        "C",
+        "core/tests/GitLocks_test.cpp",
+        "Clear old leftover locks, leave one that may be in use, and remove them all on request",
+    ),
     "compare_conflict_copy": (
         "C",
         "core/tests/PullConflictResolution_test.cpp",
@@ -518,6 +523,9 @@ SCENARIOS = (
     ("test_tree", "test_card_neighbours_follow_sibling_and_edit_order[{transport}]",
      "Sibling and edit-order neighbours, live cards only, and a trashed card not found", ("C", "HTTP"),
      ("get_card_neighbours",)),
+    ("test_git_locks", "test_a_locked_project_refuses_changes_until_its_locks_are_cleared[{transport}]",
+     "Refuse a save while Git's lock file is there, and save it once the lock is cleared", ("C", "HTTP"),
+     ("clear_git_locks", "update_card")),
     ("test_taggable", "test_taggable_edits_and_project_counts[{transport}]",
      "Case-insensitive tag edits, repeat requests, prose conflicts, scoped counts and Trash", ("C", "HTTP"),
      ("add_card_tag", "remove_card_tag", "list_project_tags")),

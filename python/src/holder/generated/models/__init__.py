@@ -162,6 +162,8 @@ from .caste_recommended_model import CasteRecommendedModel
 from .caste_recommended_model_required_caste import CasteRecommendedModelRequiredCaste
 from .change_event_data import ChangeEventData
 from .change_event_data_entity import ChangeEventDataEntity
+from .cleared_git_locks import ClearedGitLocks
+from .cleared_git_locks_response import ClearedGitLocksResponse
 from .conflict_changed_line import ConflictChangedLine
 from .conflict_comparison import ConflictComparison
 from .conflict_comparison_response import ConflictComparisonResponse
@@ -588,6 +590,8 @@ __all__ = (
     "CasteRecommendedModelRequiredCaste",
     "ChangeEventData",
     "ChangeEventDataEntity",
+    "ClearedGitLocks",
+    "ClearedGitLocksResponse",
     "ConflictChangedLine",
     "ConflictComparison",
     "ConflictComparisonResponse",

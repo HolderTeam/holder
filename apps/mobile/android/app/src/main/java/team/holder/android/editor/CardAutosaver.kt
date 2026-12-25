@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.contract.RepositoryLockedException
 import team.holder.android.contract.TrashCardChildren
 
 /** Where the autosaver writes cards. An interface so tests can stand in for libholder. */
@@ -20,6 +21,7 @@ interface CardWriter {
     suspend fun addTag(projectId: String, cardId: String, tag: String)
     suspend fun countChildren(projectId: String, cardId: String): Int
     suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren)
+    suspend fun clearLocks(projectId: String)
 }
 
 object HolderCardWriter : CardWriter {
@@ -39,6 +41,10 @@ object HolderCardWriter : CardWriter {
 
     override suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren) {
         withContext(Dispatchers.IO) { HolderNative.deleteCard(projectId, cardId, children) }
+    }
+
+    override suspend fun clearLocks(projectId: String) {
+        withContext(Dispatchers.IO) { HolderNative.clearGitLocks(projectId) }
     }
 }
 
@@ -89,7 +95,8 @@ class CardAutosaver(
     sealed interface Status {
         data object Saved : Status
         data object Pending : Status
-        data class Failed(val message: String) : Status
+        /** [locked]: Git's lock files are in the way, which [removeLocksAndSave] can clear. */
+        data class Failed(val message: String, val locked: Boolean = false) : Status
     }
 
     var cardId: String? = initialCardId
@@ -140,6 +147,13 @@ class CardAutosaver(
     suspend fun flush(): Boolean {
         saveJob?.cancel()
         return saveNow()
+    }
+
+    /** Removes the project's Git lock files, because the user asked for it, and saves again. */
+    suspend fun removeLocksAndSave(): Boolean {
+        // If they can't be removed, the save fails as before and says so.
+        runCatching { writer.clearLocks(projectId) }
+        return flush()
     }
 
     /**
@@ -263,7 +277,10 @@ class CardAutosaver(
         } else {
             val error = result.exceptionOrNull()
             writeRecovery()
-            onStatus(Status.Failed(error?.message ?: error?.let { it::class.java.simpleName } ?: "unknown error"))
+            // Giving a new card its tag wraps what went wrong.
+            val locked = generateSequence(error) { it.cause }.any { it is RepositoryLockedException }
+            val message = if (locked) "the project is locked by Git" else error?.message
+            onStatus(Status.Failed(message ?: error?.let { it::class.java.simpleName } ?: "unknown error", locked))
             val delayMs = retryDelaysMs[retryAttempt.coerceAtMost(retryDelaysMs.lastIndex)]
             retryAttempt++
             scheduleSave(delayMs)

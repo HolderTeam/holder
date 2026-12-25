@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -189,6 +190,40 @@ class ComposeUiTest {
         assertEquals(emptyList<String>(), writer.calls)
     }
 
+    @Test
+    fun cardEdit_lockedProject_offersToRemoveTheLockAndSaves() {
+        val writer = RecordingWriter().apply { locked = true }
+        var doneWith: String? = null
+
+        composeRule.setContent {
+            CardEditScreen(
+                screenTitle = "Edit card",
+                initialTitle = "Original",
+                initialContent = "# Original\n\nBody",
+                projectId = "p1",
+                cardId = "c1",
+                onDone = { doneWith = it },
+                writer = writer,
+                recoveryStore = tempRecoveryStore(),
+            )
+        }
+        composeRule
+            .onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Original"))
+            .performTextReplacement("Changed")
+        composeRule.onNodeWithContentDescription("Done").performClick()
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodesWithText("Remove lock and save").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(emptyList<String>(), writer.calls)
+
+        composeRule.onNodeWithText("Remove lock and save").performClick()
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { doneWith != null }
+
+        assertEquals("c1", doneWith)
+        assertEquals("clear locks p1", writer.calls.first())
+        assertTrue(writer.calls.last().let { it.startsWith("update c1") && it.contains("Changed") })
+    }
+
     private fun tempRecoveryStore(): team.holder.android.editor.EditorRecoveryStore {
         val dir = java.io.File(
             androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
@@ -199,11 +234,17 @@ class ComposeUiTest {
 
     private class RecordingWriter : team.holder.android.editor.CardWriter {
         val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        @Volatile var locked = false
+        override suspend fun clearLocks(projectId: String) {
+            calls += "clear locks $projectId"
+            locked = false
+        }
         override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String {
             calls += "create: $content"
             return "created-1"
         }
         override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
+            if (locked) throw team.holder.android.contract.RepositoryLockedException("index.lock exists")
             calls += "update $cardId: $content"
         }
         override suspend fun addTag(projectId: String, cardId: String, tag: String) {

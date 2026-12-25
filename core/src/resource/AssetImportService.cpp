@@ -146,7 +146,7 @@ AssetImportResult AssetImportService::import_file(
   }
 
   auto operation = git_->lock_operation(project->root_path);
-  git_->open_or_init(project->root_path);
+  git_->open_for_writing(project->root_path);
   if (project->git_remote_url.has_value()) git_->set_remote("origin", *project->git_remote_url);
   const auto card_path = holder::core::card_rel_path(card->card_id);
   if (card->rel_path != card_path) throw std::runtime_error("card rel_path does not match card_id");
