@@ -83,6 +83,8 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         flowbox.set_margin_bottom(8);
 
         populate_style_schemes(flowbox);
+        // The default theme changes with the style variant above.
+        editor_buffer.notify["style-scheme"].connect(sync_selected_style_scheme);
 
         var schemes_scroll = new Gtk.ScrolledWindow();
         schemes_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);

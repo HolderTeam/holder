@@ -111,14 +111,7 @@ internal class AiConversationView : Object {
     }
 
     private void update_scheme() {
-        var scheme = cards != null ? ((!) cards).get_style_scheme() : null;
-        if (scheme != null) {
-            var variant = ((!) scheme).get_metadata(
-                Adw.StyleManager.get_default().dark ? "dark-variant" : "light-variant"
-            );
-            var match = variant != null ? GtkSource.StyleSchemeManager.get_default().get_scheme((!) variant) : null;
-            if (match != null) scheme = match;
-        }
+        var scheme = MarkdownHighlighting.matching_app(cards != null ? ((!) cards).get_style_scheme() : null);
         shown.set_style_scheme(scheme);
         reply.set_style_scheme(scheme);
     }

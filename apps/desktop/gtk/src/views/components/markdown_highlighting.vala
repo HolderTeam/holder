@@ -16,6 +16,17 @@ internal class MarkdownHighlighting { // LCOV_EXCL_LINE: declaration-only covera
             buffer.set_language(markdown);
         }
     }
+
+    // The light or dark variant of a colour scheme, whichever the app is using now. A scheme without
+    // that variant stays as it is.
+    public static GtkSource.StyleScheme? matching_app(GtkSource.StyleScheme? scheme) {
+        if (scheme == null) return null;
+        var variant = ((!) scheme).get_metadata(
+            Adw.StyleManager.get_default().dark ? "dark-variant" : "light-variant"
+        );
+        if (variant == null) return scheme;
+        return GtkSource.StyleSchemeManager.get_default().get_scheme((!) variant) ?? scheme;
+    }
 }
 
 }

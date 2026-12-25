@@ -215,6 +215,8 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.set_asset_preview_width(settings.get_int(AppSettings.KEY_ASSET_PREVIEW_WIDTH));
         }
         apply_persisted_preferences();
+        apply_editor_scheme();
+        Adw.StyleManager.get_default().notify["dark"].connect(apply_editor_scheme);
         search_entry = workspace.search_entry;
         search_summary_label = workspace.search_summary_label;
         search_selection = workspace.search_selection;
@@ -2423,17 +2425,18 @@ public class MainWindow : Adw.ApplicationWindow {
         set_inline_image_previews_enabled(
             settings.get_boolean(AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS)
         );
+    }
 
-        var scheme_id = settings.get_string(AppSettings.KEY_STYLE_SCHEME_ID);
-        if (scheme_id == null || scheme_id.length == 0) {
-            return;
-        }
-
-        var scheme = GtkSource.StyleSchemeManager.get_default().get_scheme(scheme_id);
-        if (scheme != null) {
-            editor_buffer.set_style_scheme(scheme);
-        }
-
+    // An editor theme picked in Preferences stays as picked. The default one follows the app between
+    // light and dark.
+    private void apply_editor_scheme() {
+        var picked_id = settings != null ? settings.get_string(AppSettings.KEY_STYLE_SCHEME_ID) : "";
+        var picked = picked_id.length > 0
+            ? GtkSource.StyleSchemeManager.get_default().get_scheme(picked_id)
+            : null;
+        editor_buffer.set_style_scheme(
+            picked ?? MarkdownHighlighting.matching_app(editor_buffer.get_style_scheme())
+        );
     }
 
     private bool is_applying_state() {

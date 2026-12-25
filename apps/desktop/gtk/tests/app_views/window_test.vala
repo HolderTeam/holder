@@ -2664,6 +2664,28 @@ private void test_saved_preferences_are_applied_at_startup() {
     g.destroy();
 }
 
+private void test_the_editor_follows_the_app_between_light_and_dark() {
+    var theme = Adw.StyleManager.get_default();
+    var original = theme.color_scheme;
+    var f = new WindowFixture();
+    f.settings.set_string(HolderLinux.AppSettings.KEY_STYLE_VARIANT, "force-dark");
+    f.open_loaded();
+    var buffer = f.window.workspace_for_tests.editor_buffer;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic-dark");
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic");
+    theme.color_scheme = Adw.ColorScheme.FORCE_DARK;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic-dark");
+
+    // A theme picked in Preferences stays.
+    f.settings.set_string(HolderLinux.AppSettings.KEY_STYLE_SCHEME_ID, "classic");
+    theme.color_scheme = Adw.ColorScheme.FORCE_LIGHT;
+    theme.color_scheme = Adw.ColorScheme.FORCE_DARK;
+    assert(((!) buffer.get_style_scheme()).get_id() == "classic");
+    f.destroy();
+    theme.color_scheme = original;
+}
+
 private void test_the_window_works_without_saved_settings() {
     var f = new WindowFixture();
     f.without_settings = true;
@@ -3633,6 +3655,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/update_offer", test_a_newer_release_is_offered_once);
     av_add_test("/app_views/window/preferences_at_startup", test_saved_preferences_are_applied_at_startup);
+    av_add_test("/app_views/window/editor_follows_light_and_dark", test_the_editor_follows_the_app_between_light_and_dark);
     av_add_test("/app_views/window/without_settings", test_the_window_works_without_saved_settings);
     av_add_test("/app_views/window/unsafe_close", test_an_unsaveable_card_asks_before_closing);
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
