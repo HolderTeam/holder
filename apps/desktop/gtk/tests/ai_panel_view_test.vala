@@ -269,6 +269,25 @@ private void test_prompt_output_thread_state_and_buttons() {
     assert(refresh_calls == 1);
 }
 
+private void test_empty_boxes_say_what_they_are_for() {
+    var panel = new HolderLinux.AiPanel();
+    var ask = (!) find_label_with_prefix(panel.widget, "Ask something");
+    var replies = (!) find_label_with_prefix(panel.widget, "Replies appear here");
+    assert(ask.get_visible() && !ask.get_can_target());
+    assert(replies.get_visible() && !replies.get_can_target());
+
+    panel_prompt_view(panel).get_buffer().set_text("Hello", -1);
+    assert(!ask.get_visible());
+    assert(replies.get_visible());
+    panel.clear_prompt();
+    assert(ask.get_visible());
+
+    panel.set_output_text("Hi");
+    assert(!replies.get_visible());
+    panel.set_output_text("");
+    assert(replies.get_visible());
+}
+
 private void test_render_status_updates_runner_and_model_selection() {
     var panel = new HolderLinux.AiPanel();
     var runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
@@ -1007,6 +1026,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
+    Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);
     Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
     Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);
     Test.add_func("/holder/ai-panel/run-target-survives-refresh", test_the_run_target_selection_survives_a_status_refresh);

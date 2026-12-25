@@ -231,7 +231,7 @@ public class AiPanel : Object {
         var output_scroll = new Gtk.ScrolledWindow();
         output_scroll.set_vexpand(true);
         output_scroll.set_child(ai_output_view);
-        assistant.append(output_scroll);
+        assistant.append(with_hint(output_scroll, ai_output_view, "Replies appear here"));
 
         ai_prompt_view = new Gtk.TextView();
         ai_prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
@@ -240,8 +240,9 @@ public class AiPanel : Object {
 
         var prompt_scroll = new Gtk.ScrolledWindow();
         prompt_scroll.set_vexpand(false);
+        prompt_scroll.set_has_frame(true);
         prompt_scroll.set_child(ai_prompt_view);
-        assistant.append(prompt_scroll);
+        assistant.append(with_hint(prompt_scroll, ai_prompt_view, "Ask something…"));
 
         var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         send_btn = new Gtk.Button.with_label("Send");
@@ -266,6 +267,33 @@ public class AiPanel : Object {
         scroll.set_child(stack);
         box.append(scroll);
         return box;
+    }
+
+    // GtkTextView has no placeholder of its own: show the hint over the view until it holds text.
+    // Static so that the handler below does not keep the panel alive.
+    private static Gtk.Widget with_hint(Gtk.ScrolledWindow scroll, Gtk.TextView view, string text) {
+        const int INSET = 8;
+        view.set_left_margin(INSET);
+        view.set_right_margin(INSET);
+        view.set_top_margin(INSET);
+        view.set_bottom_margin(INSET);
+        view.update_property(Gtk.AccessibleProperty.LABEL, text, -1);
+
+        var hint = new Gtk.Label(text);
+        hint.add_css_class("dim-label");
+        hint.set_halign(Gtk.Align.START);
+        hint.set_valign(Gtk.Align.START);
+        hint.set_margin_start(INSET);
+        hint.set_margin_top(INSET);
+        hint.set_can_target(false); // Clicks go to the text view underneath.
+        view.get_buffer().changed.connect((buffer) => {
+            hint.set_visible(buffer.get_char_count() == 0);
+        });
+
+        var overlay = new Gtk.Overlay();
+        overlay.set_child(scroll);
+        overlay.add_overlay(hint);
+        return overlay;
     }
 
     private void apply_render_state() {
