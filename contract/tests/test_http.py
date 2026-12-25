@@ -186,7 +186,10 @@ def test_success_is_enveloped_with_the_routes_status_and_failures_have_the_daemo
         "The request conflicts with what exists: what would be created already exists, such as a card with the "
         "same ID or file, or the thing to change is not in the state the request needs, such as restoring a card "
         "that is not in the trash, or removing a tag that a card would still carry in its prose. "
-        "An encrypted project's key is not on this device; the project's recovery token restores it.")
+        "An encrypted project's key is not on this device; the project's recovery token restores it. "
+        "Git's lock files stop Holder changing the project: another program is using its repository, or one "
+        "stopped before it finished and left them behind. The change is not saved. Trying again works once the "
+        "other program is done; if none is running, clear_git_locks removes them.")
     assert responses["404"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/ErrorResponse"}
     # Shared error schemas remain stable in the full API document.
     assert {k: result["components"]["schemas"][k] for k in ERROR_SCHEMAS} == ERROR_SCHEMAS

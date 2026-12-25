@@ -202,6 +202,8 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_KEY_MISSING, e.what());
   } catch (const contract::DataCorrupted& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_DATA_CORRUPTED, e.what());
+  } catch (const contract::RepositoryLocked& e) {
+    return contract::detail::fail(out_error, HOLDER_ERROR_REPOSITORY_LOCKED, e.what());
   } catch (const contract::InvalidMove& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_INVALID_MOVE, e.what());
   } catch (const contract::HierarchyInvalid& e) {
@@ -1187,6 +1189,7 @@ holder_pull_phase to_c(holder_arena* arena, const contract::PullPhase& value);
 holder_push_phase to_c(holder_arena* arena, const contract::PushPhase& value);
 holder_sync_result to_c(holder_arena* arena, const contract::SyncResult& value);
 holder_due_sync_result to_c(holder_arena* arena, const contract::DueSyncResult& value);
+holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLocks& value);
 holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestResult& value);
 holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& value);
 holder_history_affected_path to_c(holder_arena* arena, const contract::HistoryAffectedPath& value);
@@ -2804,6 +2807,12 @@ holder_due_sync_result to_c(holder_arena* arena, const contract::DueSyncResult& 
   out.remote_url = copy_text(arena, value.remote_url);
   out.pull = to_c(arena, value.pull);
   out.push = to_c(arena, value.push);
+  return out;
+}
+
+holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLocks& value) {
+  holder_cleared_git_locks out{};
+  out.removed = copy_strings(arena, value.removed);
   return out;
 }
 
@@ -7193,6 +7202,24 @@ int holder_sync_project_if_due(
         )
     );
     *out_due_sync_result = out;
+  });
+}
+
+int holder_clear_git_locks(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_cleared_git_locks** out_cleared_git_locks,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_cleared_git_locks != nullptr, "out_cleared_git_locks must not be null");
+    *out_cleared_git_locks = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_cleared_git_locks>(arena);
+    *out = to_c(arena, contract::clear_git_locks(*context, project_id_value));
+    *out_cleared_git_locks = out;
   });
 }
 

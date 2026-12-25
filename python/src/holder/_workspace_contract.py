@@ -978,6 +978,7 @@ NATIVE_ERRORS = {
     5030: (503, "keyring_unavailable"),
     4091: (409, "key_missing"),
     5002: (500, "data_corrupted"),
+    4096: (409, "repository_locked"),
     4220: (422, "invalid_move"),
     4092: (409, "hierarchy_invalid"),
     5031: (503, "history_unavailable"),

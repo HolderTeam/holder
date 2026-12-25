@@ -239,6 +239,15 @@ public class ApiClientGitEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration 
         return ApiParsersGit.parse_git_test_remote_result(root.get_object_member("data")); // LCOV_EXCL_BR_LINE: return edge artifact
     }
 
+    public static async void clear_git_locks(ApiClient client, string project_id) throws Error {
+        yield client.request_json(
+            "POST",
+            "/projects/%s/git/clear-locks".printf(Uri.escape_string(project_id)),
+            null,
+            null
+        );
+    }
+
     public static async GitSyncResult sync_project_git(ApiClient client,
                                                        string project_id,
                                                        string branch) throws Error {

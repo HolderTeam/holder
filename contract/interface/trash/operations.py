@@ -6,7 +6,7 @@ from fastapi import Path, Query
 
 from authoring import Contract, McpTool, ProjectAuthority
 
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .errors import NotTrashed
 from .models import TrashDeleteResult, TrashEmptyResult, TrashFilter, TrashItem, TrashItemType
@@ -28,7 +28,7 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("DELETE", "/trash", errors=[KeyringUnavailable, KeyMissing, DataCorrupted])
+    @contract.route("DELETE", "/trash", errors=[KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def empty_trash(
         project_id: Annotated[ProjectId, Query(description="The project whose Trash is emptied.")],
         type: Annotated[TrashFilter, Query(description="Which item kinds to remove.")] = "all",
@@ -40,7 +40,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("DELETE", "/trash/{type}/{id}",
-                    errors=[NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def delete_trash_item(
         type: Annotated[TrashItemType, Path()],
         id: Annotated[str, Path()],
@@ -50,7 +50,7 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/projects/{project_id}/trash/{type}/{id}",
                     authority=ProjectAuthority("full"), mcp=McpTool(destructive=True, fixed={"type": "card"}),
-                    errors=[NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def delete_project_trash_item(
         project_id: Annotated[ProjectId, Path()],
         type: Annotated[TrashItemType, Path()],

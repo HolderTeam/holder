@@ -9,6 +9,13 @@ internal class DialogTextPresenter : Object { // LCOV_EXCL_LINE: declaration-onl
         );
     }
 
+    public const string REPOSITORY_LOCKED_TITLE = "Project Locked by Git";
+    public const string REPOSITORY_LOCKED_BODY =
+        "Holder can’t change this project. Another program, such as a Git client, may be using it. "
+        + "If so, let it finish, then try again.\n\n"
+        + "If nothing else is using it, a program probably stopped before it finished and left a lock "
+        + "behind. You can remove the lock. Your cards and history stay as they are.";
+
     public static string move_to_trash_body(string card_title) {
         return "Move \"%s\" to Trash?\n\nYou can restore it from the Trash tool.".printf(card_title);
     }

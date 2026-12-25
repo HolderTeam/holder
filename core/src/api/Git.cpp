@@ -14,6 +14,7 @@
 #include "git/GitRepo.h"
 #include "git/PushResult.h"
 #include "git/RemoteProbe.h"
+#include "git/RepoLocks.h"
 #include "history/CardHistory.h"
 #include "model/ProjectSyncState.h"
 #include "privacy/ProjectPrivacy.h"
@@ -738,6 +739,20 @@ DueSyncResult sync_project_if_due(
 ) {
   return with_contract_errors([&] {
     return run_if_due(context, project_id, push_interval_seconds, pull_interval_seconds);
+  });
+}
+
+ClearedGitLocks clear_git_locks(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    const auto project = find(context, project_id);
+    // Holder's own work takes the same locks, a sync's fetch included, so it finishes first.
+    const auto sync_mutex = holder::git::sync_mutex_for(project.root_path);
+    const std::lock_guard<std::mutex> no_sync(*sync_mutex);
+    const auto mutex = holder::git::repo_mutex_for(project.root_path);
+    const std::lock_guard<std::recursive_mutex> lock(*mutex);
+    holder::git::GitRepo repo;
+    repo.open_existing_without_config_changes(project.root_path);
+    return ClearedGitLocks{repo.clear_locks()};
   });
 }
 

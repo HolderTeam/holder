@@ -199,7 +199,7 @@ bool persist_nudge_dismissal(holder::platform::Db& db, const std::string& nudge_
   auto operation = git.lock_operation(project->root_path);
   if (!holder::project::has_project_manifest(project->root_path)) return false;
   const auto path = relative_path(nudge_id);
-  git.open_or_init(project->root_path);
+  git.open_for_writing(project->root_path);
   git.write_file(path, encode(*project, *nudge));
   git.stage_path(path);
   git.commit("Record AI nudge dismissal");

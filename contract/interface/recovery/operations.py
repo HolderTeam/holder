@@ -7,7 +7,7 @@ from fastapi import Body, Path, Query
 from authoring import Bytes, Contract, Field, Int32
 from authoring.routes import ErrorResponse
 
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from ..projects.models import Project, ProjectName
 from .errors import RecoveryTokenInvalid
@@ -31,7 +31,7 @@ def register(contract: Contract) -> None:
         later hands them to restore_recovery_snapshot. The daemon does not serve this.
         """
 
-    @contract.core_operation()
+    @contract.core_operation(errors=[RepositoryLocked])
     def restore_recovery_snapshot(request: RecoverySnapshotRestore) -> Project:
         """Make a new project from a recovery snapshot's lines and commit the restored cards to it.
 
@@ -41,7 +41,7 @@ def register(contract: Contract) -> None:
         The daemon does not serve this.
         """
 
-    @contract.core_operation(errors=[DataCorrupted])
+    @contract.core_operation(errors=[DataCorrupted, RepositoryLocked])
     def restore_recovery_bundle(
         request: RecoverySnapshotRestore, asset_directory: Annotated[str, Field(min_length=1)]
     ) -> Project:
@@ -52,7 +52,7 @@ def register(contract: Contract) -> None:
         and replaces source placements with local ones. A failed restore leaves no project.
         """
 
-    @contract.core_operation(errors=[DataCorrupted])
+    @contract.core_operation(errors=[DataCorrupted, RepositoryLocked])
     def restore_recovery_snapshot_file(
         snapshot_path: Annotated[str, Field(min_length=1)], project_name: ProjectName,
         asset_directory: Annotated[str, Field(min_length=1)] | None = None,
@@ -97,7 +97,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/import",
-                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted])
+                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked])
     def import_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenImportRequest, Body()],
     ) -> ProjectRecoveryTokenImportResult:
@@ -106,7 +106,7 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/recovery-token/import",
-                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted],
+                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked],
                     created_when="project_created")
     def import_recovery_token_global(request: Annotated[RecoveryTokenImportRequest, Body()]) -> RecoveryTokenGlobalImportResult:
         """Restore a token, finding its project here or making one from the token's metadata.

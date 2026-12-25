@@ -91,6 +91,7 @@ void throw_status(JNIEnv* env, int status, holder_error* error) {
   case 4093: type = "team/holder/android/contract/HistoryKeyUnavailableException"; break;
   case 4094: type = "team/holder/android/contract/RevisionAmbiguousException"; break;
   case 4095: type = "team/holder/android/contract/NotTrashedException"; break;
+  case 4096: type = "team/holder/android/contract/RepositoryLockedException"; break;
   case 4130: type = "team/holder/android/contract/HistoryResponseTooLargeException"; break;
   case 4220: type = "team/holder/android/contract/InvalidMoveException"; break;
   case 5000: type = "team/holder/android/contract/UnexpectedFailureException"; break;
@@ -835,6 +836,7 @@ jobject to_java_holder_pull_phase(JNIEnv* env, const holder_pull_phase& value);
 jobject to_java_holder_push_phase(JNIEnv* env, const holder_push_phase& value);
 jobject to_java_holder_sync_result(JNIEnv* env, const holder_sync_result& value);
 jobject to_java_holder_due_sync_result(JNIEnv* env, const holder_due_sync_result& value);
+jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_locks& value);
 jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_result& value);
 jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value);
 jobject to_java_holder_history_affected_path(JNIEnv* env, const holder_history_affected_path& value);
@@ -2793,6 +2795,18 @@ jobject to_java_holder_due_sync_result(JNIEnv* env, const holder_due_sync_result
   args[2].l = locals.add(to_java_holder_pull_phase(env, value.pull));
   if (env->ExceptionCheck()) return nullptr;
   args[3].l = locals.add(to_java_holder_push_phase(env, value.push));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_locks& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClearedGitLocks");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add(to_java_list(env, (value.removed).items, (value.removed).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -8052,6 +8066,23 @@ Java_team_holder_android_contract_Git_syncProjectIfDue(JNIEnv* env, jobject, jlo
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_due_sync_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Git_clearGitLocks(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_cleared_git_locks* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_clear_git_locks(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_cleared_git_locks(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

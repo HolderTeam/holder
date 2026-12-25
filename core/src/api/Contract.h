@@ -89,6 +89,13 @@ struct DataCorrupted : Error {
   using Error::Error;
 };
 
+/// Git's lock files stop Holder changing the project: another program is using its repository, or
+/// one stopped before it finished and left them behind. The change is not saved. Trying again works
+/// once the other program is done; if none is running, clear_git_locks removes them.
+struct RepositoryLocked : Error {
+  using Error::Error;
+};
+
 /// A card cannot go where it was asked to: under itself or one of its descendants, beside a card
 /// that cannot be its sibling, or up a level from the top.
 struct InvalidMove : Error {
@@ -1863,6 +1870,12 @@ struct DueSyncResult {
   PushPhase push; ///< The push, or not attempted when it is not due.
 };
 
+/// What clearing a project's Git lock files removed.
+struct ClearedGitLocks {
+  std::vector<std::string> removed; ///< The lock files removed, relative to the repository's Git
+                                    ///< directory. Empty when there were none.
+};
+
 /// What testing the remote found; remote_unset when there was none to test.
 enum class RemoteTestResultStatus {
   Reachable,
@@ -2521,14 +2534,14 @@ StorageLocationList list_storage_locations(holder_context& context, std::string 
 ProjectStorageLocation get_storage_location(holder_context& context, std::string location_id);
 
 /// Create a project's portable storage declaration.
-/// @throws NotFound
+/// @throws NotFound, RepositoryLocked
 ProjectStorageLocation create_storage_location(
     holder_context& context,
     const NewStorageLocation& request
 );
 
 /// Change a storage declaration; configuration replaces the whole map.
-/// @throws NotFound
+/// @throws NotFound, RepositoryLocked
 ProjectStorageLocation update_storage_location(
     holder_context& context,
     std::string location_id,
@@ -2536,12 +2549,12 @@ ProjectStorageLocation update_storage_location(
 );
 
 /// Delete an unused declaration, its binding and its preferred setting on this device.
-/// @throws NotFound, Conflict
+/// @throws NotFound, Conflict, RepositoryLocked
 LocationDeleteResult delete_storage_location(holder_context& context, std::string location_id);
 
 /// Fetch a card.
 /// A card in the trash or in another project is not found.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card get_card(holder_context& context, std::string project_id, std::string card_id);
 
 /// Fetch a live card's metadata without reading its content.
@@ -2616,7 +2629,7 @@ enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, Tit
 /// @param cursor The previous page's next_cursor. Keep the project, filters and order unchanged.
 /// @param include_content Include each card's body.
 /// @param include_child_count Include each card's count of live children.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<CardListItem> list_cards(
     holder_context& context,
     std::string project_id,
@@ -2631,7 +2644,7 @@ Page<CardListItem> list_cards(
 
 /// Create a card.
 /// Fails with NotFound when the project or the parent does not exist.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card create_card(holder_context& context, std::string project_id, const NewCard& card);
 
 /// Change a card.
@@ -2640,7 +2653,7 @@ Card create_card(holder_context& context, std::string project_id, const NewCard&
 /// the project's history. A card in the trash or in another project is not found, and neither is a
 /// new parent that does not exist or is in the trash; a parent under the card itself is an
 /// InvalidMove.
-/// @throws NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card update_card(
     holder_context& context,
     std::string project_id,
@@ -2656,7 +2669,7 @@ enum class TrashCardChildren { Promote, TrashSubtree };
 /// the trash.
 /// @param children promote moves the card's live children into its place among its siblings,
 /// keeping their own descendants; trash_subtree moves every live descendant to the trash with it.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card trash_card(
     holder_context& context,
     std::string project_id,
@@ -2670,7 +2683,7 @@ Card trash_card(
 /// was trashed stay where they are; descendants trashed with it stay in the trash, and come back
 /// under it when restored. A card in another project is not found, and one that is not in the trash
 /// is a Conflict.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card restore_card(holder_context& context, std::string project_id, std::string card_id);
 
 /// Move a card in its project's hierarchy.
@@ -2678,7 +2691,7 @@ Card restore_card(holder_context& context, std::string project_id, std::string c
 /// in the same change, keeping their order; other cards' sort_key values a caller holds may then be
 /// out of date. A card in the trash or in another project is not found, and neither is a target or
 /// parent that does not exist or is in the trash. A move that changes nothing writes nothing.
-/// @throws NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card move_card(
     holder_context& context,
     std::string project_id,
@@ -2690,7 +2703,7 @@ Card move_card(
 /// The tag is kept with the card, apart from its content, which is not changed. A card that already
 /// carries the tag, kept with it or written in its content, is left as it is. A card in the trash
 /// or in another project is not found.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card add_card_tag(
     holder_context& context,
     std::string project_id,
@@ -2702,7 +2715,7 @@ Card add_card_tag(
 /// A card that does not carry the tag is left as it is. Holder does not rewrite a card's content,
 /// so a tag that is written there is a Conflict, and the card is left as it is. A card in the trash
 /// or in another project is not found.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card remove_card_tag(
     holder_context& context,
     std::string project_id,
@@ -2756,7 +2769,7 @@ std::vector<Link> list_card_backlinks(
 /// target in the card's project must exist and not be in the trash; a card in another project may
 /// be one this device does not have. A card in the trash or in another project is not found, and
 /// neither is a target that does not exist or is in the trash.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Link add_card_link(
     holder_context& context,
     std::string project_id,
@@ -2771,7 +2784,7 @@ enum class RemoveCardLinkTargetType { Card, AiMessage, AiThread, Resource };
 /// the card's remaining links as list_card_links lists them by default. A card without that link is
 /// left as it is. A card in the trash or in another project is not found.
 /// @param target_project_id Omit for the card's own project.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Link> remove_card_link(
     holder_context& context,
     std::string project_id,
@@ -2794,7 +2807,7 @@ std::vector<Milestone> list_card_milestones(
 /// Put a milestone on a card.
 /// The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
 /// another project is not found.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Milestone add_card_milestone(
     holder_context& context,
     std::string project_id,
@@ -2806,7 +2819,7 @@ Milestone add_card_milestone(
 /// Each field left out keeps its value, and an update that changes nothing writes nothing. Each
 /// date must be a real day or instant. A card in the trash or in another project is not found, and
 /// neither is a milestone that is not on the card.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Milestone update_card_milestone(
     holder_context& context,
     std::string project_id,
@@ -2818,7 +2831,7 @@ Milestone update_card_milestone(
 /// Take a milestone off a card.
 /// Returns the card's remaining milestones, as list_card_milestones lists them. A card without the
 /// milestone is left as it is. A card in the trash or in another project is not found.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> remove_card_milestone(
     holder_context& context,
     std::string project_id,
@@ -2881,7 +2894,7 @@ Calendar get_calendar(
 /// Bytes the project already holds reuse their resource. The card gets an attachment link to the
 /// resource; its content is not changed. The source path is never saved. The source must be a
 /// readable regular file. The daemon does not serve this: its asset imports run as jobs.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 AssetImport import_asset_file(holder_context& context, const AssetImportRequest& request);
 
 /// Write an asset's bytes from one of its placements to a local file.
@@ -2912,7 +2925,7 @@ Resource get_resource(holder_context& context, std::string project_id, std::stri
 /// A project that does not exist is not found. Resource IDs are unique on this device, so an ID
 /// already in use, in this project or another, is a Conflict. Use the translation operation to
 /// create a translation resource.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Resource create_resource(
     holder_context& context,
     std::string project_id,
@@ -2922,7 +2935,7 @@ Resource create_resource(
 /// Change a resource.
 /// Each field left out keeps its value. A resource in another project is not found.
 /// A resource update can rename a translation. Its type and metadata are protected.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Resource update_resource(
     holder_context& context,
     std::string project_id,
@@ -2933,7 +2946,7 @@ Resource update_resource(
 /// Delete a resource.
 /// The resource goes, and so do the links to it from cards. Its files' stored copies are left where
 /// they are. Returns the resource as it was. A resource in another project is not found.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Resource delete_resource(holder_context& context, std::string project_id, std::string resource_id);
 
 /// List the links to a resource.
@@ -2963,7 +2976,7 @@ std::vector<Resource> list_card_resources(
 /// is left as it is. Returns the card's attached resources, as list_card_resources lists them. A
 /// card in the trash or in another project is not found, and neither is a resource that is not in
 /// the card's project.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Resource> attach_card_resource(
     holder_context& context,
     std::string project_id,
@@ -2975,7 +2988,7 @@ std::vector<Resource> attach_card_resource(
 /// The resource itself is kept. A card without the attachment is left as it is, and a resource that
 /// no longer exists can still be detached. Returns the card's attached resources, as
 /// list_card_resources lists them. A card in the trash or in another project is not found.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Resource> detach_card_resource(
     holder_context& context,
     std::string project_id,
@@ -2988,7 +3001,7 @@ std::vector<Resource> detach_card_resource(
 /// A missing or foreign source is not found. Submitted page numbers must exactly match the source
 /// pages, in order, including pages with empty text. Each successful call creates a separate
 /// resource.
-/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted, RepositoryLocked
 Translation create_translation(
     holder_context& context,
     std::string project_id,
@@ -3022,7 +3035,7 @@ std::vector<TranslationReference> list_extraction_translations(
 /// PDFs use pdf_embedded_text, with OCR provenance for recognized pages.
 /// A base revision enables completion of deferred PDF pages only. The saved
 /// embedded text is preserved. Stale, deleted or suppressed sources are skipped.
-/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted, RepositoryLocked
 ExtractionSaveResult save_automatic_extraction(
     holder_context& context,
     std::string project_id,
@@ -3062,7 +3075,7 @@ AutomaticTranslationSource pending_automatic_translation(
 /// Saves nothing if the text has changed since it was pinned or another translation now covers
 /// it. Every device derives the same ID for an extraction and language, so devices don't
 /// duplicate each other's work.
-/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted
+/// @throws NotFound, KeyMissing, KeyringUnavailable, DataCorrupted, RepositoryLocked
 AutomaticTranslationSave save_automatic_translation(
     holder_context& context,
     std::string project_id,
@@ -3115,7 +3128,7 @@ OcrProvenance get_extraction_ocr(
 /// content. The check and the making happen together, so calling this again, or from a second
 /// context, never makes a second Home. Projects that already exist keep their privacy mode. The app
 /// decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
-/// @throws KeyringUnavailable
+/// @throws KeyringUnavailable, RepositoryLocked
 HomeProject ensure_home_project(holder_context& context);
 
 /// Register a durable plain project in an empty context database.
@@ -3123,6 +3136,7 @@ HomeProject ensure_home_project(holder_context& context);
 /// contain independent ordinary files. This preserves project and card identities,
 /// rebuilds indexes, and leaves the durable files untouched. Encrypted projects are
 /// not supported. No other operation may use this context during import.
+/// @throws RepositoryLocked
 Project import_project(holder_context& context, std::string project_root);
 
 enum class ListProjectsOrder {
@@ -3166,14 +3180,14 @@ Project get_project(holder_context& context, std::string project_id);
 /// Its repository is made, with its settings, and an encrypted project's key. An ID a project on
 /// this device has is a Conflict. Making a project that was removed from this device makes it known
 /// here again.
-/// @throws Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project create_project(holder_context& context, const NewProject& project);
 
 /// Change a project's settings.
 /// Each field left out keeps its value, and an update that changes nothing writes nothing. The
 /// settings are committed to the project's repository; a Git remote is set there before it is
 /// stored, and one Git does not accept is an invalid argument.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project update_project(
     holder_context& context,
     std::string project_id,
@@ -3192,7 +3206,7 @@ Project delete_project(holder_context& context, std::string project_id);
 /// updated: fields the new record leaves empty keep their earlier values, and added_at keeps the
 /// earlier time. Returns the record as stored. A recovered project that has not pulled yet is a
 /// Conflict: a commit there would start a history unrelated to its remote's.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 ProjectDevice record_project_device(
     holder_context& context,
     std::string project_id,
@@ -3206,7 +3220,7 @@ std::vector<ProjectDevice> list_project_devices(holder_context& context, std::st
 /// Remove a device's record from the project, and commit that.
 /// Only the record: removing the access on the Git host is the caller's. A device not recorded is
 /// NotFound.
-/// @throws NotFound, Conflict
+/// @throws NotFound, Conflict, RepositoryLocked
 void remove_project_device(
     holder_context& context,
     std::string project_id,
@@ -3222,7 +3236,7 @@ ProjectEncryptionCheck check_project_encryption(holder_context& context, std::st
 /// An empty body plans without writing. Applying moves each hidden branch to its nearest reachable
 /// ancestor in one commit; a second apply changes nothing. Parent cycles are reported and left
 /// alone.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 HierarchyRepair repair_project_hierarchy(
     holder_context& context,
     std::string project_id,
@@ -3231,7 +3245,7 @@ HierarchyRepair repair_project_hierarchy(
 
 /// Rebuild a project's database state from its files.
 /// A missing project is NotFound. Files that cannot be read back give RebuildFailed.
-/// @throws NotFound, RebuildFailed
+/// @throws NotFound, RebuildFailed, RepositoryLocked
 RebuildResult rebuild_project(holder_context& context, const RebuildRequest& request);
 
 /// Rebuild all search indexes from database state.
@@ -3253,13 +3267,14 @@ RecoverySnapshotPage read_recovery_snapshot(
 /// restored cards and resources, holder://resource/ references in content and the card tree follow
 /// them. Lines are restored in any order. A line core cannot read fails the restore and leaves no
 /// project behind. The daemon does not serve this.
+/// @throws RepositoryLocked
 Project restore_recovery_snapshot(holder_context& context, const RecoverySnapshotRestore& request);
 
 /// Restore a plain project with verified local copies of its assets.
 /// The caller extracts each plaintext payload as a file named by its SHA-256 in
 /// asset_directory. Core checks the bytes, copies them into the private workspace,
 /// and replaces source placements with local ones. A failed restore leaves no project.
-/// @throws DataCorrupted
+/// @throws DataCorrupted, RepositoryLocked
 Project restore_recovery_bundle(
     holder_context& context,
     const RecoverySnapshotRestore& request,
@@ -3271,7 +3286,7 @@ Project restore_recovery_bundle(
 /// file unchanged for the duration of the call and owns its cleanup. Supply an
 /// asset directory with SHA-256-named plaintext files to verify and restore
 /// local copies of the assets in a private workspace.
-/// @throws DataCorrupted
+/// @throws DataCorrupted, RepositoryLocked
 Project restore_recovery_snapshot_file(
     holder_context& context,
     std::string snapshot_path,
@@ -3293,7 +3308,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
 
 /// Restore an encrypted project's key from a token for that project. A plain project's token holds
 /// no key, so it's RecoveryTokenInvalid.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted
+/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
 ProjectRecoveryTokenImportResult import_project_recovery_token(
     holder_context& context,
     std::string project_id,
@@ -3306,7 +3321,7 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 /// reported in the result. Returns 201 when the project was created, otherwise 200. A plain
 /// project's token needs no PIN; one for a project this device holds in the other privacy mode is
 /// RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted
+/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request
@@ -3366,7 +3381,7 @@ SyncState get_project_sync_state(holder_context& context, std::string project_id
 /// Reads both saved cards together. A missing association, an original or copy in Trash, or a card
 /// that no longer exists is NotFound. A pair changed during the read is Conflict. The operation
 /// does not change either card.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 ConflictComparison compare_conflict_copy(
     holder_context& context,
     std::string project_id,
@@ -3379,7 +3394,7 @@ ConflictComparison compare_conflict_copy(
 /// to the title and content make a new Git commit. The original's identity, hierarchy, links and
 /// milestones are retained. Saving the existing title and content makes no commit. The result
 /// includes a review for optional cleanup of the preserved copy.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 ConflictResolutionResult resolve_conflict_copy(
     holder_context& context,
     std::string project_id,
@@ -3393,7 +3408,7 @@ ConflictResolutionResult resolve_conflict_copy(
 /// takes the new title and loses its recorded association with the original, in one Git commit, so
 /// it is no longer listed as a conflict copy. Both cards keep their content, place, links and
 /// milestones.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card separate_conflict_copy(
     holder_context& context,
     std::string project_id,
@@ -3409,7 +3424,7 @@ Card separate_conflict_copy(
 /// added to it, chosen children move under it, and chosen card links to the copy point at it
 /// instead. Each is its own change. The original is otherwise untouched. The copy can be restored,
 /// and its other live children move up a level.
-/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 CardMetadata trash_conflict_copy(
     holder_context& context,
     std::string project_id,
@@ -3457,6 +3472,13 @@ DueSyncResult sync_project_if_due(
     std::int32_t push_interval_seconds,
     std::int32_t pull_interval_seconds
 );
+
+/// Remove the lock files Git left in a project's repository, for RepositoryLocked.
+/// Holder clears old leftovers itself, so call this only when the user asks for it: they know
+/// whether another program, such as a Git client, is still working on the project. Cards, history
+/// and settings stay as they are. A lock file that can't be removed is RepositoryLocked.
+/// @throws NotFound, RepositoryLocked
+ClearedGitLocks clear_git_locks(holder_context& context, std::string project_id);
 
 /// Test whether a Git remote can be reached, with this device's credentials.
 /// Lists the remote's refs and nothing more: nothing is fetched, and neither the project nor its
@@ -3534,7 +3556,8 @@ CardHistorySnapshot get_card_history_snapshot(
 /// still apply: restoring a trashed snapshot promotes live children, and restoring a live snapshot
 /// places the card under a reachable parent.
 /// @param oid The revision containing the snapshot to restore.
-/// @throws NotFound, RevisionAmbiguous, DataCorrupted, HistoryKeyUnavailable, HistoryUnavailable
+/// @throws NotFound, RevisionAmbiguous, DataCorrupted, HistoryKeyUnavailable, HistoryUnavailable,
+/// RepositoryLocked
 CardHistoryRestoreResult restore_card_history_snapshot(
     holder_context& context,
     std::string project_id,
@@ -3574,7 +3597,7 @@ ResourceHistorySnapshot get_resource_history_snapshot(
 /// both now and at the selected revision. A successful restore is recorded even when the selected
 /// metadata already matches.
 /// @param oid The revision containing the snapshot to restore.
-/// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable
+/// @throws NotFound, RevisionAmbiguous, HistoryKeyUnavailable, HistoryUnavailable, RepositoryLocked
 ResourceHistoryRestoreResult restore_resource_history_snapshot(
     holder_context& context,
     std::string project_id,
@@ -3599,13 +3622,13 @@ enum class EmptyTrashType { Card, AiMessage, All };
 /// available.
 /// @param project_id The project whose Trash is emptied.
 /// @param type Which item kinds to remove.
-/// @throws KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 TrashEmptyResult empty_trash(holder_context& context, std::string project_id, EmptyTrashType type);
 
 enum class DeleteTrashItemType { Card, AiMessage };
 
 /// Permanently remove a trashed item by its global ID (legacy route).
-/// @throws NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 TrashDeleteResult delete_trash_item(
     holder_context& context,
     DeleteTrashItemType type,
@@ -3616,7 +3639,7 @@ enum class DeleteProjectTrashItemType { Card, AiMessage };
 
 /// Permanently remove a trashed item from the named project.
 /// Old Git revisions of cards remain available.
-/// @throws NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted
+/// @throws NotFound, NotTrashed, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 TrashDeleteResult delete_project_trash_item(
     holder_context& context,
     std::string project_id,

@@ -218,6 +218,7 @@ set(HOLDER_CORE_SOURCES
   src/card/TagExtractor.cpp
   src/card/TagRepo.cpp
   src/git/EcdsaDerSigningCredentialProvider.cpp
+  src/git/GitLocks.cpp
   src/git/GitOps.cpp
   src/git/GitRepo.cpp
   src/git/GitHubHostTrust.cpp

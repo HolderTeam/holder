@@ -7,7 +7,7 @@ from fastapi import Body, Path, Query
 from authoring import Contract, Field, Int32, McpTool, Parameter, ProjectAuthority
 from authoring.routes import ResourceOperation
 
-from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
 from .errors import HierarchyInvalid, InvalidMove
@@ -39,7 +39,7 @@ def register(contract: Contract) -> None:
 
         A card in the trash or in another project is not found.
         """,
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
     @contract.route("GET", "/projects/{project_id}/cards/{card_id}/metadata",
@@ -111,7 +111,7 @@ def register(contract: Contract) -> None:
 
         Filters combine. Each page reads current data; iterating is not a snapshot.
         """,
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         parameters=(
             Parameter(
                 "parent",
@@ -172,7 +172,7 @@ def register(contract: Contract) -> None:
 
         Fails with NotFound when the project or the parent does not exist.
         """,
-        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="card",
     )
 
@@ -188,7 +188,7 @@ def register(contract: Contract) -> None:
         in the trash or in another project is not found, and neither is a new parent that does not exist or is in the
         trash; a parent under the card itself is an InvalidMove.
         """,
-        errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="update",
     )
 
@@ -206,7 +206,7 @@ def register(contract: Contract) -> None:
         The card and every card that changes with it are written as one change in the project's history. A card already
         in the trash, or in another project, is not found. Returns the card as it is in the trash.
         """,
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         parameters=(
             Parameter(
                 "children",
@@ -233,7 +233,7 @@ def register(contract: Contract) -> None:
         descendants trashed with it stay in the trash, and come back under it when restored. A card in another
         project is not found, and one that is not in the trash is a Conflict.
         """,
-        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
     contract.resource(
@@ -248,14 +248,14 @@ def register(contract: Contract) -> None:
         trash or in another project is not found, and neither is a target or parent that does not exist or is in the
         trash. A move that changes nothing writes nothing.
         """,
-        errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
                     authority=ProjectAuthority("write"),
                     resource_operation=ResourceOperation("Card", "card_id", "taggable", "add_tag"),
                     mcp=McpTool(idempotent=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def add_card_tag(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],
@@ -272,7 +272,7 @@ def register(contract: Contract) -> None:
                     authority=ProjectAuthority("write"),
                     resource_operation=ResourceOperation("Card", "card_id", "taggable", "remove_tag"),
                     mcp=McpTool(destructive=True, idempotent=True),
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def remove_card_tag(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],

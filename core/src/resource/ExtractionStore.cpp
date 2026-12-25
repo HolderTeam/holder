@@ -405,7 +405,7 @@ std::optional<holder::contract::Extraction> save(
         encoded
     );
   }
-  git.open_or_init(current_project->root_path);
+  git.open_for_writing(current_project->root_path);
   const auto path = resource_rel_path(id);
   std::vector<std::string> paths{path};
   std::vector<std::string> deletions;

@@ -8,7 +8,7 @@ from authoring import Contract, McpTool, ProjectAuthority
 from authoring.routes import ResourceOperation
 
 from ..cards.models import Card, CardId
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .models import Link, LinkKind, LinkKindLabels, LinkTargetId, LinkTargetType, NewLink
 
@@ -59,7 +59,7 @@ def register(contract: Contract) -> None:
                         local_link_target=("link", "target_project_id"),
                         description_note="Omit the target project to link within the authorized project.",
                     ),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def add_card_link(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],
@@ -81,7 +81,7 @@ def register(contract: Contract) -> None:
                         destructive=True, idempotent=True,
                         local_link_target=("target_project_id",),
                     ),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def remove_card_link(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],

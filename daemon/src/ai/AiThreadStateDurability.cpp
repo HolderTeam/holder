@@ -137,7 +137,7 @@ bool persist_thread_compaction_state(
   auto operation = git.lock_operation(project->root_path);
   if (!holder::project::has_project_manifest(project->root_path)) return false;
   const auto path = relative_path(state.thread_id);
-  git.open_or_init(project->root_path);
+  git.open_for_writing(project->root_path);
   git.write_file(path, encode(*project, state));
   git.stage_path(path);
   git.commit("Update durable AI thread state");

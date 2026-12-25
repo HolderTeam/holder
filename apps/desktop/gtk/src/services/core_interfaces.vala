@@ -569,6 +569,12 @@ public interface IProjectSyncStatusApi : Object {
     public abstract async ProjectSyncState get_project_sync_status(string project_id) throws Error;
 }
 
+// Removes the lock files Git left in a project. Its own capability so small API fakes need not
+// implement it.
+public interface IGitLocksApi : Object {
+    public abstract async void clear_git_locks(string project_id) throws Error;
+}
+
 public interface IClock : Object {
     public abstract int64 now_epoch_seconds();
 }
