@@ -268,6 +268,7 @@ from .git_hub_invitation_request import GitHubInvitationRequest
 from .git_hub_invitation_result import GitHubInvitationResult
 from .git_hub_invitation_result_response import GitHubInvitationResultResponse
 from .git_hub_join_outcome import GitHubJoinOutcome
+from .git_hub_join_request import GitHubJoinRequest
 from .git_hub_join_result import GitHubJoinResult
 from .git_hub_join_result_response import GitHubJoinResultResponse
 from .git_hub_pending_request import GitHubPendingRequest
@@ -281,6 +282,9 @@ from .git_hub_sent_device import GitHubSentDevice
 from .git_hub_sent_request import GitHubSentRequest
 from .git_hub_sent_request_response import GitHubSentRequestResponse
 from .git_hub_sent_request_text import GitHubSentRequestText
+from .git_hub_share_file import GitHubShareFile
+from .git_hub_share_file_request import GitHubShareFileRequest
+from .git_hub_share_file_response import GitHubShareFileResponse
 from .git_hub_sign_in import GitHubSignIn
 from .git_hub_sign_in_response import GitHubSignInResponse
 from .git_hub_sign_in_status import GitHubSignInStatus
@@ -739,6 +743,7 @@ __all__ = (
     "GitHubInvitationResult",
     "GitHubInvitationResultResponse",
     "GitHubJoinOutcome",
+    "GitHubJoinRequest",
     "GitHubJoinResult",
     "GitHubJoinResultResponse",
     "GitHubPendingRequest",
@@ -752,6 +757,9 @@ __all__ = (
     "GitHubSentRequest",
     "GitHubSentRequestResponse",
     "GitHubSentRequestText",
+    "GitHubShareFile",
+    "GitHubShareFileRequest",
+    "GitHubShareFileResponse",
     "GitHubSignIn",
     "GitHubSignInResponse",
     "GitHubSignInStatus",

@@ -24,11 +24,14 @@ from .models import (
     GitHubDevices,
     GitHubInvitationRequest,
     GitHubInvitationResult,
+    GitHubJoinRequest,
     GitHubJoinResult,
     GitHubProjectSharing,
     GitHubSentDevice,
     GitHubSentRequest,
     GitHubSentRequestText,
+    GitHubShareFile,
+    GitHubShareFileRequest,
     GitHubSignIn,
 )
 
@@ -268,6 +271,21 @@ def register(contract: Contract) -> None:
     ) -> GitHubDeviceDeclineResult:
         """Close a device's request without adding it"""
 
+    @contract.route("POST", "/projects/{project_id}/github/share-file", core=False, responses={
+        403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
+        404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
+        503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
+    })
+    def write_github_share_file(
+        project_id: Annotated[str, Path()], request: Annotated[GitHubShareFileRequest, Body()],
+    ) -> GitHubShareFile:
+        """Make a project's file for someone invited to its repository
+
+        The same file as exporting a recovery token, which also names their invitation. Asks GitHub nothing.
+        """
+
     @contract.route("POST", "/projects/{project_id}/github/join", core=False, responses={
         403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
         404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
@@ -275,7 +293,9 @@ def register(contract: Contract) -> None:
         502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
         503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
     })
-    def join_github_project(project_id: Annotated[str, Path()]) -> GitHubJoinResult:
+    def join_github_project(
+        project_id: Annotated[str, Path()], request: Annotated[GitHubJoinRequest, Body()],
+    ) -> GitHubJoinResult:
         """Join a project someone shared with the signed-in account
 
         Accepts the invitation to its repository, if one is waiting. Sync the project afterwards to get its cards.

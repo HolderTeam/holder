@@ -199,6 +199,32 @@ class GitHubInvitationResult(Record):
 
     outcome: GitHubInvitationOutcome
     """What happened."""
+    invitation_id: Int64 | None
+    """The invitation waiting for them, for the project's file; null when there's none, or GitHub didn't say."""
+
+
+class GitHubShareFileRequest(Record):
+    """A project's file to make for someone."""
+
+    pin: str
+    """The password for an encrypted project's file. Ignored, and may be empty, for a plain project."""
+    invitation_id: Int64 | None
+    """The invitation waiting for them, so that their Holder can accept it; null for none."""
+
+
+class GitHubShareFile(Record):
+    """A project's file, to send to someone."""
+
+    file: str
+    """A Holder Message (.holder) of type recovery.key."""
+
+
+class GitHubJoinRequest(Record):
+    """How to join a project."""
+
+    file: str | None
+    """The file the project came in, which names the invitation to accept: GitHub doesn't list invitations to Holder.
+    Null when there's none to hand."""
 
 
 class GitHubCancellationResult(Record):

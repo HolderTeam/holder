@@ -7276,12 +7276,78 @@ paths:
         in: path
         required: true
         schema: {type: string, title: Project Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GitHubJoinRequest'}
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GitHubJoinResultResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: GitHub doesn't let the account do this
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: No such project, or GitHub doesn't show the account what was asked for
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: Not signed in to GitHub, or the project isn't on GitHub
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '502':
+          description: GitHub gave an unexpected answer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: GitHub or the device's keyring can't be used now
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/github/share-file:
+    post:
+      summary: Make a project's file for someone invited to its repository
+      description: The same file as exporting a recovery token, which also names their invitation. Asks
+        GitHub nothing.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GitHubShareFileRequest'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GitHubShareFileResponse'}
         '400':
           description: Invalid argument.
           content:
@@ -13464,9 +13530,16 @@ components:
     GitHubInvitationResult:
       properties:
         outcome: {$ref: '#/components/schemas/GitHubInvitationOutcome', description: What happened.}
+        invitation_id:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Invitation Id
+          description: The invitation waiting for them, for the project's file; null when there's none,
+            or GitHub didn't say.
       additionalProperties: false
       type: object
-      required: [outcome]
+      required: [outcome, invitation_id]
       title: GitHubInvitationResult
       description: What inviting someone did.
     GitHubInvitationResultResponse:
@@ -13479,6 +13552,22 @@ components:
     GitHubJoinOutcome:
       type: string
       enum: [joined, already_in, read_only, invitation_expired, not_invited]
+    GitHubJoinRequest:
+      properties:
+        file:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: File
+          description: 'The file the project came in, which names the invitation to accept: GitHub doesn''t
+            list invitations to Holder.
+
+            Null when there''s none to hand.'
+      additionalProperties: false
+      type: object
+      required: [file]
+      title: GitHubJoinRequest
+      description: How to join a project.
     GitHubJoinResult:
       properties:
         outcome: {$ref: '#/components/schemas/GitHubJoinOutcome', description: What happened. The project
@@ -13625,6 +13714,36 @@ components:
       required: [text]
       title: GitHubSentRequestText
       description: What someone sent to ask for their device to be added.
+    GitHubShareFile:
+      properties:
+        file: {type: string, title: File, description: A Holder Message (.holder) of type recovery.key.}
+      additionalProperties: false
+      type: object
+      required: [file]
+      title: GitHubShareFile
+      description: A project's file, to send to someone.
+    GitHubShareFileRequest:
+      properties:
+        pin: {type: string, title: Pin, description: 'The password for an encrypted project''s file. Ignored,
+            and may be empty, for a plain project.'}
+        invitation_id:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Invitation Id
+          description: The invitation waiting for them, so that their Holder can accept it; null for none.
+      additionalProperties: false
+      type: object
+      required: [pin, invitation_id]
+      title: GitHubShareFileRequest
+      description: A project's file to make for someone.
+    GitHubShareFileResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/GitHubShareFile'}
+      type: object
+      required: [ok, data]
+      title: GitHubShareFileResponse
     GitHubSignIn:
       properties:
         attempt_id: {type: string, title: Attempt Id, description: The attempt's ID.}

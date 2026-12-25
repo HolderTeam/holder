@@ -727,18 +727,23 @@ TEST_CASE("Someone joins a project they were invited to", "[github][http]") {
   {
     Fixture signed_out;
     CHECK(
-        signed_out.refusal(http::verb::post, join, http::status::conflict) ==
+        signed_out.refusal(http::verb::post, join, http::status::conflict, {{"file", nullptr}}) ==
         "github_sign_in_required"
     );
   }
   Fixture f;
   f.signed_in();
   CHECK(
-      f.refusal(http::verb::post, "/projects/own/github/join", http::status::conflict) ==
-      "not_on_github"
+      f.refusal(
+          http::verb::post,
+          "/projects/own/github/join",
+          http::status::conflict,
+          {{"file", nullptr}}
+      ) == "not_on_github"
   );
+  json file = nullptr;
   const auto outcome = [&] {
-    return f.call(http::verb::post, join).at("outcome").get<std::string>();
+    return f.call(http::verb::post, join, {{"file", file}}).at("outcome").get<std::string>();
   };
   const auto invitation = [](int id, const std::string& repository, bool expired) {
     return json{{"id", id}, {"repository", {{"full_name", repository}}}, {"expired", expired}};
@@ -756,6 +761,26 @@ TEST_CASE("Someone joins a project they were invited to", "[github][http]") {
   };
   CHECK(outcome() == "joined");
   CHECK(outcome() == "already_in");
+  // GitHub lists no invitations to an app, but the file says which it is.
+  f.fake.outsider = true;
+  const auto share = [&](const json& invitation_id) {
+    return f
+        .call(
+            http::verb::post,
+            "/projects/shared/github/share-file",
+            {{"pin", ""}, {"invitation_id", invitation_id}}
+        )
+        .at("file");
+  };
+  file = share(nullptr);
+  CHECK(outcome() == "not_invited");
+  file = "not a file";
+  CHECK(outcome() == "not_invited");
+  file = share(41);
+  CHECK(outcome() == "not_invited"); // cancelled since
+  file = share(40);
+  CHECK(outcome() == "joined");
+  file = nullptr;
   // Cancelled while it was being accepted.
   f.fake.outsider = true;
   f.fake.my_invitations = {invitation(41, "alice/notes", false)};

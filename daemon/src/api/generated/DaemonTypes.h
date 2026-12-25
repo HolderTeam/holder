@@ -139,6 +139,7 @@ struct GitHubInvitationRequest {
 
 struct GitHubInvitationResult {
   std::string outcome{};
+  std::optional<long long> invitation_id{};
 };
 
 struct GitHubCancellationResult {
@@ -191,6 +192,19 @@ struct GitHubDeviceApprovalResult {
   std::string decision{};
   std::optional<std::string> login{};
   std::optional<std::string> message{};
+};
+
+struct GitHubShareFileRequest {
+  std::string pin{};
+  std::optional<long long> invitation_id{};
+};
+
+struct GitHubShareFile {
+  std::string file{};
+};
+
+struct GitHubJoinRequest {
+  std::optional<std::string> file{};
 };
 
 struct GitHubJoinResult {
@@ -1156,10 +1170,19 @@ holder::api::GitHubDeviceRemoval remove_github_device(
     bool only_if_left_over
 );
 
+holder::api::GitHubShareFile write_github_share_file(
+    holder::github::GitHubSharing* github_sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string project_id,
+    holder::api::GitHubShareFileRequest request
+);
+
 holder::api::GitHubJoinResult join_github_project(
     holder::github::GitHubSharing* github_sharing,
     holder::platform::Db& db,
-    std::string project_id
+    std::string project_id,
+    holder::api::GitHubJoinRequest request
 );
 
 holder::api::GitHubDeviceAccess get_github_device_access(

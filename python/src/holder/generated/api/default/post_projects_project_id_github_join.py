@@ -7,13 +7,17 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.error_response import ErrorResponse
+from ...models.git_hub_join_request import GitHubJoinRequest
 from ...models.git_hub_join_result_response import GitHubJoinResultResponse
 from ...types import Response
 
 
 def _get_kwargs(
     project_id: str,
+    *,
+    body: GitHubJoinRequest,
 ) -> dict[str, Any]:
+    headers: dict[str, Any] = {}
 
     _kwargs: dict[str, Any] = {
         "method": "post",
@@ -22,6 +26,11 @@ def _get_kwargs(
         ),
     }
 
+    _kwargs["json"] = body.to_dict()
+
+    headers["Content-Type"] = "application/json"
+
+    _kwargs["headers"] = headers
     return _kwargs
 
 
@@ -94,6 +103,7 @@ def sync_detailed(
     project_id: str,
     *,
     client: AuthenticatedClient | Client,
+    body: GitHubJoinRequest,
 ) -> Response[ErrorResponse | GitHubJoinResultResponse]:
     """Join a project someone shared with the signed-in account
 
@@ -102,6 +112,7 @@ def sync_detailed(
 
     Args:
         project_id (str):
+        body (GitHubJoinRequest): How to join a project.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -113,6 +124,7 @@ def sync_detailed(
 
     kwargs = _get_kwargs(
         project_id=project_id,
+        body=body,
     )
 
     response = client.get_httpx_client().request(
@@ -126,6 +138,7 @@ def sync(
     project_id: str,
     *,
     client: AuthenticatedClient | Client,
+    body: GitHubJoinRequest,
 ) -> ErrorResponse | GitHubJoinResultResponse | None:
     """Join a project someone shared with the signed-in account
 
@@ -134,6 +147,7 @@ def sync(
 
     Args:
         project_id (str):
+        body (GitHubJoinRequest): How to join a project.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,6 +160,7 @@ def sync(
     return sync_detailed(
         project_id=project_id,
         client=client,
+        body=body,
     ).parsed
 
 
@@ -153,6 +168,7 @@ async def asyncio_detailed(
     project_id: str,
     *,
     client: AuthenticatedClient | Client,
+    body: GitHubJoinRequest,
 ) -> Response[ErrorResponse | GitHubJoinResultResponse]:
     """Join a project someone shared with the signed-in account
 
@@ -161,6 +177,7 @@ async def asyncio_detailed(
 
     Args:
         project_id (str):
+        body (GitHubJoinRequest): How to join a project.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -172,6 +189,7 @@ async def asyncio_detailed(
 
     kwargs = _get_kwargs(
         project_id=project_id,
+        body=body,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -183,6 +201,7 @@ async def asyncio(
     project_id: str,
     *,
     client: AuthenticatedClient | Client,
+    body: GitHubJoinRequest,
 ) -> ErrorResponse | GitHubJoinResultResponse | None:
     """Join a project someone shared with the signed-in account
 
@@ -191,6 +210,7 @@ async def asyncio(
 
     Args:
         project_id (str):
+        body (GitHubJoinRequest): How to join a project.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -204,5 +224,6 @@ async def asyncio(
         await asyncio_detailed(
             project_id=project_id,
             client=client,
+            body=body,
         )
     ).parsed

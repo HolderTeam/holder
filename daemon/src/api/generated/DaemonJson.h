@@ -418,6 +418,18 @@ template <> struct codec<holder::api::GitHubDeviceApprovalResult> {
   static json encode(const holder::api::GitHubDeviceApprovalResult& value);
   static holder::api::GitHubDeviceApprovalResult decode(const json& value);
 };
+template <> struct codec<holder::api::GitHubShareFileRequest> {
+  static json encode(const holder::api::GitHubShareFileRequest& value);
+  static holder::api::GitHubShareFileRequest decode(const json& value);
+};
+template <> struct codec<holder::api::GitHubShareFile> {
+  static json encode(const holder::api::GitHubShareFile& value);
+  static holder::api::GitHubShareFile decode(const json& value);
+};
+template <> struct codec<holder::api::GitHubJoinRequest> {
+  static json encode(const holder::api::GitHubJoinRequest& value);
+  static holder::api::GitHubJoinRequest decode(const json& value);
+};
 template <> struct codec<holder::api::GitHubJoinResult> {
   static json encode(const holder::api::GitHubJoinResult& value);
   static holder::api::GitHubJoinResult decode(const json& value);
@@ -1709,6 +1721,8 @@ inline json codec<holder::api::GitHubInvitationResult>::encode(
 ) {
   json result = json::object();
   result["outcome"] = codec<std::string>::encode(value.outcome);
+  result["invitation_id"] = value.invitation_id ? codec<long long>::encode(*value.invitation_id)
+                                                : json(nullptr);
   return result;
 }
 inline holder::api::GitHubInvitationResult codec<holder::api::GitHubInvitationResult>::decode(
@@ -1716,7 +1730,8 @@ inline holder::api::GitHubInvitationResult codec<holder::api::GitHubInvitationRe
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "outcome") throw std::invalid_argument("there is no field " + it.key());
+    if (it.key() != "outcome" && it.key() != "invitation_id")
+      throw std::invalid_argument("there is no field " + it.key());
   holder::api::GitHubInvitationResult result{};
   if (!value.contains("outcome")) throw std::invalid_argument("outcome must be a string");
   if (value.contains("outcome")) {
@@ -1725,6 +1740,15 @@ inline holder::api::GitHubInvitationResult codec<holder::api::GitHubInvitationRe
         "outcome",
         {"invited", "already_invited", "already_contributor", "granted_push", "no_such_account"}
     );
+  }
+  if (!value.contains("invitation_id"))
+    throw std::invalid_argument("invitation_id must be an integer");
+  if (value.contains("invitation_id")) {
+    if (value.at("invitation_id").is_null()) {
+      result.invitation_id.reset();
+    } else {
+      result.invitation_id = decode_field<long long>(value.at("invitation_id"), "invitation_id");
+    }
   }
   return result;
 }
@@ -2104,6 +2128,96 @@ inline holder::api::GitHubDeviceApprovalResult codec<
       result.message = check_text(
           decode_field<std::string>(value.at("message"), "message"),
           "message",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubShareFileRequest>::encode(
+    const holder::api::GitHubShareFileRequest& value
+) {
+  json result = json::object();
+  result["pin"] = codec<std::string>::encode(value.pin);
+  result["invitation_id"] = value.invitation_id ? codec<long long>::encode(*value.invitation_id)
+                                                : json(nullptr);
+  return result;
+}
+inline holder::api::GitHubShareFileRequest codec<holder::api::GitHubShareFileRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "pin" && it.key() != "invitation_id")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubShareFileRequest result{};
+  if (!value.contains("pin")) throw std::invalid_argument("pin must be a string");
+  if (value.contains("pin")) {
+    result.pin = check_text(
+        decode_field<std::string>(value.at("pin"), "pin"),
+        "pin",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("invitation_id"))
+    throw std::invalid_argument("invitation_id must be an integer");
+  if (value.contains("invitation_id")) {
+    if (value.at("invitation_id").is_null()) {
+      result.invitation_id.reset();
+    } else {
+      result.invitation_id = decode_field<long long>(value.at("invitation_id"), "invitation_id");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubShareFile>::encode(const holder::api::GitHubShareFile& value) {
+  json result = json::object();
+  result["file"] = codec<std::string>::encode(value.file);
+  return result;
+}
+inline holder::api::GitHubShareFile codec<holder::api::GitHubShareFile>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "file") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubShareFile result{};
+  if (!value.contains("file")) throw std::invalid_argument("file must be a string");
+  if (value.contains("file")) {
+    result.file = check_text(
+        decode_field<std::string>(value.at("file"), "file"),
+        "file",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::GitHubJoinRequest>::encode(
+    const holder::api::GitHubJoinRequest& value
+) {
+  json result = json::object();
+  result["file"] = value.file ? codec<std::string>::encode(*value.file) : json(nullptr);
+  return result;
+}
+inline holder::api::GitHubJoinRequest codec<holder::api::GitHubJoinRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "file") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubJoinRequest result{};
+  if (!value.contains("file")) throw std::invalid_argument("file must be a string");
+  if (value.contains("file")) {
+    if (value.at("file").is_null()) {
+      result.file.reset();
+    } else {
+      result.file = check_text(
+          decode_field<std::string>(value.at("file"), "file"),
+          "file",
           0,
           std::numeric_limits<std::size_t>::max()
       );

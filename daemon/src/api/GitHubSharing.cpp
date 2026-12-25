@@ -6,10 +6,12 @@
 #include "github/DeviceAccess.h"
 #include "github/GitHubSharing.h"
 #include "index/FtsIndexer.h"
+#include "message/HolderMessage.h"
 #include "platform/Db.h"
 #include "project/ProjectRepo.h"
 
 #include <boost/asio/ip/host_name.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <charconv>
@@ -143,6 +145,21 @@ std::string ssh_repository(holder::platform::Db& db, const std::string& project_
             repository + ".git first."
     );
   return repository;
+}
+
+// Where a project's file names the invitation of whoever it was made for.
+constexpr const char* kInvitationField = "github_invitation_id";
+
+std::optional<long long> invitation_in(const std::string& file) {
+  try {
+    const auto message = holder::message::read(file);
+    const auto found = message.payload.find(kInvitationField);
+    if (found != message.payload.end() && found->is_number_integer() && found->get<long long>() > 0)
+      return found->get<long long>();
+  } catch (const holder::message::MessageInvalid&) {
+    // Not a file of ours, so it names none.
+  }
+  return std::nullopt;
 }
 
 template <std::integral Number> Number positive_number(const std::string& text, const char* name) {
@@ -586,7 +603,20 @@ GitHubInvitationResult invite_github_contributor(
   return on_github(sharing, [&](GitHubSharing& github) -> GitHubInvitationResult {
     const auto repository = required_repository(db, project_id);
     auto client = client_of(github);
-    return {name_of(github::invite_contributor(client, repository, request.login))};
+    const auto outcome = github::invite_contributor(client, repository, request.login);
+    std::optional<std::int64_t> invitation_id;
+    if (outcome == github::InviteOutcome::Invited ||
+        outcome == github::InviteOutcome::AlreadyInvited) {
+      try {
+        for (const auto& invitation : client.invitations(repository))
+          if (github::lower(invitation.login) == github::lower(request.login))
+            invitation_id = invitation.id;
+      } catch (const GitHubError& error) {
+        // They're invited all the same, and can accept it on GitHub.
+        spdlog::warn("couldn't find the invitation that was sent: {}", error.what());
+      }
+    }
+    return {name_of(outcome), invitation_id};
   });
 }
 
@@ -744,10 +774,32 @@ GitHubDeviceApprovalResult add_github_sent_device(
   });
 }
 
+GitHubShareFile write_github_share_file(
+    GitHubSharing* sharing,
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    std::string project_id,
+    GitHubShareFileRequest request
+) {
+  return on_github(sharing, [&](GitHubSharing&) -> GitHubShareFile {
+    (void)required_repository(db, project_id);
+    std::optional<holder::index::FtsIndexer> own_fts;
+    holder_context core(db, fts ? *fts : own_fts.emplace(db));
+    auto file = holder::contract::export_project_recovery_token(core, project_id, {request.pin})
+                    .recovery_token;
+    if (!request.invitation_id) return {std::move(file)};
+    // Outside the encryption, as nobody else can use it.
+    auto message = holder::message::read(file);
+    message.payload[kInvitationField] = *request.invitation_id;
+    return {holder::message::write(std::move(message))};
+  });
+}
+
 GitHubJoinResult join_github_project(
     GitHubSharing* sharing,
     holder::platform::Db& db,
-    std::string project_id
+    std::string project_id,
+    GitHubJoinRequest request
 ) {
   return on_github(sharing, [&](GitHubSharing& github) -> GitHubJoinResult {
     const auto repository = required_repository(db, project_id);
@@ -761,6 +813,10 @@ GitHubJoinResult join_github_project(
     const auto now = access();
     if (can_push(now)) return {"already_in"};
     // Someone who can only read it, such as a public one, may have been invited to do more.
+    if (const auto id = request.file ? invitation_in(*request.file) : std::nullopt) {
+      if (client.accept_invitation(*id)) return {"joined"};
+      if (can_push(access())) return {"already_in"};
+    }
     const auto invitation = client.my_invitation(repository);
     if (invitation && !invitation->expired) {
       if (client.accept_invitation(invitation->id)) return {"joined"};

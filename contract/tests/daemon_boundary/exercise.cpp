@@ -83,7 +83,7 @@ GitHubInvitationResult invite_github_contributor(
     GitHubSharing*, holder::platform::Db&, std::string, GitHubInvitationRequest request
 ) {
   assert(request.login == "carol");
-  return {"invited"};
+  return {"invited", 40};
 }
 GitHubCancellationResult cancel_github_invitation(
     GitHubSharing*, holder::platform::Db&, std::string, std::string, std::string
@@ -96,7 +96,15 @@ GitHubContributorRemoval remove_github_contributor(
 ) {
   throw GitHubConflict("github_sign_in_required", "Sign in.");
 }
-GitHubJoinResult join_github_project(GitHubSharing*, holder::platform::Db&, std::string) { return {"joined"}; }
+GitHubShareFile write_github_share_file(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string, GitHubShareFileRequest request
+) {
+  assert(request.pin == "1234" && request.invitation_id == 40);
+  return {"file"};
+}
+GitHubJoinResult join_github_project(GitHubSharing*, holder::platform::Db&, std::string, GitHubJoinRequest request) {
+  return {request.file ? "joined" : "not_invited"};
+}
 GitHubDeviceAccess get_github_device_access(GitHubSharing*, holder::platform::Db&, std::string) {
   return {"not_asked", std::nullopt, std::nullopt};
 }
@@ -763,7 +771,9 @@ int main() {
   assert(github("GET", "/github/sign-in/old").status == 404);
   assert(github("GET", "/projects/p/github").status == 403);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
-  assert(github("POST", "/projects/p/github/join").body["data"]["outcome"] == "joined");
+  assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");
+  assert(github("POST", "/projects/p/github/join", R"({"file":"file"})").body["data"]["outcome"] == "joined");
+  assert(github("POST", "/projects/p/github/join", R"({"file":null})").body["data"]["outcome"] == "not_invited");
   assert(github("GET", "/projects/p/github/device-access").body["data"]["issue_number"].is_null());
   assert(github("POST", "/projects/p/github/device-access/request").body["data"]["status"] == "waiting");
   assert(github("POST", "/projects/p/github/device-access/message").body["data"]["text"] == "text");

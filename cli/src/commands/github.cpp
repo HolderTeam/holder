@@ -37,14 +37,15 @@ constexpr const char* kUsage =
     "  holderctl github devices [--project <id-or-name>] [--json]\n"
     "  holderctl github remove-device <key-id> [--project <id-or-name>] [--json]\n"
     "  holderctl github auto-approve on|off [--project <id-or-name>] [--json]\n"
-    "  holderctl github join [--project <id-or-name>] [--json]\n"
+    "  holderctl github join [--file <file>] [--project <id-or-name>] [--json]\n"
     "\nManage who can work on a project shared through a GitHub repository.\n"
     "Syncing doesn't need this, whatever host a project is on.\n"
     "Login shows a code to type on github.com, on any device.\n"
     "Requests lists the devices asking to join, as last checked; --check looks now.\n"
     "Remove takes away someone's access and their devices', not what they already have.\n"
     "Auto-approve adds the devices of people who can push without asking you.\n"
-    "Join accepts the invitation to a project someone shared with you.\n"
+    "Join accepts the invitation to a project someone shared with you. --file is the project's file\n"
+    "that they sent, which says which invitation it is.\n"
     "Add takes a request you were sent, from a file or typed in. --for says whose device it is, so\n"
     "that removing them stops it too.\n"
     "Omit --project to use the selected project (or Home by default).";
@@ -56,6 +57,7 @@ struct Options {
   bool json = false;
   bool check = false;
   std::optional<std::string> owner;
+  std::optional<std::string> file;
   bool no_browser = false;
 };
 
@@ -73,6 +75,8 @@ Options read_options(int argc, char* argv[]) {
       options.check = true;
     } else if (argument == "--for" && options.action == "add" && i + 1 < argc && !options.owner) {
       options.owner = argv[++i];
+    } else if (argument == "--file" && options.action == "join" && i + 1 < argc && !options.file) {
+      options.file = argv[++i];
     } else if (argument == "--no-browser" && options.action == "login") {
       options.no_browser = true;
     } else if (argument == "--project" && i + 1 < argc && !options.project &&
@@ -581,7 +585,13 @@ int add(const holder::core::Paths& paths, const Options& options, const std::str
 }
 
 int join(const holder::core::Paths& paths, const Options& options, const std::string& project) {
-  const auto result = request(paths, http::verb::post, project + "/join");
+  Json file = nullptr;
+  if (options.file) {
+    std::ifstream in(*options.file, std::ios::binary);
+    if (!in) throw CliError("file_unreadable", "Couldn't read " + *options.file + ".");
+    file = std::string(std::istreambuf_iterator<char>(in), {});
+  }
+  const auto result = request(paths, http::verb::post, project + "/join", {{"file", file}});
   const auto outcome = json_string(result, "outcome");
   return finish(
       options,
