@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from .keyphrase_reference import rarity
 
@@ -54,3 +54,20 @@ def similar(card: str, tokens: Mapping[str, list[dict]], cards_with: Mapping[str
         score = sum(products.values()) / (math.hypot(*mine.values()) * math.hypot(*theirs.values()))
         found.append((other, min(1.0, score), [words[term] for term in shared[:MAX_SHARED]]))
     return sorted(found, key=lambda row: (-row[1], row[0]))[:limit]
+
+
+def carried_tags(found: Iterable[tuple[str, float]], tags_of: Mapping[str, Iterable[str]],
+                 counted_cards: int) -> dict[str, tuple[float, list[str]]]:
+    """Each tag enough of the ten similar cards carry: its share of their scores, and those cards.
+    [found] is each similar card's ID and score, best first."""
+    shares: dict[str, float] = {}
+    carriers: dict[str, list[str]] = {}
+    total = 0.0
+    for card, score in found:
+        total += score
+        for tag in tags_of[card]:
+            shares[tag] = shares.get(tag, 0.0) + score
+            carriers.setdefault(tag, []).append(card)
+    least = 0.4 if counted_cards < 1000 else 0.3
+    return {tag: (share / total, carriers[tag]) for tag, share in shares.items()
+            if len(carriers[tag]) >= 2 and share / total >= least}

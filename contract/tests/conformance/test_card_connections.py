@@ -14,6 +14,7 @@ import pytest
 from holder_capi import Core, OperationError
 from holder_http import Http, shared_daemon
 from test_support.contract import extract, load_contract
+from test_support.similarity_reference import carried_tags
 from test_support.vocabulary_reference import VERSION, caseless, entry, match, rarity, score, tag_spans, tag_words
 
 CONTRACT = Path(__file__).resolve().parents[2]
@@ -105,19 +106,32 @@ def expected(transport, project, ids, index, linked=(), cards=CARDS):
         ranked.append((not hit.exact, -score(hit.occurrences, entries[e].stems, rarities, title_end, length),
                        hit.occurrences[0][0], name, kind, what, hit.exact, spans))
     ranked.sort(key=lambda row: row[:4])
+    similar = transport.call("find_similar_cards", request={
+        "project_id": project, "card_id": card, "language": "en", "limit": 10, "budget_ms": 2000})
+    found = [(item["card"]["card_id"], item["score"]) for item in similar["cards"]]
+    tags_of = {other: transport.call("get_card", project_id=project, card_id=other)["tags"] for other, _ in found}
+    shared = {tag: by for tag, by in carried_tags(found, tags_of, similar["counted_cards"]).items()
+              if tag not in carried}
     out = {"tags": [], "links": []}
     for _, negative, _, _, kind, what, exact, spans in ranked:
         if kind == "tag":
-            out["tags"].append({"tag": what, "exact": exact, "score": -negative, **spans})
+            out["tags"].append({"tag": what, "found_by": "vocabulary", "exact": exact, "score": -negative, **spans,
+                                "similar_cards": shared.get(what, (0, []))[1]})
         else:
             out["links"].append({"card_id": what[0], "title": what[1], "ambiguous": same[caseless(what[1])] > 1,
                                  "exact": exact, "score": -negative, **spans})
+    mentioned = {row["tag"] for row in out["tags"]}
+    out["tags"] += [{"tag": tag, "found_by": "similar", "exact": False, "score": 0, "title": [], "body": [],
+                     "similar_cards": cards_with} for tag, (_, cards_with) in sorted(shared.items())
+                    if tag not in mentioned]
+    # Similar cards' tags first, those also mentioned before the others; the rest stay as ranked.
+    out["tags"].sort(key=lambda row: (row["tag"] not in mentioned, -shared[row["tag"]][0]) if row["tag"] in shared
+                     else (2, 0))
     return out
 
 
 def comparable(result):
-    tags = [{"tag": t["tag"], "exact": t["exact"], "score": t["score"], "title": t["title"], "body": t["body"]}
-            for t in result["tags"]]
+    tags = [{**t, "similar_cards": [card["card_id"] for card in t["similar_cards"]]} for t in result["tags"]]
     links = [{"card_id": item["card"]["card_id"], "title": item["card"]["title"], "ambiguous": item["ambiguous"],
               "exact": item["exact"], "score": item["score"], "title_spans": item["title"], "body": item["body"]}
              for item in result["links"]]
@@ -128,7 +142,8 @@ def check(actual, wanted):
     tags, links = comparable(actual)
     assert [t["tag"] for t in tags] == [t["tag"] for t in wanted["tags"]]
     for got, want in zip(tags, wanted["tags"], strict=True):
-        assert (got["exact"], got["title"], got["body"]) == (want["exact"], want["title"], want["body"])
+        for field in ("found_by", "exact", "title", "body", "similar_cards"):
+            assert got[field] == want[field]
         assert math.isclose(got["score"], want["score"], rel_tol=1e-9)
     assert [link["card_id"] for link in links] == [link["card_id"] for link in wanted["links"]]
     for got, want in zip(links, wanted["links"], strict=True):
@@ -165,6 +180,30 @@ def test_suggestions_match_the_reference_for_generated_projects(transport):
             check(result, expected(transport, project, ids, index, cards=cards))
             suggested += len(result["tags"]) + len(result["links"])
         assert suggested > len(cards)
+
+
+def test_tags_of_similar_cards_match_the_reference(transport):
+    # Tags in front matter, so the cards' words alone make them alike.
+    topics = {"bread": ["dough", "oven", "flour", "crust"], "garden/beds": ["soil", "compost", "seed", "spade"]}
+    generator = random.Random(852)
+    cards = []
+    for words in topics.values():
+        for _ in range(6):
+            cards.append((" ".join(generator.sample(words, 2)), " ".join(generator.choices([*words, "warm"], k=8))))
+    cards.append(("Loaf", "Dough for bread, with flour, in the oven."))
+    project, ids = project_with_cards(transport, cards)
+    for i, card in enumerate(ids[:12]):
+        tags = [list(topics)[i // 6]] + (["weekend"] if i % 3 else [])
+        for tag in tags[:0 if i in (0, 6) else None]:
+            transport.call("add_card_tag", project_id=project, card_id=card, tag=tag)
+    ways = set()
+    for index in (0, 6, 12, 1, 7):
+        result = suggest(transport, project, ids[index])
+        assert result["complete"]
+        check(result, expected(transport, project, ids, index, cards=cards))
+        ways |= {(tag["found_by"], bool(tag["similar_cards"])) for tag in result["tags"]}
+    assert {("vocabulary", True), ("similar", True)} <= ways
+    assert suggest(transport, project, ids[12])["tags"][0]["tag"] == "bread"
 
 
 def test_suggestions_leave_out_linked_cards_and_keep_existing_links(transport):

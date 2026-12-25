@@ -3076,24 +3076,29 @@ typedef struct holder_similar_cards {
       cards; /* The similar cards, highest score first; equal scores by card ID. */
 } holder_similar_cards;
 
-/* How it was found: vocabulary, by matching the card's words against the project's tags. */
+/* How it was found: vocabulary, by matching the card's words against the project's tags; similar,
+ * only because similar cards carry it. */
 typedef enum holder_suggested_tag_found_by {
   HOLDER_SUGGESTED_TAG_FOUND_BY_VOCABULARY = 1,
+  HOLDER_SUGGESTED_TAG_FOUND_BY_SIMILAR = 2,
   HOLDER_SUGGESTED_TAG_FOUND_BY_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_suggested_tag_found_by;
 
-/* A tag the project already uses that the card's text mentions. */
+/* A tag the project already uses that the card's text mentions, or that similar cards carry. */
 typedef struct holder_suggested_tag {
   const char* tag; /* The tag, in full, such as garden/roses. */
-  holder_suggested_tag_found_by found_by; /* How it was found: vocabulary, by matching the card's
-                                             words against the project's tags. */
+  holder_suggested_tag_found_by
+      found_by; /* How it was found: vocabulary, by matching the card's words against the project's
+                   tags; similar, only because similar cards carry it. */
   bool exact; /* Whether the words matched as written, ignoring case; false when only their stems
-                 did. */
-  double score; /* How strongly the card mentions it, above 0 and below 1. For ordering within one
-                   result: exact matches come first, then by score. */
+                 did, or the card doesn't mention it. */
+  double score; /* How strongly the card mentions it, below 1; 0 when it doesn't. */
   holder_span_list title; /* Where the card's title mentions it, in order. */
   holder_span_list body; /* Where the card's body mentions it, in order. */
+  holder_card_summary_list
+      similar_cards; /* The similar cards that carry it, most similar first, when enough do to count
+                        for the tag; otherwise empty. Never empty when found_by is similar. */
 } holder_suggested_tag;
 
 typedef struct holder_suggested_tag_list {
@@ -3132,14 +3137,17 @@ typedef struct holder_suggested_link_list {
 typedef struct holder_card_connections {
   const char* language; /* The primary subtag the card and its project's vocabulary were tokenised
                            with, or null. May be NULL. */
-  int32_t version; /* Holder's version of vocabulary matching. */
+  int32_t version; /* Holder's version of suggesting connections. Raised when the same cards may
+                      give another answer. */
   int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
   int64_t counted_cards; /* How many of them rarity was measured across, as term statistics report
                             it. */
-  bool complete; /* Whether the card was checked against every tag and title, and rarity covers
-                    every live card. When false, ask again: once people's work is done, or for
-                    rarity across more cards. */
-  holder_suggested_tag_list tags; /* Tags the card doesn't carry yet, best first. */
+  bool complete; /* Whether the card was checked against every tag and title, and rarity and similar
+                    cards cover every live card. When false, ask again: once people's work is done,
+                    or for more cards. */
+  holder_suggested_tag_list
+      tags; /* Tags the card doesn't carry yet, best first: those similar cards carry, the ones the
+               card also mentions before the others, then the rest it mentions. */
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
 
@@ -5232,7 +5240,12 @@ int holder_find_similar_cards(
  * carries, itself, and cards it already links to. A title of one word matches only as
  * written, ignoring case. Exact matches come first, then those whose words are rarer across
  * the project, by term statistics, and that occur more often and earlier, the title
- * counting three times. A missing or trashed card is not found.
+ * counting three times.
+ *
+ * Tags that similar cards carry are suggested too, whether or not the card mentions them.
+ * Of the ten cards find_similar_cards gives, at least two must carry the tag, and theirs
+ * must be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are
+ * counted. A missing or trashed card is not found.
  * Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_suggest_card_connections(

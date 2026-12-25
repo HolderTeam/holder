@@ -3437,10 +3437,10 @@ jobject to_java_holder_similar_cards(JNIEnv* env, const holder_similar_cards& va
 jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/SuggestedTag");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/SuggestedTagFoundBy;ZDLjava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/SuggestedTagFoundBy;ZDLjava/util/List;Ljava/util/List;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[6] = {};
+  jvalue args[7] = {};
   args[0].l = locals.add(string(env, value.tag));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_holder_suggested_tag_found_by(env, static_cast<int>(value.found_by)));
@@ -3450,6 +3450,8 @@ jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& va
   args[4].l = locals.add(to_java_list(env, (value.title).items, (value.title).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[5].l = locals.add(to_java_list(env, (value.body).items, (value.body).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].l = locals.add(to_java_list(env, (value.similar_cards).items, (value.similar_cards).count, [&](const auto& item) -> jobject { return to_java_holder_card_summary(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

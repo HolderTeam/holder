@@ -14563,7 +14563,7 @@
     "/search/card-connections": {
       "post": {
         "summary": "Suggest tags and links for a card from its project's own tags and card titles.",
-        "description": "Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times. A missing or trashed card is not found.",
+        "description": "Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times.\n\nTags that similar cards carry are suggested too, whether or not the card mentions them.\nOf the ten cards find_similar_cards gives, at least two must carry the tag, and theirs\nmust be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are\ncounted. A missing or trashed card is not found.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -19824,7 +19824,7 @@
             "minimum": 1,
             "format": "int32",
             "title": "Version",
-            "description": "Holder's version of vocabulary matching."
+            "description": "Holder's version of suggesting connections. Raised when the same cards may give another\nanswer."
           },
           "live_cards": {
             "type": "integer",
@@ -19845,7 +19845,7 @@
           "complete": {
             "type": "boolean",
             "title": "Complete",
-            "description": "Whether the card was checked against every tag and title, and rarity covers every live\ncard. When false, ask again: once people's work is done, or for rarity across more cards."
+            "description": "Whether the card was checked against every tag and title, and rarity and similar cards cover\nevery live card. When false, ask again: once people's work is done, or for more cards."
           },
           "tags": {
             "items": {
@@ -19853,7 +19853,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "Tags the card doesn't carry yet, best first."
+            "description": "Tags the card doesn't carry yet, best first: those similar cards carry, the ones the card\nalso mentions before the others, then the rest it mentions."
           },
           "links": {
             "items": {
@@ -27762,20 +27762,23 @@
           },
           "found_by": {
             "type": "string",
-            "const": "vocabulary",
+            "enum": [
+              "vocabulary",
+              "similar"
+            ],
             "title": "Found By",
-            "description": "How it was found: vocabulary, by matching the card's words against the project's tags."
+            "description": "How it was found: vocabulary, by matching the card's words against the project's tags;\nsimilar, only because similar cards carry it."
           },
           "exact": {
             "type": "boolean",
             "title": "Exact",
-            "description": "Whether the words matched as written, ignoring case; false when only their stems did."
+            "description": "Whether the words matched as written, ignoring case; false when only their stems did, or\nthe card doesn't mention it."
           },
           "score": {
             "type": "number",
             "format": "double",
             "title": "Score",
-            "description": "How strongly the card mentions it, above 0 and below 1. For ordering within one result:\nexact matches come first, then by score."
+            "description": "How strongly the card mentions it, below 1; 0 when it doesn't."
           },
           "title": {
             "items": {
@@ -27792,6 +27795,15 @@
             "type": "array",
             "title": "Body",
             "description": "Where the card's body mentions it, in order."
+          },
+          "similar_cards": {
+            "items": {
+              "$ref": "#/components/schemas/CardSummary"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Similar Cards",
+            "description": "The similar cards that carry it, most similar first, when enough do to count for the tag;\notherwise empty. Never empty when found_by is similar."
           }
         },
         "additionalProperties": false,
@@ -27802,10 +27814,11 @@
           "exact",
           "score",
           "title",
-          "body"
+          "body",
+          "similar_cards"
         ],
         "title": "SuggestedTag",
-        "description": "A tag the project already uses that the card's text mentions."
+        "description": "A tag the project already uses that the card's text mentions, or that similar cards carry."
       },
       "SyncResult": {
         "properties": {

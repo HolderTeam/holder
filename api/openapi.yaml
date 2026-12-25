@@ -7981,7 +7981,16 @@ paths:
 
         the project, by term statistics, and that occur more often and earlier, the title
 
-        counting three times. A missing or trashed card is not found.'
+        counting three times.
+
+
+        Tags that similar cards carry are suggested too, whether or not the card mentions them.
+
+        Of the ten cards find_similar_cards gives, at least two must carry the tag, and theirs
+
+        must be at least 30% of the ten''s scores added up, or 40% when fewer than 1,000 cards are
+
+        counted. A missing or trashed card is not found.'
       requestBody:
         content:
           application/json:
@@ -10440,22 +10449,27 @@ components:
           title: Language
           description: The primary subtag the card and its project's vocabulary were tokenised with, or
             null.
-        version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: Holder's
-            version of vocabulary matching.}
+        version: {type: integer, maximum: 2147483647, minimum: 1, format: int32, title: Version, description: 'Holder''s
+            version of suggesting connections. Raised when the same cards may give another
+
+            answer.'}
         live_cards: {type: integer, maximum: 9223372036854775807, minimum: 0, format: int64, title: Live
             Cards, description: 'How many live cards the project has, as term statistics report it.'}
         counted_cards: {type: integer, maximum: 9223372036854775807, minimum: 0, format: int64, title: Counted
             Cards, description: 'How many of them rarity was measured across, as term statistics report
             it.'}
         complete: {type: boolean, title: Complete, description: 'Whether the card was checked against
-            every tag and title, and rarity covers every live
+            every tag and title, and rarity and similar cards cover
 
-            card. When false, ask again: once people''s work is done, or for rarity across more cards.'}
+            every live card. When false, ask again: once people''s work is done, or for more cards.'}
         tags:
           items: {$ref: '#/components/schemas/SuggestedTag'}
           type: array
           title: Tags
-          description: Tags the card doesn't carry yet, best first.
+          description: 'Tags the card doesn''t carry yet, best first: those similar cards carry, the ones
+            the card
+
+            also mentions before the others, then the rest it mentions.'
         links:
           items: {$ref: '#/components/schemas/SuggestedLink'}
           type: array
@@ -14001,14 +14015,20 @@ components:
     SuggestedTag:
       properties:
         tag: {$ref: '#/components/schemas/Tag', description: 'The tag, in full, such as garden/roses.'}
-        found_by: {type: string, const: vocabulary, title: Found By, description: 'How it was found: vocabulary,
-            by matching the card''s words against the project''s tags.'}
-        exact: {type: boolean, title: Exact, description: 'Whether the words matched as written, ignoring
-            case; false when only their stems did.'}
-        score: {type: number, format: double, title: Score, description: 'How strongly the card mentions
-            it, above 0 and below 1. For ordering within one result:
+        found_by:
+          type: string
+          enum: [vocabulary, similar]
+          title: Found By
+          description: 'How it was found: vocabulary, by matching the card''s words against the project''s
+            tags;
 
-            exact matches come first, then by score.'}
+            similar, only because similar cards carry it.'
+        exact: {type: boolean, title: Exact, description: 'Whether the words matched as written, ignoring
+            case; false when only their stems did, or
+
+            the card doesn''t mention it.'}
+        score: {type: number, format: double, title: Score, description: 'How strongly the card mentions
+            it, below 1; 0 when it doesn''t.'}
         title:
           items: {$ref: '#/components/schemas/Span'}
           type: array
@@ -14019,11 +14039,21 @@ components:
           type: array
           title: Body
           description: Where the card's body mentions it, in order.
+        similar_cards:
+          items: {$ref: '#/components/schemas/CardSummary'}
+          type: array
+          maxItems: 10
+          title: Similar Cards
+          description: 'The similar cards that carry it, most similar first, when enough do to count for
+            the tag;
+
+            otherwise empty. Never empty when found_by is similar.'
       additionalProperties: false
       type: object
-      required: [tag, found_by, exact, score, title, body]
+      required: [tag, found_by, exact, score, title, body, similar_cards]
       title: SuggestedTag
-      description: A tag the project already uses that the card's text mentions.
+      description: A tag the project already uses that the card's text mentions, or that similar cards
+        carry.
     SyncResult:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project.}

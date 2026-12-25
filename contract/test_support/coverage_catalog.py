@@ -78,7 +78,7 @@ NATIVE = {
     ),
     "suggest_card_connections": (
         "C", "core/tests/CardConnections_test.cpp",
-        "Suggest mentioned tags and titles, exact first, leaving out what the card has and giving way to saves",
+        "Suggest mentioned tags and titles, and similar cards' tags, leaving out what the card has and giving way to saves",
     ),
     "find_similar_cards": (
         "C", "core/tests/SimilarCards_test.cpp",
@@ -568,6 +568,9 @@ SCENARIOS = (
     ("test_card_connections", "test_suggestions_match_the_reference_for_generated_projects[{transport}]",
      "Match the Python reference for generated projects whose tags and titles nest", ("C", "HTTP"),
      ("suggest_card_connections", "get_term_statistics", "tokenize", "list_project_tags")),
+    ("test_card_connections", "test_tags_of_similar_cards_match_the_reference[{transport}]",
+     "Match the Python reference for tags similar cards carry, mentioned ones first", ("C", "HTTP"),
+     ("suggest_card_connections", "find_similar_cards", "add_card_tag")),
     ("test_card_connections", "test_suggestions_leave_out_linked_cards_and_keep_existing_links[{transport}]",
      "Leave out linked cards, and keep a link made meanwhile when accepting if absent", ("C", "HTTP"),
      ("suggest_card_connections", "add_card_link")),

@@ -62,7 +62,7 @@ def test_hidden_tags_and_titles_are_scored_and_put_back(core):
     assert contents(core, project) == before
     tags = report["tags"]
     assert (tags["cards"], tags["hidden"], tags["on_no_other_card"]) == (2, 3, 1)
-    vocabulary, most_used = tags["approaches"]["vocabulary"], tags["approaches"]["most_used"]
+    vocabulary, most_used = tags["approaches"]["mentioned"], tags["approaches"]["most_used"]
     assert vocabulary["answered"] == 0.5
     assert vocabulary["recall"][10] == pytest.approx(2 / 3)
     assert vocabulary["precision"][10] == 1.0

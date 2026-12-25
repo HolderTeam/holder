@@ -386,6 +386,7 @@ from .storage_location_list_response import StorageLocationListResponse
 from .storage_location_update import StorageLocationUpdate
 from .suggested_link import SuggestedLink
 from .suggested_tag import SuggestedTag
+from .suggested_tag_found_by import SuggestedTagFoundBy
 from .sync_result import SyncResult
 from .sync_result_response import SyncResultResponse
 from .sync_result_status import SyncResultStatus
@@ -791,6 +792,7 @@ __all__ = (
     "StorageLocationUpdate",
     "SuggestedLink",
     "SuggestedTag",
+    "SuggestedTagFoundBy",
     "SyncResult",
     "SyncResultResponse",
     "SyncResultStatus",

@@ -144,5 +144,10 @@ def register(contract: Contract) -> None:
         carries, itself, and cards it already links to. A title of one word matches only as
         written, ignoring case. Exact matches come first, then those whose words are rarer across
         the project, by term statistics, and that occur more often and earlier, the title
-        counting three times. A missing or trashed card is not found.
+        counting three times.
+
+        Tags that similar cards carry are suggested too, whether or not the card mentions them.
+        Of the ten cards find_similar_cards gives, at least two must carry the tag, and theirs
+        must be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are
+        counted. A missing or trashed card is not found.
         """

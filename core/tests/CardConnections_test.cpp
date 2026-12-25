@@ -123,7 +123,7 @@ TEST_CASE(
 
   const auto found = f.suggest(card);
   CHECK(found.complete);
-  CHECK(found.version == 1);
+  CHECK(found.version == 2);
   const auto tagged = tags(found);
   CHECK(has(tagged, "machine-learning"));
   // A nested tag matches on its last part, and both are offered in full.
@@ -142,6 +142,35 @@ TEST_CASE(
   CHECK(link.title.empty());
   CHECK(link.score > 0);
   CHECK(link.score < 1);
+}
+
+TEST_CASE("Card connections suggest tags similar cards carry", "[connections]") {
+  Fixture f;
+  f.create("Rye loaf", "Knead the dough, then bake. #kitchen #slow");
+  f.create("White loaf", "Knead the dough and bake it. #kitchen #bread");
+  f.create("Flat bread", "Knead dough, rest, bake. #kitchen #bread");
+  f.create("Compost", "Turn the heap in spring. #garden");
+  const auto card = f.create("Bread rolls", "Knead the dough and bake twenty minutes.");
+
+  const auto found = f.suggest(card);
+  REQUIRE(found.complete);
+  // Both similar and mentioned first, then similar only; one card's tag isn't enough.
+  REQUIRE(tags(found) == std::vector<std::string>{"bread", "kitchen"});
+  using holder::contract::SuggestedTagFoundBy;
+  CHECK(found.tags[0].found_by == SuggestedTagFoundBy::Vocabulary);
+  CHECK(found.tags[0].similar_cards.size() == 2);
+  CHECK_FALSE(found.tags[0].title.empty());
+  CHECK(found.tags[1].found_by == SuggestedTagFoundBy::Similar);
+  CHECK(found.tags[1].similar_cards.size() == 3);
+  CHECK_FALSE(found.tags[1].exact);
+  CHECK(found.tags[1].score == 0);
+  CHECK(found.tags[1].title.empty());
+  CHECK(found.tags[1].body.empty());
+  CHECK(tags(f.suggest(card, 1)) == std::vector<std::string>{"bread"});
+
+  // Once carried, not suggested again.
+  holder::contract::add_card_tag(*f.context, f.project_id, card, "kitchen");
+  CHECK(tags(f.suggest(card)) == std::vector<std::string>{"bread"});
 }
 
 TEST_CASE("Card connections rank exact matches before stem matches", "[connections]") {
