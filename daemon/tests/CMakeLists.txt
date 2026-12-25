@@ -262,6 +262,7 @@ add_executable(holder_daemon_tests
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Common.cpp
   ${HOLDER_CLI_DIR}/src/commands/Download.cpp
+  ${HOLDER_CLI_DIR}/src/commands/HttpStream.cpp
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_COMMON_DIR}/src/platform/DetachedProcess.cpp
 )
