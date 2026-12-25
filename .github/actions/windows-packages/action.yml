@@ -6,9 +6,6 @@ inputs:
   name:
     required: true
     description: Which set of packages to take, core or daemon
-  actions-cache:
-    required: true
-    description: Key prefix of the Actions cache to use until main has published this set
 runs:
   using: composite
   steps:
@@ -17,19 +14,11 @@ runs:
         "VCPKG_ROOT=$env:GITHUB_WORKSPACE\.vcpkg" >> $env:GITHUB_ENV
         "VCPKG_DEFAULT_BINARY_CACHE=$env:GITHUB_WORKSPACE\.vcpkg-binary-cache" >> $env:GITHUB_ENV
         New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\.vcpkg-binary-cache" | Out-Null
-    - id: fetch
-      shell: bash
+    - shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         NAME: ${{ inputs.name }}
       run: python "$GITHUB_ACTION_PATH/packages.py" fetch "$NAME"
-    # Nothing saves this cache any more. Remove this step once main has published both sets.
-    - if: steps.fetch.outputs.found != 'true'
-      uses: actions/cache/restore@v6
-      with:
-        path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-        key: ${{ inputs.actions-cache }}
-        restore-keys: ${{ inputs.actions-cache }}
     - shell: pwsh
       run: |
         git clone https://github.com/microsoft/vcpkg "$env:VCPKG_ROOT"

@@ -164,11 +164,11 @@ def main():
     record = Path(os.environ["RUNNER_TEMP"]) / "windows-packages.txt"
     if args.command == "fetch":
         record.unlink(missing_ok=True)
-        result = f"found={str(fetch(args.name, cache, record, os.environ.get('GH_TOKEN'))).lower()}"
+        fetch(args.name, cache, record, os.environ.get("GH_TOKEN"))
     else:
-        result = f"changed={str(pack(args.installed, cache, record, args.output)).lower()}"
-    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
-        file.write(result + "\n")
+        changed = pack(args.installed, cache, record, args.output)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+            file.write(f"changed={str(changed).lower()}\n")
 
 
 if __name__ == "__main__":
