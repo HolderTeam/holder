@@ -720,7 +720,6 @@ void LocalModelRunner::stop() {
 void LocalModelRunner::run_pull(const std::string& job_id, const std::string& model) {
   namespace http = boost::beast::http;
   using tcp = boost::asio::ip::tcp;
-  bool completed = false;
 
   {
     std::lock_guard<std::mutex> lock(pulls_mu_);
@@ -772,6 +771,7 @@ void LocalModelRunner::run_pull(const std::string& job_id, const std::string& mo
     parser.get().body().clear();
     boost::system::error_code ec;
     bool finished = false;
+    std::string unread; // A line can arrive in parts.
     // Non-deterministic transport parser edge states; exercised in integration/system tests.
     // LCOV_EXCL_START
     while (!parser.is_done()) {
@@ -786,14 +786,12 @@ void LocalModelRunner::run_pull(const std::string& job_id, const std::string& mo
         throw boost::system::system_error(ec);
       }
 
-      std::string chunk = parser.get().body();
+      unread += parser.get().body();
       parser.get().body().clear();
-      size_t start = 0;
-      while (start < chunk.size()) {
-        const auto end = chunk.find('\n', start);
-        const auto line = (end == std::string::npos) ? chunk.substr(start)
-                                                     : chunk.substr(start, end - start);
-        start = (end == std::string::npos) ? chunk.size() : end + 1;
+      if (parser.is_done()) unread += '\n';
+      for (auto end = unread.find('\n'); end != std::string::npos; end = unread.find('\n')) {
+        const auto line = unread.substr(0, end);
+        unread.erase(0, end + 1);
         const auto trimmed = trim(line);
         if (trimmed.empty()) continue;
         try {
@@ -828,6 +826,9 @@ void LocalModelRunner::run_pull(const std::string& job_id, const std::string& mo
                                       100.0;
           }
 
+          // Clients stop checking once the job is complete, so the model must be listed by then.
+          if (update.status == "completed") probe(false);
+
           {
             std::lock_guard<std::mutex> lock(pulls_mu_);
             auto it = pulls_.find(job_id);
@@ -843,9 +844,6 @@ void LocalModelRunner::run_pull(const std::string& job_id, const std::string& mo
             }
           }
           if (done) {
-            if (update.status == "completed") {
-              completed = true;
-            }
             finished = true;
             break;
           }
@@ -861,9 +859,7 @@ void LocalModelRunner::run_pull(const std::string& job_id, const std::string& mo
     boost::system::error_code shutdown_ec;
     ignore_result(stream.socket().shutdown(tcp::socket::shutdown_both, shutdown_ec)
     ); // NOLINT(bugprone-unused-return-value)
-    if (completed) {
-      probe(false);
-    }
+    if (!finished) throw std::runtime_error("The download stopped before it finished.");
   } catch (const std::exception& ex) {
     std::lock_guard<std::mutex> lock(pulls_mu_);
     auto it = pulls_.find(job_id);

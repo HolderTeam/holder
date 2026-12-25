@@ -253,6 +253,30 @@ std::optional<std::string> parse_generic_chat_text(const nlohmann::json& parsed)
   return std::nullopt;
 }
 
+std::optional<std::string> parse_generic_responses_text(const nlohmann::json& parsed) {
+  // Some compatible services add the whole text here. OpenAI's own API does not: only its SDKs do.
+  if (parsed.contains("output_text") && parsed["output_text"].is_string() &&
+      !parsed["output_text"].get<std::string>().empty()) {
+    return parsed["output_text"].get<std::string>();
+  }
+  if (!parsed.contains("output") || !parsed["output"].is_array()) return std::nullopt;
+  std::string text;
+  for (const auto& item : parsed["output"]) {
+    // Reasoning and tool calls are listed next to the messages.
+    if (!item.is_object() || item.value("type", "") != "message" || !item.contains("content") ||
+        !item["content"].is_array()) {
+      continue;
+    }
+    for (const auto& part : item["content"]) {
+      if (part.is_object() && part.value("type", "") == "output_text" && part.contains("text") &&
+          part["text"].is_string()) {
+        text += part["text"].get<std::string>();
+      }
+    }
+  }
+  return text.empty() ? std::nullopt : std::optional<std::string>(text);
+}
+
 std::optional<std::string> parse_mechatropic_messages_text(const nlohmann::json& parsed) {
   if (!parsed.contains("content") || !parsed["content"].is_array()) {
     return std::nullopt;
@@ -323,10 +347,7 @@ CloudResponseParse parse_cloud_response(
     } else if (provider_kind == "generic_chat") {
       text = parse_generic_chat_text(parsed);
     } else if (provider_kind == "generic_responses") {
-      if (parsed.contains("output_text") && parsed["output_text"].is_string() &&
-          !parsed["output_text"].get<std::string>().empty()) {
-        text = parsed["output_text"].get<std::string>();
-      }
+      text = parse_generic_responses_text(parsed);
     } else if (provider_kind == "mechatropic_messages") {
       text = parse_mechatropic_messages_text(parsed);
     }

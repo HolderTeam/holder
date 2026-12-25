@@ -233,6 +233,15 @@ private void test_run_ai_stream_asks_for_the_chatgpt_plan() {
     assert(!body.contains("runner_id"));
 }
 
+private void test_run_ai_stream_asks_for_an_api_key() {
+    var body = HolderLinux.ApiClientAiStream.build_request_body_text(
+        "hello", null, null, null, null, null, HolderLinux.AiRunTarget.for_api_key("mechatropic")
+    );
+    assert(body.contains("\"provider\":\"mechatropic\""));
+    assert(body.contains("\"cloud_auth\":\"api_key\""));
+    assert(!body.contains("runner_id"));
+}
+
 private void test_run_ai_stream_reports_why_a_run_was_refused() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_stream(503, "{\"ok\":false,\"error\":{\"code\":\"provider_sign_in_required\","
@@ -290,6 +299,7 @@ private void test_sse_preserves_field_whitespace() {
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/api_client_ai_stream/chatgpt_plan_request", test_run_ai_stream_asks_for_the_chatgpt_plan);
+    Test.add_func("/api_client_ai_stream/api_key_request", test_run_ai_stream_asks_for_an_api_key);
     Test.add_func("/api_client_ai_stream/refused_run_message", test_run_ai_stream_reports_why_a_run_was_refused);
     Test.add_func("/api_client_ai_stream/preserves_field_whitespace", test_sse_preserves_field_whitespace);
 

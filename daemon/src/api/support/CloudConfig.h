@@ -56,7 +56,6 @@ struct CloudProvidersConfig {
   };
 
   std::string default_provider;
-  std::vector<std::string> provider_order;
   SummaryRefreshConfig summary_refresh;
   CooldownConfig cooldown;
   std::vector<CloudProviderConfig> providers;
@@ -79,6 +78,5 @@ std::vector<const CloudModelConfig*> cloud_model_candidates(
     const CloudProviderConfig& provider,
     const std::string& requested_model
 );
-std::vector<const CloudProviderConfig*> ordered_cloud_providers(const CloudProvidersConfig& cfg);
 
 } // namespace holder::api::support

@@ -6,6 +6,7 @@ public class AiConfigPanelView : Object {
     private AiProviderPlanView plan_view;
     private bool plan_enabled = false;
     private bool plan_usable = false;
+    private Gee.ArrayList<AiRuntimeProvider> usable_keys = new Gee.ArrayList<AiRuntimeProvider>();
     private AiStatusInfo? last_status = null;
     private uint plan_models_serial = 0;
     private string? plan_account = null;
@@ -14,6 +15,8 @@ public class AiConfigPanelView : Object {
     // The models a connected ChatGPT plan can run, or null when no plan can be used. An empty list
     // means the plan is usable but its models could not be listed.
     internal signal void plan_models_changed(Gee.ArrayList<string>? models);
+    // The providers with a saved API key that is switched on.
+    internal signal void usable_keys_changed(Gee.ArrayList<AiRuntimeProvider> providers);
 
     private Gtk.Label status_label;
     private Gtk.ListBox runners_list;
@@ -34,6 +37,7 @@ public class AiConfigPanelView : Object {
     private Gtk.ListBox providers_list;
 
     private Gee.ArrayList<AiRuntimeProvider> providers_cache = new Gee.ArrayList<AiRuntimeProvider>();
+    private bool config_loaded = false;
     private Gee.ArrayList<AiRunnerInfo> runners_cache = new Gee.ArrayList<AiRunnerInfo>();
     private AiModelOptions fast_model_choices = new AiModelOptions();
     private AiModelOptions strong_model_choices = new AiModelOptions();
@@ -263,6 +267,7 @@ public class AiConfigPanelView : Object {
 
     private void set_idle_state(string message) {
         status_label.set_text(message);
+        config_loaded = false;
         local_runtime_label.set_text("");
         local_recommended_label.set_text("");
         clear_runner_rows();
@@ -274,10 +279,16 @@ public class AiConfigPanelView : Object {
         clear_provider_rows();
     }
 
-    public void render_local_models(AiCapabilitiesInfo capabilities, AiStatusInfo status) {
+    public void render_local_models(AiCapabilitiesInfo capabilities, AiStatusInfo status,
+                                    Gee.ArrayList<AiRunnerInfo>? runners = null) {
         local_runtime_label.set_text(AiConfigPresenter.runtime_summary(capabilities));
 
-        update_local_model_dropdowns();
+        // A model that was just installed can be chosen at once. Otherwise leave the page alone, as
+        // this runs every few seconds during a download and someone may be using it.
+        if (config_loaded && runners != null && models_differ(runners_cache, (!) runners)) {
+            runners_cache = (!) runners;
+            render_runners();
+        }
 
         local_recommended_label.set_text(
             AiConfigPresenter.recommended_installs_text(capabilities.recommended_install)
@@ -287,6 +298,27 @@ public class AiConfigPanelView : Object {
         last_status = status;
         render_activity();
         local_pulls_label.set_text(AiConfigPresenter.pull_jobs_summary(status.pulls, runners_cache));
+    }
+
+    private static bool models_differ(Gee.ArrayList<AiRunnerInfo> before, Gee.ArrayList<AiRunnerInfo> after) {
+        if (before.size != after.size) return true;
+        for (int i = 0; i < before.size; i++) {
+            var old_models = before[i].runtime.models;
+            var new_models = after[i].runtime.models;
+            if (before[i].runner_id != after[i].runner_id || old_models.size != new_models.size ||
+                !old_models.contains_all(new_models)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void render_runners() {
+        update_local_model_dropdowns();
+        clear_runner_rows();
+        foreach (var runner in runners_cache) {
+            append_runner_row(runner);
+        }
     }
 
     private void render_activity() {
@@ -353,17 +385,36 @@ public class AiConfigPanelView : Object {
         }
         render_activity();
 
-        update_local_model_dropdowns();
-        clear_runner_rows();
+        render_runners();
         clear_provider_rows();
 
-        foreach (var runner in runners_cache) {
-            append_runner_row(runner);
-        }
         foreach (var provider in providers_cache) {
             append_provider_row(provider);
         }
         status_label.set_text(AiConfigPresenter.READY_MESSAGE);
+        config_loaded = true;
+        find_usable_keys();
+    }
+
+    private void find_usable_keys() {
+        usable_keys = new Gee.ArrayList<AiRuntimeProvider>();
+        foreach (var provider in providers_cache) {
+            var row = AiConfigPresenter.provider_row(
+                provider, credential_by_provider.lookup(provider.id), setting_by_provider.lookup(provider.id)
+            );
+            if (row.can_remove_key && row.enabled) usable_keys.add(provider);
+        }
+        usable_keys_changed(usable_keys);
+    }
+
+    // A key that was just removed or switched off must not wait for a reload, which can fail.
+    private void stop_offering_key(string provider_id) {
+        var kept = new Gee.ArrayList<AiRuntimeProvider>();
+        foreach (var provider in usable_keys) {
+            if (provider.id != provider_id) kept.add(provider);
+        }
+        usable_keys = kept;
+        usable_keys_changed(usable_keys);
     }
 
     private void cancel_pending_local_model_save() {
@@ -743,6 +794,7 @@ public class AiConfigPanelView : Object {
         }
         try {
             yield api_client.delete_ai_provider_credential(provider_id);
+            stop_offering_key(provider_id);
             yield refresh(null);
         } catch (Error e) {
             error_reported("AI Config", e.message);
@@ -793,6 +845,7 @@ public class AiConfigPanelView : Object {
                 plan_enabled = false;
                 load_plan_models.begin(null);
             }
+            if (api == api_client && !enabled) stop_offering_key(provider_id);
         } catch (Error e) {
             error_reported("AI Config", e.message);
             debug_log_requested("Set enabled failed (%s): %s".printf(provider_id, e.message));
