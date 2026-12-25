@@ -465,6 +465,8 @@ public class WorkspacePane : Object {
         });
 
         var main_menu = new GLib.Menu();
+        var project_section = new GLib.Menu();
+        project_section.append("Open Shared Project…", "win.open-shared-project");
         var editing_section = new GLib.Menu();
         editing_section.append("Find/Replace", "win.find-replace");
         editing_section.append("Move Card to Trash", "win.move-selected-card-to-trash");
@@ -474,6 +476,7 @@ public class WorkspacePane : Object {
         var app_section = new GLib.Menu();
         app_section.append("Preferences", "win.show-preferences");
         app_section.append("About", "win.show-about");
+        main_menu.append_section(null, project_section);
         main_menu.append_section(null, editing_section);
         main_menu.append_section(null, local_section);
         main_menu.append_section(null, app_section);

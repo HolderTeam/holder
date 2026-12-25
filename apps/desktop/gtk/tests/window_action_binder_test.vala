@@ -19,6 +19,8 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public void on_refresh_requested() { refresh_calls++; }
     public void on_save_requested() { save_calls++; }
     public void on_new_project_requested() { new_project_calls++; }
+    public int open_shared_calls = 0;
+    public void on_open_shared_project_requested() { open_shared_calls++; }
     public void on_new_card_requested() { new_card_calls++; }
     public void on_flowboard_new_child_card_requested() { flowboard_new_child_card_calls++; }
     public void on_move_selected_card_to_trash_requested() { move_selected_card_to_trash_calls++; }
@@ -46,6 +48,8 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     activate(action_group, "refresh");
     activate(action_group, "save");
     activate(action_group, "new-project");
+    activate(action_group, "open-shared-project");
+    assert(sink.open_shared_calls == 1);
     activate(action_group, "new-card");
     activate(action_group, "flowboard-new-child-card");
     activate(action_group, "move-selected-card-to-trash");

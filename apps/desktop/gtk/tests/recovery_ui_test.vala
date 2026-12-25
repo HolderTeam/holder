@@ -28,9 +28,9 @@ public class RecoveryTokenImportResult : Object {
                                      bool project_created,
                                      bool remote_hint_present,
                                      bool remote_configured,
+                                     string remote_error,
                                      string pull_status,
-                                     string pull_error,
-                                     string remote_error) {
+                                     string pull_error) {
         Object(
             project_id: project_id,
             project_created: project_created,
@@ -250,7 +250,7 @@ private void test_save_load_import_and_summary_behaviour() {
 
     var loaded = controller.load_import_payload_from_path("   ");
     assert(loaded == null);
-    assert(error_title == "Recovery key import failed");
+    assert(error_title == "Couldn't open the file");
 
     recovery.load_error = new HolderLinux.TestRecoveryError.FAILED("load failed");
     loaded = controller.load_import_payload_from_path("/tmp/in.txt");
@@ -274,7 +274,7 @@ private void test_save_load_import_and_summary_behaviour() {
 
     recovery.import_error = null;
     recovery.import_result = new HolderLinux.RecoveryTokenImportResult(
-        "proj-9", true, false, true, "pulled", "", "remote down"
+        "proj-9", true, false, true, "remote down", "not_attempted", ""
     );
     var import_ok_done = new BoolFlag();
     controller.import_payload.begin("1234", "token", (obj, res) => {
@@ -284,17 +284,19 @@ private void test_save_load_import_and_summary_behaviour() {
     wait_for_bool(import_ok_done);
     assert(import_result != null);
 
-    var summary = controller.import_summary_body((!) import_result);
-    assert(summary.index_of("Project ID: proj-9") >= 0);
-    assert(summary.index_of("Project created: yes") >= 0);
-    assert(summary.index_of("Remote hint in key: no") >= 0);
-    assert(summary.index_of("Remote configured: yes") >= 0);
-    assert(summary.index_of("Pull status: pulled") >= 0);
-    assert(summary.index_of("Pull error: none") >= 0);
-    assert(summary.index_of("Remote error: remote down") >= 0);
+    assert(controller.import_summary_body((!) import_result).has_suffix("couldn't be fetched yet.\n\nremote down"));
+    assert(controller.import_summary_body(new HolderLinux.RecoveryTokenImportResult(
+        "p", true, true, true, "", "succeeded", "")) == "The project and its cards are on this device.");
+    assert(controller.import_summary_body(new HolderLinux.RecoveryTokenImportResult(
+        "p", true, false, false, "", "not_attempted", "")).contains("doesn't say where"));
 }
 
 private void test_pin_and_path_blank_rules_have_one_definition() {
+    var plain = "{\"payload\":{\"plain_project\":{},\"github_invitation_id\":40}}";
+    assert(!HolderLinux.ProjectFile.needs_password(plain) && HolderLinux.ProjectFile.names_invitation(plain));
+    foreach (var locked in new string[] { "{\"payload\":{\"cipher\":{}}}", "not a file", "[]", "{\"payload\":3}" }) {
+        assert(HolderLinux.ProjectFile.needs_password(locked) && !HolderLinux.ProjectFile.names_invitation(locked));
+    }
     assert(HolderLinux.RecoveryDialogPin.normalize("  1234 \n") == "1234");
     assert(HolderLinux.RecoveryDialogPin.normalize("   ") == "");
     assert(HolderLinux.RecoveryDialogPin.is_submittable("1234"));

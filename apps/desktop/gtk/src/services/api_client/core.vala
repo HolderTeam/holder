@@ -106,8 +106,16 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.list_contributors(this, project_id);
     }
 
-    public async string invite_github_contributor(string project_id, string login) throws Error {
+    public async GitHubInvitationResult invite_github_contributor(string project_id, string login) throws Error {
         return yield ApiClientGitHubEndpoints.invite(this, project_id, login);
+    }
+
+    public async string write_github_share_file(string project_id, string pin, int64 invitation_id) throws Error {
+        return yield ApiClientGitHubEndpoints.write_share_file(this, project_id, pin, invitation_id);
+    }
+
+    public async string join_github_project(string project_id, string file) throws Error {
+        return yield ApiClientGitHubEndpoints.join(this, project_id, file);
     }
 
     public async string cancel_github_invitation(string project_id, GitHubInvitation invitation) throws Error {

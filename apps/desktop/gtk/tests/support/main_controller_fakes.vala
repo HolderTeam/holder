@@ -491,6 +491,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     }
 
     public string? last_export_pin = null;
+    public string? last_import_pin = null;
+    public string import_pull_status = "not_attempted";
     public string? export_failure = null;
 
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
@@ -512,13 +514,14 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         string pin,
         string recovery_token
     ) throws Error {
+        last_import_pin = pin;
         return new HolderLinux.RecoveryTokenImportResult(
             "p1",
             false,
             false,
             false,
             "",
-            "not_attempted",
+            import_pull_status,
             ""
         );
     }

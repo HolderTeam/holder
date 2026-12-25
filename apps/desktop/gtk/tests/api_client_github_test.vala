@@ -94,11 +94,37 @@ private void test_people() {
     done = false;
     f.answer("{\"outcome\":\"invited\"}");
     f.client.invite_github_contributor.begin("p1", "carol", (o, r) => {
-        try { assert(f.client.invite_github_contributor.end(r) == "invited"); } catch (Error e) { assert_not_reached(); }
+        try { assert(f.client.invite_github_contributor.end(r).outcome == "invited"); } catch (Error e) { assert_not_reached(); }
         done = true;
     });
     wait_until(ref done);
     f.sent("POST", "/projects/p1/github/invitations");
+
+    done = false;
+    f.answer("{\"outcome\":\"already_invited\",\"invitation_id\":40}");
+    f.client.invite_github_contributor.begin("p1", "carol", (o, r) => {
+        try { assert(f.client.invite_github_contributor.end(r).invitation_id == 40); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    foreach (int64 id in new int64[] { 40, 0 }) {
+        done = false;
+        f.answer("{\"file\":\"the file\"}");
+        f.client.write_github_share_file.begin("p1", "1234", id, (o, r) => {
+            try { assert(f.client.write_github_share_file.end(r) == "the file"); } catch (Error e) { assert_not_reached(); }
+            done = true;
+        });
+        wait_until(ref done);
+        f.sent("POST", "/projects/p1/github/share-file");
+    }
+    done = false;
+    f.answer("{\"outcome\":\"joined\"}");
+    f.client.join_github_project.begin("p1", "the file", (o, r) => {
+        try { assert(f.client.join_github_project.end(r) == "joined"); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/join");
 
     done = false;
     f.answer("{\"outcome\":\"cancelled\"}");

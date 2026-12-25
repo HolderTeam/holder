@@ -19,6 +19,7 @@ public class ShareProjectSection : Object {
     // and the file, so that it can be saved again without inviting again or retyping the password.
     private string sent_login = "";
     private string sent_outcome = "";
+    private int64 sent_invitation = 0;
     private string sent_file = "";
     private string note = "";
 
@@ -141,9 +142,9 @@ public class ShareProjectSection : Object {
         render();
 
         if (login != "" && !owed) {
-            string outcome;
+            GitHubInvitationResult invitation;
             try {
-                outcome = yield ((!) github).invite_github_contributor(target.project_id, login);
+                invitation = yield ((!) github).invite_github_contributor(target.project_id, login);
             } catch (Error e) {
                 if (current != generation) return;
                 working = false;
@@ -151,7 +152,7 @@ public class ShareProjectSection : Object {
                 render();
                 return;
             }
-            var said = GitHubSharingText.invited(login, outcome);
+            var said = GitHubSharingText.invited(login, invitation.outcome);
             if (current != generation) {
                 // GitHub has changed who can push, so it's said wherever they are now.
                 if (said != "") toast_requested("%s: %s".printf(target.name, said));
@@ -164,14 +165,19 @@ public class ShareProjectSection : Object {
                 return;
             }
             sent_login = login;
-            sent_outcome = outcome;
+            sent_outcome = invitation.outcome;
+            sent_invitation = invitation.invitation_id;
             render();
         }
 
         string file;
         try {
-            var exported = yield ((!) api).export_project_recovery_token(target.project_id, password);
-            file = exported.recovery_token;
+            if (sent_invitation != 0) {
+                file = yield ((!) github).write_github_share_file(target.project_id, password, sent_invitation);
+            } else {
+                var exported = yield ((!) api).export_project_recovery_token(target.project_id, password);
+                file = exported.recovery_token;
+            }
             if (file.strip() == "") {
                 throw new IOError.FAILED("The file was empty.");
             }
@@ -226,7 +232,7 @@ public class ShareProjectSection : Object {
         if (project == null) {
             return;
         }
-        var repository = sharing != null && GitHubSharingText.has_to_accept(sent_outcome)
+        var repository = sharing != null && sent_invitation == 0 && GitHubSharingText.has_to_accept(sent_outcome)
             ? ((!) sharing).repository : "";
         var copied = clipboard.set_text(GitHubSharingText.share_message(
             ((!) project).name, repository, is_encrypted((!) project)));
@@ -236,6 +242,7 @@ public class ShareProjectSection : Object {
     private void forget_sent() {
         sent_login = "";
         sent_outcome = "";
+        sent_invitation = 0;
         sent_file = "";
         note = "";
     }

@@ -62,9 +62,34 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         yield answer("people " + project_id);
         return people;
     }
-    public async string invite_github_contributor(string project_id, string login) throws Error {
+    public int64 invitation_id = 40;
+    public async HolderLinux.GitHubInvitationResult invite_github_contributor(string project_id,
+                                                                              string login) throws Error {
         yield answer("invite " + login);
-        return outcome;
+        return new HolderLinux.GitHubInvitationResult(
+            outcome, HolderLinux.GitHubSharingText.has_to_accept(outcome) ? invitation_id : 0);
+    }
+    public async string write_github_share_file(string project_id, string pin, int64 invitation_id) throws Error {
+        var exported = yield export_project_recovery_token(project_id, pin);
+        return exported.recovery_token + invitation_id.to_string();
+    }
+    public string join_outcome = "joined";
+    public string joined_with = "";
+    public async string join_github_project(string project_id, string file) throws Error {
+        yield answer("join " + project_id);
+        joined_with = file;
+        return join_outcome;
+    }
+    // How many times GitHub still refuses a sync.
+    public int refused_syncs = 0;
+    public override async HolderLinux.GitSyncResult sync_project_git(string project_id, string branch = "") throws Error {
+        if (refused_syncs-- > 0) {
+            calls.add("refused");
+            return new HolderLinux.GitSyncResult(
+                new HolderLinux.GitPullPhase(true, "failed", 0, 0, "access denied"), false,
+                new HolderLinux.GitPushResult(project_id, "", "", "not_attempted", 0, 0, "", "", ""));
+        }
+        return yield base.sync_project_git(project_id, branch);
     }
     public async string cancel_github_invitation(string project_id, HolderLinux.GitHubInvitation invitation) throws Error {
         yield answer("cancel " + invitation.login);
@@ -285,8 +310,8 @@ private void test_inviting_makes_a_file_to_send() {
     f.click(f.share.widget, "Copy message to send with it");
     assert(f.clipboard.text ==
         "I've shared my Holder project \"My notes\" with you.\n" +
-        "1. Accept the invitation: https://github.com/alice/notes/invitations\n" +
-        "2. Open the attached file in Holder. I'll send you its password separately.");
+        "Open the attached file in Holder. I'll send you its password separately.");
+    assert(saved.has_suffix("40"));
 
     // Its status being read again keeps what was done; another project doesn't show it.
     f.projects.splice(0, 1, { SharingFixture.project("p1", "My notes", "encrypted_git", "git@github.com:alice/notes.git") });
@@ -742,6 +767,96 @@ private HolderLinux.Project refused_project(string? remote = "git@github.com:ali
     return new HolderLinux.Project("p1", "Shared", "plain", "/tmp/p1", 1, 1, remote, sync);
 }
 
+private class JoinFixture : Object {
+    public SharingFixture f = new SharingFixture();
+    public HolderLinux.JoinProjectView view;
+    public Gtk.Window window = new Gtk.Window();
+    public string? note = null;
+
+    public JoinFixture(string login = "bob") {
+        f.api.login = login;
+        view = new HolderLinux.JoinProjectView(
+            f.api, f.api, SharingFixture.project("p1", "Shopping", "encrypted_git", "git@github.com:alice/notes.git"),
+            "the file", f.launcher, new HolderLinux.GitHubAccountBox(f.launcher, 1), 1);
+        view.finished.connect((note) => { this.note = note; });
+        window.set_child(view.widget);
+        window.set_default_size(600, 400);
+        window.present();
+    }
+
+    public void done() {
+        view.close();
+        window.destroy();
+        f.done();
+    }
+}
+
+private void test_opening_a_shared_project_only_asks_to_sign_in() {
+    var j = new JoinFixture("");
+    j.view.start.begin();
+    j.f.expect(j.view.widget, "Sign in, and Holder does the rest.");
+    assert(j.f.api.joined_with == "");
+    j.f.click(j.view.widget, "Sign in to GitHub");
+    j.f.expect(j.view.widget, "WDJB-MJHT");
+    j.f.api.login = "bob";
+    j.f.api.sign_in_status = "connected";
+    j.f.api.refused_syncs = 2; // GitHub needs a moment
+    assert(wait_for_condition(() => j.note != null));
+    assert(j.note == "" && j.f.api.joined_with == "the file" && j.f.api.sync_project_git_calls == 1);
+    j.done();
+
+    j = new JoinFixture();
+    j.f.api.join_outcome = "read_only";
+    j.view.start.begin();
+    assert(wait_for_condition(() => j.note != null));
+    assert(((!) j.note).contains("but not change it"));
+    j.done();
+}
+
+private void test_what_stops_someone_joining() {
+    var j = new JoinFixture();
+    j.f.api.join_outcome = "not_invited";
+    j.view.start.begin();
+    j.f.expect(j.view.widget, "bob hasn't been invited to this project.");
+    j.f.click(j.view.widget, "Look for the invitation on GitHub");
+    assert(j.f.launcher.uri == "https://github.com/alice/notes/invitations");
+    j.f.api.join_outcome = "invitation_expired";
+    j.f.click(j.view.widget, "Try again");
+    j.f.expect(j.view.widget, "invite bob again");
+    assert(j.f.button(j.view.widget, "Look for the invitation on GitHub") == null);
+
+    j.f.api.failure = "GitHub is down";
+    j.f.click(j.view.widget, "Try again");
+    j.f.expect(j.view.widget, "GitHub is down");
+    j.f.api.failure = null;
+    j.f.api.join_outcome = "already_in";
+    j.f.api.refused_syncs = 100;
+    j.f.click(j.view.widget, "Try again");
+    j.f.expect(j.view.widget, "the cards haven't arrived yet");
+    j.f.expect(j.view.widget, "access denied");
+    assert(j.note == null);
+    j.f.api.refused_syncs = 0;
+    j.f.api.fail_sync_project_git = true;
+    j.f.click(j.view.widget, "Try again");
+    j.f.expect(j.view.widget, "sync project git failed");
+    j.f.api.fail_sync_project_git = false;
+    j.f.click(j.view.widget, "Try again");
+    assert(wait_for_condition(() => j.note == ""));
+    j.done();
+}
+
+private void test_closing_the_window_stops_joining() {
+    var j = new JoinFixture();
+    j.f.api.held = true;
+    j.view.start.begin();
+    assert(wait_for_condition(() => j.f.api.calls.contains("join p1")));
+    j.view.close();
+    j.f.api.held = false;
+    av_settle();
+    assert(j.note == null && j.f.api.sync_project_git_calls == 0);
+    j.done();
+}
+
 private class AccessFixture : Object {
     public SharingFixture f = new SharingFixture();
     public HolderLinux.DeviceAccessSection section;
@@ -918,6 +1033,9 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/not-refused", test_a_device_is_offered_only_where_it_helps);
     av_add_test("/app_views/github_sharing/sync-tool", test_the_sync_tool_offers_it_while_its_shown);
     av_add_test("/app_views/github_sharing/toolbox", test_the_toolbox_leads_between_the_two_tools);
+    av_add_test("/app_views/github_sharing/join", test_opening_a_shared_project_only_asks_to_sign_in);
+    av_add_test("/app_views/github_sharing/join-stopped", test_what_stops_someone_joining);
+    av_add_test("/app_views/github_sharing/join-closed", test_closing_the_window_stops_joining);
     av_add_test("/app_views/github_sharing/invite", test_inviting_makes_a_file_to_send);
     av_add_test("/app_views/github_sharing/retry-file", test_a_file_that_fails_is_retried_without_inviting_again);
     av_add_test("/app_views/github_sharing/not-invited", test_nobody_is_sent_a_file_they_cant_use);

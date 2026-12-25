@@ -22,6 +22,10 @@ public class GitHubAccountBox : Object {
 
     public Gtk.Widget widget { get; private set; }
 
+    public bool signed_in { get { return account.signed_in; } }
+    public string login { get { return account.login; } }
+    public bool has_trouble { get { return trouble != ""; } }
+
     // Somebody signed in or out here.
     public signal void account_changed();
 

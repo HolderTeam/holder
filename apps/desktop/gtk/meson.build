@@ -255,6 +255,7 @@ sources = [
   'src/controllers/github_sharing_text.vala',
   'src/controllers/device_request_notices.vala',
   'src/views/components/github_account_box.vala',
+  'src/views/components/join_project_view.vala',
   'src/views/toolbox/share_project_section.vala',
   'src/views/toolbox/device_access_section.vala',
   'src/views/toolbox/sent_request_section.vala',
@@ -3968,6 +3969,7 @@ recovery_ui_test_exe = executable(
   ],
   dependencies: [
     dependency('gio-2.0'),
+    dependency('json-glib-1.0'),
   ],
   vala_args: [
     '--target-glib=2.70',

@@ -2562,8 +2562,61 @@ public class MainWindow : Adw.ApplicationWindow {
             return;
         }
 
-        recovery_dialog_adapter.show_import_summary(result);
-        add_toast("Recovery key imported.");
+        var opened = imported_project(((!) result).project_id);
+        var api = controller.get_api_client();
+        var github = api as IGitHubSharingApi;
+        var has_cards = ((!) result).pull_status == "succeeded";
+        // Reading a public project needs no invitation, but changing it does.
+        if (opened != null && api != null && github != null && GitSyncPresenter.web_url_from_remote(
+                ((!) opened).git_remote_url ?? "").has_prefix("https://github.com/") &&
+            (!has_cards || ProjectFile.names_invitation(recovery_token))) {
+            open_join_dialog((!) api, (!) github, (!) opened, recovery_token);
+            return;
+        }
+        if (has_cards && opened != null) {
+            show_opened_project((!) opened, "");
+            return;
+        }
+        recovery_dialog_adapter.show_import_summary((!) result);
+    }
+
+    private Project? imported_project(string project_id) {
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = project_store.get_item(i) as Project;
+            if (project != null && ((!) project).project_id == project_id) {
+                return project;
+            }
+        }
+        return null;
+    }
+
+    private void open_join_dialog(IHolderApi api, IGitHubSharingApi github, Project project, string file) {
+        var dialog = new Adw.Dialog() { title = "Open “%s”".printf(project.name), content_width = 460 };
+        var content = new Adw.ToolbarView();
+        content.add_top_bar(new Adw.HeaderBar());
+        var join = new JoinProjectView(api, github, project, file, uri_launcher);
+        content.set_content(join.widget);
+        dialog.set_child(content);
+        var done = false;
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(join, join.finished.connect((note) => {
+            done = true;
+            dialog.close();
+            show_opened_project(project, note);
+        }));
+        handlers.add(dialog, dialog.closed.connect(() => {
+            join.close();
+            if (!done) {
+                add_toast("“%s” has no cards yet. Open the file again to finish.".printf(project.name));
+            }
+        }));
+        dialog.present(this);
+        join.start.begin();
+    }
+
+    private void show_opened_project(Project project, string note) {
+        controller.reload_everything_with_selection.begin(project.project_id, null);
+        add_toast(note != "" ? note : "“%s” is ready.".printf(project.name));
     }
 
     internal void append_text_to_current_card(string text) {

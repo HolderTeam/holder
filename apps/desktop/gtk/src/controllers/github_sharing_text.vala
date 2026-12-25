@@ -120,12 +120,27 @@ public class GitHubSharingText : Object {
         }
     }
 
+    // Whether an answer to joining a project means its cards can be fetched.
+    public static bool has_joined(string outcome) {
+        return outcome == "joined" || outcome == "already_in" || outcome == "read_only";
+    }
+
+    // Why someone couldn't join, and what to do about it.
+    public static string not_joined(string login, string outcome) {
+        if (outcome == "invitation_expired") {
+            return "The invitation has run out. Ask whoever sent you the file to invite %s again.".printf(login);
+        }
+        return ("%s hasn't been invited to this project. Ask whoever sent you the file to invite %s, " +
+            "or sign in as the account they invited.").printf(login, login);
+    }
+
     // Whether the person has an invitation to accept before they can sync.
     public static bool has_to_accept(string outcome) {
         return outcome == "invited" || outcome == "already_invited";
     }
 
-    // What to send with the project's file: the recipient's steps, in order.
+    // What to send with the project's file: the recipient's steps, in order. The file takes care of
+    // the invitation, unless it couldn't name it: then the repository is given to accept it there.
     public static string share_message(string project_name, string invitation_repository, bool encrypted) {
         var open_file = "Open the attached file in Holder." +
             (encrypted ? " I'll send you its password separately." : "");

@@ -197,6 +197,16 @@ public class GitHubDeviceAccess : Object {
     }
 }
 
+public class GitHubInvitationResult : Object {
+    public string outcome { get; construct; }
+    // The invitation waiting for them, for the project's file; 0 for none.
+    public int64 invitation_id { get; construct; }
+
+    public GitHubInvitationResult(string outcome, int64 invitation_id = 0) {
+        Object(outcome: outcome, invitation_id: invitation_id);
+    }
+}
+
 public interface IGitHubSharingApi : Object {
     public abstract async GitHubAccountState get_github_account() throws Error;
     public abstract async void sign_out_of_github() throws Error;
@@ -206,7 +216,13 @@ public interface IGitHubSharingApi : Object {
     public abstract async GitHubProjectSharing get_github_sharing(string project_id) throws Error;
     public abstract async void set_github_automatic_approval(string project_id, bool enabled) throws Error;
     public abstract async GitHubContributorList list_github_contributors(string project_id) throws Error;
-    public abstract async string invite_github_contributor(string project_id, string login) throws Error;
+    public abstract async GitHubInvitationResult invite_github_contributor(string project_id,
+                                                                           string login) throws Error;
+    // The project's file, naming the invitation of whoever it's for.
+    public abstract async string write_github_share_file(string project_id, string pin,
+                                                         int64 invitation_id) throws Error;
+    // Accepts this account's invitation to a project, which the file it came in names.
+    public abstract async string join_github_project(string project_id, string file) throws Error;
     public abstract async string cancel_github_invitation(string project_id,
                                                           GitHubInvitation invitation) throws Error;
     public abstract async GitHubRemovalResult remove_github_contributor(string project_id,

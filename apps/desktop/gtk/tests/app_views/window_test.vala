@@ -3161,8 +3161,54 @@ private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
     w.request_import_recovery_key();
     f.enter_pin("2468");
     var summary = f.wait_for_dialog();
-    assert(summary.get_heading() != "Unlock Recovery Key");
+    assert(summary.get_heading() != "Enter the Password");
     av_answer(summary, "ok");
+    f.destroy();
+}
+
+private void test_opening_a_project_somebody_shared() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    api.login = "bob";
+    api.project_git_remote_url = "git@github.com:alice/notes.git";
+    f.api = api;
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "Shopping.holder");
+    var shared = "{\"payload\":{\"plain_project\":{},\"github_invitation_id\":40}}";
+    try {
+        FileUtils.set_contents(path, shared);
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+
+    // An unlocked file asks for no password; the invitation is accepted and the cards fetched.
+    f.window.activate_action("open-shared-project", null);
+    assert(wait_for_condition(() => f.has_toast("“Project 1” is ready.")));
+    assert(api.last_import_pin == "" && api.joined_with == shared && api.sync_project_git_calls == 1);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    // Closed before it was finished.
+    api.join_outcome = "not_invited";
+    f.window.activate_action("open-shared-project", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() != null &&
+        ((!) f.window.get_visible_dialog()).get_title() == "Open “Project 1”"));
+    av_settle();
+    ((!) f.window.get_visible_dialog()).close();
+    assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish.")));
+
+    // Its cards came with it, and nobody was invited: there is nothing left to do.
+    try {
+        FileUtils.set_contents(path, "{\"payload\":{\"plain_project\":{}}}");
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    api.import_pull_status = "succeeded";
+    api.joined_with = "";
+    var reloads = api.list_projects_calls;
+    f.window.activate_action("open-shared-project", null);
+    assert(wait_for_condition(() => api.list_projects_calls >= reloads + 2));
+    assert(api.joined_with == "");
     f.destroy();
 }
 
@@ -3334,7 +3380,7 @@ private void test_recovery_keys_need_a_project_and_a_daemon() {
     g.open();
     g.window.request_import_recovery_key();
     g.enter_pin("2468");
-    assert(wait_for_condition(() => g.reports_error("Recovery key import failed", "API client not connected.")));
+    assert(wait_for_condition(() => g.reports_error("Couldn't open the file", "API client not connected.")));
     g.destroy();
 }
 
@@ -3554,6 +3600,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/attachments_fail", test_attachments_that_fail_to_load_say_so_in_the_open_preview);
     av_add_test("/app_views/window/export_asset", test_an_asset_can_be_exported_where_the_user_chooses);
     av_add_test("/app_views/window/recovery_key", test_a_recovery_key_can_be_emailed_saved_and_imported);
+    av_add_test("/app_views/window/open-shared-project", test_opening_a_project_somebody_shared);
     av_add_test("/app_views/window/close_after_save", test_closing_waits_for_the_save_and_then_closes);
     av_add_test("/app_views/window/inline_previews", test_inline_image_previews_appear_when_turned_on);
     av_add_test("/app_views/window/intelligence", test_the_intelligence_panel_follows_the_card);

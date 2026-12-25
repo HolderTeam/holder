@@ -70,13 +70,44 @@ public class ApiClientGitHubEndpoints : Object {
         return result;
     }
 
-    public static async string invite(ApiClient client, string project_id, string login) throws Error {
+    public static async GitHubInvitationResult invite(ApiClient client, string project_id,
+                                                      string login) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("login");
         body.add_string_value(login);
         body.end_object();
-        return outcome_of(yield client.request_json("POST", project_path(project_id) + "/invitations",
+        var data = data_of(yield client.request_json("POST", project_path(project_id) + "/invitations",
+                                                     client.json_string_from_builder(body), null));
+        var known = data.has_member("invitation_id") && !data.get_null_member("invitation_id");
+        return new GitHubInvitationResult(ApiParsersCommon.string_member_or_empty(data, "outcome"),
+                                          known ? data.get_int_member("invitation_id") : 0);
+    }
+
+    public static async string write_share_file(ApiClient client, string project_id, string pin,
+                                                int64 invitation_id) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("pin");
+        body.add_string_value(pin);
+        body.set_member_name("invitation_id");
+        if (invitation_id != 0) {
+            body.add_int_value(invitation_id);
+        } else {
+            body.add_null_value();
+        }
+        body.end_object();
+        return ApiParsersCommon.string_member_or_empty(data_of(yield client.request_json(
+            "POST", project_path(project_id) + "/share-file", client.json_string_from_builder(body), null)), "file");
+    }
+
+    public static async string join(ApiClient client, string project_id, string file) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("file");
+        body.add_string_value(file);
+        body.end_object();
+        return outcome_of(yield client.request_json("POST", project_path(project_id) + "/join",
                                                     client.json_string_from_builder(body), null));
     }
 

@@ -86,7 +86,7 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
     public string? load_import_payload_from_path(string? path) {
         if (accepted_path(path) == null) {
             error_reported(
-                "Recovery key import failed",
+                "Couldn't open the file",
                 "Please choose a local filesystem path."
             );
             return null;
@@ -94,7 +94,7 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
         try {
             return recovery_controller.load_payload_from_path(path);
         } catch (Error e) {
-            error_reported("Recovery key import failed", e.message);
+            error_reported("Couldn't open the file", e.message);
             return null;
         }
     }
@@ -103,26 +103,20 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
         try {
             return yield recovery_controller.import_recovery_token(pin, recovery_token);
         } catch (Error e) {
-            error_reported("Recovery key import failed", e.message);
+            error_reported("Couldn't open the file", e.message);
             return null;
         }
     }
 
     public string import_summary_body(RecoveryTokenImportResult result) {
-        var project_created_text = result.project_created ? "yes" : "no";
-        var remote_hint_text = result.remote_hint_present ? "yes" : "no";
-        var remote_configured_text = result.remote_configured ? "yes" : "no";
-        var pull_status_text = result.pull_status.length > 0 ? result.pull_status : "not_attempted";
-        var pull_error_text = result.pull_error.length > 0 ? result.pull_error : "none";
-        var remote_error_text = result.remote_error.length > 0 ? result.remote_error : "none";
-
-        return "Project ID: %s\n".printf(result.project_id) +
-               "Project created: %s\n".printf(project_created_text) +
-               "Remote hint in key: %s\n".printf(remote_hint_text) +
-               "Remote configured: %s\n".printf(remote_configured_text) +
-               "Pull status: %s\n".printf(pull_status_text) +
-               "Pull error: %s\n".printf(pull_error_text) +
-               "Remote error: %s".printf(remote_error_text);
+        if (result.pull_status == "succeeded") {
+            return "The project and its cards are on this device.";
+        }
+        var problem = result.remote_error != "" ? result.remote_error : result.pull_error;
+        if (problem != "") {
+            return "The project is on this device, but its cards couldn't be fetched yet.\n\n%s".printf(problem);
+        }
+        return "This device can open the project now. The file doesn't say where to fetch its cards from.";
     }
 }
 

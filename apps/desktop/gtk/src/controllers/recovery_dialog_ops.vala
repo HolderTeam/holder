@@ -8,6 +8,35 @@ internal interface IRecoveryDialogOps : Object {
     public abstract string import_summary_body(RecoveryTokenImportResult result);
 }
 
+// What a project's file says without its password.
+namespace ProjectFile {
+    private Json.Object? payload_of(string text) {
+        try {
+            var parser = new Json.Parser();
+            parser.load_from_data(text);
+            var root = parser.get_root();
+            if (root == null || ((!) root).get_node_type() != Json.NodeType.OBJECT) return null;
+            var payload = ((!) root).get_object().get_member("payload");
+            return payload != null && ((!) payload).get_node_type() == Json.NodeType.OBJECT
+                ? ((!) payload).get_object() : null;
+        } catch (Error e) {
+            return null; // the daemon says what's wrong with it
+        }
+    }
+
+    // An unencrypted project's file holds nothing secret.
+    internal bool needs_password(string text) {
+        var payload = payload_of(text);
+        return payload == null || !((!) payload).has_member("plain_project");
+    }
+
+    // Made for someone who was invited, so there is an invitation to accept.
+    internal bool names_invitation(string text) {
+        var payload = payload_of(text);
+        return payload != null && ((!) payload).has_member("github_invitation_id");
+    }
+}
+
 namespace RecoveryDialogPin {
     internal string normalize(string pin) {
         return pin.strip();
