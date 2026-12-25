@@ -699,7 +699,7 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
         "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
     ));
-    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
     var runner_dropdown = panel_dropdown(panel, 0);
@@ -730,12 +730,25 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
     assert(panel.get_selected_model_name() == "gpt-two");
 
-    // Disconnecting takes it away and goes back to a local runner.
+    // Without the plan it stays the choice, but nothing can be sent until another runner is chosen.
+    var send = (!) find_button_with_label(panel.widget, "Send");
+    assert(send.get_sensitive());
     api.connected = false;
     panel.refresh_config();
     settle();
-    assert(dropdown_item_count(runner_dropdown) == 2);
+    assert(dropdown_item_count(runner_dropdown) == 3);
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    var shown = (Gtk.StringObject) runner_dropdown.get_selected_item();
+    assert(shown.get_string() == "ChatGPT (unavailable)");
+    assert(!send.get_sensitive() && send.get_tooltip_text() != null);
+    // The end of a run does not switch it back on.
+    panel.set_send_enabled(true);
+    assert(!send.get_sensitive());
+    runner_dropdown.set_selected(0);
     assert(panel.get_selected_runner_id() == two_runners()[0].runner_id);
+    assert(send.get_sensitive() && send.get_tooltip_text() == null);
+    panel.render_status(capabilities(), status(), two_runners());
+    assert(dropdown_item_count(runner_dropdown) == 2);
     assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 0"));
 }
 
@@ -744,7 +757,7 @@ private void test_the_run_target_is_restored_when_it_becomes_available() {
     api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
         "chadjeopardy", "ChadJeopardy", false, false, "https://setup.example", "https://docs.example"
     ));
-    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
     var panel = new HolderLinux.AiPanel();
     int choices = 0;
     string chosen = "";
@@ -755,12 +768,15 @@ private void test_the_run_target_is_restored_when_it_becomes_available() {
     panel.restore_run_target(HolderLinux.AiRunTarget.CHATGPT_PLAN, "gpt-two");
     panel.set_api_client(api);
 
-    // A local runner stands in until the plan loads, without becoming the choice.
+    // No other runner stands in while the plan loads, as that could use an API key instead.
+    var send = (!) find_button_with_label(panel.widget, "Send");
+    assert(!send.get_sensitive());
     panel.render_status(capabilities(), status(), two_runners());
-    assert(panel.get_selected_runner_id() == "r1");
-    assert(panel.get_selected_model_name() == null);
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    assert(!send.get_sensitive());
     panel.refresh_config();
     settle();
+    assert(send.get_sensitive());
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
     assert(panel.get_selected_model_name() == "gpt-two");
     assert(choices == 0);
@@ -815,7 +831,7 @@ private void test_every_page_fits_the_narrowest_panel() {
     api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
         "other", "Another provider", false, false, "https://setup.example", "https://docs.example"
     ));
-    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
     var runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
     runners.add(runner("r1", "The big computer in the back bedroom", true, { LONG_MODEL, "llama" }));
     api.ai_runners.add_all(runners);

@@ -88,6 +88,7 @@ public class AiPanel : Object {
         wanted_runner_id = runner_id;
         wanted_model_name = model_name;
         if (local_runners != null) update_run_target_controls();
+        apply_render_state();
     }
 
     internal void show_languages(string? language) {
@@ -325,25 +326,40 @@ public class AiPanel : Object {
     private void apply_render_state() {
         ai_assistant_thread_label.set_text(render_state.thread_title);
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
-        send_btn.set_sensitive(render_state.send_enabled);
+        var waiting_for_plan = !run_target_ready();
+        send_btn.set_sensitive(render_state.send_enabled && !waiting_for_plan);
+        send_btn.set_tooltip_text(waiting_for_plan
+            ? "Your ChatGPT subscription is not available. Check it in Config, or choose another runner."
+            : null);
+    }
+
+    // Another runner can end up using an API key, which is paid for separately, so it must not take
+    // over from a chosen plan by itself.
+    private bool run_target_ready() {
+        return wanted_runner_id != AiRunTarget.CHATGPT_PLAN ||
+            (plan_target != null && get_selected_runner_id() == AiRunTarget.CHATGPT_PLAN);
+    }
+
+    private static AiRunnerInfo plan_runner(string name, bool available, Gee.ArrayList<string> models) {
+        var runtime = new AiRunnerRuntimeInfo(available, available, false, 0, "", "", models,
+                                              new Gee.ArrayList<AiRunnerPullInfo>());
+        return new AiRunnerInfo(AiRunTarget.CHATGPT_PLAN, name, "plan", null, "plan", true, 0, 0, runtime);
     }
 
     private void update_plan_target(Gee.ArrayList<string>? models) {
-        if (models == null) {
-            plan_target = null;
-        } else {
-            var runtime = new AiRunnerRuntimeInfo(true, true, false, 0, "", "", models,
-                                                  new Gee.ArrayList<AiRunnerPullInfo>());
-            plan_target = new AiRunnerInfo(AiRunTarget.CHATGPT_PLAN, "ChatGPT subscription", "plan", null,
-                                           "plan", true, 0, 0, runtime);
-        }
+        plan_target = models != null ? plan_runner("ChatGPT subscription", true, (!) models) : null;
         if (local_runners != null) update_run_target_controls();
+        apply_render_state();
     }
 
     private void update_run_target_controls() {
         var runners = new Gee.ArrayList<AiRunnerInfo>();
         runners.add_all(local_runners);
-        if (plan_target != null) runners.add(plan_target);
+        if (plan_target != null) {
+            runners.add(plan_target);
+        } else if (wanted_runner_id == AiRunTarget.CHATGPT_PLAN) {
+            runners.add(plan_runner("ChatGPT (unavailable)", false, new Gee.ArrayList<string>()));
+        }
 
         filling_run_targets = true;
         run_target_runners.clear();
@@ -398,6 +414,7 @@ public class AiPanel : Object {
         ai_model_dropdown.set_selected(selected_model_index);
         ai_model_dropdown.set_sensitive(runner != null && runner.runtime.models.size > 0);
         filling_run_targets = false;
+        apply_render_state();
     }
 
     private AiRunnerInfo? selected_run_target_runner() {
