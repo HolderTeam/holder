@@ -2,6 +2,18 @@ using GLib;
 
 namespace HolderLinuxTests {
 
+// "prompt: hello", or "reply (model · provider): hello".
+private string message_text(HolderLinux.AiMessageKind kind, string heading, string text) {
+    string[] names = { "prompt", "reply", "note" };
+    return "%s%s: %s".printf(names[kind], heading.length > 0 ? " (%s)".printf(heading) : "", text);
+}
+
+private string transcript_text(HolderLinux.AiTranscript transcript) {
+    string[] parts = {};
+    foreach (var message in transcript.messages) parts += message_text(message.kind, message.heading, message.text);
+    return string.joinv("\n\n", parts);
+}
+
 private void test_send_with_existing_thread_streams_and_completes() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -21,6 +33,9 @@ private void test_send_with_existing_thread_streams_and_completes() {
     });
     controller.set_send_enabled_requested.connect((enabled) => {
         send_enabled_events++;
+    });
+    controller.append_output_requested.connect((kind, heading, text) => {
+        if (kind == HolderLinux.AiMessageKind.REPLY) output_chunks += text;
     });
     controller.append_output_chunk_requested.connect((text) => {
         output_chunks += text;
@@ -275,7 +290,7 @@ private void test_stream_progress_fallback_failed_events_are_rendered() {
     bool saw_progress = false;
     bool saw_fallback = false;
     bool saw_failed = false;
-    controller.append_output_requested.connect((role, text) => {
+    controller.append_output_requested.connect((kind, heading, text) => {
         if (text.contains("working (ollama/phi4)")) {
             saw_progress = true;
         }
@@ -303,7 +318,7 @@ private void test_stream_failed_without_error_uses_default_message() {
 
     bool saw_default_failed = false;
     bool saw_done_model_message = false;
-    controller.append_output_requested.connect((role, text) => {
+    controller.append_output_requested.connect((kind, heading, text) => {
         if (text == "AI run failed: Run failed.") {
             saw_default_failed = true;
         }
@@ -332,13 +347,13 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
 
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = transcript_text(text);
     });
 
     controller.refresh_selected_thread_output.begin();
     assert(wait_for_condition(() => transcript.length > 0));
-    assert(transcript.contains("Assistant (openai/gpt-5.4):\nanswer"));
-    assert(transcript.contains("You:\nquestion"));
+    assert(transcript.contains("reply (gpt-5.4 · OpenAI): answer"));
+    assert(transcript.contains("prompt: question"));
 }
 
 private void test_refresh_selected_thread_output_without_thread_clears_output() {
@@ -352,7 +367,7 @@ private void test_refresh_selected_thread_output_without_thread_clears_output() 
     string transcript = "not-cleared";
     controller.replace_output_requested.connect((text) => {
         replaced = true;
-        transcript = text;
+        transcript = transcript_text(text);
     });
 
     controller.refresh_selected_thread_output.begin();
@@ -373,7 +388,7 @@ private void test_refresh_selected_thread_output_error_clears_output_and_reports
     string transcript = "not-cleared";
     controller.replace_output_requested.connect((text) => {
         replaced = true;
-        transcript = text;
+        transcript = transcript_text(text);
     });
     controller.error_reported.connect((title, details) => {
         if (title == "Failed to load AI thread" && details.contains("list ai messages failed")) {
@@ -400,7 +415,7 @@ private void test_refresh_selected_thread_output_discards_stale_success_result()
 
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = transcript_text(text);
     });
 
     controller.refresh_selected_thread_output.begin();
@@ -433,7 +448,7 @@ private void test_refresh_selected_thread_output_discards_stale_failure_result()
     string transcript = "";
     bool errored = false;
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = transcript_text(text);
     });
     controller.error_reported.connect((title, details) => {
         if (title == "Failed to load AI thread") {
@@ -446,6 +461,131 @@ private void test_refresh_selected_thread_output_discards_stale_failure_result()
 
     assert(wait_for_condition(() => transcript.contains("fresh")));
     assert(!errored);
+}
+
+private void test_show_selected_thread_loads_only_a_different_thread() {
+    var ctx = new AiRunFakeContext();
+    ctx.api = new AiRunFakeApi();
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "first", 1)
+    );
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+
+    int replacements = 0;
+    string transcript = "";
+    controller.replace_output_requested.connect((text) => {
+        replacements++;
+        transcript = transcript_text(text);
+    });
+
+    controller.show_selected_thread();
+    assert(wait_for_condition(() => transcript.contains("first")));
+
+    var before = replacements;
+    controller.show_selected_thread();
+    assert(replacements == before);
+
+    ctx.thread = new HolderLinux.AiThreadSummary("t2", "p1", "T2", 1, 1);
+    ctx.transcript_messages.clear();
+    controller.show_selected_thread();
+    assert(wait_for_condition(() => transcript == ""));
+
+    ctx.thread = null;
+    before = replacements;
+    controller.show_selected_thread();
+    assert(replacements > before);
+    assert(transcript == "");
+}
+
+// Follows the reply box: what it was set to, and what was added since.
+private class ShownOutput : Object {
+    public string text = "";
+
+    public ShownOutput(HolderLinux.AiRunController controller) {
+        controller.replace_output_requested.connect((value) => { text = transcript_text(value); });
+        controller.append_output_chunk_requested.connect((value) => { text += value; });
+        controller.append_output_requested.connect((kind, heading, value) => {
+            if (text.length > 0) text += "\n\n";
+            text += message_text(kind, heading, value);
+        });
+    }
+}
+
+private void check_reply_after_switching_threads(bool switch_back) {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    var asked = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.thread = asked;
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+    bool finished = false;
+    controller.status_changed.connect((text) => { if (text == "AI run complete") finished = true; });
+
+    string on_return = "";
+    api.between_chunks = () => {
+        ctx.thread = new HolderLinux.AiThreadSummary("t2", "p1", "Other", 1, 1);
+        ctx.transcript_messages.clear();
+        controller.show_selected_thread();
+        assert(wait_for_condition(() => shown.text == ""));
+        if (switch_back) {
+            // By now the daemon has stored the prompt, but not the reply.
+            ctx.thread = asked;
+            ctx.transcript_messages.add(
+                new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "before", 1));
+            ctx.transcript_messages.add(
+                new HolderLinux.AiMessage("m2", "t1", "user", "local", null, null, "prompt", 2));
+            controller.show_selected_thread();
+            assert(wait_for_condition(() => shown.text.contains("hello")));
+            on_return = shown.text;
+        }
+        return Source.REMOVE;
+    };
+
+    controller.on_send_clicked("prompt");
+    assert(wait_for_condition(() => finished));
+    if (switch_back) {
+        assert(on_return == "prompt: before\n\nprompt: prompt\n\nreply (phi4): hello");
+        assert(ctx.thread.thread_id == "t1");
+    } else {
+        // Neither the reply nor the end of the run disturbs the other conversation.
+        assert(shown.text == "");
+        assert(ctx.thread.thread_id == "t2");
+        assert(ctx.reload_threads_calls == 1);
+    }
+}
+
+private void test_a_failed_send_keeps_a_conversation_that_is_still_loading() {
+    var api = new AiRunFakeApi();
+    api.fail_stream = true;
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.list_ai_messages_delay_ms = 50;
+    ctx.delayed_list_ai_messages_calls_remaining = 1;
+    // The new prompt repeats an answered one, which has to stay.
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "again", 1));
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m2", "t1", "assistant", "local", null, null, "answer", 2));
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+    controller.show_selected_thread();
+    controller.on_send_clicked("again");
+    assert(wait_for_condition(() => shown.text.contains("answer")));
+    assert(shown.text == "prompt: again\n\nreply (Assistant): answer\n\n" +
+           "prompt: again\n\nnote: AI run failed: stream failed");
+}
+
+private void test_a_reply_stays_out_of_another_thread() {
+    check_reply_after_switching_threads(false);
+}
+
+private void test_a_running_reply_is_shown_again_on_return() {
+    check_reply_after_switching_threads(true);
 }
 
 private void test_refresh_selected_thread_output_covers_system_default_and_provider_only_headings() {
@@ -466,14 +606,14 @@ private void test_refresh_selected_thread_output_covers_system_default_and_provi
 
     string transcript = "";
     controller.replace_output_requested.connect((text) => {
-        transcript = text;
+        transcript = transcript_text(text);
     });
 
     controller.refresh_selected_thread_output.begin();
     assert(wait_for_condition(() => transcript.length > 0));
-    assert(transcript.contains("System:\nsystem note"));
-    assert(transcript.contains("tool:\ntool note"));
-    assert(transcript.contains("Assistant (openai):\nprovider only"));
+    assert(transcript.contains("note: system note"));
+    assert(transcript.contains("note (tool): tool note"));
+    assert(transcript.contains("reply (OpenAI): provider only"));
 }
 
 private void test_handle_ai_run_event_formats_runner_targets_without_provider() {
@@ -483,7 +623,7 @@ private void test_handle_ai_run_event_formats_runner_targets_without_provider() 
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
 
     var outputs = new Gee.ArrayList<string>();
-    controller.append_output_requested.connect((role, text) => {
+    controller.append_output_requested.connect((kind, heading, text) => {
         outputs.add(text);
     });
 
@@ -673,7 +813,7 @@ private void test_send_stream_failure_reports_error_and_recovers_send_enabled() 
             send_reenabled = true;
         }
     });
-    controller.append_output_requested.connect((role, text) => {
+    controller.append_output_requested.connect((kind, heading, text) => {
         if (text.contains("AI run failed: stream failed")) {
             saw_system_failure = true;
         }
@@ -724,7 +864,7 @@ private void test_stream_event_edge_defaults() {
     bool saw_working = false;
     bool saw_completed = false;
     string chunks = "";
-    controller.append_output_requested.connect((role, text) => {
+    controller.append_output_requested.connect((kind, heading, text) => {
         if (text == "Fallback") {
             saw_fallback_default = true;
         }
@@ -743,7 +883,23 @@ private void test_stream_event_edge_defaults() {
     assert(wait_for_condition(() => saw_fallback_default));
     assert(!saw_working);
     assert(!saw_completed);
-    assert(chunks.contains("\n"));
+    assert(chunks == "");
+}
+
+private void test_a_reply_after_a_note_gets_its_own_heading() {
+    var ctx = new AiRunFakeContext();
+    ctx.api = new AiRunFakeApi();
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+    var note = new Json.Object();
+    note.set_string_member("message", "Using provider plan");
+    var chunk = new Json.Object();
+    chunk.set_string_member("delta", "hi");
+
+    controller.handle_ai_run_event("progress", note);
+    controller.handle_ai_run_event("chunk", chunk);
+    controller.handle_ai_run_event("chunk", chunk);
+    assert(shown.text == "note: Using provider plan\n\nreply (Assistant): hihi");
 }
 
 private void test_stop_without_polling_is_noop() {
@@ -844,7 +1000,7 @@ private void test_handle_ai_run_event_unknown_event_is_ignored() {
     bool saw_output = false;
     bool saw_chunk = false;
     bool saw_status = false;
-    controller.append_output_requested.connect((role, text) => {
+    controller.append_output_requested.connect((kind, heading, text) => {
         saw_output = true;
     });
     controller.append_output_chunk_requested.connect((text) => {
@@ -1030,6 +1186,17 @@ int main(string[] args) {
         "/ai_run/refresh_selected_thread_output_discards_stale_success_result",
         test_refresh_selected_thread_output_discards_stale_success_result
     );
+    Test.add_func(
+        "/ai_run/failed_send_while_loading",
+        test_a_failed_send_keeps_a_conversation_that_is_still_loading
+    );
+    Test.add_func(
+        "/ai_run/show_selected_thread_loads_only_a_different_thread",
+        test_show_selected_thread_loads_only_a_different_thread
+    );
+    Test.add_func("/ai_run/reply_stays_out_of_another_thread", test_a_reply_stays_out_of_another_thread);
+    Test.add_func("/ai_run/reply_after_note", test_a_reply_after_a_note_gets_its_own_heading);
+    Test.add_func("/ai_run/running_reply_shown_on_return", test_a_running_reply_is_shown_again_on_return);
     Test.add_func(
         "/ai_run/refresh_selected_thread_output_discards_stale_failure_result",
         test_refresh_selected_thread_output_discards_stale_failure_result

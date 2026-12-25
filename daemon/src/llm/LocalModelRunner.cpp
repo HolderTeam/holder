@@ -348,7 +348,7 @@ bool LocalModelRunner::http_get_json(
   }
 }
 
-std::optional<std::string> LocalModelRunner::generate_document_title(
+std::optional<std::string> LocalModelRunner::generate_title(
     const std::string& prompt,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
@@ -373,6 +373,20 @@ std::optional<std::string> LocalModelRunner::generate_document_title(
     model = selected->name;
   }
 
+  StreamGenerateOverride override_fn;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    override_fn = stream_generate_override_for_tests_;
+  }
+  if (override_fn) {
+    std::string title;
+    const auto collect = [&title](const std::string& chunk) {
+      title += chunk;
+    };
+    return override_fn(model, prompt, "{}", collect, nullptr) ? std::optional(title) : std::nullopt;
+  }
+  if (fake_mode_) return std::nullopt;
+
   static const auto curl_status = curl_global_init(CURL_GLOBAL_DEFAULT);
   if (curl_status != CURLE_OK) return std::nullopt;
   const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(
@@ -392,6 +406,8 @@ std::optional<std::string> LocalModelRunner::generate_document_title(
       {"model", model},
       {"prompt", prompt},
       {"stream", false},
+      // A reasoning model would otherwise spend every token thinking, and answer with nothing.
+      {"think", false},
       {"options", {{"num_predict", 80}}}
   }.dump();
   std::string response;

@@ -253,6 +253,8 @@ TEST_CASE(
   const auto path = holder::test::make_temp_dir() / "holder.db";
   auto db = holder::test::open_db_with_schema(path);
   holder::test::create_project(db, "p", (path.parent_path() / "project").string());
+  // Outlives the service, whose workers may still hold the stream when the test ends.
+  boost::asio::io_context io;
   EventService service(path);
   const auto before = service.current_checkpoint("p");
   REQUIRE(before);
@@ -269,7 +271,6 @@ TEST_CASE(
   while (!service.current_checkpoint("p") && std::chrono::steady_clock::now() < deadline)
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   REQUIRE(service.current_checkpoint("p"));
-  boost::asio::io_context io;
   using tcp = boost::asio::ip::tcp;
   tcp::acceptor acceptor(io, tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
   tcp::socket client(io);

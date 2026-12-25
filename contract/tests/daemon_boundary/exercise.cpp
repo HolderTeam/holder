@@ -7,9 +7,10 @@ namespace holder::api {
 using auth::chadjeopardy::SessionManager;
 
 AiProviderSignInResponse start_provider_sign_in(
-    SessionManager*, std::string provider, std::optional<std::string> account
+    SessionManager*, std::string provider, std::optional<std::string> account,
+    std::optional<std::string> mode
 ) {
-  assert(provider == "example" && account == "account+id");
+  assert(provider == "example" && account == "account+id" && mode == "consent");
   return {true, {"fixture-attempt", "pending", "https://example.test", std::nullopt}};
 }
 
@@ -26,10 +27,10 @@ AiProviderSignInResponse cancel_provider_sign_in(
 }
 
 AiProviderAccountsResponse list_provider_accounts(SessionManager*, std::string) {
-  return {true, {{"account+id", "test@example.test", true, true}}};
+  return {true, {{"account+id", "test@example.test", true, true, false}}};
 }
 
-AiProviderPlanModelsResponse list_provider_plan_models(SessionManager*, std::string) {
+AiProviderPlanModelsResponse list_provider_plan_models(holder::platform::Db&, SessionManager*, std::string) {
   return {true, {{"model-1", "Plan model"}}};
 }
 
@@ -39,10 +40,10 @@ AiProviderAccountsResponse select_provider_account(
   throw ProviderSignInUnavailable("Provider unavailable.");
 }
 
-AiProviderAccountsResponse disconnect_provider_account(
+AiProviderDisconnectResponse disconnect_provider_account(
     SessionManager*, std::string, std::string
 ) {
-  return {true, {}};
+  return {true, {{}, true}};
 }
 
 AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
@@ -654,7 +655,7 @@ int main() {
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
   } context;
   const auto signin = daemon_http::dispatch(
-      "POST", "/ai/providers/example/sign-in?account=account%2Bid", "", context
+      "POST", "/ai/providers/example/sign-in?account=account%2Bid&mode=consent", "", context
   );
   assert(signin && signin->status == 200 && signin->body["data"]["id"] == "fixture-attempt");
   const auto accounts = daemon_http::dispatch("GET", "/ai/providers/example/accounts", "", context);

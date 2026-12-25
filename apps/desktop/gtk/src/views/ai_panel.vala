@@ -7,7 +7,7 @@ public class AiPanel : Object {
     }
 
     private IHolderApi? api_client;
-    private Gtk.TextBuffer ai_output_buffer;
+    private AiConversationView conversation = new AiConversationView();
     private Gtk.TextView ai_prompt_view;
     private Gtk.Label ai_assistant_thread_label;
     private Gtk.DropDown ai_runner_dropdown;
@@ -24,6 +24,14 @@ public class AiPanel : Object {
     private string? nudges_project_id;
     private string? nudges_card_id;
     private uint nudges_request_serial = 0;
+    // Null until the runners are known, so that a plan is never the default just by loading first.
+    private Gee.ArrayList<AiRunnerInfo>? local_runners = null;
+    private AiRunnerInfo? plan_target = null;
+    // The runner and model someone chose. They can be missing for a while, as a plan loads later and
+    // a computer can be off, so they are kept apart from what the lists show now.
+    private string wanted_runner_id = "";
+    private string wanted_model_name = "";
+    private bool filling_run_targets = false;
     private Gee.ArrayList<AiRunnerInfo> run_target_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public Gtk.Widget widget { get; private set; }
@@ -31,6 +39,7 @@ public class AiPanel : Object {
     public signal void send_requested();
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
+    public signal void run_target_chosen(string runner_id, string model_name);
     public signal void pull_model_requested(string model_tag);
     public signal void error_reported(string title, string details);
     public signal void debug_log_requested(string line);
@@ -48,6 +57,7 @@ public class AiPanel : Object {
         ai_config_panel.pull_model_requested.connect((model_tag) => {
             pull_model_requested(model_tag);
         });
+        ai_config_panel.plan_models_changed.connect(update_plan_target);
         widget = build_ui();
         apply_render_state();
     }
@@ -62,11 +72,22 @@ public class AiPanel : Object {
             render_nudges(new Gee.ArrayList<AiNudge>());
         }
         ai_config_panel.set_api_client(api);
+        if (changed) local_runners = null;
         languages.set_api_client(api as ILanguagePackApi);
     }
 
     public void refresh_config(string? project_id = null) {
         ai_config_panel.refresh.begin(project_id);
+    }
+
+    internal void show_assistant() {
+        page_stack.set_visible_child_name("assistant");
+    }
+
+    public void restore_run_target(string runner_id, string model_name) {
+        wanted_runner_id = runner_id;
+        wanted_model_name = model_name;
+        if (local_runners != null) update_run_target_controls();
     }
 
     internal void show_languages(string? language) {
@@ -130,30 +151,28 @@ public class AiPanel : Object {
         apply_render_state();
     }
 
-    public void append_output(string role, string text) {
-        Gtk.TextIter start;
-        Gtk.TextIter end;
-        ai_output_buffer.get_bounds(out start, out end);
-        var existing = ai_output_buffer.get_text(start, end, false);
-        var prefix = existing.length > 0 ? "\n\n" : "";
-        ai_output_buffer.insert(ref end, "%s%s:\n%s".printf(prefix, role, text), -1);
+    public void append_output(AiMessageKind kind, string heading, string text) {
+        conversation.append(kind, heading, text);
     }
 
     public void append_output_chunk(string text) {
-        Gtk.TextIter end;
-        ai_output_buffer.get_end_iter(out end);
-        ai_output_buffer.insert(ref end, text, -1);
+        conversation.append_to_reply(text);
     }
 
-    public void set_output_text(string text) {
-        ai_output_buffer.set_text(text, -1);
+    public void show_transcript(AiTranscript transcript) {
+        conversation.show(transcript);
+    }
+
+    internal void follow_scheme_of(GtkSource.Buffer cards) {
+        conversation.follow_scheme_of(cards);
     }
 
     public void render_status(AiCapabilitiesInfo capabilities,
                               AiStatusInfo status,
                               Gee.ArrayList<AiRunnerInfo> runners) {
         ai_config_panel.render_local_models(capabilities, status);
-        update_run_target_controls(runners);
+        local_runners = runners;
+        update_run_target_controls();
     }
 
     public void render_status_error(string message) {
@@ -189,10 +208,13 @@ public class AiPanel : Object {
         var switcher = new Gtk.StackSwitcher();
         switcher.set_stack(stack);
         switcher.set_halign(Gtk.Align.START);
+        NarrowLayout.narrow_tabs(switcher);
         box.append(switcher);
 
         var assistant = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
-        ai_assistant_thread_label = new Gtk.Label("Thread: none selected") { xalign = 0.0f };
+        ai_assistant_thread_label = new Gtk.Label("Thread: none selected") {
+            xalign = 0.0f, ellipsize = Pango.EllipsizeMode.END
+        };
         ai_assistant_thread_label.add_css_class("dim-label");
         assistant.append(ai_assistant_thread_label);
 
@@ -200,12 +222,25 @@ public class AiPanel : Object {
         ai_runner_options = new Gtk.StringList(null);
         ai_runner_dropdown = new Gtk.DropDown(ai_runner_options, null);
         ai_runner_dropdown.set_hexpand(true);
+        NarrowLayout.shorten_choice(ai_runner_dropdown);
         ai_runner_dropdown.notify["selected"].connect(() => {
+            if (filling_run_targets) return;
+            wanted_runner_id = get_selected_runner_id() ?? "";
+            wanted_model_name = "";
             refresh_model_dropdown_for_selected_runner();
+            run_target_chosen(wanted_runner_id, wanted_model_name);
         });
         ai_model_options = new Gtk.StringList(null);
         ai_model_dropdown = new Gtk.DropDown(ai_model_options, null);
         ai_model_dropdown.set_hexpand(true);
+        NarrowLayout.shorten_choice(ai_model_dropdown);
+        ai_model_dropdown.notify["selected"].connect(() => {
+            if (filling_run_targets) return;
+            // Choosing a model also settles on the runner it belongs to.
+            wanted_runner_id = get_selected_runner_id() ?? "";
+            wanted_model_name = get_selected_model_name() ?? "";
+            run_target_chosen(wanted_runner_id, wanted_model_name);
+        });
         run_target_box.append(ai_runner_dropdown);
         run_target_box.append(ai_model_dropdown);
         assistant.append(run_target_box);
@@ -216,16 +251,13 @@ public class AiPanel : Object {
         ai_nudges_section.set_visible(false);
         assistant.append(ai_nudges_section);
 
-        ai_output_buffer = new Gtk.TextBuffer(null);
-        var ai_output_view = new Gtk.TextView.with_buffer(ai_output_buffer);
-        ai_output_view.set_editable(false);
-        ai_output_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
-        ai_output_view.set_vexpand(true);
-
         var output_scroll = new Gtk.ScrolledWindow();
         output_scroll.set_vexpand(true);
-        output_scroll.set_child(ai_output_view);
-        assistant.append(output_scroll);
+        output_scroll.set_child(conversation.widget);
+        assistant.append(with_hint(output_scroll, conversation.widget, "Replies appear here"));
+        // Room for a bubble around the first and last lines.
+        conversation.widget.set_top_margin(12);
+        conversation.widget.set_bottom_margin(12);
 
         ai_prompt_view = new Gtk.TextView();
         ai_prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
@@ -234,8 +266,9 @@ public class AiPanel : Object {
 
         var prompt_scroll = new Gtk.ScrolledWindow();
         prompt_scroll.set_vexpand(false);
+        prompt_scroll.set_has_frame(true);
         prompt_scroll.set_child(ai_prompt_view);
-        assistant.append(prompt_scroll);
+        assistant.append(with_hint(prompt_scroll, ai_prompt_view, "Ask something…"));
 
         var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         send_btn = new Gtk.Button.with_label("Send");
@@ -262,15 +295,57 @@ public class AiPanel : Object {
         return box;
     }
 
+    // GtkTextView has no placeholder of its own: show the hint over the view until it holds text.
+    // Static so that the handler below does not keep the panel alive.
+    private static Gtk.Widget with_hint(Gtk.ScrolledWindow scroll, Gtk.TextView view, string text) {
+        const int INSET = 8;
+        view.set_left_margin(INSET);
+        view.set_right_margin(INSET);
+        view.set_top_margin(INSET);
+        view.set_bottom_margin(INSET);
+        view.update_property(Gtk.AccessibleProperty.LABEL, text, -1);
+
+        var hint = new Gtk.Label(text);
+        hint.add_css_class("dim-label");
+        hint.set_halign(Gtk.Align.START);
+        hint.set_valign(Gtk.Align.START);
+        hint.set_margin_start(INSET);
+        hint.set_margin_top(INSET);
+        hint.set_can_target(false); // Clicks go to the text view underneath.
+        view.get_buffer().changed.connect((buffer) => {
+            hint.set_visible(buffer.get_char_count() == 0);
+        });
+
+        var overlay = new Gtk.Overlay();
+        overlay.set_child(scroll);
+        overlay.add_overlay(hint);
+        return overlay;
+    }
+
     private void apply_render_state() {
         ai_assistant_thread_label.set_text(render_state.thread_title);
+        ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
         send_btn.set_sensitive(render_state.send_enabled);
     }
 
-    private void update_run_target_controls(Gee.ArrayList<AiRunnerInfo> runners) {
-        var previous_runner_id = get_selected_runner_id();
-        var previous_model_name = get_selected_model_name();
+    private void update_plan_target(Gee.ArrayList<string>? models) {
+        if (models == null) {
+            plan_target = null;
+        } else {
+            var runtime = new AiRunnerRuntimeInfo(true, true, false, 0, "", "", models,
+                                                  new Gee.ArrayList<AiRunnerPullInfo>());
+            plan_target = new AiRunnerInfo(AiRunTarget.CHATGPT_PLAN, "ChatGPT subscription", "plan", null,
+                                           "plan", true, 0, 0, runtime);
+        }
+        if (local_runners != null) update_run_target_controls();
+    }
 
+    private void update_run_target_controls() {
+        var runners = new Gee.ArrayList<AiRunnerInfo>();
+        runners.add_all(local_runners);
+        if (plan_target != null) runners.add(plan_target);
+
+        filling_run_targets = true;
         run_target_runners.clear();
         while (ai_runner_options.get_n_items() > 0) {
             ai_runner_options.remove(ai_runner_options.get_n_items() - 1);
@@ -279,40 +354,42 @@ public class AiPanel : Object {
         foreach (var runner in runners) {
             run_target_runners.add(runner);
             var label = runner.name;
-            if (runner.runtime.available) {
+            if (runner.runtime.available && runner != plan_target) {
                 label += " (available)";
             }
             ai_runner_options.append(label);
         }
 
         uint selected_runner_index = 0;
-        if (previous_runner_id != null) {
-            for (int i = 0; i < run_target_runners.size; i++) {
-                if (run_target_runners[i].runner_id == previous_runner_id) {
-                    selected_runner_index = (uint) i;
-                    break;
-                }
+        for (int i = 0; i < run_target_runners.size; i++) {
+            if (run_target_runners[i].runner_id == wanted_runner_id) {
+                selected_runner_index = (uint) i;
+                break;
             }
         }
 
         ai_runner_dropdown.set_selected(selected_runner_index);
         ai_runner_dropdown.set_sensitive(run_target_runners.size > 0);
-        refresh_model_dropdown_for_selected_runner(previous_model_name);
+        filling_run_targets = false;
+        refresh_model_dropdown_for_selected_runner();
     }
 
-    private void refresh_model_dropdown_for_selected_runner(string? preferred_model_name = null) {
+    private void refresh_model_dropdown_for_selected_runner() {
+        filling_run_targets = true;
         while (ai_model_options.get_n_items() > 0) {
             ai_model_options.remove(ai_model_options.get_n_items() - 1);
         }
         ai_model_options.append("(auto)");
 
         var runner = selected_run_target_runner();
+        // Another runner standing in for the wanted one may not have its model.
+        var preferred_model_name = runner != null && runner.runner_id == wanted_runner_id ? wanted_model_name : "";
         uint selected_model_index = 0;
         if (runner != null) {
             for (int i = 0; i < runner.runtime.models.size; i++) {
                 var model_name = runner.runtime.models[i];
                 ai_model_options.append(model_name);
-                if (preferred_model_name != null && preferred_model_name == model_name) {
+                if (preferred_model_name == model_name) {
                     selected_model_index = (uint) i + 1;
                 }
             }
@@ -320,6 +397,7 @@ public class AiPanel : Object {
 
         ai_model_dropdown.set_selected(selected_model_index);
         ai_model_dropdown.set_sensitive(runner != null && runner.runtime.models.size > 0);
+        filling_run_targets = false;
     }
 
     private AiRunnerInfo? selected_run_target_runner() {
@@ -388,6 +466,8 @@ public class AiPanel : Object {
         var title = new Gtk.Label(nudge.title) { xalign = 0.0f };
         title.add_css_class("heading");
         title.set_hexpand(true);
+        title.set_wrap(true);
+        title.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
         var dismiss_btn = new Gtk.Button.with_label("Dismiss");
         // The handler takes the button from the signal: capturing it, the button would keep itself.
         dismiss_btn.clicked.connect((clicked) => {
@@ -405,6 +485,7 @@ public class AiPanel : Object {
                 var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
                 var suggestion_label = new Gtk.Label(suggestion) { xalign = 0.0f };
                 suggestion_label.set_wrap(true);
+                suggestion_label.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
                 suggestion_label.set_hexpand(true);
                 var apply_btn = new Gtk.Button.with_label("Apply");
                 apply_btn.clicked.connect(() => {
@@ -417,6 +498,7 @@ public class AiPanel : Object {
         } else {
             var body = new Gtk.Label(nudge.body) { xalign = 0.0f };
             body.set_wrap(true);
+            body.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
             box.append(body);
         }
         frame.set_child(box);

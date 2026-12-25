@@ -36,7 +36,7 @@ class LocalModelRunner {
   PullJob start_pull(const std::string& model);
   std::optional<PullJob> get_pull(const std::string& job_id) const;
   std::vector<PullJob> list_pulls() const;
-  std::optional<std::string> generate_document_title(
+  std::optional<std::string> generate_title(
       const std::string& prompt,
       const std::atomic<bool>& stop,
       std::optional<std::string_view> preferred_model = std::nullopt,

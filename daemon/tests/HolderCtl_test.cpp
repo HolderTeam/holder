@@ -4832,3 +4832,124 @@ TEST_CASE("holderctl moves, trashes subtrees and repairs hidden cards", "[holder
   server.stop();
   server_thread.join();
 }
+
+TEST_CASE("holderctl ai run streams explicit cloud runs", "[holderctl][ai-run]") {
+  using Server = holder::test::StorageHttpTestServer;
+  namespace http = boost::beast::http;
+  const auto xdg = prepare_xdg_tree();
+  holder::test::EnvGuard data("XDG_DATA_HOME", (xdg / "data").string());
+  holder::test::EnvGuard config("XDG_CONFIG_HOME", (xdg / "config").string());
+  holder::test::EnvGuard cache("XDG_CACHE_HOME", (xdg / "cache").string());
+  const auto output = xdg / "run.out";
+  const auto error = xdg / "run.err";
+  std::string auth = "plan";
+  std::string option;
+  std::string expected_output = "hello world";
+  std::string expected_error;
+  std::string terminal = "event: done\ndata: {\"run_id\":\"run\"}\n\n";
+  bool supported = true;
+  bool sign_in_required = false;
+  int status = 0;
+
+  SECTION("Plan output spans HTTP chunks and SSE lines") {}
+  SECTION("An explicit API-key run needs only the streaming request") { auth = "api_key"; }
+  SECTION("JSON mode emits run events with opaque IDs") {
+    option = " --json";
+    expected_output =
+        "{\"data\":{\"delta\":\"hello \",\"run_id\":\"run\"},\"event\":\"chunk\",\"id\":\"opaque-1\"}\n"
+        "{\"data\":{\"delta\":\"world\",\"run_id\":\"run\"},\"event\":\"chunk\"}\n"
+        "{\"data\":{\"run_id\":\"run\"},\"event\":\"done\"}\n";
+  }
+  SECTION("A mid-stream error preserves partial output and the failure message") {
+    terminal = "event: failed\ndata: {\"run_id\":\"run\",\"error_code\":\"plan_usage_limit\","
+               "\"error\":\"Plan limit reached.\"}\n\n";
+    expected_error = "Plan limit reached.";
+    status = 1;
+  }
+  SECTION("A stream without a terminal event fails") {
+    terminal.clear();
+    expected_error = "ended before the run finished";
+    status = 1;
+  }
+  SECTION("A plan request cannot fall back on an older daemon") {
+    supported = false;
+    expected_output.clear();
+    expected_error = "does not support plan runs";
+    status = 1;
+  }
+  SECTION("A pre-stream authentication error keeps its error code") {
+    sign_in_required = true;
+    option = " --json";
+    expected_output.clear();
+    expected_error = "provider_sign_in_required";
+    status = 1;
+  }
+
+  Server server([&](const Server::Request& request) {
+    if (request.method() == http::verb::get) {
+      return supported ? Server::response(200, R"({"ok":true,"data":[]})")
+                       : Server::response(404, R"({"ok":false,"error":{"code":"not_found"}})");
+    }
+    if (sign_in_required) {
+      return Server::response(
+          503,
+          R"({"ok":false,"error":{"code":"provider_sign_in_required","message":"Sign in first."}})"
+      );
+    }
+    // Split a field name and a JSON string across HTTP chunks.
+    const std::string first = ": heartbeat\r\n\r\nid: opaque-1\r\nevent: chunk\r\nda";
+    const std::string second = "ta: {\"run_id\":\"run\",\r\ndata: \"delta\":\"hello \"}\r\n\r\n"
+                               "event: chunk\ndata: {\"run_id\":\"run\",\"delta\":\"wor";
+    const std::string third = "ld\"}\n\n" + terminal;
+    return std::string("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8"
+                       "\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n") +
+           std::format(
+               "{:x}\r\n{}\r\n{:x}\r\n{}\r\n{:x}\r\n{}\r\n0\r\n\r\n",
+               first.size(),
+               first,
+               second.size(),
+               second,
+               third.size(),
+               third
+           );
+  });
+  const auto info = xdg / "data/holder/server/holder.json";
+  write_server_info(info, 12345, server.address().port());
+#ifndef _WIN32
+  ::chmod(info.parent_path().c_str(), S_IRWXU);
+  ::chmod(info.c_str(), S_IRUSR | S_IWUSR);
+#endif
+  REQUIRE(
+      run_command(
+          std::string("\"") + HOLDER_CTL_PATH + "\" ai run --provider chadjeopardy --auth " + auth +
+          " --model sample" + option + " \"Say hello\" > \"" + output.string() + "\" 2> \"" +
+          error.string() + "\""
+      ) == status
+  );
+  CHECK(read_text(output) == expected_output);
+  if (expected_error.empty())
+    CHECK(read_text(error).empty());
+  else
+    CHECK(read_text(error).find(expected_error) != std::string::npos);
+
+  server.stop();
+  server.rethrow_error();
+  const auto& requests = server.requests();
+  const std::size_t expected_requests = supported && auth == "plan" ? 2 : 1;
+  REQUIRE(requests.size() == expected_requests);
+  if (auth == "plan") {
+    CHECK(requests.front().method() == http::verb::get);
+    CHECK(requests.front().target() == "/ai/providers/chadjeopardy/accounts");
+  }
+  if (supported) {
+    const auto& request = requests.back();
+    CHECK(request.method() == http::verb::post);
+    CHECK(request.target() == "/ai/runs");
+    CHECK(request[http::field::authorization] == "Bearer deadbeef");
+    const auto body = nlohmann::json::parse(request.body());
+    CHECK(body.at("provider") == "chadjeopardy");
+    CHECK(body.at("cloud_auth") == auth);
+    CHECK(body.at("model") == "sample");
+    CHECK(body.at("prompt") == "Say hello");
+  }
+}

@@ -200,6 +200,8 @@ sources = [
   'src/services/update_check.vala',
   'src/utils/text_utils.vala',
   'src/views/sidebar.vala',
+  'src/views/components/markdown_highlighting.vala',
+  'src/views/ai_panel/conversation_view.vala',
   'src/views/ai_panel.vala',
   'src/views/asset_preview_pane.vala',
   'src/views/editor_whitespace_cleaner.vala',
@@ -242,6 +244,8 @@ sources = [
   'src/controllers/ai_config_presenter.vala',
   'src/controllers/ai_config_drafts.vala',
   'src/views/ai_panel/config.vala',
+  'src/views/ai_panel/narrow_layout.vala',
+  'src/views/ai_panel/provider_plan.vala',
   'src/views/ai_panel/languages.vala',
   'src/views/toolbox/debug_tool_view.vala',
   'src/views/toolbox/flowboard_tool_view.vala',
@@ -4049,6 +4053,7 @@ app_views_test_groups = {
   'toolbox': '/app_views/toolbox',
   'workspace': '/app_views/workspace',
   'window': '/app_views/window',
+  'window-documents': '/app_views/document_window',
   'conflict-discard-draft': '/app_views/conflict_comparison/discard_draft',
   'conflict-keep-original': '/app_views/conflict_comparison/keep_original',
   'conflict-save-result': '/app_views/conflict_comparison/save_result',
@@ -5204,6 +5209,8 @@ ai_config_panel_view_test_exe = executable(
     'src/controllers/ai_config_presenter.vala',
     'src/controllers/ai_config_drafts.vala',
     'src/views/ai_panel/config.vala',
+    'src/views/ai_panel/narrow_layout.vala',
+    'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
     'tests/ai_config_panel_view_test.vala',
   ],
@@ -5244,7 +5251,11 @@ ai_panel_view_test_exe = executable(
     'src/controllers/ai_config_presenter.vala',
     'src/controllers/ai_config_drafts.vala',
     'src/views/ai_panel/config.vala',
+    'src/views/ai_panel/narrow_layout.vala',
+    'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
+    'src/views/components/markdown_highlighting.vala',
+    'src/views/ai_panel/conversation_view.vala',
     'src/views/ai_panel.vala',
     'src/views/ai_panel/languages.vala',
     'tests/ai_panel_view_test.vala',
@@ -5252,6 +5263,7 @@ ai_panel_view_test_exe = executable(
   dependencies: [
     dependency('gtk4'),
     dependency('libadwaita-1'),
+    dependency('gtksourceview-5'),
     dependency('gio-2.0'),
     dependency('gee-0.8'),
     dependency('json-glib-1.0'),
@@ -5263,7 +5275,13 @@ ai_panel_view_test_exe = executable(
   install: false,
 )
 
-test('holder-gtk-ai-panel-view-tests', ai_panel_view_test_exe)
+ai_panel_view_test_env = environment()
+ai_panel_view_test_env.set(
+  'HOLDER_MARKDOWN_LANGUAGE_DIR',
+  meson.project_source_root() / 'data' / 'gtksourceview-5' / 'language-specs',
+)
+
+test('holder-gtk-ai-panel-view-tests', ai_panel_view_test_exe, env: ai_panel_view_test_env)
 
 tag_navigation_test_exe = executable(
   'holder-gtk-tag-navigation-tests',

@@ -28,6 +28,12 @@ def test_provider_sign_in_cancellation_and_account_list():
         assert pending.authorization_url
         attempt = f"{provider}/sign-in/{pending.id}"
         assert sign_in("GET", attempt) == pending
+        assert sign_in("POST", f"{provider}/sign-in") == pending
+        status, response = daemon.request("POST", f"{provider}/sign-in?account=different")
+        assert status == 409
+        assert pending.id in response["error"]["message"]
+        status, _ = daemon.request("POST", f"{provider}/sign-in?mode=consent")
+        assert status == 400
 
         params = parse_qs(urlsplit(pending.authorization_url).query)
         callback = urlsplit(params["redirect_uri"][0])
@@ -55,5 +61,19 @@ def test_provider_sign_in_cancellation_and_account_list():
         )
         assert status == 503
         assert response["error"]["code"] == "provider_sign_in_required"
+        status, response = daemon.request(
+            "PUT", "/ai/providers/settings", b'{"provider":"chadjeopardy","enabled":false}'
+        )
+        assert status == 200, response
+        status, response = daemon.request("GET", f"{provider}/plan/models")
+        assert status == 503
+        assert response["error"]["code"] == "cloud_provider_disabled"
+        status, response = daemon.request(
+            "POST",
+            "/ai/runs",
+            b'{"prompt":"Question","provider":"chadjeopardy","cloud_auth":"plan"}',
+        )
+        assert status == 503
+        assert response["error"]["code"] == "cloud_provider_disabled"
     finally:
         daemon.close()

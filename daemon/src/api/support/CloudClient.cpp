@@ -294,8 +294,11 @@ std::string compact_context_tail(
     return context_json;
   }
   if (compacted) *compacted = true;
-  const std::size_t keep = static_cast<std::size_t>(max_bytes);
-  return std::string("[context_compacted]\n") + context_json.substr(context_json.size() - keep);
+  auto start = context_json.size() - static_cast<std::size_t>(max_bytes);
+  while (start < context_json.size() &&
+         (static_cast<unsigned char>(context_json[start]) & 0xc0) == 0x80)
+    ++start;
+  return std::string("[context_compacted]\n") + context_json.substr(start);
 }
 
 CloudResponseParse parse_cloud_response(

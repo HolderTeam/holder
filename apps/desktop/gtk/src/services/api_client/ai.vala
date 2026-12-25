@@ -186,6 +186,113 @@ public class ApiClientAiEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration b
         return ApiParsersAi.parse_ai_local_model_config(root);
     }
 
+    public static async Gee.ArrayList<AiProviderAccount> list_provider_accounts(ApiClient client,
+                                                                                 string provider) throws Error {
+        var root = yield client.request_json("GET", provider_session_path(provider) + "/accounts", null, null);
+        return parse_provider_accounts(root, "data");
+    }
+
+    public static async AiProviderSignIn start_provider_sign_in(ApiClient client, string provider,
+                                                                string? account, string? mode) throws Error {
+        var query = new HashTable<string, string>(str_hash, str_equal);
+        if (account != null) query.insert("account", account);
+        if (mode != null) query.insert("mode", mode);
+        var root = yield client.request_json("POST", provider_session_path(provider) + "/sign-in", null, query);
+        return parse_provider_sign_in(root);
+    }
+
+    public static async AiProviderSignIn get_provider_sign_in(ApiClient client, string provider,
+                                                              string attempt) throws Error {
+        var path = "%s/sign-in/%s".printf(provider_session_path(provider), Uri.escape_string(attempt));
+        return parse_provider_sign_in(yield client.request_json("GET", path, null, null));
+    }
+
+    public static async AiProviderSignIn cancel_provider_sign_in(ApiClient client, string provider,
+                                                                 string attempt) throws Error {
+        var path = "%s/sign-in/%s".printf(provider_session_path(provider), Uri.escape_string(attempt));
+        return parse_provider_sign_in(yield client.request_json("DELETE", path, null, null));
+    }
+
+    public static async Gee.ArrayList<AiProviderAccount> select_provider_account(ApiClient client,
+                                                                                  string provider,
+                                                                                  string account) throws Error {
+        var path = "%s/accounts/%s/active".printf(provider_session_path(provider), Uri.escape_string(account));
+        var root = yield client.request_json("PUT", path, null, null);
+        return parse_provider_accounts(root, "data");
+    }
+
+    public static async AiProviderDisconnect disconnect_provider_account(ApiClient client,
+                                                                          string provider,
+                                                                          string account) throws Error {
+        var path = "%s/accounts/%s".printf(provider_session_path(provider), Uri.escape_string(account));
+        var root = yield client.request_json("DELETE", path, null, null);
+        var data = provider_session_data(root);
+        return new AiProviderDisconnect(parse_provider_accounts(data, "accounts"),
+                                        data.get_boolean_member_with_default("revocation_confirmed", false));
+    }
+
+    public static async Gee.ArrayList<string> list_provider_plan_models(ApiClient client,
+                                                                         string provider) throws Error {
+        var root = yield client.request_json("GET", provider_session_path(provider) + "/plan/models", null, null);
+        var node = root.get_member("data");
+        if (node == null || node.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Missing provider plan models.");
+        var models = new Gee.ArrayList<string>();
+        foreach (var item in node.get_array().get_elements()) {
+            if (item.get_node_type() != Json.NodeType.OBJECT)
+                throw new ApiError.PROTOCOL("Invalid provider plan model.");
+            var id = item.get_object().get_string_member_with_default("id", "");
+            if (id != "") models.add(id);
+        }
+        return models;
+    }
+
+    private static string provider_session_path(string provider) {
+        return "/ai/providers/" + Uri.escape_string(provider);
+    }
+
+    private static Json.Object provider_session_data(Json.Object root) throws Error {
+        var node = root.get_member("data");
+        if (node == null || node.get_node_type() != Json.NodeType.OBJECT)
+            throw new ApiError.PROTOCOL("Missing provider sign-in data.");
+        return node.get_object();
+    }
+
+    private static AiProviderSignIn parse_provider_sign_in(Json.Object root) throws Error {
+        var data = provider_session_data(root);
+        var id = data.get_string_member_with_default("id", "");
+        var status = data.get_string_member_with_default("status", "");
+        if (id == "" || status == "") throw new ApiError.PROTOCOL("Incomplete provider sign-in status.");
+        return new AiProviderSignIn(
+            id, status,
+            data.get_string_member_with_default("authorization_url", ""),
+            data.get_string_member_with_default("message", "")
+        );
+    }
+
+    private static Gee.ArrayList<AiProviderAccount> parse_provider_accounts(Json.Object root,
+                                                                           string member) throws Error {
+        var node = root.get_member(member);
+        if (node == null || node.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Missing provider accounts.");
+        var accounts = new Gee.ArrayList<AiProviderAccount>();
+        foreach (var item in node.get_array().get_elements()) {
+            if (item.get_node_type() != Json.NodeType.OBJECT)
+                throw new ApiError.PROTOCOL("Invalid provider account.");
+            var account = item.get_object();
+            var id = account.get_string_member_with_default("id", "");
+            if (id == "") throw new ApiError.PROTOCOL("Missing provider account ID.");
+            accounts.add(new AiProviderAccount(
+                id,
+                account.get_string_member_with_default("email", ""),
+                account.get_boolean_member_with_default("active", false),
+                account.get_boolean_member_with_default("allows_plan_use", false),
+                account.get_boolean_member_with_default("needs_sign_in", false)
+            ));
+        }
+        return accounts;
+    }
+
     public static async Gee.ArrayList<AiProviderCredentialState> list_ai_provider_credentials(ApiClient client) // LCOV_EXCL_BR_LINE: async declaration branch artifact
         throws Error { // LCOV_EXCL_BR_LINE: async declaration branch artifact
         var root = yield client.request_json("GET", "/ai/providers/credentials", null, null); // LCOV_EXCL_BR_LINE: yield resume edge artifact

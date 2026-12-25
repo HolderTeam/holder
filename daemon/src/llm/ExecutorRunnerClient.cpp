@@ -75,13 +75,14 @@ bool ExecutorRunnerClient::stream_generate(
   });
 }
 
-std::optional<std::string> ExecutorRunnerClient::generate_document_title(
+std::optional<std::string> ExecutorRunnerClient::generate_title(
     const std::string& prompt,
     const std::atomic<bool>& stop,
-    std::optional<std::string_view> preferred_model
+    std::optional<std::string_view> preferred_model,
+    std::chrono::milliseconds timeout
 ) {
   // An optional title request has its own deadline and must not queue behind a chat stream.
-  return inner_ ? inner_->generate_document_title(prompt, stop, preferred_model) : std::nullopt;
+  return inner_ ? inner_->generate_title(prompt, stop, preferred_model, timeout) : std::nullopt;
 }
 
 } // namespace holder::llm

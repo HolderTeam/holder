@@ -57,7 +57,24 @@ TEST_CASE(
   std::jthread other_program;
   int model_lists = 0;
   int runs = 0;
-  const PlanClient plan([&](const auto&, const auto& token, const auto& body, const auto& receive) {
+  const bool oversized = GENERATE(false, true);
+  std::string context = "older marker ";
+  if (oversized) {
+    for (int i = 0; i < 50000; ++i)
+      context += "\xe7\x95\x8c";
+  } else {
+    context += std::string(40000, 'x');
+  }
+  context += " recent marker";
+  constexpr std::string_view delta_event =
+      "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\xe7\x95\x8c\xc3\xa9\"}\n\n";
+  constexpr int deltas = 1600;
+  const PlanClient plan([&](const auto&,
+                            const auto& token,
+                            const auto& body,
+                            const auto& receive,
+                            const auto*,
+                            const auto&) {
     CHECK(token == "session-token");
     if (!body) {
       ++model_lists;
@@ -67,8 +84,16 @@ TEST_CASE(
       );
     } else {
       ++runs;
-      CHECK(nlohmann::json::parse(*body).at("model") == "selected");
-      receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\"}\n\n");
+      const nlohmann::json request = nlohmann::json::parse(*body);
+      CHECK(request.at("model") == "selected");
+      const auto input = request.at("input").at(0).at("content").get<std::string>();
+      CHECK(input.starts_with("Test\n\nContext:\n"));
+      CHECK(input.find("recent marker") != input.npos);
+      CHECK((input.find("older marker") != input.npos) == !oversized);
+      CHECK(input.size() > 24000);
+      CHECK(input.size() <= 128000);
+      for (int index = 0; index < deltas; ++index)
+        receive(200, delta_event);
       receive(200, "data: {\"type\":\"response.completed\"}\n\n");
       if (locked) {
         REQUIRE(std::filesystem::exists(git));
@@ -90,7 +115,12 @@ TEST_CASE(
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
   std::vector<std::string> ids;
-  AiRunCreateRequest request{.prompt = "Test", .provider = "chadjeopardy", .cloud_auth = "plan"};
+  AiRunCreateRequest request{
+      .prompt = "Test",
+      .provider = "chadjeopardy",
+      .cloud_auth = "plan",
+      .context = nlohmann::json{{"content", context}}
+  };
   if (locked) {
     request.project_id = "project";
     request.thread_id = "thread";
@@ -118,23 +148,121 @@ TEST_CASE(
     if (!run) run = holder::ai::AiRunRepo(db).get(id);
   REQUIRE(run);
   CHECK(run->status == "completed");
+  std::string expected;
+  for (int index = 0; index < deltas; ++index)
+    expected += "reply\xe7\x95\x8c\xc3\xa9";
   if (locked) {
     REQUIRE(run->message_id);
     const auto answer = holder::ai::AiMessageRepo(db, nullptr).get(*run->message_id);
     REQUIRE(answer);
-    CHECK(answer->content == "reply");
+    CHECK(answer->content == expected);
   }
-  const auto replay = support::get_run_event_stream(run->run_id);
+  const auto replay = support::read_run_events(run->run_id, "");
   REQUIRE(replay);
+  CHECK_FALSE(replay->truncated);
+  REQUIRE(replay->events.size() >= 2);
+  CHECK(replay->events.front().name == "run_started");
+  CHECK(replay->events.back().name == "done");
   int chunks = 0;
+  std::string answer;
+  std::string first_chunk_id;
+  std::size_t first_chunk_bytes = 0;
   for (const auto& event : replay->events) {
     if (event.name == "chunk") {
       ++chunks;
-      CHECK(event.data.at("delta") == "reply");
+      const auto delta = event.data.at("delta").get<std::string>();
+      if (first_chunk_id.empty()) {
+        first_chunk_id = event.id;
+        first_chunk_bytes = delta.size();
+      }
+      answer += delta;
     }
   }
-  CHECK(chunks == 1);
+  CHECK(answer == expected);
+  CHECK(chunks < 512);
   CHECK(replay->finished);
+
+  REQUIRE_FALSE(first_chunk_id.empty());
+  const auto resumed = support::read_run_events(run->run_id, first_chunk_id);
+  REQUIRE(resumed);
+  CHECK_FALSE(resumed->resync_required);
+  CHECK(resumed->finished);
+  std::string suffix;
+  for (const auto& event : resumed->events) {
+    if (event.name == "chunk") suffix += event.data.at("delta").get<std::string>();
+  }
+  CHECK(suffix == expected.substr(first_chunk_bytes));
+}
+
+TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http][provider-plan]") {
+  using namespace holder::api;
+  using namespace holder::auth::chadjeopardy;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(root / "keyring");
+  SessionStore store(root / "provider", *secrets);
+  store.save(
+      {"urn:uuid:test",
+       "oaiapp_test",
+       {{{"oaiapp_test", "subject"},
+         {},
+         {"session-token", "refresh-token", "id-token", "chatgpt.tokens.use.direct", 600},
+         support::now_epoch_seconds() + 600}}}
+  );
+  int runs = 0;
+  const PlanClient plan([&](const auto&,
+                            const auto&,
+                            const auto& body,
+                            const auto& receive,
+                            const auto*,
+                            const auto&) {
+    if (body) {
+      ++runs;
+    } else {
+      receive(
+          200,
+          R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
+      );
+    }
+    return 200;
+  });
+  SessionManager sessions(std::move(store), OAuthClient{}, plan);
+  auto streams = std::make_shared<support::SseRegistry>(1);
+  boost::asio::io_context io;
+  using tcp = boost::asio::ip::tcp;
+  tcp::acceptor acceptor(io, tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
+  tcp::socket peer(io);
+  peer.connect(acceptor.local_endpoint());
+  auto socket = acceptor.accept();
+  const AiRunCreateRequest request{
+      .prompt = std::string(160000, 'x'),
+      .provider = "chadjeopardy",
+      .cloud_auth = "plan"
+  };
+  const std::string run_id = "long-" + root.filename().string();
+  CHECK(routes::ai::runs::execute_ai_run(
+            request,
+            socket,
+            db,
+            nullptr,
+            nullptr,
+            nullptr,
+            [&] {
+              return run_id;
+            },
+            streams,
+            &sessions
+  )
+            .streamed);
+  io.run();
+  CHECK(runs == 0);
+  const auto run = holder::ai::AiRunRepo(db).get(run_id);
+  REQUIRE(run);
+  CHECK(run->status == "failed");
+  const auto replay = support::read_run_events(run_id, "");
+  REQUIRE(replay);
+  CHECK(replay->events.back().name == "failed");
+  CHECK(replay->events.back().data.at("error_code") == "prompt_too_long");
 }
 
 TEST_CASE(

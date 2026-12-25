@@ -13,10 +13,18 @@ struct ProviderSignInNotFound : CodedError {
 struct ProviderSignInUnavailable : CodedError {
   explicit ProviderSignInUnavailable(const std::string& message)
       : CodedError("provider_sign_in_unavailable", message) {}
+
+  ProviderSignInUnavailable(const char* error_code, const std::string& message)
+      : CodedError(error_code, message) {}
 };
 
 struct ProviderPlanUnavailable : CodedError {
   using CodedError::CodedError;
+};
+
+struct ProviderSignInConflict : CodedError {
+  explicit ProviderSignInConflict(const std::string& message)
+      : CodedError("provider_sign_in_pending", message) {}
 };
 
 } // namespace holder::api

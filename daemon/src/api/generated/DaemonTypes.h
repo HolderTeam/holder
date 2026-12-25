@@ -59,6 +59,7 @@ struct AiProviderAccount {
   std::string email{};
   bool active{};
   bool allows_plan_use{};
+  bool needs_sign_in{};
 };
 
 struct AiProviderAccountsResponse {
@@ -74,6 +75,16 @@ struct AiProviderPlanModel {
 struct AiProviderPlanModelsResponse {
   bool ok{};
   std::vector<holder::api::AiProviderPlanModel> data{};
+};
+
+struct AiProviderDisconnect {
+  std::vector<holder::api::AiProviderAccount> accounts{};
+  bool revocation_confirmed{};
+};
+
+struct AiProviderDisconnectResponse {
+  bool ok{};
+  holder::api::AiProviderDisconnect data{};
 };
 
 struct AiLocalModelConfigData {
@@ -878,7 +889,8 @@ struct ExtractionPreviewDiscard {
 holder::api::AiProviderSignInResponse start_provider_sign_in(
     holder::auth::chadjeopardy::SessionManager* provider_sessions,
     std::string provider,
-    std::optional<std::string> account
+    std::optional<std::string> account,
+    std::optional<std::string> mode
 );
 
 holder::api::AiProviderSignInResponse get_provider_sign_in(
@@ -899,6 +911,7 @@ holder::api::AiProviderAccountsResponse list_provider_accounts(
 );
 
 holder::api::AiProviderPlanModelsResponse list_provider_plan_models(
+    holder::platform::Db& db,
     holder::auth::chadjeopardy::SessionManager* provider_sessions,
     std::string provider
 );
@@ -909,7 +922,7 @@ holder::api::AiProviderAccountsResponse select_provider_account(
     std::string account
 );
 
-holder::api::AiProviderAccountsResponse disconnect_provider_account(
+holder::api::AiProviderDisconnectResponse disconnect_provider_account(
     holder::auth::chadjeopardy::SessionManager* provider_sessions,
     std::string provider,
     std::string account

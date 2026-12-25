@@ -7,6 +7,8 @@
 #include "ai/AiRunRepo.h"
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
+#include "ai/ThreadTitle.h"
+#include "ai/TitleText.h"
 #include "api/AiRuns.h"
 #include "api/generated/DaemonJson.h"
 #include "api/support/CloudClient.h"
@@ -50,6 +52,10 @@ bool is_terminal(support::RunEventConstructor make) {
 
 namespace http = boost::beast::http;
 
+// The account model list does not supply a context limit. Use an estimated input
+// budget for plan runs separately from API-key rate limits.
+constexpr long long kPlanInputBudget = 32000;
+
 // Persist failure before closing a stream if execution throws after HTTP headers.
 struct RunStreamCompletion {
   holder::ai::AiRunRepo& repo;
@@ -86,60 +92,6 @@ std::string truncate_bytes(const std::string& text, size_t max_bytes) {
   return text.substr(0, max_bytes);
 }
 
-std::string trim_copy(const std::string& input) {
-  std::size_t start = 0;
-  while (start < input.size() && std::isspace(static_cast<unsigned char>(input[start]))) {
-    ++start; // LCOV_EXCL_LINE
-  }
-  std::size_t end = input.size();
-  while (end > start && std::isspace(static_cast<unsigned char>(input[end - 1]))) {
-    --end;
-  }
-  return input.substr(start, end - start);
-}
-
-std::string collapse_whitespace(const std::string& input) {
-  std::string out;
-  out.reserve(input.size());
-  bool in_space = false;
-  for (const char ch : input) {
-    if (std::isspace(static_cast<unsigned char>(ch))) {
-      if (!out.empty() && !in_space) {
-        out.push_back(' ');
-      }
-      in_space = true;
-      continue;
-    }
-    out.push_back(ch);
-    in_space = false;
-  }
-  return trim_copy(out);
-}
-
-std::string strip_wrapping_quotes(std::string value) {
-  value = trim_copy(value);
-  if (value.size() >= 2) {
-    const char first = value.front();
-    const char last = value.back();
-    const bool matching_double = (first == '"' && last == '"');
-    const bool matching_single = (first == '\'' && last == '\'');
-    if (matching_double || matching_single) {
-      value = trim_copy(value.substr(1, value.size() - 2));
-    }
-  }
-  return value;
-}
-
-bool should_refresh_thread_title(const std::string& current_title, const std::string& prompt) {
-  const auto normalized_title = collapse_whitespace(current_title);
-  if (normalized_title.empty()) return true;
-  if (normalized_title.rfind("Thread ", 0) == 0 || normalized_title.rfind("AI Thread ", 0) == 0) {
-    return true;
-  }
-  const auto prompt_seed = collapse_whitespace(truncate_bytes(prompt, 80));
-  return !prompt_seed.empty() && normalized_title == prompt_seed;
-}
-
 bool is_installed_model(const holder::llm::RunnerStatus& status, const std::string& name) {
   return std::find_if(
              status.models.begin(),
@@ -159,104 +111,6 @@ std::optional<holder::model::AiLocalModelConfig> load_local_model_config(holder:
   }
 }
 
-std::optional<holder::llm::ResolvedRunnerModel> pick_local_title_model(
-    holder::platform::Db& db,
-    holder::llm::RunnerRegistry* runner_registry,
-    holder::llm::RunnerClient* fallback_runner,
-    const std::string& fallback_runner_id
-) {
-  if (runner_registry != nullptr) {
-    const auto cfg = load_local_model_config(db);
-    const auto configured = holder::llm::resolve_configured_runner_model(
-        cfg.has_value() ? cfg->fast_model : std::nullopt,
-        runner_registry
-    );
-    if (configured.has_value() && configured->runner != nullptr) {
-      const auto configured_status = configured->runner->status();
-      if (configured_status.available &&
-          is_installed_model(configured_status, configured->model_name)) {
-        return configured;
-      }
-    }
-  }
-
-  if (fallback_runner == nullptr) return std::nullopt;
-  const auto status = fallback_runner->status();
-  if (!status.available || status.models.empty()) return std::nullopt;
-
-  const holder::llm::LocalModel* best = nullptr;
-  for (const auto& model : status.models) {
-    if (best == nullptr) {
-      best = &model;
-      continue;
-    }
-    if (model.size > 0 && (best->size == 0 || model.size < best->size)) {
-      best = &model;
-    }
-  }
-  if (best == nullptr || best->name.empty()) return std::nullopt;
-  return holder::llm::ResolvedRunnerModel{
-      .runner_id = fallback_runner_id,
-      .model_name = best->name,
-      .runner = fallback_runner,
-  };
-}
-
-std::optional<std::string> generate_thread_title(
-    holder::llm::RunnerRegistry* runner_registry,
-    holder::llm::RunnerClient* runner,
-    const std::string& runner_id,
-    holder::platform::Db& db,
-    const std::string& prompt,
-    const std::string& assistant_text
-) {
-  const auto target = pick_local_title_model(db, runner_registry, runner, runner_id);
-  if (!target.has_value() || target->runner == nullptr) return std::nullopt;
-
-  std::ostringstream prompt_ss;
-  prompt_ss << "Write a short human-readable thread title for this conversation.\n";
-  prompt_ss << "Constraints:\n";
-  prompt_ss << "- Output only the title.\n";
-  prompt_ss << "- Keep it under 7 words.\n";
-  prompt_ss << "- No quotes, no markdown, no trailing punctuation.\n";
-  prompt_ss << "User:\n" << truncate_bytes(prompt, 600) << "\n\n";
-  if (!assistant_text.empty()) {
-    prompt_ss << "Assistant:\n" << truncate_bytes(assistant_text, 600) << "\n\n";
-  }
-  prompt_ss << "Title:";
-
-  std::string generated;
-  std::string error;
-  const bool ok = target->runner->stream_generate(
-      target->model_name,
-      prompt_ss.str(),
-      "{}",
-      [&](const std::string& chunk) {
-        generated += chunk;
-      },
-      &error
-  );
-  if (!ok) return std::nullopt;
-
-  auto title = strip_wrapping_quotes(collapse_whitespace(generated));
-  if (!title.empty() && title.back() == '.') {
-    title.pop_back();
-    title = trim_copy(title);
-  }
-  if (title.empty()) return std::nullopt;
-  if (title.find(':') != std::string::npos) return std::nullopt;
-  if (title.find('\n') != std::string::npos) return std::nullopt; // LCOV_EXCL_LINE
-  if (title.rfind("User", 0) == 0 || title.rfind("Assistant", 0) == 0 ||
-      title.rfind("Title", 0) == 0) {
-    return std::nullopt;
-  }
-  constexpr std::size_t max_title_bytes = 60;
-  if (title.size() > max_title_bytes) {
-    title = trim_copy(title.substr(0, max_title_bytes));
-  }
-  return title.empty() ? std::nullopt : std::optional<std::string>(title);
-}
-
 // Another Git program may be using the project just as an answer is ready, so tries for a while
 // rather than lose it.
 void append_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiMessage& answer) {
@@ -271,39 +125,6 @@ void append_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiM
       std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
   }
-}
-
-void maybe_update_thread_title(
-    holder::platform::Db& db,
-    holder::llm::RunnerRegistry* runner_registry,
-    holder::llm::RunnerClient* runner,
-    const std::string& runner_id,
-    const std::optional<std::string>& thread_id,
-    const std::string& prompt,
-    const std::string& assistant_text,
-    long long updated_at
-) {
-  if (!thread_id.has_value() || assistant_text.empty()) return;
-
-  holder::ai::AiThreadRepo thread_repo(db);
-  const auto thread = thread_repo.get(thread_id.value());
-  if (!thread.has_value()) return;
-  if (!should_refresh_thread_title(thread->title, prompt)) return;
-
-  const auto next_title =
-      generate_thread_title(runner_registry, runner, runner_id, db, prompt, assistant_text);
-  if (!next_title.has_value() || next_title.value() == thread->title) return;
-  thread_repo.update_title(thread_id.value(), next_title.value(), updated_at);
-  // The thread as update_title left it, written to the project's Git record.
-  auto renamed = *thread;
-  renamed.title = next_title.value();
-  renamed.updated_at = updated_at;
-  try {
-    holder::ai::persist_ai_thread(db, renamed);
-  } catch (const holder::model::GitLockedError& error) { // LCOV_EXCL_START
-    // The answer is saved, so the run hasn't failed.
-    spdlog::warn("Cannot save an AI thread's title: {}", error.what());
-  } // LCOV_EXCL_STOP
 }
 
 struct AiRunPostInput {
@@ -347,11 +168,7 @@ void ensure_ai_run_thread(
   if (input.context_card_id.has_value()) {
     thread.card_id = input.context_card_id.value();
   }
-  std::string title = input.prompt;
-  if (title.size() > 80) {
-    title = title.substr(0, 80);
-  }
-  thread.title = title;
+  thread.title = std::string(holder::ai::title_text::utf8_prefix(input.prompt, 80));
   thread.created_at = support::now_epoch_seconds();
   thread.updated_at = thread.created_at;
   thread_repo.create(thread);
@@ -383,34 +200,44 @@ std::pair<long long, long long> effective_cooldown_policy(
 }
 
 struct PlanRun {
-  const auth::chadjeopardy::PlanClient& client;
-  std::string access_token;
+  auth::chadjeopardy::SessionManager& sessions;
+  auth::chadjeopardy::SessionAuthorization authorization;
   support::CloudProviderConfig provider;
 };
 
 PlanRun prepare_plan_run(
+    holder::platform::Db& db,
     auth::chadjeopardy::SessionManager* sessions,
     const std::optional<std::string>& model
 ) {
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get("chadjeopardy");
+  if (setting && !setting->enabled) {
+    throw AiRunUnavailable("cloud_provider_disabled", "The cloud provider is disabled.");
+  }
   if (!sessions)
     throw AiRunUnavailable(
         "provider_sign_in_required",
         "Provider plan usage requires a local daemon."
     );
-  std::string access_token;
-  try {
-    access_token = sessions->access_token();
-  } catch (const std::exception&) {
-    throw AiRunUnavailable(
-        "provider_sign_in_required",
-        "Connect an account with provider plan permission first."
-    );
-  }
+  auth::chadjeopardy::SessionAuthorization authorization;
   std::vector<auth::chadjeopardy::PlanModel> models;
   try {
-    models = sessions->plan_client().models(access_token);
+    authorization = sessions->authorization();
+    models = sessions->plan_models(authorization);
+  } catch (const auth::chadjeopardy::OAuthError& error) {
+    throw AiRunUnavailable(
+        auth::chadjeopardy::plan_authorization_error_code(error.code()),
+        error.what()
+    );
   } catch (const auth::chadjeopardy::PlanError& error) {
     throw AiRunUnavailable(error.code, error.what());
+  } catch (const auth::chadjeopardy::UnreadableSessionStore& error) {
+    throw AiRunUnavailable("provider_session_recovery_required", error.what());
+  } catch (const std::exception&) {
+    throw AiRunUnavailable(
+        "provider_unavailable",
+        "Could not load the connected provider account."
+    );
   }
   const auto chosen = model && !model->empty()
                           ? std::ranges::find(models, *model, &auth::chadjeopardy::PlanModel::id)
@@ -426,7 +253,7 @@ PlanRun prepare_plan_run(
   support::CloudModelConfig selected{};
   selected.id = chosen->id;
   provider.models.push_back(std::move(selected));
-  return {sessions->plan_client(), std::move(access_token), std::move(provider)};
+  return {*sessions, std::move(authorization), std::move(provider)};
 }
 
 RouteDispatchResult execute_cloud_post_path(
@@ -569,7 +396,8 @@ RouteDispatchResult execute_cloud_post_path(
           run.run_id,
           daemon_events::make_run_started,
           {.status = "started", .created_at = run.created_at},
-          false
+          false,
+          plan ? support::RunEventRetention::ProviderPlan : support::RunEventRetention::Standard
       );
 
       channel->activate();
@@ -873,9 +701,20 @@ RouteDispatchResult execute_cloud_post_path(
                                       );
 
         const long long prompt_tokens = support::estimate_tokens_from_text(prompt);
-        const long long model_input_budget = (candidate->tpm > 0)
-                                                 ? std::max(256LL, (candidate->tpm * 7) / 10)
-                                                 : 6000LL;
+        if (plan && prompt_tokens > kPlanInputBudget) {
+          final_error = "This prompt is too long for a plan run: about " +
+                        std::to_string(prompt_tokens) + " tokens, and the limit is " +
+                        std::to_string(kPlanInputBudget) + ". Shorten it and try again.";
+          final_error_code = "prompt_too_long";
+          attempt["decision"] = "rejected";
+          attempt["reason"] = "prompt_too_long";
+          policy_trace["attempts"].push_back(attempt);
+          break;
+        }
+        const long long api_key_input_budget = candidate->tpm > 0
+                                                   ? std::max(256LL, (candidate->tpm * 7) / 10)
+                                                   : 6000LL;
+        const long long model_input_budget = plan ? kPlanInputBudget : api_key_input_budget;
         const long long context_budget = std::max(0LL, model_input_budget - prompt_tokens - 64LL);
         bool compacted = false;
         bool used_summary = false;
@@ -945,12 +784,9 @@ RouteDispatchResult execute_cloud_post_path(
         std::string cloud_error;
         std::optional<std::string> candidate_output;
         if (plan) {
-          try {
-            candidate_output = plan->client.run(
-                plan->access_token,
-                candidate->id,
-                prompt_full,
-                [&](std::string_view delta) {
+          const auto run_plan = [&](const std::string& token) {
+            return plan->sessions
+                .run_plan(token, candidate->id, prompt_full, [&](std::string_view delta) {
                   plan_output_started = true;
                   send_event(
                       daemon_events::make_chunk,
@@ -958,11 +794,23 @@ RouteDispatchResult execute_cloud_post_path(
                        .model = candidate->id,
                        .provider = selected_provider->id}
                   );
-                }
-            );
+                });
+          };
+          try {
+            try {
+              candidate_output = run_plan(plan->authorization.access_token);
+            } catch (const auth::chadjeopardy::PlanError& error) {
+              if (error.code != "provider_authentication_failed" || plan_output_started) throw;
+              const auto refreshed = plan->sessions.authorization(&plan->authorization);
+              candidate_output = run_plan(refreshed.access_token);
+            }
           } catch (const auth::chadjeopardy::PlanError& error) {
             final_error = error.what();
             final_error_code = error.code;
+            break;
+          } catch (const auth::chadjeopardy::OAuthError& error) {
+            final_error = error.what();
+            final_error_code = auth::chadjeopardy::plan_authorization_error_code(error.code());
             break;
           }
         } else {
@@ -1091,16 +939,8 @@ RouteDispatchResult execute_cloud_post_path(
           message_id = assistant_msg.message_id;
         }
 
-        maybe_update_thread_title(
-            db,
-            runner_registry,
-            runner,
-            holder::llm::RunnerRegistry::kAutoLocalRunnerId,
-            thread_id,
-            prompt,
-            output.value(),
-            updated_at
-        );
+        const auto stopgap_title =
+            holder::ai::title_thread_from_prompt(db, thread_id, prompt, updated_at);
 
         run_repo.update_status(
             run.run_id,
@@ -1116,6 +956,20 @@ RouteDispatchResult execute_cloud_post_path(
             daemon_events::make_done,
             {.model = *chosen_model_id, .provider = selected_provider->id}
         );
+        // Loading a model for the title takes a while, so the reply does not wait for it.
+        if (stopgap_title) {
+          channel->finish();
+          holder::ai::improve_thread_title(
+              db,
+              runner_registry,
+              runner,
+              *thread_id,
+              *stopgap_title,
+              prompt,
+              *output,
+              updated_at
+          );
+        }
       }
     }
   }
@@ -1495,16 +1349,9 @@ RouteDispatchResult execute_local_post_path(
       append_answer(msg_repo, assistant_msg);
       message_id = assistant_msg.message_id;
     }
-    maybe_update_thread_title(
-        db,
-        runner_registry,
-        runner,
-        runner_id,
-        thread_id,
-        prompt,
-        assistant_text,
-        updated_at
-    );
+    std::optional<std::string> stopgap_title;
+    if (!assistant_text.empty())
+      stopgap_title = holder::ai::title_thread_from_prompt(db, thread_id, prompt, updated_at);
     run_repo.update_status(
         run.run_id,
         "completed",
@@ -1516,6 +1363,20 @@ RouteDispatchResult execute_local_post_path(
         updated_at
     );
     send_event(daemon_events::make_done, std::move(done_event));
+    // Loading a model for the title takes a while, so the reply does not wait for it.
+    if (stopgap_title) {
+      channel->finish();
+      holder::ai::improve_thread_title(
+          db,
+          runner_registry,
+          runner,
+          *thread_id,
+          *stopgap_title,
+          prompt,
+          assistant_text,
+          updated_at
+      );
+    }
   } else {
     spdlog::warn("AI run failed runner_id=" + runner_id + " reason=all_models_failed");
     run_repo.update_status(
@@ -1589,7 +1450,7 @@ RouteDispatchResult execute_ai_run(
             "Plan usage requires selecting a supported cloud provider without a local runner."
         );
       }
-      plan.emplace(prepare_plan_run(provider_sessions, model));
+      plan.emplace(prepare_plan_run(db, provider_sessions, model));
     }
     const bool cloud_provider_requested = !requested_provider.empty();
 

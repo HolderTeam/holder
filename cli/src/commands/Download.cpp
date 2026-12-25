@@ -1,13 +1,9 @@
 #include "commands/Download.h"
+#include "commands/HttpStream.h"
 
 #include "identity/Uuid.h"
 
-#include <boost/asio.hpp>
-#include <boost/beast/core.hpp>
-
-#include <array>
 #include <fstream>
-#include <limits>
 #include <utility>
 
 #ifdef _WIN32
@@ -104,92 +100,26 @@ DownloadMetadata http_download(
     const std::string& target,
     std::chrono::seconds timeout,
     const std::function<void(const char*, std::size_t)>& sink
-) try {
+) {
   namespace http = boost::beast::http;
-  using tcp = boost::asio::ip::tcp;
-  boost::asio::io_context context;
-  tcp::resolver resolver(context);
-  boost::beast::tcp_stream stream(context);
-  // Beast deadlines apply to asynchronous operations. This context belongs only to this
-  // download; it is never a daemon/shared I/O context.
-  auto perform = [&](auto initiate) {
-    context.restart();
-    stream.expires_after(timeout);
-    boost::system::error_code result = boost::asio::error::operation_aborted;
-    initiate([&](boost::system::error_code error, auto...) {
-      result = error;
-    });
-    context.run();
-    return result;
-  };
-  auto checked = [&](auto initiate) {
-    const auto error = perform(std::move(initiate));
-    if (error) throw boost::system::system_error(error);
-  };
-  const auto endpoints = resolver.resolve(connection.bind, std::to_string(connection.port));
-  checked([&](auto handler) {
-    stream.async_connect(endpoints, std::move(handler));
-  });
-  http::request<http::empty_body> request{http::verb::get, target, 11};
-  request.set(http::field::host, connection.bind);
-  request.set(http::field::user_agent, "holderctl");
-  request.set(http::field::authorization, "Bearer " + connection.token);
-  request.keep_alive(false);
-  checked([&](auto handler) {
-    http::async_write(stream, request, std::move(handler));
-  });
-
-  boost::beast::flat_buffer buffer;
-  http::response_parser<http::buffer_body> parser;
-  parser.body_limit((std::numeric_limits<std::uint64_t>::max)());
-  checked([&](auto handler) {
-    http::async_read_header(stream, buffer, parser, std::move(handler));
-  });
-  const bool success = parser.get().result() == http::status::ok;
   DownloadMetadata metadata;
-  metadata.content_type = std::string(parser.get()[http::field::content_type]);
-  metadata.content_disposition = std::string(parser.get()[http::field::content_disposition]);
-  metadata.filename = download_filename(metadata.content_disposition);
-  std::string error_body;
-  std::array<char, 64 * 1024> bytes{};
-  while (!parser.is_done()) {
-    parser.get().body().data = bytes.data();
-    parser.get().body().size = bytes.size();
-    const auto error = perform([&](auto handler) {
-      http::async_read_some(stream, buffer, parser, std::move(handler));
-    });
-    const auto count = bytes.size() - parser.get().body().size;
-    if (success && count > 0) {
-      sink(bytes.data(), count);
-      metadata.byte_size += count;
-    } else if (!success && count > 0) {
-      if (error_body.size() + count > 1024 * 1024) {
-        throw CliError("download_failed", "Server error response exceeds 1 MiB.");
+  http_stream_response(
+      connection,
+      {http::verb::get, target, 11},
+      timeout,
+      "download_failed",
+      [&](const auto& header) {
+        metadata.content_type = std::string(header[http::field::content_type]);
+        metadata.content_disposition = std::string(header[http::field::content_disposition]);
+        metadata.filename = download_filename(metadata.content_disposition);
+      },
+      [&](std::string_view bytes) {
+        sink(bytes.data(), bytes.size());
+        metadata.byte_size += bytes.size();
+        return true;
       }
-      error_body.append(bytes.data(), count);
-    }
-    if (error && error != http::error::need_buffer) {
-      throw CliError("download_failed", "Incomplete asset download: " + error.message());
-    }
-  }
-  boost::system::error_code ignored;
-  stream.socket().shutdown(tcp::socket::shutdown_both, ignored);
-  if (!success) {
-    const auto payload = nlohmann::json::parse(error_body, nullptr, false);
-    std::string code = "download_failed";
-    std::string message = "HTTP " + std::to_string(parser.get().result_int());
-    nlohmann::json details = {{"http_status", parser.get().result_int()}};
-    if (payload.is_object() && payload.contains("error") && payload.at("error").is_object()) {
-      const auto& error = payload.at("error");
-      code = json_string(error, "code", code);
-      message = json_string(error, "message", message);
-      if (error.contains("details")) details = error.at("details");
-    }
-    throw CliError(code, message, std::move(details), message);
-  }
+  );
   return metadata;
-} catch (const boost::system::system_error& error) {
-  throw CliError("download_failed", "Asset download failed: " + std::string(error.what()));
 }
 
 DownloadMetadata download_to_file(

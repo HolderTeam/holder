@@ -93,6 +93,14 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             }
             report_failure(diagnostic, method, path, "http", started_at,
                            "status=%u code=%s".printf(status, diagnostic_http_code(server_code)));
+            if (server_code == "provider_session_recovery_required") {
+                throw new AiProviderSessionError.RECOVERY_REQUIRED(
+                    "Holder could not read the saved sign-in data.");
+            }
+            if (status == 404 && path.has_prefix("/ai/providers/") && path.contains("/sign-in/")) {
+                throw new AiProviderSessionError.ATTEMPT_NOT_FOUND(
+                    "This sign-in attempt is no longer available. Start sign-in again.");
+            }
             if (server_code == "repository_locked") {
                 throw new ApiError.REPOSITORY_LOCKED(
                     "Git has locked this project. Another program may be using it, or one stopped before it finished.");
@@ -132,6 +140,10 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                 .printf(details).strip();
         case "history_unavailable":
             return "Holder could not read the project's Git history. Check that the project folder is accessible.";
+        case "provider_sign_in_unavailable":
+        case "provider_sign_in_pending":
+            if (details.strip() != "") return details.strip();
+            break;
         }
         switch (status) {
         case 401:
