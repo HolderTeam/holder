@@ -3374,7 +3374,14 @@ private void test_opening_a_project_somebody_shared() {
     f.picker.chosen = File.new_for_path(path);
 
     // An unlocked file asks for no password; the invitation is accepted and the cards fetched.
-    f.window.activate_action("open-shared-project", null);
+    f.window.workspace_for_tests.toolbox.show_tool("sharing");
+    Gtk.Button? open_shared = null;
+    foreach (var widget in av_descendants(f.window.workspace_for_tests.toolbox.sharing_tool.widget)) {
+        var button = widget as Gtk.Button;
+        if (button != null && ((!) button).get_label() == "Open Shared Project…") open_shared = button;
+    }
+    assert(open_shared != null && ((!) open_shared).get_sensitive());
+    ((!) open_shared).clicked();
     assert(wait_for_condition(() => f.has_toast("“Project 1” is ready.")));
     assert(api.last_import_pin == "" && api.joined_with == shared && api.sync_project_git_calls == 1);
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));

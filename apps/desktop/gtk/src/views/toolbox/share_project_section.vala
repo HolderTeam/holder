@@ -393,9 +393,16 @@ public class ShareProjectSection : Object {
 
     private Gtk.Widget build_ui() {
         var root = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
-        var heading = new Gtk.Label("Share project") { xalign = 0.0f };
+        // Beside the heading, so it's in sight without scrolling and whatever the project.
+        var top = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 12);
+        var heading = new Gtk.Label("Share project") { xalign = 0.0f, hexpand = true };
         heading.add_css_class("heading");
-        root.append(heading);
+        top.append(heading);
+        var open_shared = new Gtk.Button.with_label("Open Shared Project…");
+        open_shared.set_tooltip_text("Open a project file that someone sent you");
+        open_shared.set_action_name("win.open-shared-project");
+        top.append(open_shared);
+        root.append(top);
         root.append(account_box.widget);
 
         explanation = new Gtk.Label("") { xalign = 0.0f, wrap = true };

@@ -138,7 +138,7 @@ public class GitHubSharingText : Object {
     // What to send with the project's file: the recipient's steps, in order. The file takes care of
     // the invitation, unless it couldn't name it: then the repository is given to accept it there.
     public static string share_message(string project_name, string invitation_repository, bool encrypted) {
-        var open_file = "Open the attached file in Holder." +
+        var open_file = "Open the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu." +
             (encrypted ? " I'll send you its password separately." : "");
         var steps = invitation_repository == ""
             ? open_file

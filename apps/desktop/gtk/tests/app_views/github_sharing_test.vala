@@ -248,7 +248,7 @@ private void test_inviting_makes_a_file_to_send() {
     f.click(f.share.widget, "Copy message to send with it");
     assert(f.clipboard.text ==
         "I've shared my Holder project \"My notes\" with you.\n" +
-        "Open the attached file in Holder. I'll send you its password separately.");
+        "Open the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu. I'll send you its password separately.");
     assert(saved.has_suffix("40"));
 
     // Its status being read again keeps what was done; another project doesn't show it.
@@ -418,7 +418,7 @@ private void test_other_projects_can_still_be_sent() {
     assert(wait_for_condition(() => f.toasts.contains("Saved own.holder. Send it to them.")));
     assert(f.api.last_export_pin == "");
     f.click(f.share.widget, "Copy message to send with it");
-    assert(f.clipboard.text.has_suffix("with you.\nOpen the attached file in Holder."));
+    assert(f.clipboard.text.has_suffix("with you.\nOpen the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu."));
 
     // A check GitHub can't answer doesn't stop the file.
     f.api.failure = "Couldn't reach GitHub.";
