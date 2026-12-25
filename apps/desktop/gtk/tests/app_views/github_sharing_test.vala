@@ -669,7 +669,7 @@ private void test_the_owner_is_told_of_new_requests() {
     var clock = new HolderLinuxTests.TestScheduler();
     var toolbox = new HolderLinux.ToolboxPane(clock);
     var told = new Gee.ArrayList<string>();
-    toolbox.device_requests_arrived.connect((message) => { told.add(message); });
+    toolbox.device_news.connect((title, message) => { told.add(message); });
     f.api.requests = requests_of({ device_request(3) });
     toolbox.set_api_client(f.api);
     toolbox.bind_connections_context(f.selection, new GLib.ListStore(typeof(HolderLinux.CardSummary)),
@@ -700,6 +700,34 @@ private void test_the_owner_is_told_of_new_requests() {
     assert(told.size == 2 && tab.get_needs_attention());
     toolbox.contributors_tool.requests_read(requests_of({}), "p1");
     assert(!tab.get_needs_attention());
+    toolbox.set_api_client(null);
+    f.done();
+}
+
+private void test_the_owner_is_told_of_removed_devices() {
+    var f = new SharingFixture();
+    var clock = new HolderLinuxTests.TestScheduler();
+    var toolbox = new HolderLinux.ToolboxPane(clock);
+    var told = new Gee.ArrayList<string>();
+    toolbox.device_news.connect((title, message) => { told.add(title + ": " + message); });
+    f.api.requests.removed.add(new HolderLinux.GitHubRemovedDevice("p1", "dave", "Dave's laptop", 5));
+    toolbox.set_api_client(f.api);
+    toolbox.bind_connections_context(f.selection, new GLib.ListStore(typeof(HolderLinux.CardSummary)),
+                                     new Gtk.SingleSelection(null));
+    assert(wait_for_condition(() => f.api.calls.contains("known-requests")));
+    av_settle();
+    assert(told.size == 0); // it was before the app opened
+    f.api.requests.removed.add(new HolderLinux.GitHubRemovedDevice("p3", "bob", "", 9));
+    clock.tick_repeating();
+    assert(wait_for_condition(() => told.size == 1));
+    assert(told[0] == "A device was removed: Removed a device from Elsewhere, as bob can't push to it any more.");
+    clock.tick_repeating();
+    av_settle();
+    assert(told.size == 1);
+
+    f.people.set_tool_visible(true);
+    f.expect(f.people.widget, "Removed Dave's laptop from My notes, as dave can't push to it any more.");
+    assert(!f.says(f.people.widget, "Elsewhere"));
     toolbox.set_api_client(null);
     f.done();
 }
@@ -848,6 +876,7 @@ private void test_the_sync_tool_offers_it_while_its_shown() {
 
 public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/notices", test_the_owner_is_told_of_new_requests);
+    av_add_test("/app_views/github_sharing/removed-devices", test_the_owner_is_told_of_removed_devices);
     av_add_test("/app_views/github_sharing/sent-request", test_a_request_that_was_sent_is_added);
     av_add_test("/app_views/github_sharing/ask-owner", test_asking_the_owner_to_add_this_device);
     av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_this_device);

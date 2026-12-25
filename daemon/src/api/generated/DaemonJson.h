@@ -342,6 +342,10 @@ template <> struct codec<holder::api::GitHubAddedDevice> {
   static json encode(const holder::api::GitHubAddedDevice& value);
   static holder::api::GitHubAddedDevice decode(const json& value);
 };
+template <> struct codec<holder::api::GitHubRemovedDevice> {
+  static json encode(const holder::api::GitHubRemovedDevice& value);
+  static holder::api::GitHubRemovedDevice decode(const json& value);
+};
 template <> struct codec<holder::api::GitHubHiddenRepository> {
   static json encode(const holder::api::GitHubHiddenRepository& value);
   static holder::api::GitHubHiddenRepository decode(const json& value);
@@ -1295,6 +1299,78 @@ inline holder::api::GitHubAddedDevice codec<holder::api::GitHubAddedDevice>::dec
   return result;
 }
 
+inline json codec<holder::api::GitHubRemovedDevice>::encode(
+    const holder::api::GitHubRemovedDevice& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["repository"] = codec<std::string>::encode(value.repository);
+  result["login"] = value.login ? codec<std::string>::encode(*value.login) : json(nullptr);
+  result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
+                                            : json(nullptr);
+  result["removed_at"] = codec<long long>::encode(value.removed_at);
+  return result;
+}
+inline holder::api::GitHubRemovedDevice codec<holder::api::GitHubRemovedDevice>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "repository" && it.key() != "login" &&
+        it.key() != "device_name" && it.key() != "removed_at")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::GitHubRemovedDevice result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("repository")) throw std::invalid_argument("repository must be a string");
+  if (value.contains("repository")) {
+    result.repository = check_text(
+        decode_field<std::string>(value.at("repository"), "repository"),
+        "repository",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("login")) throw std::invalid_argument("login must be a string");
+  if (value.contains("login")) {
+    if (value.at("login").is_null()) {
+      result.login.reset();
+    } else {
+      result.login = check_text(
+          decode_field<std::string>(value.at("login"), "login"),
+          "login",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("device_name")) throw std::invalid_argument("device_name must be a string");
+  if (value.contains("device_name")) {
+    if (value.at("device_name").is_null()) {
+      result.device_name.reset();
+    } else {
+      result.device_name = check_text(
+          decode_field<std::string>(value.at("device_name"), "device_name"),
+          "device_name",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("removed_at")) throw std::invalid_argument("removed_at must be an integer");
+  if (value.contains("removed_at")) {
+    result.removed_at = decode_field<long long>(value.at("removed_at"), "removed_at");
+  }
+  return result;
+}
+
 inline json codec<holder::api::GitHubHiddenRepository>::encode(
     const holder::api::GitHubHiddenRepository& value
 ) {
@@ -1338,6 +1414,7 @@ inline json codec<holder::api::GitHubDeviceRequests>::encode(
   json result = json::object();
   result["pending"] = codec<std::vector<holder::api::GitHubPendingRequest>>::encode(value.pending);
   result["added"] = codec<std::vector<holder::api::GitHubAddedDevice>>::encode(value.added);
+  result["removed"] = codec<std::vector<holder::api::GitHubRemovedDevice>>::encode(value.removed);
   result["hidden"] = codec<std::vector<holder::api::GitHubHiddenRepository>>::encode(value.hidden);
   result["checked_at"] = value.checked_at ? codec<long long>::encode(*value.checked_at)
                                           : json(nullptr);
@@ -1349,8 +1426,8 @@ inline holder::api::GitHubDeviceRequests codec<holder::api::GitHubDeviceRequests
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "pending" && it.key() != "added" && it.key() != "hidden" &&
-        it.key() != "checked_at" && it.key() != "problem")
+    if (it.key() != "pending" && it.key() != "added" && it.key() != "removed" &&
+        it.key() != "hidden" && it.key() != "checked_at" && it.key() != "problem")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::GitHubDeviceRequests result{};
   if (!value.contains("pending")) throw std::invalid_argument("pending must be an array");
@@ -1364,6 +1441,11 @@ inline holder::api::GitHubDeviceRequests codec<holder::api::GitHubDeviceRequests
   if (value.contains("added")) {
     result.added =
         decode_field<std::vector<holder::api::GitHubAddedDevice>>(value.at("added"), "added");
+  }
+  if (!value.contains("removed")) throw std::invalid_argument("removed must be an array");
+  if (value.contains("removed")) {
+    result.removed =
+        decode_field<std::vector<holder::api::GitHubRemovedDevice>>(value.at("removed"), "removed");
   }
   if (!value.contains("hidden")) throw std::invalid_argument("hidden must be an array");
   if (value.contains("hidden")) {

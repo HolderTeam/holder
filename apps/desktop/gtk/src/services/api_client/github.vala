@@ -168,6 +168,14 @@ public class ApiClientGitHubEndpoints : Object {
     private static GitHubDeviceRequests parse_requests(Json.Object data) {
         var result = new GitHubDeviceRequests();
         result.problem = ApiParsersCommon.string_member_or_empty(data, "problem");
+        foreach (var item in objects(data, "removed")) {
+            result.removed.add(new GitHubRemovedDevice(
+                ApiParsersCommon.string_member_or_empty(item, "project_id"),
+                ApiParsersCommon.string_member_or_empty(item, "login"),
+                ApiParsersCommon.string_member_or_empty(item, "device_name"),
+                item.get_int_member_with_default("removed_at", 0)
+            ));
+        }
         foreach (var item in objects(data, "hidden")) {
             result.hidden_projects.add(ApiParsersCommon.string_member_or_empty(item, "project_id"));
         }

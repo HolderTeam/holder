@@ -392,6 +392,9 @@ class Fixture {
       (void)contract::record_project_device(context, project_id, device);
       if (replaced) contract::remove_project_device(context, project_id, *replaced);
     };
+    options.records = [](const std::string&) {
+      return github::DeviceRecords{};
+    };
     return options;
   }
 };

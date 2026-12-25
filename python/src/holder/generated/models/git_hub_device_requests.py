@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from ..models.git_hub_added_device import GitHubAddedDevice
     from ..models.git_hub_hidden_repository import GitHubHiddenRepository
     from ..models.git_hub_pending_request import GitHubPendingRequest
+    from ..models.git_hub_removed_device import GitHubRemovedDevice
 
 
 T = TypeVar("T", bound="GitHubDeviceRequests")
@@ -24,6 +25,7 @@ class GitHubDeviceRequests:
     Attributes:
         pending (list[GitHubPendingRequest]): Those waiting for the owner.
         added (list[GitHubAddedDevice]): Those added without asking since the daemon started, the latest last.
+        removed (list[GitHubRemovedDevice]): Those removed since the daemon started, the latest last.
         hidden (list[GitHubHiddenRepository]): Repositories whose requests can't be found.
         checked_at (int | None): When every repository was last checked, in seconds since the Unix epoch; null for not
             yet.
@@ -32,6 +34,7 @@ class GitHubDeviceRequests:
 
     pending: list[GitHubPendingRequest]
     added: list[GitHubAddedDevice]
+    removed: list[GitHubRemovedDevice]
     hidden: list[GitHubHiddenRepository]
     checked_at: int | None
     problem: GitHubProblem | None
@@ -46,6 +49,11 @@ class GitHubDeviceRequests:
         for added_item_data in self.added:
             added_item = added_item_data.to_dict()
             added.append(added_item)
+
+        removed = []
+        for removed_item_data in self.removed:
+            removed_item = removed_item_data.to_dict()
+            removed.append(removed_item)
 
         hidden = []
         for hidden_item_data in self.hidden:
@@ -67,6 +75,7 @@ class GitHubDeviceRequests:
             {
                 "pending": pending,
                 "added": added,
+                "removed": removed,
                 "hidden": hidden,
                 "checked_at": checked_at,
                 "problem": problem,
@@ -84,6 +93,7 @@ class GitHubDeviceRequests:
         from ..models.git_hub_pending_request import (
             GitHubPendingRequest,
         )
+        from ..models.git_hub_removed_device import GitHubRemovedDevice
 
         d = dict(src_dict)
         pending = []
@@ -99,6 +109,13 @@ class GitHubDeviceRequests:
             added_item = GitHubAddedDevice.from_dict(added_item_data)
 
             added.append(added_item)
+
+        removed = []
+        _removed = d.pop("removed")
+        for removed_item_data in _removed:
+            removed_item = GitHubRemovedDevice.from_dict(removed_item_data)
+
+            removed.append(removed_item)
 
         hidden = []
         _hidden = d.pop("hidden")
@@ -132,6 +149,7 @@ class GitHubDeviceRequests:
         git_hub_device_requests = cls(
             pending=pending,
             added=added,
+            removed=removed,
             hidden=hidden,
             checked_at=checked_at,
             problem=problem,

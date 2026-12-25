@@ -9,6 +9,8 @@ public class DeviceRequestNotices : Object {
     private IGitHubSharingApi? github;
     private Gee.ArrayList<GitHubDeviceRequest> pending = new Gee.ArrayList<GitHubDeviceRequest>();
     private Gee.HashSet<string> told = new Gee.HashSet<string>();
+    private Gee.HashSet<string> known_removals = new Gee.HashSet<string>();
+    private bool read_once = false;
     private uint timer = 0;
     private bool checking = false;
     private uint generation = 0;
@@ -16,6 +18,8 @@ public class DeviceRequestNotices : Object {
     // Requests nobody has been told about yet.
     public signal void arrived(Gee.ArrayList<GitHubDeviceRequest> requests);
     public signal void changed();
+    // A device was removed while the app was open. Earlier ones are listed in Contributors.
+    public signal void removed(GitHubRemovedDevice device);
 
     public DeviceRequestNotices(IScheduler? scheduler = null) {
         this.scheduler = scheduler ?? new MainLoopScheduler();
@@ -29,6 +33,7 @@ public class DeviceRequestNotices : Object {
         stop();
         generation++;
         checking = false;
+        read_once = false;
         github = api as IGitHubSharingApi;
         if (github != null) {
             timer = start(scheduler, this);
@@ -78,6 +83,12 @@ public class DeviceRequestNotices : Object {
         }
         changed();
         if (fresh.size > 0) arrived(fresh);
+        var was_read = read_once;
+        read_once = true;
+        foreach (var device in found.removed) {
+            var key = "%s %s %s %lld".printf(device.project_id, device.login, device.device_name, device.removed_at);
+            if (known_removals.add(key) && was_read) removed(device);
+        }
     }
 
     private void stop() {

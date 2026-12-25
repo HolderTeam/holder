@@ -30,7 +30,7 @@ public class ToolboxPane : Object {
 
     public signal void error_reported(string title, string details);
     public signal void toast_requested(string message);
-    public signal void device_requests_arrived(string message);
+    public signal void device_news(string title, string message);
     public signal void flowboard_card_open_requested(string card_id);
     public signal void connections_card_open_requested(string card_id);
     public signal void tags_card_open_requested(string card_id);
@@ -79,7 +79,12 @@ public class ToolboxPane : Object {
         device_requests = new DeviceRequestNotices(scheduler);
         device_requests.changed.connect(() => { mark_device_requests(); });
         device_requests.arrived.connect((requests) => {
-            device_requests_arrived(GitHubSharingText.arrived(requests, project_name(requests[0].project_id)));
+            device_news("A device asks to join your project",
+                        GitHubSharingText.arrived(requests, project_name(requests[0].project_id)));
+        });
+        device_requests.removed.connect((device) => {
+            device_news("A device was removed",
+                        GitHubSharingText.lost_access(device, project_name(device.project_id)));
         });
         tool_adapters = new Gee.HashMap<string, IToolShellAdapter>();
         widget = new Gtk.Revealer();

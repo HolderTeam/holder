@@ -480,12 +480,12 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.set_activity_log_store(activity_log_store);
         toolbox.bind_connections_context(project_selection, card_store, card_selection);
         toolbox.bind_flowboard_controller(flowboard_controller);
-        toolbox.device_requests_arrived.connect((message) => {
+        toolbox.device_news.connect((title, message) => {
             add_toast(message);
             if (!is_active && application != null) {
-                var notice = new GLib.Notification("A device asks to join your project");
+                var notice = new GLib.Notification(title);
                 notice.set_body(message);
-                ((!) application).send_notification("device-requests", notice);
+                ((!) application).send_notification(null, notice);
             }
         });
         toolbox.git_project_pulled.connect((project_id) => {

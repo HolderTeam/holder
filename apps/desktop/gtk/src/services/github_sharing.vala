@@ -141,7 +141,20 @@ public class GitHubDeviceRequest : Object {
     }
 }
 
+// A device the daemon removed because its person can't push any more.
+public class GitHubRemovedDevice : Object {
+    public string project_id { get; construct; }
+    public string login { get; construct; }
+    public string device_name { get; construct; }
+    public int64 removed_at { get; construct; }
+
+    public GitHubRemovedDevice(string project_id, string login, string device_name, int64 removed_at) {
+        Object(project_id: project_id, login: login, device_name: device_name, removed_at: removed_at);
+    }
+}
+
 public class GitHubDeviceRequests : Object {
+    public Gee.ArrayList<GitHubRemovedDevice> removed = new Gee.ArrayList<GitHubRemovedDevice>();
     public Gee.ArrayList<GitHubDeviceRequest> pending = new Gee.ArrayList<GitHubDeviceRequest>();
     // Why the latest check couldn't finish; empty when it did.
     public string problem = "";

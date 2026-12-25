@@ -235,7 +235,7 @@ private void test_device_requests_are_sent_back_as_shown() {
              "\"key_fingerprint\":\"SHA256:x\",\"has_access\":false}," +
              "{\"project_id\":\"p1\",\"repository\":\"alice/notes\",\"issue_number\":4," +
              "\"author\":{\"account_id\":2,\"login\":\"bob\"},\"request\":null,\"key_fingerprint\":null,\"has_access\":false}]," +
-             "\"added\":[],\"hidden\":[{\"project_id\":\"p2\",\"repository\":\"alice/other\"}]," +
+             "\"added\":[],\"removed\":[{\"project_id\":\"p1\",\"repository\":\"alice/notes\",\"login\":\"dave\",\"device_name\":null,\"removed_at\":5}],\"hidden\":[{\"project_id\":\"p2\",\"repository\":\"alice/other\"}]," +
              "\"checked_at\":null,\"problem\":\"github_offline\"}");
     f.client.check_github_device_requests.begin((o, r) => {
         try { found = f.client.check_github_device_requests.end(r); } catch (Error e) { assert_not_reached(); }
@@ -244,6 +244,7 @@ private void test_device_requests_are_sent_back_as_shown() {
     wait_until(ref done);
     f.sent("POST", "/github/device-requests/check");
     assert(found.problem == "github_offline" && found.hidden_projects.contains("p2"));
+    assert(found.removed[0].login == "dave" && found.removed[0].device_name == "" && found.removed[0].removed_at == 5);
     assert(found.pending[0].device_name == "Bob's phone" && found.pending[1].request == null);
 
     done = false;

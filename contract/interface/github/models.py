@@ -257,6 +257,21 @@ class GitHubAddedDevice(Record):
     """When it was added, in seconds since the Unix epoch."""
 
 
+class GitHubRemovedDevice(Record):
+    """A device this daemon removed because its person can't push any more."""
+
+    project_id: str
+    """The project it was removed from."""
+    repository: str
+    """The project's repository."""
+    login: str | None
+    """Whose device it was; null when its key didn't say."""
+    device_name: str | None
+    """The device's name; null when it gave none."""
+    removed_at: Int64
+    """When it was removed, in seconds since the Unix epoch."""
+
+
 class GitHubHiddenRepository(Record):
     """A repository GitHub doesn't show the signed-in account, so its requests can't be found.
 
@@ -276,6 +291,8 @@ class GitHubDeviceRequests(Record):
     """Those waiting for the owner."""
     added: list[GitHubAddedDevice]
     """Those added without asking since the daemon started, the latest last."""
+    removed: list[GitHubRemovedDevice]
+    """Those removed since the daemon started, the latest last."""
     hidden: list[GitHubHiddenRepository]
     """Repositories whose requests can't be found."""
     checked_at: Int64 | None

@@ -13313,6 +13313,11 @@ components:
           type: array
           title: Added
           description: Those added without asking since the daemon started, the latest last.
+        removed:
+          items: {$ref: '#/components/schemas/GitHubRemovedDevice'}
+          type: array
+          title: Removed
+          description: Those removed since the daemon started, the latest last.
         hidden:
           items: {$ref: '#/components/schemas/GitHubHiddenRepository'}
           type: array
@@ -13332,7 +13337,7 @@ components:
           description: Why the latest check couldn't finish; null when it did.
       additionalProperties: false
       type: object
-      required: [pending, added, hidden, checked_at, problem]
+      required: [pending, added, removed, hidden, checked_at, problem]
       title: GitHubDeviceRequests
       description: Devices asking to join the projects the signed-in account administers, as last checked.
     GitHubDeviceRequestsResponse:
@@ -13477,6 +13482,29 @@ components:
     GitHubRemovalOutcome:
       type: string
       enum: [removed, is_owner, is_yourself, still_there, access_elsewhere, unconfirmed]
+    GitHubRemovedDevice:
+      properties:
+        project_id: {type: string, title: Project Id, description: The project it was removed from.}
+        repository: {type: string, title: Repository, description: The project's repository.}
+        login:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Login
+          description: Whose device it was; null when its key didn't say.
+        device_name:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Device Name
+          description: The device's name; null when it gave none.
+        removed_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Removed At, description: 'When it was removed, in seconds since the Unix epoch.'}
+      additionalProperties: false
+      type: object
+      required: [project_id, repository, login, device_name, removed_at]
+      title: GitHubRemovedDevice
+      description: A device this daemon removed because its person can't push any more.
     GitHubRepositoryAccess:
       type: string
       enum: [admin, write, read, not_visible, unknown]

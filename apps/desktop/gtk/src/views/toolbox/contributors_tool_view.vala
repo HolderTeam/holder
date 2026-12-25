@@ -42,6 +42,7 @@ public class ContributorsToolView : Object, IToolShellAdapter {
     private Gtk.ListBox leftover_list;
     private Gtk.ListBox devices_list;
     private Gtk.Label devices_note;
+    private Gtk.Label removed_note;
     private Gtk.Switch automatic_switch;
     private Gtk.Box actions_bar;
     private Gtk.Button refresh_btn;
@@ -489,6 +490,8 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         manage_box.append(devices_note);
         devices_list = row_list("Devices given access");
         manage_box.append(devices_list);
+        removed_note = dim_note("");
+        manage_box.append(removed_note);
 
         var automatic = new Gtk.ListBox() { selection_mode = Gtk.SelectionMode.NONE };
         automatic.add_css_class("boxed-list");
@@ -652,6 +655,16 @@ public class ContributorsToolView : Object, IToolShellAdapter {
             }
         }
         requests_list.set_visible(shown > 0);
+        var lost = new Gee.ArrayList<string>();
+        if (requests != null && project != null) {
+            foreach (var device in ((!) requests).removed) {
+                if (device.project_id == ((!) project).project_id) {
+                    lost.add(GitHubSharingText.lost_access(device, ((!) project).name));
+                }
+            }
+        }
+        removed_note.set_text(string.joinv("\n", lost.to_array()));
+        removed_note.set_visible(lost.size > 0);
         string text;
         if (requests == null) {
             text = loading ? "Checking…" : "Not checked yet.";

@@ -390,6 +390,9 @@ int requests(const holder::core::Paths& paths, const Options& options) {
     text += '\n';
   }
   if (found.at("pending").empty()) text = "No devices are waiting.\n";
+  for (const auto& device : found.at("removed"))
+    text += "Removed " + said(device, "device_name", "a device") + " (" +
+            said(device, "login", "unknown") + "), as they can't push any more.\n";
   if (!found.at("hidden").empty())
     text += "GitHub doesn't show the repository to this account. If it's yours, install Holder's "
             "GitHub App on it.\n";

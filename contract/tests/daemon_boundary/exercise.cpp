@@ -60,7 +60,12 @@ GitHubSignIn cancel_github_sign_in(GitHubSharing*, std::string attempt_id) {
 }
 GitHubDeviceRequests list_github_device_requests(GitHubSharing*, std::optional<std::string> project_id) {
   assert(project_id == "p");
-  return {{{"p", "alice/notes", 3, {2, "bob"}, std::nullopt, std::nullopt, false}}, {}, {}, 1, std::nullopt};
+  return {{{"p", "alice/notes", 3, {2, "bob"}, std::nullopt, std::nullopt, false}},
+          {},
+          {{"p", "alice/notes", "bob", std::nullopt, 5}},
+          {},
+          1,
+          std::nullopt};
 }
 GitHubDeviceRequests check_github_device_requests(GitHubSharing*) { return {}; }
 GitHubProjectSharing get_project_github_sharing(GitHubSharing*, holder::platform::Db&, std::string) {
@@ -769,6 +774,7 @@ int main() {
   const auto removal = github("DELETE", "/projects/p/github/contributors/2");
   assert(removal.status == 409 && removal.body["error"]["code"] == "github_sign_in_required");
   assert(github("GET", "/github/device-requests?project_id=p").body["data"]["pending"][0]["request"].is_null());
+  assert(github("GET", "/github/device-requests?project_id=p").body["data"]["removed"][0]["removed_at"] == 5);
   const auto approve = "/projects/p/github/device-requests/3/approve";
   const auto approved = github("POST", approve, R"({"author_id":2,"request":{"public_key":"key"}})");
   assert(approved.status == 200 && approved.body["data"]["outcome"] == "added");

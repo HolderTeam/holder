@@ -20,7 +20,9 @@ Someone can also send you their request in a message or a file. Choose **Add fro
 
 ## Devices that can still sync
 
-A device is listed here when its owner is no longer a contributor, for example because you removed them on GitHub's own site. Choose **Remove** to stop it syncing.
+A device is listed here when its owner is no longer a contributor, for example because you removed them on GitHub's own site. Choose **Remove** to stop it syncing now.
+
+Holder removes these by itself too, once it has seen for a few minutes that the person can't push. It checks about every half hour while it runs, and tells you what it removed. Anyone you let back in has to ask for their device to be added again.
 
 ## Devices given access
 

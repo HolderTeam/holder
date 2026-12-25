@@ -1,6 +1,7 @@
 #include "github/DeviceRequestMonitor.h"
 
 #include "api/support/Time.h"
+#include "core/ActivityTracker.h"
 #include "github/DeviceApproval.h"
 #include "message/DeviceRequestText.h"
 #include "message/HolderMessage.h"
@@ -16,8 +17,13 @@
 namespace holder::github {
 namespace {
 
+using holder::contract::DeviceKeyOwner;
+
 constexpr int kCheckIntervalSeconds = 300;
-constexpr std::size_t kMaxAdded = 50;
+constexpr std::size_t kMaxListed = 50;
+// Each account with a device is asked about, so less often than requests.
+constexpr int kLostCheckSeconds = 1800;
+constexpr int kLostConfirmSeconds = 240;
 
 } // namespace
 
@@ -95,6 +101,8 @@ int DeviceRequestMonitor::check() {
     // What another account could see and had done isn't this one's.
     account_id_ = client->account_id;
     left_open_.clear();
+    next_lost_check_.clear();
+    lost_since_.clear();
     std::lock_guard lock(state_mutex_);
     state_ = {};
     state_.account_id = account_id_;
@@ -117,7 +125,11 @@ int DeviceRequestMonitor::check() {
         auto found = check_project(client->client, project_id, repository);
         std::ranges::move(found.pending, std::back_inserter(pending));
         if (found.hidden) hidden.push_back({project_id, repository});
-        if (found.stopped) failed(repository, *found.stopped);
+        if (found.stopped) {
+          failed(repository, *found.stopped);
+        } else if (found.manages) {
+          remove_lost_devices(client->client, project_id, repository);
+        }
         continue;
       } catch (const GitHubError& error) {
         failed(repository, error);
@@ -151,6 +163,7 @@ DeviceRequestMonitor::ProjectCheck DeviceRequestMonitor::check_project(
   const auto access = client.repository_info(repository).access;
   check.hidden = access == RepositoryAccess::NotVisible;
   if (access != RepositoryAccess::Admin) return check;
+  check.manages = true;
   const bool automatic = settings_.automatic_approval(project_id, repository);
   for (const auto& issue : client.open_issues(repository, holder::message::kDeviceRequestLabel)) {
     PendingRequest request{project_id, repository, issue.number, issue.author, std::nullopt};
@@ -171,6 +184,55 @@ DeviceRequestMonitor::ProjectCheck DeviceRequestMonitor::check_project(
     check.stopped = error;
   }
   return check;
+}
+
+void DeviceRequestMonitor::remove_lost_devices(
+    GitHubClient& client,
+    const std::string& project_id,
+    const std::string& repository
+) {
+  const auto name = lower(repository);
+  const auto now = options_.now();
+  const auto here = [&](const auto& seen) {
+    return seen.first.first == name;
+  };
+  const auto next = next_lost_check_.find(name);
+  if (next != next_lost_check_.end() && now < next->second &&
+      std::ranges::none_of(lost_since_, here))
+    return;
+  try {
+    const auto lost = devices_still_syncing(client, repository);
+    next_lost_check_[name] = now + kLostCheckSeconds;
+    std::erase_if(lost_since_, [&](const auto& seen) {
+      return here(seen) &&
+             std::ranges::find(lost, seen.first.second, &DeviceKeyOwner::deploy_key_id) ==
+                 lost.end();
+    });
+    for (const auto& device : lost) {
+      const std::pair key(name, device.deploy_key_id);
+      if (now - lost_since_.try_emplace(key, now).first->second < kLostConfirmSeconds) continue;
+      // A daemon started with --idle-exit must not stop between the key and its record.
+      const auto activity_scope = holder::core::activity().begin();
+      const auto outcome = remove_leftover_device(
+          client,
+          repository,
+          device.deploy_key_id,
+          options_.records(project_id)
+      );
+      if (outcome == LeftoverRemoval::StillThere) continue; // the next check tries again
+      lost_since_.erase(key);
+      if (outcome != LeftoverRemoval::Removed && outcome != LeftoverRemoval::NotForgotten) continue;
+      spdlog::info("removed a device from {}: its person can't push any more", repository);
+      std::lock_guard lock(state_mutex_);
+      state_.removed.push_back(
+          {project_id, repository, device.deploy_key_id, device.login, device.device_name, now}
+      );
+      if (state_.removed.size() > kMaxListed) state_.removed.erase(state_.removed.begin());
+    }
+  } catch (const std::exception& error) {
+    // What's left is found again by the next check.
+    spdlog::warn("couldn't check {} for devices to remove: {}", repository, error.what());
+  }
 }
 
 bool DeviceRequestMonitor::approved(
@@ -229,7 +291,7 @@ bool DeviceRequestMonitor::approved(
         pending.request->device_name,
         options_.now(),
     });
-    if (state_.added.size() > kMaxAdded) state_.added.erase(state_.added.begin());
+    if (state_.added.size() > kMaxListed) state_.added.erase(state_.added.begin());
     return approval.status == ApprovalStatus::Added;
   } catch (const GitHubError& error) {
     if (stops_everything(error.kind)) stopped = error;

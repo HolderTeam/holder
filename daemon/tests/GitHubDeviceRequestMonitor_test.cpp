@@ -52,6 +52,8 @@ struct Fixture {
   std::map<std::string, std::vector<json>> issues;
   std::map<std::string, json> keys; // by repository, each a list
   std::string requester = "bob";
+  std::string bob_can = "write";
+  std::vector<long long> forgotten;
   std::map<std::string, github::HttpResponse> failures; // by "METHOD /path", without its query
   std::string edited_at; // empty for never
   std::vector<std::string> requests;
@@ -82,9 +84,14 @@ struct Fixture {
         return ok({{"permissions", {{"admin", level == "admin"}, {"push", level != "read"}}}});
       if (name == "GET " + base + "/issues") return ok(issues[repo]);
       if (name == "GET " + base + "/collaborators/bob/permission")
-        return ok({{"permission", "write"}});
+        return ok({{"permission", bob_can}});
       auto& on_repo = keys.try_emplace(repo, json::array()).first->second;
       if (name == "GET " + base + "/keys") return ok(on_repo);
+      for (const auto& key : on_repo)
+        if (name == "DELETE " + base + "/keys/" + std::to_string(key["id"].get<int>())) {
+          std::erase(on_repo.get_ref<json::array_t&>(), json(key));
+          return {204, "", {}, false};
+        }
       if (name == "POST " + base + "/keys") {
         const auto asked = json::parse(request.body);
         for (const auto& key : on_repo)
@@ -131,6 +138,17 @@ struct Fixture {
              [this](const std::string& project_id, const contract::ProjectDevice& device, std::optional<long long>) {
                if (record_fails) throw std::runtime_error("project is locked");
                recorded.emplace_back(project_id, device);
+             },
+         .records =
+             [this](const std::string&) {
+               return github::DeviceRecords{
+                   [] {
+                     return std::vector<contract::ProjectDevice>();
+                   },
+                   [this](long long id) {
+                     forgotten.push_back(id);
+                   }
+               };
              },
          .now =
              [this] {
@@ -353,6 +371,82 @@ TEST_CASE("Automatic approval adds devices where it is on", "[github][requests]"
     CHECK(monitor.requests().added.size() == 1);
     CHECK(monitor.requests().pending.size() == 2);
     CHECK_FALSE(monitor.requests().problem.has_value());
+  }
+}
+
+TEST_CASE("Devices of people who can't push any more are removed", "[github][requests]") {
+  Fixture f;
+  const auto title = [](long long id, const std::string& login) {
+    return contract::describe_device_key(
+               {{kKey, "Phone", std::nullopt}, "alice/notes", contract::GitHostAccount{id, login}}
+    ).title;
+  };
+  f.keys["alice/notes"] = json::array(
+      {{{"id", 10}, {"title", title(2, "bob")}, {"key", kKey}},
+       {{"id", 11}, {"title", "Build server"}, {"key", "ssh-ed25519 other"}}}
+  );
+  const std::string gone = "DELETE /repos/alice/notes/keys/10";
+  const std::string asked = "GET /repos/alice/notes/collaborators/bob/permission";
+  auto monitor = f.monitor();
+  monitor.check();
+  CHECK(f.count(gone) == 0);
+  monitor.check();
+  CHECK(f.count(asked) == 1); // not at every check
+  f.clock += 1800;
+  f.bob_can = "read";
+  monitor.check();
+  f.clock += 10; // such as someone pressing Refresh
+  monitor.check();
+  CHECK(f.count(gone) == 0);
+
+  SECTION("once a later check agrees") {
+    f.clock += 300;
+    monitor.check();
+    CHECK(f.count(gone) == 1);
+    CHECK(f.forgotten == std::vector<long long>{10});
+    REQUIRE(f.keys["alice/notes"].size() == 1); // never one Holder didn't add
+    const auto removed = monitor.requests().removed;
+    REQUIRE(removed.size() == 1);
+    CHECK(removed[0].project_id == "p1");
+    CHECK(removed[0].login == "bob");
+    CHECK(removed[0].device_name == "Phone");
+    CHECK(removed[0].removed_at == f.clock);
+    f.clock += 1800;
+    monitor.check();
+    CHECK(f.count(gone) == 1);
+  }
+  SECTION("unless they can again") {
+    f.bob_can = "write";
+    f.clock += 300;
+    monitor.check();
+    f.bob_can = "none";
+    f.clock += 1800;
+    monitor.check(); // so the wait starts again
+    CHECK(f.count(gone) == 0);
+  }
+  SECTION("unless GitHub can't say") {
+    f.failures[asked] = {500, "", {}, false};
+    f.clock += 300;
+    monitor.check();
+    CHECK(f.count(gone) == 0);
+    CHECK(monitor.requests().removed.empty());
+  }
+  SECTION("and tried again when GitHub fails") {
+    f.failures[gone] = {500, "", {}, false};
+    f.clock += 300;
+    monitor.check();
+    CHECK(monitor.requests().removed.empty());
+    CHECK(f.forgotten.empty());
+    f.failures.clear();
+    f.clock += 300;
+    monitor.check();
+    CHECK(monitor.requests().removed.size() == 1);
+  }
+  SECTION("only by the repository's admin") {
+    f.access["alice/notes"] = "write";
+    f.clock += 300;
+    monitor.check();
+    CHECK(f.count(gone) == 0);
   }
 }
 

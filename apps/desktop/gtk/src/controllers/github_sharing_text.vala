@@ -237,6 +237,12 @@ public class GitHubSharingText : Object {
             : "%s asks to add %s.".printf(request.author_login, device_label(request.device_name));
     }
 
+    public static string lost_access(GitHubRemovedDevice device, string project_name) {
+        var who = device.login != "" ? device.login : "its owner";
+        return "Removed %s from %s, as %s can't push to it any more.".printf(
+            device_label(device.device_name), project_name != "" ? project_name : "a project", who);
+    }
+
     // Tells the owner about requests that have just come in, wherever they are in the app.
     public static string arrived(Gee.ArrayList<GitHubDeviceRequest> requests, string project_name) {
         if (requests.size == 1) {

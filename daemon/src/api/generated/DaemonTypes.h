@@ -83,6 +83,14 @@ struct GitHubAddedDevice {
   long long added_at{};
 };
 
+struct GitHubRemovedDevice {
+  std::string project_id{};
+  std::string repository{};
+  std::optional<std::string> login{};
+  std::optional<std::string> device_name{};
+  long long removed_at{};
+};
+
 struct GitHubHiddenRepository {
   std::string project_id{};
   std::string repository{};
@@ -91,6 +99,7 @@ struct GitHubHiddenRepository {
 struct GitHubDeviceRequests {
   std::vector<holder::api::GitHubPendingRequest> pending{};
   std::vector<holder::api::GitHubAddedDevice> added{};
+  std::vector<holder::api::GitHubRemovedDevice> removed{};
   std::vector<holder::api::GitHubHiddenRepository> hidden{};
   std::optional<long long> checked_at{};
   std::optional<std::string> problem{};

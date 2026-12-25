@@ -276,6 +276,15 @@ GitHubDeviceRequests device_requests(
           std::move(device.device_name),
           device.added_at,
       });
+  for (auto& device : found.removed)
+    if (wanted(device))
+      result.removed.push_back({
+          std::move(device.project_id),
+          std::move(device.repository),
+          std::move(device.login),
+          std::move(device.device_name),
+          device.removed_at,
+      });
   for (auto& hidden : found.hidden)
     if (wanted(hidden))
       result.hidden.push_back({std::move(hidden.project_id), std::move(hidden.repository)});

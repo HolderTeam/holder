@@ -210,6 +210,27 @@ holder::github::DeviceRequestMonitorOptions device_request_options(
       spdlog::warn("couldn't remove the record of a replaced device key: {}", error.what());
     }
   };
+  options.records = [db_path](const std::string& project_id) {
+    const auto with_project = [db_path](const auto& use) {
+      holder::platform::Db db;
+      db.open(db_path, holder::platform::DbOpen::ExistingOnly);
+      holder::index::FtsIndexer fts(db);
+      holder_context context(db, fts);
+      return use(context);
+    };
+    return holder::github::DeviceRecords{
+        [=] {
+          return with_project([&](holder_context& context) {
+            return holder::contract::list_project_devices(context, project_id);
+          });
+        },
+        [=](long long deploy_key_id) {
+          with_project([&](holder_context& context) {
+            holder::contract::remove_project_device(context, project_id, deploy_key_id);
+          });
+        },
+    };
+  };
   return options;
 }
 
