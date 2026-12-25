@@ -2,6 +2,7 @@
 
 #include "ai/AiThreadStateDurability.h"
 #include "api/support/CloudClient.h"
+#include "text/Unicode.h"
 
 #include <nlohmann/json.hpp>
 #include <sqlite3.h>
@@ -32,7 +33,10 @@ void throw_sqlite(sqlite3* db, const std::string& msg) {
 
 std::string truncate_bytes_tail(const std::string& text, size_t max_bytes) {
   if (text.size() <= max_bytes) return text;
-  return text.substr(text.size() - max_bytes);
+  auto start = text.size() - max_bytes;
+  while (start < text.size() && (static_cast<unsigned char>(text[start]) & 0xc0) == 0x80)
+    ++start;
+  return text.substr(start);
 }
 
 std::string trim_ascii(std::string s) {
@@ -274,11 +278,11 @@ std::string build_compacted_context(
   std::string out = prefix + tail;
   if (out.size() > max_bytes) {
     if (prefix.size() >= max_bytes) {
-      out = prefix.substr(0, max_bytes);
+      out = holder::text::utf8_prefix(prefix, max_bytes);
     } else {
       const size_t keep_tail = max_bytes - prefix.size();
       if (tail.size() > keep_tail) {
-        tail = tail.substr(tail.size() - keep_tail);
+        tail = truncate_bytes_tail(tail, keep_tail);
       }
       out = prefix + tail;
     }

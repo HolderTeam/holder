@@ -14,6 +14,7 @@
 
 #include <any>
 #include <array>
+#include <catch2/generators/catch_generators.hpp>
 #include <fstream>
 
 namespace http = boost::beast::http;
@@ -42,24 +43,47 @@ TEST_CASE(
   );
   int model_lists = 0;
   int runs = 0;
-  const PlanClient plan(
-      [&](const auto&, const auto& token, const auto& body, const auto& receive, const auto*) {
-        CHECK(token == "session-token");
-        if (!body) {
-          ++model_lists;
-          receive(
-              200,
-              R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
-          );
-        } else {
-          ++runs;
-          CHECK(nlohmann::json::parse(*body).at("model") == "selected");
-          receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\"}\n\n");
-          receive(200, "data: {\"type\":\"response.completed\"}\n\n");
-        }
-        return 200;
-      }
-  );
+  const bool oversized = GENERATE(false, true);
+  std::string context = "older marker ";
+  if (oversized) {
+    for (int i = 0; i < 50000; ++i)
+      context += "\xe7\x95\x8c";
+  } else {
+    context += std::string(40000, 'x');
+  }
+  context += " recent marker";
+  constexpr std::string_view delta_event =
+      "data: {\"type\":\"response.output_text.delta\",\"delta\":\"reply\xe7\x95\x8c\xc3\xa9\"}\n\n";
+  constexpr int deltas = 1600;
+  const PlanClient plan([&](const auto&,
+                            const auto& token,
+                            const auto& body,
+                            const auto& receive,
+                            const auto*,
+                            const auto&) {
+    CHECK(token == "session-token");
+    if (!body) {
+      ++model_lists;
+      receive(
+          200,
+          R"({"models":[{"visibility":"list","slug":"selected","display_name":"Selected"}]})"
+      );
+    } else {
+      ++runs;
+      const nlohmann::json request = nlohmann::json::parse(*body);
+      CHECK(request.at("model") == "selected");
+      const auto input = request.at("input").at(0).at("content").get<std::string>();
+      CHECK(input.starts_with("Test\n\nContext:\n"));
+      CHECK(input.find("recent marker") != input.npos);
+      CHECK((input.find("older marker") != input.npos) == !oversized);
+      CHECK(input.size() > 24000);
+      CHECK(input.size() <= 128000);
+      for (int index = 0; index < deltas; ++index)
+        receive(200, delta_event);
+      receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+    }
+    return 200;
+  });
   SessionManager sessions(std::move(store), OAuthClient{}, plan);
   auto streams = std::make_shared<support::SseRegistry>(1);
   boost::asio::io_context io;
@@ -72,7 +96,8 @@ TEST_CASE(
   const AiRunCreateRequest request{
       .prompt = "Test",
       .provider = "chadjeopardy",
-      .cloud_auth = "plan"
+      .cloud_auth = "plan",
+      .context = nlohmann::json{{"content", context}}
   };
   CHECK(routes::ai::runs::execute_ai_run(
             request,
@@ -94,17 +119,44 @@ TEST_CASE(
   const auto run = holder::ai::AiRunRepo(db).get(run_id);
   REQUIRE(run);
   CHECK(run->status == "completed");
-  const auto replay = support::get_run_event_stream(run_id);
+  const auto replay = support::read_run_events(run_id, "");
   REQUIRE(replay);
+  CHECK_FALSE(replay->truncated);
+  REQUIRE(replay->events.size() >= 2);
+  CHECK(replay->events.front().name == "run_started");
+  CHECK(replay->events.back().name == "done");
   int chunks = 0;
+  std::string answer;
+  std::string first_chunk_id;
+  std::size_t first_chunk_bytes = 0;
   for (const auto& event : replay->events) {
     if (event.name == "chunk") {
       ++chunks;
-      CHECK(event.data.at("delta") == "reply");
+      const auto delta = event.data.at("delta").get<std::string>();
+      if (first_chunk_id.empty()) {
+        first_chunk_id = event.id;
+        first_chunk_bytes = delta.size();
+      }
+      answer += delta;
     }
   }
-  CHECK(chunks == 1);
+  std::string expected;
+  for (int index = 0; index < deltas; ++index)
+    expected += "reply\xe7\x95\x8c\xc3\xa9";
+  CHECK(answer == expected);
+  CHECK(chunks < 512);
   CHECK(replay->finished);
+
+  REQUIRE_FALSE(first_chunk_id.empty());
+  const auto resumed = support::read_run_events(run_id, first_chunk_id);
+  REQUIRE(resumed);
+  CHECK_FALSE(resumed->resync_required);
+  CHECK(resumed->finished);
+  std::string suffix;
+  for (const auto& event : resumed->events) {
+    if (event.name == "chunk") suffix += event.data.at("delta").get<std::string>();
+  }
+  CHECK(suffix == expected.substr(first_chunk_bytes));
 }
 
 TEST_CASE(

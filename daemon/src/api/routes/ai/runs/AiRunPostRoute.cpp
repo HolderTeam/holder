@@ -47,6 +47,10 @@ bool is_terminal(support::RunEventConstructor make) {
 
 namespace http = boost::beast::http;
 
+// The account model list does not supply a context limit. Use an estimated input
+// budget for plan runs separately from API-key rate limits.
+constexpr long long kPlanInputBudget = 32000;
+
 // Persist failure before closing a stream if execution throws after HTTP headers.
 struct RunStreamCompletion {
   holder::ai::AiRunRepo& repo;
@@ -555,7 +559,8 @@ RouteDispatchResult execute_cloud_post_path(
           run.run_id,
           daemon_events::make_run_started,
           {.status = "started", .created_at = run.created_at},
-          false
+          false,
+          plan ? support::RunEventRetention::ProviderPlan : support::RunEventRetention::Standard
       );
 
       channel->activate();
@@ -859,9 +864,10 @@ RouteDispatchResult execute_cloud_post_path(
                                       );
 
         const long long prompt_tokens = support::estimate_tokens_from_text(prompt);
-        const long long model_input_budget = (candidate->tpm > 0)
-                                                 ? std::max(256LL, (candidate->tpm * 7) / 10)
-                                                 : 6000LL;
+        const long long api_key_input_budget = candidate->tpm > 0
+                                                   ? std::max(256LL, (candidate->tpm * 7) / 10)
+                                                   : 6000LL;
+        const long long model_input_budget = plan ? kPlanInputBudget : api_key_input_budget;
         const long long context_budget = std::max(0LL, model_input_budget - prompt_tokens - 64LL);
         bool compacted = false;
         bool used_summary = false;
