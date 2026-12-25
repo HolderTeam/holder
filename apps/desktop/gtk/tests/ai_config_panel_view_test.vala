@@ -994,9 +994,9 @@ private void test_provider_plan_sign_in_and_account_actions() {
     var view = new HolderLinux.AiConfigPanelView(browser, scheduler);
     view.set_api_client(api);
     refresh_view(view);
-    assert(collect_widget_text(view.widget).contains("OpenAI API key"));
+    assert(collect_widget_text(view.widget).contains("API Key"));
     assert(find_button_with_label(view.widget, "Save Key") != null);
-    var connect = (!) find_button_with_label(view.widget, "Continue with ChatGPT");
+    var connect = (!) find_button_with_label(view.widget, "Sign in with ChatGPT");
     assert(wait_for_condition(() => connect.get_sensitive()));
     connect.clicked();
     assert(wait_for_condition(() => browser.last_uri == api.sign_in_url));

@@ -31,8 +31,8 @@ internal class AiProviderPlanView : Object {
         this.launcher = launcher;
         this.scheduler = scheduler;
         root = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
-        var title = new Gtk.Label("ChatGPT plan") { xalign = 0.0f };
-        title.add_css_class("heading");
+        var title = new Gtk.Label("OAuth") { xalign = 0.0f };
+        title.add_css_class("caption-heading");
         root.append(title);
         status = new Gtk.Label("") { xalign = 0.0f, wrap = true };
         status.add_css_class("dim-label");
@@ -41,7 +41,7 @@ internal class AiProviderPlanView : Object {
         root.append(accounts);
 
         var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-        sign_in_button = new Gtk.Button.with_label("Continue with ChatGPT");
+        sign_in_button = new Gtk.Button.with_label("Sign in with ChatGPT");
         bind_click(sign_in_button, this, (view) => view.start.begin(null, null));
         actions.append(sign_in_button);
         recover_button = new Gtk.Button.with_label("Set Aside Sign-in Data");
