@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -89,6 +90,7 @@ fun RecoverProjectScreen(
     val pinField = rememberTextFieldState()
     val pin = pinField.text.toString()
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     // Typing the PIN or the key brings up the keyboard: keep Import in view above it.
     val importButtonView = remember { BringIntoViewRequester() }
     var typing by remember { mutableStateOf(false) }
@@ -307,6 +309,9 @@ fun RecoverProjectScreen(
                 onClick = {
                     if (!isBusy) {
                         isBusy = true
+                        // What comes next shows below, where the keyboard would cover it.
+                        focusManager.clearFocus()
+                        keyboard?.hide()
                         error = null
                         result = null
                         githubOwnerRepo = null
