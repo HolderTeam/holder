@@ -918,6 +918,152 @@ private void test_a_model_save_that_finishes_after_the_api_changed_does_not_upda
     assert(!announced.contains("Saved local model preferences."));
 }
 
+private class FakePlanApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi {
+    public string? account_requested = null;
+    public string? mode_requested = null;
+    public string sign_in_url = "https://auth.openai.com/api/accounts/authorize?state=example";
+    public int cancellations = 0;
+    public bool complete = false;
+    public bool fail_next_check = false;
+    public bool recovery_required = false;
+    public bool connected = false;
+    public bool allows_plan_use = false;
+    private const string ACCOUNT = "issued-client";
+    private const string ATTEMPT = "pending-attempt";
+
+    public async Gee.ArrayList<HolderLinux.AiProviderAccount> list_provider_accounts(string provider) throws Error {
+        assert(provider == "chadjeopardy");
+        if (recovery_required) throw new HolderLinux.AiProviderSessionError.RECOVERY_REQUIRED("Missing key.");
+        var result = new Gee.ArrayList<HolderLinux.AiProviderAccount>();
+        if (connected) {
+            result.add(new HolderLinux.AiProviderAccount(
+                ACCOUNT, "person@example.test", true, allows_plan_use, false
+            ));
+        }
+        return result;
+    }
+
+    public async HolderLinux.AiProviderSignIn start_provider_sign_in(string provider, string? account,
+                                                                     string? mode) throws Error {
+        assert(provider == "chadjeopardy");
+        account_requested = account;
+        mode_requested = mode;
+        recovery_required = false;
+        return new HolderLinux.AiProviderSignIn(ATTEMPT, "pending", sign_in_url, "");
+    }
+
+    public async HolderLinux.AiProviderSignIn get_provider_sign_in(string provider,
+                                                                   string attempt) throws Error {
+        assert(provider == "chadjeopardy" && attempt == ATTEMPT);
+        if (fail_next_check) {
+            fail_next_check = false;
+            throw new IOError.FAILED("Daemon is busy.");
+        }
+        if (!complete) return new HolderLinux.AiProviderSignIn(ATTEMPT, "pending", sign_in_url, "");
+        connected = true;
+        return new HolderLinux.AiProviderSignIn(ATTEMPT, "connected", "", "");
+    }
+
+    public async HolderLinux.AiProviderSignIn cancel_provider_sign_in(string provider,
+                                                                      string attempt) throws Error {
+        assert(provider == "chadjeopardy" && attempt == ATTEMPT);
+        cancellations++;
+        return new HolderLinux.AiProviderSignIn(ATTEMPT, "cancelled", "", "Sign-in was cancelled.");
+    }
+
+    public async Gee.ArrayList<HolderLinux.AiProviderAccount> select_provider_account(string provider,
+                                                                                     string account) throws Error {
+        assert(account == ACCOUNT);
+        return yield list_provider_accounts(provider);
+    }
+
+    public async HolderLinux.AiProviderDisconnect disconnect_provider_account(string provider,
+                                                                              string account) throws Error {
+        assert(account == ACCOUNT);
+        connected = false;
+        return new HolderLinux.AiProviderDisconnect(yield list_provider_accounts(provider), false);
+    }
+}
+
+private void test_provider_plan_sign_in_and_account_actions() {
+    var scheduler = new TestScheduler();
+    var browser = new FakeUriLauncher();
+    var api = new FakePlanApi();
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+
+    var view = new HolderLinux.AiConfigPanelView(browser, scheduler);
+    view.set_api_client(api);
+    refresh_view(view);
+    assert(collect_widget_text(view.widget).contains("OpenAI API key"));
+    assert(find_button_with_label(view.widget, "Save Key") != null);
+    var connect = (!) find_button_with_label(view.widget, "Continue with ChatGPT");
+    assert(wait_for_condition(() => connect.get_sensitive()));
+    connect.clicked();
+    assert(wait_for_condition(() => browser.last_uri == api.sign_in_url));
+    assert(scheduler.pending_with_delay(1000) == 1);
+
+    // A daemon retry may replace the authorization URL during the same attempt.
+    api.sign_in_url += "-replacement";
+    assert(scheduler.run_due(1000) == 1);
+    assert(wait_for_condition(() => browser.launch_calls == 2 && browser.last_uri == api.sign_in_url));
+
+    // A failed check waits for the user, and its error goes away once a check succeeds.
+    api.fail_next_check = true;
+    assert(scheduler.run_due(1000) == 1);
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("Daemon is busy.")));
+    assert(scheduler.pending_with_delay(1000) == 0);
+    ((!) find_button_with_label(view.widget, "Check Sign-in")).clicked();
+    assert(wait_for_condition(() => scheduler.pending_with_delay(1000) == 1));
+    assert(!collect_widget_text(view.widget).contains("Daemon is busy."));
+    assert(collect_widget_text(view.widget).contains("Finish signing in in your browser."));
+    assert(browser.launch_calls == 2);
+
+    api.complete = true;
+    assert(scheduler.run_due(1000) == 1);
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("person@example.test")));
+    assert(collect_widget_text(view.widget).contains("Plan access not granted"));
+
+    ((!) find_button_with_label(view.widget, "Enable Plan Access")).clicked();
+    assert(wait_for_condition(() => api.account_requested == "issued-client" && api.mode_requested == "consent"
+        && scheduler.pending_with_delay(1000) == 1));
+    ((!) find_button_with_label(view.widget, "Cancel Sign-in")).clicked();
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("Sign-in was cancelled.")));
+    assert(api.cancellations == 1 && scheduler.pending_with_delay(1000) == 0);
+    assert(wait_for_condition(() => ((!) find_button_with_label(view.widget, "Disconnect")).is_sensitive()));
+
+    ((!) find_button_with_label(view.widget, "Disconnect")).clicked();
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("Disconnected locally.")));
+    ((!) find_button_with_label(view.widget, "Manage Usage")).clicked();
+    assert(browser.last_uri == "https://chatgpt.com/settings/usage");
+
+    // A subsequent panel refresh picks up an account created by another client.
+    api.connected = true;
+    api.allows_plan_use = true;
+    refresh_view(view);
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("Active account • Plan access granted")));
+}
+
+private void test_provider_plan_recovery_and_unsafe_browser_url() {
+    var scheduler = new TestScheduler();
+    var browser = new FakeUriLauncher();
+    var api = new FakePlanApi();
+    api.recovery_required = true;
+    api.sign_in_url = "https://auth.openai.com@other.example/authorize";
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+
+    var view = new HolderLinux.AiConfigPanelView(browser, scheduler);
+    view.set_api_client(api);
+    refresh_view(view);
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("sign-in data is unreadable")));
+    ((!) find_button_with_label(view.widget, "Set Aside Sign-in Data")).clicked();
+    assert(api.mode_requested == "recover");
+    assert(browser.launch_calls == 0);
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains("invalid sign-in address")));
+    assert(scheduler.pending_with_delay(1000) == 1);
+    view.set_api_client(null);
+    assert(scheduler.pending_with_delay(1000) == 0);
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -950,6 +1096,8 @@ public static int main(string[] args) {
     Test.add_func("/ai_config_panel_view/api_replaced_mid_refresh", test_a_refresh_for_a_replaced_api_does_not_render_its_answer);
     Test.add_func("/ai_config_panel_view/api_change_drops_pending_save", test_a_model_choice_waiting_to_be_saved_is_dropped_when_the_api_changes);
     Test.add_func("/ai_config_panel_view/api_change_during_save", test_a_model_save_that_finishes_after_the_api_changed_does_not_update_the_view);
+    Test.add_func("/ai_config_panel_view/plan_account_actions", test_provider_plan_sign_in_and_account_actions);
+    Test.add_func("/ai_config_panel_view/plan_recovery_and_url_validation", test_provider_plan_recovery_and_unsafe_browser_url);
     return Test.run();
 }
 

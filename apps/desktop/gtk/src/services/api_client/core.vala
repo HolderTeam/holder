@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -477,6 +477,32 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
             strong_model,
             deep_model
         );
+    }
+
+    public async Gee.ArrayList<AiProviderAccount> list_provider_accounts(string provider) throws Error {
+        return yield ApiClientAiEndpoints.list_provider_accounts(this, provider);
+    }
+
+    public async AiProviderSignIn start_provider_sign_in(string provider, string? account,
+                                                         string? mode) throws Error {
+        return yield ApiClientAiEndpoints.start_provider_sign_in(this, provider, account, mode);
+    }
+
+    public async AiProviderSignIn get_provider_sign_in(string provider, string attempt) throws Error {
+        return yield ApiClientAiEndpoints.get_provider_sign_in(this, provider, attempt);
+    }
+
+    public async AiProviderSignIn cancel_provider_sign_in(string provider, string attempt) throws Error {
+        return yield ApiClientAiEndpoints.cancel_provider_sign_in(this, provider, attempt);
+    }
+
+    public async Gee.ArrayList<AiProviderAccount> select_provider_account(string provider,
+                                                                          string account) throws Error {
+        return yield ApiClientAiEndpoints.select_provider_account(this, provider, account);
+    }
+
+    public async AiProviderDisconnect disconnect_provider_account(string provider, string account) throws Error {
+        return yield ApiClientAiEndpoints.disconnect_provider_account(this, provider, account);
     }
 
     public async Gee.ArrayList<AiProviderCredentialState> list_ai_provider_credentials() throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

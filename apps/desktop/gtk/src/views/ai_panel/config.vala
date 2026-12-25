@@ -3,6 +3,7 @@ namespace HolderLinux {
 public class AiConfigPanelView : Object {
     private IHolderApi? api_client = null;
     private IUriLauncher uri_launcher;
+    private AiProviderPlanView plan_view;
 
     private Gtk.Label status_label;
     private Gtk.ListBox runners_list;
@@ -52,12 +53,14 @@ public class AiConfigPanelView : Object {
     public AiConfigPanelView(IUriLauncher? uri_launcher = null, IScheduler? scheduler = null) {
         this.uri_launcher = uri_launcher ?? new AppInfoUriLauncher();
         this.scheduler = scheduler ?? new MainLoopScheduler();
+        plan_view = new AiProviderPlanView(this.uri_launcher, this.scheduler);
         widget = build_ui();
         set_idle_state(AiConfigPresenter.CONNECT_MESSAGE);
     }
 
     public void set_api_client(IHolderApi? api) {
         api_client = api;
+        plan_view.set_api(api as IAiProviderSessionApi);
         // A load still running for the previous API must not render into this one, and a model choice
         // waiting to be saved was made against the previous API's models.
         refresh_serial++;
@@ -265,6 +268,7 @@ public class AiConfigPanelView : Object {
     }
 
     private void clear_provider_rows() {
+        plan_view.detach();
         Gtk.Widget? child = providers_list.get_first_child();
         while (child != null) {
             var next = child.get_next_sibling();
@@ -607,6 +611,15 @@ public class AiConfigPanelView : Object {
         title.add_css_class("heading");
         row.append(title);
 
+        bool has_plan = provider_id == AiProviderPlanView.PROVIDER_ID && api_client is IAiProviderSessionApi;
+        if (has_plan) {
+            plan_view.attach(row);
+            plan_view.refresh.begin();
+            var key_heading = new Gtk.Label("OpenAI API key") { xalign = 0.0f };
+            key_heading.add_css_class("heading");
+            row.append(key_heading);
+        }
+
         var info = new Gtk.Label(presentation.configured_text);
         info.set_halign(Gtk.Align.START);
         info.add_css_class("dim-label");
@@ -653,7 +666,11 @@ public class AiConfigPanelView : Object {
         controls_row.append(enabled_switch);
         controls_row.append(setup_btn);
         controls_row.append(docs_btn);
-        row.append(controls_row);
+        if (has_plan) {
+            row.insert_child_after(controls_row, title);
+        } else {
+            row.append(controls_row);
+        }
 
         providers_list.append(row);
     }

@@ -421,6 +421,73 @@ private void test_card_reference_requests() {
     assert(wait_for_condition(() => done));
 }
 
+private async void check_provider_session_requests() throws Error {
+    var path = "http://127.0.0.1:8080/ai/providers/chadjeopardy";
+    var transport = new FakeApiHttpTransport();
+    var client = make_client(transport);
+    var account = "{\"id\":\"issued+client\",\"email\":\"person@example.test\",\"active\":true,"
+                           + "\"allows_plan_use\":false,\"needs_sign_in\":true}";
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":[" + account + "]}");
+    var accounts = yield client.list_provider_accounts("chadjeopardy");
+    assert(accounts.size == 1 && accounts[0].needs_sign_in && !accounts[0].allows_plan_use);
+    assert(transport.last_method == "GET" && transport.last_uri == path + "/accounts");
+    assert(transport.last_auth == "Bearer token-123");
+
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"id\":\"attempt\",\"status\":\"pending\","
+                                + "\"authorization_url\":\"https://auth.openai.com/authorize\",\"message\":null}}");
+    var sign_in = yield client.start_provider_sign_in("chadjeopardy", "issued+client", "consent");
+    assert(sign_in.id == "attempt" && sign_in.status == "pending");
+    assert(sign_in.authorization_url == "https://auth.openai.com/authorize");
+    assert(transport.last_method == "POST" && transport.last_uri.has_prefix(path + "/sign-in?"));
+    assert(transport.last_uri.contains("mode=consent") && transport.last_uri.contains("account=issued%2Bclient"));
+
+    var cancelled = "{\"ok\":true,\"data\":{\"id\":\"attempt\",\"status\":\"cancelled\"}}";
+    transport.enqueue_read(200, cancelled);
+    var result = yield client.cancel_provider_sign_in("chadjeopardy", sign_in.id);
+    assert(result.status == "cancelled" && result.authorization_url == "");
+    assert(transport.last_method == "DELETE" && transport.last_uri == path + "/sign-in/attempt");
+
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":[" + account + "]}");
+    accounts = yield client.select_provider_account("chadjeopardy", "issued+client");
+    assert(accounts.size == 1 && accounts[0].active);
+    assert(transport.last_method == "PUT" && transport.last_uri == path + "/accounts/issued%2Bclient/active");
+
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"accounts\":[],\"revocation_confirmed\":false}}");
+    var disconnected = yield client.disconnect_provider_account("chadjeopardy", "issued+client");
+    assert(disconnected.accounts.is_empty && !disconnected.revocation_confirmed);
+    assert(transport.last_method == "DELETE" && transport.last_uri == path + "/accounts/issued%2Bclient");
+
+    transport.enqueue_read(503, "{\"ok\":false,\"error\":{\"code\":\"provider_session_recovery_required\"}}");
+    try {
+        yield client.list_provider_accounts("chadjeopardy");
+        assert_not_reached();
+    } catch (HolderLinux.AiProviderSessionError.RECOVERY_REQUIRED e) {
+        assert(e.message.contains("saved sign-in data"));
+    }
+
+    transport.enqueue_read(404, "{\"ok\":false,\"error\":{\"code\":\"not_found\"}}");
+    try {
+        yield client.get_provider_sign_in("chadjeopardy", "expired");
+        assert_not_reached();
+    } catch (HolderLinux.AiProviderSessionError.ATTEMPT_NOT_FOUND e) {
+        assert(transport.last_uri == path + "/sign-in/expired");
+    }
+}
+
+private void test_provider_session_requests() {
+    bool finished = false;
+    check_provider_session_requests.begin((obj, res) => {
+        try {
+            check_provider_session_requests.end(res);
+        } catch (Error e) {
+            Test.message("%s", e.message);
+            assert_not_reached();
+        }
+        finished = true;
+    });
+    assert(wait_for_condition(() => finished));
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/api-client/core/language-packs", test_language_pack_requests);
@@ -439,6 +506,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_core/default_api_factory_create_returns_api_client",
                   test_default_api_factory_create_returns_api_client);
 
+    Test.add_func("/api_client_core/provider_session_requests", test_provider_session_requests);
     return Test.run();
 }
 

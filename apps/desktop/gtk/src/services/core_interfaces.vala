@@ -427,6 +427,19 @@ public interface IHolderApi : Object {
                                                    string? parent_card_id = null) throws Error;
 }
 
+// Kept separate so controller fakes need not implement browser sign-in.
+public interface IAiProviderSessionApi : Object {
+    public abstract async Gee.ArrayList<AiProviderAccount> list_provider_accounts(string provider) throws Error;
+    public abstract async AiProviderSignIn start_provider_sign_in(string provider, string? account,
+                                                                 string? mode) throws Error;
+    public abstract async AiProviderSignIn get_provider_sign_in(string provider, string attempt) throws Error;
+    public abstract async AiProviderSignIn cancel_provider_sign_in(string provider, string attempt) throws Error;
+    public abstract async Gee.ArrayList<AiProviderAccount> select_provider_account(string provider,
+                                                                                   string account) throws Error;
+    public abstract async AiProviderDisconnect disconnect_provider_account(string provider,
+                                                                           string account) throws Error;
+}
+
 // Kept separate so lightweight controller fakes and non-storage clients are not forced to expose
 // machine-local paths or credentials. ApiClient implements both interfaces.
 public interface IResourceStorageApi : Object {
