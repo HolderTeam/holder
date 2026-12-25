@@ -75,6 +75,7 @@ add_executable(holder_daemon_tests
   HttpAiProviderCredentials_test.cpp
   AiNudgeRoutes_test.cpp
   NudgeService_test.cpp
+  ThreadTitle_test.cpp
   AiRuntimeStatusRoutes_test.cpp
   HttpAiMessageLinks_test.cpp
   HttpAiRuns_test.cpp
@@ -176,6 +177,8 @@ add_executable(holder_daemon_tests
   ../src/ai/AiNudgeDurability.cpp
   ../src/ai/AiThreadStateDurability.cpp
   ../src/ai/NudgeService.cpp
+  ../src/ai/ThreadTitle.cpp
+  ../src/ai/TitleText.cpp
   ../src/ai/AiLocalModelConfigRepo.cpp
   ../src/llm/LocalModelRunner.cpp
   ../src/llm/LocalRunnerClient.cpp

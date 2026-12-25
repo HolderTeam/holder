@@ -3,6 +3,7 @@
 #include "llm/RunnerTypes.h"
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
@@ -13,6 +14,8 @@ namespace holder::llm {
 
 class RunnerClient {
  public:
+  static constexpr std::chrono::milliseconds kTitleTimeout = std::chrono::seconds(5);
+
   virtual ~RunnerClient() = default; // LCOV_EXCL_LINE
 
   virtual void start_background_probe() = 0;
@@ -21,10 +24,12 @@ class RunnerClient {
   virtual RunnerPullJob start_pull(const std::string& model) = 0;
   virtual std::optional<RunnerPullJob> get_pull(const std::string& job_id) const = 0;
   virtual std::vector<RunnerPullJob> list_pulls() const = 0;
-  virtual std::optional<std::string> generate_document_title(
+  // A short, optional request: it does not queue behind chat streams, and gives up at [timeout].
+  virtual std::optional<std::string> generate_title(
       const std::string&,
       const std::atomic<bool>&,
-      std::optional<std::string_view> = std::nullopt
+      std::optional<std::string_view> = std::nullopt,
+      std::chrono::milliseconds = kTitleTimeout
   ) {
     return std::nullopt;
   }

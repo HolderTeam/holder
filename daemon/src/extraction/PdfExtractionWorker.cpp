@@ -117,12 +117,12 @@ std::optional<std::string> generate_pdf_title(
         runner = manual.get();
       }
       if (runner) {
-        if (auto title = runner->generate_document_title(prompt, stop, preferred->model_name))
+        if (auto title = runner->generate_title(prompt, stop, preferred->model_name))
           return title;
       }
     }
   }
-  return automatic_runner ? automatic_runner->generate_document_title(prompt, stop) : std::nullopt;
+  return automatic_runner ? automatic_runner->generate_title(prompt, stop) : std::nullopt;
 }
 
 } // namespace
