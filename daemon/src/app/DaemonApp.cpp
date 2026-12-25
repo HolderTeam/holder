@@ -16,6 +16,7 @@
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "core/ConcurrencyProfilePolicy.h"
+#include "git/CommitAuthor.h"
 #include "git/GitOps.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "github/GitHubSharing.h"
@@ -433,6 +434,9 @@ int run_daemon(int argc, char* argv[]) {
   // Before the server, whose routes use it, so that it outlives them.
   holder::github::GitHubSignIn github_sign_in(*secret_store);
   holder::github::GitHubSharing github_sharing{github_sign_in, stop_with_daemon(signals)};
+  const holder::git::CommitAuthorScope commit_author([&github_sign_in](const std::string& remote) {
+    return holder::github::signed_in_author(github_sign_in, remote);
+  });
   holder::api::HttpServer server(
       bind,
       port,

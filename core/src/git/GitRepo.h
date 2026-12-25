@@ -300,7 +300,7 @@ class GitRepo {
   );
 
   // Create author/committer signature.
-  // Uses git config if present, otherwise falls back to placeholders.
+  // Whoever CommitAuthor.h names, else git config if present, else placeholders.
   void make_signature(void** out_sig) const; // out_sig is git_signature*
   std::string fetched_remote_branch(const std::string& name) const;
 

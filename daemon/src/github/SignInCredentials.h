@@ -2,10 +2,13 @@
 // anybody needs. Without a sign-in, and on every other host, Git uses the SSH keys it finds.
 #pragma once
 
+#include "git/CommitAuthor.h"
 #include "git/GitCredentialProvider.h"
 #include "github/GitHubSignIn.h"
 
 #include <memory>
+#include <optional>
+#include <string>
 
 namespace holder::github {
 
@@ -13,6 +16,14 @@ namespace holder::github {
 std::shared_ptr<git::GitCredentialProvider> sign_in_credentials(
     GitHubSignIn& sign_in,
     std::shared_ptr<git::GitCredentialProvider> others
+);
+
+// The person signed in, as the author of changes to a project on GitHub, so that the others can see
+// who made them. The address is the one GitHub gives accounts for this: it links to them without
+// showing their own. Nothing for projects anywhere else, or when nobody is signed in.
+std::optional<git::CommitAuthor> signed_in_author(
+    GitHubSignIn& sign_in,
+    const std::string& remote_url
 );
 
 } // namespace holder::github

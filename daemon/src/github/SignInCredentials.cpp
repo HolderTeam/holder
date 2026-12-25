@@ -72,4 +72,19 @@ std::shared_ptr<git::GitCredentialProvider> sign_in_credentials(
   return std::make_shared<SignInCredentials>(sign_in, std::move(others));
 }
 
+std::optional<git::CommitAuthor> signed_in_author(
+    GitHubSignIn& sign_in,
+    const std::string& remote_url
+) {
+  if (!github_repository(remote_url)) return std::nullopt;
+  // Still them when GitHub wants them to sign in again.
+  const auto signed_in = sign_in.account();
+  if (!signed_in) return std::nullopt;
+  const auto& account = signed_in->account;
+  return git::CommitAuthor{
+      account.login,
+      std::to_string(account.id) + "+" + account.login + "@users.noreply.github.com",
+  };
+}
+
 } // namespace holder::github

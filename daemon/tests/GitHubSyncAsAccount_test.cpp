@@ -139,8 +139,18 @@ TEST_CASE("GitHub repositories are reached as the person signed in", "[github][s
   credentials->begin_operation();
   CHECK_FALSE(credentials->acquire(&made, address.c_str(), nullptr, password));
   CHECK(others->operations == 2);
+
+  // Their changes there carry their name, and an address that doesn't give away their own.
+  const auto author = github::signed_in_author(sign_in, "git@github.com:alice/notes.git");
+  REQUIRE(author);
+  CHECK(author->name == "bob");
+  CHECK(author->email == "2+bob@users.noreply.github.com");
+  CHECK_FALSE(github::signed_in_author(sign_in, "git@gitlab.com:alice/notes.git"));
+  CHECK_FALSE(github::signed_in_author(sign_in, ""));
+
   sign_in.sign_out();
   CHECK_FALSE(credentials->signed_in_url(address));
+  CHECK_FALSE(github::signed_in_author(sign_in, address));
   git_libgit2_shutdown();
 }
 

@@ -2,6 +2,7 @@
 
 #include "platform/Fs.h"
 
+#include "git/CommitAuthor.h"
 #include "git/GitHubHostTrust.h"
 #include "git/GitLocks.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
@@ -910,8 +911,25 @@ void GitRepo::make_signature(void** out_sig) const {
   ensure_open();
   git_signature* sig = nullptr;
 
+  std::string remote_url;
+  git_remote* origin = nullptr;
+  if (git_remote_lookup(&origin, reinterpret_cast<git_repository*>(repo_), "origin") == 0) {
+    const char* url = git_remote_url(origin);
+    remote_url = url ? url : "";
+    git_remote_free(origin);
+  }
+  int rc = 0;
+  if (const auto author = commit_author_for(remote_url)) {
+    // Git refuses a name it can't write, such as an empty one.
+    rc = git_signature_now(&sig, author->name.c_str(), author->email.c_str());
+    if (rc == 0) {
+      *out_sig = sig;
+      return;
+    }
+  }
+
   // Try user's git config (user.name/user.email)
-  int rc = git_signature_default(&sig, reinterpret_cast<git_repository*>(repo_));
+  rc = git_signature_default(&sig, reinterpret_cast<git_repository*>(repo_));
   if (rc == 0 && sig) {
     *out_sig = sig;
     return;
