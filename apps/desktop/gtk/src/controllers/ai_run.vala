@@ -7,6 +7,7 @@ public class AiRunController : Object {
     private bool panel_visible = false;
     private uint ai_poll_id = 0;
     private uint transcript_request_serial = 0;
+    private string? shown_thread_id = null;
     private const uint AI_POLL_INTERVAL_MS = 2000;
     private string current_run_thread_id = "";
     private string current_run_id = "";
@@ -70,9 +71,21 @@ public class AiRunController : Object {
         }
     }
 
+    // For selections the app makes itself, which can repeat the thread already shown.
+    // Reloading that one could replace a reply that is still arriving.
+    public void show_selected_thread() {
+        var current_thread = main_controller.get_current_ai_thread();
+        if (current_thread != null && current_thread.thread_id == shown_thread_id) {
+            return;
+        }
+        replace_output_requested("");
+        refresh_selected_thread_output.begin();
+    }
+
     public async void refresh_selected_thread_output() {
         var current_thread = main_controller.get_current_ai_thread();
         var request_serial = ++transcript_request_serial;
+        shown_thread_id = current_thread != null ? current_thread.thread_id : null;
         if (current_thread == null) {
             replace_output_requested("");
             return;
@@ -219,6 +232,8 @@ public class AiRunController : Object {
             return;
         }
 
+        // A transcript still loading would replace the prompt and reply.
+        transcript_request_serial++;
         append_output_requested("You", prompt);
         clear_prompt_requested();
         append_output_requested("Assistant", "");

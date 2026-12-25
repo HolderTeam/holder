@@ -935,7 +935,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_ai_runner_id = runner_id;
     }
 
-    public async Gee.ArrayList<HolderLinux.AiThreadSummary> list_ai_threads(string project_id) throws Error {
+    public virtual async Gee.ArrayList<HolderLinux.AiThreadSummary> list_ai_threads(string project_id) throws Error {
         if (fail_list_threads) {
             throw new IOError.FAILED("list threads failed");
         }
@@ -948,12 +948,12 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return threads;
     }
 
-    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public virtual async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
         list_ai_messages_calls++;
         return new Gee.ArrayList<HolderLinux.AiMessage>();
     }
 
-    public async string create_ai_thread(string project_id, string title) throws Error {
+    public virtual async string create_ai_thread(string project_id, string title) throws Error {
         return "t-created";
     }
 
