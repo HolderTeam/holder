@@ -127,9 +127,12 @@ AiProviderPlanModelsResponse list_provider_plan_models(
     std::string provider
 ) {
   auto& manager = require_manager(sessions, provider);
-  const auto setting = holder::ai::AiProviderSettingRepo(db).get(provider);
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get(auth::chadjeopardy::kPlanSetting);
   if (setting && !setting->enabled)
-    throw ProviderPlanUnavailable("cloud_provider_disabled", "The cloud provider is disabled.");
+    throw ProviderPlanUnavailable(
+        "cloud_provider_disabled",
+        "The ChatGPT subscription is switched off."
+    );
   AiProviderPlanModelsResponse response{true, {}};
   try {
     auto session = manager.authorization();

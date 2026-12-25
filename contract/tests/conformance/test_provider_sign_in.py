@@ -65,6 +65,13 @@ def test_provider_sign_in_cancellation_and_account_list():
             "PUT", "/ai/providers/settings", b'{"provider":"chadjeopardy","enabled":false}'
         )
         assert status == 200, response
+        # That switch is the API key's. The plan has its own.
+        status, response = daemon.request("GET", f"{provider}/plan/models")
+        assert response["error"]["code"] == "provider_sign_in_required"
+        status, response = daemon.request(
+            "PUT", "/ai/providers/settings", b'{"provider":"chadjeopardy-plan","enabled":false}'
+        )
+        assert status == 200, response
         status, response = daemon.request("GET", f"{provider}/plan/models")
         assert status == 503
         assert response["error"]["code"] == "cloud_provider_disabled"

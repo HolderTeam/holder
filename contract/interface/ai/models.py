@@ -574,7 +574,7 @@ class AiProviderSettingUpdateRequest(OpenRecord):
     """AI ProviderSettingUpdateRequest."""
 
     provider: str
-    """The provider."""
+    """The provider whose API key this is for, or `chadjeopardy-plan` for a connected ChatGPT plan."""
     enabled: bool
     """The enabled."""
     updated_at: Int64 | None | MISSING = MISSING

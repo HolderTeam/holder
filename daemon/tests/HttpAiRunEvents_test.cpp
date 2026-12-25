@@ -1,5 +1,6 @@
 #include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
+#include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
 #include "api/AiRuns.h"
 #include "api/generated/DaemonJson.h"
@@ -45,6 +46,8 @@ TEST_CASE(
          {"session-token", "refresh-token", "id-token", "chatgpt.tokens.use.direct", 600},
          support::now_epoch_seconds() + 600}}}
   );
+  // The API key's switch is not the plan's.
+  holder::ai::AiProviderSettingRepo(db).upsert("chadjeopardy", false, 1);
   // An answer that is ready while another program uses the project waits for it.
   const bool locked = GENERATE(false, true);
   const auto git = root / "project" / ".git";

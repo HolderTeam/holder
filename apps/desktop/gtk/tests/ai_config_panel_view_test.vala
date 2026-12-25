@@ -591,6 +591,12 @@ private void test_provider_failure_paths_report_errors() {
     switches[0].set_active(false);
     assert(wait_for_condition(() => debug_line.has_prefix("Set enabled failed (openai):"), 1500));
     assert(error_details == "set provider enabled failed");
+    // The switch goes back to what is saved, as the key can still be used.
+    assert(wait_for_condition(() => {
+        switches.clear();
+        collect_switches(view.widget, switches);
+        return switches.size == 1 && switches[0].get_active();
+    }));
 }
 
 private void test_provider_setup_and_docs_links_use_uri_launcher() {
@@ -929,6 +935,7 @@ private class FakePlanApi : MainControllerFakeApi, HolderLinux.IAiProviderSessio
     public bool connected = false;
     public bool allows_plan_use = false;
     public bool fail_models = false;
+    public bool fail_accounts = false;
     public string account_id = ACCOUNT;
     private const string ACCOUNT = "issued-client";
     private const string ATTEMPT = "pending-attempt";
@@ -936,6 +943,7 @@ private class FakePlanApi : MainControllerFakeApi, HolderLinux.IAiProviderSessio
     public async Gee.ArrayList<HolderLinux.AiProviderAccount> list_provider_accounts(string provider) throws Error {
         assert(provider == "chadjeopardy");
         if (recovery_required) throw new HolderLinux.AiProviderSessionError.RECOVERY_REQUIRED("Missing key.");
+        if (fail_accounts) throw new IOError.FAILED("Accounts are unavailable.");
         var result = new Gee.ArrayList<HolderLinux.AiProviderAccount>();
         if (connected) {
             result.add(new HolderLinux.AiProviderAccount(
@@ -999,7 +1007,7 @@ private void test_provider_plan_models_follow_the_enabled_setting() {
     api.connected = true;
     api.allows_plan_use = true;
     api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
-    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", false, 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", false, 1));
     var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), new TestScheduler());
     int changes = 0;
     Gee.ArrayList<string>? offered = null;
@@ -1014,7 +1022,7 @@ private void test_provider_plan_models_follow_the_enabled_setting() {
     assert(offered == null);
 
     api.ai_provider_settings.clear();
-    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 2));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 2));
     refresh_view(view);
     assert(wait_for_condition(() => offered != null));
     assert(((!) offered).size == 1 && ((!) offered)[0] == "gpt-example");
@@ -1023,12 +1031,86 @@ private void test_provider_plan_models_follow_the_enabled_setting() {
     assert(wait_for_condition(() => offered == null));
 }
 
+private void test_the_plan_and_the_api_key_have_their_own_switches() {
+    var api = new FakePlanApi();
+    api.connected = true;
+    api.allows_plan_use = true;
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", false, 1));
+    var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), new TestScheduler());
+    Gee.ArrayList<string>? offered = null;
+    view.plan_models_changed.connect((models) => { offered = models; });
+    view.set_api_client(api);
+    refresh_view(view);
+
+    // The key is off, and the plan is on until someone switches it off.
+    assert(wait_for_condition(() => offered != null && ((!) offered).size == 1));
+    var switches = new Gee.ArrayList<Gtk.Switch>();
+    collect_switches(view.widget, switches);
+    assert(switches.size == 2);
+    assert(switches[0].get_active() && !switches[1].get_active());
+    assert(api.set_ai_provider_enabled_calls == 0);
+
+    switches[0].set_active(false);
+    assert(wait_for_condition(() => api.set_ai_provider_enabled_calls == 1));
+    assert(api.last_provider_id == "chadjeopardy-plan" && !api.last_provider_enabled);
+    settle();
+    switches.clear();
+    collect_switches(view.widget, switches);
+    switches[1].set_active(true);
+    assert(wait_for_condition(() => api.set_ai_provider_enabled_calls == 2));
+    assert(api.last_provider_id == "chadjeopardy" && api.last_provider_enabled);
+}
+
+private void check_switching_the_plan_off(bool save_fails, bool settings_fail) {
+    var api = new FakePlanApi();
+    api.connected = true;
+    api.allows_plan_use = true;
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+    var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), new TestScheduler());
+    Gee.ArrayList<string>? offered = null;
+    int errors = 0;
+    view.plan_models_changed.connect((models) => { offered = models; });
+    view.error_reported.connect(() => { errors++; });
+    view.set_api_client(api);
+    refresh_view(view);
+    assert(wait_for_condition(() => offered != null && ((!) offered).size == 1));
+
+    api.fail_accounts = true;
+    api.fail_set_ai_provider_enabled = save_fails;
+    api.fail_list_ai_runners = settings_fail;
+    if (!save_fails) {
+        api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", false, 1));
+    }
+    var switches = new Gee.ArrayList<Gtk.Switch>();
+    collect_switches(view.widget, switches);
+    switches[0].set_active(false);
+    settle();
+    switches.clear();
+    collect_switches(view.widget, switches);
+    if (save_fails) {
+        assert(errors == 1);
+        assert(switches[0].get_active());
+        assert(offered != null);
+    } else {
+        // The plan is no longer offered, whatever else fails to load.
+        assert(offered == null);
+        assert(settings_fail || !switches[0].get_active());
+    }
+}
+
+private void test_the_plan_switch_matches_the_saved_setting() {
+    check_switching_the_plan_off(false, false);
+    check_switching_the_plan_off(false, true);
+    check_switching_the_plan_off(true, false);
+}
+
 private void test_plan_models_belong_to_the_active_account() {
     var api = new FakePlanApi();
     api.connected = true;
     api.allows_plan_use = true;
     api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
-    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
     var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), new TestScheduler());
     int changes = 0;
     Gee.ArrayList<string>? offered = null;
@@ -1123,7 +1205,7 @@ private void test_provider_plan_sign_in_enables_the_provider() {
     var connect = (!) find_button_with_label(view.widget, "Sign in with ChatGPT");
     assert(wait_for_condition(() => connect.is_sensitive()));
 
-    // Without plan access the provider stays off.
+    // Without plan access nothing is switched on.
     api.complete = true;
     connect.clicked();
     assert(wait_for_condition(() => scheduler.pending_with_delay(1000) == 1));
@@ -1136,7 +1218,7 @@ private void test_provider_plan_sign_in_enables_the_provider() {
     assert(wait_for_condition(() => scheduler.pending_with_delay(1000) == 1));
     assert(scheduler.run_due(1000) == 1);
     assert(wait_for_condition(() => api.set_ai_provider_enabled_calls == 1));
-    assert(api.last_provider_id == "chadjeopardy" && api.last_provider_enabled);
+    assert(api.last_provider_id == "chadjeopardy-plan" && api.last_provider_enabled);
 
     // Listing accounts again must not override a later choice to switch the provider off.
     refresh_view(view);
@@ -1203,6 +1285,8 @@ public static int main(string[] args) {
     Test.add_func("/ai_config_panel_view/plan_account_actions", test_provider_plan_sign_in_and_account_actions);
     Test.add_func("/ai_config_panel_view/plan_sign_in_enables", test_provider_plan_sign_in_enables_the_provider);
     Test.add_func("/ai_config_panel_view/plan_models", test_provider_plan_models_follow_the_enabled_setting);
+    Test.add_func("/ai_config_panel_view/plan_switch_matches_setting", test_the_plan_switch_matches_the_saved_setting);
+    Test.add_func("/ai_config_panel_view/separate_switches", test_the_plan_and_the_api_key_have_their_own_switches);
     Test.add_func("/ai_config_panel_view/plan_models_per_account", test_plan_models_belong_to_the_active_account);
     Test.add_func("/ai_config_panel_view/plan_recovery_and_url_validation", test_provider_plan_recovery_and_unsafe_browser_url);
     return Test.run();
