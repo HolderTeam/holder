@@ -663,6 +663,8 @@ public class AiConfigPanelView : Object {
             var plan_setting = setting_by_provider.lookup(AiProviderPlanView.SETTING_ID);
             plan_enabled = plan_setting == null || ((!) plan_setting).enabled;
             plan_view.show_enabled(plan_enabled);
+            // The accounts may fail to load, and must not be needed to stop offering the plan.
+            if (!plan_enabled) load_plan_models.begin(null);
             plan_view.attach(row);
             plan_view.refresh.begin();
             var key_heading = new Gtk.Label("Or use an OpenAI API key") { xalign = 0.0f };
@@ -784,13 +786,19 @@ public class AiConfigPanelView : Object {
         if (api_client == null) {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: only a row's handlers call this, and rows are removed, their handlers with them, when the API goes
         }
+        var api = (!) api_client;
         try {
-            yield api_client.set_ai_provider_enabled(provider_id, enabled);
-            yield refresh(null);
+            yield api.set_ai_provider_enabled(provider_id, enabled);
+            if (api == api_client && provider_id == AiProviderPlanView.SETTING_ID && !enabled) {
+                plan_enabled = false;
+                load_plan_models.begin(null);
+            }
         } catch (Error e) {
             error_reported("AI Config", e.message);
             debug_log_requested("Set enabled failed (%s): %s".printf(provider_id, e.message));
         }
+        // After a failure too, so that the switch shows what the daemon has saved.
+        if (api == api_client) yield refresh(null);
     }
 
     internal void open_provider_link(string link) {
