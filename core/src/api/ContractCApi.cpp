@@ -754,6 +754,8 @@ holder_suggested_tag_found_by to_c_enum(contract::SuggestedTagFoundBy value) {
   switch (value) {
   case contract::SuggestedTagFoundBy::Vocabulary:
     return HOLDER_SUGGESTED_TAG_FOUND_BY_VOCABULARY;
+  case contract::SuggestedTagFoundBy::Similar:
+    return HOLDER_SUGGESTED_TAG_FOUND_BY_SIMILAR;
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::SuggestedTagFoundBy value");
@@ -3342,6 +3344,7 @@ holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& val
   out.score = value.score;
   out.title = to_c_list(arena, value.title);
   out.body = to_c_list(arena, value.body);
+  out.similar_cards = to_c_list(arena, value.similar_cards);
   return out;
 }
 

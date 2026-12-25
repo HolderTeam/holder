@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -30,13 +31,21 @@ namespace holder::contract {
 
 namespace {
 
-constexpr std::int32_t kVocabularyVersion = 1;
+constexpr std::int32_t kConnectionsVersion = 2;
 // The most words a title may have to be matched: longer ones read as sentences, not names.
 constexpr std::size_t kMaxTitleWords = 8;
 // Entries tokenised at once; people's work is checked between batches.
 constexpr std::size_t kBatch = 256;
 // A mention in the title counts as much as this many in the body.
 constexpr double kTitleWeight = 3.0;
+// A tag counts as similar cards' when at least kMinCarriers of the kSimilarCards most similar found
+// carry it, with this share of their scores: more in a small project, where fewer such tags are
+// right. Chosen by trial: see issue #852.
+constexpr std::int32_t kSimilarCards = 10;
+constexpr std::size_t kMinCarriers = 2;
+constexpr double kMinShare = 0.3;
+constexpr double kMinShareSmall = 0.4;
+constexpr std::int64_t kSmallProject = 1000;
 
 struct Statement {
   sqlite3_stmt* stmt = nullptr;
@@ -110,6 +119,36 @@ std::string tag_words(const std::string& tag) {
   return words;
 }
 
+// A tag that similar cards carry.
+struct Carried {
+  double share = 0; // Of the similar cards' scores.
+  std::vector<CardSummary> cards;
+};
+
+// The tags enough of [similar] carry to suggest, whichever of them the card has.
+std::map<std::string, Carried> carried_by(
+    const holder::card::TagRepo& tags,
+    const std::string& project_id,
+    const SimilarCards& similar
+) {
+  double total = 0;
+  std::map<std::string, Carried> out;
+  for (const auto& item : similar.cards) {
+    total += item.score;
+    for (const auto& tag : tags.list_tags_for_card(project_id, item.card.card_id)) {
+      auto& carried = out[tag];
+      carried.share += item.score;
+      carried.cards.push_back(item.card);
+    }
+  }
+  const double least = similar.counted_cards < kSmallProject ? kMinShareSmall : kMinShare;
+  std::erase_if(out, [&](auto& entry) {
+    entry.second.share /= total;
+    return entry.second.cards.size() < kMinCarriers || entry.second.share < least;
+  });
+  return out;
+}
+
 std::string one_line(std::string text) {
   std::replace(text.begin(), text.end(), '\n', ' ');
   std::replace(text.begin(), text.end(), '\r', ' ');
@@ -143,10 +182,17 @@ CardConnections suggest_card_connections(
   for (const auto& occurrence : holder::core::extract_tag_occurrences(card->body))
     left_out.push_back({body_start + occurrence.byte_start, body_start + occurrence.byte_end});
 
+  // Counts the project's changed cards first, so what follows needn't.
+  const auto similar = find_similar_cards(
+      context,
+      {request.project_id, request.card_id, request.language, kSimilarCards, request.budget_ms}
+  );
+
   // The vocabulary: tags the card doesn't carry, and other cards' titles it doesn't link to.
   std::vector<std::string> tags;
   std::vector<ProjectCard> cards;
   std::unordered_map<std::string, int> same_title; // Live cards by caseless title.
+  std::map<std::string, Carried> carried_by_similar;
   {
     holder::platform::Tx tx(context.db, holder::platform::Tx::Mode::Read);
     const holder::card::TagRepo tag_repo(context.db);
@@ -154,6 +200,9 @@ CardConnections suggest_card_connections(
     for (auto& [tag, count] : tag_repo.list_project_tags(request.project_id))
       if (std::find(carried.begin(), carried.end(), tag) == carried.end())
         tags.push_back(std::move(tag));
+    carried_by_similar = carried_by(tag_repo, request.project_id, similar);
+    for (const auto& tag : carried)
+      carried_by_similar.erase(tag);
     const auto linked = linked_cards(context.db.handle(), request.project_id, request.card_id);
     for (auto& other : live_cards(context.db.handle(), request.project_id)) {
       if (other.card_id == request.card_id) continue;
@@ -235,7 +284,7 @@ CardConnections suggest_card_connections(
       request.project_id,
       language,
       terms,
-      request.budget_ms,
+      0,
       holder::index::CountedText{request.card_id, card->revision}
   );
   std::unordered_map<std::string, double> rarity;
@@ -296,22 +345,39 @@ CardConnections suggest_card_connections(
 
   CardConnections result;
   result.language = language;
-  result.version = kVocabularyVersion;
+  result.version = kConnectionsVersion;
   result.live_cards = found.totals.live_cards;
   result.counted_cards = found.totals.counted_cards;
-  result.complete = checked_all && found.totals.complete;
+  result.complete = checked_all && found.totals.complete && similar.complete;
   const auto limit = static_cast<std::size_t>(request.limit);
+  // Tags similar cards carry come first, those the card mentions before the rest; then the others
+  // it mentions, as ranked.
+  struct TagChoice {
+    int group = 0;
+    double share = 0;
+    SuggestedTag tag;
+  };
+  std::vector<TagChoice> chosen;
   for (auto& item : ranked) {
     if (item.source.tag) {
-      if (result.tags.size() == limit) continue;
-      result.tags.push_back(
+      TagChoice choice{
+          2,
+          0,
           {tags[item.source.index],
            SuggestedTagFoundBy::Vocabulary,
            item.exact,
            item.score,
            std::move(item.title),
-           std::move(item.body)}
-      );
+           std::move(item.body),
+           {}}
+      };
+      if (const auto by = carried_by_similar.find(choice.tag.tag); by != carried_by_similar.end()) {
+        choice.group = 0;
+        choice.share = by->second.share;
+        choice.tag.similar_cards = std::move(by->second.cards);
+        carried_by_similar.erase(by);
+      }
+      chosen.push_back(std::move(choice));
     } else {
       if (result.links.size() == limit) continue;
       auto& target = cards[item.source.index];
@@ -326,6 +392,16 @@ CardConnections suggest_card_connections(
       );
     }
   }
+  for (auto& [tag, by] : carried_by_similar)
+    chosen.push_back(
+        {1, by.share, {tag, SuggestedTagFoundBy::Similar, false, 0, {}, {}, std::move(by.cards)}}
+    );
+  std::stable_sort(chosen.begin(), chosen.end(), [](const TagChoice& a, const TagChoice& b) {
+    return std::tuple(a.group, -a.share) < std::tuple(b.group, -b.share);
+  });
+  if (chosen.size() > limit) chosen.resize(limit);
+  for (auto& choice : chosen)
+    result.tags.push_back(std::move(choice.tag));
   return result;
 }
 

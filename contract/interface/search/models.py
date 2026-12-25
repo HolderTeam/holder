@@ -295,21 +295,25 @@ class CardConnectionsRequest(Record):
 
 
 class SuggestedTag(Record):
-    """A tag the project already uses that the card's text mentions."""
+    """A tag the project already uses that the card's text mentions, or that similar cards carry."""
 
     tag: Tag
     """The tag, in full, such as garden/roses."""
-    found_by: Literal["vocabulary"]
-    """How it was found: vocabulary, by matching the card's words against the project's tags."""
+    found_by: Literal["vocabulary", "similar"]
+    """How it was found: vocabulary, by matching the card's words against the project's tags;
+    similar, only because similar cards carry it."""
     exact: bool
-    """Whether the words matched as written, ignoring case; false when only their stems did."""
+    """Whether the words matched as written, ignoring case; false when only their stems did, or
+    the card doesn't mention it."""
     score: Float64
-    """How strongly the card mentions it, above 0 and below 1. For ordering within one result:
-    exact matches come first, then by score."""
+    """How strongly the card mentions it, below 1; 0 when it doesn't."""
     title: list[Span]
     """Where the card's title mentions it, in order."""
     body: list[Span]
     """Where the card's body mentions it, in order."""
+    similar_cards: Annotated[list[CardSummary], Field(max_length=10)]
+    """The similar cards that carry it, most similar first, when enough do to count for the tag;
+    otherwise empty. Never empty when found_by is similar."""
 
 
 class SuggestedLink(Record):
@@ -339,15 +343,17 @@ class CardConnections(Record):
     language: str | None
     """The primary subtag the card and its project's vocabulary were tokenised with, or null."""
     version: Annotated[Int32, Field(ge=1)]
-    """Holder's version of vocabulary matching."""
+    """Holder's version of suggesting connections. Raised when the same cards may give another
+    answer."""
     live_cards: Annotated[Int64, Field(ge=0)]
     """How many live cards the project has, as term statistics report it."""
     counted_cards: Annotated[Int64, Field(ge=0)]
     """How many of them rarity was measured across, as term statistics report it."""
     complete: bool
-    """Whether the card was checked against every tag and title, and rarity covers every live
-    card. When false, ask again: once people's work is done, or for rarity across more cards."""
+    """Whether the card was checked against every tag and title, and rarity and similar cards cover
+    every live card. When false, ask again: once people's work is done, or for more cards."""
     tags: list[SuggestedTag]
-    """Tags the card doesn't carry yet, best first."""
+    """Tags the card doesn't carry yet, best first: those similar cards carry, the ones the card
+    also mentions before the others, then the rest it mentions."""
     links: list[SuggestedLink]
     """Cards it doesn't link to yet, best first."""

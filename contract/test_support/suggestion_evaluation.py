@@ -173,7 +173,7 @@ class Evaluation:
     def tags(self, cards: list[dict[str, Any]]) -> dict[str, Any]:
         """Hides the tags Holder keeps for each card, and those on a last line of nothing but tags.
         A tag also written in the card's prose stays: there it's part of what the card says."""
-        rankings = {name: Ranking() for name in ("vocabulary", "keyphrases", "most_used")}
+        rankings = {name: Ranking() for name in ("suggested", "mentioned", "keyphrases", "most_used")}
         only_here = 0
         for card in cards:
             target = {"project_id": self.project_id, "card_id": card["card_id"]}
@@ -199,7 +199,7 @@ class Evaluation:
                 for tag in listed:
                     self.call("add_card_tag", **target, tag=tag)
                 self.restore(card)
-        any_ranking = rankings["vocabulary"]
+        any_ranking = rankings["suggested"]
         return {"cards": any_ranking.cards, "hidden": any_ranking.hidden, "on_no_other_card": only_here,
                 "approaches": {name: ranking.report() for name, ranking in rankings.items()}}
 
@@ -213,7 +213,9 @@ class Evaluation:
         phrases = self.ask("get_card_keyphrases", card_id, limit=SUGGESTIONS)["keyphrases"]
         connections = self.ask("suggest_card_connections", card_id, limit=SUGGESTIONS)
         return {
-            "vocabulary": [suggestion["tag"] for suggestion in connections["tags"]],
+            "suggested": [suggestion["tag"] for suggestion in connections["tags"]],
+            "mentioned": [suggestion["tag"] for suggestion in connections["tags"]
+                          if suggestion["found_by"] == "vocabulary"],
             "keyphrases": [tag for phrase in phrases for tag in named.get(phrase["key"], [])],
             "most_used": free[:SUGGESTIONS],
         }

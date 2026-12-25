@@ -2238,20 +2238,24 @@ struct SimilarCards {
       cards; ///< The similar cards, highest score first; equal scores by card ID.
 };
 
-/// How it was found: vocabulary, by matching the card's words against the project's tags.
-enum class SuggestedTagFoundBy { Vocabulary };
+/// How it was found: vocabulary, by matching the card's words against the project's tags; similar,
+/// only because similar cards carry it.
+enum class SuggestedTagFoundBy { Vocabulary, Similar };
 
-/// A tag the project already uses that the card's text mentions.
+/// A tag the project already uses that the card's text mentions, or that similar cards carry.
 struct SuggestedTag {
   std::string tag; ///< The tag, in full, such as garden/roses.
-  SuggestedTagFoundBy found_by; ///< How it was found: vocabulary, by matching the card's words
-                                ///< against the project's tags.
-  bool exact{
-  }; ///< Whether the words matched as written, ignoring case; false when only their stems did.
-  double score{}; ///< How strongly the card mentions it, above 0 and below 1. For ordering within
-                  ///< one result: exact matches come first, then by score.
+  SuggestedTagFoundBy
+      found_by; ///< How it was found: vocabulary, by matching the card's words against the
+                ///< project's tags; similar, only because similar cards carry it.
+  bool exact{}; ///< Whether the words matched as written, ignoring case; false when only their
+                ///< stems did, or the card doesn't mention it.
+  double score{}; ///< How strongly the card mentions it, below 1; 0 when it doesn't.
   std::vector<Span> title; ///< Where the card's title mentions it, in order.
   std::vector<Span> body; ///< Where the card's body mentions it, in order.
+  std::vector<CardSummary>
+      similar_cards; ///< The similar cards that carry it, most similar first, when enough do to
+                     ///< count for the tag; otherwise empty. Never empty when found_by is similar.
 };
 
 /// How it was found: vocabulary, by matching the card's words against the project's titles.
@@ -2276,14 +2280,17 @@ struct SuggestedLink {
 struct CardConnections {
   std::optional<std::string> language; ///< The primary subtag the card and its project's vocabulary
                                        ///< were tokenised with, or null.
-  std::int32_t version{}; ///< Holder's version of vocabulary matching.
+  std::int32_t version{}; ///< Holder's version of suggesting connections. Raised when the same
+                          ///< cards may give another answer.
   long long live_cards{}; ///< How many live cards the project has, as term statistics report it.
   long long counted_cards{
   }; ///< How many of them rarity was measured across, as term statistics report it.
-  bool complete{
-  }; ///< Whether the card was checked against every tag and title, and rarity covers every live
-     ///< card. When false, ask again: once people's work is done, or for rarity across more cards.
-  std::vector<SuggestedTag> tags; ///< Tags the card doesn't carry yet, best first.
+  bool complete{}; ///< Whether the card was checked against every tag and title, and rarity and
+                   ///< similar cards cover every live card. When false, ask again: once people's
+                   ///< work is done, or for more cards.
+  std::vector<SuggestedTag>
+      tags; ///< Tags the card doesn't carry yet, best first: those similar cards carry, the ones
+            ///< the card also mentions before the others, then the rest it mentions.
   std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
 };
 
@@ -3716,7 +3723,12 @@ SimilarCards find_similar_cards(holder_context& context, const SimilarCardsReque
 /// carries, itself, and cards it already links to. A title of one word matches only as
 /// written, ignoring case. Exact matches come first, then those whose words are rarer across
 /// the project, by term statistics, and that occur more often and earlier, the title
-/// counting three times. A missing or trashed card is not found.
+/// counting three times.
+///
+/// Tags that similar cards carry are suggested too, whether or not the card mentions them.
+/// Of the ten cards find_similar_cards gives, at least two must carry the tag, and theirs
+/// must be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are
+/// counted. A missing or trashed card is not found.
 /// @throws NotFound
 CardConnections suggest_card_connections(
     holder_context& context,

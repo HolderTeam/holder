@@ -1,9 +1,10 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
-/** How it was found: vocabulary, by matching the card's words against the project's tags. */
+/** How it was found: vocabulary, by matching the card's words against the project's tags; similar, only because similar cards carry it. */
 enum class SuggestedTagFoundBy(val value: String) {
     VOCABULARY("vocabulary"),
+    SIMILAR("similar"),
 }
 
 /** How it was found: vocabulary, by matching the card's words against the project's titles. */
@@ -197,20 +198,22 @@ data class SimilarCards(
     val cards: List<SimilarCard>,
 )
 
-/** A tag the project already uses that the card's text mentions. */
+/** A tag the project already uses that the card's text mentions, or that similar cards carry. */
 data class SuggestedTag(
     /** The tag, in full, such as garden/roses. */
     val tag: String,
-    /** How it was found: vocabulary, by matching the card's words against the project's tags. */
+    /** How it was found: vocabulary, by matching the card's words against the project's tags; similar, only because similar cards carry it. */
     val foundBy: SuggestedTagFoundBy,
-    /** Whether the words matched as written, ignoring case; false when only their stems did. */
+    /** Whether the words matched as written, ignoring case; false when only their stems did, or the card doesn't mention it. */
     val exact: Boolean,
-    /** How strongly the card mentions it, above 0 and below 1. For ordering within one result: exact matches come first, then by score. */
+    /** How strongly the card mentions it, below 1; 0 when it doesn't. */
     val score: Double,
     /** Where the card's title mentions it, in order. */
     val title: List<Span>,
     /** Where the card's body mentions it, in order. */
     val body: List<Span>,
+    /** The similar cards that carry it, most similar first, when enough do to count for the tag; otherwise empty. Never empty when found_by is similar. */
+    val similarCards: List<CardSummary>,
 )
 
 /** Another live card in the project whose title the card's text mentions. */
@@ -235,15 +238,15 @@ data class SuggestedLink(
 data class CardConnections(
     /** The primary subtag the card and its project's vocabulary were tokenised with, or null. */
     val language: String? = null,
-    /** Holder's version of vocabulary matching. */
+    /** Holder's version of suggesting connections. Raised when the same cards may give another answer. */
     val version: Int,
     /** How many live cards the project has, as term statistics report it. */
     val liveCards: Long,
     /** How many of them rarity was measured across, as term statistics report it. */
     val countedCards: Long,
-    /** Whether the card was checked against every tag and title, and rarity covers every live card. When false, ask again: once people's work is done, or for rarity across more cards. */
+    /** Whether the card was checked against every tag and title, and rarity and similar cards cover every live card. When false, ask again: once people's work is done, or for more cards. */
     val complete: Boolean,
-    /** Tags the card doesn't carry yet, best first. */
+    /** Tags the card doesn't carry yet, best first: those similar cards carry, the ones the card also mentions before the others, then the rest it mentions. */
     val tags: List<SuggestedTag>,
     /** Cards it doesn't link to yet, best first. */
     val links: List<SuggestedLink>,
@@ -413,7 +416,12 @@ object Search {
      * carries, itself, and cards it already links to. A title of one word matches only as
      * written, ignoring case. Exact matches come first, then those whose words are rarer across
      * the project, by term statistics, and that occur more often and earlier, the title
-     * counting three times. A missing or trashed card is not found.
+     * counting three times.
+     *
+     * Tags that similar cards carry are suggested too, whether or not the card mentions them.
+     * Of the ten cards find_similar_cards gives, at least two must carry the tag, and theirs
+     * must be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are
+     * counted. A missing or trashed card is not found.
      */
     external fun suggestCardConnections(
         contextHandle: Long,

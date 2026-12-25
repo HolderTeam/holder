@@ -901,6 +901,8 @@ template <> struct codec<holder::contract::SuggestedTagFoundBy> {
     switch (value) {
     case holder::contract::SuggestedTagFoundBy::Vocabulary:
       return "vocabulary";
+    case holder::contract::SuggestedTagFoundBy::Similar:
+      return "similar";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -908,7 +910,8 @@ template <> struct codec<holder::contract::SuggestedTagFoundBy> {
     if (!value.is_string()) throw std::invalid_argument("must be a string");
     const auto& text = value.get_ref<const std::string&>();
     if (text == "vocabulary") return holder::contract::SuggestedTagFoundBy::Vocabulary;
-    throw std::invalid_argument("must be one of vocabulary");
+    if (text == "similar") return holder::contract::SuggestedTagFoundBy::Similar;
+    throw std::invalid_argument("must be one of vocabulary, similar");
   }
 };
 
@@ -10975,6 +10978,9 @@ inline json codec<holder::contract::SuggestedTag>::encode(
   result["score"] = codec<double>::encode(value.score);
   result["title"] = codec<std::vector<holder::contract::Span>>::encode(value.title);
   result["body"] = codec<std::vector<holder::contract::Span>>::encode(value.body);
+  result["similar_cards"] = codec<std::vector<holder::contract::CardSummary>>::encode(
+      value.similar_cards
+  );
   return result;
 }
 inline holder::contract::SuggestedTag codec<holder::contract::SuggestedTag>::decode(
@@ -10983,7 +10989,7 @@ inline holder::contract::SuggestedTag codec<holder::contract::SuggestedTag>::dec
   if (!value.is_object()) throw std::invalid_argument("expected a SuggestedTag object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "tag" && it.key() != "found_by" && it.key() != "exact" && it.key() != "score" &&
-        it.key() != "title" && it.key() != "body")
+        it.key() != "title" && it.key() != "body" && it.key() != "similar_cards")
       throw std::invalid_argument("SuggestedTag has no field " + it.key());
   holder::contract::SuggestedTag out;
   if (value.contains("tag") && !value.at("tag").is_null()) {
@@ -11026,6 +11032,13 @@ inline holder::contract::SuggestedTag codec<holder::contract::SuggestedTag>::dec
     out.body = decode_field<std::vector<holder::contract::Span>>(item, "body");
   } else {
     throw std::invalid_argument("body is required and must not be null");
+  }
+  if (value.contains("similar_cards") && !value.at("similar_cards").is_null()) {
+    const auto& item = value.at("similar_cards");
+    out.similar_cards =
+        decode_field<std::vector<holder::contract::CardSummary>>(item, "similar_cards");
+  } else {
+    throw std::invalid_argument("similar_cards is required and must not be null");
   }
   return out;
 }
