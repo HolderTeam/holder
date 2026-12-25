@@ -195,6 +195,7 @@ private class SharingFixture : Object {
         box.append(share.widget);
         box.append(people.widget);
         window.set_child(box);
+        window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
         window.present();
         share.set_api_client(api);
         share.set_project_selection(selection);
@@ -580,6 +581,7 @@ private void test_the_toolbox_leads_between_the_two_tools() {
     toolbox.toast_requested.connect((message) => { f.toasts.add(message); });
     var window = new Adw.Window();
     window.set_content(toolbox.widget);
+    window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
     window.present();
     toolbox.set_api_client(f.api);
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
@@ -755,6 +757,7 @@ private class AccessFixture : Object {
         section.toast_requested.connect((message) => { f.toasts.add(message); });
         section.sync_requested.connect(() => { syncs++; });
         window.set_child(section.widget);
+        window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
         window.present();
         section.set_api_client(f.api);
         section.set_project(refused_project());
@@ -867,6 +870,7 @@ private void test_the_sync_tool_offers_it_while_its_shown() {
     assert(!f.api.calls.contains("access p1"));
     var window = new Gtk.Window();
     window.set_child(tool.widget);
+    window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
     window.present();
     f.expect(tool.widget, "This device can't sync yet");
     f.expect(tool.widget, "only alice can add devices");
