@@ -1,6 +1,6 @@
 #include "github/SignInCredentials.h"
 
-#include "github/DeviceRequestMonitor.h"
+#include "github/GitHubClient.h"
 
 #include <git2.h>
 #include <spdlog/spdlog.h>

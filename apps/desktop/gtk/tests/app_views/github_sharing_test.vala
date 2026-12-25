@@ -7,15 +7,12 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     public string login = "alice";
     public string repository = "alice/notes";
     public string access = "admin";
-    public bool automatic = false;
     public string sign_in_status = "pending";
     public string outcome = "invited";
     public string? failure = null;
     public bool held = false;
     public HolderLinux.GitHubRemovalResult removal = new HolderLinux.GitHubRemovalResult("removed", false, 2);
     public HolderLinux.GitHubContributorList people = new HolderLinux.GitHubContributorList();
-    public HolderLinux.GitHubDeviceList devices = new HolderLinux.GitHubDeviceList();
-    public HolderLinux.GitHubDeviceRequests requests = new HolderLinux.GitHubDeviceRequests();
 
     private async void answer(string call) throws Error {
         calls.add(call);
@@ -52,11 +49,7 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     }
     public async HolderLinux.GitHubProjectSharing get_github_sharing(string project_id) throws Error {
         yield answer("sharing " + project_id);
-        return new HolderLinux.GitHubProjectSharing(repository, access, automatic);
-    }
-    public async void set_github_automatic_approval(string project_id, bool enabled) throws Error {
-        yield answer("automatic %s".printf(enabled.to_string()));
-        automatic = enabled;
+        return new HolderLinux.GitHubProjectSharing(repository, access);
     }
     public async HolderLinux.GitHubContributorList list_github_contributors(string project_id) throws Error {
         yield answer("people " + project_id);
@@ -107,69 +100,12 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         yield answer("remove " + account_id.to_string());
         return removal;
     }
-    public async string remove_github_leftover_device(string project_id, int64 deploy_key_id) throws Error {
-        yield answer("remove-device " + deploy_key_id.to_string());
-        return "removed";
-    }
-    public async HolderLinux.GitHubDeviceList list_github_devices(string project_id) throws Error {
-        yield answer("devices " + project_id);
-        return devices;
-    }
-    public async string remove_github_device(string project_id, int64 deploy_key_id) throws Error {
-        yield answer("remove-given " + deploy_key_id.to_string());
-        return "removed";
-    }
-    public async HolderLinux.GitHubDeviceRequests get_github_device_requests() throws Error {
-        yield answer("known-requests");
-        return requests;
-    }
-    public async HolderLinux.GitHubDeviceRequests check_github_device_requests() throws Error {
-        yield answer("requests");
-        return requests;
-    }
-    public async HolderLinux.GitHubApprovalResult approve_github_device_request(HolderLinux.GitHubDeviceRequest request) throws Error {
-        yield answer("approve %d".printf(request.issue_number));
-        return new HolderLinux.GitHubApprovalResult("added", "approve", "bob");
-    }
-    public async string decline_github_device_request(HolderLinux.GitHubDeviceRequest request) throws Error {
-        yield answer("decline %d".printf(request.issue_number));
-        return "declined";
-    }
     public HolderLinux.Project? listed = null;
     public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
         if (listed == null) return yield base.list_projects();
         var projects = new Gee.ArrayList<HolderLinux.Project>();
         projects.add((!) listed);
         return projects;
-    }
-    public int64 sent_for = -1;
-    public async HolderLinux.GitHubSentRequest read_github_sent_request(string project_id, string text) throws Error {
-        yield answer("read " + text);
-        var node = new Json.Node(Json.NodeType.OBJECT);
-        node.set_object(new Json.Object());
-        return new HolderLinux.GitHubSentRequest("Bob's laptop", "SHA256:sent", node);
-    }
-    public async HolderLinux.GitHubApprovalResult add_github_sent_device(string project_id,
-                                                                         HolderLinux.GitHubSentRequest request,
-                                                                         int64 account_id) throws Error {
-        yield answer("add-sent");
-        sent_for = account_id;
-        return new HolderLinux.GitHubApprovalResult(outcome == "not_added" ? "not_added" : "added",
-                                                    outcome == "not_added" ? "not_allowed" : "approve", "bob");
-    }
-    public HolderLinux.GitHubDeviceAccess device_access = new HolderLinux.GitHubDeviceAccess("not_asked");
-    public async HolderLinux.GitHubDeviceAccess get_github_device_access(string project_id) throws Error {
-        yield answer("access " + project_id);
-        return device_access;
-    }
-    public async HolderLinux.GitHubDeviceAccess request_github_device_access(string project_id) throws Error {
-        yield answer("ask " + project_id);
-        device_access = new HolderLinux.GitHubDeviceAccess("waiting", 7, "SHA256:mine");
-        return device_access;
-    }
-    public async string get_github_device_access_text(string project_id) throws Error {
-        yield answer("text " + project_id);
-        return "the request";
     }
 }
 
@@ -221,7 +157,7 @@ private class SharingFixture : Object {
         selection = new Gtk.SingleSelection(projects);
         share = new HolderLinux.SharingToolView(new HolderLinux.ShareProjectSection(
             picker, clipboard, new HolderLinux.GitHubAccountBox(launcher, 1), launcher, 1, 1));
-        people = new HolderLinux.ContributorsToolView(new HolderLinux.GitHubAccountBox(launcher, 1), picker);
+        people = new HolderLinux.ContributorsToolView(new HolderLinux.GitHubAccountBox(launcher, 1));
         share.toast_requested.connect((message) => { toasts.add(message); });
         people.toast_requested.connect((message) => { toasts.add(message); });
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
@@ -263,6 +199,10 @@ private class SharingFixture : Object {
         return null;
     }
 
+    public bool share_offered() {
+        return ((!) ((!) people.get_actions_widget()).get_first_child()).get_visible();
+    }
+
     public void click(Gtk.Widget root, string label) {
         assert(wait_for_condition(() => button(root, label) != null && ((!) button(root, label)).get_sensitive()));
         ((!) button(root, label)).clicked();
@@ -279,16 +219,6 @@ private class SharingFixture : Object {
         window.destroy();
         av_settle();
     }
-}
-
-private HolderLinux.GitHubDeviceRequest device_request(int number, bool readable = true, string project_id = "p1") {
-    Json.Node? node = null;
-    if (readable) {
-        node = new Json.Node(Json.NodeType.OBJECT);
-        node.set_object(new Json.Object());
-    }
-    return new HolderLinux.GitHubDeviceRequest(project_id, "alice/notes", number, 2, "bob",
-                                               readable ? "Bob's <b>phone</b>" : "", readable ? "SHA256:abc" : "", false, node);
 }
 
 private void test_inviting_makes_a_file_to_send() {
@@ -553,32 +483,16 @@ private void fill_people(FakeGitHubApi api) {
     api.people.members.add(new HolderLinux.GitHubContributor(1, "alice", true));
     api.people.members.add(new HolderLinux.GitHubContributor(2, "bob"));
     api.people.invitations.add(new HolderLinux.GitHubInvitation(5, "carol"));
-    api.people.leftover.add(new HolderLinux.GitHubLeftoverDevice(10, "dave", "Dave's laptop"));
-    api.requests.pending.add(device_request(3));
-    api.requests.pending.add(device_request(4, false));
-    api.requests.pending.add(device_request(9, true, "p3"));
+    api.people.leftover.add(new HolderLinux.GitHubLeftoverPerson(4, "dave"));
 }
 
-private void test_the_owner_manages_people_and_devices() {
+private void test_the_owner_manages_people() {
     var f = new SharingFixture();
     fill_people(f.api);
     f.people.set_tool_visible(true);
     f.expect(f.people.widget, "bob");
     f.expect(f.people.widget, "Invited, hasn't accepted yet");
-    f.expect(f.people.widget, "dave · no longer a contributor");
-    // What somebody else typed is shown as it is.
-    f.expect(f.people.widget, "bob asks to add Bob's <b>phone</b>.");
-    f.expect(f.people.widget, "SHA256:abc");
-    f.expect(f.people.widget, "bob's request #4 can't be read.");
-    assert(!f.says(f.people.widget, "#9"));
-    assert(wait_for_condition(() => ((!) f.button(f.people.widget, "Add")).get_sensitive()));
-
-    f.click(f.people.widget, "Add");
-    f.expect(f.people.widget, "Added Bob's <b>phone</b> for bob. It can sync now.");
-    f.click(f.people.widget, "Decline");
-    f.expect(f.people.widget, "Declined");
-    assert(f.api.calls.contains("approve 3") && f.api.calls.contains("decline 3"));
-
+    f.expect(f.people.widget, "No longer a contributor, but 1 device can still sync");
     f.click(f.people.widget, "Remove");
     assert(f.people.confirming != null);
     av_answer((!) f.people.confirming, "keep");
@@ -590,69 +504,29 @@ private void test_the_owner_manages_people_and_devices() {
     f.click(f.people.widget, "Cancel");
     av_answer((!) f.people.confirming, "confirm");
     f.expect(f.people.widget, "Cancelled carol's invitation.");
-    f.people.remove_leftover.begin(f.api.people.leftover[0]);
-    f.expect(f.people.widget, "Removed Dave's laptop.");
-
-    f.people.set_automatic.begin(true);
-    f.expect(f.people.widget, "added automatically.");
-    assert(f.api.calls.contains("automatic true"));
-    f.done();
-}
-
-private void test_one_device_is_removed_by_its_key() {
-    var f = new SharingFixture();
-    f.api.people.members.add(new HolderLinux.GitHubContributor(1, "alice", true));
-    f.api.people.leftover.add(new HolderLinux.GitHubLeftoverDevice(10, "dave", "Dave's laptop"));
-    f.api.devices.devices.add(new HolderLinux.GitHubDevice(10, "Holder — Dave", "SHA256:d", "dave", "Dave's laptop"));
-    f.api.devices.devices.add(new HolderLinux.GitHubDevice(11, "Holder — Bob", "SHA256:b", "bob", "Bob's phone", 5));
-    f.api.devices.devices.add(new HolderLinux.GitHubDevice(12, "", "SHA256:g", "erin"));
-    f.people.set_tool_visible(true);
-    f.expect(f.people.widget, "Devices given access");
-    f.expect(f.people.widget, "erin · can't sync; only this project still lists it");
-    f.expect(f.people.widget, "bob · added ");
-    // Dave's is in the list of devices left over, and only there.
-    int daves = 0;
-    int removes = 0;
-    Gtk.Button? remove_bobs = null;
-    foreach (var widget in av_descendants(f.people.widget)) {
-        if (widget is Gtk.Label && ((Gtk.Label) widget).get_text() == "Dave's laptop") daves++;
-        if (widget is Gtk.Button && ((Gtk.Button) widget).get_label() == "Remove" && ++removes == 2) {
-            remove_bobs = (Gtk.Button) widget;
-        }
-    }
-    assert(daves == 1 && removes == 3);
-    ((!) remove_bobs).clicked();
-    var asked = (!) f.people.confirming;
-    assert(asked.get_heading() == "Remove Bob's phone?");
-    assert(asked.get_body().has_suffix("\n\nHolder — Bob\nSHA256:b"));
-    av_answer(asked, "confirm");
-    f.expect(f.people.widget, "Removed Bob's phone.");
-    assert(f.api.calls.contains("remove-given 11"));
-
-    f.api.devices.devices.clear();
+    // Whoever can still sync after they left is removed in the same way.
+    f.api.people.members.clear();
+    f.api.people.invitations.clear();
     f.people.refresh.begin();
-    f.expect(f.people.widget, "Holder hasn't added any devices.");
-    f.api.devices.records_unread = true;
-    f.people.refresh.begin();
-    f.expect(f.people.widget, "one may be missing");
+    assert(wait_for_condition(() => !f.says(f.people.widget, "carol") || !f.says(f.people.widget, "bob")));
+    assert(wait_for_condition(() => f.button(f.people.widget, "Cancel") == null));
+    f.click(f.people.widget, "Remove");
+    assert(((!) f.people.confirming).get_heading() == "Remove dave?");
+    av_answer((!) f.people.confirming, "confirm");
+    assert(wait_for_condition(() => f.api.calls.contains("remove 4")));
     f.done();
-
-    // One whose key names nobody goes by its title, whatever the project's record calls it.
-    var unnamed = new HolderLinux.GitHubDevice(13, "build server", "");
-    assert(HolderLinux.GitHubSharingText.device_title(unnamed) == "build server");
-    assert(HolderLinux.GitHubSharingText.remove_device_question(unnamed).has_suffix("\n\nbuild server"));
 }
 
 private void test_a_removal_is_said_after_moving_to_another_project() {
     var f = new SharingFixture();
     fill_people(f.api);
     f.people.set_tool_visible(true);
-    f.expect(f.people.widget, "SHA256:abc");
+    f.expect(f.people.widget, "bob");
     assert(wait_for_condition(() => ((!) f.button(f.people.widget, "Remove")).get_sensitive()));
     f.api.held = true;
     f.people.remove_contributor.begin(f.api.people.members[1]);
     // One change at a time.
-    assert(wait_for_condition(() => !((!) f.button(f.people.widget, "Add")).get_sensitive()));
+    assert(wait_for_condition(() => !((!) f.button(f.people.widget, "Remove")).get_sensitive()));
     f.selection.set_selected(1);
     f.api.held = false;
     assert(wait_for_condition(() => f.toasts.contains("My notes: Removed bob and their 2 devices.")));
@@ -666,11 +540,13 @@ private void test_someone_who_isnt_the_owner_is_told_so() {
     f.api.access = "write";
     f.people.set_tool_visible(true);
     f.expect(f.people.widget, "Only the owner of alice/notes can manage its contributors.");
+    assert(!f.share_offered());
     assert(!f.api.calls.contains("people p1"));
     f.api.repository = "";
     f.api.access = "";
     f.selection.set_selected(2);
     f.expect(f.people.widget, "managed where it's hosted");
+    assert(f.share_offered());
     f.api.failure = "Couldn't reach GitHub.";
     f.selection.set_selected(0);
     f.expect(f.people.widget, "Couldn't check your access to this repository on GitHub: Couldn't reach GitHub.");
@@ -690,23 +566,13 @@ private void test_the_words_for_each_outcome() {
 
     var left = new HolderLinux.GitHubRemovalResult("removed", false, 1, 1);
     assert(HolderLinux.GitHubSharingText.removed("bob", left) ==
-        "Removed bob, but 1 device of theirs can still sync. Remove it below.");
+        "Removed bob, but 1 device of theirs can still sync. Remove them again below.");
     var unsure = new HolderLinux.GitHubRemovalResult("removed", false, 1, 0, false);
     assert(HolderLinux.GitHubSharingText.removed("bob", unsure).contains("couldn't check all of their devices"));
     foreach (var outcome in new string[] { "is_owner", "is_yourself", "still_there", "access_elsewhere", "unconfirmed" }) {
         assert(!HolderLinux.GitHubSharingText.removed("bob", new HolderLinux.GitHubRemovalResult(outcome)).has_prefix("Removed bob."));
     }
-    var request = device_request(3);
-    foreach (var decision in new string[] { "not_allowed", "edited", "changed", "unconfirmed" }) {
-        var said = HolderLinux.GitHubSharingText.approved(request, new HolderLinux.GitHubApprovalResult("not_added", decision));
-        assert(said.contains("wasn't added"));
-    }
-    foreach (var outcome in new string[] { "added_not_recorded", "added_not_closed" }) {
-        var said = HolderLinux.GitHubSharingText.approved(request, new HolderLinux.GitHubApprovalResult(outcome));
-        assert(said.contains("Add it again to retry."));
-    }
     assert(HolderLinux.GitHubSharingText.cancelled("bob", "accepted_first").contains("now a contributor"));
-    assert(HolderLinux.GitHubSharingText.device_removed("", "kept").has_prefix("Kept the device"));
 }
 
 private void test_the_toolbox_leads_between_the_two_tools() {
@@ -721,7 +587,7 @@ private void test_the_toolbox_leads_between_the_two_tools() {
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
     toolbox.bind_connections_context(f.selection, cards, new Gtk.SingleSelection(cards));
     av_settle();
-    foreach (var call in f.api.calls) assert(call == "known-requests"); // neither tool is showing yet
+    assert(f.api.calls.size == 0); // neither tool is showing yet
     foreach (var widget in av_descendants(toolbox.widget)) {
         if (widget is Gtk.Revealer) ((Gtk.Revealer) widget).set_reveal_child(true); // it starts closed
     }
@@ -738,133 +604,6 @@ private void test_the_toolbox_leads_between_the_two_tools() {
     toolbox.contributors_tool.toast_requested("two");
     assert(f.toasts.contains("one") && f.toasts.contains("two"));
     window.destroy();
-    f.done();
-}
-
-private void test_a_request_that_was_sent_is_added() {
-    var f = new SharingFixture();
-    fill_people(f.api);
-    f.people.set_tool_visible(true);
-    f.expect(f.people.widget, "SHA256:abc");
-    f.click(f.people.widget, "Add from a request you were sent");
-    f.expect(f.people.widget, "Paste the request");
-    assert(!((!) f.button(f.people.widget, "Read request")).get_sensitive());
-    Gtk.TextView? box = null;
-    Gtk.DropDown? whose = null;
-    foreach (var widget in av_descendants(f.people.sent_request.widget)) {
-        if (widget is Gtk.TextView) box = (Gtk.TextView) widget;
-        if (widget is Gtk.DropDown) whose = (Gtk.DropDown) widget;
-    }
-    f.api.failure = "That request is for someone/else.";
-    ((!) box).get_buffer().set_text("ssh-ed25519 wrong");
-    f.click(f.people.widget, "Read request");
-    f.expect(f.people.widget, "That request is for someone/else.");
-    f.api.failure = null;
-
-    f.click(f.people.widget, "Open file…"); // and closing the chooser changes nothing
-    av_settle();
-    f.expect(f.people.widget, "That request is for someone/else.");
-    f.picker.path = Path.build_filename(av_temp_dir(), "sent.holder");
-    try { FileUtils.set_contents((!) f.picker.path, "the message"); } catch (Error e) { assert_not_reached(); }
-    f.click(f.people.widget, "Open file…");
-    f.expect(f.people.widget, "Bob's laptop\nSHA256:sent");
-    assert(f.api.calls.contains("read the message"));
-    // Nothing is added until they say whose it is.
-    assert(!((!) f.button(f.people.widget, "Add device")).get_sensitive());
-    ((!) whose).set_selected(2);
-    f.api.outcome = "not_added";
-    f.click(f.people.widget, "Add device");
-    f.expect(f.people.widget, "bob can't push to this repository, so Bob's laptop wasn't added.");
-    assert(f.api.sent_for == 2 && ((!) whose).get_selected() == 2);
-    ((!) whose).set_selected(3); // nobody listed
-    f.api.outcome = "";
-    f.click(f.people.widget, "Add device");
-    f.expect(f.people.widget, "Added Bob's laptop. It can sync now.");
-    assert(f.api.sent_for == 0);
-    assert(f.button(f.people.widget, "Add device") == null);
-
-    // A changed text has to be read again; another project starts afresh.
-    ((!) box).get_buffer().set_text("again");
-    f.click(f.people.widget, "Read request");
-    f.expect(f.people.widget, "SHA256:sent");
-    ((!) box).get_buffer().set_text("changed");
-    assert(f.button(f.people.widget, "Add device") == null);
-    f.selection.set_selected(1);
-    assert(((!) box).get_buffer().get_char_count() == 0);
-    f.done();
-}
-
-private HolderLinux.GitHubDeviceRequests requests_of(HolderLinux.GitHubDeviceRequest[] pending) {
-    var found = new HolderLinux.GitHubDeviceRequests();
-    foreach (var request in pending) found.pending.add(request);
-    return found;
-}
-
-private void test_the_owner_is_told_of_new_requests() {
-    var f = new SharingFixture();
-    var clock = new HolderLinuxTests.TestScheduler();
-    var toolbox = new HolderLinux.ToolboxPane(clock);
-    var told = new Gee.ArrayList<string>();
-    toolbox.device_news.connect((title, message) => { told.add(message); });
-    f.api.requests = requests_of({ device_request(3) });
-    toolbox.set_api_client(f.api);
-    toolbox.bind_connections_context(f.selection, new GLib.ListStore(typeof(HolderLinux.CardSummary)),
-                                     new Gtk.SingleSelection(null));
-    var tab = toolbox.contributors_tab();
-    assert(wait_for_condition(() => told.size == 1));
-    assert(told[0] == "bob asks to add Bob's <b>phone</b>. (My notes) Answer in Contributors.");
-    assert(tab.get_needs_attention());
-    assert(!f.api.calls.contains("requests")); // GitHub isn't asked
-    f.selection.set_selected(1);
-    assert(!tab.get_needs_attention());
-    f.selection.set_selected(0);
-    assert(tab.get_needs_attention());
-
-    // Told once each; a failed check changes nothing.
-    f.api.failure = "offline";
-    clock.tick_repeating();
-    av_settle();
-    assert(tab.get_needs_attention() && told.size == 1);
-    f.api.failure = null;
-    f.api.requests = requests_of({ device_request(3), device_request(4), device_request(9, true, "p3") });
-    clock.tick_repeating();
-    assert(wait_for_condition(() => told.size == 2));
-    assert(told[1] == "2 devices are waiting to be added. Answer in Contributors.");
-
-    // Seen in the tool, so not told again; and the dot goes with the last request.
-    toolbox.contributors_tool.requests_read(requests_of({ device_request(5) }), "p1");
-    assert(told.size == 2 && tab.get_needs_attention());
-    toolbox.contributors_tool.requests_read(requests_of({}), "p1");
-    assert(!tab.get_needs_attention());
-    toolbox.set_api_client(null);
-    f.done();
-}
-
-private void test_the_owner_is_told_of_removed_devices() {
-    var f = new SharingFixture();
-    var clock = new HolderLinuxTests.TestScheduler();
-    var toolbox = new HolderLinux.ToolboxPane(clock);
-    var told = new Gee.ArrayList<string>();
-    toolbox.device_news.connect((title, message) => { told.add(title + ": " + message); });
-    f.api.requests.removed.add(new HolderLinux.GitHubRemovedDevice("p1", "dave", "Dave's laptop", 5));
-    toolbox.set_api_client(f.api);
-    toolbox.bind_connections_context(f.selection, new GLib.ListStore(typeof(HolderLinux.CardSummary)),
-                                     new Gtk.SingleSelection(null));
-    assert(wait_for_condition(() => f.api.calls.contains("known-requests")));
-    av_settle();
-    assert(told.size == 0); // it was before the app opened
-    f.api.requests.removed.add(new HolderLinux.GitHubRemovedDevice("p3", "bob", "", 9));
-    clock.tick_repeating();
-    assert(wait_for_condition(() => told.size == 1));
-    assert(told[0] == "A device was removed: Removed a device from Elsewhere, as bob can't push to it any more.");
-    clock.tick_repeating();
-    av_settle();
-    assert(told.size == 1);
-
-    f.people.set_tool_visible(true);
-    f.expect(f.people.widget, "Removed Dave's laptop from My notes, as dave can't push to it any more.");
-    assert(!f.says(f.people.widget, "Elsewhere"));
-    toolbox.set_api_client(null);
     f.done();
 }
 
@@ -968,17 +707,15 @@ private void test_closing_the_window_stops_joining() {
 
 private class AccessFixture : Object {
     public SharingFixture f = new SharingFixture();
-    public HolderLinux.DeviceAccessSection section;
+    public HolderLinux.GitHubAccessSection section;
     public Gtk.Window window = new Gtk.Window();
     public int syncs = 0;
 
     public AccessFixture() {
         f.api.login = "bob";
-        f.api.access = "write";
+        f.api.access = "not_visible";
         f.api.test_project_git_remote_status = "auth_failed";
-        section = new HolderLinux.DeviceAccessSection(f.launcher, f.clipboard,
-                                                      new HolderLinux.GitHubAccountBox(f.launcher, 1));
-        section.toast_requested.connect((message) => { f.toasts.add(message); });
+        section = new HolderLinux.GitHubAccessSection(f.launcher, new HolderLinux.GitHubAccountBox(f.launcher, 1));
         section.sync_requested.connect(() => { syncs++; });
         window.set_child(section.widget);
         window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
@@ -999,99 +736,61 @@ private class AccessFixture : Object {
     }
 }
 
-private void test_asking_the_owner_to_add_this_device() {
+private void test_signing_in_lets_a_project_sync() {
     var a = new AccessFixture();
+    a.f.api.login = "";
+    a.f.api.access = "";
     a.check();
-    a.f.expect(a.section.widget, "Signed in to GitHub as bob.");
-    a.f.expect(a.section.widget, "only alice can add devices");
-    a.f.click(a.section.widget, "Copy request to send");
-    assert(wait_for_condition(() => a.f.toasts.contains("Copied the request. Send it to alice.")));
-    assert(a.f.clipboard.text == "the request");
-    a.f.click(a.section.widget, "Ask alice to add this device");
-    a.f.expect(a.section.widget, "request (#7) is waiting for alice");
-    a.f.expect(a.section.widget, "SHA256:mine");
-    assert(a.f.button(a.section.widget, "Ask alice to add this device") == null);
-
-    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("declined", 7, "SHA256:mine");
-    a.f.click(a.section.widget, "Check again");
-    a.f.expect(a.section.widget, "alice declined this device's request.");
-    a.f.click(a.section.widget, "Ask again");
-    a.f.expect(a.section.widget, "is waiting for alice");
-
-    // Closed as done, but only being let in shows that it was added.
-    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("added", 7, "SHA256:mine");
-    a.check();
-    a.f.expect(a.section.widget, "GitHub still refuses this device");
-    assert(a.syncs == 0);
-    a.section.set_project(refused_project("git@github.com:alice/notes.git", "refused", "auth_failed"));
-    a.check();
-    assert(a.syncs == 0);
+    a.f.expect(a.section.widget, "GitHub won't let this project sync");
+    a.f.expect(a.section.widget, "Sign in as someone who can open alice/notes");
+    a.f.api.login = "bob";
+    a.f.api.access = "write";
+    a.f.api.sign_in_status = "connected";
     a.f.api.test_project_git_remote_status = "reachable";
-    a.check();
-    assert(a.syncs == 1 && a.f.toasts.contains("alice added this device."));
+    a.f.click(a.section.widget, "Sign in to GitHub");
+    assert(wait_for_condition(() => a.syncs == 1));
     assert(!a.section.widget.get_visible());
     a.check();
     assert(a.syncs == 1);
-    a.section.set_project(refused_project("git@github.com:alice/notes.git", ""));
-    assert(!a.section.widget.get_visible());
     a.done();
-}
 
-private void test_a_removed_device_says_so() {
-    var a = new AccessFixture();
-    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("accepted", 7, "SHA256:mine");
-    a.check();
-    a.f.expect(a.section.widget, "This device can't sync any more");
-    a.f.expect(a.section.widget, "This device was removed from alice/notes");
-    a.f.expect(a.section.widget, "You can still push there");
-    assert(!a.f.says(a.section.widget, "wasn't added"));
-    // Not when they can't push either: the owner has to invite them first.
-    a.f.api.access = "not_visible";
-    a.check();
-    a.f.expect(a.section.widget, "as this account can't push there any more");
-    assert(a.f.button(a.section.widget, "Ask alice to add it again") == null);
-    assert(a.f.button(a.section.widget, "Open the invitation on GitHub") == null);
-    a.f.api.access = "";
-    a.check();
-    a.f.expect(a.section.widget, "Sign in to GitHub to see whether you can ask alice");
-
-    a.f.api.access = "write";
-    a.check();
-    a.f.click(a.section.widget, "Ask alice to add it again");
-    a.f.expect(a.section.widget, "request (#7) is waiting for alice");
-    a.f.expect(a.section.widget, "This device can't sync yet");
-    a.f.api.device_access = new HolderLinux.GitHubDeviceAccess("accepted", 7, "SHA256:mine");
+    // The same when only the push was refused.
+    a = new AccessFixture();
+    a.f.api.access = "read";
     a.f.api.test_project_git_remote_status = "reachable";
+    a.section.set_project(refused_project("git@github.com:alice/notes.git", "refused", "auth_failed"));
     a.check();
-    assert(a.syncs == 1 && a.f.toasts.contains("alice added this device."));
+    a.f.expect(a.section.widget, "can only read alice/notes. Ask alice to invite you.");
+    assert(a.syncs == 0);
+    a.f.api.access = "write";
+    a.f.click(a.section.widget, "Check again");
+    assert(wait_for_condition(() => a.syncs == 1));
     a.done();
 }
 
-private void test_what_else_stops_this_device() {
+private void test_what_else_stops_a_project() {
     var a = new AccessFixture();
-    a.f.api.access = "not_visible";
     a.check();
-    a.f.expect(a.section.widget, "accept the invitation on GitHub");
-    a.f.click(a.section.widget, "Open the invitation on GitHub");
+    a.f.expect(a.section.widget, "This account can't open alice/notes. Ask alice to invite you");
+    a.f.click(a.section.widget, "Look for the invitation on GitHub");
     assert(a.f.launcher.uri == "https://github.com/alice/notes/invitations");
     a.f.api.failure = "Couldn't reach GitHub.";
     a.check();
     a.f.expect(a.section.widget, "Couldn't reach GitHub.");
     a.f.api.failure = null;
-    a.f.api.access = "read";
+    a.f.api.access = "admin";
     a.check();
-    a.f.expect(a.section.widget, "can only read alice/notes");
-
-    // A push GitHub refused counts, even when the repository can be read.
-    a.f.api.access = "write";
-    a.f.api.test_project_git_remote_status = "reachable";
-    a.section.set_project(refused_project("git@github.com:alice/notes.git", "refused", "auth_failed"));
+    a.f.expect(a.section.widget, "but GitHub still refuses it");
+    a.f.api.access = "unknown";
     a.check();
-    a.f.expect(a.section.widget, "only alice can add devices");
+    a.f.expect(a.section.widget, "Couldn't check what this account can do");
+    assert(a.syncs == 0);
+    a.section.set_project(refused_project("git@github.com:alice/notes.git", ""));
+    assert(!a.section.widget.get_visible());
     a.done();
 }
 
-private void test_a_device_is_offered_only_where_it_helps() {
+private void test_access_is_asked_about_only_where_it_helps() {
     var a = new AccessFixture();
     a.f.api.calls.clear();
     var tests = a.f.api.test_project_git_remote_calls;
@@ -1109,10 +808,10 @@ private void test_a_device_is_offered_only_where_it_helps() {
     a.done();
 }
 
-private void test_the_sync_tool_offers_it_while_its_shown() {
+private void test_the_sync_tool_says_so_while_its_shown() {
     var f = new SharingFixture();
     f.api.login = "bob";
-    f.api.access = "write";
+    f.api.access = "read";
     f.api.test_project_git_remote_status = "auth_failed";
     f.api.listed = refused_project();
     f.projects.splice(0, 1, { refused_project() });
@@ -1121,26 +820,22 @@ private void test_the_sync_tool_offers_it_while_its_shown() {
     tool.set_api_client(f.api);
     tool.set_project_selection(f.selection);
     av_settle();
-    assert(!f.api.calls.contains("access p1"));
+    assert(!f.api.calls.contains("sharing p1"));
     var window = new Gtk.Window();
     window.set_child(tool.widget);
     window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
     window.present();
-    f.expect(tool.widget, "This device can't sync yet");
-    f.expect(tool.widget, "only alice can add devices");
+    f.expect(tool.widget, "GitHub won't let this project sync");
+    f.expect(tool.widget, "can only read alice/notes");
     window.destroy();
     f.done();
 }
 
 public void register_github_sharing_tests() {
-    av_add_test("/app_views/github_sharing/notices", test_the_owner_is_told_of_new_requests);
-    av_add_test("/app_views/github_sharing/removed-devices", test_the_owner_is_told_of_removed_devices);
-    av_add_test("/app_views/github_sharing/sent-request", test_a_request_that_was_sent_is_added);
-    av_add_test("/app_views/github_sharing/ask-owner", test_asking_the_owner_to_add_this_device);
-    av_add_test("/app_views/github_sharing/removed-here", test_a_removed_device_says_so);
-    av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_this_device);
-    av_add_test("/app_views/github_sharing/not-refused", test_a_device_is_offered_only_where_it_helps);
-    av_add_test("/app_views/github_sharing/sync-tool", test_the_sync_tool_offers_it_while_its_shown);
+    av_add_test("/app_views/github_sharing/refused", test_signing_in_lets_a_project_sync);
+    av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_a_project);
+    av_add_test("/app_views/github_sharing/not-refused", test_access_is_asked_about_only_where_it_helps);
+    av_add_test("/app_views/github_sharing/sync-tool", test_the_sync_tool_says_so_while_its_shown);
     av_add_test("/app_views/github_sharing/toolbox", test_the_toolbox_leads_between_the_two_tools);
     av_add_test("/app_views/github_sharing/join", test_opening_a_shared_project_only_asks_to_sign_in);
     av_add_test("/app_views/github_sharing/join-stopped", test_what_stops_someone_joining);
@@ -1154,8 +849,7 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/other-hosts", test_other_projects_can_still_be_sent);
     av_add_test("/app_views/github_sharing/invite-then-move", test_an_invitation_is_said_after_moving_to_another_project);
     av_add_test("/app_views/github_sharing/sign-in", test_signing_in_with_a_code);
-    av_add_test("/app_views/github_sharing/manage", test_the_owner_manages_people_and_devices);
-    av_add_test("/app_views/github_sharing/one-device", test_one_device_is_removed_by_its_key);
+    av_add_test("/app_views/github_sharing/manage", test_the_owner_manages_people);
     av_add_test("/app_views/github_sharing/remove-then-move", test_a_removal_is_said_after_moving_to_another_project);
     av_add_test("/app_views/github_sharing/not-the-owner", test_someone_who_isnt_the_owner_is_told_so);
     av_add_test("/app_views/github_sharing/words", test_the_words_for_each_outcome);

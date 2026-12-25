@@ -66,60 +66,6 @@ struct DeviceRecords {
   std::function<void(long long deploy_key_id)> forget;
 };
 
-struct Device {
-  long long deploy_key_id = 0;
-  // The key's on GitHub, or none when only the project still lists the device.
-  std::optional<std::string> title;
-  std::optional<std::string> key_fingerprint;
-  std::optional<std::string> login;
-  std::optional<std::string> device_name;
-  std::optional<long long> added_at; // from the project's record
-};
-
-struct Devices {
-  std::vector<Device> devices; // that can sync first, each part by login and name
-  bool records_unread = false;
-};
-
-// The devices Holder added to the repository: the keys it titled or the project records, then
-// records left after their key has gone. A key's own words are used over its record's. Leaves out
-// other keys, and records that say they're for another repository.
-Devices list_devices(
-    GitHubClient& client,
-    const std::string& repository,
-    const DeviceRecords& records
-);
-
-enum class DeviceRemoval {
-  Removed,
-  NotForgotten, // it can't sync any more, but the project still lists it: remove it again to finish
-  StillThere, // GitHub didn't delete its key
-};
-
-// Deletes a device's key from the repository, then its record.
-DeviceRemoval remove_device(
-    GitHubClient& client,
-    const std::string& repository,
-    long long deploy_key_id,
-    const DeviceRecords& records
-);
-
-enum class LeftoverRemoval {
-  Removed,
-  NotForgotten,
-  StillThere,
-  Kept, // its account can push again, or the key names no account
-  Gone, // the repository didn't have the key any more; its record is removed too
-};
-
-// Removes a device from devices_still_syncing, if its account still can't push.
-LeftoverRemoval remove_leftover_device(
-    GitHubClient& client,
-    const std::string& repository,
-    long long deploy_key_id,
-    const DeviceRecords& records
-);
-
 enum class RemovalStatus {
   Removed,
   IsOwner, // nothing changed

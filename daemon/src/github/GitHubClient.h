@@ -1,6 +1,5 @@
-// The GitHub API calls behind sharing a project: who can work on its repository, the deploy keys
-// of their devices, and the issues devices ask with. The rules for what to do with the answers are
-// Core's (contract/interface/messages/device_requests.py).
+// The GitHub API calls behind sharing a project: its repository, who can work on it, and the keys
+// Holder on Android gives their devices.
 #pragma once
 
 #include "github/GitHubTransport.h"
@@ -21,7 +20,6 @@ enum class ErrorKind {
   NotFound, // or the account can't see it: GitHub gives the same answer for both
   RateLimited,
   Offline, // GitHub couldn't be reached; whether it acted is unknown
-  KeyInUse, // the key is already on another repository or account, so can't work here
   KeyringUnavailable, // this device's secret store, which keeps the sign-in, couldn't be used
   Unexpected,
 };
@@ -79,32 +77,14 @@ enum class InviteResult { Invited, AlreadyHasAccess };
 struct DeployKey {
   long long id = 0;
   std::string title;
-  std::string key; // "type base64"
-  bool read_only = false;
 };
 
 // GitHub's names are ASCII and ignore case.
 std::string lower(std::string_view name);
 bool same_name(std::string_view a, std::string_view b);
 
-// Whether two public keys are the same, whatever comment each carries.
-bool same_key(const std::string& a, const std::string& b);
-
-struct AddedKey {
-  long long id = 0;
-  // The key as it already was on this repository, when nothing had to be added.
-  std::optional<DeployKey> existing;
-};
-
-struct Issue {
-  std::int32_t number = 0;
-  Account author;
-  bool open = false;
-  bool completed = false; // closed as completed, rather than as not planned
-  bool pull_request = false;
-  std::vector<std::string> labels;
-  std::string body;
-};
+// owner/repo from a remote on github.com, or nothing for any other host.
+std::optional<std::string> github_repository(const std::string& remote_url);
 
 // Every call throws GitHubError when it fails. A repository is owner/repo; one that isn't, or a
 // login that can't be one, is std::invalid_argument and never reaches GitHub. A renamed repository
@@ -166,43 +146,8 @@ class GitHubClient {
   void cancel_invitation(const std::string& repository, long long invitation_id);
 
   std::vector<DeployKey> deploy_keys(const std::string& repository);
-  // Adds a key with write access, or finds it when this repository already has it, so an
-  // interrupted attempt can be repeated.
-  AddedKey add_deploy_key(
-      const std::string& repository,
-      const std::string& title,
-      const std::string& public_key
-  );
-  // Deletes a key and adds it again under another title, which GitHub can't change. The device is
-  // cut off in between, so [before_each], a sign-out or a refresh can't stop it half-way.
-  AddedKey replace_deploy_key(
-      const std::string& repository,
-      long long key_id,
-      const std::string& title,
-      const std::string& public_key
-  );
   // False when the repository didn't have it.
   bool delete_deploy_key(const std::string& repository, long long key_id);
-
-  std::int32_t create_issue(
-      const std::string& repository,
-      const std::string& title,
-      const std::string& body,
-      const std::string& label
-  );
-  // Open issues with the label, without the pull requests GitHub lists among them.
-  std::vector<Issue> open_issues(const std::string& repository, const std::string& label);
-  Issue issue(const std::string& repository, std::int32_t number);
-  // Whether the issue was edited after it was filed; nothing when GitHub didn't clearly say.
-  std::optional<bool> issue_edited(const std::string& repository, std::int32_t number);
-  // Closes the issue, then leaves the comment. Only the closing has to succeed, so repeating this
-  // after a failure never comments twice.
-  void close_issue(
-      const std::string& repository,
-      std::int32_t number,
-      const std::string& comment,
-      bool completed
-  );
 
  private:
   HttpResponse send(HttpRequest request);
@@ -213,7 +158,6 @@ class GitHubClient {
   std::function<std::string()> access_token_;
   std::function<bool(const std::string&, bool)> token_refused_;
   std::function<void()> before_each_;
-  std::optional<std::string> held_token_; // for requests that mustn't be separated
 };
 
 // A client that only ever acts as this account.

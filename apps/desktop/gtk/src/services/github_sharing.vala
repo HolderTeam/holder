@@ -32,11 +32,10 @@ public class GitHubProjectSharing : Object {
     public string repository { get; construct; }
     // Empty when nobody is signed in.
     public string access { get; construct; }
-    public bool automatic_approval { get; construct; }
     public bool can_manage { get { return repository != "" && access == "admin"; } }
 
-    public GitHubProjectSharing(string repository = "", string access = "", bool automatic_approval = false) {
-        Object(repository: repository, access: access, automatic_approval: automatic_approval);
+    public GitHubProjectSharing(string repository = "", string access = "") {
+        Object(repository: repository, access: access);
     }
 }
 
@@ -60,48 +59,22 @@ public class GitHubInvitation : Object {
     }
 }
 
-// A device that can still sync although its person can't push any more.
-public class GitHubLeftoverDevice : Object {
-    public int64 deploy_key_id { get; construct; }
+// Someone who can't push any more, though devices of theirs can still sync: Holder on Android gives
+// each device a key of its own.
+public class GitHubLeftoverPerson : Object {
+    public int64 account_id { get; construct; }
     public string login { get; construct; }
-    public string device_name { get; construct; }
+    public int devices { get; set; default = 1; }
 
-    public GitHubLeftoverDevice(int64 deploy_key_id, string login = "", string device_name = "") {
-        Object(deploy_key_id: deploy_key_id, login: login, device_name: device_name);
+    public GitHubLeftoverPerson(int64 account_id, string login = "") {
+        Object(account_id: account_id, login: login);
     }
-}
-
-// A device Holder added to the repository. What GitHub says of its key is used over the project's own
-// record, which any contributor can change.
-public class GitHubDevice : Object {
-    public int64 deploy_key_id { get; construct; }
-    // The key's title on GitHub. Empty when it is gone, so only the project still lists the device.
-    public string title { get; construct; }
-    public string key_fingerprint { get; construct; }
-    public string login { get; construct; }
-    public string device_name { get; construct; }
-    public int64 added_at { get; construct; }
-    public bool can_sync {
-        get { return title != ""; }
-    }
-
-    public GitHubDevice(int64 deploy_key_id, string title, string key_fingerprint = "", string login = "",
-                        string device_name = "", int64 added_at = 0) {
-        Object(deploy_key_id: deploy_key_id, title: title, key_fingerprint: key_fingerprint, login: login,
-               device_name: device_name, added_at: added_at);
-    }
-}
-
-public class GitHubDeviceList : Object {
-    public Gee.ArrayList<GitHubDevice> devices = new Gee.ArrayList<GitHubDevice>();
-    // Whether the project's own list couldn't be read, so one that only it names may be missing.
-    public bool records_unread = false;
 }
 
 public class GitHubContributorList : Object {
     public Gee.ArrayList<GitHubContributor> members = new Gee.ArrayList<GitHubContributor>();
     public Gee.ArrayList<GitHubInvitation> invitations = new Gee.ArrayList<GitHubInvitation>();
-    public Gee.ArrayList<GitHubLeftoverDevice> leftover = new Gee.ArrayList<GitHubLeftoverDevice>();
+    public Gee.ArrayList<GitHubLeftoverPerson> leftover = new Gee.ArrayList<GitHubLeftoverPerson>();
 }
 
 public class GitHubRemovalResult : Object {
@@ -116,84 +89,6 @@ public class GitHubRemovalResult : Object {
                                int devices_left = 0, bool devices_checked = true) {
         Object(outcome: outcome, account_gone: account_gone, devices_removed: devices_removed,
                devices_left: devices_left, devices_checked: devices_checked);
-    }
-}
-
-public class GitHubDeviceRequest : Object {
-    public string project_id { get; construct; }
-    public string repository { get; construct; }
-    public int issue_number { get; construct; }
-    public int64 author_id { get; construct; }
-    public string author_login { get; construct; }
-    public string device_name { get; construct; }
-    public string key_fingerprint { get; construct; }
-    public bool has_access { get; construct; }
-    // The request exactly as the daemon gave it, sent back so that it only acts on what the
-    // owner was shown. Null when it couldn't be read, so it can only be declined.
-    public Json.Node? request { get; construct; }
-
-    public GitHubDeviceRequest(string project_id, string repository, int issue_number,
-                               int64 author_id, string author_login, string device_name,
-                               string key_fingerprint, bool has_access, Json.Node? request) {
-        Object(project_id: project_id, repository: repository, issue_number: issue_number,
-               author_id: author_id, author_login: author_login, device_name: device_name,
-               key_fingerprint: key_fingerprint, has_access: has_access, request: request);
-    }
-}
-
-// A device the daemon removed because its person can't push any more.
-public class GitHubRemovedDevice : Object {
-    public string project_id { get; construct; }
-    public string login { get; construct; }
-    public string device_name { get; construct; }
-    public int64 removed_at { get; construct; }
-
-    public GitHubRemovedDevice(string project_id, string login, string device_name, int64 removed_at) {
-        Object(project_id: project_id, login: login, device_name: device_name, removed_at: removed_at);
-    }
-}
-
-public class GitHubDeviceRequests : Object {
-    public Gee.ArrayList<GitHubRemovedDevice> removed = new Gee.ArrayList<GitHubRemovedDevice>();
-    public Gee.ArrayList<GitHubDeviceRequest> pending = new Gee.ArrayList<GitHubDeviceRequest>();
-    // Why the latest check couldn't finish; empty when it did.
-    public string problem = "";
-    // Projects whose repository GitHub doesn't show this account.
-    public Gee.HashSet<string> hidden_projects = new Gee.HashSet<string>();
-}
-
-public class GitHubApprovalResult : Object {
-    public string outcome { get; construct; }
-    public string decision { get; construct; }
-    public string login { get; construct; }
-    public string message { get; construct; }
-
-    public GitHubApprovalResult(string outcome, string decision = "approve", string login = "",
-                                string message = "") {
-        Object(outcome: outcome, decision: decision, login: login, message: message);
-    }
-}
-
-// A device request that was sent by hand, as the daemon read it.
-public class GitHubSentRequest : Object {
-    public string device_name { get; construct; }
-    public string key_fingerprint { get; construct; }
-    public Json.Node request { get; construct; }
-
-    public GitHubSentRequest(string device_name, string key_fingerprint, Json.Node request) {
-        Object(device_name: device_name, key_fingerprint: key_fingerprint, request: request);
-    }
-}
-
-// This device's own request to join a project's repository.
-public class GitHubDeviceAccess : Object {
-    public string status { get; construct; }
-    public int issue_number { get; construct; }
-    // Empty when this device has made no key for the repository.
-    public string key_fingerprint { get; construct; }
-
-    public GitHubDeviceAccess(string status, int issue_number = 0, string key_fingerprint = "") {
-        Object(status: status, issue_number: issue_number, key_fingerprint: key_fingerprint);
     }
 }
 
@@ -226,7 +121,6 @@ public interface IGitHubSharingApi : Object {
     public abstract async GitHubSignInState get_github_sign_in(string attempt_id) throws Error;
     public abstract async GitHubSignInState cancel_github_sign_in(string attempt_id) throws Error;
     public abstract async GitHubProjectSharing get_github_sharing(string project_id) throws Error;
-    public abstract async void set_github_automatic_approval(string project_id, bool enabled) throws Error;
     public abstract async GitHubContributorList list_github_contributors(string project_id) throws Error;
     public abstract async GitHubInvitationResult invite_github_contributor(string project_id,
                                                                            string login) throws Error;
@@ -241,26 +135,6 @@ public interface IGitHubSharingApi : Object {
                                                           GitHubInvitation invitation) throws Error;
     public abstract async GitHubRemovalResult remove_github_contributor(string project_id,
                                                                         int64 account_id) throws Error;
-    // Kept if its person can push again since the list was read.
-    public abstract async string remove_github_leftover_device(string project_id,
-                                                               int64 deploy_key_id) throws Error;
-    public abstract async GitHubDeviceList list_github_devices(string project_id) throws Error;
-    public abstract async string remove_github_device(string project_id, int64 deploy_key_id) throws Error;
-    // As last checked, for every project the account manages. Asks GitHub nothing.
-    public abstract async GitHubDeviceRequests get_github_device_requests() throws Error;
-    // Asks GitHub now, for every project the account manages.
-    public abstract async GitHubDeviceRequests check_github_device_requests() throws Error;
-    public abstract async GitHubApprovalResult approve_github_device_request(
-        GitHubDeviceRequest request) throws Error;
-    public abstract async string decline_github_device_request(GitHubDeviceRequest request) throws Error;
-    public abstract async GitHubSentRequest read_github_sent_request(string project_id, string text) throws Error;
-    // For the account with this ID, or 0 for nobody on GitHub.
-    public abstract async GitHubApprovalResult add_github_sent_device(string project_id, GitHubSentRequest request,
-                                                                      int64 account_id) throws Error;
-    public abstract async GitHubDeviceAccess get_github_device_access(string project_id) throws Error;
-    public abstract async GitHubDeviceAccess request_github_device_access(string project_id) throws Error;
-    // The same request as text, to send by hand. Needs no sign-in.
-    public abstract async string get_github_device_access_text(string project_id) throws Error;
 }
 
 }

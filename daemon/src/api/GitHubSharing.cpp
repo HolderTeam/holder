@@ -3,7 +3,6 @@
 #include "api/generated/DaemonTypes.h"
 #include "capi/Context.h"
 #include "github/Contributors.h"
-#include "github/DeviceAccess.h"
 #include "github/GitHubSharing.h"
 #include "index/FtsIndexer.h"
 #include "message/HolderMessage.h"
@@ -11,7 +10,6 @@
 #include "platform/Paths.h"
 #include "project/ProjectRepo.h"
 
-#include <boost/asio/ip/host_name.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -42,8 +40,6 @@ const char* code_of(ErrorKind kind) {
     return "github_rate_limited";
   case ErrorKind::Offline:
     return "github_offline";
-  case ErrorKind::KeyInUse:
-    return "github_key_in_use";
   case ErrorKind::KeyringUnavailable:
     return "keyring_unavailable";
   case ErrorKind::Unexpected:
@@ -73,11 +69,6 @@ std::optional<std::string> code_of(const std::optional<GitHubError>& error) {
         code,
         "GitHub doesn't show that to the signed-in account. If the repository is yours, install "
         "Holder's GitHub App on it."
-    );
-  case ErrorKind::KeyInUse:
-    throw GitHubConflict(
-        code,
-        "That device's key is already in use elsewhere on GitHub, so it can't be added here."
     );
   case ErrorKind::RateLimited: {
     const auto minutes = (error.retry_after_seconds.value_or(0) + 59) / 60;
@@ -133,20 +124,6 @@ std::string required_repository(holder::platform::Db& db, const std::string& pro
   if (!repository)
     throw GitHubConflict("not_on_github", "This project's remote isn't a GitHub repository.");
   return std::move(*repository);
-}
-
-// The repository, when a key of this device's own could sync it.
-std::string ssh_repository(holder::platform::Db& db, const std::string& project_id) {
-  auto repository = required_repository(db, project_id);
-  const auto project = holder::project::ProjectRepo(db).get(project_id);
-  if (github::lower(project->git_remote_url->substr(0, 8)) == "https://")
-    throw GitHubConflict(
-        "github_ssh_needed",
-        "This project syncs over HTTPS, which can't use a key for this device. Change its remote "
-        "to git@github.com:" +
-            repository + ".git first."
-    );
-  return repository;
 }
 
 // What a project's own repository is called: GitHub's names can't hold every project's.
@@ -268,67 +245,6 @@ GitHubSignIn latest_sign_in(GitHubSharing& sharing, const std::string& attempt_i
   return sign_in_result(std::move(*progress));
 }
 
-GitHubPendingRequest pending_request(github::PendingRequest request) {
-  std::optional<std::string> fingerprint;
-  if (request.request)
-    fingerprint = holder::contract::describe_device_key(
-                      {*request.request, request.repository, std::nullopt}
-    )
-                      .key_fingerprint;
-  return {
-      std::move(request.project_id),
-      std::move(request.repository),
-      request.issue_number,
-      {request.author.id, std::move(request.author.login)},
-      std::move(request.request),
-      std::move(fingerprint),
-      request.has_access,
-  };
-}
-
-GitHubDeviceRequests device_requests(
-    GitHubSharing& sharing,
-    const std::optional<std::string>& project_id = std::nullopt
-) {
-  const auto account = sharing.sign_in.account();
-  auto found = sharing.requests.requests();
-  // Until the next check, what's known can still be the last account's.
-  if (!account || found.account_id != account->account.id) found = {};
-  if (!account || account->needs_sign_in) found.problem = ErrorKind::Unauthorized;
-
-  GitHubDeviceRequests result;
-  const auto wanted = [&](const auto& item) {
-    return !project_id || item.project_id == *project_id;
-  };
-  for (auto& request : found.pending)
-    if (wanted(request)) result.pending.push_back(pending_request(std::move(request)));
-  for (auto& device : found.added)
-    if (wanted(device))
-      result.added.push_back({
-          std::move(device.project_id),
-          std::move(device.repository),
-          device.issue_number,
-          std::move(device.login),
-          std::move(device.device_name),
-          device.added_at,
-      });
-  for (auto& device : found.removed)
-    if (wanted(device))
-      result.removed.push_back({
-          std::move(device.project_id),
-          std::move(device.repository),
-          std::move(device.login),
-          std::move(device.device_name),
-          device.removed_at,
-      });
-  for (auto& hidden : found.hidden)
-    if (wanted(hidden))
-      result.hidden.push_back({std::move(hidden.project_id), std::move(hidden.repository)});
-  result.checked_at = found.checked_at;
-  if (found.problem) result.problem = code_of(*found.problem);
-  return result;
-}
-
 const char* name_of(github::RepositoryAccess access) {
   switch (access) {
   case github::RepositoryAccess::Admin:
@@ -393,127 +309,6 @@ const char* name_of(github::RemovalStatus status) {
   return "unconfirmed";
 }
 
-const char* name_of(github::DeviceRemoval outcome) {
-  switch (outcome) {
-  case github::DeviceRemoval::Removed:
-    return "removed";
-  case github::DeviceRemoval::NotForgotten:
-    return "not_forgotten";
-  case github::DeviceRemoval::StillThere:
-    break;
-  }
-  return "still_there";
-}
-
-const char* name_of(github::LeftoverRemoval outcome) {
-  switch (outcome) {
-  case github::LeftoverRemoval::Removed:
-    return "removed";
-  case github::LeftoverRemoval::NotForgotten:
-    return "not_forgotten";
-  case github::LeftoverRemoval::Kept:
-    return "kept";
-  case github::LeftoverRemoval::Gone:
-    return "gone";
-  case github::LeftoverRemoval::StillThere:
-    break;
-  }
-  return "still_there";
-}
-
-const char* name_of(github::ApprovalStatus status) {
-  switch (status) {
-  case github::ApprovalStatus::Added:
-    return "added";
-  case github::ApprovalStatus::NotAdded:
-    return "not_added";
-  case github::ApprovalStatus::KeyConflict:
-    return "key_conflict";
-  case github::ApprovalStatus::AddedNotRecorded:
-    return "added_not_recorded";
-  case github::ApprovalStatus::AddedNotClosed:
-    break;
-  }
-  return "added_not_closed";
-}
-
-const char* name_of(holder::contract::DeviceRequestVerdictDecision decision) {
-  using enum holder::contract::DeviceRequestVerdictDecision;
-  switch (decision) {
-  case Approve:
-    return "approve";
-  case Unreadable:
-    return "unreadable";
-  case Changed:
-    return "changed";
-  case Edited:
-    return "edited";
-  case NotAllowed:
-    return "not_allowed";
-  case Unconfirmed:
-    break;
-  }
-  return "unconfirmed";
-}
-
-const char* name_of(github::AccessStatus status) {
-  switch (status) {
-  case github::AccessStatus::Waiting:
-    return "waiting";
-  case github::AccessStatus::Added:
-    return "added";
-  case github::AccessStatus::Declined:
-    return "declined";
-  case github::AccessStatus::Accepted:
-    return "accepted";
-  case github::AccessStatus::NotAsked:
-    break;
-  }
-  return "not_asked";
-}
-
-// What the owner is told this device is called.
-std::string device_name() {
-  boost::system::error_code error;
-  auto name = boost::asio::ip::host_name(error);
-  return error ? std::string() : name;
-}
-
-GitHubDeviceAccess device_access(
-    const GitHubSharing& github,
-    const std::string& repository,
-    const github::AccessRequest& request
-) {
-  GitHubDeviceAccess result{name_of(request.status), request.issue_number, std::nullopt};
-  if (const auto key = github.keys.public_key(repository))
-    result.key_fingerprint = holder::contract::describe_device_key(
-                                 {{*key, std::nullopt, std::nullopt}, repository, std::nullopt}
-    )
-                                 .key_fingerprint;
-  return result;
-}
-
-GitHubDeviceApprovalResult approval_result(github::Approval approval) {
-  return {
-      name_of(approval.status),
-      name_of(approval.decision),
-      unless_empty(std::move(approval.login)),
-      unless_empty(std::move(approval.error)),
-  };
-}
-
-const char* name_of(github::DeclineOutcome outcome) {
-  switch (outcome) {
-  case github::DeclineOutcome::Declined:
-    return "declined";
-  case github::DeclineOutcome::NotOpen:
-    return "not_open";
-  case github::DeclineOutcome::HasAccess:
-    break;
-  }
-  return "has_access";
-}
-
 } // namespace
 
 GitHubAccountStatus get_github_account(GitHubSharing* sharing) {
@@ -546,50 +341,20 @@ GitHubSignIn cancel_github_sign_in(GitHubSharing* sharing, std::string attempt_i
   });
 }
 
-GitHubDeviceRequests list_github_device_requests(
-    GitHubSharing* sharing,
-    std::optional<std::string> project_id
-) {
-  return on_github(sharing, [&](GitHubSharing& github) {
-    return device_requests(github, project_id);
-  });
-}
-
-GitHubDeviceRequests check_github_device_requests(GitHubSharing* sharing) {
-  return on_github(sharing, [](GitHubSharing& github) {
-    github.requests.check();
-    return device_requests(github);
-  });
-}
-
 GitHubProjectSharing get_project_github_sharing(
     GitHubSharing* sharing,
     holder::platform::Db& db,
     std::string project_id
 ) {
   return on_github(sharing, [&](GitHubSharing& github) {
-    GitHubProjectSharing result{repository_of(db, project_id), std::nullopt, false};
+    GitHubProjectSharing result{repository_of(db, project_id), std::nullopt};
     if (!result.repository) return result;
-    result.automatic_approval = github.settings.automatic_approval(project_id, *result.repository);
     const auto account = github.sign_in.account();
     if (!account || account->needs_sign_in) return result;
     auto info = client_of(github).repository_info(*result.repository);
     result.repository = std::move(info.name);
     result.access = name_of(info.access);
     return result;
-  });
-}
-
-GitHubAutomaticApproval set_github_automatic_approval(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    std::string project_id,
-    GitHubAutomaticApproval request
-) {
-  return on_github(sharing, [&](GitHubSharing& github) {
-    const auto repository = required_repository(db, project_id);
-    github.settings.set_automatic_approval(project_id, repository, request.enabled);
-    return request;
   });
 }
 
@@ -690,106 +455,6 @@ GitHubContributorRemoval remove_github_contributor(
     add(removal.devices_left, "still_there");
     add(removal.devices_unsure, "unsure");
     return result;
-  });
-}
-
-GitHubDevices list_github_devices(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
-    holder::git::GitOps* git,
-    std::string project_id
-) {
-  return on_github(sharing, [&](GitHubSharing& github) {
-    const auto repository = required_repository(db, project_id);
-    auto client = client_of(github);
-    ProjectRecords project(db, fts, git, project_id);
-    auto found = github::list_devices(client, repository, project.records());
-    GitHubDevices result;
-    result.records_unread = found.records_unread;
-    for (auto& device : found.devices)
-      result.devices.push_back({
-          device.deploy_key_id,
-          std::move(device.title),
-          std::move(device.key_fingerprint),
-          std::move(device.login),
-          std::move(device.device_name),
-          device.added_at,
-      });
-    return result;
-  });
-}
-
-GitHubDeviceRemoval remove_github_device(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
-    holder::git::GitOps* git,
-    std::string project_id,
-    std::string deploy_key_id,
-    bool only_if_left_over
-) {
-  return on_github(sharing, [&](GitHubSharing& github) -> GitHubDeviceRemoval {
-    const auto id = positive_number<long long>(deploy_key_id, "deploy_key_id");
-    const auto repository = required_repository(db, project_id);
-    auto client = client_of(github);
-    ProjectRecords project(db, fts, git, project_id);
-    const auto records = project.records();
-    return {
-        id,
-        only_if_left_over ? name_of(github::remove_leftover_device(client, repository, id, records))
-                          : name_of(github::remove_device(client, repository, id, records)),
-    };
-  });
-}
-
-GitHubSentRequest read_github_sent_request(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
-    std::string project_id,
-    GitHubSentRequestText request
-) {
-  return on_github(sharing, [&](GitHubSharing& github) -> GitHubSentRequest {
-    const auto repository = required_repository(db, project_id);
-    std::optional<holder::contract::DeviceRequest> asked;
-    const auto start = request.text.find_first_not_of(" \t\r\n");
-    // Judged by what it claims to be: a damaged file must not pass for a bare key, which would
-    // lose the repository it names.
-    if (start != std::string::npos && request.text[start] == '{') {
-      std::optional<holder::index::FtsIndexer> own_fts;
-      holder_context core(db, fts ? *fts : own_fts.emplace(db));
-      asked = holder::contract::read_holder_message(core, {request.text}).device_request;
-    } else {
-      asked = holder::contract::read_device_request_text({request.text}).request;
-    }
-    if (!asked)
-      throw std::invalid_argument("That isn't one complete device request. Ask for it again.");
-    if (asked->repository && !client_of(github).same_repository(*asked->repository, repository))
-      throw GitHubConflict(
-          "github_other_repository",
-          "That request is for " + *asked->repository + ", but this project is on " + repository +
-              "."
-      );
-    auto fingerprint =
-        holder::contract::describe_device_key({*asked, repository, std::nullopt}).key_fingerprint;
-    return {std::move(*asked), std::move(fingerprint)};
-  });
-}
-
-GitHubDeviceApprovalResult add_github_sent_device(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    std::string project_id,
-    GitHubSentDevice request
-) {
-  return on_github(sharing, [&](GitHubSharing& github) {
-    return approval_result(github.requests.add_sent(
-        project_id,
-        required_repository(db, project_id),
-        request.request,
-        request.account_id
-    ));
   });
 }
 
@@ -895,99 +560,6 @@ GitHubJoinResult join_github_project(
     }
     if (invitation) return {"invitation_expired"};
     return {now == github::RepositoryAccess::Read ? "read_only" : "not_invited"};
-  });
-}
-
-GitHubDeviceAccess get_github_device_access(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    std::string project_id
-) {
-  return on_github(sharing, [&](GitHubSharing& github) {
-    const auto repository = ssh_repository(db, project_id);
-    return device_access(
-        github,
-        repository,
-        github::access_request(
-            [&] {
-              return client_of(github);
-            },
-            repository,
-            github.keys
-        )
-    );
-  });
-}
-
-GitHubDeviceAccess request_github_device_access(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    std::string project_id
-) {
-  return on_github(sharing, [&](GitHubSharing& github) {
-    const auto repository = ssh_repository(db, project_id);
-    auto client = client_of(github);
-    const auto asked = github::request_access(client, repository, device_name(), github.keys);
-    return device_access(github, repository, asked);
-  });
-}
-
-GitHubDeviceAccessMessage write_github_device_access_message(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
-    std::string project_id
-) {
-  return on_github(sharing, [&](GitHubSharing& github) -> GitHubDeviceAccessMessage {
-    const auto repository = ssh_repository(db, project_id);
-    const auto request = github::device_request_for(repository, device_name(), github.keys);
-    std::optional<holder::index::FtsIndexer> own_fts;
-    holder_context core(db, fts ? *fts : own_fts.emplace(db));
-    const auto project = holder::project::ProjectRepo(db).get(project_id);
-    auto file = holder::contract::write_device_request_message(
-        core,
-        {request, project_id, project ? std::optional(project->name) : std::nullopt}
-    );
-    return {
-        std::move(file.file_name),
-        std::move(file.message),
-        holder::contract::write_device_request_issue(request).text,
-    };
-  });
-}
-
-GitHubDeviceApprovalResult approve_github_device_request(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    std::string project_id,
-    std::string issue_number,
-    GitHubDeviceApproval request
-) {
-  return on_github(sharing, [&](GitHubSharing& github) -> GitHubDeviceApprovalResult {
-    return approval_result(github.requests.approve(
-        project_id,
-        {required_repository(db, project_id),
-         positive_number<std::int32_t>(issue_number, "issue_number"),
-         request.author_id,
-         std::move(request.request)}
-    ));
-  });
-}
-
-GitHubDeviceDeclineResult decline_github_device_request(
-    GitHubSharing* sharing,
-    holder::platform::Db& db,
-    std::string project_id,
-    std::string issue_number,
-    GitHubDeviceDecline request
-) {
-  return on_github(sharing, [&](GitHubSharing& github) -> GitHubDeviceDeclineResult {
-    return {name_of(github.requests.decline(
-        project_id,
-        required_repository(db, project_id),
-        positive_number<std::int32_t>(issue_number, "issue_number"),
-        request.request
-    ))};
   });
 }
 

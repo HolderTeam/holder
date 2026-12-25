@@ -135,7 +135,6 @@ add_executable(holder_daemon_tests
   Cli_test.cpp
   HolderCtl_test.cpp
   HolderCtlSync_test.cpp
-  GitHubDeviceKeys_test.cpp
   HttpGitHub_test.cpp
   HolderCtlDownload_test.cpp
   HolderCtlExport_test.cpp
@@ -156,11 +155,9 @@ add_executable(holder_daemon_tests
   DriveApi_test.cpp
   GoogleDriveProvider_test.cpp
   GitHubClient_test.cpp
-  GitHubDeviceApproval_test.cpp
   GitHubSignIn_test.cpp
   GitHubSyncAsAccount_test.cpp
   GitHubContributors_test.cpp
-  GitHubDeviceRequestMonitor_test.cpp
   ../src/platform/LockFile.cpp
   ../src/app/Entrypoint.cpp
   ../src/app/FatalError.cpp
@@ -259,11 +256,6 @@ add_executable(holder_daemon_tests
   ../src/github/GitHubClient.cpp
   ../src/github/GitHubSignIn.cpp
   ../src/github/Contributors.cpp
-  ../src/github/DeviceAccess.cpp
-  ../src/github/DeviceApproval.cpp
-  ../src/github/DeviceKeys.cpp
-  ../src/github/DeviceRequestMonitor.cpp
-  ../src/github/SharingSettings.cpp
   ../src/github/SignInCredentials.cpp
   ../src/app/Bootstrap.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp

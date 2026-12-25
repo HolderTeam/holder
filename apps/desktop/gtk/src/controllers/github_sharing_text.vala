@@ -73,57 +73,26 @@ public class GitHubSharingText : Object {
         }
     }
 
-    // For a device that could sync and is refused now.
-    private static string device_removed_from(string repository, string permission) {
-        var owner = repository.split("/")[0];
-        var kept = "What's already on this device stays here.";
-        switch (permission) {
-        case "admin":
-            return "This device was removed from %s, so it can't sync any more. %s It's your repository, so you can ask here and add it again from Contributors."
-                .printf(repository, kept);
-        case "write":
-            return "This device was removed from %s, so it can't sync any more. %s You can still push there, so you can ask %s to add it again."
-                .printf(repository, kept, owner);
-        case "read":
-        case "not_visible":
-            return "This device was removed from %s, as this account can't push there any more. %s If you should still have access, ask %s to invite you again."
-                .printf(repository, kept, owner);
-        case "":
-            return "This device was removed from %s, so it can't sync any more. %s Sign in to GitHub to see whether you can ask %s to add it again."
-                .printf(repository, kept, owner);
-        default:
-            return "This device was removed from %s, so it can't sync any more. %s Couldn't check what this account can do there. Try again."
-                .printf(repository, kept);
-        }
+    public static bool can_push(string access) {
+        return access == "admin" || access == "write";
     }
 
-    // How this device's request to join the repository stands, and what to do next.
-    public static string device_access(string repository, GitHubDeviceAccess? access, string permission) {
+    // Why GitHub refuses to sync a project, and what to do about it.
+    public static string refused(string repository, string access) {
         var owner = repository.split("/")[0];
-        switch (access != null ? ((!) access).status : "") {
-        case "waiting":
-            return "This device's request (#%d) is waiting for %s to add it.".printf(((!) access).issue_number, owner);
-        case "added":
-            return "Request #%d was closed, but GitHub still refuses this device, so it wasn't added."
-                .printf(((!) access).issue_number);
-        case "declined":
-            return "%s declined this device's request.".printf(owner);
-        case "accepted":
-            return device_removed_from(repository, permission);
-        }
-        switch (permission) {
+        switch (access) {
         case "admin":
-            return "This repository is yours. Ask here, then add this device from Contributors, on any of your devices.";
         case "write":
-            return "You can push to %s, but only %s can add devices. Ask them here, and this device syncs once they add it."
-                .printf(repository, owner);
+            return ("This account can change %s, but GitHub still refuses it. Check that Holder is allowed to use " +
+                "the repository, or try again in a moment.").printf(repository);
         case "read":
-            return "This account can only read %s. Ask %s to let you push to it.".printf(repository, owner);
+            return "This account can only read %s. Ask %s to invite you.".printf(repository, owner);
         case "not_visible":
-            return ("If %s invited you to the repository, accept the invitation on GitHub, then come back here. " +
-                "They also need Holder's GitHub App on it.").printf(owner);
+            return ("This account can't open %s. Ask %s to invite you, or sign in as the account they invited. " +
+                "What's already on this device stays here.").printf(repository, owner);
         case "":
-            return "GitHub refused this device. Sign in to GitHub to ask %s to add it.".printf(owner);
+        case "signed_out":
+            return "Sign in as someone who can open %s, and Holder does the rest.".printf(repository);
         default:
             return "Couldn't check what this account can do with %s. Try again.".printf(repository);
         }
@@ -237,8 +206,8 @@ public class GitHubSharingText : Object {
         var lead = result.account_gone
             ? "%s's GitHub account no longer exists".printf(login) : "Removed %s".printf(login);
         if (result.devices_left > 0) {
-            return "%s, but %s of theirs can still sync. Remove %s below.".printf(
-                lead, devices(result.devices_left), result.devices_left == 1 ? "it" : "them");
+            return "%s, but %s of theirs can still sync. Remove them again below.".printf(
+                lead, devices(result.devices_left));
         }
         if (!result.devices_checked) {
             return "%s, but couldn't check all of their devices. Check the list again.".printf(lead);
@@ -251,155 +220,8 @@ public class GitHubSharingText : Object {
             : "%s and their %s.".printf(lead, devices(result.devices_removed));
     }
 
-    public static string device_label(string device_name) {
-        return device_name != "" ? device_name : "a device";
-    }
-
-    // What to call a device: its name, or else what GitHub calls its key.
-    public static string device_title(GitHubDevice device) {
-        if (device.device_name != "") return device.device_name;
-        return device.title != "" && device.login == "" ? device.title : "A device";
-    }
-
-    public static string device_details(GitHubDevice device) {
-        string[] parts = {};
-        if (device.login != "") parts += device.login;
-        if (device.added_at > 0) {
-            parts += "added %s".printf(new DateTime.from_unix_local(device.added_at).format("%x"));
-        }
-        if (!device.can_sync) parts += "can't sync; only this project still lists it";
-        return string.joinv(" · ", parts);
-    }
-
-    // Shows the key as GitHub has it, so that a changed name can't get another device removed.
-    public static string remove_device_question(GitHubDevice device) {
-        if (!device.can_sync) {
-            return "Its key is no longer on GitHub, so it can't sync. This removes it from the project's list.";
-        }
-        var key = device.key_fingerprint != ""
-            ? "%s\n%s".printf(device.title, device.key_fingerprint) : device.title;
-        return ("The device with this key will no longer be able to sync this project. " +
-            "Any data already downloaded will remain on it.\n\n%s").printf(key);
-    }
-
-    public static string device_removed(string device_name, string outcome) {
-        var name = device_name != "" ? device_name : "the device";
-        switch (outcome) {
-        case "removed":
-        case "gone":
-            return "Removed %s.".printf(name);
-        case "not_forgotten":
-            return "Removed %s, but this project still lists it.".printf(name);
-        case "kept":
-            return "Kept %s: its owner can push to the repository again.".printf(name);
-        default:
-            return "Couldn't remove %s. Try again.".printf(name);
-        }
-    }
-
-    public static string asks(GitHubDeviceRequest request) {
-        return request.request == null
-            ? "%s's request #%d can't be read.".printf(request.author_login, request.issue_number)
-            : "%s asks to add %s.".printf(request.author_login, device_label(request.device_name));
-    }
-
-    public static string lost_access(GitHubRemovedDevice device, string project_name) {
-        var who = device.login != "" ? device.login : "its owner";
-        return "Removed %s from %s, as %s can't push to it any more.".printf(
-            device_label(device.device_name), project_name != "" ? project_name : "a project", who);
-    }
-
-    // Tells the owner about requests that have just come in, wherever they are in the app.
-    public static string arrived(Gee.ArrayList<GitHubDeviceRequest> requests, string project_name) {
-        if (requests.size == 1) {
-            var where = project_name != "" ? " (%s)".printf(project_name) : "";
-            return "%s%s Answer in Contributors.".printf(asks(requests[0]), where);
-        }
-        return "%d devices are waiting to be added. Answer in Contributors.".printf(requests.size);
-    }
-
-    public static string approved(GitHubDeviceRequest request, GitHubApprovalResult result) {
-        var device = device_label(request.device_name);
-        var login = result.login != "" ? result.login : request.author_login;
-        switch (result.outcome) {
-        case "added":
-            return "Added %s for %s. It can sync now.".printf(device, login);
-        case "added_not_recorded":
-            return ("Added %s for %s, but couldn't record it in this project, so Holder can't remove it later. " +
-                "Add it again to retry.").printf(device, login);
-        case "added_not_closed":
-            return "Added %s for %s, but couldn't close the request on GitHub. Add it again to retry."
-                .printf(device, login);
-        case "key_conflict":
-            return "%s's key is already on the repository, but read-only or for someone else, so it wasn't added."
-                .printf(device);
-        }
-        switch (result.decision) {
-        case "not_allowed":
-            return "%s can't push to %s, so %s wasn't added.".printf(login, request.repository, device);
-        case "unreadable":
-            return "That request isn't for %s.".printf(request.repository);
-        case "edited":
-            return "That request was edited after it was filed, so %s wasn't added.".printf(device);
-        case "changed":
-            return "That request was closed or changed on GitHub since it was shown, so %s wasn't added.".printf(device);
-        default:
-            return "Couldn't check that request with GitHub, so %s wasn't added. Try again.".printf(device);
-        }
-    }
-
-    public static string sent_added(string device_name, GitHubApprovalResult result) {
-        var device = device_label(device_name);
-        switch (result.outcome) {
-        case "added":
-            return "Added %s. It can sync now.".printf(device);
-        case "added_not_recorded":
-            return "Added %s, but couldn't record it in this project. Add it again to retry.".printf(device);
-        case "key_conflict":
-            return "%s's key is already on the repository, but read-only or for someone else, so it wasn't added."
-                .printf(device);
-        }
-        switch (result.decision) {
-        case "not_allowed":
-            return "%s can't push to this repository, so %s wasn't added.".printf(
-                result.login != "" ? result.login : "That person", device);
-        case "unreadable":
-            return "That request is for another repository.";
-        default:
-            return "Couldn't add %s. Try again.".printf(device);
-        }
-    }
-
-    public static string declined(GitHubDeviceRequest request, string outcome) {
-        var device = device_label(request.device_name);
-        switch (outcome) {
-        case "declined":
-            return "Declined %s.".printf(device);
-        case "not_open":
-            return "That request was already dealt with.";
-        case "has_access":
-            return "%s can already sync, so its request can't be declined.".printf(device);
-        default:
-            return "Couldn't decline %s. Try again.".printf(device);
-        }
-    }
-
-    public static string problem(string code) {
-        switch (code) {
-        case "github_sign_in_required":
-            return "Sign in to GitHub again.";
-        case "github_rate_limited":
-            return "GitHub is limiting requests. Try again later.";
-        case "github_offline":
-            return "Couldn't reach GitHub. Check your connection, then try again.";
-        case "github_forbidden":
-        case "github_not_found":
-            return "GitHub doesn't let this account see everything it needs to.";
-        case "keyring_unavailable":
-            return "Holder could not access your keyring. Unlock it, then try again.";
-        default:
-            return "GitHub gave an unexpected answer. Try again.";
-        }
+    public static string still_syncing(GitHubLeftoverPerson person) {
+        return "No longer a contributor, but %s can still sync".printf(devices(person.devices));
     }
 
     private static string devices(int count) {

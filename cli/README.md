@@ -36,16 +36,14 @@ Manage who can work on a project whose Git remote is on GitHub:
 
 ```sh
 holderctl github login                 # type the code it shows on github.com, on any device
+holderctl github setup                 # give a project a private repository on your account
 holderctl github invite <username>
-holderctl github requests --check      # devices asking to join
-holderctl github approve <number>
-holderctl github add request.holder --for <username>   # a request you were sent as a file
-holderctl github devices               # those with access; remove-device <key-id> stops one
-holderctl github remove <username>     # their access and their devices', nobody else's
-holderctl github join                  # ask to add this device to a project shared with you
+holderctl github people                # who can work on it, and who is invited
+holderctl github remove <username>     # their access, not what they already have
+holderctl github join --file <file>    # accept the invitation to a project shared with you
 ```
 
-Syncing doesn't need any of this, and works with any Git host.
+A project on GitHub syncs as whoever is signed in, or with an SSH key. Other Git hosts need none of this.
 
 ## Primary language for PDF translation
 

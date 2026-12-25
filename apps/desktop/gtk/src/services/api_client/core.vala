@@ -98,10 +98,6 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.get_sharing(this, project_id);
     }
 
-    public async void set_github_automatic_approval(string project_id, bool enabled) throws Error {
-        yield ApiClientGitHubEndpoints.set_automatic_approval(this, project_id, enabled);
-    }
-
     public async GitHubContributorList list_github_contributors(string project_id) throws Error {
         return yield ApiClientGitHubEndpoints.list_contributors(this, project_id);
     }
@@ -128,55 +124,6 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
 
     public async GitHubRemovalResult remove_github_contributor(string project_id, int64 account_id) throws Error {
         return yield ApiClientGitHubEndpoints.remove_contributor(this, project_id, account_id);
-    }
-
-    public async string remove_github_leftover_device(string project_id, int64 deploy_key_id) throws Error {
-        return yield ApiClientGitHubEndpoints.remove_leftover_device(this, project_id, deploy_key_id);
-    }
-
-    public async GitHubDeviceList list_github_devices(string project_id) throws Error {
-        return yield ApiClientGitHubEndpoints.list_devices(this, project_id);
-    }
-
-    public async string remove_github_device(string project_id, int64 deploy_key_id) throws Error {
-        return yield ApiClientGitHubEndpoints.remove_device(this, project_id, deploy_key_id);
-    }
-
-    public async GitHubDeviceRequests get_github_device_requests() throws Error {
-        return yield ApiClientGitHubEndpoints.get_device_requests(this);
-    }
-
-    public async GitHubDeviceRequests check_github_device_requests() throws Error {
-        return yield ApiClientGitHubEndpoints.check_device_requests(this);
-    }
-
-    public async GitHubApprovalResult approve_github_device_request(GitHubDeviceRequest request) throws Error {
-        return yield ApiClientGitHubEndpoints.approve(this, request);
-    }
-
-    public async string decline_github_device_request(GitHubDeviceRequest request) throws Error {
-        return yield ApiClientGitHubEndpoints.decline(this, request);
-    }
-
-    public async GitHubSentRequest read_github_sent_request(string project_id, string text) throws Error {
-        return yield ApiClientGitHubEndpoints.read_sent_request(this, project_id, text);
-    }
-
-    public async GitHubApprovalResult add_github_sent_device(string project_id, GitHubSentRequest request,
-                                                             int64 account_id) throws Error {
-        return yield ApiClientGitHubEndpoints.add_sent_device(this, project_id, request, account_id);
-    }
-
-    public async GitHubDeviceAccess get_github_device_access(string project_id) throws Error {
-        return yield ApiClientGitHubEndpoints.get_device_access(this, project_id);
-    }
-
-    public async GitHubDeviceAccess request_github_device_access(string project_id) throws Error {
-        return yield ApiClientGitHubEndpoints.request_device_access(this, project_id);
-    }
-
-    public async string get_github_device_access_text(string project_id) throws Error {
-        return yield ApiClientGitHubEndpoints.device_access_text(this, project_id);
     }
 
     // Cards

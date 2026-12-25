@@ -6,6 +6,7 @@
 #include "api/support/HttpResponses.h"
 #include "core/ActivityTracker.h"
 #include "extraction/PdfExtractionWorker.h"
+#include "git/SshAgentAndFileCredentialProvider.h"
 #include "github/GitHubSharing.h"
 #include "github/SignInCredentials.h"
 #include "platform/ThreadPriority.h"
@@ -285,7 +286,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
       if (github_sharing_)
         owned_git_ops_->set_credential_provider(holder::github::sign_in_credentials(
             github_sharing_->sign_in,
-            github_sharing_->keys.credentials()
+            std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
         ));
       request_git_ops_ = owned_git_ops_.get();
     }

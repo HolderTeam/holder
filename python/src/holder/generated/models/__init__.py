@@ -181,7 +181,6 @@ from .delete_projects_project_id_cards_card_id_children import (
 )
 from .device_key_owner import DeviceKeyOwner
 from .device_request import DeviceRequest
-from .device_request_decision import DeviceRequestDecision
 from .device_request_message_request import DeviceRequestMessageRequest
 from .document_revision import DocumentRevision
 from .document_title import DocumentTitle
@@ -229,10 +228,6 @@ from .get_projects_project_id_history_cards_card_id_compare_mode import (
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
-from .git_hub_added_device import GitHubAddedDevice
-from .git_hub_approval_outcome import GitHubApprovalOutcome
-from .git_hub_automatic_approval import GitHubAutomaticApproval
-from .git_hub_automatic_approval_response import GitHubAutomaticApprovalResponse
 from .git_hub_cancellation_outcome import GitHubCancellationOutcome
 from .git_hub_cancellation_result import GitHubCancellationResult
 from .git_hub_cancellation_result_response import GitHubCancellationResultResponse
@@ -241,27 +236,8 @@ from .git_hub_contributor_removal import GitHubContributorRemoval
 from .git_hub_contributor_removal_response import GitHubContributorRemovalResponse
 from .git_hub_contributors import GitHubContributors
 from .git_hub_contributors_response import GitHubContributorsResponse
-from .git_hub_decline_outcome import GitHubDeclineOutcome
-from .git_hub_device import GitHubDevice
-from .git_hub_device_access import GitHubDeviceAccess
-from .git_hub_device_access_message import GitHubDeviceAccessMessage
-from .git_hub_device_access_message_response import GitHubDeviceAccessMessageResponse
-from .git_hub_device_access_response import GitHubDeviceAccessResponse
-from .git_hub_device_access_status import GitHubDeviceAccessStatus
-from .git_hub_device_approval import GitHubDeviceApproval
-from .git_hub_device_approval_result import GitHubDeviceApprovalResult
-from .git_hub_device_approval_result_response import GitHubDeviceApprovalResultResponse
-from .git_hub_device_decline import GitHubDeviceDecline
-from .git_hub_device_decline_result import GitHubDeviceDeclineResult
-from .git_hub_device_decline_result_response import GitHubDeviceDeclineResultResponse
 from .git_hub_device_outcome import GitHubDeviceOutcome
 from .git_hub_device_removal import GitHubDeviceRemoval
-from .git_hub_device_removal_response import GitHubDeviceRemovalResponse
-from .git_hub_device_requests import GitHubDeviceRequests
-from .git_hub_device_requests_response import GitHubDeviceRequestsResponse
-from .git_hub_devices import GitHubDevices
-from .git_hub_devices_response import GitHubDevicesResponse
-from .git_hub_hidden_repository import GitHubHiddenRepository
 from .git_hub_invitation import GitHubInvitation
 from .git_hub_invitation_outcome import GitHubInvitationOutcome
 from .git_hub_invitation_request import GitHubInvitationRequest
@@ -271,17 +247,11 @@ from .git_hub_join_outcome import GitHubJoinOutcome
 from .git_hub_join_request import GitHubJoinRequest
 from .git_hub_join_result import GitHubJoinResult
 from .git_hub_join_result_response import GitHubJoinResultResponse
-from .git_hub_pending_request import GitHubPendingRequest
 from .git_hub_problem import GitHubProblem
 from .git_hub_project_sharing import GitHubProjectSharing
 from .git_hub_project_sharing_response import GitHubProjectSharingResponse
 from .git_hub_removal_outcome import GitHubRemovalOutcome
-from .git_hub_removed_device import GitHubRemovedDevice
 from .git_hub_repository_access import GitHubRepositoryAccess
-from .git_hub_sent_device import GitHubSentDevice
-from .git_hub_sent_request import GitHubSentRequest
-from .git_hub_sent_request_response import GitHubSentRequestResponse
-from .git_hub_sent_request_text import GitHubSentRequestText
 from .git_hub_setup_outcome import GitHubSetupOutcome
 from .git_hub_setup_result import GitHubSetupResult
 from .git_hub_setup_result_response import GitHubSetupResultResponse
@@ -667,7 +637,6 @@ __all__ = (
     "DeleteProjectsProjectIdCardsCardIdChildren",
     "DeviceKeyOwner",
     "DeviceRequest",
-    "DeviceRequestDecision",
     "DeviceRequestMessageRequest",
     "DocumentRevision",
     "DocumentTitle",
@@ -707,10 +676,6 @@ __all__ = (
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",
-    "GitHubAddedDevice",
-    "GitHubApprovalOutcome",
-    "GitHubAutomaticApproval",
-    "GitHubAutomaticApprovalResponse",
     "GitHubCancellationOutcome",
     "GitHubCancellationResult",
     "GitHubCancellationResultResponse",
@@ -719,27 +684,8 @@ __all__ = (
     "GitHubContributorRemovalResponse",
     "GitHubContributors",
     "GitHubContributorsResponse",
-    "GitHubDeclineOutcome",
-    "GitHubDevice",
-    "GitHubDeviceAccess",
-    "GitHubDeviceAccessMessage",
-    "GitHubDeviceAccessMessageResponse",
-    "GitHubDeviceAccessResponse",
-    "GitHubDeviceAccessStatus",
-    "GitHubDeviceApproval",
-    "GitHubDeviceApprovalResult",
-    "GitHubDeviceApprovalResultResponse",
-    "GitHubDeviceDecline",
-    "GitHubDeviceDeclineResult",
-    "GitHubDeviceDeclineResultResponse",
     "GitHubDeviceOutcome",
     "GitHubDeviceRemoval",
-    "GitHubDeviceRemovalResponse",
-    "GitHubDeviceRequests",
-    "GitHubDeviceRequestsResponse",
-    "GitHubDevices",
-    "GitHubDevicesResponse",
-    "GitHubHiddenRepository",
     "GitHubInvitation",
     "GitHubInvitationOutcome",
     "GitHubInvitationRequest",
@@ -749,17 +695,11 @@ __all__ = (
     "GitHubJoinRequest",
     "GitHubJoinResult",
     "GitHubJoinResultResponse",
-    "GitHubPendingRequest",
     "GitHubProblem",
     "GitHubProjectSharing",
     "GitHubProjectSharingResponse",
     "GitHubRemovalOutcome",
-    "GitHubRemovedDevice",
     "GitHubRepositoryAccess",
-    "GitHubSentDevice",
-    "GitHubSentRequest",
-    "GitHubSentRequestResponse",
-    "GitHubSentRequestText",
     "GitHubSetupOutcome",
     "GitHubSetupResult",
     "GitHubSetupResultResponse",

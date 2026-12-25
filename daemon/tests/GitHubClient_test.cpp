@@ -134,7 +134,6 @@ TEST_CASE("Only names GitHub could have go into a request's path", "[github]") {
     CHECK_THROWS_AS(client.deploy_keys(repo), std::invalid_argument);
   for (const auto* login : {"", "bob/permission", "../x", "bob?a=1"})
     CHECK_THROWS_AS(client.permission(kRepo, login), std::invalid_argument);
-  CHECK_THROWS_AS(client.issue_edited("notes", 1), std::invalid_argument);
   CHECK(fake.requests.empty());
 }
 
@@ -227,37 +226,15 @@ TEST_CASE("Collaborators are invited, listed and removed", "[github]") {
   CHECK_THROWS_AS(client.cancel_invitation(kRepo, 42), github::GitHubError);
 }
 
-TEST_CASE("Adding a deploy key again finds the one already there", "[github]") {
+TEST_CASE("Deploy keys are listed and deleted", "[github]") {
   FakeGitHub fake;
   auto client = fake.client();
-  const std::string in_use = R"({"errors":[{"message":"key is already in use"}]})";
-  fake.answer(201, R"({"id":7,"title":"T","key":"ssh-ed25519 AAAA","read_only":false})");
-  const auto added = client.add_deploy_key(kRepo, "T", "ssh-ed25519 AAAA");
-  CHECK(added.id == 7);
-  CHECK_FALSE(added.existing.has_value());
-  CHECK(json::parse(fake.requests.back().body)["read_only"] == false);
-
-  fake.answer(422, in_use);
   fake.answer(200, keys_page(1, 100));
   fake.answer(200, R"([{"id":107,"title":"Mine","key":"ssh-ed25519 AAAA","read_only":true}])");
-  const auto again = client.add_deploy_key(kRepo, "T", "ssh-ed25519 AAAA me@laptop");
-  CHECK(again.id == 107);
-  REQUIRE(again.existing.has_value());
-  CHECK(again.existing->title == "Mine");
-  CHECK(again.existing->read_only);
-
-  // On some other repository, it can never work here.
-  fake.answer(422, in_use);
-  fake.answer(200, "[]");
-  const auto elsewhere = error_of([&] {
-    client.add_deploy_key(kRepo, "T", "ssh-ed25519 AAAA");
-  });
-  CHECK(elsewhere.kind == ErrorKind::KeyInUse);
-  fake.answer(422, R"({"message":"key is invalid"})");
-  CHECK(error_of([&] {
-          client.add_deploy_key(kRepo, "T", "x");
-        }).kind == ErrorKind::Unexpected);
-
+  const auto keys = client.deploy_keys(kRepo);
+  REQUIRE(keys.size() == 101);
+  CHECK(keys.back().id == 107);
+  CHECK(keys.back().title == "Mine");
   fake.answer(204);
   CHECK(client.delete_deploy_key(kRepo, 7));
   fake.answer(404);
@@ -266,81 +243,37 @@ TEST_CASE("Adding a deploy key again finds the one already there", "[github]") {
   CHECK_THROWS_AS(client.delete_deploy_key(kRepo, 7), github::GitHubError);
 }
 
-TEST_CASE("Issues are filed, listed, read and closed", "[github]") {
-  FakeGitHub fake;
-  auto client = fake.client();
-  fake.answer(201, R"({"number":3})");
-  CHECK(client.create_issue(kRepo, "Title", "Body", "holder:device-request") == 3);
-  CHECK(
-      json::parse(fake.requests.back().body) ==
-      json{{"title", "Title"}, {"body", "Body"}, {"labels", {"holder:device-request"}}}
-  );
-
-  fake.answer(200, R"([
-    {"number":3,"user":{"id":2,"login":"bob"},"state":"open","state_reason":null,
-     "labels":[{"name":"holder:device-request"}],"body":null},
-    {"number":4,"user":{"id":2,"login":"bob"},"state":"open","labels":[],"pull_request":{}},
-    {"number":5,"user":null,"state":"open","labels":[],"body":"x"}])");
-  const auto open = client.open_issues(kRepo, "holder:device-request");
-  REQUIRE(open.size() == 2);
-  CHECK(open[0].author.id == 2);
-  CHECK(open[0].labels == std::vector<std::string>{"holder:device-request"});
-  CHECK(open[0].body.empty());
-  CHECK(open[1].author.id == 0);
-  CHECK(
-      fake.requests.back().target == "/repos/alice/notes/issues?state=open&labels="
-                                     "holder%3Adevice-request&per_page=100&page=1"
-  );
-
-  const auto closed_as = [&](const std::string& reason) {
-    fake.answer(
-        200,
-        R"({"number":3,"user":{"id":2,"login":"bob"},"state":"closed","labels":[],"state_reason":")" +
-            reason + "\"}"
-    );
-    return client.issue(kRepo, 3);
-  };
-  CHECK(closed_as("completed").completed);
-  CHECK_FALSE(closed_as("completed").open);
-  CHECK_FALSE(closed_as("not_planned").completed);
-
-  fake.answer(200, "{}");
-  fake.answer(201, "{}");
-  client.close_issue(kRepo, 3, "Done.", true);
-  CHECK(json::parse(fake.requests.back().body)["body"] == "Done.");
-  const auto close = fake.requests[fake.requests.size() - 2];
-  CHECK(close.method == "PATCH");
-  CHECK(json::parse(close.body)["state_reason"] == "completed");
-  // No comment when it wasn't closed, so trying again leaves one, not two.
-  const auto sent = fake.requests.size();
-  fake.answer(500);
-  CHECK_THROWS_AS(client.close_issue(kRepo, 3, "No.", false), github::GitHubError);
-  CHECK(fake.requests.size() == sent + 1);
-  // Closed is what matters, even if the comment fails.
-  fake.answer(200, "{}");
-  fake.answer(500);
-  CHECK_NOTHROW(client.close_issue(kRepo, 3, "No.", false));
-}
-
-TEST_CASE("An issue passes as unedited only when GitHub clearly says so", "[github]") {
-  FakeGitHub fake;
-  auto client = fake.client();
-  const auto edited = [&](const std::string& body) {
-    fake.answer(200, body);
-    return client.issue_edited(kRepo, 3);
-  };
-  CHECK(edited(R"({"data":{"repository":{"issue":{"lastEditedAt":null}}}})") == false);
-  CHECK(
-      edited(R"({"data":{"repository":{"issue":{"lastEditedAt":"2026-12-06T01:00:00Z"}}}})") == true
-  );
-  CHECK_FALSE(edited(R"({"data":{"repository":null},"errors":[{"message":"x"}]})").has_value());
-  CHECK_FALSE(edited(R"({"data":{"repository":{"issue":{}}}})").has_value());
-  CHECK_FALSE(edited(R"({"data":{"repository":null}})").has_value());
-  CHECK_FALSE(
-      edited(R"({"data":{"repository":{"issue":{"lastEditedAt":null}}},"errors":[{}]})").has_value()
-  );
-  const auto variables = json::parse(fake.requests.back().body)["variables"];
-  CHECK(variables == json{{"owner", "alice"}, {"repo", "notes"}, {"number", 3}});
+TEST_CASE("A GitHub repository is recognised in a project's remote", "[github]") {
+  for (const auto* remote :
+       {"git@github.com:alice/notes.git",
+        "git@github.com:alice/notes",
+        "git@github.com:alice/notes.git/",
+        "ssh://git@github.com/alice/notes.git",
+        "ssh://git@ssh.github.com:443/alice/notes.git",
+        "https://github.com/alice/notes",
+        "https://alice@github.com/alice/notes.git",
+        "https://alice:token@GitHub.com:443/alice/notes.git",
+        "SSH://git@GitHub.com:22/alice/notes.git",
+        "org-1@github.com:alice/notes.git"}) {
+    CAPTURE(remote);
+    CHECK(github::github_repository(remote) == "alice/notes");
+  }
+  for (const auto* remote :
+       {"",
+        "/srv/git/notes",
+        "git@gitlab.com:alice/notes.git",
+        "https://github.com.example/alice/notes",
+        "https://github.com@example.com/alice/notes",
+        "https://github.com:8443/alice/notes",
+        "git@example.com:github.com/notes",
+        "/srv/git@github.com:alice/notes",
+        "file:///github.com/alice/notes",
+        "https://example.com/github.com/alice/notes",
+        "git@github.com:notes",
+        "git@github.com:alice/team/notes"}) {
+    CAPTURE(remote);
+    CHECK_FALSE(github::github_repository(remote).has_value());
+  }
 }
 
 TEST_CASE("GitHub requests go over verified TLS with the token in a header", "[github]") {
@@ -424,40 +357,6 @@ TEST_CASE("Two names are one repository when a rename joins them", "[github]") {
   fake.answer(200, R"({"full_name":"alice/notes"})");
   fake.answer(404);
   CHECK_FALSE(client.same_repository("alice/notes", "alice/other"));
-}
-
-TEST_CASE("Nothing comes between deleting a key and adding it again", "[github]") {
-  std::vector<std::string> sent;
-  int before = 0;
-  int tokens = 0;
-  bool usable = true;
-  github::GitHubClient client(
-      [&](const github::HttpRequest& request, const std::string& token) {
-        sent.push_back(request.method + " " + token);
-        usable = false; // the daemon starts to stop, and the person signs out
-        if (request.method == "DELETE") return github::HttpResponse{204, "", {}, false};
-        return github::HttpResponse{201, R"({"id":11,"title":"t","key":"k"})", {}, false};
-      },
-      [&] {
-        if (!usable) throw github::GitHubError(github::ErrorKind::Unauthorized, "signed out");
-        return "token-" + std::to_string(++tokens);
-      },
-      {},
-      [&] {
-        ++before;
-        if (!usable) throw github::GitHubError(github::ErrorKind::Offline, "stopping");
-      }
-  );
-  CHECK(client.replace_deploy_key(kRepo, 10, "t", "ssh-ed25519 AAAA").id == 11);
-  CHECK(sent == std::vector<std::string>{"DELETE token-1", "POST token-1"});
-  CHECK(before == 1);
-  // Afterwards it stops as usual, and before anything is deleted.
-  CHECK_THROWS_AS(client.authenticated_user(), github::GitHubError);
-  CHECK_THROWS_AS(
-      client.replace_deploy_key(kRepo, 11, "t", "ssh-ed25519 AAAA"),
-      github::GitHubError
-  );
-  CHECK(sent.size() == 2);
 }
 
 TEST_CASE("A GitHub connection that isn't trusted or doesn't answer fails", "[github]") {

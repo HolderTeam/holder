@@ -233,27 +233,15 @@ NATIVE = {
                 "get_github_account", "sign_out_of_github", "start_github_sign_in", "get_github_sign_in",
                 "cancel_github_sign_in",
             ),
-            "The owner adds or declines a device they were shown": (
-                "list_github_device_requests", "check_github_device_requests", "approve_github_device_request",
-                "decline_github_device_request",
-            ),
             "People are invited and removed with their devices": (
                 "list_github_contributors", "invite_github_contributor", "cancel_github_invitation",
-                "remove_github_contributor", "list_github_devices", "remove_github_device",
-            ),
-            "The owner adds a device from a request that was sent by hand": (
-                "read_github_sent_request", "add_github_sent_device",
-            ),
-            "A contributor asks for this device to be added, and syncs with its own key": (
-                "get_github_device_access", "request_github_device_access", "write_github_device_access_message",
+                "remove_github_contributor",
             ),
             "A project gets a repository of its own on GitHub": ("set_up_github_repository",),
             "Someone joins a project they were invited to": (
                 "write_github_share_file", "join_github_project",
             ),
-            "A project says how it can be shared over GitHub": (
-                "get_project_github_sharing", "set_github_automatic_approval",
-            ),
+            "A project says how it can be shared over GitHub": ("get_project_github_sharing",),
         }.items()
         for name in names
     },

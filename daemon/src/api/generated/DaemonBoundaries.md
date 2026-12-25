@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-113 complete daemon-only HTTP boundaries.
+101 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -16,26 +16,14 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `start_github_sign_in` | `POST /github/sign-in` | `holder::api::start_github_sign_in` | github_sharing |
 | `get_github_sign_in` | `GET /github/sign-in/{attempt_id}` | `holder::api::get_github_sign_in` | github_sharing |
 | `cancel_github_sign_in` | `DELETE /github/sign-in/{attempt_id}` | `holder::api::cancel_github_sign_in` | github_sharing |
-| `list_github_device_requests` | `GET /github/device-requests` | `holder::api::list_github_device_requests` | github_sharing |
-| `check_github_device_requests` | `POST /github/device-requests/check` | `holder::api::check_github_device_requests` | github_sharing |
 | `get_project_github_sharing` | `GET /projects/{project_id}/github` | `holder::api::get_project_github_sharing` | github_sharing, db |
-| `set_github_automatic_approval` | `PUT /projects/{project_id}/github/automatic-approval` | `holder::api::set_github_automatic_approval` | github_sharing, db |
 | `list_github_contributors` | `GET /projects/{project_id}/github/contributors` | `holder::api::list_github_contributors` | github_sharing, db |
 | `invite_github_contributor` | `POST /projects/{project_id}/github/invitations` | `holder::api::invite_github_contributor` | github_sharing, db |
 | `cancel_github_invitation` | `DELETE /projects/{project_id}/github/invitations/{invitation_id}` | `holder::api::cancel_github_invitation` | github_sharing, db |
 | `remove_github_contributor` | `DELETE /projects/{project_id}/github/contributors/{account_id}` | `holder::api::remove_github_contributor` | github_sharing, db, fts, git_ops |
-| `list_github_devices` | `GET /projects/{project_id}/github/devices` | `holder::api::list_github_devices` | github_sharing, db, fts, git_ops |
-| `read_github_sent_request` | `POST /projects/{project_id}/github/devices/read` | `holder::api::read_github_sent_request` | github_sharing, db, fts |
-| `add_github_sent_device` | `POST /projects/{project_id}/github/devices` | `holder::api::add_github_sent_device` | github_sharing, db |
-| `remove_github_device` | `DELETE /projects/{project_id}/github/devices/{deploy_key_id}` | `holder::api::remove_github_device` | github_sharing, db, fts, git_ops |
 | `set_up_github_repository` | `POST /projects/{project_id}/github/repository` | `holder::api::set_up_github_repository` | github_sharing, db, fts, git_ops |
 | `write_github_share_file` | `POST /projects/{project_id}/github/share-file` | `holder::api::write_github_share_file` | github_sharing, db, fts |
 | `join_github_project` | `POST /projects/{project_id}/github/join` | `holder::api::join_github_project` | github_sharing, db |
-| `get_github_device_access` | `GET /projects/{project_id}/github/device-access` | `holder::api::get_github_device_access` | github_sharing, db |
-| `request_github_device_access` | `POST /projects/{project_id}/github/device-access/request` | `holder::api::request_github_device_access` | github_sharing, db |
-| `write_github_device_access_message` | `POST /projects/{project_id}/github/device-access/message` | `holder::api::write_github_device_access_message` | github_sharing, db, fts |
-| `approve_github_device_request` | `POST /projects/{project_id}/github/device-requests/{issue_number}/approve` | `holder::api::approve_github_device_request` | github_sharing, db |
-| `decline_github_device_request` | `POST /projects/{project_id}/github/device-requests/{issue_number}/decline` | `holder::api::decline_github_device_request` | github_sharing, db |
 | `start_provider_sign_in` | `POST /ai/providers/{provider}/sign-in` | `holder::api::start_provider_sign_in` | provider_sessions |
 | `get_provider_sign_in` | `GET /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::get_provider_sign_in` | provider_sessions |
 | `cancel_provider_sign_in` | `DELETE /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::cancel_provider_sign_in` | provider_sessions |

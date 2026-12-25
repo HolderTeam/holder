@@ -20,13 +20,10 @@ class GitHubProjectSharing:
             has none.
         access (GitHubRepositoryAccess | None): What the signed-in account can do there; null with repository, or when
             nobody is signed in.
-        automatic_approval (bool): Whether this device adds the devices of people who can push without asking. Off until
-            it's turned on.
     """
 
     repository: None | str
     access: GitHubRepositoryAccess | None
-    automatic_approval: bool
 
     def to_dict(self) -> dict[str, Any]:
         repository: None | str
@@ -38,15 +35,12 @@ class GitHubProjectSharing:
         else:
             access = self.access
 
-        automatic_approval = self.automatic_approval
-
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
             {
                 "repository": repository,
                 "access": access,
-                "automatic_approval": automatic_approval,
             }
         )
 
@@ -78,12 +72,9 @@ class GitHubProjectSharing:
 
         access = _parse_access(d.pop("access"))
 
-        automatic_approval = d.pop("automatic_approval")
-
         git_hub_project_sharing = cls(
             repository=repository,
             access=access,
-            automatic_approval=automatic_approval,
         )
 
         return git_hub_project_sharing

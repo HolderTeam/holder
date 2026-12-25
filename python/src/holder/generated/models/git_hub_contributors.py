@@ -23,8 +23,9 @@ class GitHubContributors:
         members (list[GitHubContributor]): The repository's own collaborators, the owner first. Not those with access
             through an organization.
         invitations (list[GitHubInvitation]): Invitations not accepted yet.
-        devices_still_syncing (list[DeviceKeyOwner]): Devices that can still sync although their person can't push any
-            more.
+        devices_still_syncing (list[DeviceKeyOwner]): Devices with keys of their own, which can still sync although
+            their person can't push any more. Removing that
+            person stops them.
     """
 
     members: list[GitHubContributor]

@@ -58,23 +58,8 @@ GitHubSignIn get_github_sign_in(GitHubSharing*, std::string) {
 GitHubSignIn cancel_github_sign_in(GitHubSharing*, std::string attempt_id) {
   return {attempt_id, "cancelled", std::nullopt, "https://github.com/login/device", 1, std::nullopt};
 }
-GitHubDeviceRequests list_github_device_requests(GitHubSharing*, std::optional<std::string> project_id) {
-  assert(project_id == "p");
-  return {{{"p", "alice/notes", 3, {2, "bob"}, std::nullopt, std::nullopt, false}},
-          {},
-          {{"p", "alice/notes", "bob", std::nullopt, 5}},
-          {},
-          1,
-          std::nullopt};
-}
-GitHubDeviceRequests check_github_device_requests(GitHubSharing*) { return {}; }
 GitHubProjectSharing get_project_github_sharing(GitHubSharing*, holder::platform::Db&, std::string) {
   throw GitHubForbidden("github_forbidden", "Not allowed.");
-}
-GitHubAutomaticApproval set_github_automatic_approval(
-    GitHubSharing*, holder::platform::Db&, std::string, GitHubAutomaticApproval request
-) {
-  return request;
 }
 GitHubContributors list_github_contributors(GitHubSharing*, holder::platform::Db&, std::string) {
   throw GitHubFailed("github_error", "Unexpected.");
@@ -109,52 +94,6 @@ GitHubShareFile write_github_share_file(
 }
 GitHubJoinResult join_github_project(GitHubSharing*, holder::platform::Db&, std::string, GitHubJoinRequest request) {
   return {request.file ? "joined" : "not_invited"};
-}
-GitHubDeviceAccess get_github_device_access(GitHubSharing*, holder::platform::Db&, std::string) {
-  return {"not_asked", std::nullopt, std::nullopt};
-}
-GitHubDeviceAccess request_github_device_access(GitHubSharing*, holder::platform::Db&, std::string) {
-  return {"waiting", 3, "SHA256:x"};
-}
-GitHubDeviceAccessMessage write_github_device_access_message(
-    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string
-) {
-  return {"a.holder", "message", "text"};
-}
-GitHubSentRequest read_github_sent_request(
-    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string, GitHubSentRequestText request
-) {
-  return {{request.text, std::nullopt, std::nullopt}, "SHA256:x"};
-}
-GitHubDeviceApprovalResult add_github_sent_device(
-    GitHubSharing*, holder::platform::Db&, std::string, GitHubSentDevice request
-) {
-  return {"added", "approve", request.request.public_key, std::nullopt};
-}
-GitHubDevices list_github_devices(
-    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string
-) {
-  return {{GitHubDevice{10, std::nullopt, std::nullopt, "bob", std::nullopt, 5}}, false};
-}
-GitHubDeviceRemoval remove_github_device(
-    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string,
-    std::string, bool only_if_left_over
-) {
-  return {10, only_if_left_over ? "kept" : "removed"};
-}
-GitHubDeviceApprovalResult approve_github_device_request(
-    GitHubSharing*, holder::platform::Db&, std::string project_id, std::string issue_number,
-    GitHubDeviceApproval approval
-) {
-  assert(project_id == "p" && issue_number == "3" && approval.author_id == 2);
-  assert(approval.request.public_key == "key" && !approval.request.device_name);
-  return {"added", "approve", "bob", std::nullopt};
-}
-GitHubDeviceDeclineResult decline_github_device_request(
-    GitHubSharing*, holder::platform::Db&, std::string, std::string, GitHubDeviceDecline decline
-) {
-  assert(!decline.request);
-  return {"declined"};
 }
 
 AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
@@ -780,26 +719,9 @@ int main() {
   assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");
   assert(github("POST", "/projects/p/github/join", R"({"file":"file"})").body["data"]["outcome"] == "joined");
   assert(github("POST", "/projects/p/github/join", R"({"file":null})").body["data"]["outcome"] == "not_invited");
-  assert(github("GET", "/projects/p/github/device-access").body["data"]["issue_number"].is_null());
-  assert(github("POST", "/projects/p/github/device-access/request").body["data"]["status"] == "waiting");
-  assert(github("POST", "/projects/p/github/device-access/message").body["data"]["text"] == "text");
-  const auto sent = github("POST", "/projects/p/github/devices/read", R"({"text":"ssh-key"})").body["data"];
-  assert(sent["request"]["public_key"] == "ssh-key");
-  assert(github("POST", "/projects/p/github/devices", R"({"request":{"public_key":"k"},"account_id":null})")
-             .body["data"]["login"] == "k");
-  const auto listed = github("GET", "/projects/p/github/devices").body["data"]["devices"][0];
-  assert(listed["title"].is_null() && listed["login"] == "bob" && listed["added_at"] == 5);
   const auto removal = github("DELETE", "/projects/p/github/contributors/2");
   assert(removal.status == 409 && removal.body["error"]["code"] == "github_sign_in_required");
-  assert(github("GET", "/github/device-requests?project_id=p").body["data"]["pending"][0]["request"].is_null());
-  assert(github("GET", "/github/device-requests?project_id=p").body["data"]["removed"][0]["removed_at"] == 5);
-  const auto approve = "/projects/p/github/device-requests/3/approve";
-  const auto approved = github("POST", approve, R"({"author_id":2,"request":{"public_key":"key"}})");
-  assert(approved.status == 200 && approved.body["data"]["outcome"] == "added");
-  assert(github("POST", approve, R"({"author_id":2})").status == 400);
   assert(github("POST", "/projects/p/github/invitations", R"({"login":"carol"})").status == 200);
-  const auto device = github("DELETE", "/projects/p/github/devices/10?only_if_left_over=true");
-  assert(device.body["data"]["outcome"] == "kept");
   const auto signin = daemon_http::dispatch(
       "POST", "/ai/providers/example/sign-in?account=account%2Bid", "", context
   );

@@ -3,14 +3,11 @@
 Git sync uses none of this: a project on another host, or one shared by hand, works without it.
 """
 
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import Field
+from authoring import Int64, Record
 
-from authoring import Int32, Int64, Record
-
-from ..messages.device_requests import DeviceKeyOwner, DeviceRequestDecision
-from ..messages.models import DeviceRequest
+from ..messages.device_requests import DeviceKeyOwner
 
 type GitHubSignInStatus = Literal["pending", "connected", "cancelled", "declined", "expired", "failed"]
 """How a sign-in stands: waiting for the person to enter the code; done; cancelled here; refused by them on GitHub;
@@ -22,7 +19,7 @@ not_visible when Holder's GitHub App isn't installed on it, or the account can't
 
 type GitHubProblem = Literal[
     "github_sign_in_required", "github_forbidden", "github_not_found", "github_rate_limited", "github_offline",
-    "github_key_in_use", "github_error", "keyring_unavailable",
+    "github_error", "keyring_unavailable",
 ]
 """What went wrong with GitHub, by the code a failed request gives."""
 
@@ -43,20 +40,10 @@ type GitHubRemovalOutcome = Literal[
 them. access_elsewhere: they were removed, but can still push through an organization, so keep their devices.
 unconfirmed: GitHub was asked, but whether they are gone couldn't be read, so their devices were left."""
 
-type GitHubDeviceOutcome = Literal["removed", "not_forgotten", "still_there", "gone", "kept", "unsure"]
-"""What became of a device: it can't sync any more; the same, but the project still lists it, and removing it again
-finishes that; it can still sync, as GitHub didn't delete its key; its key was already gone; it was kept, as its
-person can push again or its key names nobody; or the project lists it as theirs but its key on GitHub doesn't say so,
-so it was left for the owner to look at."""
-
-type GitHubApprovalOutcome = Literal["added", "not_added", "key_conflict", "added_not_recorded", "added_not_closed"]
-"""What approving a device did. key_conflict: its key is already on the repository, but read-only or for someone else.
-added_not_recorded and added_not_closed: it can sync, but the project doesn't list it, or its request is still open;
-approving it again finishes that."""
-
-type GitHubDeviceAccessStatus = Literal["not_asked", "waiting", "added", "declined", "accepted"]
-"""How this device's request to join a repository stands. added: it was closed as done, which only a sync proves.
-accepted: GitHub has known this device's key since it asked, so if it's refused now, it was removed."""
+type GitHubDeviceOutcome = Literal["removed", "not_forgotten", "still_there", "unsure"]
+"""What became of a device that synced with a key of its own: it can't any more; the same, but the project still lists
+it, and removing its person again finishes that; it can still sync, as GitHub didn't delete its key; or the project
+lists it as theirs but its key on GitHub doesn't say so, so it was left for the owner to look at."""
 
 type GitHubJoinOutcome = Literal["joined", "already_in", "read_only", "invitation_expired", "not_invited"]
 """What joining did: accepted the invitation; nothing, as the account can push already; or nothing, as it can only
@@ -66,11 +53,6 @@ type GitHubSetupOutcome = Literal["ready", "app_needed", "repository_public"]
 """What setting up a project's repository did: it's there, private, and is the project's remote now; nothing, as the
 account's owner has to allow Holder's GitHub App on it first; or nothing, as a repository made for the project earlier
 has become public since."""
-
-type GitHubDeclineOutcome = Literal["declined", "not_open", "has_access"]
-"""What declining a request did: closed it; nothing, as it was dealt with since; or nothing, as the device's key is on
-the repository, so the device has to be removed first."""
-
 
 class GitHubAccount(Record):
     """A GitHub account."""
@@ -115,15 +97,6 @@ class GitHubProjectSharing(Record):
     """Its repository on GitHub, as owner/repo; null when its remote isn't on GitHub, or it has none."""
     access: GitHubRepositoryAccess | None
     """What the signed-in account can do there; null with repository, or when nobody is signed in."""
-    automatic_approval: bool
-    """Whether this device adds the devices of people who can push without asking. Off until it's turned on."""
-
-
-class GitHubAutomaticApproval(Record):
-    """Whether this device adds devices to a project's repository without asking."""
-
-    enabled: bool
-    """Whether it does. Requests that were edited, or whose key was added by hand, still wait for the owner."""
 
 
 class GitHubContributor(Record):
@@ -156,33 +129,8 @@ class GitHubContributors(Record):
     invitations: list[GitHubInvitation]
     """Invitations not accepted yet."""
     devices_still_syncing: list[DeviceKeyOwner]
-    """Devices that can still sync although their person can't push any more."""
-
-
-class GitHubDevice(Record):
-    """A device Holder added to a project's repository."""
-
-    deploy_key_id: Int64
-    """Its key's ID on GitHub."""
-    title: str | None
-    """Its key's title on GitHub; null when the key is gone, so the device can't sync."""
-    key_fingerprint: str | None
-    """Its key's fingerprint, to compare with the one on the device: GitHub's key when it has one."""
-    login: str | None
-    """Whose it is, by their username when it was added; null when the key doesn't say."""
-    device_name: str | None
-    """The device's name; null when its request gave none."""
-    added_at: Int64 | None
-    """When it was added, in seconds since the Unix epoch; null when the project has no record of it."""
-
-
-class GitHubDevices(Record):
-    """The devices Holder added to a project's repository."""
-
-    devices: list[GitHubDevice]
-    """Those that can sync, then those that only the project still lists. Not keys added by hand."""
-    records_unread: bool
-    """Whether the project's own list of devices couldn't be read, so one that only it names may be missing."""
+    """Devices with keys of their own, which can still sync although their person can't push any more. Removing that
+    person stops them."""
 
 
 class GitHubJoinResult(Record):
@@ -273,166 +221,3 @@ class GitHubContributorRemoval(Record):
     problem: GitHubProblem | None
     """What went wrong, when it's unconfirmed or not every device could be checked or removed. Removing them again
     finishes it."""
-
-
-class GitHubPendingRequest(Record):
-    """A device waiting for the owner to add it."""
-
-    project_id: str
-    """The project it asks to join."""
-    repository: str
-    """The project's repository."""
-    issue_number: Int32
-    """The number of the issue that carries the request."""
-    author: GitHubAccount
-    """Who asked."""
-    request: DeviceRequest | None
-    """What they asked; null when the issue doesn't hold one complete request, so it can only be declined."""
-    key_fingerprint: str | None
-    """The device's key as SHA256:..., to compare with the device; null with request."""
-    has_access: bool
-    """Whether the device can sync already. Approving it finishes adding it; it can't be declined."""
-
-
-class GitHubAddedDevice(Record):
-    """A device this daemon added without asking."""
-
-    project_id: str
-    """The project it joined."""
-    repository: str
-    """The project's repository."""
-    issue_number: Int32
-    """The number of the issue that carried the request."""
-    login: str
-    """Whose device it is."""
-    device_name: str | None
-    """The device's name; null when it gave none."""
-    added_at: Int64
-    """When it was added, in seconds since the Unix epoch."""
-
-
-class GitHubRemovedDevice(Record):
-    """A device this daemon removed because its person can't push any more."""
-
-    project_id: str
-    """The project it was removed from."""
-    repository: str
-    """The project's repository."""
-    login: str | None
-    """Whose device it was; null when its key didn't say."""
-    device_name: str | None
-    """The device's name; null when it gave none."""
-    removed_at: Int64
-    """When it was removed, in seconds since the Unix epoch."""
-
-
-class GitHubHiddenRepository(Record):
-    """A repository GitHub doesn't show the signed-in account, so its requests can't be found.
-
-    If it's theirs, Holder's GitHub App isn't installed on it.
-    """
-
-    project_id: str
-    """The project."""
-    repository: str
-    """The project's repository."""
-
-
-class GitHubDeviceRequests(Record):
-    """Devices asking to join the projects the signed-in account administers, as last checked."""
-
-    pending: list[GitHubPendingRequest]
-    """Those waiting for the owner."""
-    added: list[GitHubAddedDevice]
-    """Those added without asking since the daemon started, the latest last."""
-    removed: list[GitHubRemovedDevice]
-    """Those removed since the daemon started, the latest last."""
-    hidden: list[GitHubHiddenRepository]
-    """Repositories whose requests can't be found."""
-    checked_at: Int64 | None
-    """When every repository was last checked, in seconds since the Unix epoch; null for not yet."""
-    problem: GitHubProblem | None
-    """Why the latest check couldn't finish; null when it did."""
-
-
-class GitHubDeviceApproval(Record):
-    """A request to approve, as the owner was shown it. It isn't added if it has changed since."""
-
-    author_id: Int64
-    """The ID of the account that asked."""
-    request: DeviceRequest
-    """What it asked."""
-
-
-class GitHubDeviceApprovalResult(Record):
-    """What approving a device did."""
-
-    outcome: GitHubApprovalOutcome
-    """What happened."""
-    decision: DeviceRequestDecision
-    """What the request's check decided. Anything but approve is why it wasn't added."""
-    login: str | None
-    """The requester's username now; null when their account is gone."""
-    message: str | None
-    """What stopped an approval that was only partly done; null otherwise."""
-
-
-class GitHubSentRequestText(Record):
-    """What someone sent to ask for their device to be added."""
-
-    text: Annotated[str, Field(min_length=1, max_length=65536)]
-    """A Holder Message, the request as text, or only the device's public key."""
-
-
-class GitHubSentRequest(Record):
-    """A device request that was sent by hand, for the owner to look at."""
-
-    request: DeviceRequest
-    """What it asks."""
-    key_fingerprint: str
-    """Its key's fingerprint, to compare with the one on the device."""
-
-
-class GitHubSentDevice(Record):
-    """A device to add from a request that was sent by hand."""
-
-    request: DeviceRequest
-    """What it asked, as the owner was shown it."""
-    account_id: Int64 | None
-    """The contributor whose device it is, so that removing them removes it too; null when it's nobody's on GitHub."""
-
-
-class GitHubDeviceDecline(Record):
-    """A request to decline."""
-
-    request: DeviceRequest | None
-    """What it asked, as the owner was shown it; null when it couldn't be read."""
-
-
-class GitHubDeviceDeclineResult(Record):
-    """What declining a request did."""
-
-    outcome: GitHubDeclineOutcome
-    """What happened."""
-
-
-class GitHubDeviceAccess(Record):
-    """This device's own request to join a project's repository."""
-
-    status: GitHubDeviceAccessStatus
-    """How it stands."""
-    issue_number: Int32 | None
-    """Its issue on GitHub; null when it hasn't asked."""
-    key_fingerprint: str | None
-    """The fingerprint of this device's key for the repository, for its owner to compare; null when it has none yet."""
-
-
-class GitHubDeviceAccessMessage(Record):
-    """This device's request, to send to the repository's owner by hand."""
-
-    file_name: str
-    """A name for its file, ending .holder."""
-    message: str
-    """The request as a Holder Message, for a file."""
-    text: str
-    """The request as text, to paste."""

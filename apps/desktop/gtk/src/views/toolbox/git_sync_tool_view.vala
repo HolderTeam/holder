@@ -88,7 +88,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     private uint cli_check_serial = 0;
     private ulong project_selection_handler_id = 0;
 
-    internal DeviceAccessSection device_access;
+    internal GitHubAccessSection github_access;
     public Gtk.Widget widget { get; private set; }
     public string tool_id {
         owned get { return "git"; }
@@ -127,9 +127,9 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         controller.activity_requested.connect((kind, message, project_id, card_id, details) => {
             activity_requested(kind, message, project_id, card_id, details);
         });
-        device_access = new DeviceAccessSection(this.uri_launcher, this.clipboard);
-        device_access.toast_requested.connect((message) => { toast_requested(message); });
-        device_access.sync_requested.connect(() => { sync_configured_project.begin(); });
+        github_access = new GitHubAccessSection(this.uri_launcher);
+        github_access.toast_requested.connect((message) => { toast_requested(message); });
+        github_access.sync_requested.connect(() => { sync_configured_project.begin(); });
         widget = build_git_sync_tab();
     }
 
@@ -174,7 +174,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
 
     public void set_api_client(IHolderApi? api) {
         this.api = api;
-        device_access.set_api_client(api);
+        github_access.set_api_client(api);
         refresh_git_configured_state.begin();
     }
 
@@ -573,7 +573,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         card.append(actions);
 
         page.append(card);
-        page.append(device_access.widget);
+        page.append(github_access.widget);
         var note = new Gtk.Label(
             "Holder will keep this project synced in the background. Disconnecting Holder does not delete the remote repository."
         ) { xalign = 0.0f };
@@ -639,7 +639,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
                 render_git_project_state(refreshed);
                 render_conflict_copies(refreshed);
                 if (conflict_refresh_timer != 0) {
-                    device_access.check.begin(); // only while this page is shown, as it asks GitHub
+                    github_access.check.begin(); // only while this page is shown, as it asks GitHub
                 }
             }
         } catch (Error e) {
@@ -668,7 +668,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: guard for a call before the start page is built; nothing does that
         }
         displayed_git_project = project;
-        device_access.set_project(project);
+        github_access.set_project(project);
         var page = project_state.select_page(project);
         git_create_repository_box.set_visible(!project_state.editing_remote);
         if (page.show_setup) {
