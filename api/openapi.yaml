@@ -10694,10 +10694,11 @@ components:
           items: {$ref: '#/components/schemas/SuggestedTag'}
           type: array
           title: Tags
-          description: 'Tags the card doesn''t carry yet, best first: those similar cards carry, the ones
-            the card
+          description: 'Tags the card doesn''t carry yet, best first: those the card mentions and similar
+            cards
 
-            also mentions before the others, then the rest it mentions.'
+            carry, then those its title mentions exactly, then the rest similar cards carry, then the
+            rest it mentions.'
         links:
           items: {$ref: '#/components/schemas/SuggestedLink'}
           type: array
