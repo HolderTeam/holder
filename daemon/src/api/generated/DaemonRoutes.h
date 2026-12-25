@@ -552,7 +552,7 @@ std::optional<response> dispatch(
   if (method == "POST" && std::regex_match(route_path, match, route_13)) {
     try {
       const auto values = contract_http::decode_query(query);
-      contract_http::check_query_names(values, {"account"});
+      contract_http::check_query_names(values, {"account", "mode"});
       auto arg_provider = daemon_json::check_text(
           contract_http::decode_uri_component(match[1].str(), false),
           "provider",
@@ -567,16 +567,27 @@ std::optional<response> dispatch(
             0,
             std::numeric_limits<std::size_t>::max()
         );
+      std::optional<std::string> arg_mode;
+      if (const auto found = values.find("mode"); found != values.end())
+        arg_mode = daemon_json::check_text(
+            found->second,
+            "mode",
+            0,
+            std::numeric_limits<std::size_t>::max()
+        );
       auto result = holder::api::start_provider_sign_in(
           context.provider_sessions,
           std::move(arg_provider),
-          std::move(arg_account)
+          std::move(arg_account),
+          std::move(arg_mode)
       );
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::ProviderSignInNotFound& error) {
       return failure(404, error, false);
     } catch (const holder::api::ProviderSignInUnavailable& error) {
       return failure(503, error, false);
+    } catch (const holder::api::ProviderSignInConflict& error) {
+      return failure(409, error, false);
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -689,6 +700,7 @@ std::optional<response> dispatch(
           std::numeric_limits<std::size_t>::max()
       );
       auto result = holder::api::list_provider_plan_models(
+          context.db,
           context.provider_sessions,
           std::move(arg_provider)
       );

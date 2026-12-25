@@ -181,6 +181,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Planning.cpp
   src/api/TermStatistics.cpp
   src/api/CardConnections.cpp
+  src/api/SimilarCards.cpp
   src/api/CardKeyphrases.cpp
   src/api/Keyphrases.cpp
   src/api/Text.cpp
@@ -217,6 +218,7 @@ set(HOLDER_CORE_SOURCES
   src/card/TagExtractor.cpp
   src/card/TagRepo.cpp
   src/git/EcdsaDerSigningCredentialProvider.cpp
+  src/git/GitLocks.cpp
   src/git/GitOps.cpp
   src/git/GitRepo.cpp
   src/git/GitHubHostTrust.cpp
@@ -230,6 +232,7 @@ set(HOLDER_CORE_SOURCES
   src/model/IdScheme.cpp
   src/index/FtsIndexer.cpp
   src/index/Reindexer.cpp
+  src/index/SimilarCards.cpp
   src/index/TermCounts.cpp
   src/platform/Db.cpp
   src/platform/DatabaseRebuild.cpp

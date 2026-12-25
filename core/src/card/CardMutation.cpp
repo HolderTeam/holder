@@ -1,7 +1,9 @@
 #include "card/CardMutation.h"
 #include "platform/Fs.h"
 
+#include "git/GitLocks.h"
 #include "git/GitOps.h"
+#include "model/GitLockedError.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ResourcePaths.h"
@@ -21,9 +23,10 @@ template <typename T, void (*Free)(T*)> using GitPtr = std::unique_ptr<T, declty
 void check(int result) {
   if (result < 0) {
     const auto* error = git_error_last();
-    throw std::runtime_error(
-        std::string("card mutation Git failure: ") + (error ? error->message : "unknown error")
-    );
+    const auto message = std::string("card mutation Git failure: ") +
+                         (error ? error->message : "unknown error");
+    if (result == GIT_ELOCKED) throw holder::model::GitLockedError(message);
+    throw std::runtime_error(message);
   }
 }
 
@@ -43,6 +46,8 @@ struct Repository {
       check(result);
     }
     repo.reset(raw);
+    // Recovery writes the index and refs before anything else opens the project.
+    if (repo) holder::git::clear_leftover_locks(repo.get());
   }
   ~Repository() {
     repo.reset();

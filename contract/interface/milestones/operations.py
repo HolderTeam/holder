@@ -6,7 +6,7 @@ from fastapi import Path, Query
 
 from authoring import Contract, Field, McpTool, ProjectAuthority, Timestamp
 
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .models import Calendar, Day, Milestone, MilestoneRole
 
@@ -33,7 +33,7 @@ def register(contract: Contract) -> None:
         is not found.
         """,
         mcp=McpTool(receipt_fields=("card_id", "milestone_id")),
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="milestone",
     )
 
@@ -48,7 +48,7 @@ def register(contract: Contract) -> None:
         on the card.
         """,
         mcp=McpTool(destructive=True),
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
     contract.resource(
@@ -63,7 +63,7 @@ def register(contract: Contract) -> None:
         returns=list[Milestone],
         authority=ProjectAuthority("write"),
         mcp=McpTool(destructive=True, idempotent=True),
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
 

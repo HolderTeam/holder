@@ -1218,6 +1218,10 @@ TEST_CASE(
             std::string*) -> bool {
           if (prompt.find("Write a short human-readable thread title") != std::string::npos) {
             REQUIRE(model == "title-model");
+            // The reply is complete before a model starts on the title.
+            const auto runs = holder::ai::AiRunRepo(db).list_by_thread("thread-1");
+            REQUIRE(runs.size() == 1);
+            REQUIRE(runs[0].status == "completed");
             on_chunk("  \"Auto Title.\"  ");
             return true;
           }
@@ -1398,8 +1402,8 @@ TEST_CASE(
     REQUIRE(thread1.has_value());
     REQUIRE(thread2.has_value());
     REQUIRE(thread3.has_value());
-    REQUIRE(thread1->title == "Thread 2");
-    REQUIRE(thread2->title == "AI Thread 2");
+    REQUIRE(thread1->title == "local prompt");
+    REQUIRE(thread2->title == "local prompt");
     REQUIRE(thread3->title.size() == 60);
     REQUIRE(
         thread3->title.rfind("This title is deliberately much longer than sixty bytes to", 0) == 0
@@ -3672,7 +3676,7 @@ TEST_CASE("HTTP ai runs rejects bad input payloads", "[http]") {
   server_thread.join();
 }
 
-TEST_CASE("HTTP ai runs auto-creates thread with 80-char title cap", "[http]") {
+TEST_CASE("HTTP ai runs auto-creates thread with a capped title", "[http]") {
   holder::test::EnvGuard fake_runner("HOLDER_MODEL_RUNNER_FAKE", "1");
 
   const auto dir = make_temp_dir();
@@ -3736,7 +3740,7 @@ TEST_CASE("HTTP ai runs auto-creates thread with 80-char title cap", "[http]") {
   holder::ai::AiThreadRepo thread_repo(db);
   const auto threads = thread_repo.list("proj-1");
   REQUIRE(threads.size() == 1);
-  REQUIRE(threads[0].title.size() == 80);
+  REQUIRE(threads[0].title.size() == 60);
 
   std::raise(SIGTERM);
   server_thread.join();

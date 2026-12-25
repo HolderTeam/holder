@@ -204,14 +204,14 @@ TEST_CASE("A stalled title runner has a deadline and can be cancelled", "[extrac
   runner.set_status_override_for_tests(status);
   std::atomic<bool> stop{false};
   const auto start = std::chrono::steady_clock::now();
-  CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 100ms));
+  CHECK_FALSE(runner.generate_title("title", stop, std::nullopt, 100ms));
   CHECK(std::chrono::steady_clock::now() - start < 2s);
   auto cancel = std::async(std::launch::async, [&] {
     std::this_thread::sleep_for(25ms);
     stop.store(true);
   });
   const auto cancelled = std::chrono::steady_clock::now();
-  CHECK_FALSE(runner.generate_document_title("title", stop, std::nullopt, 5s));
+  CHECK_FALSE(runner.generate_title("title", stop, std::nullopt, 5s));
   CHECK(std::chrono::steady_clock::now() - cancelled < 3s);
   cancel.get();
 }
@@ -1022,10 +1022,11 @@ class PdfTitleRunner final : public holder::llm::RunnerClient {
   }
   std::vector<holder::llm::RunnerPullJob> list_pulls() const override { return {}; }
 
-  std::optional<std::string> generate_document_title(
+  std::optional<std::string> generate_title(
       const std::string&,
       const std::atomic<bool>&,
-      std::optional<std::string_view> preferred_model
+      std::optional<std::string_view> preferred_model,
+      std::chrono::milliseconds
   ) override {
     requested_model.set_value(
         preferred_model ? std::optional<std::string>(*preferred_model) : std::nullopt

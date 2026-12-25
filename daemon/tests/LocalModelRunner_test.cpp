@@ -120,7 +120,7 @@ class StubHttpServer {
             const auto payload = nlohmann::json::parse(req.body(), nullptr, false);
             if (req.target() != "/api/generate" || !payload.is_object() ||
                 payload.value("model", std::string{}) != spec.expected_model ||
-                payload.value("stream", true))
+                payload.value("think", true) || payload.value("stream", true))
               status = http::status::bad_request;
           }
           http::response<http::string_body> res(status, 11);
@@ -459,7 +459,7 @@ TEST_CASE(
   };
   runner.set_status_override_for_tests(status);
   const std::atomic<bool> stop{false};
-  CHECK(runner.generate_document_title("Give a title", stop, preferred) == "Library Hours");
+  CHECK(runner.generate_title("Give a title", stop, preferred) == "Library Hours");
 }
 
 TEST_CASE("LocalModelRunner start_pull non-fake marks job failed on HTTP error", "[llm]") {

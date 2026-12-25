@@ -91,6 +91,7 @@ void throw_status(JNIEnv* env, int status, holder_error* error) {
   case 4093: type = "team/holder/android/contract/HistoryKeyUnavailableException"; break;
   case 4094: type = "team/holder/android/contract/RevisionAmbiguousException"; break;
   case 4095: type = "team/holder/android/contract/NotTrashedException"; break;
+  case 4096: type = "team/holder/android/contract/RepositoryLockedException"; break;
   case 4130: type = "team/holder/android/contract/HistoryResponseTooLargeException"; break;
   case 4220: type = "team/holder/android/contract/InvalidMoveException"; break;
   case 5000: type = "team/holder/android/contract/UnexpectedFailureException"; break;
@@ -835,6 +836,7 @@ jobject to_java_holder_pull_phase(JNIEnv* env, const holder_pull_phase& value);
 jobject to_java_holder_push_phase(JNIEnv* env, const holder_push_phase& value);
 jobject to_java_holder_sync_result(JNIEnv* env, const holder_sync_result& value);
 jobject to_java_holder_due_sync_result(JNIEnv* env, const holder_due_sync_result& value);
+jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_locks& value);
 jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_result& value);
 jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value);
 jobject to_java_holder_history_affected_path(JNIEnv* env, const holder_history_affected_path& value);
@@ -867,6 +869,8 @@ jobject to_java_holder_term_statistic(JNIEnv* env, const holder_term_statistic& 
 jobject to_java_holder_term_statistics(JNIEnv* env, const holder_term_statistics& value);
 jobject to_java_holder_card_keyphrase(JNIEnv* env, const holder_card_keyphrase& value);
 jobject to_java_holder_card_keyphrases(JNIEnv* env, const holder_card_keyphrases& value);
+jobject to_java_holder_similar_card(JNIEnv* env, const holder_similar_card& value);
+jobject to_java_holder_similar_cards(JNIEnv* env, const holder_similar_cards& value);
 jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& value);
 jobject to_java_holder_suggested_link(JNIEnv* env, const holder_suggested_link& value);
 jobject to_java_holder_card_connections(JNIEnv* env, const holder_card_connections& value);
@@ -931,6 +935,7 @@ bool from_java_holder_push_options(JNIEnv* env, jobject object, holder_push_opti
 bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_test& out, Keep& keep);
 bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holder_term_statistics_request& out, Keep& keep);
 bool from_java_holder_card_keyphrases_request(JNIEnv* env, jobject object, holder_card_keyphrases_request& out, Keep& keep);
+bool from_java_holder_similar_cards_request(JNIEnv* env, jobject object, holder_similar_cards_request& out, Keep& keep);
 bool from_java_holder_card_connections_request(JNIEnv* env, jobject object, holder_card_connections_request& out, Keep& keep);
 bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& keep);
 bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& keep) {
@@ -2794,6 +2799,18 @@ jobject to_java_holder_due_sync_result(JNIEnv* env, const holder_due_sync_result
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_locks& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClearedGitLocks");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add(to_java_list(env, (value.removed).items, (value.removed).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_result& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RemoteTestResult");
   if (!type) return nullptr;
@@ -3398,13 +3415,46 @@ jobject to_java_holder_card_keyphrases(JNIEnv* env, const holder_card_keyphrases
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/SuggestedTag");
+jobject to_java_holder_similar_card(JNIEnv* env, const holder_similar_card& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SimilarCard");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/SuggestedTagFoundBy;ZDLjava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/CardSummary;DLjava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(to_java_holder_card_summary(env, value.card));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].d = static_cast<jdouble>(value.score);
+  args[2].l = locals.add(to_java_list(env, (value.shared).items, (value.shared).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_similar_cards(JNIEnv* env, const holder_similar_cards& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SimilarCards");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;IJJZLjava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
   jvalue args[6] = {};
+  args[0].l = locals.add(string(env, value.language));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].i = static_cast<jint>(value.version);
+  args[2].j = static_cast<jlong>(value.live_cards);
+  args[3].j = static_cast<jlong>(value.counted_cards);
+  args[4].z = static_cast<jboolean>(value.complete ? JNI_TRUE : JNI_FALSE);
+  args[5].l = locals.add(to_java_list(env, (value.cards).items, (value.cards).count, [&](const auto& item) -> jobject { return to_java_holder_similar_card(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SuggestedTag");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/SuggestedTagFoundBy;ZDLjava/util/List;Ljava/util/List;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[7] = {};
   args[0].l = locals.add(string(env, value.tag));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_holder_suggested_tag_found_by(env, static_cast<int>(value.found_by)));
@@ -3414,6 +3464,8 @@ jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& va
   args[4].l = locals.add(to_java_list(env, (value.title).items, (value.title).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[5].l = locals.add(to_java_list(env, (value.body).items, (value.body).count, [&](const auto& item) -> jobject { return to_java_holder_span(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].l = locals.add(to_java_list(env, (value.similar_cards).items, (value.similar_cards).count, [&](const auto& item) -> jobject { return to_java_holder_card_summary(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -5811,6 +5863,46 @@ bool from_java_holder_card_keyphrases_request(JNIEnv* env, jobject object, holde
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_similar_cards_request(JNIEnv* env, jobject object, holder_similar_cards_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/SimilarCardsRequest");
+  if (!type) return false;
+  static const jfieldID field_project_id = env->GetFieldID(type, "projectId", "Ljava/lang/String;");
+  static const jfieldID field_card_id = env->GetFieldID(type, "cardId", "Ljava/lang/String;");
+  static const jfieldID field_language = env->GetFieldID(type, "language", "Ljava/lang/String;");
+  static const jfieldID field_limit = env->GetFieldID(type, "limit", "I");
+  static const jfieldID field_budget_ms = env->GetFieldID(type, "budgetMs", "I");
+  out = holder_similar_cards_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_project_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.project_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_card_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.card_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_language));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.language)) return false;
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.limit)>>>();
+    *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.limit)>>>(env->GetIntField(object, field_limit));
+    out.limit = held;
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.budget_ms)>>>();
+    *held = static_cast<std::remove_cv_t<std::remove_pointer_t<decltype(out.budget_ms)>>>(env->GetIntField(object, field_budget_ms));
+    out.budget_ms = held;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_card_connections_request(JNIEnv* env, jobject object, holder_card_connections_request& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardConnectionsRequest");
   if (!type) return false;
@@ -7977,6 +8069,23 @@ Java_team_holder_android_contract_Git_syncProjectIfDue(JNIEnv* env, jobject, jlo
 }
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Git_clearGitLocks(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_cleared_git_locks* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_clear_git_locks(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_cleared_git_locks(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_team_holder_android_contract_Git_testProjectRemote(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_remote) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
@@ -8458,6 +8567,24 @@ Java_team_holder_android_contract_Search_getCardKeyphrases(JNIEnv* env, jobject,
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_card_keyphrases(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Search_findSimilarCards(JNIEnv* env, jobject, jlong context_handle, jobject a_request) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_similar_cards_request>();
+  if (!from_java_holder_similar_cards_request(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_similar_cards* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_find_similar_cards(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_similar_cards(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

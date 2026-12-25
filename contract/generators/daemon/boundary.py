@@ -132,18 +132,20 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             name: BoundaryBinding(
                 handler=f"holder::api::{name}",
                 header="api/ProviderSignIn.h",
-                services=("provider_sessions",),
+                services=("db", "provider_sessions") if name == "list_provider_plan_models" else ("provider_sessions",),
                 arguments=arguments,
                 exceptions={
                     "holder::api::ProviderSignInNotFound": 404,
                     "holder::api::ProviderSignInUnavailable": 503,
                     **({"holder::api::ProviderPlanUnavailable": 503}
                        if name == "list_provider_plan_models" else {}),
+                    **({"holder::api::ProviderSignInConflict": 409}
+                       if name == "start_provider_sign_in" else {}),
                 },
                 preserve_status_error_codes=True,
             )
             for name, arguments in {
-                "start_provider_sign_in": ("provider", "account"),
+                "start_provider_sign_in": ("provider", "account", "mode"),
                 "get_provider_sign_in": ("provider", "attempt"),
                 "cancel_provider_sign_in": ("provider", "attempt"),
                 "list_provider_accounts": ("provider",),

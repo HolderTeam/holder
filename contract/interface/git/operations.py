@@ -7,9 +7,10 @@ from fastapi import Body, Path, Query
 from authoring import Contract, Int32
 
 from ..cards.models import Card, CardId, CardMetadata
-from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .models import (
+    ClearedGitLocks,
     ConflictComparison,
     ConflictResolution,
     ConflictResolutionResult,
@@ -30,7 +31,7 @@ def register(contract: Contract) -> None:
         """What this device last recorded about a project's sync."""
 
     @contract.route("GET", "/projects/{project_id}/git/conflict-copies/{copy_id}/comparison",
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def compare_conflict_copy(
         project_id: Annotated[ProjectId, Path()],
         copy_id: Annotated[CardId, Path()],
@@ -43,7 +44,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("POST", "/projects/{project_id}/git/conflict-copies/{copy_id}/resolution",
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def resolve_conflict_copy(
         project_id: Annotated[ProjectId, Path()],
         copy_id: Annotated[CardId, Path()],
@@ -59,7 +60,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("POST", "/projects/{project_id}/git/conflict-copies/{copy_id}/separation",
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def separate_conflict_copy(
         project_id: Annotated[ProjectId, Path()],
         copy_id: Annotated[CardId, Path()],
@@ -74,7 +75,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("POST", "/projects/{project_id}/git/conflict-copies/{copy_id}/trash",
-                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def trash_conflict_copy(
         project_id: Annotated[ProjectId, Path()],
         copy_id: Annotated[CardId, Path()],
@@ -137,6 +138,15 @@ def register(contract: Contract) -> None:
         Git failures are phase outcomes and are recorded in the project's sync state.
         """
 
+
+    @contract.route("POST", "/projects/{project_id}/git/clear-locks", errors=[NotFound, RepositoryLocked])
+    def clear_git_locks(project_id: Annotated[ProjectId, Path()]) -> ClearedGitLocks:
+        """Remove the lock files Git left in a project's repository, for RepositoryLocked.
+
+        Holder clears old leftovers itself, so call this only when the user asks for it: they know
+        whether another program, such as a Git client, is still working on the project. Cards, history and
+        settings stay as they are. A lock file that can't be removed is RepositoryLocked.
+        """
 
     @contract.route("POST", "/projects/{project_id}/git/test-remote", errors=[NotFound])
     def test_project_remote(project_id: Annotated[ProjectId, Path()],

@@ -548,6 +548,14 @@ CardConnections suggest_card_connections(holder_context& context, const CardConn
   return out;
 }
 
+SimilarCards find_similar_cards(holder_context& context, const SimilarCardsRequest&) {
+  (void)context;
+  SimilarCards out;
+  out.version = 1;
+  out.complete = true;
+  return out;
+}
+
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}
@@ -626,6 +634,12 @@ HierarchyRepair repair_project_hierarchy(holder_context& context, std::string pr
   (void)request;
   project_named(context, project_id);
   return {false, {}, 0, {}};
+}
+
+// The stand-in keeps no repositories, so there is never a lock to clear.
+ClearedGitLocks clear_git_locks(holder_context& context, std::string project_id) {
+  project_named(context, project_id);
+  return {};
 }
 
 // Git sync: the stand-in has no remotes, so every project has none.

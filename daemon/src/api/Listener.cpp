@@ -4,6 +4,7 @@
 #include "api/Contract.h"
 #include "api/TranslationPreviewJobs.h"
 #include "api/support/HttpResponses.h"
+#include "auth/chadjeopardy/SessionManager.h"
 #include "core/ActivityTracker.h"
 #include "extraction/PdfExtractionWorker.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
@@ -486,6 +487,7 @@ void Listener::stop() {
   }
 
   if (translation_jobs_) translation_jobs_->request_stop();
+  if (provider_sessions_) provider_sessions_->stop_plan_requests();
   {
     std::lock_guard lock(event_service_mutex_);
     if (events_) events_->stop();

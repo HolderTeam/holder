@@ -19,12 +19,14 @@ class AiProviderAccount:
         email (str): The verified email address if provided.
         active (bool): Whether the daemon selected this account for inference.
         allows_plan_use (bool): Whether this account granted permission to use its plan.
+        needs_sign_in (bool): Whether a rejected or revoked credential requires the account to sign in again.
     """
 
     id: str
     email: str
     active: bool
     allows_plan_use: bool
+    needs_sign_in: bool
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -36,6 +38,8 @@ class AiProviderAccount:
 
         allows_plan_use = self.allows_plan_use
 
+        needs_sign_in = self.needs_sign_in
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -44,6 +48,7 @@ class AiProviderAccount:
                 "email": email,
                 "active": active,
                 "allows_plan_use": allows_plan_use,
+                "needs_sign_in": needs_sign_in,
             }
         )
 
@@ -60,11 +65,14 @@ class AiProviderAccount:
 
         allows_plan_use = d.pop("allows_plan_use")
 
+        needs_sign_in = d.pop("needs_sign_in")
+
         ai_provider_account = cls(
             id=id,
             email=email,
             active=active,
             allows_plan_use=allows_plan_use,
+            needs_sign_in=needs_sign_in,
         )
 
         ai_provider_account.additional_properties = d

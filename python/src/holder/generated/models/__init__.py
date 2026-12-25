@@ -46,6 +46,8 @@ from .ai_provider_credential_upsert_request import AiProviderCredentialUpsertReq
 from .ai_provider_credential_upsert_response import AiProviderCredentialUpsertResponse
 from .ai_provider_credentials_list_data import AiProviderCredentialsListData
 from .ai_provider_credentials_list_response import AiProviderCredentialsListResponse
+from .ai_provider_disconnect import AiProviderDisconnect
+from .ai_provider_disconnect_response import AiProviderDisconnectResponse
 from .ai_provider_plan_model import AiProviderPlanModel
 from .ai_provider_plan_models_response import AiProviderPlanModelsResponse
 from .ai_provider_setting import AiProviderSetting
@@ -162,6 +164,8 @@ from .caste_recommended_model import CasteRecommendedModel
 from .caste_recommended_model_required_caste import CasteRecommendedModelRequiredCaste
 from .change_event_data import ChangeEventData
 from .change_event_data_entity import ChangeEventDataEntity
+from .cleared_git_locks import ClearedGitLocks
+from .cleared_git_locks_response import ClearedGitLocksResponse
 from .conflict_changed_line import ConflictChangedLine
 from .conflict_comparison import ConflictComparison
 from .conflict_comparison_response import ConflictComparisonResponse
@@ -414,11 +418,16 @@ from .segment_request import SegmentRequest
 from .segmentation import Segmentation
 from .segmentation_response import SegmentationResponse
 from .separate_conflict_copy_request import SeparateConflictCopyRequest
+from .similar_card import SimilarCard
+from .similar_cards import SimilarCards
+from .similar_cards_request import SimilarCardsRequest
+from .similar_cards_response import SimilarCardsResponse
 from .span import Span
 from .storage_location_list_response import StorageLocationListResponse
 from .storage_location_update import StorageLocationUpdate
 from .suggested_link import SuggestedLink
 from .suggested_tag import SuggestedTag
+from .suggested_tag_found_by import SuggestedTagFoundBy
 from .sync_result import SyncResult
 from .sync_result_response import SyncResultResponse
 from .sync_result_status import SyncResultStatus
@@ -508,6 +517,8 @@ __all__ = (
     "AiProviderCredentialUpsertResponse",
     "AiProviderCredentialsListData",
     "AiProviderCredentialsListResponse",
+    "AiProviderDisconnect",
+    "AiProviderDisconnectResponse",
     "AiProviderPlanModel",
     "AiProviderPlanModelsResponse",
     "AiProviderSetting",
@@ -620,6 +631,8 @@ __all__ = (
     "CasteRecommendedModelRequiredCaste",
     "ChangeEventData",
     "ChangeEventDataEntity",
+    "ClearedGitLocks",
+    "ClearedGitLocksResponse",
     "ConflictChangedLine",
     "ConflictComparison",
     "ConflictComparisonResponse",
@@ -852,11 +865,16 @@ __all__ = (
     "Segmentation",
     "SegmentationResponse",
     "SeparateConflictCopyRequest",
+    "SimilarCard",
+    "SimilarCards",
+    "SimilarCardsRequest",
+    "SimilarCardsResponse",
     "Span",
     "StorageLocationListResponse",
     "StorageLocationUpdate",
     "SuggestedLink",
     "SuggestedTag",
+    "SuggestedTagFoundBy",
     "SyncResult",
     "SyncResultResponse",
     "SyncResultStatus",

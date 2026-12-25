@@ -4,6 +4,8 @@ public class SidebarPane : Object {
     public Gtk.Widget widget { get; private set; }
     private Gtk.Label threads_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow thread_scroll; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // Someone clicked a thread, even if it was already the selected one.
+    public signal void ai_thread_opened();
     public signal void card_move_to_trash_requested(string card_id);
     public signal void card_context_selection_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
@@ -107,6 +109,17 @@ public class SidebarPane : Object {
 
         var thread_list = new Gtk.ListView(ai_thread_selection, thread_factory);
         thread_list.set_vexpand(false);
+        thread_list.activate.connect(() => ai_thread_opened());
+        var thread_click = new Gtk.GestureClick();
+        thread_click.set_button(Gdk.BUTTON_PRIMARY);
+        thread_click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
+        // Take the list from the gesture: capturing it, the list would keep itself.
+        thread_click.released.connect((gesture, n_press, x, y) => {
+            var list = gesture.get_widget();
+            var clicked = list.pick(x, y, Gtk.PickFlags.DEFAULT);
+            if (clicked != null && clicked != list) ai_thread_opened();
+        });
+        thread_list.add_controller(thread_click);
         thread_scroll = new Gtk.ScrolledWindow();
         thread_scroll.set_propagate_natural_height(true);
         thread_scroll.set_max_content_height(216);

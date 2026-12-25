@@ -268,6 +268,12 @@ data class DueSyncResult(
     val push: PushPhase,
 )
 
+/** What clearing a project's Git lock files removed. */
+data class ClearedGitLocks(
+    /** The lock files removed, relative to the repository's Git directory. Empty when there were none. */
+    val removed: List<String>,
+)
+
 /** Whether a Git remote can be reached with this device's credentials. */
 data class RemoteTestResult(
     /** The project. */
@@ -490,6 +496,17 @@ object Git {
         pushIntervalSeconds: Int = 0,
         pullIntervalSeconds: Int = 0,
     ): DueSyncResult
+
+    /**
+     * Remove the lock files Git left in a project's repository, for RepositoryLocked.
+     * Holder clears old leftovers itself, so call this only when the user asks for it: they know
+     * whether another program, such as a Git client, is still working on the project. Cards, history and
+     * settings stay as they are. A lock file that can't be removed is RepositoryLocked.
+     */
+    external fun clearGitLocks(
+        contextHandle: Long,
+        projectId: String,
+    ): ClearedGitLocks
 
     /**
      * Test whether a Git remote can be reached, with this device's credentials.

@@ -3168,6 +3168,239 @@
       }
     },
     {
+      "name": "find_similar_cards",
+      "description": "Find cards similar to a card among its project's cards.\n\nCompares the words and numbers in cards' titles and bodies, as get_term_statistics counts\nthem, words rarer in the project weighing more. Tags listed in a card's front matter don't\ncount. Every card returned shares a telling word with this one, but they are not promised\nto be the most similar in the project: in a large one, a closer card may be missed. How\ncards are found may change between versions. A missing or trashed card is not found.\n\nFinds similar cards, not necessarily the closest ones.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "Omit to use the project granted to this MCP token."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card."
+              },
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The card's language, or null to read it without one. Required: the caller chooses."
+              },
+              "limit": {
+                "type": "integer",
+                "maximum": 50,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Limit",
+                "description": "The most cards to return.",
+                "default": 10
+              },
+              "budget_ms": {
+                "type": "integer",
+                "maximum": 2000,
+                "minimum": 0,
+                "format": "int32",
+                "title": "Budget Ms",
+                "description": "How long to spend counting the project's changed cards, in milliseconds, as\nget_card_keyphrases does: with 0, nothing is counted and nothing is written. Comparing cards\nisn't budgeted, but stops early while people's work is waiting.",
+                "default": 2000
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "language"
+            ],
+            "title": "SimilarCardsRequest",
+            "description": "A card to find similar cards to, within its project."
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/SimilarCards"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "SimilarCards": {
+            "properties": {
+              "language": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Language",
+                "description": "The primary subtag the cards were tokenised with, or null for none."
+              },
+              "version": {
+                "type": "integer",
+                "maximum": 2147483647,
+                "minimum": 1,
+                "format": "int32",
+                "title": "Version",
+                "description": "Holder's version of finding similar cards. Raised when the same cards may give another\nanswer."
+              },
+              "live_cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Live Cards",
+                "description": "How many live cards the project has, as term statistics report it."
+              },
+              "counted_cards": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 0,
+                "format": "int64",
+                "title": "Counted Cards",
+                "description": "How many of them could be found, and rarity was measured across, as term statistics report\nit."
+              },
+              "complete": {
+                "type": "boolean",
+                "title": "Complete",
+                "description": "Whether every live card was counted and nothing stopped the comparison early. When false,\nask again. It doesn't promise that no closer card exists."
+              },
+              "cards": {
+                "items": {
+                  "$ref": "#/$defs/SimilarCard"
+                },
+                "type": "array",
+                "title": "Cards",
+                "description": "The similar cards, highest score first; equal scores by card ID."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "language",
+              "version",
+              "live_cards",
+              "counted_cards",
+              "complete",
+              "cards"
+            ],
+            "title": "SimilarCards",
+            "description": "Cards similar to one card, best first."
+          },
+          "SimilarCard": {
+            "properties": {
+              "card": {
+                "$ref": "#/$defs/CardSummary",
+                "description": "The similar card."
+              },
+              "score": {
+                "type": "number",
+                "format": "double",
+                "title": "Score",
+                "description": "How similar the two cards' words are, above 0 and at most 1: the cosine of their word\ncounts, rarer words weighing more. The same whichever of the two is asked about."
+              },
+              "shared": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 5,
+                "minItems": 1,
+                "title": "Shared",
+                "description": "Up to five words the two share, as the card asked about writes them, those that counted most\nfirst. Never only stopwords."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card",
+              "score",
+              "shared"
+            ],
+            "title": "SimilarCard",
+            "description": "Another live card in the project that shares telling words with the card."
+          },
+          "CardSummary": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's ID."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card was moved to the trash; null when it is not in the trash."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "deleted_at"
+            ],
+            "title": "CardSummary",
+            "description": "Just enough to name a card, as in a reference or a backlink."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "get_calendar",
       "description": "What happens in a project over a window of days in a time zone.\n\nThe window runs from the start of first_day to the end of last_day in the zone, so it is empty when first_day is\nafter last_day. A milestone is in it when one of its days is in the days, or one of its instants falls in the\nwindow; a day has no time zone, so it is compared with the days, never turned into an instant. Cards are made and\nchanged at instants. Core works out the window's instants from the zone, across daylight-saving changes, so every\nclient gets the same answer. An unknown zone is an invalid argument. With include_cards false, created_cards and\nupdated_cards are empty, for a client that wants only the milestones over a long window.",
       "annotations": {
@@ -11170,7 +11403,7 @@
     },
     {
       "name": "suggest_card_connections",
-      "description": "Suggest tags and links for a card from its project's own tags and card titles.\n\nReads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times. A missing or trashed card is not found.\n\nAccept a suggestion with add_card_tag, or add_card_link with if_absent.",
+      "description": "Suggest tags and links for a card from its project's own tags and card titles.\n\nReads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times.\n\nTags that similar cards carry are suggested too, whether or not the card mentions them.\nOf the ten cards find_similar_cards gives, at least two must carry the tag, and theirs\nmust be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are\ncounted. A missing or trashed card is not found.\n\nAccept a suggestion with add_card_tag, or add_card_link with if_absent.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -11279,7 +11512,7 @@
                 "minimum": 1,
                 "format": "int32",
                 "title": "Version",
-                "description": "Holder's version of vocabulary matching."
+                "description": "Holder's version of suggesting connections. Raised when the same cards may give another\nanswer."
               },
               "live_cards": {
                 "type": "integer",
@@ -11300,7 +11533,7 @@
               "complete": {
                 "type": "boolean",
                 "title": "Complete",
-                "description": "Whether the card was checked against every tag and title, and rarity covers every live\ncard. When false, ask again: once people's work is done, or for rarity across more cards."
+                "description": "Whether the card was checked against every tag and title, and rarity and similar cards cover\nevery live card. When false, ask again: once people's work is done, or for more cards."
               },
               "tags": {
                 "items": {
@@ -11308,7 +11541,7 @@
                 },
                 "type": "array",
                 "title": "Tags",
-                "description": "Tags the card doesn't carry yet, best first."
+                "description": "Tags the card doesn't carry yet, best first: those the card mentions and similar cards\ncarry, then those its title mentions exactly, then the rest similar cards carry, then the rest it mentions."
               },
               "links": {
                 "items": {
@@ -11341,20 +11574,23 @@
               },
               "found_by": {
                 "type": "string",
-                "const": "vocabulary",
+                "enum": [
+                  "vocabulary",
+                  "similar"
+                ],
                 "title": "Found By",
-                "description": "How it was found: vocabulary, by matching the card's words against the project's tags."
+                "description": "How it was found: vocabulary, by matching the card's words against the project's tags;\nsimilar, only because similar cards carry it."
               },
               "exact": {
                 "type": "boolean",
                 "title": "Exact",
-                "description": "Whether the words matched as written, ignoring case; false when only their stems did."
+                "description": "Whether the words matched as written, ignoring case; false when only their stems did, or\nthe card doesn't mention it."
               },
               "score": {
                 "type": "number",
                 "format": "double",
                 "title": "Score",
-                "description": "How strongly the card mentions it, above 0 and below 1. For ordering within one result:\nexact matches come first, then by score."
+                "description": "How strongly the card mentions it, below 1; 0 when it doesn't."
               },
               "title": {
                 "items": {
@@ -11371,6 +11607,15 @@
                 "type": "array",
                 "title": "Body",
                 "description": "Where the card's body mentions it, in order."
+              },
+              "similar_cards": {
+                "items": {
+                  "$ref": "#/$defs/CardSummary"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "title": "Similar Cards",
+                "description": "The similar cards that carry it, most similar first, when enough do to count for the tag;\notherwise empty. Never empty when found_by is similar."
               }
             },
             "additionalProperties": false,
@@ -11381,10 +11626,11 @@
               "exact",
               "score",
               "title",
-              "body"
+              "body",
+              "similar_cards"
             ],
             "title": "SuggestedTag",
-            "description": "A tag the project already uses that the card's text mentions."
+            "description": "A tag the project already uses that the card's text mentions, or that similar cards carry."
           },
           "Tag": {
             "type": "string",
@@ -11417,6 +11663,47 @@
             ],
             "title": "Span",
             "description": "A run of the input text, by UTF-8 byte offsets."
+          },
+          "CardSummary": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's ID."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card was moved to the trash; null when it is not in the trash."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "deleted_at"
+            ],
+            "title": "CardSummary",
+            "description": "Just enough to name a card, as in a reference or a backlink."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
           },
           "SuggestedLink": {
             "properties": {
@@ -11476,47 +11763,6 @@
             ],
             "title": "SuggestedLink",
             "description": "Another live card in the project whose title the card's text mentions."
-          },
-          "CardSummary": {
-            "properties": {
-              "card_id": {
-                "$ref": "#/$defs/CardId",
-                "description": "The card's ID."
-              },
-              "title": {
-                "type": "string",
-                "title": "Title",
-                "description": "The card's title."
-              },
-              "deleted_at": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "maximum": 9223372036854775807,
-                    "minimum": -9223372036854775808,
-                    "format": "int64"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Deleted At",
-                "description": "When the card was moved to the trash; null when it is not in the trash."
-              }
-            },
-            "additionalProperties": false,
-            "type": "object",
-            "required": [
-              "card_id",
-              "title",
-              "deleted_at"
-            ],
-            "title": "CardSummary",
-            "description": "Just enough to name a card, as in a reference or a backlink."
-          },
-          "CardId": {
-            "type": "string",
-            "minLength": 1
           }
         }
       }

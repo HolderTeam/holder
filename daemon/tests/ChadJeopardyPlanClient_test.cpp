@@ -1,7 +1,9 @@
 #include "auth/chadjeopardy/PlanClient.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <nlohmann/json.hpp>
+#include <thread>
 
 namespace {
 
@@ -14,7 +16,9 @@ TEST_CASE("Plan model discovery preserves visible model order", "[provider-plan]
   const PlanClient client([](const auto& url,
                              const auto& token,
                              const auto& body,
-                             const auto& receive) {
+                             const auto& receive,
+                             const auto*,
+                             const auto&) {
     CHECK(url == "https://api.openai.com/v1/models");
     CHECK(token == "oauth-access");
     CHECK_FALSE(body.has_value());
@@ -35,23 +39,26 @@ TEST_CASE(
     "Plan inference streams deltas once and requires an explicit completion",
     "[provider-plan]"
 ) {
-  const PlanClient client(
-      [](const auto& url, const auto& token, const auto& body, const auto& receive) {
-        CHECK(url == "https://api.openai.com/v1/responses");
-        CHECK(token == "oauth-access");
-        REQUIRE(body);
-        const auto request = nlohmann::json::parse(*body);
-        CHECK(request.at("stream") == true);
-        CHECK(request.at("store") == false);
-        CHECK(request.at("model") == "first");
-        CHECK(request.at("input")[0].at("content") == "Question");
-        receive(200, ": keepalive\r\n\r\ndata: {\"type\":\"response.output_text.");
-        receive(200, "delta\",\"delta\":\"hello \"}\r\n\r");
-        receive(200, "\ndata: {\"type\":\"response.output_text.delta\",\n");
-        receive(200, "data: \"delta\":\"world\"}\n\ndata: {\"type\":\"response.completed\"}\n\n");
-        return 200;
-      }
-  );
+  const PlanClient client([](const auto& url,
+                             const auto& token,
+                             const auto& body,
+                             const auto& receive,
+                             const auto*,
+                             const auto&) {
+    CHECK(url == "https://api.openai.com/v1/responses");
+    CHECK(token == "oauth-access");
+    REQUIRE(body);
+    const auto request = nlohmann::json::parse(*body);
+    CHECK(request.at("stream") == true);
+    CHECK(request.at("store") == false);
+    CHECK(request.at("model") == "first");
+    CHECK(request.at("input")[0].at("content") == "Question");
+    receive(200, ": keepalive\r\n\r\ndata: {\"type\":\"response.output_text.");
+    receive(200, "delta\",\"delta\":\"hello \"}\r\n\r");
+    receive(200, "\ndata: {\"type\":\"response.output_text.delta\",\n");
+    receive(200, "data: \"delta\":\"world\"}\n\ndata: {\"type\":\"response.completed\"}\n\n");
+    return 200;
+  });
   std::vector<std::string> chunks;
   const auto output = client.run("oauth-access", "first", "Question", [&](std::string_view delta) {
     chunks.emplace_back(delta);
@@ -67,11 +74,13 @@ TEST_CASE("Plan inference distinguishes quota errors from incomplete streams", "
       "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n";
   const auto verify_failure = [&](long status, std::string_view terminal, std::string_view expected
                               ) {
-    const PlanClient client([&](const auto&, const auto&, const auto&, const auto& receive) {
-      if (status == 200) receive(status, text_delta);
-      receive(status, terminal);
-      return status;
-    });
+    const PlanClient client(
+        [&](const auto&, const auto&, const auto&, const auto& receive, const auto*, const auto&) {
+          if (status == 200) receive(status, text_delta);
+          receive(status, terminal);
+          return status;
+        }
+    );
     std::string partial;
     try {
       (void)client.run("oauth-access", "first", "Question", [&](std::string_view delta) {
@@ -100,4 +109,93 @@ TEST_CASE("Plan inference distinguishes quota errors from incomplete streams", "
       R"({"error":{"code":"subscription_sharing_user_not_eligible"}})",
       "plan_not_eligible"
   );
+}
+
+TEST_CASE("Plan inference keeps its completed response after a transport drop", "[provider-plan]") {
+  const PlanClient client(
+      [](const auto&, const auto&, const auto&, const auto& receive, const auto*, const auto&)
+          -> long {
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\n");
+        receive(200, "data: {\"type\":\"response.completed\"}\n\n");
+        throw PlanError("provider_unavailable", "Transport dropped");
+      }
+  );
+  std::string text;
+  CHECK(client.run("oauth-access", "first", "Question", [&](auto delta) {
+    text += delta;
+  }) == "answer");
+  CHECK(text == "answer");
+}
+
+TEST_CASE("Plan inference aborts an unfinished request during daemon shutdown", "[provider-plan]") {
+  std::atomic<bool> stopping{false};
+  int requests = 0;
+  const PlanClient client(
+      [&](const auto&, const auto&, const auto&, const auto& receive, const auto* stop, const auto&)
+          -> long {
+        ++requests;
+        REQUIRE(stop == &stopping);
+        CHECK_FALSE(stop->load());
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n");
+        REQUIRE(stop->load());
+        throw PlanError("provider_request_cancelled", "The daemon is shutting down.");
+      }
+  );
+  const auto run = [&] {
+    return client.run(
+        "oauth-access",
+        "first",
+        "Question",
+        [&](auto) {
+          stopping.store(true);
+        },
+        &stopping
+    );
+  };
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    try {
+      (void)run();
+      FAIL("Shutdown left the inference request running");
+    } catch (const PlanError& error) {
+      CHECK(error.code == "provider_request_cancelled");
+    }
+  }
+  CHECK(requests == 1);
+}
+
+TEST_CASE("Plan streaming flushes buffered text on idle and failure", "[provider-plan]") {
+  using namespace std::chrono_literals;
+  std::string text;
+  const PlanClient client(
+      [&](const auto&,
+          const auto&,
+          const auto&,
+          const auto& receive,
+          const auto*,
+          const auto& progress) -> long {
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"first\"}\n\n");
+        REQUIRE(text == "first");
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\" second\"}\n\n");
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\" third\"}\n\n");
+
+        std::this_thread::sleep_for(550ms);
+        progress();
+        CHECK(text == "first second third");
+        receive(200, "data: {\"type\":\"response.output_text.delta\",\"delta\":\" final\"}\n\n");
+        receive(200, "data: {\"type\":\"response.incomplete\"}\n\n");
+        return 200;
+      }
+  );
+  CHECK_THROWS_AS(
+      client.run(
+          "oauth-access",
+          "first",
+          "Question",
+          [&](auto delta) {
+            text += delta;
+          }
+      ),
+      PlanError
+  );
+  CHECK(text == "first second third final");
 }

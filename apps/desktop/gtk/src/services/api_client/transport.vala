@@ -93,6 +93,18 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             }
             report_failure(diagnostic, method, path, "http", started_at,
                            "status=%u code=%s".printf(status, diagnostic_http_code(server_code)));
+            if (server_code == "provider_session_recovery_required") {
+                throw new AiProviderSessionError.RECOVERY_REQUIRED(
+                    "Holder could not read the saved sign-in data.");
+            }
+            if (status == 404 && path.has_prefix("/ai/providers/") && path.contains("/sign-in/")) {
+                throw new AiProviderSessionError.ATTEMPT_NOT_FOUND(
+                    "This sign-in attempt is no longer available. Start sign-in again.");
+            }
+            if (server_code == "repository_locked") {
+                throw new ApiError.REPOSITORY_LOCKED(
+                    "Git has locked this project. Another program may be using it, or one stopped before it finished.");
+            }
             throw new ApiError.HTTP(http_message(status, server_code, server_message));
         }
 
@@ -128,6 +140,10 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                 .printf(details).strip();
         case "history_unavailable":
             return "Holder could not read the project's Git history. Check that the project folder is accessible.";
+        case "provider_sign_in_unavailable":
+        case "provider_sign_in_pending":
+            if (details.strip() != "") return details.strip();
+            break;
         }
         // These say what went wrong with GitHub, which isn't the backend being unavailable.
         if (code.has_prefix("github_") && details.strip().length > 0) {
@@ -161,6 +177,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         case "unauthorized":
         case "keyring_unavailable":
         case "key_missing":
+        case "repository_locked":
         case "data_corrupted":
         case "history_unavailable":
         case "history_key_unavailable":
@@ -194,7 +211,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             switch (part) {
             case "ai": case "assets": case "binding": case "cards": case "card-references":
             case "content": case "credentials": case "git": case "git_providers.json":
-            case "health": case "history": case "import": case "imports": case "links": case "link-kinds":
+            case "health": case "history": case "clear-locks": case "import": case "imports": case "links": case "link-kinds":
             case "locations": case "milestones": case "preferred": case "projects": case "pull":
             case "push": case "recovery-token": case "resources": case "search": case "sync":
             case "account": case "approve": case "automatic-approval": case "check": case "contributors":

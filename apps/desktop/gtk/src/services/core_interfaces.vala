@@ -221,11 +221,14 @@ public class AutomaticPdfTranslationNeeds : Object {
     }
 }
 
-// A tag the project already uses that a card mentions: suggest_card_connections.
+// A tag the project already uses that a card mentions, or that similar cards carry:
+// suggest_card_connections.
 public class SuggestedTag : Object {
     public string tag { get; construct; }
     public PdfSearchRange[] title;
     public PdfSearchRange[] body;
+    // How many similar cards carry it, or 0 when that isn't why it's suggested.
+    public int similar_cards = 0;
 
     public SuggestedTag(string tag) {
         Object(tag: tag);
@@ -427,6 +430,20 @@ public interface IHolderApi : Object {
                                                    string? parent_card_id = null) throws Error;
 }
 
+// Kept separate so controller fakes need not implement browser sign-in.
+public interface IAiProviderSessionApi : Object {
+    public abstract async Gee.ArrayList<AiProviderAccount> list_provider_accounts(string provider) throws Error;
+    public abstract async AiProviderSignIn start_provider_sign_in(string provider, string? account,
+                                                                 string? mode) throws Error;
+    public abstract async AiProviderSignIn get_provider_sign_in(string provider, string attempt) throws Error;
+    public abstract async AiProviderSignIn cancel_provider_sign_in(string provider, string attempt) throws Error;
+    public abstract async Gee.ArrayList<AiProviderAccount> select_provider_account(string provider,
+                                                                                   string account) throws Error;
+    public abstract async AiProviderDisconnect disconnect_provider_account(string provider,
+                                                                           string account) throws Error;
+    public abstract async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error;
+}
+
 // Kept separate so lightweight controller fakes and non-storage clients are not forced to expose
 // machine-local paths or credentials. ApiClient implements both interfaces.
 public interface IResourceStorageApi : Object {
@@ -564,6 +581,12 @@ public interface IPresence : Object {
 // need not implement it.
 public interface IProjectSyncStatusApi : Object {
     public abstract async ProjectSyncState get_project_sync_status(string project_id) throws Error;
+}
+
+// Removes the lock files Git left in a project. Its own capability so small API fakes need not
+// implement it.
+public interface IGitLocksApi : Object {
+    public abstract async void clear_git_locks(string project_id) throws Error;
 }
 
 public interface IClock : Object {

@@ -723,6 +723,8 @@ class AiProviderAccount(OpenRecord):
     """Whether the daemon selected this account for inference."""
     allows_plan_use: bool
     """Whether this account granted permission to use its plan."""
+    needs_sign_in: bool
+    """Whether a rejected or revoked credential requires the account to sign in again."""
 
 
 class AiProviderAccountsResponse(OpenRecord):
@@ -732,6 +734,24 @@ class AiProviderAccountsResponse(OpenRecord):
     """Whether the request succeeded."""
     data: list[AiProviderAccount]
     """The connected accounts."""
+
+
+class AiProviderDisconnect(OpenRecord):
+    """The local disconnect outcome."""
+
+    accounts: list[AiProviderAccount]
+    """The remaining connected accounts."""
+    revocation_confirmed: bool
+    """Whether remote revocation was confirmed or no renewable credential remained."""
+
+
+class AiProviderDisconnectResponse(OpenRecord):
+    """The result of disconnecting a provider account."""
+
+    ok: bool
+    """Whether the local account was disconnected."""
+    data: AiProviderDisconnect
+    """The disconnect result."""
 
 
 class AiProviderPlanModel(OpenRecord):

@@ -289,7 +289,8 @@ private void test_pdf_translation_transport() {
 }
 
 private const string SUGGESTIONS_JSON = "{\"ok\":true,\"data\":{\"language\":\"en\",\"version\":1,\"live_cards\":3,\"counted_cards\":3,\"complete\":true,"
-    + "\"tags\":[{\"tag\":\"garden/roses\",\"found_by\":\"vocabulary\",\"exact\":true,\"score\":0.5,\"title\":[],\"body\":[{\"start\":4,\"end\":9}]}],"
+    + "\"tags\":[{\"tag\":\"garden/roses\",\"found_by\":\"vocabulary\",\"exact\":true,\"score\":0.5,\"title\":[],\"body\":[{\"start\":4,\"end\":9}],"
+    + "\"similar_cards\":[{\"card_id\":\"c3\",\"title\":\"Roses\"},{\"card_id\":\"c4\",\"title\":\"Beds\"}]}],"
     + "\"links\":[{\"card\":{\"card_id\":\"c2\",\"title\":\"Quartz Garden\",\"created_at\":5,\"updated_at\":6,\"deleted_at\":null},"
     + "\"ambiguous\":true,\"found_by\":\"vocabulary\",\"exact\":true,\"score\":0.4,\"title\":[{\"start\":0,\"end\":6}],\"body\":[]}]}}";
 
@@ -322,6 +323,7 @@ private void test_suggest_card_connections_parses_tags_and_links() {
     assert(found.complete);
     assert(found.tags.size == 1);
     assert(found.tags[0].tag == "garden/roses");
+    assert(found.tags[0].similar_cards == 2);
     assert(found.tags[0].title.length == 0);
     assert(found.tags[0].body.length == 1 && found.tags[0].body[0].start_byte == 4 && found.tags[0].body[0].end_byte == 9);
     assert(found.links.size == 1);
@@ -341,6 +343,7 @@ private void test_suggest_card_connections_rejects_unreadable_answers() {
         "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"body\":[]}],\"links\":[]}}",
         "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"title\":[2],\"body\":[]}],\"links\":[]}}",
         "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"title\":[{\"start\":3,\"end\":3}],\"body\":[]}],\"links\":[]}}",
+        "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[{\"tag\":\"a\",\"title\":[],\"body\":[]}],\"links\":[]}}",
         "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[],\"links\":[{\"title\":[],\"body\":[]}]}}",
         "{\"ok\":true,\"data\":{\"complete\":true,\"tags\":[],\"links\":[{\"card\":{\"title\":\"x\"},\"title\":[],\"body\":[]}]}}",
     };

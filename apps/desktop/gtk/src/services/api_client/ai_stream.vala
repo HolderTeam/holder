@@ -21,7 +21,12 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
             body.set_member_name("thread_id");
             body.add_string_value(thread_id);
         }
-        if (runner_id != null && runner_id.length > 0) {
+        if (runner_id == AiRunTarget.CHATGPT_PLAN) {
+            body.set_member_name("provider");
+            body.add_string_value("chadjeopardy");
+            body.set_member_name("cloud_auth");
+            body.add_string_value("plan");
+        } else if (runner_id != null && runner_id.length > 0) {
             body.set_member_name("runner_id");
             body.add_string_value(runner_id);
         }
@@ -48,6 +53,25 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
         }
         body.end_object();
         return ApiClientTransport.json_string_from_builder(body);
+    }
+
+    // The daemon explains a refused run, such as a sign-in that has expired, in its error body.
+    private static async string error_message(InputStream stream) {
+        try {
+            var text = new StringBuilder();
+            while (text.len < 65536) {
+                var bytes = yield stream.read_bytes_async(4096);
+                if (bytes.get_size() == 0) break;
+                text.append_len((string) bytes.get_data(), (ssize_t) bytes.get_size());
+            }
+            var error = ApiClientTransport.json_object_from_text_or_raw(text.str).get_member("error");
+            if (error != null && error.get_node_type() == Json.NodeType.OBJECT) {
+                return error.get_object().get_string_member_with_default("message", "").strip();
+            }
+        } catch (Error e) {
+            // The HTTP status still describes the failure.
+        }
+        return "";
     }
 
     private static string field_value(string line, int offset) {
@@ -91,6 +115,8 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
 
         var status = response.status;
         if (status < 200 || status >= 300) { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: compare short-circuit artifact
+            var details = yield error_message(response.stream);
+            if (details != "") throw new ApiError.HTTP(details);
             throw new ApiError.HTTP("HTTP %u for POST /ai/runs".printf((uint) status)); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: throw edge artifact
         }
 

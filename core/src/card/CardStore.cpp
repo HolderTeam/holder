@@ -222,7 +222,7 @@ void CardStore::create(
 ) {
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   validate_card_parent(card_repo_, card);
   const std::string expected = holder::core::card_rel_path(card.card_id);
@@ -328,7 +328,7 @@ void CardStore::create_batch(
 ) {
   const auto project = require_project(project_id);
   auto operation = git_->lock_operation(project.root_path);
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
 
   // card_id is a global primary key, not scoped per project -- restored cards always get a
@@ -528,7 +528,7 @@ void CardStore::update_content(
   const auto& card = card_opt.value();
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const std::string expected = holder::core::card_rel_path(card.card_id);
   if (card.rel_path != expected) {
@@ -611,7 +611,7 @@ void CardStore::save_conflict_resolution(
   if (card->rel_path != relative_path)
     throw std::runtime_error("card rel_path does not match card_id");
 
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   const auto raw = fs_->read_file(git_->repo_dir() / relative_path);
   auto target = holder::core::parse_card_for_change(decode_card_blob(project, raw), *card);
   if (card->title == title && target.body == content) return;
@@ -639,7 +639,7 @@ void CardStore::separate_conflict_copy(
   if (card->rel_path != relative_path)
     throw std::runtime_error("card rel_path does not match card_id");
 
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   const auto raw = fs_->read_file(git_->repo_dir() / relative_path);
   auto target = holder::core::parse_card_for_change(decode_card_blob(project, raw), *card);
 
@@ -671,7 +671,7 @@ void CardStore::move(
   if (!card_opt) throw std::runtime_error("card not found: " + card_id);
   auto card = *card_opt;
   if (card.deleted_at) throw std::runtime_error("card already deleted");
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const std::string expected = holder::core::card_rel_path(card.card_id);
   if (card.rel_path != expected) {
@@ -771,7 +771,7 @@ CardMoveResult CardStore::move_to(
                      placement.sort_key != card->sort_key;
   if (!moved && placement.sibling_changes.empty()) return {*card, placement.moved_into_title};
 
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   if (card->rel_path != holder::core::card_rel_path(card_id))
     throw std::runtime_error("card rel_path does not match card_id");
@@ -806,7 +806,7 @@ void CardStore::update_links(const std::string& card_id, long long updated_at) {
   auto card = card_opt.value();
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const std::string expected = holder::core::card_rel_path(card.card_id);
   if (card.rel_path != expected) {
@@ -855,7 +855,7 @@ void CardStore::update_milestones(const std::string& card_id, long long updated_
   auto card = card_opt.value();
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const std::string expected = holder::core::card_rel_path(card.card_id);
   if (card.rel_path != expected) {
@@ -915,7 +915,7 @@ bool CardStore::change_milestones(
     if (missing_card_is_noop) return false;
     throw std::runtime_error("live card not found: " + card_id);
   }
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url) git_->set_remote("origin", *project.git_remote_url);
 
   if (card->rel_path != holder::core::card_rel_path(card_id))
@@ -1226,7 +1226,7 @@ void CardStore::trash(const std::string& card_id, long long deleted_at, TrashChi
   card = card_repo_.get(card_id);
   if (!card) throw std::runtime_error("card not found: " + card_id);
   if (card->deleted_at) throw std::runtime_error("card already deleted");
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   if (card->rel_path != holder::core::card_rel_path(card_id))
     throw std::runtime_error("card rel_path does not match card_id");
@@ -1289,7 +1289,7 @@ HierarchyRepairPlan CardStore::repair_hierarchy(
   auto operation = git_->lock_operation(project.root_path);
   auto plan = holder::card::plan_hierarchy_repair(card_repo_, project_id, updated_at);
   if (plan.placements.empty()) return plan;
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
 
   // Plan again around each damaged card found, as its file can't be given a new place.
@@ -1332,7 +1332,7 @@ void CardStore::restore(const std::string& card_id, long long updated_at) {
   card = card_repo_.get(card_id);
   if (!card) throw std::runtime_error("card not found: " + card_id);
   if (!card->deleted_at) throw std::runtime_error("card is not deleted");
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   if (card->rel_path != holder::core::card_rel_path(card_id) &&
       card->rel_path != holder::core::card_trash_rel_path(card_id))
@@ -1364,7 +1364,7 @@ void CardStore::restore_version(
   current_opt = card_repo_.get(card_id);
   if (!current_opt) throw std::runtime_error("card not found: " + card_id);
   const auto& current = *current_opt;
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const std::string expected = holder::core::card_rel_path(card_id);
   if (current.rel_path != expected &&
@@ -1466,7 +1466,7 @@ void CardStore::purge(
     const holder::model::Project& project,
     const std::vector<holder::model::Card>& cards
 ) {
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
 
   // Other cards' files stay as they are, even if they name a purged card: see needs_its_target.
@@ -1632,7 +1632,7 @@ TagResult CardStore::change_tag(
   const auto project = require_project(project_id);
   const auto card = card_repo_.find_by_id(project_id, card_id, holder::model::CardScope::Live);
   if (!card) return TagResult::CardNotFound;
-  git_->open_or_init(project.root_path);
+  git_->open_for_writing(project.root_path);
   if (project.git_remote_url) git_->set_remote("origin", *project.git_remote_url);
   if (card->rel_path != holder::core::card_rel_path(card_id))
     throw std::runtime_error("card rel_path does not match card_id");

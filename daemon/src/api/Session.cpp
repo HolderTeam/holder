@@ -609,10 +609,11 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   const auto tool = req.count("Mcp-Name") == 1 ? std::string_view(req["Mcp-Name"])
                                                : std::string_view();
   // Derived work: term statistics and what is read through them, by route and by MCP tool.
-  static constexpr std::array<std::pair<std::string_view, std::string_view>, 3> derived{{
+  static constexpr std::array<std::pair<std::string_view, std::string_view>, 4> derived{{
       {"/search/term-statistics", "get_term_statistics"},
       {"/search/card-keyphrases", "get_card_keyphrases"},
       {"/search/card-connections", "suggest_card_connections"},
+      {"/search/similar-cards", "find_similar_cards"},
   }};
   for (const auto& [route, mcp_tool] : derived)
     if (path == route || (path == "/mcp" && mcp::name_matches(tool, mcp_tool)))

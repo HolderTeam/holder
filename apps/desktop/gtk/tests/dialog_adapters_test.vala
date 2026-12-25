@@ -282,6 +282,31 @@ private void test_move_to_trash_confirmation_is_destructive_and_only_confirms_on
     assert(confirmed == 1);
 }
 
+private void test_locked_project_offers_to_remove_the_lock_once() {
+    var host = new DialogHost();
+    var adapter = new HolderLinux.RepositoryLockDialogAdapter(host.window);
+    string removed = "";
+    adapter.offer_removal("p1", (project_id) => { removed += project_id; });
+    var dialog = host.wait_for_dialog();
+    assert(dialog.get_heading() == HolderLinux.DialogTextPresenter.REPOSITORY_LOCKED_TITLE);
+    assert(dialog.get_body() == HolderLinux.DialogTextPresenter.REPOSITORY_LOCKED_BODY);
+    assert_responses(dialog, "wait", "remove", "wait", "wait");
+
+    // Autosave's retries report the same lock again.
+    adapter.offer_removal("p1", (project_id) => { removed += project_id; });
+    host.assert_no_new_dialog(dialog);
+    dialog.response("remove");
+    assert(removed == "p1");
+
+    // Removing it may not have helped, so it's offered again until it's turned down.
+    adapter.offer_removal("p2", (project_id) => { removed += project_id; });
+    var second = host.wait_for_dialog(dialog);
+    second.response("wait");
+    assert(removed == "p1");
+    adapter.offer_removal("p2", (project_id) => { removed += project_id; });
+    host.assert_no_new_dialog(second);
+}
+
 private void test_move_to_trash_with_children_offers_keep_or_subtree() {
     var host = new DialogHost();
     var adapter = new HolderLinux.CardActionDialogAdapter(host.window);
@@ -676,6 +701,7 @@ public static int main(string[] args) {
 
     var card = "/holder/dialog-adapters/card-action/";
     Test.add_func(card + "trash", test_move_to_trash_confirmation_is_destructive_and_only_confirms_on_trash);
+    Test.add_func(card + "locked-project", test_locked_project_offers_to_remove_the_lock_once);
     Test.add_func(card + "trash-with-children", test_move_to_trash_with_children_offers_keep_or_subtree);
     Test.add_func(card + "linked-card", test_create_linked_card_confirmation_only_confirms_on_create);
 

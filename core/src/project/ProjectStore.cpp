@@ -51,7 +51,7 @@ holder::model::Project ProjectStore::create(
   repo_.create(project);
 
   try {
-    git_->open_or_init(project.root_path);
+    git_->open_for_writing(project.root_path);
     if (project.git_remote_url.has_value()) {
       git_->set_remote("origin", *project.git_remote_url);
     }

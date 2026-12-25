@@ -259,3 +259,35 @@ TEST_CASE("SSE sends keepalive frames while an event stream is idle", "[events][
   CHECK_FALSE(stream->open());
   CHECK(registry->open_count() == 0);
 }
+
+TEST_CASE("Plan replay retains more events within the journal byte limit", "[events]") {
+  const auto started = append_run_event(
+      "plan-replay-retention",
+      daemon_events::make_run_started,
+      {},
+      false,
+      RunEventRetention::ProviderPlan
+  );
+  for (int i = 0; i < 1024; ++i) {
+    append_run_event("plan-replay-retention", daemon_events::make_chunk, {.delta = "x"}, false);
+  }
+  const auto replay = read_run_events("plan-replay-retention", started.id);
+  REQUIRE(replay);
+  CHECK_FALSE(replay->resync_required);
+  CHECK_FALSE(replay->truncated);
+  CHECK(replay->events.size() == 1024);
+
+  // Retention is still bounded by byte size, whichever count policy a run uses.
+  for (int i = 0; i < 12; ++i) {
+    append_run_event(
+        "plan-replay-retention",
+        daemon_events::make_chunk,
+        {.delta = std::string(100000, 'X')},
+        false
+    );
+  }
+  const auto stale = read_run_events("plan-replay-retention", started.id);
+  REQUIRE(stale);
+  CHECK(stale->resync_required);
+  CHECK(stale->truncated);
+}

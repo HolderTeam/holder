@@ -230,6 +230,11 @@ public class WorkspacePane : Object {
         }
     }
 
+    internal void show_ai_assistant() {
+        ai_toggle_btn.set_active(true);
+        ai_panel.show_assistant();
+    }
+
     internal void show_ai_languages(string? language) {
         ai_toggle_btn.set_active(true);
         ai_panel.show_languages(language);
@@ -576,20 +581,8 @@ public class WorkspacePane : Object {
         outer.append(find_revealer);
 
         editor_buffer = new GtkSource.Buffer(null);
-        editor_buffer.set_highlight_syntax(true);
         editor_buffer.set_highlight_matching_brackets(true);
-
-        var lm = GtkSource.LanguageManager.get_default();
-        var markdown = lm.get_language("holder-markdown");
-        if (markdown == null) {
-            markdown = lm.get_language("markdown"); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: fallback for an install without Holder's Markdown language; the tests load the bundled one
-        }
-        if (markdown == null) {
-            markdown = lm.guess_language("note.md", null); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: fallback for an install without Holder's Markdown language; the tests load the bundled one
-        }
-        if (markdown != null) {
-            editor_buffer.set_language(markdown);
-        }
+        MarkdownHighlighting.apply(editor_buffer);
 
         tag_highlighting_controller = new TagHighlightingController();
         validated_tag_style = new Gtk.TextTag("holder-validated-tag");
@@ -708,6 +701,7 @@ public class WorkspacePane : Object {
         });
 
         ai_panel = new AiPanel();
+        ai_panel.follow_scheme_of(editor_buffer);
         ai_panel.languages.translations_updated.connect(asset_preview.update_translation_languages);
         ai_panel.languages.automatic_translation_settings_changed.connect(() => {
             automatic_translation_settings_changed();

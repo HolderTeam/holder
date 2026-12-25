@@ -104,9 +104,9 @@ TEST_CASE(
   update.name = "Renamed";
   update.git_remote_url = std::optional<std::string>("https://example.invalid/work.git");
   update.git_provider = std::optional<std::string>("github");
-  REQUIRE_THROWS_WITH(
+  REQUIRE_THROWS_AS(
       contract::update_project(host.context, made.project_id, update),
-      Catch::Matchers::ContainsSubstring("Git does not accept the remote:")
+      contract::RepositoryLocked
   );
   const auto unchanged = contract::get_project(host.context, made.project_id);
   CHECK(unchanged.name == made.name);

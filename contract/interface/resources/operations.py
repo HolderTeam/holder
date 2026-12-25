@@ -8,7 +8,7 @@ from authoring import Bytes, Contract, Field, McpTool, ProjectAuthority
 from authoring.routes import ErrorResponse, ResourceOperation
 
 from ..cards.models import CardId
-from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..links.models import Link
 from ..projects.ids import ProjectId
 from .models import (
@@ -22,7 +22,7 @@ from .models import (
 
 
 def register(contract: Contract) -> None:
-    @contract.core_operation(errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+    @contract.core_operation(errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def import_asset_file(request: AssetImportRequest) -> AssetImport:
         """Import a local file into a project and attach it to a card.
 
@@ -85,7 +85,7 @@ def register(contract: Contract) -> None:
             server_assigned_id="resource_id",
             description="Create a resource in the authorized project. Holder assigns the resource ID.",
         ),
-        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="resource",
     )
 
@@ -99,7 +99,7 @@ def register(contract: Contract) -> None:
         A resource update can rename a translation. Its type and metadata are protected.
         """,
         mcp=McpTool(destructive=True),
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
     contract.resource(
@@ -113,7 +113,7 @@ def register(contract: Contract) -> None:
         """,
         authority=ProjectAuthority("full"),
         mcp=McpTool(destructive=True),
-        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
 
@@ -145,7 +145,7 @@ def register(contract: Contract) -> None:
                     authority=ProjectAuthority("write"),
                     resource_operation=ResourceOperation("Card", "card_id", "linkable", "attach"),
                     mcp=McpTool(idempotent=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def attach_card_resource(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],
@@ -163,7 +163,7 @@ def register(contract: Contract) -> None:
                     authority=ProjectAuthority("write"),
                     resource_operation=ResourceOperation("Card", "card_id", "linkable", "detach"),
                     mcp=McpTool(destructive=True, idempotent=True),
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def detach_card_resource(
         project_id: Annotated[ProjectId, Path()],
         card_id: Annotated[CardId, Path()],

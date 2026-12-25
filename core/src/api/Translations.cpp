@@ -286,7 +286,7 @@ std::optional<Translation> save_translation(
       encoded =
           holder::privacy::encrypt_project_blob(project_id, *current->project_key_id, encoded);
     }
-    git.open_or_init(current->root_path);
+    git.open_for_writing(current->root_path);
     const auto path = holder::resource::resource_rel_path(id);
     holder::core::RealFs fs;
     holder::platform::Tx tx(context.db);

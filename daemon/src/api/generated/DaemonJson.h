@@ -414,6 +414,14 @@ template <> struct codec<holder::api::AiProviderPlanModelsResponse> {
   static json encode(const holder::api::AiProviderPlanModelsResponse& value);
   static holder::api::AiProviderPlanModelsResponse decode(const json& value);
 };
+template <> struct codec<holder::api::AiProviderDisconnect> {
+  static json encode(const holder::api::AiProviderDisconnect& value);
+  static holder::api::AiProviderDisconnect decode(const json& value);
+};
+template <> struct codec<holder::api::AiProviderDisconnectResponse> {
+  static json encode(const holder::api::AiProviderDisconnectResponse& value);
+  static holder::api::AiProviderDisconnectResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AiLocalModelConfigData> {
   static json encode(const holder::api::AiLocalModelConfigData& value);
   static holder::api::AiLocalModelConfigData decode(const json& value);
@@ -1684,6 +1692,7 @@ inline json codec<holder::api::AiProviderAccount>::encode(
   result["email"] = codec<std::string>::encode(value.email);
   result["active"] = codec<bool>::encode(value.active);
   result["allows_plan_use"] = codec<bool>::encode(value.allows_plan_use);
+  result["needs_sign_in"] = codec<bool>::encode(value.needs_sign_in);
   return result;
 }
 inline holder::api::AiProviderAccount codec<holder::api::AiProviderAccount>::decode(
@@ -1706,6 +1715,10 @@ inline holder::api::AiProviderAccount codec<holder::api::AiProviderAccount>::dec
   if (!value.contains("allows_plan_use")) throw std::invalid_argument("missing allows_plan_use");
   if (value.contains("allows_plan_use")) {
     result.allows_plan_use = decode_field<bool>(value.at("allows_plan_use"), "allows_plan_use");
+  }
+  if (!value.contains("needs_sign_in")) throw std::invalid_argument("missing needs_sign_in");
+  if (value.contains("needs_sign_in")) {
+    result.needs_sign_in = decode_field<bool>(value.at("needs_sign_in"), "needs_sign_in");
   }
   return result;
 }
@@ -1778,6 +1791,56 @@ inline holder::api::AiProviderPlanModelsResponse codec<
   if (value.contains("data")) {
     result.data =
         decode_field<std::vector<holder::api::AiProviderPlanModel>>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderDisconnect>::encode(
+    const holder::api::AiProviderDisconnect& value
+) {
+  json result = json::object();
+  result["accounts"] = codec<std::vector<holder::api::AiProviderAccount>>::encode(value.accounts);
+  result["revocation_confirmed"] = codec<bool>::encode(value.revocation_confirmed);
+  return result;
+}
+inline holder::api::AiProviderDisconnect codec<holder::api::AiProviderDisconnect>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderDisconnect result{};
+  if (!value.contains("accounts")) throw std::invalid_argument("missing accounts");
+  if (value.contains("accounts")) {
+    result.accounts =
+        decode_field<std::vector<holder::api::AiProviderAccount>>(value.at("accounts"), "accounts");
+  }
+  if (!value.contains("revocation_confirmed"))
+    throw std::invalid_argument("missing revocation_confirmed");
+  if (value.contains("revocation_confirmed")) {
+    result.revocation_confirmed =
+        decode_field<bool>(value.at("revocation_confirmed"), "revocation_confirmed");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProviderDisconnectResponse>::encode(
+    const holder::api::AiProviderDisconnectResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<holder::api::AiProviderDisconnect>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProviderDisconnectResponse codec<
+    holder::api::AiProviderDisconnectResponse>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  holder::api::AiProviderDisconnectResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("missing ok");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("missing data");
+  if (value.contains("data")) {
+    result.data = decode_field<holder::api::AiProviderDisconnect>(value.at("data"), "data");
   }
   return result;
 }

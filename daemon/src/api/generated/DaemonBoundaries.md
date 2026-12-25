@@ -28,7 +28,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_provider_sign_in` | `GET /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::get_provider_sign_in` | provider_sessions |
 | `cancel_provider_sign_in` | `DELETE /ai/providers/{provider}/sign-in/{attempt}` | `holder::api::cancel_provider_sign_in` | provider_sessions |
 | `list_provider_accounts` | `GET /ai/providers/{provider}/accounts` | `holder::api::list_provider_accounts` | provider_sessions |
-| `list_provider_plan_models` | `GET /ai/providers/{provider}/plan/models` | `holder::api::list_provider_plan_models` | provider_sessions |
+| `list_provider_plan_models` | `GET /ai/providers/{provider}/plan/models` | `holder::api::list_provider_plan_models` | db, provider_sessions |
 | `select_provider_account` | `PUT /ai/providers/{provider}/accounts/{account}/active` | `holder::api::select_provider_account` | provider_sessions |
 | `disconnect_provider_account` | `DELETE /ai/providers/{provider}/accounts/{account}` | `holder::api::disconnect_provider_account` | provider_sessions |
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |

@@ -133,6 +133,37 @@ class SuggestionsUiTest {
     }
 
     @Test
+    fun addTag_suggestsTagsOfSimilarCardsAndSaysHowMany() {
+        // Five tags on more cards fill the project's row, most used first; kitchen, which the card
+        // never mentions, is beyond them.
+        repeat(3) { HolderNative.createCard(project.projectId, "Tagged $it", "#apple #basil #carrot #daisy #endive") }
+        listOf("Rye loaf", "White loaf").forEach {
+            val loaf = HolderNative.createCard(project.projectId, it, "Knead the dough, then bake.")
+            HolderNative.addCardTag(project.projectId, loaf.cardId, "kitchen")
+        }
+        val card = HolderNative.createCard(project.projectId, "Rolls", "Knead the dough and bake it.")
+
+        composeRule.setContent {
+            CardTags(
+                projectId = project.projectId,
+                cardId = card.cardId,
+                refreshKey = 0,
+                onTagClick = {},
+                onMessage = {},
+            )
+        }
+
+        composeRule.onNodeWithText("Add tag").performClick()
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            composeRule.onAllNodes(hasText("kitchen · 2 similar cards")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("kitchen · 2 similar cards").performClick()
+        composeRule.waitUntil(suggestionTimeoutMs) {
+            HolderNative.cardTags(project.projectId, card.cardId).tags == listOf("kitchen")
+        }
+    }
+
+    @Test
     fun cardTags_showBothKindsAndRemoveOnlyThoseNotInTheText() {
         val text = "Turning the #heap.\n\n```\ncode"
         val card = HolderNative.createCard(project.projectId, "Heap", text)

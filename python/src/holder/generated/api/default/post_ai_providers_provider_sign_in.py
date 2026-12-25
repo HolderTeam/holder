@@ -15,6 +15,7 @@ def _get_kwargs(
     provider: str,
     *,
     account: None | str | Unset = UNSET,
+    mode: None | str | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -25,6 +26,13 @@ def _get_kwargs(
     else:
         json_account = account
     params["account"] = json_account
+
+    json_mode: None | str | Unset
+    if isinstance(mode, Unset):
+        json_mode = UNSET
+    else:
+        json_mode = mode
+    params["mode"] = json_mode
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -62,6 +70,11 @@ def _parse_response(
 
         return response_404
 
+    if response.status_code == 409:
+        response_409 = ErrorResponse.from_dict(response.json())
+
+        return response_409
+
     if response.status_code == 500:
         response_500 = ErrorResponse.from_dict(response.json())
 
@@ -94,6 +107,7 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
     account: None | str | Unset = UNSET,
+    mode: None | str | Unset = UNSET,
 ) -> Response[AiProviderSignInResponse | ErrorResponse]:
     """Start or resume a provider sign-in using the system browser.
 
@@ -102,6 +116,8 @@ def sync_detailed(
     Args:
         provider (str):
         account (None | str | Unset):
+        mode (None | str | Unset): Use consent to request plan consent for the saved account, or
+            recover to set aside unreadable local sign-in data and start a new registration.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -114,6 +130,7 @@ def sync_detailed(
     kwargs = _get_kwargs(
         provider=provider,
         account=account,
+        mode=mode,
     )
 
     response = client.get_httpx_client().request(
@@ -128,6 +145,7 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
     account: None | str | Unset = UNSET,
+    mode: None | str | Unset = UNSET,
 ) -> AiProviderSignInResponse | ErrorResponse | None:
     """Start or resume a provider sign-in using the system browser.
 
@@ -136,6 +154,8 @@ def sync(
     Args:
         provider (str):
         account (None | str | Unset):
+        mode (None | str | Unset): Use consent to request plan consent for the saved account, or
+            recover to set aside unreadable local sign-in data and start a new registration.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -149,6 +169,7 @@ def sync(
         provider=provider,
         client=client,
         account=account,
+        mode=mode,
     ).parsed
 
 
@@ -157,6 +178,7 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
     account: None | str | Unset = UNSET,
+    mode: None | str | Unset = UNSET,
 ) -> Response[AiProviderSignInResponse | ErrorResponse]:
     """Start or resume a provider sign-in using the system browser.
 
@@ -165,6 +187,8 @@ async def asyncio_detailed(
     Args:
         provider (str):
         account (None | str | Unset):
+        mode (None | str | Unset): Use consent to request plan consent for the saved account, or
+            recover to set aside unreadable local sign-in data and start a new registration.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -177,6 +201,7 @@ async def asyncio_detailed(
     kwargs = _get_kwargs(
         provider=provider,
         account=account,
+        mode=mode,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -189,6 +214,7 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
     account: None | str | Unset = UNSET,
+    mode: None | str | Unset = UNSET,
 ) -> AiProviderSignInResponse | ErrorResponse | None:
     """Start or resume a provider sign-in using the system browser.
 
@@ -197,6 +223,8 @@ async def asyncio(
     Args:
         provider (str):
         account (None | str | Unset):
+        mode (None | str | Unset): Use consent to request plan consent for the saved account, or
+            recover to set aside unreadable local sign-in data and start a new registration.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -211,5 +239,6 @@ async def asyncio(
             provider=provider,
             client=client,
             account=account,
+            mode=mode,
         )
     ).parsed

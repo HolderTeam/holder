@@ -172,6 +172,7 @@ add_executable(holder_core_tests
   GitAdapterFailure_test.cpp
   GitConcurrency_test.cpp
   GitCredentialProvider_test.cpp
+  GitLocks_test.cpp
   GitOps_test.cpp
   GitRepo_test.cpp
   IdScheme_test.cpp
@@ -200,6 +201,7 @@ add_executable(holder_core_tests
   Reindexer_test.cpp
   TermStatistics_test.cpp
   CardConnections_test.cpp
+  SimilarCards_test.cpp
   RemoteProbe_test.cpp
   GitHubHostTrust_test.cpp
   RepoSyncMetrics_test.cpp

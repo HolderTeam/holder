@@ -78,8 +78,13 @@ void require_success(const OAuthHttpResponse& response) {
   if (response.status == 200) return;
   if (response.status == 400 || response.status == 401) {
     const auto body = nlohmann::json::parse(response.body, nullptr, false);
-    if (body.is_object() && body.contains("error") && body.at("error") == "invalid_grant") {
-      throw OAuthError(OAuthErrorCode::GrantRejected, "The provider rejected the sign-in grant");
+    if (body.is_object() && body.contains("error")) {
+      const auto& code = body.at("error");
+      if (code == "invalid_grant" || code == "invalid_refresh_token" || code == "token_expired" ||
+          code == "refresh_token_expired" || code == "refresh_token_invalidated" ||
+          code == "refresh_token_reused") {
+        throw OAuthError(OAuthErrorCode::GrantRejected, "The provider rejected the sign-in grant");
+      }
     }
   }
   throw OAuthError(OAuthErrorCode::Unavailable, "The sign-in service returned an error");
@@ -95,30 +100,40 @@ bool issued_client(std::string_view value) {
   return valid_credential(value) && value != kDynamicClient;
 }
 
-Tokens parse_tokens(const std::string& response, const Tokens* current = nullptr) {
+Tokens parse_tokens(
+    const std::string& response,
+    const Tokens* current = nullptr,
+    const std::function<void(const std::string&)>& refresh_token_issued = {}
+) {
   try {
     const auto document = nlohmann::json::parse(response);
-    const auto& lifetime = document.at("expires_in");
+    auto refresh_token =
+        document.value("refresh_token", current ? current->refresh_token : std::string{});
+    if (refresh_token_issued && valid_credential(refresh_token))
+      refresh_token_issued(refresh_token);
+    const auto lifetime = document.value("expires_in", nlohmann::json(0));
     if (!lifetime.is_number_integer()) throw std::runtime_error("Invalid token lifetime");
     const auto expires = lifetime.get<long long>();
-    auto type = document.at("token_type").get<std::string>();
+    auto type = document.value("token_type", std::string{});
     std::ranges::transform(type, type.begin(), [](unsigned char ch) {
       return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch + ('a' - 'A')) : static_cast<char>(ch);
     });
-    if (type != "bearer" || expires <= 0 || expires > std::numeric_limits<int>::max()) {
-      throw std::runtime_error("Invalid token type or lifetime");
-    }
     Tokens tokens{
-        document.at("access_token").get<std::string>(),
-        document.value("refresh_token", current ? current->refresh_token : std::string{}),
+        document.value("access_token", std::string{}),
+        std::move(refresh_token),
         current ? current->id_token : document.at("id_token").get<std::string>(),
         document.value("scope", current ? current->scope : std::string{}),
-        static_cast<int>(expires)
+        0
     };
-    if (!valid_credential(tokens.access_token) || !valid_credential(tokens.refresh_token) ||
-        !valid_credential(tokens.id_token)) {
+    const bool renewable = current || tokens.allows_plan_use();
+    if (!valid_credential(tokens.id_token) ||
+        ((renewable || !tokens.access_token.empty()) &&
+         (!valid_credential(tokens.access_token) || type != "bearer" || expires <= 0 ||
+          expires > std::numeric_limits<int>::max())) ||
+        ((renewable || !tokens.refresh_token.empty()) && !valid_credential(tokens.refresh_token))) {
       throw std::runtime_error("Invalid token credentials");
     }
+    if (!tokens.access_token.empty()) tokens.expires_in = static_cast<int>(expires);
     return tokens;
   } catch (const std::exception&) {
     throw OAuthError(
@@ -131,7 +146,8 @@ Tokens parse_tokens(const std::string& response, const Tokens* current = nullptr
 SignInAttempt make_attempt(
     std::uint16_t loopback_port,
     const std::string& host_id,
-    Registration registration
+    Registration registration,
+    bool request_plan_consent = false
 ) {
   if (loopback_port == 0 || host_id.empty()) {
     throw std::invalid_argument("Missing sign-in context");
@@ -160,6 +176,7 @@ SignInAttempt make_attempt(
       {"code_challenge_method", "S256"},
   };
   if (attempt.client_id == kDynamicClient) form.emplace_back("agent_name_hint", "Holder");
+  if (request_plan_consent) form.emplace_back("prompt", "consent");
   attempt.authorization_url = kAuthorizeUrl + std::string("?") + form_encode(form);
   return attempt;
 }
@@ -187,13 +204,14 @@ bool SignInAttempt::is_registration() const { return client_id == kDynamicClient
 SignInAttempt OAuthClient::begin(
     std::uint16_t loopback_port,
     const std::string& host_id,
-    std::optional<Registration> registration
+    std::optional<Registration> registration,
+    bool request_plan_consent
 ) {
   if (!registration) return make_attempt(loopback_port, host_id, {kDynamicClient, {}});
   if (!issued_client(registration->client_id) || registration->subject.empty()) {
     throw std::invalid_argument("Missing registration context");
   }
-  return make_attempt(loopback_port, host_id, std::move(*registration));
+  return make_attempt(loopback_port, host_id, std::move(*registration), request_plan_consent);
 }
 
 SignInAttempt OAuthClient::retry_registration(
@@ -209,7 +227,8 @@ SignInAttempt OAuthClient::retry_registration(
 
 SignInResult OAuthClient::exchange(
     const SignInAttempt& attempt,
-    const AuthorizationCallback& callback
+    const AuthorizationCallback& callback,
+    const GrantIssued& grant_issued
 ) const {
   if (!attempt.accepts_state(callback.state)) {
     throw OAuthError(OAuthErrorCode::InvalidCallback, "Could not verify the sign-in callback");
@@ -238,7 +257,9 @@ SignInResult OAuthClient::exchange(
       })
   );
   require_success(response);
-  auto tokens = parse_tokens(response.body);
+  auto tokens = parse_tokens(response.body, nullptr, [&](const auto& token) {
+    if (grant_issued) grant_issued(client_id, token);
+  });
   const auto jwks = request_(kJwksUrl, std::nullopt);
   require_success(jwks);
   AccountIdentity identity;
@@ -249,12 +270,6 @@ SignInResult OAuthClient::exchange(
   }
   if (!attempt.expected_subject.empty() && attempt.expected_subject != identity.subject) {
     throw OAuthError(OAuthErrorCode::InvalidResponse, "The provider returned a different account");
-  }
-  if (!tokens.allows_plan_use()) {
-    throw OAuthError(
-        OAuthErrorCode::PlanPermissionMissing,
-        "Permission to use the plan was not granted"
-    );
   }
   return {{client_id, identity.subject}, std::move(identity), std::move(tokens)};
 }

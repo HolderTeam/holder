@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitHubSharingApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -21,6 +21,8 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
     private string base_url;
     private string auth_token;
     public signal void request_failed(string diagnostic);
+    // A change was refused because Git's lock files are in the way (ApiError.REPOSITORY_LOCKED).
+    public signal void repository_locked(string project_id);
 
     public ApiClient(string base_url, string auth_token, IApiHttpTransport? transport = null) { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         this.base_url = base_url;
@@ -532,6 +534,36 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         );
     }
 
+    public async Gee.ArrayList<AiProviderAccount> list_provider_accounts(string provider) throws Error {
+        return yield ApiClientAiEndpoints.list_provider_accounts(this, provider);
+    }
+
+    public async AiProviderSignIn start_provider_sign_in(string provider, string? account,
+                                                         string? mode) throws Error {
+        return yield ApiClientAiEndpoints.start_provider_sign_in(this, provider, account, mode);
+    }
+
+    public async AiProviderSignIn get_provider_sign_in(string provider, string attempt) throws Error {
+        return yield ApiClientAiEndpoints.get_provider_sign_in(this, provider, attempt);
+    }
+
+    public async AiProviderSignIn cancel_provider_sign_in(string provider, string attempt) throws Error {
+        return yield ApiClientAiEndpoints.cancel_provider_sign_in(this, provider, attempt);
+    }
+
+    public async Gee.ArrayList<AiProviderAccount> select_provider_account(string provider,
+                                                                          string account) throws Error {
+        return yield ApiClientAiEndpoints.select_provider_account(this, provider, account);
+    }
+
+    public async AiProviderDisconnect disconnect_provider_account(string provider, string account) throws Error {
+        return yield ApiClientAiEndpoints.disconnect_provider_account(this, provider, account);
+    }
+
+    public async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error {
+        return yield ApiClientAiEndpoints.list_provider_plan_models(this, provider);
+    }
+
     public async Gee.ArrayList<AiProviderCredentialState> list_ai_provider_credentials() throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         return yield ApiClientAiEndpoints.list_ai_provider_credentials(this); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
@@ -618,6 +650,10 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
     public async GitTestRemoteResult test_project_git_remote(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                                              string? remote_url = null) throws Error {
         return yield ApiClientGitEndpoints.test_project_git_remote(this, project_id, remote_url); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
+    public async void clear_git_locks(string project_id) throws Error {
+        yield ApiClientGitEndpoints.clear_git_locks(this, project_id);
     }
 
     public async GitSyncResult sync_project_git(string project_id,
@@ -811,16 +847,28 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
                                             string path,
                                             string? request_body,
                                             HashTable<string, string>? query) throws Error {
-        return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-            transport,
-            base_url,
-            auth_token,
-            method,
-            path,
-            request_body,
-            query,
-            (line) => { request_failed(line); }
-        );
+        try {
+            return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+                transport,
+                base_url,
+                auth_token,
+                method,
+                path,
+                request_body,
+                query,
+                (line) => { request_failed(line); }
+            );
+        } catch (ApiError.REPOSITORY_LOCKED e) {
+            // The project is in the path, /projects/{project_id}/…, or in the query, as for emptying
+            // the Trash. Failing to clear the locks must not offer to clear them again.
+            var parts = path.split("/");
+            string? project_id = query == null ? null : query.lookup("project_id");
+            if (parts.length > 2 && parts[1] == "projects") {
+                project_id = Uri.unescape_string(parts[2]) ?? parts[2];
+            }
+            if (project_id != null && !path.has_suffix("/git/clear-locks")) repository_locked(project_id);
+            throw e;
+        }
     }
 
     internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {

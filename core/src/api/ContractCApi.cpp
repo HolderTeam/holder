@@ -202,6 +202,8 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_KEY_MISSING, e.what());
   } catch (const contract::DataCorrupted& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_DATA_CORRUPTED, e.what());
+  } catch (const contract::RepositoryLocked& e) {
+    return contract::detail::fail(out_error, HOLDER_ERROR_REPOSITORY_LOCKED, e.what());
   } catch (const contract::InvalidMove& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_INVALID_MOVE, e.what());
   } catch (const contract::HierarchyInvalid& e) {
@@ -754,6 +756,8 @@ holder_suggested_tag_found_by to_c_enum(contract::SuggestedTagFoundBy value) {
   switch (value) {
   case contract::SuggestedTagFoundBy::Vocabulary:
     return HOLDER_SUGGESTED_TAG_FOUND_BY_VOCABULARY;
+  case contract::SuggestedTagFoundBy::Similar:
+    return HOLDER_SUGGESTED_TAG_FOUND_BY_SIMILAR;
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::SuggestedTagFoundBy value");
@@ -844,6 +848,7 @@ contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
 contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value);
+contract::SimilarCardsRequest from_c(const holder_similar_cards_request& value);
 contract::CardConnectionsRequest from_c(const holder_card_connections_request& value);
 contract::Span from_c(const holder_span& value);
 contract::Segmentation from_c(const holder_segmentation& value);
@@ -1184,6 +1189,7 @@ holder_pull_phase to_c(holder_arena* arena, const contract::PullPhase& value);
 holder_push_phase to_c(holder_arena* arena, const contract::PushPhase& value);
 holder_sync_result to_c(holder_arena* arena, const contract::SyncResult& value);
 holder_due_sync_result to_c(holder_arena* arena, const contract::DueSyncResult& value);
+holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLocks& value);
 holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestResult& value);
 holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& value);
 holder_history_affected_path to_c(holder_arena* arena, const contract::HistoryAffectedPath& value);
@@ -1297,6 +1303,12 @@ holder_card_keyphrase_list to_c_list(
     const std::vector<contract::CardKeyphrase>& values
 );
 holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases& value);
+holder_similar_card to_c(holder_arena* arena, const contract::SimilarCard& value);
+holder_similar_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SimilarCard>& values
+);
+holder_similar_cards to_c(holder_arena* arena, const contract::SimilarCards& value);
 holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& value);
 holder_suggested_tag_list to_c_list(
     holder_arena* arena,
@@ -2798,6 +2810,12 @@ holder_due_sync_result to_c(holder_arena* arena, const contract::DueSyncResult& 
   return out;
 }
 
+holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLocks& value) {
+  holder_cleared_git_locks out{};
+  out.removed = copy_strings(arena, value.removed);
+  return out;
+}
+
 holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestResult& value) {
   holder_remote_test_result out{};
   out.project_id = copy(arena, value.project_id);
@@ -3298,6 +3316,35 @@ holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases&
   return out;
 }
 
+holder_similar_card to_c(holder_arena* arena, const contract::SimilarCard& value) {
+  holder_similar_card out{};
+  out.card = to_c(arena, value.card);
+  out.score = value.score;
+  out.shared = copy_strings(arena, value.shared);
+  return out;
+}
+
+holder_similar_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SimilarCard>& values
+) {
+  auto* items = make<holder_similar_card>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_similar_cards to_c(holder_arena* arena, const contract::SimilarCards& value) {
+  holder_similar_cards out{};
+  out.language = copy_text(arena, value.language);
+  out.version = value.version;
+  out.live_cards = value.live_cards;
+  out.counted_cards = value.counted_cards;
+  out.complete = value.complete;
+  out.cards = to_c_list(arena, value.cards);
+  return out;
+}
+
 holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& value) {
   holder_suggested_tag out{};
   out.tag = copy(arena, value.tag);
@@ -3306,6 +3353,7 @@ holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& val
   out.score = value.score;
   out.title = to_c_list(arena, value.title);
   out.body = to_c_list(arena, value.body);
+  out.similar_cards = to_c_list(arena, value.similar_cards);
   return out;
 }
 
@@ -4594,6 +4642,21 @@ contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& val
   out.budget_ms =
       (value.budget_ms
            ? in_range<std::int32_t>(*value.budget_ms, "card_keyphrases_request.budget_ms", 0, 2000)
+           : std::int32_t{2000});
+  return out;
+}
+
+contract::SimilarCardsRequest from_c(const holder_similar_cards_request& value) {
+  contract::SimilarCardsRequest out;
+  out.project_id = text(value.project_id, "similar_cards_request.project_id", 1, SIZE_MAX);
+  out.card_id = text(value.card_id, "similar_cards_request.card_id", 1, SIZE_MAX);
+  out.language = optional_text(value.language, "similar_cards_request.language", 1, SIZE_MAX);
+  out.limit =
+      (value.limit ? in_range<std::int32_t>(*value.limit, "similar_cards_request.limit", 1, 50)
+                   : std::int32_t{10});
+  out.budget_ms =
+      (value.budget_ms
+           ? in_range<std::int32_t>(*value.budget_ms, "similar_cards_request.budget_ms", 0, 2000)
            : std::int32_t{2000});
   return out;
 }
@@ -7142,6 +7205,24 @@ int holder_sync_project_if_due(
   });
 }
 
+int holder_clear_git_locks(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_cleared_git_locks** out_cleared_git_locks,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_cleared_git_locks != nullptr, "out_cleared_git_locks must not be null");
+    *out_cleared_git_locks = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_cleared_git_locks>(arena);
+    *out = to_c(arena, contract::clear_git_locks(*context, project_id_value));
+    *out_cleared_git_locks = out;
+  });
+}
+
 int holder_test_project_remote(
     holder_context* context,
     const char* project_id,
@@ -7816,6 +7897,25 @@ int holder_get_card_keyphrases(
     auto* out = make<holder_card_keyphrases>(arena);
     *out = to_c(arena, contract::get_card_keyphrases(*context, request_value));
     *out_card_keyphrases = out;
+  });
+}
+
+int holder_find_similar_cards(
+    holder_context* context,
+    const holder_similar_cards_request* request,
+    holder_arena* arena,
+    const holder_similar_cards** out_similar_cards,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_similar_cards != nullptr, "out_similar_cards must not be null");
+    *out_similar_cards = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_similar_cards>(arena);
+    *out = to_c(arena, contract::find_similar_cards(*context, request_value));
+    *out_similar_cards = out;
   });
 }
 

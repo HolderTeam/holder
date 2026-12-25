@@ -36,4 +36,7 @@ std::optional<holder::model::Project> bootstrap_default_home_project(
     holder::index::FtsIndexer* fts
 );
 
+// Writes the manifest of each project that has none, skipping a locked project until next time.
+void backfill_project_manifests(holder::platform::Db& db);
+
 } // namespace holder::app

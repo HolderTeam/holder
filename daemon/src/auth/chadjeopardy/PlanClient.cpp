@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <memory>
 #include <utility>
@@ -12,16 +13,39 @@ namespace holder::auth::chadjeopardy {
 namespace {
 
 using Json = nlohmann::json;
+using Clock = std::chrono::steady_clock;
 constexpr char kModelsUrl[] = "https://api.openai.com/v1/models";
 constexpr char kResponsesUrl[] = "https://api.openai.com/v1/responses";
 constexpr auto kMaxFrame = std::size_t{1024} * 1024;
 constexpr auto kMaxOutput = std::size_t{8} * 1024 * 1024;
+constexpr std::size_t kChunkBytes = 4096;
+constexpr auto kChunkInterval = std::chrono::milliseconds(500);
 
 struct Transfer {
   CURL* handle;
   const PlanClient::Receive& receive;
+  const std::atomic<bool>* stopping;
+  const PlanClient::Progress& progress;
   std::exception_ptr failure{};
 };
+
+int transfer_progress(void* opaque, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noexcept {
+  auto& transfer = *static_cast<Transfer*>(opaque);
+  if (transfer.stopping && transfer.stopping->load()) return 1;
+  try {
+    if (transfer.progress) transfer.progress();
+    return 0;
+  } catch (...) {
+    transfer.failure = std::current_exception();
+    return 1;
+  }
+}
+
+void require_running(const std::atomic<bool>* stopping) {
+  if (stopping && stopping->load()) {
+    throw PlanError("provider_request_cancelled", "The daemon is shutting down.");
+  }
+}
 
 std::size_t receive_body(char* bytes, std::size_t size, std::size_t count, void* opaque) noexcept {
   auto& transfer = *static_cast<Transfer*>(opaque);
@@ -41,7 +65,9 @@ long https_request(
     const std::string& url,
     const std::string& access_token,
     const std::optional<std::string>& body,
-    const PlanClient::Receive& receive
+    const PlanClient::Receive& receive,
+    const std::atomic<bool>* stopping,
+    const PlanClient::Progress& progress
 ) {
   static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
   const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(
@@ -54,7 +80,7 @@ long https_request(
       curl_slist_free_all
   );
   if (!headers) throw PlanError("provider_unavailable", "Could not prepare the provider request.");
-  Transfer transfer{handle.get(), receive};
+  Transfer transfer{handle.get(), receive, stopping, progress};
   curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_PROTOCOLS_STR, "https");
   curl_easy_setopt(handle.get(), CURLOPT_FOLLOWLOCATION, 0L);
@@ -62,11 +88,20 @@ long https_request(
   curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYHOST, 2L);
   curl_easy_setopt(handle.get(), CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(handle.get(), CURLOPT_CONNECTTIMEOUT, 5L);
-  curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT, body ? 120L : 15L);
+  curl_easy_setopt(handle.get(), CURLOPT_TIMEOUT, body ? 900L : 15L);
+  if (body) {
+    curl_easy_setopt(handle.get(), CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(handle.get(), CURLOPT_LOW_SPEED_TIME, 180L);
+  }
   curl_easy_setopt(handle.get(), CURLOPT_HTTPAUTH, static_cast<long>(CURLAUTH_BEARER));
   curl_easy_setopt(handle.get(), CURLOPT_XOAUTH2_BEARER, access_token.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_WRITEFUNCTION, receive_body);
   curl_easy_setopt(handle.get(), CURLOPT_WRITEDATA, &transfer);
+  if (stopping || progress) {
+    curl_easy_setopt(handle.get(), CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(handle.get(), CURLOPT_XFERINFOFUNCTION, transfer_progress);
+    curl_easy_setopt(handle.get(), CURLOPT_XFERINFODATA, &transfer);
+  }
   if (body) {
     curl_easy_setopt(handle.get(), CURLOPT_HTTPHEADER, headers.get());
     curl_easy_setopt(
@@ -78,6 +113,7 @@ long https_request(
   }
   const auto result = curl_easy_perform(handle.get());
   if (transfer.failure) std::rethrow_exception(transfer.failure);
+  if (result == CURLE_ABORTED_BY_CALLBACK) require_running(stopping);
   long status = 0;
   if (result != CURLE_OK ||
       curl_easy_getinfo(handle.get(), CURLINFO_RESPONSE_CODE, &status) != CURLE_OK) {
@@ -136,6 +172,30 @@ class ResponseStream {
   explicit ResponseStream(const PlanClient::TextDelta& on_delta)
       : on_delta_(on_delta) {}
 
+  bool completed() const { return completed_; }
+
+  void flush_if_ready() {
+    // Deliver the first text immediately. Batch later deltas so the replay journal
+    // can retain more of the response without delaying sparse text until completion.
+    if (emitted_ == 0 || output_.size() - emitted_ >= kChunkBytes ||
+        Clock::now() - last_emitted_ >= kChunkInterval) {
+      flush();
+    }
+  }
+
+  void flush() {
+    if (!on_delta_ || emitted_ == output_.size()) return;
+    last_emitted_ = Clock::now();
+    while (emitted_ < output_.size()) {
+      auto end = std::min(emitted_ + kChunkBytes, output_.size());
+      while (end < output_.size() && (static_cast<unsigned char>(output_[end]) & 0xc0) == 0x80)
+        --end;
+      const auto chunk = std::string_view(output_).substr(emitted_, end - emitted_);
+      emitted_ = end;
+      on_delta_(chunk);
+    }
+  }
+
   void read(std::string_view chunk) {
     while (!chunk.empty()) {
       const auto newline = chunk.find('\n');
@@ -185,9 +245,10 @@ class ResponseStream {
       }
       const auto& text = delta.get_ref<const std::string&>();
       append_bounded(output_, text, kMaxOutput);
-      if (on_delta_ && !text.empty()) on_delta_(text);
+      flush_if_ready();
     } else if (type == "response.completed") {
       completed_ = true;
+      flush();
     } else if (type == "response.incomplete") {
       throw PlanError("provider_response_incomplete", "The provider response was incomplete.");
     } else if (type == "response.failed" || type == "error") {
@@ -204,6 +265,8 @@ class ResponseStream {
   std::string line_;
   std::string data_;
   std::string output_;
+  std::size_t emitted_ = 0;
+  Clock::time_point last_emitted_{};
   bool completed_ = false;
 };
 
@@ -216,12 +279,22 @@ PlanError::PlanError(std::string error_code, const char* message)
 PlanClient::PlanClient(Transport transport)
     : request_(transport ? std::move(transport) : https_request) {}
 
-std::vector<PlanModel> PlanClient::models(const std::string& access_token) const {
+std::vector<PlanModel> PlanClient::models(
+    const std::string& access_token,
+    const std::atomic<bool>* stopping
+) const {
+  require_running(stopping);
   std::string response;
-  const auto status =
-      request_(kModelsUrl, access_token, std::nullopt, [&](long, std::string_view bytes) {
+  const auto status = request_(
+      kModelsUrl,
+      access_token,
+      std::nullopt,
+      [&](long, std::string_view bytes) {
         append_bounded(response, bytes, kMaxFrame);
-      });
+      },
+      stopping,
+      {}
+  );
   require_success(status, response);
   try {
     const auto document = Json::parse(response);
@@ -244,8 +317,10 @@ std::string PlanClient::run(
     const std::string& access_token,
     const std::string& model,
     const std::string& prompt,
-    const TextDelta& on_delta
+    const TextDelta& on_delta,
+    const std::atomic<bool>* stopping
 ) const {
+  require_running(stopping);
   const Json body{
       {"model", model},
       {"input", Json::array({{{"role", "user"}, {"content", prompt}}})},
@@ -254,14 +329,31 @@ std::string PlanClient::run(
   };
   ResponseStream stream(on_delta);
   std::string error_body;
-  const auto status =
-      request_(kResponsesUrl, access_token, body.dump(), [&](long status, std::string_view bytes) {
-        if (status == 200)
-          stream.read(bytes);
-        else
-          append_bounded(error_body, bytes, kMaxFrame);
-      });
-  require_success(status, error_body);
+  try {
+    const auto status = request_(
+        kResponsesUrl,
+        access_token,
+        body.dump(),
+        [&](long status, std::string_view bytes) {
+          if (status == 200)
+            stream.read(bytes);
+          else
+            append_bounded(error_body, bytes, kMaxFrame);
+        },
+        stopping,
+        [&] {
+          stream.flush_if_ready();
+        }
+    );
+    require_success(status, error_body);
+  } catch (const PlanError& error) {
+    if (!stream.completed() ||
+        (error.code != "provider_unavailable" && error.code != "provider_request_cancelled")) {
+      stream.flush();
+      throw;
+    }
+  }
+  stream.flush();
   return std::move(stream).finish();
 }
 

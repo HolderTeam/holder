@@ -6,7 +6,7 @@ from fastapi import Body, Path, Query
 
 from authoring import Contract, Field, Int32, Int64, Timestamp
 
-from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from .devices import ProjectDevice
 from .home import HomeProject
 from .ids import ProjectId
@@ -14,7 +14,7 @@ from .models import NewProject, Project, ProjectCardActivity, ProjectListItem, P
 
 
 def register(contract: Contract) -> None:
-    @contract.core_operation(errors=[KeyringUnavailable])
+    @contract.core_operation(errors=[KeyringUnavailable, RepositoryLocked])
     def ensure_home_project() -> HomeProject:
         """Make Home, with its welcome card, on a device that has no project; otherwise do nothing.
 
@@ -24,7 +24,7 @@ def register(contract: Contract) -> None:
         decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
         """
 
-    @contract.core_operation()
+    @contract.core_operation(errors=[RepositoryLocked])
     def import_project(project_root: Annotated[str, Field(min_length=1)]) -> Project:
         """Register a durable plain project in an empty context database.
 
@@ -69,7 +69,7 @@ def register(contract: Contract) -> None:
         """Fetch a project."""
 
 
-    @contract.route("POST", "/projects", status=201, errors=[Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+    @contract.route("POST", "/projects", status=201, errors=[Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def create_project(project: Annotated[NewProject, Body()]) -> Project:
         """Make a project.
 
@@ -78,7 +78,7 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("PATCH", "/projects/{project_id}", errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+    @contract.route("PATCH", "/projects/{project_id}", errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def update_project(project_id: Annotated[ProjectId, Path()], update: Annotated[ProjectUpdate, Body()]) -> Project:
         """Change a project's settings.
 
@@ -96,7 +96,7 @@ def register(contract: Contract) -> None:
         bring it back; making it again does. Returns the project as it was.
         """
 
-    @contract.core_operation(errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+    @contract.core_operation(errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def record_project_device(project_id: ProjectId, device: ProjectDevice) -> ProjectDevice:
         """Record a device given access to the project's Git repository.
 
@@ -110,7 +110,7 @@ def register(contract: Contract) -> None:
     def list_project_devices(project_id: ProjectId) -> list[ProjectDevice]:
         """List the devices recorded in the project, oldest first."""
 
-    @contract.core_operation(errors=[NotFound, Conflict])
+    @contract.core_operation(errors=[NotFound, Conflict, RepositoryLocked])
     def remove_project_device(project_id: ProjectId, deploy_key_id: Annotated[Int64, Field(ge=1)]) -> None:
         """Remove a device's record from the project, and commit that.
 

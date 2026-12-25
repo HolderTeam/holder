@@ -13,8 +13,8 @@ from dataclasses import dataclass, field
 
 from .keyphrase_reference import rarity, sentence_indices
 
-VERSION = 1
-"""Raised whenever matching or ranking change, as core's kVocabularyVersion."""
+VERSION = 3
+"""Raised whenever matching or ranking change, as core's kConnectionsVersion."""
 MAX_TITLE_WORDS = 8
 TITLE_WEIGHT = 3.0
 UNITS = ("word", "number")

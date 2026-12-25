@@ -460,6 +460,8 @@ add_executable(holderd
   src/ai/AiNudgeDurability.cpp
   src/ai/AiThreadStateDurability.cpp
   src/ai/NudgeService.cpp
+  src/ai/ThreadTitle.cpp
+  src/ai/TitleText.cpp
   src/ai/AiLocalModelConfigRepo.cpp
   src/llm/LocalModelRunner.cpp
   src/llm/LocalRunnerClient.cpp
@@ -758,11 +760,13 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/holderctl.cpp
   ${HOLDER_CLI_DIR}/src/commands/Common.cpp
   ${HOLDER_CLI_DIR}/src/commands/Download.cpp
+  ${HOLDER_CLI_DIR}/src/commands/HttpStream.cpp
   ${HOLDER_CLI_DIR}/src/commands/DaemonCommands.cpp
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Support.cpp
   ${HOLDER_CLI_DIR}/src/commands/ai.cpp
+  ${HOLDER_CLI_DIR}/src/commands/AiRun.cpp
   ${HOLDER_CLI_DIR}/src/commands/github.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp

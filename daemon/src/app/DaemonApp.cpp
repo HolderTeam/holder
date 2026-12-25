@@ -36,7 +36,6 @@
 #include "platform/ServerInfo.h"
 #include "platform/Signal.h"
 #include "privacy/SecretStore.h"
-#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "project/StartupRecovery.h"
@@ -142,22 +141,6 @@ void backfill_card_tags(holder::platform::Db& db, holder::card::CardStore& card_
   }
 
   spdlog::info("Tag index backfill complete: {} cards, {} tags.", indexed_cards, indexed_tags);
-}
-
-void backfill_project_manifests(holder::platform::Db& db) {
-  holder::project::ProjectRepo projects(db);
-  for (const auto& project : projects.list()) {
-    holder::git::RealGitOps git;
-    auto operation = git.lock_operation(project.root_path);
-    if (std::filesystem::exists(
-            std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
-        ) ||
-        holder::project::has_project_manifest(project.root_path))
-      continue;
-    holder::project::write_project_manifest(git, project);
-    git.commit("Add durable project metadata");
-    spdlog::info("Added durable project metadata: {}", project.root_path);
-  }
 }
 
 // Keeps a daemon that is stopping from waiting for several more answers from GitHub.
@@ -373,7 +356,7 @@ int run_daemon(int argc, char* argv[]) {
   holder::app::recover_existing_projects(db, &fts, paths, !database_existed);
   holder::ai::recover_ai_provider_credentials_from_secret_store(db, *secret_store);
   holder::app::bootstrap_default_home_project(db, &fts);
-  backfill_project_manifests(db);
+  holder::app::backfill_project_manifests(db);
   const auto thread_manifests_added = holder::ai::backfill_ai_thread_manifests(db);
   // LCOV_EXCL_START: logging-only startup branch; backfill behavior is tested at its owner.
   if (thread_manifests_added > 0) {

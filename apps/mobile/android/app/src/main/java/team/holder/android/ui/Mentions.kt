@@ -70,3 +70,10 @@ internal fun suggestedTagsToShow(
     .filter { it !in cardTags && it !in shown }
     .filter { input.isBlank() || it.startsWith(input.trim(), ignoreCase = true) }
     .take(limit)
+
+/** A suggested tag's chip: the tag, and how many similar cards carry it when that's why. */
+internal fun suggestedTagLabel(tag: String, similarCards: Int): String = when (similarCards) {
+    0 -> tag
+    1 -> "$tag · 1 similar card"
+    else -> "$tag · $similarCards similar cards"
+}

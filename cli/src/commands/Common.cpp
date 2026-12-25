@@ -9,6 +9,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #ifndef _WIN32
@@ -82,7 +83,7 @@ void print_usage(std::ostream& out) {
       << "  resource   Manage resources in the current project\n"
       << "  translation  Manage the Primary language and local translation packs\n"
       << "  ocr          List or install local OCR packs\n"
-      << "  ai           Manage cloud provider sign-in\n"
+      << "  ai           Stream AI runs and manage cloud provider sign-in\n"
       << "  github       Sign in to GitHub and manage who can work on a shared project\n"
       << "  recovery-token  Export or import encrypted project recovery tokens\n"
       << "  openapi    Open local Swagger/OpenAPI docs; use --url to print the URL\n"
@@ -95,7 +96,9 @@ void print_usage(std::ostream& out) {
 
 bool json_output_requested(int argc, char* argv[]) {
   for (int i = 1; i < argc; ++i) {
-    if (std::string(argv[i]) == "--json") return true;
+    const std::string_view option = argv[i];
+    if (option == "--") break;
+    if (option == "--json") return true;
   }
   return false;
 }

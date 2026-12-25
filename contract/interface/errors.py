@@ -28,3 +28,7 @@ class KeyMissing(HolderError):
 class DataCorrupted(HolderError):
     """A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds
     plaintext, or the YAML at the top of a card's file cannot be read."""
+
+
+class RepositoryLocked(HolderError):
+    """Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them."""

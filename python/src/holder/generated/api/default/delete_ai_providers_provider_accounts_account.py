@@ -6,7 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
-from ...models.ai_provider_accounts_response import AiProviderAccountsResponse
+from ...models.ai_provider_disconnect_response import AiProviderDisconnectResponse
 from ...models.error_response import ErrorResponse
 from ...types import Response
 
@@ -29,9 +29,9 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> AiProviderAccountsResponse | ErrorResponse | None:
+) -> AiProviderDisconnectResponse | ErrorResponse | None:
     if response.status_code == 200:
-        response_200 = AiProviderAccountsResponse.from_dict(response.json())
+        response_200 = AiProviderDisconnectResponse.from_dict(response.json())
 
         return response_200
 
@@ -68,7 +68,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[AiProviderAccountsResponse | ErrorResponse]:
+) -> Response[AiProviderDisconnectResponse | ErrorResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -82,10 +82,10 @@ def sync_detailed(
     account: str,
     *,
     client: AuthenticatedClient | Client,
-) -> Response[AiProviderAccountsResponse | ErrorResponse]:
-    """Revoke the renewable session and remove the connected provider account locally.
+) -> Response[AiProviderDisconnectResponse | ErrorResponse]:
+    """Remove the connected account locally and report whether remote revocation was confirmed.
 
-     Revoke the renewable session and remove the connected provider account locally.
+     Remove the connected account locally and report whether remote revocation was confirmed.
 
     Args:
         provider (str):
@@ -96,7 +96,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[AiProviderAccountsResponse | ErrorResponse]
+        Response[AiProviderDisconnectResponse | ErrorResponse]
     """
 
     kwargs = _get_kwargs(
@@ -116,10 +116,10 @@ def sync(
     account: str,
     *,
     client: AuthenticatedClient | Client,
-) -> AiProviderAccountsResponse | ErrorResponse | None:
-    """Revoke the renewable session and remove the connected provider account locally.
+) -> AiProviderDisconnectResponse | ErrorResponse | None:
+    """Remove the connected account locally and report whether remote revocation was confirmed.
 
-     Revoke the renewable session and remove the connected provider account locally.
+     Remove the connected account locally and report whether remote revocation was confirmed.
 
     Args:
         provider (str):
@@ -130,7 +130,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        AiProviderAccountsResponse | ErrorResponse
+        AiProviderDisconnectResponse | ErrorResponse
     """
 
     return sync_detailed(
@@ -145,10 +145,10 @@ async def asyncio_detailed(
     account: str,
     *,
     client: AuthenticatedClient | Client,
-) -> Response[AiProviderAccountsResponse | ErrorResponse]:
-    """Revoke the renewable session and remove the connected provider account locally.
+) -> Response[AiProviderDisconnectResponse | ErrorResponse]:
+    """Remove the connected account locally and report whether remote revocation was confirmed.
 
-     Revoke the renewable session and remove the connected provider account locally.
+     Remove the connected account locally and report whether remote revocation was confirmed.
 
     Args:
         provider (str):
@@ -159,7 +159,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[AiProviderAccountsResponse | ErrorResponse]
+        Response[AiProviderDisconnectResponse | ErrorResponse]
     """
 
     kwargs = _get_kwargs(
@@ -177,10 +177,10 @@ async def asyncio(
     account: str,
     *,
     client: AuthenticatedClient | Client,
-) -> AiProviderAccountsResponse | ErrorResponse | None:
-    """Revoke the renewable session and remove the connected provider account locally.
+) -> AiProviderDisconnectResponse | ErrorResponse | None:
+    """Remove the connected account locally and report whether remote revocation was confirmed.
 
-     Revoke the renewable session and remove the connected provider account locally.
+     Remove the connected account locally and report whether remote revocation was confirmed.
 
     Args:
         provider (str):
@@ -191,7 +191,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        AiProviderAccountsResponse | ErrorResponse
+        AiProviderDisconnectResponse | ErrorResponse
     """
 
     return (

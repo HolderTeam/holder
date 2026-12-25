@@ -178,12 +178,14 @@ Project update(
 
   holder::project::ProjectRepo repo(context.db);
   const auto now = now_epoch_seconds();
-  git.open_or_init(project.root_path);
+  git.open_for_writing(project.root_path);
   if (remote != project.git_remote_url) {
     // The remote is stored only once Git has it.
     if (remote) {
       try {
         git.set_remote("origin", *remote);
+      } catch (const holder::model::GitLockedError&) {
+        throw;
       } catch (const std::runtime_error& error) {
         throw InvalidArgument(std::string("Git does not accept the remote: ") + error.what());
       }

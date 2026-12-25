@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -22,21 +23,28 @@ struct PlanError : std::runtime_error {
 class PlanClient {
  public:
   using Receive = std::function<void(long status, std::string_view chunk)>;
+  using Progress = std::function<void()>;
   using Transport = std::function<long(
       const std::string& url,
       const std::string& access_token,
       const std::optional<std::string>& body,
-      const Receive& receive
+      const Receive& receive,
+      const std::atomic<bool>* stopping,
+      const Progress& progress
   )>;
   using TextDelta = std::function<void(std::string_view)>;
 
   explicit PlanClient(Transport transport = {});
-  std::vector<PlanModel> models(const std::string& access_token) const;
+  std::vector<PlanModel> models(
+      const std::string& access_token,
+      const std::atomic<bool>* stopping = nullptr
+  ) const;
   std::string run(
       const std::string& access_token,
       const std::string& model,
       const std::string& prompt,
-      const TextDelta& on_delta
+      const TextDelta& on_delta,
+      const std::atomic<bool>* stopping = nullptr
   ) const;
 
  private:

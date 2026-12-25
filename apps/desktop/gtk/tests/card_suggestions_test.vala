@@ -110,8 +110,18 @@ private void test_tags_to_show_leave_out_the_cards_own() {
     }
     var shown = HolderLinux.CardSuggestionsPresenter.tags_to_show(suggested, {"poetry"}, 2);
     assert(shown.size == 2);
-    assert(shown[0] == "compost");
-    assert(shown[1] == "garden/roses");
+    assert(shown[0].tag == "compost");
+    assert(shown[1].tag == "garden/roses");
+}
+
+private void test_a_suggested_tag_says_how_many_similar_cards_have_it() {
+    var suggestion = new HolderLinux.SuggestedTag("compost");
+    assert(HolderLinux.CardSuggestionsPresenter.tag_label(suggestion) == "#compost");
+    assert(HolderLinux.CardSuggestionsPresenter.tag_description(suggestion) == "Add tag compost");
+    suggestion.similar_cards = 4;
+    assert(HolderLinux.CardSuggestionsPresenter.tag_label(suggestion) == "#compost · 4 similar cards");
+    assert(HolderLinux.CardSuggestionsPresenter.tag_description(suggestion) ==
+           "Add tag compost. Used on 4 similar cards.");
 }
 
 private class LanguageFake : Object, HolderLinux.IPrimaryTranslationApi {
@@ -170,6 +180,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/card-suggestions/text-links", test_text_links_name_a_card_by_title_or_id);
     Test.add_func("/holder/card-suggestions/duplicates", test_duplicates_are_cards_another_matches_exactly);
     Test.add_func("/holder/card-suggestions/tags-to-show", test_tags_to_show_leave_out_the_cards_own);
+    Test.add_func("/holder/card-suggestions/tag-reason", test_a_suggested_tag_says_how_many_similar_cards_have_it);
     Test.add_func("/holder/card-suggestions/primary-language", test_primary_language_falls_back_to_english);
     return Test.run();
 }
