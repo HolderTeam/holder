@@ -16,6 +16,7 @@ internal class AiProviderPlanView : Object {
     private bool recovery_required = false;
     private bool account_retry = false;
     private bool poll_retry = false;
+    private bool just_connected = false;
 
     private Gtk.Box root;
     private Gtk.Label status;
@@ -26,6 +27,9 @@ internal class AiProviderPlanView : Object {
     private Gtk.Button browser_button;
     private Gtk.Button check_button;
     private Gtk.Button cancel_button;
+
+    // A sign-in finished and the active account can use its plan.
+    public signal void plan_ready();
 
     public AiProviderPlanView(IUriLauncher launcher, IScheduler scheduler) {
         this.launcher = launcher;
@@ -103,6 +107,7 @@ internal class AiProviderPlanView : Object {
         recovery_required = false;
         account_retry = false;
         poll_retry = false;
+        just_connected = false;
         status.set_text("");
         render_accounts(new Gee.ArrayList<AiProviderAccount>());
     }
@@ -111,6 +116,7 @@ internal class AiProviderPlanView : Object {
         var client = api;
         if (client == null || busy || attempt != null) return;
         var generation = api_generation;
+        bool ready = false;
         busy = true;
         if (!keep_status) status.set_text("Loading accounts…");
         update_buttons();
@@ -121,6 +127,12 @@ internal class AiProviderPlanView : Object {
             recovery_required = false;
             account_retry = false;
             render_accounts(result);
+            if (just_connected) {
+                foreach (var account in result) {
+                    ready = ready || (account.active && account.allows_plan_use && !account.needs_sign_in);
+                }
+                just_connected = false;
+            }
         } catch (Error e) {
             if (generation != api_generation) return;
             recovery_required = e is AiProviderSessionError.RECOVERY_REQUIRED;
@@ -135,6 +147,7 @@ internal class AiProviderPlanView : Object {
                 update_buttons();
             }
         }
+        if (ready) plan_ready();
     }
 
     private void render_accounts(Gee.ArrayList<AiProviderAccount> result) {
@@ -165,6 +178,7 @@ internal class AiProviderPlanView : Object {
             row.append(controls);
             accounts.append(row);
         }
+        sign_in_button.set_label(result.is_empty ? "Sign in with ChatGPT" : "Add Another Account");
         if (status.get_text() == "") {
             status.set_text(result.is_empty ? "No connected account." : "");
         }
@@ -220,6 +234,7 @@ internal class AiProviderPlanView : Object {
             schedule_poll();
         } else {
             attempt = null;
+            just_connected = result.status == "connected";
             status.set_text(result.message != "" ? result.message :
                             result.status == "connected" ? "Account connected." : "Sign-in ended. Try again.");
             refresh.begin(true);

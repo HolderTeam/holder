@@ -54,6 +54,7 @@ public class AiConfigPanelView : Object {
         this.uri_launcher = uri_launcher ?? new AppInfoUriLauncher();
         this.scheduler = scheduler ?? new MainLoopScheduler();
         plan_view = new AiProviderPlanView(this.uri_launcher, this.scheduler);
+        plan_view.plan_ready.connect(on_plan_ready);
         widget = build_ui();
         set_idle_state(AiConfigPresenter.CONNECT_MESSAGE);
     }
@@ -705,6 +706,11 @@ public class AiConfigPanelView : Object {
             error_reported("AI Config", e.message);
             debug_log_requested("Remove key failed (%s): %s".printf(provider_id, e.message));
         }
+    }
+
+    // Signing in is a request to use the provider, so do not leave it switched off.
+    private void on_plan_ready() {
+        set_provider_enabled.begin(AiProviderPlanView.PROVIDER_ID, true);
     }
 
     private async void set_provider_enabled(string provider_id, bool enabled) {

@@ -1044,6 +1044,40 @@ private void test_provider_plan_sign_in_and_account_actions() {
     assert(wait_for_condition(() => collect_widget_text(view.widget).contains("Active account • Plan access granted")));
 }
 
+private void test_provider_plan_sign_in_enables_the_provider() {
+    var scheduler = new TestScheduler();
+    var api = new FakePlanApi();
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+    var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), scheduler);
+    view.set_api_client(api);
+    refresh_view(view);
+    var connect = (!) find_button_with_label(view.widget, "Sign in with ChatGPT");
+    assert(wait_for_condition(() => connect.is_sensitive()));
+
+    // Without plan access the provider stays off.
+    api.complete = true;
+    connect.clicked();
+    assert(wait_for_condition(() => scheduler.pending_with_delay(1000) == 1));
+    assert(scheduler.run_due(1000) == 1);
+    assert(wait_for_condition(() => connect.is_sensitive() && connect.get_label() == "Add Another Account"));
+    assert(api.set_ai_provider_enabled_calls == 0);
+
+    api.allows_plan_use = true;
+    ((!) find_button_with_label(view.widget, "Enable Plan Access")).clicked();
+    assert(wait_for_condition(() => scheduler.pending_with_delay(1000) == 1));
+    assert(scheduler.run_due(1000) == 1);
+    assert(wait_for_condition(() => api.set_ai_provider_enabled_calls == 1));
+    assert(api.last_provider_id == "chadjeopardy" && api.last_provider_enabled);
+
+    // Listing accounts again must not override a later choice to switch the provider off.
+    refresh_view(view);
+    assert(wait_for_condition(() => connect.is_sensitive()));
+    assert(api.set_ai_provider_enabled_calls == 1);
+
+    ((!) find_button_with_label(view.widget, "Disconnect")).clicked();
+    assert(wait_for_condition(() => connect.get_label() == "Sign in with ChatGPT"));
+}
+
 private void test_provider_plan_recovery_and_unsafe_browser_url() {
     var scheduler = new TestScheduler();
     var browser = new FakeUriLauncher();
@@ -1098,6 +1132,7 @@ public static int main(string[] args) {
     Test.add_func("/ai_config_panel_view/api_change_drops_pending_save", test_a_model_choice_waiting_to_be_saved_is_dropped_when_the_api_changes);
     Test.add_func("/ai_config_panel_view/api_change_during_save", test_a_model_save_that_finishes_after_the_api_changed_does_not_update_the_view);
     Test.add_func("/ai_config_panel_view/plan_account_actions", test_provider_plan_sign_in_and_account_actions);
+    Test.add_func("/ai_config_panel_view/plan_sign_in_enables", test_provider_plan_sign_in_enables_the_provider);
     Test.add_func("/ai_config_panel_view/plan_recovery_and_url_validation", test_provider_plan_recovery_and_unsafe_browser_url);
     return Test.run();
 }
