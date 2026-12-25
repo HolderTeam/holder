@@ -4,6 +4,12 @@ public class AiConfigPanelView : Object {
     private IHolderApi? api_client = null;
     private IUriLauncher uri_launcher;
     private AiProviderPlanView plan_view;
+    private bool plan_enabled = false;
+    private uint plan_models_serial = 0;
+
+    // The models a connected ChatGPT plan can run, or null when no plan can be used. An empty list
+    // means the plan is usable but its models could not be listed.
+    internal signal void plan_models_changed(Gee.ArrayList<string>? models);
 
     private Gtk.Label status_label;
     private Gtk.ListBox runners_list;
@@ -55,6 +61,9 @@ public class AiConfigPanelView : Object {
         this.scheduler = scheduler ?? new MainLoopScheduler();
         plan_view = new AiProviderPlanView(this.uri_launcher, this.scheduler);
         plan_view.plan_ready.connect(on_plan_ready);
+        plan_view.accounts_changed.connect((usable) => {
+            load_plan_models.begin(usable);
+        });
         widget = build_ui();
         set_idle_state(AiConfigPresenter.CONNECT_MESSAGE);
     }
@@ -614,6 +623,7 @@ public class AiConfigPanelView : Object {
 
         bool has_plan = provider_id == AiProviderPlanView.PROVIDER_ID && api_client is IAiProviderSessionApi;
         if (has_plan) {
+            plan_enabled = presentation.enabled;
             plan_view.attach(row);
             plan_view.refresh.begin();
             var key_heading = new Gtk.Label("Or use an OpenAI API key") { xalign = 0.0f };
@@ -706,6 +716,22 @@ public class AiConfigPanelView : Object {
             error_reported("AI Config", e.message);
             debug_log_requested("Remove key failed (%s): %s".printf(provider_id, e.message));
         }
+    }
+
+    private async void load_plan_models(bool usable) {
+        var serial = ++plan_models_serial;
+        var api = api_client as IAiProviderSessionApi;
+        if (api == null || !usable || !plan_enabled) {
+            plan_models_changed(null);
+            return;
+        }
+        var models = new Gee.ArrayList<string>();
+        try {
+            models = yield api.list_provider_plan_models(AiProviderPlanView.PROVIDER_ID);
+        } catch (Error e) {
+            debug_log_requested("Plan models failed: %s".printf(e.message));
+        }
+        if (serial == plan_models_serial) plan_models_changed(models);
     }
 
     // Signing in is a request to use the provider, so do not leave it switched off.

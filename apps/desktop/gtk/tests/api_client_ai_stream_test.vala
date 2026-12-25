@@ -223,6 +223,36 @@ private void test_run_ai_stream_serializes_runner_and_model_fields() {
     assert(body.contains("\"model\":\"qwen3:4b\""));
 }
 
+private void test_run_ai_stream_asks_for_the_chatgpt_plan() {
+    var body = HolderLinux.ApiClientAiStream.build_request_body_text(
+        "hello", null, null, null, null, null, HolderLinux.AiRunTarget.CHATGPT_PLAN, "gpt-example"
+    );
+    assert(body.contains("\"provider\":\"chadjeopardy\""));
+    assert(body.contains("\"cloud_auth\":\"plan\""));
+    assert(body.contains("\"model\":\"gpt-example\""));
+    assert(!body.contains("runner_id"));
+}
+
+private void test_run_ai_stream_reports_why_a_run_was_refused() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_stream(503, "{\"ok\":false,\"error\":{\"code\":\"provider_sign_in_required\","
+                                  + "\"message\":\"Sign in again.\"}}");
+    string message = "";
+    HolderLinux.ApiClientAiStream.run.begin(
+        transport, "http://127.0.0.1:8080", "token-123", "hello", null, null, null, null, null,
+        (event_name, payload) => {}, HolderLinux.AiRunTarget.CHATGPT_PLAN, null,
+        (obj, res) => {
+            try {
+                HolderLinux.ApiClientAiStream.run.end(res);
+            } catch (Error e) {
+                message = e.message;
+            }
+        }
+    );
+    assert(wait_for_condition(() => message != ""));
+    assert(message == "Sign in again.");
+}
+
 private void test_sse_preserves_field_whitespace() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_stream(200,
@@ -259,6 +289,8 @@ private void test_sse_preserves_field_whitespace() {
 
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/api_client_ai_stream/chatgpt_plan_request", test_run_ai_stream_asks_for_the_chatgpt_plan);
+    Test.add_func("/api_client_ai_stream/refused_run_message", test_run_ai_stream_reports_why_a_run_was_refused);
     Test.add_func("/api_client_ai_stream/preserves_field_whitespace", test_sse_preserves_field_whitespace);
 
     Test.add_func("/api_client_ai_stream/run_ai_stream_parses_sse_and_raw_data",

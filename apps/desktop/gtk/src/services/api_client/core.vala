@@ -505,6 +505,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferen
         return yield ApiClientAiEndpoints.disconnect_provider_account(this, provider, account);
     }
 
+    public async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error {
+        return yield ApiClientAiEndpoints.list_provider_plan_models(this, provider);
+    }
+
     public async Gee.ArrayList<AiProviderCredentialState> list_ai_provider_credentials() throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         return yield ApiClientAiEndpoints.list_ai_provider_credentials(this); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }

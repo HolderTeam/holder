@@ -438,6 +438,7 @@ public interface IAiProviderSessionApi : Object {
                                                                                    string account) throws Error;
     public abstract async AiProviderDisconnect disconnect_provider_account(string provider,
                                                                            string account) throws Error;
+    public abstract async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error;
 }
 
 // Kept separate so lightweight controller fakes and non-storage clients are not forced to expose

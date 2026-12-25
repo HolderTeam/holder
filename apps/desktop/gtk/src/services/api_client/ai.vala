@@ -231,6 +231,22 @@ public class ApiClientAiEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration b
                                         data.get_boolean_member_with_default("revocation_confirmed", false));
     }
 
+    public static async Gee.ArrayList<string> list_provider_plan_models(ApiClient client,
+                                                                         string provider) throws Error {
+        var root = yield client.request_json("GET", provider_session_path(provider) + "/plan/models", null, null);
+        var node = root.get_member("data");
+        if (node == null || node.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Missing provider plan models.");
+        var models = new Gee.ArrayList<string>();
+        foreach (var item in node.get_array().get_elements()) {
+            if (item.get_node_type() != Json.NodeType.OBJECT)
+                throw new ApiError.PROTOCOL("Invalid provider plan model.");
+            var id = item.get_object().get_string_member_with_default("id", "");
+            if (id != "") models.add(id);
+        }
+        return models;
+    }
+
     private static string provider_session_path(string provider) {
         return "/ai/providers/" + Uri.escape_string(provider);
     }

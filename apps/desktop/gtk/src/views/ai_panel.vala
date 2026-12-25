@@ -24,6 +24,9 @@ public class AiPanel : Object {
     private string? nudges_project_id;
     private string? nudges_card_id;
     private uint nudges_request_serial = 0;
+    // Null until the runners are known, so that a plan is never the default just by loading first.
+    private Gee.ArrayList<AiRunnerInfo>? local_runners = null;
+    private AiRunnerInfo? plan_target = null;
     private Gee.ArrayList<AiRunnerInfo> run_target_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public Gtk.Widget widget { get; private set; }
@@ -48,6 +51,7 @@ public class AiPanel : Object {
         ai_config_panel.pull_model_requested.connect((model_tag) => {
             pull_model_requested(model_tag);
         });
+        ai_config_panel.plan_models_changed.connect(update_plan_target);
         widget = build_ui();
         apply_render_state();
     }
@@ -62,6 +66,7 @@ public class AiPanel : Object {
             render_nudges(new Gee.ArrayList<AiNudge>());
         }
         ai_config_panel.set_api_client(api);
+        if (changed) local_runners = null;
         languages.set_api_client(api as ILanguagePackApi);
     }
 
@@ -153,7 +158,8 @@ public class AiPanel : Object {
                               AiStatusInfo status,
                               Gee.ArrayList<AiRunnerInfo> runners) {
         ai_config_panel.render_local_models(capabilities, status);
-        update_run_target_controls(runners);
+        local_runners = runners;
+        update_run_target_controls();
     }
 
     public void render_status_error(string message) {
@@ -267,7 +273,25 @@ public class AiPanel : Object {
         send_btn.set_sensitive(render_state.send_enabled);
     }
 
-    private void update_run_target_controls(Gee.ArrayList<AiRunnerInfo> runners) {
+    private void update_plan_target(Gee.ArrayList<string>? models) {
+        if (models == null) {
+            plan_target = null;
+        } else if (models.is_empty && plan_target != null) {
+            return; // Keep the known models when a later listing fails.
+        } else {
+            var runtime = new AiRunnerRuntimeInfo(true, true, false, 0, "", "", models,
+                                                  new Gee.ArrayList<AiRunnerPullInfo>());
+            plan_target = new AiRunnerInfo(AiRunTarget.CHATGPT_PLAN, "ChatGPT subscription", "plan", null,
+                                           "plan", true, 0, 0, runtime);
+        }
+        if (local_runners != null) update_run_target_controls();
+    }
+
+    private void update_run_target_controls() {
+        var runners = new Gee.ArrayList<AiRunnerInfo>();
+        runners.add_all(local_runners);
+        if (plan_target != null) runners.add(plan_target);
+
         var previous_runner_id = get_selected_runner_id();
         var previous_model_name = get_selected_model_name();
 
@@ -279,7 +303,7 @@ public class AiPanel : Object {
         foreach (var runner in runners) {
             run_target_runners.add(runner);
             var label = runner.name;
-            if (runner.runtime.available) {
+            if (runner.runtime.available && runner != plan_target) {
                 label += " (available)";
             }
             ai_runner_options.append(label);

@@ -457,6 +457,11 @@ private async void check_provider_session_requests() throws Error {
     assert(disconnected.accounts.is_empty && !disconnected.revocation_confirmed);
     assert(transport.last_method == "DELETE" && transport.last_uri == path + "/accounts/issued%2Bclient");
 
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":[{\"id\":\"gpt-example\",\"display_name\":\"GPT Example\"}]}");
+    var models = yield client.list_provider_plan_models("chadjeopardy");
+    assert(models.size == 1 && models[0] == "gpt-example");
+    assert(transport.last_method == "GET" && transport.last_uri == path + "/plan/models");
+
     transport.enqueue_read(503, "{\"ok\":false,\"error\":{\"code\":\"provider_session_recovery_required\"}}");
     try {
         yield client.list_provider_accounts("chadjeopardy");

@@ -983,6 +983,41 @@ private class FakePlanApi : MainControllerFakeApi, HolderLinux.IAiProviderSessio
         connected = false;
         return new HolderLinux.AiProviderDisconnect(yield list_provider_accounts(provider), false);
     }
+
+    public async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error {
+        var models = new Gee.ArrayList<string>();
+        models.add("gpt-example");
+        return models;
+    }
+}
+
+private void test_provider_plan_models_follow_the_enabled_setting() {
+    var api = new FakePlanApi();
+    api.connected = true;
+    api.allows_plan_use = true;
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", false, 1));
+    var view = new HolderLinux.AiConfigPanelView(new FakeUriLauncher(), new TestScheduler());
+    int changes = 0;
+    Gee.ArrayList<string>? offered = null;
+    view.plan_models_changed.connect((models) => {
+        changes++;
+        offered = models;
+    });
+    view.set_api_client(api);
+    changes = 0;
+    refresh_view(view);
+    assert(wait_for_condition(() => changes > 0));
+    assert(offered == null);
+
+    api.ai_provider_settings.clear();
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy", true, 2));
+    refresh_view(view);
+    assert(wait_for_condition(() => offered != null));
+    assert(((!) offered).size == 1 && ((!) offered)[0] == "gpt-example");
+
+    ((!) find_button_with_label(view.widget, "Disconnect")).clicked();
+    assert(wait_for_condition(() => offered == null));
 }
 
 private void test_provider_plan_sign_in_and_account_actions() {
@@ -1133,6 +1168,7 @@ public static int main(string[] args) {
     Test.add_func("/ai_config_panel_view/api_change_during_save", test_a_model_save_that_finishes_after_the_api_changed_does_not_update_the_view);
     Test.add_func("/ai_config_panel_view/plan_account_actions", test_provider_plan_sign_in_and_account_actions);
     Test.add_func("/ai_config_panel_view/plan_sign_in_enables", test_provider_plan_sign_in_enables_the_provider);
+    Test.add_func("/ai_config_panel_view/plan_models", test_provider_plan_models_follow_the_enabled_setting);
     Test.add_func("/ai_config_panel_view/plan_recovery_and_url_validation", test_provider_plan_recovery_and_unsafe_browser_url);
     return Test.run();
 }

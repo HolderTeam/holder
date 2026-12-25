@@ -249,6 +249,11 @@ public class AiRuntimeProvider : Object {
     }
 }
 
+// A run target that is not a runner: the request builder turns it into a cloud plan request.
+namespace AiRunTarget {
+    public const string CHATGPT_PLAN = "plan:chadjeopardy";
+}
+
 public errordomain AiProviderSessionError {
     RECOVERY_REQUIRED,
     ATTEMPT_NOT_FOUND
