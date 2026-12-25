@@ -1,9 +1,12 @@
 package team.holder.android.git.github
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.contract.ProjectDevice
+import team.holder.android.git.keyFingerprint
+import team.holder.android.sync.LostDeviceCheck
 import team.holder.android.ui.screens.deviceDetails
 
 class DeviceRemovalTest {
@@ -25,35 +28,45 @@ class DeviceRemovalTest {
 
     @Test
     fun `a key's title names its account by ID, only at the end`() {
-        val title = DeviceRequests.keyTitle("Holder — family — Pixel 6", "zeth", 945574)
-        assertEquals("Holder — family — Pixel 6 (zeth, #945574)", title)
-        assertEquals(945574L, DeviceRequests.keyTitleUserId(title))
-        // A device name can say anything; the owner's Holder adds the end.
-        assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Phone (carol, #1) (zeth)"))
-        assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family — Pixel 6 (zeth)"))
-        assertEquals(null, DeviceRequests.keyTitleUserId("Holder — family"))
+        assertEquals(945574L, GitHubNames.keyTitleUserId("Holder — family — Pixel 6 (zeth, #945574)"))
+        // A device name can say anything; the owner's Holder added the end.
+        assertEquals(null, GitHubNames.keyTitleUserId("Holder — family — Phone (carol, #1) (zeth)"))
+        assertEquals(null, GitHubNames.keyTitleUserId("Holder — family — Pixel 6 (zeth)"))
+        assertEquals(null, GitHubNames.keyTitleUserId("Holder — family"))
         // Only titles shaped as approval writes them.
-        assertEquals(null, DeviceRequests.keyTitleUserId("External CI key (fixture, #42)"))
-        assertEquals(null, DeviceRequests.keyTitleUserId("Holder deploy (fixture, #42)"))
-    }
-
-    @Test
-    fun `a pasted request's device name can't pass for an account`() {
-        val key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf"
-        val request = team.holder.android.git.DeviceKeyRequest(key, "Phone (fixture, #42)", null)
-        // As the manual path titles it.
-        assertEquals(null, DeviceRequests.keyTitleUserId(request.titleFor("family")))
-        // As approval titles it: only Holder's suffix counts.
-        assertEquals(945574L, DeviceRequests.keyTitleUserId(DeviceRequests.keyTitle(request.titleFor("family"), "zeth", 945574)))
+        assertEquals(null, GitHubNames.keyTitleUserId("External CI key (fixture, #42)"))
+        assertEquals(null, GitHubNames.keyTitleUserId("Holder deploy (fixture, #42)"))
     }
 
     @Test
     fun `a recorded repository is used only as exactly an owner and a name`() {
-        assertEquals("alice" to "family.notes", DeviceRequests.repositoryName("alice/family.notes"))
+        assertEquals("alice" to "family.notes", GitHubNames.repositoryName("alice/family.notes"))
         for (bad in listOf("alice/../bob", "alice/..", "alice/.", "alice", "alice/family/keys", "../alice/family", "alice/fam ily", "alice/family?x=1")) {
-            assertEquals(bad, null, DeviceRequests.repositoryName(bad))
+            assertEquals(bad, null, GitHubNames.repositoryName(bad))
         }
         assertEquals(null, GitHubConnection.deviceRepository(device.copy(repository = "alice/../bob"), "alice/family"))
         assertEquals("alice/family", GitHubConnection.deviceRepository(device, "alice/family"))
+    }
+
+    @Test
+    fun `a check for lost devices is due once its interval has passed, or the clock went back`() {
+        assertTrue(LostDeviceCheck.isDue(now = 1_000, last = 0, intervalMs = 1_000))
+        assertFalse(LostDeviceCheck.isDue(now = 999, last = 0, intervalMs = 1_000))
+        assertTrue(LostDeviceCheck.isDue(now = 0, last = 5_000, intervalMs = 1_000))
+    }
+
+    @Test
+    fun `a key's fingerprint is shown as ssh-keygen and GitHub show it`() {
+        assertEquals(
+            "SHA256:eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8",
+            keyFingerprint("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf comment"),
+        )
+    }
+
+    @Test
+    fun `only admin and write can push`() {
+        for ((permission, can) in listOf("admin" to true, "write" to true, "read" to false, "none" to false, null to false)) {
+            assertEquals(permission, can, GitHubNames.canPush(permission))
+        }
     }
 }

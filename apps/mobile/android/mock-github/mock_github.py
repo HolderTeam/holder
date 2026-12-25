@@ -612,7 +612,8 @@ def _json_object(raw: bytes) -> dict:
 
 def _repo_json(owner: str, name: str) -> dict:
     return {"name": name, "owner": {"login": owner}, "private": True,
-            "ssh_url": f"git@mock-github.invalid:{owner}/{name}.git"}
+            "ssh_url": f"git@mock-github.invalid:{owner}/{name}.git",
+            "permissions": {"admin": True, "push": True, "pull": True}}
 
 
 # Pages ------------------------------------------------------------------------------------

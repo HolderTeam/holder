@@ -9,10 +9,8 @@ private val SSH_URL_STYLE = Regex("""^ssh://git@github\.com/([^/]+)/(.+?)(\.git)
  * `GitSyncScreen`'s own placeholder shows (`ssh://git@github.com/owner/repo.git`, what a
  * hand-typed remote is more likely to use) -- and extracts `owner`/`repo` if it's a
  * github.com host. Returns null for anything else: a non-GitHub host, a malformed URL, an
- * HTTPS remote. Used by `RecoverProjectScreen` to decide whether a failed recovery pull is
- * eligible for the "register this device automatically" route (see
- * GITHUB_INTEGRATION_ANDROID_PLAN.md's wiring point 3) -- the manual `GitSyncScreen` path
- * remains available regardless for anything this returns null for. */
+ * HTTPS remote. Used wherever a project's
+ * remote may be on GitHub, to reach it as the account signed in. */
 fun parseGitHubOwnerRepo(remoteUrl: String): Pair<String, String>? {
     val match = SCP_STYLE.matchEntire(remoteUrl) ?: SSH_URL_STYLE.matchEntire(remoteUrl) ?: return null
     return match.groupValues[1] to match.groupValues[2]

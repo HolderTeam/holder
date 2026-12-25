@@ -15,10 +15,10 @@ enum class SyncErrorKind {
     /** No network, or the host can't be reached: nothing for the user to fix. */
     OFFLINE,
 
-    /** GitHub (or the remote) refused this device's key. */
+    /** GitHub (or another remote) refused the sign-in or this device's key. */
     AUTH,
 
-    /** The repository isn't there, or this device's key can't see it. */
+    /** The repository isn't there, or whoever is syncing can't see it. */
     NOT_FOUND,
 
     OTHER,
@@ -51,28 +51,27 @@ fun syncErrorKind(message: String): SyncErrorKind {
 
 /** One plain sentence for [kind]; the raw message is shown separately, as detail. Offline, it
  * promises a sync on reconnecting only when [backgroundSync] will make one. */
-fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true): String = when (kind) {
+fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true, onGitHub: Boolean = true): String = when (kind) {
     SyncErrorKind.OFFLINE -> if (backgroundSync) {
         "No connection. Holder will sync when this phone is back online."
     } else {
         "No connection. Tap Sync now when this phone is back online."
     }
-    SyncErrorKind.AUTH -> "GitHub didn't accept this device. Register it with GitHub again."
+    SyncErrorKind.AUTH -> if (onGitHub) "GitHub refused to sync this project." else "The Git server didn't accept this device's key."
     SyncErrorKind.NOT_FOUND -> "The repository wasn't found, or this device can't see it."
     SyncErrorKind.OTHER -> "Sync didn't finish."
 }
 
-/** Registering the device's key again helps only when the remote refused it or can't see the
- * repository: never when the phone is offline. */
-val SyncErrorKind.offersRegisterDevice: Boolean
+/** Whether the remote refused, or can't be seen: signing in, or being let in again, is what helps.
+ * Never when the phone is offline. */
+val SyncErrorKind.isRefusal: Boolean
     get() = this == SyncErrorKind.AUTH || this == SyncErrorKind.NOT_FOUND
 
 /** Whether a device that has synced with someone else's repository can no longer see it: its
- * owner removed this account, or deleted the repository. Not a key to register or a request to
- * send: those would fail the same way. [access] is this account's, as GitHub reports it. */
+ * owner removed this account, or deleted the repository. [access] is this account's, as GitHub reports it. */
 fun lostAccessToRepository(access: RepositoryAccess?, status: GitSyncStatus): Boolean {
     val kind = status.lastSyncError?.let(::syncErrorKind) ?: return false
-    return access == RepositoryAccess.NotVisible && kind.offersRegisterDevice &&
+    return access == RepositoryAccess.NotVisible && kind.isRefusal &&
         (status.lastPushAt != null || status.lastPullAt != null)
 }
 
@@ -101,9 +100,10 @@ fun syncStatusLine(
     status: GitSyncStatus,
     nowSeconds: Long,
     backgroundSync: Boolean = true,
+    onGitHub: Boolean = true,
     zone: ZoneId = ZoneId.systemDefault(),
 ): SyncStatusLine {
-    status.lastSyncError?.let { return SyncStatusLine(syncErrorSummary(syncErrorKind(it), backgroundSync), needsYou = true) }
+    status.lastSyncError?.let { return SyncStatusLine(syncErrorSummary(syncErrorKind(it), backgroundSync, onGitHub), needsYou = true) }
     val last = listOfNotNull(status.lastPushAt, status.lastPullAt).maxOrNull()
     val waiting = status.uncommittedChangesCount + status.unpushedCommitsCount > 0
     val text = when {

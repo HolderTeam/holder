@@ -15,12 +15,9 @@ import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.MainActivity
 import team.holder.android.R
-import team.holder.android.git.github.DeviceRequestIssue
-import team.holder.android.git.github.DeviceRequestStore
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
-import team.holder.android.git.github.PendingDeviceRecords
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 
@@ -32,65 +29,35 @@ const val EXTRA_PROJECT_ID = "team.holder.android.extra.PROJECT_ID"
 
 private const val CHECK_INTERVAL_MS = 5 * 60_000L
 private const val CHANNEL_ID = "device_requests"
+private const val LAST_CHECK = "last_check"
 
-/** The owner's side of device requests, from background sync: finds open requests on the
- * repositories this account can add devices to, and either notifies about each new one or, where
- * the owner turned on automatic approval, adds it with the same checks as the Contributors page. It
- * also removes recorded devices whose requester can no longer push there. */
-object DeviceRequestCheck {
+/** Removes devices an earlier Holder added to a repository by their own key, once GitHub says
+ * their person can't push there any more: such a key works whoever has been removed. Run by
+ * background sync, on the repositories this account can administer. */
+object LostDeviceCheck {
     suspend fun run(context: Context, projects: List<HolderProject>, now: Long = System.currentTimeMillis()) {
-        // Devices already added whose record failed: every run, as their keys are already live.
-        val known = projects.map { it.projectId }.toSet()
-        // A project removed from this device keeps its queue: it can be imported again, and
-        // its keys stay live meanwhile.
-        for (projectId in PendingDeviceRecords.projects(context)) {
-            if (projectId in known) GitHubConnection.recordPendingDevices(context, projectId)
-        }
         val github = projects.mapNotNull { project -> project.gitRemoteUrl?.let(::parseGitHubOwnerRepo)?.let { project to it } }
-        if (github.isEmpty() || !DeviceRequestStore.takeCheck(context, now, CHECK_INTERVAL_MS)) return
+            // Most projects have no such device: nothing to ask GitHub about.
+            .filter { (project, _) -> runCatching { HolderNative.listProjectDevices(project.projectId) }.getOrNull().orEmpty().isNotEmpty() }
+        if (github.isEmpty() || !takeCheck(context, now)) return
         if (GitHubConnection.status(context) !is GitHubStatus.Connected) return
-
-        val notified = DeviceRequestStore.notified(context)
-        val keep = mutableSetOf<String>()
         for ((project, ownerRepo) in github) {
             val (owner, repo) = ownerRepo
-            val repository = "$owner/$repo"
             val access = (GitHubConnection.repositoryAccess(context, owner, repo) as? GitHubResult.Success)?.value
-            val requests = if (access == RepositoryAccess.Admin) {
-                (GitHubConnection.openDeviceRequests(context, owner, repo) as? GitHubResult.Success)?.value
-            } else {
-                null
-            }
-            if (access == RepositoryAccess.Admin) removeLostDevices(context, project, repository)
-            if (requests == null) {
-                // Not checked this time: keep what was notified for this repository.
-                keep += notified.filter { it.startsWith("$repository#", ignoreCase = true) }
-                continue
-            }
-            for (issue in requests) {
-                val key = "${issue.repository}#${issue.number}"
-                if (issue.request != null && DeviceRequestStore.autoApprove(context, project.projectId, repository)) {
-                    when (val outcome = GitHubConnection.approveDeviceRequest(context, project.projectId, issue, requireUnedited = true)) {
-                        is GitHubConnection.ApproveOutcome.Added, is GitHubConnection.ApproveOutcome.AddedNotClosed -> {
-                            notifyAdded(context, project, issue)
-                            continue
-                        }
-                        // Not added: the owner decides, as without automatic approval.
-                        is GitHubConnection.ApproveOutcome.NotAllowed, GitHubConnection.ApproveOutcome.Unreadable,
-                        GitHubConnection.ApproveOutcome.Changed, GitHubConnection.ApproveOutcome.Edited,
-                        // Added but not recorded: the request stays open, and the next check retries.
-                        is GitHubConnection.ApproveOutcome.AddedNotRecorded,
-                        is GitHubConnection.ApproveOutcome.Failed,
-                        -> Unit
-                    }
-                }
-                // Recorded only once a notification was really shown, so turning notifications
-                // on later still brings it up.
-                if (key in notified || notifyRequest(context, project, issue)) keep += key
-            }
+            if (access == RepositoryAccess.Admin) removeLostDevices(context, project, "$owner/$repo")
         }
-        DeviceRequestStore.setNotified(context, keep)
     }
+
+    /** Whether it's time for a check; if so, records [now] as the last one. */
+    private fun takeCheck(context: Context, now: Long): Boolean {
+        val prefs = context.getSharedPreferences("device_requests", Context.MODE_PRIVATE)
+        if (!isDue(now, prefs.getLong(LAST_CHECK, 0), CHECK_INTERVAL_MS)) return false
+        prefs.edit().putLong(LAST_CHECK, now).apply()
+        return true
+    }
+
+    /** Due once [intervalMs] has passed, or when the clock went back. */
+    internal fun isDue(now: Long, last: Long, intervalMs: Long): Boolean = now - last !in 0 until intervalMs
 
     /** Removes the devices of [project] on [repository] whose key, by its title on GitHub, was
      * added for an account that can't push there any more; anything GitHub can't answer is left
@@ -125,26 +92,16 @@ object DeviceRequestCheck {
         }
     }
 
-    private fun notifyRequest(context: Context, project: HolderProject, issue: DeviceRequestIssue): Boolean {
-        val device = issue.request?.deviceName ?: "a device"
-        return post(context, project, "${issue.repository}#${issue.number}", "${issue.authorLogin} asks to add $device", "To ${project.name}. Add or decline it in Contributors.")
-    }
-
-    private fun notifyAdded(context: Context, project: HolderProject, issue: DeviceRequestIssue) {
-        val device = issue.request?.deviceName ?: "a device"
-        post(context, project, "${issue.repository}#${issue.number}", "Added $device for ${issue.authorLogin}", "To ${project.name}, as automatic approval is on.")
-    }
-
-    /** Shows the notification; false when Holder's notifications are off, so nothing was shown. */
-    private fun post(context: Context, project: HolderProject, key: String, title: String, text: String): Boolean {
+    /** Shows the notification, unless Holder's are off. */
+    private fun post(context: Context, project: HolderProject, key: String, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            return false
+            return
         }
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Device requests", NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(CHANNEL_ID, "Removed devices", NotificationManager.IMPORTANCE_DEFAULT),
         )
         val id = key.hashCode()
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -161,8 +118,5 @@ object DeviceRequestCheck {
             .setContentIntent(pendingIntent)
             .build()
         NotificationManagerCompat.from(context).notify(id, notification)
-        // A channel the user turned off shows nothing either.
-        val channel = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL_ID)
-        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 }
