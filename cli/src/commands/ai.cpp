@@ -1,3 +1,4 @@
+#include "commands/AiRun.h"
 #include "commands/Commands.h"
 #include "commands/Support.h"
 
@@ -129,7 +130,9 @@ int sign_in(
 } // namespace
 
 int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
+  if (argc >= 3 && std::string_view(argv[2]) == "run") return command_ai_run(paths, argc, argv);
   constexpr auto usage =
+      "Usage: holderctl ai run --help\n"
       "Usage: holderctl ai provider login|cancel|status|models|use|logout <provider> "
       "[account-id or attempt-id] [--no-browser] [--consent] [--recover] [--json]";
   if ((argc == 3 || argc == 4) && std::string_view(argv[argc - 1]) == "--help") {
