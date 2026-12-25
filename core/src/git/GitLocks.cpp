@@ -38,12 +38,19 @@ std::optional<fs::file_time_type> lock_time(const fs::path& path) {
   return time;
 }
 
-// The locks that stop Holder's writes: the index, HEAD, the config, packed refs and every ref.
-// A ref's name can't end in ".lock", so under refs/ that ending is always a lock.
-Locks find_locks(git_repository* repo) {
-  Locks found;
+// Whether anything at all is at [path]. Git only makes files there, but whatever it is stops it.
+bool blocked(const fs::path& path) {
+  std::error_code ec;
+  return fs::exists(fs::symlink_status(path, ec));
+}
+
+// What stops Holder's writes: whatever is where the locks go for the index, HEAD, the config,
+// packed refs and every ref. A ref's name can't end in ".lock", so under refs/ that ending is
+// always a lock.
+std::vector<fs::path> find_blocks(git_repository* repo) {
+  std::vector<fs::path> found;
   const auto add = [&](const fs::path& path) {
-    if (const auto time = lock_time(path)) found.emplace(path, *time);
+    if (blocked(path)) found.push_back(path);
   };
   // These differ only in a linked worktree, which keeps its own index and HEAD.
   const auto own = from_git(git_repository_path(repo));
@@ -57,6 +64,14 @@ Locks find_locks(git_repository* repo) {
        it.increment(ec)) {
     if (it->path().extension() == ".lock") add(it->path());
   }
+  return found;
+}
+
+// The lock files among them, with when each last changed.
+Locks find_locks(git_repository* repo) {
+  Locks found;
+  for (const auto& path : find_blocks(repo))
+    if (const auto time = lock_time(path)) found.emplace(path, *time);
   return found;
 }
 
@@ -97,7 +112,7 @@ void clear_leftover_locks(git_repository* repo, fs::file_time_type now) {
 
 void require_unlocked(git_repository* repo) {
   const auto refuse_if_locked = [](const fs::path& path) {
-    if (lock_time(path)) throw holder::model::GitLockedError(to_utf8(path.filename()) + " exists");
+    if (blocked(path)) throw holder::model::GitLockedError(to_utf8(path.filename()) + " exists");
   };
   refuse_if_locked(from_git(git_repository_path(repo)) / "index.lock");
   git_reference* head = nullptr;
@@ -116,7 +131,7 @@ void require_unlocked(git_repository* repo) {
 std::vector<std::string> clear_all_locks(git_repository* repo) {
   const auto shared = from_git(git_repository_commondir(repo));
   std::vector<std::string> removed;
-  for (const auto& [path, time] : find_locks(repo)) {
+  for (const auto& path : find_blocks(repo)) {
     std::error_code ec;
     const bool existed = fs::remove(path, ec);
     if (ec) throw holder::model::GitLockedError(to_utf8(path.filename()) + ": " + ec.message());
