@@ -84,6 +84,15 @@ public class ApiClientGitHubEndpoints : Object {
                                           known ? data.get_int_member("invitation_id") : 0);
     }
 
+    public static async GitHubSetupResult set_up_repository(ApiClient client, string project_id) throws Error {
+        var data = data_of(yield client.request_json("POST", project_path(project_id) + "/repository", null, null));
+        return new GitHubSetupResult(
+            ApiParsersCommon.string_member_or_empty(data, "outcome"),
+            ApiParsersCommon.string_member_or_empty(data, "repository"),
+            ApiParsersCommon.string_member_or_empty(data, "url")
+        );
+    }
+
     public static async string write_share_file(ApiClient client, string project_id, string pin,
                                                 int64 invitation_id) throws Error {
         var body = new Json.Builder();

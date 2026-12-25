@@ -3,10 +3,6 @@ namespace HolderLinux {
 // Opening a project somebody shared over GitHub: from the file they sent to having its cards.
 // The person only signs in; accepting the invitation and fetching the cards follow by themselves.
 public class JoinProjectView : Object {
-    // GitHub can take a moment to let in someone who has just joined.
-    public const uint RETRY_MS = 1500;
-    private const int TRIES = 6;
-
     private IHolderApi api;
     private IGitHubSharingApi github;
     private Project project;
@@ -30,7 +26,7 @@ public class JoinProjectView : Object {
 
     public JoinProjectView(IHolderApi api, IGitHubSharingApi github, Project project, string file,
                            IUriLauncher? launcher = null, GitHubAccountBox? account_box = null,
-                           uint retry_ms = RETRY_MS) {
+                           uint retry_ms = SharedProjectSync.RETRY_MS) {
         this.api = api;
         this.github = github;
         this.project = project;
@@ -100,26 +96,12 @@ public class JoinProjectView : Object {
             return;
         }
         say_working("Getting the cards…");
-        var problem = "";
-        for (var tried = 0; tried < TRIES; tried++) {
-            if (tried > 0) {
-                yield wait();
-                if (closed) return;
-            }
-            try {
-                var synced = yield api.sync_project_git(project.project_id);
-                if (closed) return;
-                if (synced.pull.status == "succeeded") {
-                    working = false;
-                    finished(outcome == "read_only"
-                        ? "You can read “%s”, but not change it.".printf(project.name) : "");
-                    return;
-                }
-                problem = synced.pull.error_message;
-            } catch (Error e) {
-                if (closed) return;
-                problem = e.message;
-            }
+        var problem = yield SharedProjectSync.run(api, project.project_id, false, retry_ms);
+        if (closed) return;
+        if (problem == "") {
+            working = false;
+            finished(outcome == "read_only" ? "You can read “%s”, but not change it.".printf(project.name) : "");
+            return;
         }
         say("You're in, but the cards haven't arrived yet.", problem);
         again_btn.set_visible(true);
@@ -139,14 +121,6 @@ public class JoinProjectView : Object {
             details_label.set_text("Couldn't open the browser: %s".printf(e.message));
             details_label.set_visible(true);
         }
-    }
-
-    private async void wait() {
-        Timeout.add(retry_ms, () => {
-            wait.callback();
-            return Source.REMOVE;
-        });
-        yield;
     }
 
     private void say_working(string text) {

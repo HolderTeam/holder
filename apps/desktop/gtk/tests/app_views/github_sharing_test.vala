@@ -62,6 +62,14 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         yield answer("people " + project_id);
         return people;
     }
+    public HolderLinux.GitHubSetupResult setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
+    public async HolderLinux.GitHubSetupResult set_up_github_repository(string project_id) throws Error {
+        yield answer("set up " + project_id);
+        if (setup.outcome == "ready") {
+            listed = SharingFixture.project(project_id, "Local", "plain", "git@github.com:%s.git".printf(setup.repository));
+        }
+        return setup;
+    }
     public int64 invitation_id = 40;
     public async HolderLinux.GitHubInvitationResult invite_github_contributor(string project_id,
                                                                               string login) throws Error {
@@ -212,7 +220,7 @@ private class SharingFixture : Object {
         projects.append(project("p3", "Elsewhere", "plain", "git@example.com:alice/own.git"));
         selection = new Gtk.SingleSelection(projects);
         share = new HolderLinux.SharingToolView(new HolderLinux.ShareProjectSection(
-            picker, clipboard, new HolderLinux.GitHubAccountBox(launcher, 1)));
+            picker, clipboard, new HolderLinux.GitHubAccountBox(launcher, 1), launcher, 1, 1));
         people = new HolderLinux.ContributorsToolView(new HolderLinux.GitHubAccountBox(launcher, 1), picker);
         share.toast_requested.connect((message) => { toasts.add(message); });
         people.toast_requested.connect((message) => { toasts.add(message); });
@@ -290,13 +298,13 @@ private void test_inviting_makes_a_file_to_send() {
     f.share.set_tool_visible(true);
     f.expect(f.share.widget, "Signed in to GitHub as alice.");
     f.expect(f.share.widget, "Invite a contributor by GitHub username.");
-    assert(!((!) f.button(f.share.widget, "Invite")).get_sensitive());
+    assert(!((!) f.button(f.share.widget, "Share")).get_sensitive());
 
     f.type("not a name", "two words");
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     f.expect(f.share.widget, "That isn't a GitHub username.");
     f.type(" @carol ", "two words");
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     f.expect(f.share.widget, "Invited carol.");
     f.expect(f.share.widget, "never with the file");
     assert(f.api.calls.contains("invite carol"));
@@ -322,18 +330,118 @@ private void test_inviting_makes_a_file_to_send() {
     f.done();
 }
 
+private void test_a_project_only_here_is_shared_in_one_go() {
+    var f = new SharingFixture();
+    f.picker.path = Path.build_filename(av_temp_dir(), "Local.holder");
+    f.api.login = "";
+    f.share.set_tool_visible(true);
+    f.selection.set_selected(1);
+    f.expect(f.share.widget, "sign in, and Holder keeps a private copy");
+    assert(f.button(f.share.widget, "Share") == null);
+    f.api.sign_in_status = "connected";
+    f.api.login = "alice";
+    f.click(f.share.widget, "Sign in to GitHub");
+    f.expect(f.share.widget, "Type the GitHub username");
+    f.api.refused_syncs = 1;
+    f.type("bob", "");
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "Invited bob.");
+    assert(wait_for_condition(() => f.toasts.contains("Saved Local.holder. Send it to them.")));
+    // Bob is only invited once there is something to find.
+    var calls = string.joinv(",", f.api.calls.to_array());
+    assert(calls.contains("set up p2,refused,invite bob"));
+    assert(((HolderLinux.Project) f.projects.get_item(1)).git_remote_url == "git@github.com:alice/holder-local.git");
+    // Another person needs only an invitation, and what's new sent.
+    f.type("carol", "");
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "Invited carol.");
+    var setups = 0;
+    foreach (var call in f.api.calls) if (call == "set up p2") setups++;
+    assert(setups == 1);
+    f.done();
+}
+
+private void test_sharing_waits_for_holder_to_be_allowed() {
+    var f = new SharingFixture();
+    f.picker.path = Path.build_filename(av_temp_dir(), "Local.holder");
+    f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "", "https://github.com/apps/holder/installations/new");
+    f.share.set_tool_visible(true);
+    f.selection.set_selected(1);
+    f.expect(f.share.widget, "Type the GitHub username");
+    f.type("bob", "");
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "allow Holder on your account, once");
+    assert(!f.api.calls.contains("invite bob"));
+    f.click(f.share.widget, "Open GitHub");
+    assert(f.launcher.uri == "https://github.com/apps/holder/installations/new");
+    f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "alice/holder-local",
+                                                    "https://github.com/settings/installations/7");
+    f.expect(f.share.widget, "isn't allowed to use alice/holder-local yet");
+    f.api.failure = "offline"; // for one check
+    av_settle();
+    f.api.failure = null;
+    f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
+    f.expect(f.share.widget, "Invited bob.");
+    assert(f.button(f.share.widget, "Open GitHub") == null);
+    f.done();
+
+    // Someone who types another name meanwhile isn't invited behind their back.
+    f = new SharingFixture();
+    f.api.setup = new HolderLinux.GitHubSetupResult("repository_public", "alice/holder-local",
+                                                    "https://github.com/alice/holder-local/settings");
+    f.share.set_tool_visible(true);
+    f.selection.set_selected(1);
+    f.expect(f.share.widget, "Type the GitHub username");
+    f.type("bob", "");
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "alice/holder-local is public");
+    f.click(f.share.widget, "Open GitHub");
+    f.type("carol", "");
+    av_settle();
+    f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
+    av_settle();
+    assert(!f.api.calls.contains("invite bob") && !f.api.calls.contains("invite carol"));
+    f.done();
+}
+
+private void test_nobody_is_invited_to_an_empty_project() {
+    var f = new SharingFixture();
+    f.share.set_tool_visible(true);
+    f.selection.set_selected(1);
+    f.expect(f.share.widget, "Type the GitHub username");
+    f.api.refused_syncs = 100;
+    f.type("bob", "");
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "nobody has been invited yet. Try again. (access denied)");
+    assert(!f.api.calls.contains("invite bob"));
+    f.api.refused_syncs = 0;
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "Invited bob.");
+    f.done();
+
+    f = new SharingFixture();
+    f.share.set_tool_visible(true);
+    f.selection.set_selected(1);
+    f.expect(f.share.widget, "Type the GitHub username");
+    f.api.failure = "GitHub is down";
+    f.type("bob", "");
+    f.click(f.share.widget, "Share");
+    f.expect(f.share.widget, "Couldn't set the project up on GitHub: GitHub is down");
+    f.done();
+}
+
 private void test_a_file_that_fails_is_retried_without_inviting_again() {
     var f = new SharingFixture();
     f.share.set_tool_visible(true);
     f.api.export_failure = "disk full";
     f.expect(f.share.widget, "Invite a contributor");
     f.type("carol", "two words");
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     f.expect(f.share.widget, "Couldn't make the project's file");
     assert(f.says(f.share.widget, "Invited carol."));
 
     f.api.export_failure = null;
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     // The chooser was closed: the file is kept, and can be saved after all.
     f.expect(f.share.widget, "The file wasn't saved.");
     int invites = 0;
@@ -351,11 +459,11 @@ private void test_nobody_is_sent_a_file_they_cant_use() {
     f.api.outcome = "no_such_account";
     f.expect(f.share.widget, "Invite a contributor");
     f.type("nobody", "two words");
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     f.expect(f.share.widget, "GitHub has no account called nobody.");
     assert(f.api.last_export_pin == null);
     f.api.failure = "GitHub is limiting requests.";
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     f.expect(f.share.widget, "Couldn't invite nobody: GitHub is limiting requests.");
     assert(f.api.last_export_pin == null);
     f.done();
@@ -365,8 +473,9 @@ private void test_other_projects_can_still_be_sent() {
     var f = new SharingFixture();
     f.picker.path = Path.build_filename(av_temp_dir(), "own.holder");
     f.share.set_tool_visible(true);
+    f.api.login = "";
     f.selection.set_selected(1);
-    f.expect(f.share.widget, "Set up sync before sharing it");
+    f.expect(f.share.widget, "To use another Git host");
     assert(f.button(f.share.widget, "Save project file") == null);
 
     f.api.repository = "";
@@ -399,7 +508,7 @@ private void test_an_invitation_is_said_after_moving_to_another_project() {
     f.expect(f.share.widget, "Invite a contributor");
     f.type("carol", "two words");
     f.api.held = true;
-    f.click(f.share.widget, "Invite");
+    f.click(f.share.widget, "Share");
     assert(wait_for_condition(() => f.api.calls.contains("invite carol")));
     f.selection.set_selected(1);
     f.api.held = false;
@@ -548,7 +657,7 @@ private void test_a_removal_is_said_after_moving_to_another_project() {
     f.api.held = false;
     assert(wait_for_condition(() => f.toasts.contains("My notes: Removed bob and their 2 devices.")));
     assert(!f.says(f.people.widget, "bob"));
-    f.expect(f.people.widget, "Set up sync before sharing it");
+    f.expect(f.people.widget, "only on this device");
     f.done();
 }
 
@@ -1036,6 +1145,9 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/join", test_opening_a_shared_project_only_asks_to_sign_in);
     av_add_test("/app_views/github_sharing/join-stopped", test_what_stops_someone_joining);
     av_add_test("/app_views/github_sharing/join-closed", test_closing_the_window_stops_joining);
+    av_add_test("/app_views/github_sharing/first-time", test_a_project_only_here_is_shared_in_one_go);
+    av_add_test("/app_views/github_sharing/allow-holder", test_sharing_waits_for_holder_to_be_allowed);
+    av_add_test("/app_views/github_sharing/never-empty", test_nobody_is_invited_to_an_empty_project);
     av_add_test("/app_views/github_sharing/invite", test_inviting_makes_a_file_to_send);
     av_add_test("/app_views/github_sharing/retry-file", test_a_file_that_fails_is_retried_without_inviting_again);
     av_add_test("/app_views/github_sharing/not-invited", test_nobody_is_sent_a_file_they_cant_use);

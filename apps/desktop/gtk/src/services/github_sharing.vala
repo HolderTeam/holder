@@ -207,6 +207,18 @@ public class GitHubInvitationResult : Object {
     }
 }
 
+// What giving a project its own repository did.
+public class GitHubSetupResult : Object {
+    public string outcome { get; construct; }
+    public string repository { get; construct; }
+    // Where on GitHub to put right what's in the way; empty when nothing is.
+    public string url { get; construct; }
+
+    public GitHubSetupResult(string outcome, string repository = "", string url = "") {
+        Object(outcome: outcome, repository: repository, url: url);
+    }
+}
+
 public interface IGitHubSharingApi : Object {
     public abstract async GitHubAccountState get_github_account() throws Error;
     public abstract async void sign_out_of_github() throws Error;
@@ -218,6 +230,8 @@ public interface IGitHubSharingApi : Object {
     public abstract async GitHubContributorList list_github_contributors(string project_id) throws Error;
     public abstract async GitHubInvitationResult invite_github_contributor(string project_id,
                                                                            string login) throws Error;
+    // Makes a private repository for a project that has none, and sets it as its remote.
+    public abstract async GitHubSetupResult set_up_github_repository(string project_id) throws Error;
     // The project's file, naming the invitation of whoever it's for.
     public abstract async string write_github_share_file(string project_id, string pin,
                                                          int64 invitation_id) throws Error;

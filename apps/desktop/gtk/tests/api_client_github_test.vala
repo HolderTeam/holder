@@ -107,6 +107,17 @@ private void test_people() {
         done = true;
     });
     wait_until(ref done);
+    done = false;
+    f.answer("{\"outcome\":\"app_needed\",\"repository\":null,\"url\":\"https://github.com/x\"}");
+    f.client.set_up_github_repository.begin("p1", (o, r) => {
+        try {
+            var setup = f.client.set_up_github_repository.end(r);
+            assert(setup.outcome == "app_needed" && setup.repository == "" && setup.url == "https://github.com/x");
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p1/github/repository");
     foreach (int64 id in new int64[] { 40, 0 }) {
         done = false;
         f.answer("{\"file\":\"the file\"}");

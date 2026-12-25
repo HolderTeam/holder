@@ -1,13 +1,20 @@
 namespace HolderLinux {
 
-// Share project: invites someone by GitHub username, then makes the project's file to send them.
+// Share project: invites someone by GitHub username, then makes the project's file to send them. A
+// project that's only on this device gets a private repository first.
 // Sending the file works for any Git host, and without a GitHub sign-in.
 public class ShareProjectSection : Object {
+    public const uint SETUP_POLL_MS = 3000;
+    private const int SETUP_POLLS = 200;
+
     private IHolderApi? api;
     private IGitHubSharingApi? github;
     private IFilePicker file_picker;
     private ITextClipboard clipboard;
     private IRecoveryService files;
+    private IUriLauncher launcher;
+    private uint retry_ms;
+    private uint setup_poll_ms;
     private Project? project;
     private GitHubProjectSharing? sharing;
     private string sharing_error = "";
@@ -22,6 +29,10 @@ public class ShareProjectSection : Object {
     private int64 sent_invitation = 0;
     private string sent_file = "";
     private string note = "";
+    private string step = ""; // what's being done while working
+    // What has to be put right on GitHub first, and whether that's being waited for.
+    private GitHubSetupResult? setup_needed;
+    private bool waiting_for_setup = false;
 
     internal GitHubAccountBox account_box;
     private Gtk.Label explanation;
@@ -32,6 +43,7 @@ public class ShareProjectSection : Object {
     private Gtk.Label password_note;
     private Gtk.Button send_btn;
     private Gtk.Label result_label;
+    private Gtk.Button setup_btn;
     private Gtk.Box again_box;
     private Gtk.Button contributors_btn;
 
@@ -42,7 +54,13 @@ public class ShareProjectSection : Object {
 
     public ShareProjectSection(IFilePicker? file_picker = null,
                                ITextClipboard? clipboard = null,
-                               GitHubAccountBox? account_box = null) {
+                               GitHubAccountBox? account_box = null,
+                               IUriLauncher? launcher = null,
+                               uint retry_ms = SharedProjectSync.RETRY_MS,
+                               uint setup_poll_ms = SETUP_POLL_MS) {
+        this.launcher = launcher ?? new AppInfoUriLauncher();
+        this.retry_ms = retry_ms;
+        this.setup_poll_ms = setup_poll_ms;
         this.file_picker = file_picker ?? new GtkFilePicker();
         this.clipboard = clipboard ?? new GtkTextClipboard();
         this.files = new RecoveryService();
@@ -89,7 +107,7 @@ public class ShareProjectSection : Object {
     }
 
     public async void refresh() {
-        if (project == null || github == null || remote_of(project) == "") {
+        if (project == null || github == null) {
             render();
             return;
         }
@@ -98,6 +116,11 @@ public class ShareProjectSection : Object {
         render();
         yield account_box.refresh();
         if (current != generation || project == null || github == null) return;
+        if (remote_of(project) == "") {
+            checking = false;
+            render();
+            return;
+        }
         try {
             var read = yield ((!) github).get_github_sharing(((!) project).project_id);
             if (current != generation) return;
@@ -138,10 +161,14 @@ public class ShareProjectSection : Object {
             forget_sent();
         }
         note = "";
+        step = "";
+        setup_needed = null;
         working = true;
         render();
 
         if (login != "" && !owed) {
+            if (!(yield put_on_github(target, current))) return;
+            say_step("Inviting %s…".printf(login));
             GitHubInvitationResult invitation;
             try {
                 invitation = yield ((!) github).invite_github_contributor(target.project_id, login);
@@ -170,6 +197,7 @@ public class ShareProjectSection : Object {
             render();
         }
 
+        say_step("Making the file…");
         string file;
         try {
             if (sent_invitation != 0) {
@@ -195,6 +223,106 @@ public class ShareProjectSection : Object {
         password_entry.set_text("");
         render();
         yield save_file();
+    }
+
+    // Makes sure the invited person will find the project's cards. Says why not when it can't.
+    private async bool put_on_github(Project target, uint current) {
+        try {
+            if (remote_of(target) == "") {
+                say_step("Making a private place for it on GitHub…");
+                var made = yield ((!) github).set_up_github_repository(target.project_id);
+                if (current != generation) return false;
+                if (made.outcome != "ready") {
+                    working = false;
+                    setup_needed = made;
+                    note = GitHubSharingText.setup_needed(made);
+                    render();
+                    return false;
+                }
+                foreach (var listed in yield ((!) api).list_projects()) {
+                    if (listed.project_id == target.project_id) target.git_remote_url = listed.git_remote_url;
+                }
+                if (current != generation) return false;
+                sharing = new GitHubProjectSharing(made.repository, "admin");
+                sharing_error = "";
+            }
+        } catch (Error e) {
+            if (current != generation) return false;
+            working = false;
+            note = "Couldn't set the project up on GitHub: %s".printf(e.message);
+            render();
+            return false;
+        }
+        say_step("Sending the cards to GitHub…");
+        var problem = yield SharedProjectSync.run((!) api, target.project_id, true, retry_ms);
+        if (current != generation) return false;
+        if (problem != "") {
+            working = false;
+            note = "Couldn't send the project's cards to GitHub, so nobody has been invited yet. Try again. (%s)"
+                .printf(problem);
+            render();
+            return false;
+        }
+        return true;
+    }
+
+    // Opens the page, then carries on once they've done what it asks.
+    internal async void open_setup_page() {
+        if (setup_needed == null || project == null || !((!) setup_needed).url.has_prefix("https://github.com/")) {
+            return;
+        }
+        try {
+            launcher.launch(((!) setup_needed).url);
+        } catch (Error e) {
+            note = "Couldn't open the browser. Go to %s.".printf(((!) setup_needed).url);
+            render();
+        }
+        if (waiting_for_setup) {
+            return;
+        }
+        var current = generation;
+        var project_id = ((!) project).project_id;
+        var login = login_entry.get_text();
+        var password = password_entry.get_text();
+        waiting_for_setup = true;
+        for (var i = 0; i < SETUP_POLLS; i++) {
+            yield wait(setup_poll_ms);
+            // Done by hand meanwhile, or no longer what they want.
+            if (current != generation || setup_needed == null || login_entry.get_text() != login ||
+                password_entry.get_text() != password) {
+                break;
+            }
+            try {
+                var now = yield ((!) github).set_up_github_repository(project_id);
+                if (current != generation || setup_needed == null) break;
+                if (now.outcome == "ready") {
+                    waiting_for_setup = false;
+                    yield send();
+                    return;
+                }
+                if (now.url != ((!) setup_needed).url) {
+                    setup_needed = now;
+                    note = GitHubSharingText.setup_needed(now);
+                    render();
+                }
+            } catch (Error e) {
+                continue; // a check that failed says nothing about what they did
+            }
+        }
+        waiting_for_setup = false;
+    }
+
+    private async void wait(uint ms) {
+        Timeout.add(ms, () => {
+            wait.callback();
+            return Source.REMOVE;
+        });
+        yield;
+    }
+
+    private void say_step(string text) {
+        step = text;
+        render();
     }
 
     internal async void save_file() {
@@ -244,10 +372,14 @@ public class ShareProjectSection : Object {
         sent_outcome = "";
         sent_invitation = 0;
         sent_file = "";
+        setup_needed = null;
         note = "";
     }
 
     private bool can_invite() {
+        if (project != null && remote_of(project) == "") {
+            return github != null && account_box.signed_in;
+        }
         return sharing != null && ((!) sharing).can_manage;
     }
 
@@ -298,6 +430,10 @@ public class ShareProjectSection : Object {
 
         result_label = new Gtk.Label("") { xalign = 0.0f, wrap = true, selectable = true };
         root.append(result_label);
+        setup_btn = new Gtk.Button.with_label("Open GitHub") { halign = Gtk.Align.START };
+        setup_btn.add_css_class("suggested-action");
+        setup_btn.clicked.connect(() => { open_setup_page.begin(); });
+        root.append(setup_btn);
         again_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         var save_btn = new Gtk.Button.with_label("Save the file again");
         save_btn.clicked.connect(() => { save_file.begin(); });
@@ -329,11 +465,13 @@ public class ShareProjectSection : Object {
     private void render() {
         var has_remote = remote_of(project) != "";
         var on_github = sharing == null || ((!) sharing).repository != "";
-        account_box.widget.set_visible(has_remote && github != null && !checking && on_github);
+        account_box.widget.set_visible(project != null && github != null && !checking && on_github);
         if (project == null) {
             explanation.set_text("Select a project to share it.");
         } else if (!has_remote) {
-            explanation.set_text(GitHubSharingText.NO_REMOTE);
+            explanation.set_text(github == null ? GitHubSharingText.NO_REMOTE
+                : checking ? "One moment…"
+                : GitHubSharingText.share_first_time(account_box.signed_in, is_encrypted((!) project)));
         } else if (checking) {
             explanation.set_text("Checking what you can do with this repository…");
         } else if (sharing_error != "") {
@@ -346,14 +484,14 @@ public class ShareProjectSection : Object {
                               (sharing != null && ((!) sharing).access == "unknown"));
 
         // Nothing is offered while it's checked, so the form doesn't change under someone typing.
-        form.set_visible(has_remote && !checking);
+        form.set_visible((has_remote || can_invite()) && !checking);
         login_entry.set_visible(can_invite());
         login_entry.set_sensitive(!working);
         var encrypted = project != null && is_encrypted((!) project);
         password_entry.set_visible(encrypted);
         password_entry.set_sensitive(!working);
         password_note.set_visible(encrypted);
-        send_btn.set_label(working ? "Working…" : can_invite() ? "Invite" : "Save project file");
+        send_btn.set_label(working ? "Working…" : can_invite() ? "Share" : "Save project file");
         render_send_button();
 
         var said = new Gee.ArrayList<string>();
@@ -362,11 +500,13 @@ public class ShareProjectSection : Object {
         if (sent_file != "" && encrypted) {
             said.add("Send the password some other way, such as by text or in person: never with the file.");
         }
+        if (working && step != "") said.add(step);
         if (note != "") said.add(note);
         result_label.set_text(string.joinv("\n", said.to_array()));
         result_label.set_visible(said.size > 0);
+        setup_btn.set_visible(setup_needed != null && !working);
         again_box.set_visible(sent_file != "");
-        contributors_btn.set_visible(can_invite());
+        contributors_btn.set_visible(can_invite() && has_remote);
     }
 }
 

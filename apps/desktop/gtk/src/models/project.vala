@@ -5,7 +5,7 @@ public class Project : Object {
     public string name { get; set; }
     public string privacy_mode { get; construct; }
     public string root_path { get; construct; }
-    public string? git_remote_url { get; construct; }
+    public string? git_remote_url { get; set construct; }
     public ProjectSyncState sync { get; set; }
     public int card_count { get; set; }
     public int root_card_count { get; set; }

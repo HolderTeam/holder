@@ -110,6 +110,10 @@ public class ApiClient : Object, IHolderApi, ICardReferenceApi, IResourceStorage
         return yield ApiClientGitHubEndpoints.invite(this, project_id, login);
     }
 
+    public async GitHubSetupResult set_up_github_repository(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.set_up_repository(this, project_id);
+    }
+
     public async string write_github_share_file(string project_id, string pin, int64 invitation_id) throws Error {
         return yield ApiClientGitHubEndpoints.write_share_file(this, project_id, pin, invitation_id);
     }

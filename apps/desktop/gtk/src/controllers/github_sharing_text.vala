@@ -4,7 +4,32 @@ namespace HolderLinux {
 // following instructions from a person on the other finds the same things.
 public class GitHubSharingText : Object {
     public const string NO_REMOTE =
-        "This project is stored on this device. Set up sync before sharing it with someone.";
+        "This project is only on this device. Share it to work on it with someone.";
+    private const string ANOTHER_HOST = "To use another Git host, set the project up in Git Sync first.";
+
+    // For a project that has no repository yet.
+    public static string share_first_time(bool signed_in, bool encrypted) {
+        var privacy = encrypted
+            ? "GitHub can see the project's name, but not what's in it." : "This project isn't encrypted, so GitHub can read it.";
+        return (signed_in
+            ? "Type the GitHub username of the person to share this project with. Holder keeps a private copy on your " +
+              "GitHub account, which only the people you invite can open. %s"
+            : "Share this project through GitHub: sign in, and Holder keeps a private copy on your account, which " +
+              "only the people you invite can open. %s").printf(privacy) + "\n" + ANOTHER_HOST;
+    }
+
+    // What someone has to do on GitHub before a repository can be used.
+    public static string setup_needed(GitHubSetupResult result) {
+        if (result.outcome == "repository_public") {
+            return "%s is public, so anyone could see this project. Make it private in its settings on GitHub."
+                .printf(result.repository);
+        }
+        return result.repository == ""
+            ? "GitHub needs you to allow Holder on your account, once. Open GitHub, choose All repositories, then Install. " +
+              "Holder carries on by itself."
+            : ("Holder isn't allowed to use %s yet. Open GitHub, choose All repositories, then Save. " +
+              "Holder carries on by itself.").printf(result.repository);
+    }
 
     // Who can invite, and what someone who can't is still able to do.
     public static string share_explanation(GitHubProjectSharing sharing) {
