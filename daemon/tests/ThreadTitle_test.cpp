@@ -47,13 +47,13 @@ struct TitleFixture {
     status.models.push_back({.name = "small", .digest = "", .size = 1, .modified_at = ""});
     runner.set_status_override_for_tests(status);
     runner.set_stream_generate_override_for_tests(
-        [this, reply = std::move(reply)](
-            const std::string&,
+        [this,
+         reply = std::move(reply
+         )](const std::string&,
             const std::string&,
             const std::string&,
             const std::function<void(const std::string&)>& on_chunk,
-            std::string*
-        ) {
+            std::string*) {
           ++model_calls;
           std::string text;
           const bool ok = reply(text);
@@ -133,7 +133,9 @@ TEST_CASE("A long prompt is cut between characters", "[ai][titles]") {
   const auto stopgap = fixture.from_prompt(prompt);
   REQUIRE(stopgap.has_value());
   bool asked = false;
-  fixture.with_model([](std::string&) { return false; });
+  fixture.with_model([](std::string&) {
+    return false;
+  });
   fixture.runner.set_stream_generate_override_for_tests(
       [&](const std::string&,
           const std::string& request,
@@ -183,7 +185,9 @@ TEST_CASE("A local model improves a stopgap thread title", "[ai][titles]") {
     CHECK(fixture.title() == "Hello");
   }
   SECTION("and the stopgap stays when the model throws") {
-    fixture.with_model([](std::string&) -> bool { throw std::runtime_error("runner lost"); });
+    fixture.with_model([](std::string&) -> bool {
+      throw std::runtime_error("runner lost");
+    });
     fixture.improve(*stopgap, "Hello");
     CHECK(fixture.title() == "Hello");
   }

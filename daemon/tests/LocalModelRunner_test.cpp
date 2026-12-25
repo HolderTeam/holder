@@ -120,8 +120,7 @@ class StubHttpServer {
             const auto payload = nlohmann::json::parse(req.body(), nullptr, false);
             if (req.target() != "/api/generate" || !payload.is_object() ||
                 payload.value("model", std::string{}) != spec.expected_model ||
-                payload.value("think", true) ||
-                payload.value("stream", true))
+                payload.value("think", true) || payload.value("stream", true))
               status = http::status::bad_request;
           }
           http::response<http::string_body> res(status, 11);

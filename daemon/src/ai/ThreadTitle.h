@@ -17,9 +17,9 @@ std::optional<std::string> title_thread_from_prompt(
     long long updated_at
 );
 
-// Replaces [stopgap] with a title from a local model, if there is one: the configured fast model, or
-// else one [runner] has. Loading a model takes a while, so call it once the reply is complete. It
-// does not throw.
+// Replaces [stopgap] with a title from a local model, if there is one: the configured fast model,
+// or else one [runner] has. Loading a model takes a while, so call it once the reply is complete.
+// It does not throw.
 void improve_thread_title(
     holder::platform::Db& db,
     holder::llm::RunnerRegistry* runner_registry,
