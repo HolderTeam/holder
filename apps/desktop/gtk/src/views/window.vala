@@ -2646,7 +2646,14 @@ public class MainWindow : Adw.ApplicationWindow {
             }
         }));
         dialog.present(this);
-        join.start.begin();
+        // libadwaita 1.5 never closes a dialog that finishes before its opening has begun to show,
+        // which takes until the third frame.
+        var frames = 0;
+        dialog.add_tick_callback(() => {
+            if (++frames < 3) return Source.CONTINUE;
+            join.start.begin();
+            return Source.REMOVE;
+        });
     }
 
     private void show_opened_project(Project project, string note) {

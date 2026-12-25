@@ -469,9 +469,11 @@ public class ShareProjectSection : Object {
         if (project == null) {
             explanation.set_text("Select a project to share it.");
         } else if (!has_remote) {
-            explanation.set_text(github == null ? GitHubSharingText.NO_REMOTE
-                : checking ? "One moment…"
-                : GitHubSharingText.share_first_time(account_box.signed_in, is_encrypted((!) project)));
+            // Not one expression: Vala 0.56.16 frees a string made inside nested conditions too early.
+            var first_time = GitHubSharingText.share_first_time(account_box.signed_in, is_encrypted((!) project));
+            if (github == null) first_time = GitHubSharingText.NO_REMOTE;
+            else if (checking) first_time = "One moment…";
+            explanation.set_text(first_time);
         } else if (checking) {
             explanation.set_text("Checking what you can do with this repository…");
         } else if (sharing_error != "") {

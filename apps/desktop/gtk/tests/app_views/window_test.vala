@@ -1958,6 +1958,11 @@ private class WindowConflictApi : MainControllerFakeApi, HolderLinux.IConflictCo
         cleanup.copy_tags = { "copy-only" };
         var milestone = new HolderLinux.ConflictCleanupMilestone("m1", null, "Ship Friday");
         cleanup.copy_milestones = { milestone };
+        cleanup.copy_links = {
+            new HolderLinux.CardLink("c2", "r-9", "resource", "attachment", null, 1, "p1", "p1"),
+            new HolderLinux.CardLink("c2", "c-8", "card", "relates_to", null, 1, "p1", "p1"),
+            new HolderLinux.CardLink("c2", "c-7", "card", "relates_to", "See also", 1, "p1", "p1")
+        };
         cleanup.children = { new HolderLinux.ConflictCleanupCard("c9", "Preserved checklist") };
         return new HolderLinux.ConflictResolutionResult(yield get_card(project_id, "c1"), cleanup);
     }
@@ -2238,6 +2243,9 @@ private void test_keeping_the_original_and_preserved_copy() {
     assert(api.resolved_title == "Card 1");
     assert(api.resolved_content == "# Card 1\n\nBody");
     assert(av_find_label(comparison, "Ship Friday") != null);
+    assert(av_find_label(comparison, "Attachment · r-9") != null);
+    assert(av_find_label(comparison, "relates to · c-8") != null);
+    assert(av_find_label(comparison, "See also · c-7") != null);
     assert(av_find_label(comparison, "Preserved checklist") != null);
     comparison_button(comparison, "Decide later").clicked();
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
@@ -3341,6 +3349,14 @@ private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
     f.destroy();
 }
 
+private bool av_shows_button(Gtk.Widget root, string label) {
+    foreach (var widget in av_descendants(root)) {
+        var button = widget as Gtk.Button;
+        if (button != null && ((!) button).get_mapped() && ((!) button).get_label() == label) return true;
+    }
+    return false;
+}
+
 private void test_opening_a_project_somebody_shared() {
     var f = new WindowFixture();
     var api = new FakeGitHubApi();
@@ -3365,10 +3381,12 @@ private void test_opening_a_project_somebody_shared() {
 
     // Closed before it was finished.
     api.join_outcome = "not_invited";
+    api.joined_with = "";
     f.window.activate_action("open-shared-project", null);
     assert(wait_for_condition(() => f.window.get_visible_dialog() != null &&
         ((!) f.window.get_visible_dialog()).get_title() == "Open “Project 1”"));
-    av_settle();
+    assert(wait_for_condition(() => api.joined_with == shared &&
+        av_shows_button((!) f.window.get_visible_dialog(), "Look for the invitation on GitHub")));
     ((!) f.window.get_visible_dialog()).close();
     assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish.")));
 
