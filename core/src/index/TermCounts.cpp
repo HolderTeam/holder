@@ -260,6 +260,16 @@ class SetWriter {
   Statement add_card_;
 };
 
+// A card to count, with the rows it holds now, which a save removes.
+struct PendingCard {
+  std::string card_id;
+  std::size_t old_terms = 0;
+};
+
+// How many cards to count are found at a time: far fewer than a large project has, since a short
+// read counts only a few.
+constexpr std::int64_t kPendingBatch = 256;
+
 struct CountedCard {
   std::string card_id;
   std::int64_t revision = 0;
@@ -373,7 +383,6 @@ TermTotals TermCounts::lookup(
   // such as quarantine, still leave. Each with the rows it holds now, which a save removes. Found
   // in SQL, by index, so a call costs little more when nothing has changed.
   std::vector<std::pair<std::string, std::size_t>> gone;
-  std::vector<std::pair<std::string, std::size_t>> pending;
   {
     Statement read(
         db,
@@ -385,19 +394,24 @@ TermTotals TermCounts::lookup(
     while (read.step())
       gone.emplace_back(read.text(0), static_cast<std::size_t>(read.integer(1)));
   }
-  {
-    Statement read(
-        db,
-        "SELECT c.card_id, coalesce(s.terms, 0) FROM cards c "
-        "LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
-        "LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
-        "WHERE c.project_id = ?2 AND c.deleted_at IS NULL "
-        "AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0)) ORDER BY c.card_id;"
-    );
-    read.bind(1, set).bind(2, project_id);
-    while (read.step())
-      pending.emplace_back(read.text(0), static_cast<std::size_t>(read.integer(1)));
-  }
+  std::vector<PendingCard> pending;
+  Statement find_pending(
+      db,
+      "SELECT c.card_id, coalesce(s.terms, 0) FROM cards c "
+      "LEFT JOIN card_text_revisions r ON r.card_id = c.card_id "
+      "LEFT JOIN term_set_cards s ON s.set_id = ?1 AND s.card_id = c.card_id "
+      "WHERE c.project_id = ?2 AND c.deleted_at IS NULL AND c.card_id > ?3 "
+      "AND (s.card_id IS NULL OR s.revision != coalesce(r.revision, 0)) "
+      "ORDER BY c.card_id LIMIT ?4;"
+  );
+  // The next batch, after the last one's cards, so each is tried once a call.
+  const auto next_pending = [&] {
+    const std::string after = pending.empty() ? "" : pending.back().card_id;
+    pending.clear();
+    find_pending.bind(1, set).bind(2, project_id).bind(3, after).bind(4, kPendingBatch);
+    while (find_pending.step())
+      pending.push_back({find_pending.text(0), static_cast<std::size_t>(find_pending.integer(1))});
+  };
   // A save ends at chunk_ cards or chunk_terms_ rows removed and written, so each stays short.
   // Between saves and between cards, after at least one card, counting stops at the deadline or
   // when people's work is waiting, so a save waits at most one save of this.
@@ -431,60 +445,54 @@ TermTotals TermCounts::lookup(
     progressed = true;
   }
 
-  if (!pending.empty() && !dropped && !out_of_time) {
-    // FTS5 has no index on card_id: find each row once, then read it by rowid.
-    std::map<std::string, std::int64_t> rows;
-    {
-      Statement read(db, "SELECT rowid, card_id FROM cards_fts WHERE project_id = ?;");
-      read.bind(1, project_id);
-      while (read.step())
-        rows.emplace(read.text(1), read.integer(0));
-    }
+  if (!dropped && !out_of_time) next_pending();
+  if (!pending.empty()) {
     Statement current(db, "SELECT revision FROM card_text_revisions WHERE card_id = ?;");
-    Statement by_row(db, "SELECT card_id, title, body FROM cards_fts WHERE rowid = ?;");
-    Statement by_id(db, "SELECT title, body FROM cards_fts WHERE card_id = ? LIMIT 1;");
+    Statement indexed(
+        db,
+        "SELECT revision, search_row FROM card_text_revisions WHERE card_id = ?;"
+    );
+    Statement by_row(db, "SELECT title, body FROM cards_fts WHERE rowid = ? AND card_id = ?;");
     Statement still_live(
         db,
         "SELECT 1 FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS NULL;"
     );
     std::size_t i = 0;
-    while (i < pending.size() && !out_of_time && !dropped) {
+    while (!out_of_time && !dropped) {
+      if (i == pending.size()) {
+        next_pending();
+        i = 0;
+        if (pending.empty()) break;
+      }
       std::vector<CountedCard> chunk;
       std::size_t chunk_terms = 0;
       for (; i < pending.size() && chunk.size() < chunk_ && chunk_terms < chunk_terms_; ++i) {
-        if ((i > 0 || progressed) && (std::chrono::steady_clock::now() >= deadline ||
-                                      holder::platform::user_work_waiting())) {
+        if (past_deadline()) {
           out_of_time = true;
           break;
         }
-        CountedCard card{pending[i].first, 0, pending[i].second, {}};
-        // The revision before the text: text newer than its revision is recounted next time,
-        // never the other way round.
-        card.revision = revision(current, card.card_id);
-        std::string title;
+        CountedCard card{pending[i].card_id, 0, pending[i].old_terms, {}};
+        // The revision and its row together, before the text: when a save replaces the row
+        // meanwhile, the revision moves too, and the card is left for the next read.
+        std::int64_t row = 0;
+        indexed.bind(1, card.card_id);
+        if (indexed.step()) {
+          card.revision = indexed.integer(0);
+          row = indexed.integer(1);
+        }
+        indexed.reset();
+        std::string title; // Never indexed: no text is no terms.
         std::string body;
-        bool found = false;
-        if (const auto row = rows.find(card.card_id); row != rows.end()) {
-          by_row.bind(1, row->second);
-          if (by_row.step() && by_row.text(0) == card.card_id) {
-            title = by_row.text(1);
-            body = by_row.text(2);
-            found = true;
-          }
-          by_row.reset();
+        by_row.bind(1, row).bind(2, card.card_id);
+        if (by_row.step()) {
+          title = by_row.text(0);
+          body = by_row.text(1);
         }
-        if (!found) {
-          // Rewritten since the rows were found, or never indexed: no text is no terms.
-          by_id.bind(1, card.card_id);
-          if (by_id.step()) {
-            title = by_id.text(0);
-            body = by_id.text(1);
-          }
-          by_id.reset();
-        }
+        by_row.reset();
         card.terms = count(title, body);
         chunk_terms += card.old_terms + card.terms.size();
         chunk.push_back(std::move(card));
+        progressed = true;
       }
       // Stopped before counting a card: nothing to write, so no write lock to take.
       if (chunk.empty()) break;
@@ -553,7 +561,11 @@ std::optional<IndexedCardText> indexed_card_text(
   live.bind(1, card_id).bind(2, project_id);
   if (!live.step()) return std::nullopt;
   IndexedCardText out{live.text(0), {}, 0};
-  Statement row(handle, "SELECT title, body FROM cards_fts WHERE card_id = ? LIMIT 1;");
+  Statement row(
+      handle,
+      "SELECT title, body FROM cards_fts WHERE card_id = ?1 AND rowid = "
+      "(SELECT search_row FROM card_text_revisions WHERE card_id = ?1);"
+  );
   row.bind(1, card_id);
   if (row.step()) out = {row.text(0), row.text(1), 0};
   Statement current(handle, "SELECT revision FROM card_text_revisions WHERE card_id = ?;");

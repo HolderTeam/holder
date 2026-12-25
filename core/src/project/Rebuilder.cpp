@@ -210,6 +210,12 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   );
   exec_delete_project(
       db_.handle(),
+      "UPDATE card_text_revisions SET search_row = NULL "
+      "WHERE card_id IN (SELECT card_id FROM cards_fts WHERE project_id = ?);",
+      project.project_id
+  );
+  exec_delete_project(
+      db_.handle(),
       "DELETE FROM cards_fts WHERE project_id = ?;",
       project.project_id
   );

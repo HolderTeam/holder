@@ -730,3 +730,28 @@ TEST_CASE(
       Catch::Matchers::ContainsSubstring("Unsupported schema version")
   );
 }
+
+TEST_CASE("migrate_to_latest records each card's row in v19 card search", "[migrations]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  holder::platform::Migrations::ensure_schema(db, find_schema_sql());
+  db.exec("ALTER TABLE card_text_revisions DROP COLUMN search_row;"
+          "INSERT INTO cards_fts(rowid, card_id, project_id, title, body, tags) VALUES"
+          "(7, 'saved', 'project', 'Saved', 'Compost heap', ''),"
+          "(9, 'never', 'project', 'Never saved', 'Compost bin', '');"
+          "INSERT INTO card_text_revisions(card_id, revision) VALUES('saved', 3), ('gone', 2);"
+          "UPDATE schema_version SET version = 19;");
+
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  db.exec("CREATE TABLE expected AS SELECT 'saved' AS card_id, 3 AS revision, 7 AS search_row "
+          "UNION ALL SELECT 'never', 0, 9 UNION ALL SELECT 'gone', 2, NULL;"
+          "CREATE TABLE wrong(x CHECK(x = 0));"
+          "INSERT INTO wrong SELECT count(*) FROM (SELECT * FROM expected EXCEPT "
+          "SELECT card_id, revision, search_row FROM card_text_revisions);");
+
+  // The next save replaces the row rather than adding one.
+  holder::index::FtsIndexer index(db);
+  index.upsert_card("saved", "project", "Saved", "Leaf mould", {});
+  db.exec("INSERT INTO wrong SELECT count(*) - 2 FROM cards_fts;");
+}

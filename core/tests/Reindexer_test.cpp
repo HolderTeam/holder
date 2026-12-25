@@ -260,3 +260,25 @@ TEST_CASE("A reindex that fails keeps the index it would have replaced", "[reind
   // Rolled back as a whole: the stale row survives, and nothing was emptied.
   CHECK(count_table(db, "cards_fts") == 2001);
 }
+
+TEST_CASE("A save after a reindex replaces the card's row", "[reindex]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
+          "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);"
+          "INSERT INTO cards(card_id, project_id, title, rel_path, sort_key, created_at, "
+          "updated_at) VALUES('card-1', 'proj-1', 'Title', 'cards/aa/bb/card-1.md', 0.0, 1, 1);"
+          // Rows under another number, as a rebuilt index has.
+          "INSERT INTO cards_fts(rowid, card_id, project_id, title, body) "
+          "VALUES(40, 'other', 'proj-1', 'Gone', 'stale');");
+  holder::index::Reindexer(db).run();
+  REQUIRE(count_table(db, "cards_fts") == 1);
+
+  holder::index::FtsIndexer fts(db);
+  fts.upsert_card("card-1", "proj-1", "Title", "Compost", {});
+  CHECK(count_table(db, "cards_fts") == 1);
+  fts.delete_card("card-1");
+  CHECK(count_table(db, "cards_fts") == 0);
+}
