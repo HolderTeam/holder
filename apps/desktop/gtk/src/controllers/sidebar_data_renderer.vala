@@ -16,6 +16,7 @@ internal class SidebarDataRenderer : Object {
     public void apply(Gee.ArrayList<Project> projects,
                       Gee.ArrayList<CardSummary> cards,
                       Gee.ArrayList<AiThreadSummary> ai_threads) {
+        Project.number_same_names(projects);
         if (!projects_equal(project_store, projects)) {
             project_store.remove_all();
             foreach (var project in projects) {
@@ -49,7 +50,7 @@ internal class SidebarDataRenderer : Object {
                 return false; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: strongly typed store/list defensive guard
             }
             if (existing.project_id != incoming.project_id
-                || existing.name != incoming.name
+                || existing.label != incoming.label
                 || existing.privacy_mode != incoming.privacy_mode
                 || existing.root_path != incoming.root_path
                 || existing.git_remote_url != incoming.git_remote_url

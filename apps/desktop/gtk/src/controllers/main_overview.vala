@@ -51,7 +51,7 @@ internal class MainOverviewController : Object {
 
         owner.set_editor_view_state(build_project_overview_text(selected, card_count, resources_text, thread_count), false);
         owner.show_editor_requested();
-        owner.window_title_changed(selected.name);
+        owner.window_title_changed(selected.label);
         owner.status_changed("Loaded project overview");
     }
 

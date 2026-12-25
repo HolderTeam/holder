@@ -53,7 +53,7 @@ public class SidebarPane : Object {
             var list_item = (Gtk.ListItem) item;
             var project = list_item.get_item() as Project;
             var label = list_item.get_child() as Gtk.Label;
-            label.set_text(project != null ? project.name : "");
+            label.set_text(project != null ? project.label : "");
         });
 
         var project_list = new Gtk.ListView(project_selection, project_factory);
@@ -65,6 +65,12 @@ public class SidebarPane : Object {
         project_scroll.set_vexpand(false);
         project_scroll.set_child(project_list);
         box.append(project_scroll);
+
+        var open_shared = new Gtk.Button.with_label("Open Shared Project…") { halign = Gtk.Align.START };
+        open_shared.set_tooltip_text("Open a project file that someone sent you");
+        open_shared.set_action_name("win.open-shared-project");
+        open_shared.add_css_class("flat");
+        box.append(open_shared);
 
         threads_title = new Gtk.Label("AI Threads") { xalign = 0.0f };
         threads_title.add_css_class("heading");

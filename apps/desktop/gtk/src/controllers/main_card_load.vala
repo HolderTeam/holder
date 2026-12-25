@@ -103,7 +103,7 @@ internal class MainCardLoadController : Object {
         }
         owner.current_card = null;
         owner.set_editor_view_state("This card could not be loaded.", false);
-        if (owner.current_project != null) owner.window_title_changed(((!) owner.current_project).name);
+        if (owner.current_project != null) owner.window_title_changed(((!) owner.current_project).label);
     }
 }
 

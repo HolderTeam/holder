@@ -3,6 +3,11 @@ namespace HolderLinux {
 public class Project : Object {
     public string project_id { get; construct; }
     public string name { get; set; }
+    // What to call it on screen: its name, with a number when another project here has the same one.
+    public string label {
+        owned get { return number > 1 ? "%s (%d)".printf(name, number) : name; }
+    }
+    private int number = 1;
     public string privacy_mode { get; construct; }
     public string root_path { get; construct; }
     public string? git_remote_url { get; set construct; }
@@ -34,6 +39,28 @@ public class Project : Object {
             created_at: created_at,
             updated_at: updated_at
         );
+    }
+
+    // Tells projects with the same name apart. The one that has been here longest keeps the plain
+    // name, so that opening someone else's doesn't rename your own.
+    public static void number_same_names(Gee.Collection<Project> projects) {
+        var oldest_first = new Gee.ArrayList<Project>();
+        oldest_first.add_all(projects);
+        oldest_first.sort((a, b) => {
+            if (a.created_at != b.created_at) return a.created_at < b.created_at ? -1 : 1;
+            return strcmp(a.project_id, b.project_id);
+        });
+        var taken = new Gee.HashSet<string>();
+        foreach (var project in oldest_first) taken.add(project.name.casefold());
+        var seen = new Gee.HashSet<string>();
+        foreach (var project in oldest_first) {
+            project.number = 1;
+            if (seen.add(project.name.casefold())) continue;
+            // Not a number that would make it look like yet another project.
+            do {
+                project.number++;
+            } while (!taken.add(project.label.casefold()));
+        }
     }
 }
 

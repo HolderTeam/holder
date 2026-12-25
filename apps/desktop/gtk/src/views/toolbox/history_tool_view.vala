@@ -260,7 +260,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     public ToolScopeSnapshot get_scope_snapshot(Project? selected_project,
                                                  CardSummary? selected_card) {
         var project_id = selected_project != null ? selected_project.project_id : null;
-        var project_label = selected_project != null ? selected_project.name : "Projects";
+        var project_label = selected_project != null ? selected_project.label : "Projects";
         var card_id = selected_card != null ? selected_card.card_id : null;
         var card_label = selected_card != null ? selected_card.title : "Select a card";
         var mode = selected_card != null ? ToolScopeMode.CARD_FOCUS : ToolScopeMode.PROJECT_ROOT;

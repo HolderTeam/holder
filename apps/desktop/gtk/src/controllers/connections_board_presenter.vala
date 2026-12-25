@@ -33,7 +33,7 @@ public class ConnectionsBoardPresenter : Object {
             return controller.ellipsize_title(selected_card.title);
         }
         if (selected_project != null) {
-            return controller.ellipsize_title(selected_project.name);
+            return controller.ellipsize_title(selected_project.label);
         }
         return "Relations";
     }
@@ -67,7 +67,7 @@ public class ConnectionsBoardPresenter : Object {
         foreach (var project in projects) {
             nodes.add(new ConnectionsBoardNode(
                 "project:%s".printf(project.project_id),
-                controller.ellipsize_title(project.name),
+                controller.ellipsize_title(project.label),
                 project.updated_at,
                 project.root_card_count
             ));

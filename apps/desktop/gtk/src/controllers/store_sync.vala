@@ -8,6 +8,7 @@ internal class StoreSyncController : Object {
     }
 
     public void replace_projects(Gee.ArrayList<Project> projects) {
+        Project.number_same_names(projects);
         owner.project_store.remove_all();
         foreach (var project in projects) {
             owner.project_store.append(project);

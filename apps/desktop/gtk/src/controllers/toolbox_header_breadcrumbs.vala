@@ -40,8 +40,8 @@ internal class ToolboxHeaderBreadcrumbs { // LCOV_EXCL_LINE: declaration-only co
         string tool_name = page_title != null && page_title.strip().length > 0
             ? (!) page_title
             : DEFAULT_TOOL_LABEL;
-        string project_name = selected_project != null && selected_project.name.strip().length > 0
-            ? selected_project.name
+        string project_name = selected_project != null && selected_project.label.strip().length > 0
+            ? selected_project.label
             : "(none)";
         string card_name = selected_card != null &&
             (selected_project == null || selected_card.project_id == selected_project.project_id) &&

@@ -684,7 +684,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             new DateTime.now_utc().to_unix()
         );
         git_configured_web_url = presentation.web_url;
-        git_configured_project_label.set_text("Project: %s".printf(project.name));
+        git_configured_project_label.set_text("Project: %s".printf(project.label));
         git_configured_repository_label.set_text(presentation.repository_text);
         git_configured_remote_label.set_text(presentation.remote_url);
         git_configured_status_label.set_text(presentation.status_text);
