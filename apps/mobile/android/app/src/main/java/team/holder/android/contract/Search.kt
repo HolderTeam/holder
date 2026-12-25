@@ -171,6 +171,32 @@ data class CardKeyphrases(
     val keyphrases: List<CardKeyphrase>,
 )
 
+/** Another live card in the project that shares telling words with the card. */
+data class SimilarCard(
+    /** The similar card. */
+    val card: CardSummary,
+    /** How similar the two cards' words are, above 0 and at most 1: the cosine of their word counts, rarer words weighing more. The same whichever of the two is asked about. */
+    val score: Double,
+    /** Up to five words the two share, as the card asked about writes them, those that counted most first. Never only stopwords. */
+    val shared: List<String>,
+)
+
+/** Cards similar to one card, best first. */
+data class SimilarCards(
+    /** The primary subtag the cards were tokenised with, or null for none. */
+    val language: String? = null,
+    /** Holder's version of finding similar cards. Raised when the same cards may give another answer. */
+    val version: Int,
+    /** How many live cards the project has, as term statistics report it. */
+    val liveCards: Long,
+    /** How many of them could be found, and rarity was measured across, as term statistics report it. */
+    val countedCards: Long,
+    /** Whether every live card was counted and nothing stopped the comparison early. When false, ask again. It doesn't promise that no closer card exists. */
+    val complete: Boolean,
+    /** The similar cards, highest score first; equal scores by card ID. */
+    val cards: List<SimilarCard>,
+)
+
 /** A tag the project already uses that the card's text mentions. */
 data class SuggestedTag(
     /** The tag, in full, such as garden/roses. */
@@ -248,6 +274,20 @@ data class CardKeyphrasesRequest(
     /** The most words in a phrase. */
     val maxWords: Int = 3,
     /** How long to spend counting the project's cards that changed, as get_term_statistics does, in milliseconds. At least one card is counted, and a call may pass its budget by one card's counting and one save. A caller that must keep other writes waiting briefly, such as Android's save lane, asks for short reads in turn. With 0, nothing is counted and nothing is written, for a caller that may not write: counts that are behind, or were never made, are incomplete. */
+    val budgetMs: Int = 2000,
+)
+
+/** A card to find similar cards to, within its project. */
+data class SimilarCardsRequest(
+    /** The card's project. */
+    val projectId: String,
+    /** The card. */
+    val cardId: String,
+    /** The card's language, or null to read it without one. Required: the caller chooses. */
+    val language: String? = null,
+    /** The most cards to return. */
+    val limit: Int = 10,
+    /** How long to spend counting the project's changed cards, in milliseconds, as get_card_keyphrases does: with 0, nothing is counted and nothing is written. Comparing cards isn't budgeted, but stops early while people's work is waiting. */
     val budgetMs: Int = 2000,
 )
 
@@ -350,6 +390,19 @@ object Search {
         contextHandle: Long,
         request: CardKeyphrasesRequest,
     ): CardKeyphrases
+
+    /**
+     * Find cards similar to a card among its project's cards.
+     * Compares the words and numbers in cards' titles and bodies, as get_term_statistics counts
+     * them, words rarer in the project weighing more. Tags listed in a card's front matter don't
+     * count. Every card returned shares a telling word with this one, but they are not promised
+     * to be the most similar in the project: in a large one, a closer card may be missed. How
+     * cards are found may change between versions. A missing or trashed card is not found.
+     */
+    external fun findSimilarCards(
+        contextHandle: Long,
+        request: SimilarCardsRequest,
+    ): SimilarCards
 
     /**
      * Suggest tags and links for a card from its project's own tags and card titles.

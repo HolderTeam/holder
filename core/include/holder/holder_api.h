@@ -1199,6 +1199,19 @@ typedef struct holder_card_keyphrases_request {
                     NULL for the default, 2000. */
 } holder_card_keyphrases_request;
 
+/* A card to find similar cards to, within its project. */
+typedef struct holder_similar_cards_request {
+  const char* project_id; /* The card's project. */
+  const char* card_id; /* The card. */
+  const char* language; /* The card's language, or null to read it without one. Required: the caller
+                           chooses. May be NULL. */
+  const int32_t* limit; /* The most cards to return. NULL for the default, 10. */
+  const int32_t* budget_ms; /* How long to spend counting the project's changed cards, in
+                               milliseconds, as get_card_keyphrases does: with 0, nothing is counted
+                               and nothing is written. Comparing cards isn't budgeted, but stops
+                               early while people's work is waiting. NULL for the default, 2000. */
+} holder_similar_cards_request;
+
 /* A card to suggest tags and links for, from its project's own vocabulary. */
 typedef struct holder_card_connections_request {
   const char* project_id; /* The card's project. */
@@ -3032,6 +3045,36 @@ typedef struct holder_card_keyphrases {
                     ask again for rarity across more of the project. */
   holder_card_keyphrase_list keyphrases; /* The phrases, best first; equal scores in text order. */
 } holder_card_keyphrases;
+
+/* Another live card in the project that shares telling words with the card. */
+typedef struct holder_similar_card {
+  holder_card_summary card; /* The similar card. */
+  double score; /* How similar the two cards' words are, above 0 and at most 1: the cosine of their
+                   word counts, rarer words weighing more. The same whichever of the two is asked
+                   about. */
+  holder_string_list shared; /* Up to five words the two share, as the card asked about writes them,
+                                those that counted most first. Never only stopwords. */
+} holder_similar_card;
+
+typedef struct holder_similar_card_list {
+  const holder_similar_card* items;
+  size_t count;
+} holder_similar_card_list;
+
+/* Cards similar to one card, best first. */
+typedef struct holder_similar_cards {
+  const char* language; /* The primary subtag the cards were tokenised with, or null for none. May
+                           be NULL. */
+  int32_t version; /* Holder's version of finding similar cards. Raised when the same cards may give
+                      another answer. */
+  int64_t live_cards; /* How many live cards the project has, as term statistics report it. */
+  int64_t counted_cards; /* How many of them could be found, and rarity was measured across, as term
+                            statistics report it. */
+  bool complete; /* Whether every live card was counted and nothing stopped the comparison early.
+                    When false, ask again. It doesn't promise that no closer card exists. */
+  holder_similar_card_list
+      cards; /* The similar cards, highest score first; equal scores by card ID. */
+} holder_similar_cards;
 
 /* How it was found: vocabulary, by matching the card's words against the project's tags. */
 typedef enum holder_suggested_tag_found_by {
@@ -5162,6 +5205,22 @@ int holder_get_card_keyphrases(
     const holder_card_keyphrases_request* request,
     holder_arena* arena,
     const holder_card_keyphrases** out_card_keyphrases,
+    holder_error** out_error
+);
+
+/* Find cards similar to a card among its project's cards.
+ * Compares the words and numbers in cards' titles and bodies, as get_term_statistics counts
+ * them, words rarer in the project weighing more. Tags listed in a card's front matter don't
+ * count. Every card returned shares a telling word with this one, but they are not promised
+ * to be the most similar in the project: in a large one, a closer card may be missed. How
+ * cards are found may change between versions. A missing or trashed card is not found.
+ * Errors: HOLDER_ERROR_NOT_FOUND.
+ */
+int holder_find_similar_cards(
+    holder_context* context,
+    const holder_similar_cards_request* request,
+    holder_arena* arena,
+    const holder_similar_cards** out_similar_cards,
     holder_error** out_error
 );
 

@@ -20,6 +20,8 @@ from .models import (
     SearchMessage,
     SearchPdfMatch,
     SearchResource,
+    SimilarCards,
+    SimilarCardsRequest,
     TermStatistics,
     TermStatisticsRequest,
 )
@@ -110,6 +112,21 @@ def register(contract: Contract) -> None:
         counts for more the rarer it is across the project's cards, by term statistics: a word
         on every card says little about this one. Rarity covers the cards counted so far, as
         get_term_statistics counts them. A missing or trashed card is not found.
+        """
+
+    @contract.route("POST", "/search/similar-cards",
+                    authority=ProjectAuthority("read", project_argument="request.project_id"), errors=[NotFound],
+                    mcp=McpTool(description_note="Finds similar cards, not necessarily the closest ones."))
+    def find_similar_cards(
+        request: Annotated[SimilarCardsRequest, Body()],
+    ) -> SimilarCards:
+        """Find cards similar to a card among its project's cards.
+
+        Compares the words and numbers in cards' titles and bodies, as get_term_statistics counts
+        them, words rarer in the project weighing more. Tags listed in a card's front matter don't
+        count. Every card returned shares a telling word with this one, but they are not promised
+        to be the most similar in the project: in a large one, a closer card may be missed. How
+        cards are found may change between versions. A missing or trashed card is not found.
         """
 
     @contract.route("POST", "/search/card-connections",

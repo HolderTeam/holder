@@ -844,6 +844,7 @@ contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
 contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value);
+contract::SimilarCardsRequest from_c(const holder_similar_cards_request& value);
 contract::CardConnectionsRequest from_c(const holder_card_connections_request& value);
 contract::Span from_c(const holder_span& value);
 contract::Segmentation from_c(const holder_segmentation& value);
@@ -1297,6 +1298,12 @@ holder_card_keyphrase_list to_c_list(
     const std::vector<contract::CardKeyphrase>& values
 );
 holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases& value);
+holder_similar_card to_c(holder_arena* arena, const contract::SimilarCard& value);
+holder_similar_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SimilarCard>& values
+);
+holder_similar_cards to_c(holder_arena* arena, const contract::SimilarCards& value);
 holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& value);
 holder_suggested_tag_list to_c_list(
     holder_arena* arena,
@@ -3298,6 +3305,35 @@ holder_card_keyphrases to_c(holder_arena* arena, const contract::CardKeyphrases&
   return out;
 }
 
+holder_similar_card to_c(holder_arena* arena, const contract::SimilarCard& value) {
+  holder_similar_card out{};
+  out.card = to_c(arena, value.card);
+  out.score = value.score;
+  out.shared = copy_strings(arena, value.shared);
+  return out;
+}
+
+holder_similar_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::SimilarCard>& values
+) {
+  auto* items = make<holder_similar_card>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_similar_cards to_c(holder_arena* arena, const contract::SimilarCards& value) {
+  holder_similar_cards out{};
+  out.language = copy_text(arena, value.language);
+  out.version = value.version;
+  out.live_cards = value.live_cards;
+  out.counted_cards = value.counted_cards;
+  out.complete = value.complete;
+  out.cards = to_c_list(arena, value.cards);
+  return out;
+}
+
 holder_suggested_tag to_c(holder_arena* arena, const contract::SuggestedTag& value) {
   holder_suggested_tag out{};
   out.tag = copy(arena, value.tag);
@@ -4594,6 +4630,21 @@ contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& val
   out.budget_ms =
       (value.budget_ms
            ? in_range<std::int32_t>(*value.budget_ms, "card_keyphrases_request.budget_ms", 0, 2000)
+           : std::int32_t{2000});
+  return out;
+}
+
+contract::SimilarCardsRequest from_c(const holder_similar_cards_request& value) {
+  contract::SimilarCardsRequest out;
+  out.project_id = text(value.project_id, "similar_cards_request.project_id", 1, SIZE_MAX);
+  out.card_id = text(value.card_id, "similar_cards_request.card_id", 1, SIZE_MAX);
+  out.language = optional_text(value.language, "similar_cards_request.language", 1, SIZE_MAX);
+  out.limit =
+      (value.limit ? in_range<std::int32_t>(*value.limit, "similar_cards_request.limit", 1, 50)
+                   : std::int32_t{10});
+  out.budget_ms =
+      (value.budget_ms
+           ? in_range<std::int32_t>(*value.budget_ms, "similar_cards_request.budget_ms", 0, 2000)
            : std::int32_t{2000});
   return out;
 }
@@ -7816,6 +7867,25 @@ int holder_get_card_keyphrases(
     auto* out = make<holder_card_keyphrases>(arena);
     *out = to_c(arena, contract::get_card_keyphrases(*context, request_value));
     *out_card_keyphrases = out;
+  });
+}
+
+int holder_find_similar_cards(
+    holder_context* context,
+    const holder_similar_cards_request* request,
+    holder_arena* arena,
+    const holder_similar_cards** out_similar_cards,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_similar_cards != nullptr, "out_similar_cards must not be null");
+    *out_similar_cards = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_similar_cards>(arena);
+    *out = to_c(arena, contract::find_similar_cards(*context, request_value));
+    *out_similar_cards = out;
   });
 }
 

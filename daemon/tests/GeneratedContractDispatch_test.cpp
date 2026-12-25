@@ -503,6 +503,10 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
   context.invoke("get_card_keyphrases");
   return {};
 }
+SimilarCards find_similar_cards(holder_context& context, const SimilarCardsRequest&) {
+  context.invoke("find_similar_cards");
+  return {};
+}
 CardConnections suggest_card_connections(holder_context& context, const CardConnectionsRequest&) {
   context.invoke("suggest_card_connections");
   return {};
@@ -699,6 +703,17 @@ TEST_CASE(
       {"get_card_keyphrases",
        "POST",
        "/search/card-keyphrases",
+       "{\"project_id\":\"a\",\"card_id\":\"b\",\"language\":\"en\"}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+       }},
+      {"find_similar_cards",
+       "POST",
+       "/search/similar-cards",
        "{\"project_id\":\"a\",\"card_id\":\"b\",\"language\":\"en\"}",
        {
            {"not_found",
