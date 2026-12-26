@@ -1,0 +1,77 @@
+#pragma once
+
+#include "git/GitOps.h"
+#include "model/Project.h"
+#include "platform/Db.h"
+
+#include <nlohmann/json.hpp>
+
+#include <string>
+#include <vector>
+
+// Home: the one project that is private to a person. Two things say which project that is:
+//
+// - The mark, .holder/home/home.json, is part of the project, so it syncs and outlasts renames and
+//   database rebuilds. It is encrypted, like everything in Home. A project that has it is never
+//   shared.
+// - This device's own note, .git/holder-home, never leaves the device. Only a project with it is
+//   this device's Home, and only that one may be given anything private. The mark isn't enough:
+//   anyone who shares a project could put one in it, to be given what Home holds.
+namespace holder::home {
+
+inline constexpr const char* kHomeDir = ".holder/home";
+inline constexpr const char* kHomeMarkPath = ".holder/home/home.json";
+inline constexpr const char* kThisDevicesHomePath = ".git/holder-home";
+
+// Whether a project path holds something private to Home.
+bool is_home_path(const std::string& relative_path);
+
+// Whether this is the Home of this device.
+bool is_home(const holder::model::Project& project);
+
+// Whether this is a Home: this device's, or one another device made.
+bool is_any_home(const holder::model::Project& project);
+
+// Makes an encrypted project this device's Home: commits the mark, then leaves the device's note.
+void make_home(holder::git::GitOps& git, const holder::model::Project& project);
+
+// Run at startup, on a device that has projects. An existing Home gets the mark if it lost it. A
+// device from before there was a mark gives it to the project called "Home", but only one that is
+// encrypted and that nobody else can have: never synced, no other devices, not opened from a file.
+// Otherwise it is an ordinary project, and the device goes without a Home. Never throws for a
+// project that can't be changed now; the next start tries again.
+void settle_home(holder::platform::Db& db, holder::git::GitOps& git);
+
+struct HomeRecord {
+  std::string id;
+  nlohmann::json body;
+};
+
+struct HomeRecords {
+  std::vector<HomeRecord> records; // By ID.
+  // The IDs of those that can't be read, so that nobody takes them for missing.
+  std::vector<std::string> unreadable;
+};
+
+// Home's private records, one encrypted file each: .holder/home/<kind>/<id>.json. Records changed
+// on two devices merge like other files (sync/ProjectFileMerge.h), so [body] is an object that
+// keeps the fields it doesn't know, with an "updated_at". Both names are visible on a Git server;
+// the text isn't. They are lowercase letters, digits and hyphens.
+HomeRecords list_home_records(const holder::model::Project& home, const std::string& kind);
+// Only for this device's Home, once it has pulled. Commits, unless nothing changes.
+void put_home_record(
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    const std::string& kind,
+    const std::string& id,
+    nlohmann::json body
+);
+// False when there was none.
+bool remove_home_record(
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    const std::string& kind,
+    const std::string& id
+);
+
+} // namespace holder::home

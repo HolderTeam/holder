@@ -265,6 +265,7 @@ set(HOLDER_CORE_SOURCES
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
+  src/home/Home.cpp
   src/project/ProjectPaths.cpp
   src/project/ProjectManifest.cpp
   src/project/ProjectImport.cpp

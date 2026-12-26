@@ -15,7 +15,7 @@ public class RecoveryController : Object {
             throw new IOError.FAILED("API client not connected.");
         }
 
-        var exported = yield api.export_project_recovery_token(project_id, pin);
+        var exported = yield api.export_project_recovery_token(project_id, pin, "recover");
         if (exported.recovery_token == null || exported.recovery_token.strip().length == 0) {
             throw new IOError.FAILED("Empty recovery token payload.");
         }

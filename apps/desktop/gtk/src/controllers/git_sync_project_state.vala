@@ -62,7 +62,7 @@ internal class GitSyncProjectState : Object {
     }
 
     public static Project project_snapshot_with_remote(Project source, string? remote_url) {
-        return new Project(
+        var copy = new Project(
             source.project_id,
             source.name,
             source.privacy_mode,
@@ -74,6 +74,9 @@ internal class GitSyncProjectState : Object {
             source.card_count,
             source.root_card_count
         );
+        copy.is_home = source.is_home;
+        copy.can_be_shared = source.can_be_shared;
+        return copy;
     }
 }
 

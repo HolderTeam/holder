@@ -41,6 +41,12 @@ enum class RecoverySnapshotRestorePrivacyMode(val value: String) {
     PLAIN("plain"),
 }
 
+/** Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its owner keeps, to open the project again on a device of their own. */
+enum class RecoveryTokenExportRequestPurpose(val value: String) {
+    SHARE("share"),
+    RECOVER("recover"),
+}
+
 /** A card's link, as a snapshot holds it. */
 data class RecoverySnapshotLink(
     /** What the link points at. Restore keeps links to cards and resources and drops the rest. */
@@ -227,15 +233,17 @@ data class RecoverySnapshotRestore(
     val commitMessage: String,
 )
 
-/** PIN used to wrap the project key. */
+/** PIN used to wrap the project key, and who the file is for. */
 data class RecoveryTokenExportRequest(
     /** User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
+    /** Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its owner keeps, to open the project again on a device of their own. */
+    val purpose: RecoveryTokenExportRequestPurpose = RecoveryTokenExportRequestPurpose.SHARE,
 )
 
 /** PIN and recovery key message to restore. */
 data class RecoveryTokenImportRequest(
-    /** User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds no key. */
+    /** PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
     /** A Holder Message (.holder) of type recovery.key. */
     val recoveryToken: String,
@@ -305,7 +313,7 @@ object Recovery {
      * any user or password in it.
      * A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another
      * device with access to that remote can add the project. A plain project without a remote is InvalidArgument, as
-     * is an encrypted project with an empty PIN.
+     * is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
      */
     external fun exportProjectRecoveryToken(
         contextHandle: Long,

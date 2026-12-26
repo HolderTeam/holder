@@ -500,7 +500,9 @@ Project create_project(holder_context& context, const NewProject& request) {
                                                                        : ProjectPrivacyMode::EncryptedGit,
                   std::nullopt,
                   request.created_at.value_or(1793000600),
-                  request.updated_at.value_or(request.created_at.value_or(1793000600))};
+                  request.updated_at.value_or(request.created_at.value_or(1793000600)),
+                  false,
+                  true};
   context.projects.push_back(project);
   return project;
 }

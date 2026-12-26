@@ -22,6 +22,19 @@ class HolderModelTest {
     }
 
     @Test
+    fun home_isTheMarkedProjectElseOneOfThatName() {
+        val named = HolderProject("a", "Home", null, "plain")
+        val work = HolderProject("b", "Work", null, "plain")
+        val marked = HolderProject("c", "My things", null, "encrypted_git", isHome = true, canBeShared = false)
+
+        assertEquals(marked, listOf(named, work, marked).home())
+        assertEquals(listOf(marked, named, work), listOf(named, work, marked).homeFirst())
+        assertEquals(listOf(named, work), listOf(work, named).homeFirst())
+        assertNull(listOf(work).home())
+        assertEquals(listOf(work), listOf(work).homeFirst())
+    }
+
+    @Test
     fun card_preservesNullableParentAndUsesValueEquality() {
         val card = HolderCard(
             cardId = "card-1",

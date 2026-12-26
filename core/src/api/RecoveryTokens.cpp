@@ -6,6 +6,7 @@
 #include "capi/Context.h"
 #include "git/GitOps.h"
 #include "git/RepoSyncMetrics.h"
+#include "home/Home.h"
 #include "message/HolderMessage.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -251,6 +252,9 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
 ) {
   return with_recovery_errors([&] {
     const auto project = find_project(context.db, project_id);
+    if (request.purpose == RecoveryTokenExportRequestPurpose::Share &&
+        holder::home::is_any_home(project))
+      throw Conflict(std::string(HOME_IS_PRIVATE));
     if (project.privacy_mode != "encrypted_git") {
       // Nothing secret to protect, so no PIN; without a remote there'd be nothing to fetch.
       if (!project.git_remote_url || project.git_remote_url->empty())

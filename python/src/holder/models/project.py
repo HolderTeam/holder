@@ -35,6 +35,7 @@ from ..generated.models import (
     PrivacyMode,
     ProjectUpdate,
     RecoveryTokenExportRequest,
+    RecoveryTokenExportRequestPurpose,
     RecoveryTokenImportRequest,
 )
 from ..generated.types import UNSET, Unset
@@ -266,6 +267,8 @@ class Project:
     privacy_mode: PrivacyMode
     created_at: int
     updated_at: int
+    is_home: bool
+    can_be_shared: bool
     git_remote_url: str | None
     git_provider: str | None
     project_key_id: str | None
@@ -407,6 +410,7 @@ class Project:
     def export_recovery_token(self, *, pin: str) -> str:
         """Export the project's key as a recovery key message, the text of a .holder file.
 
+        It is for opening the project again on a device of your own. Never give a Home's to anyone.
         Keep the returned message and PIN private; it is not cached here.
         """
         if not isinstance(pin, str) or not pin:
@@ -414,7 +418,9 @@ class Project:
         data = self._holder._call(
             post_projects_project_id_recovery_token_export,
             self.id,
-            body=RecoveryTokenExportRequest(pin=pin),
+            body=RecoveryTokenExportRequest(
+                pin=pin, purpose=RecoveryTokenExportRequestPurpose.RECOVER
+            ),
             write=True,
         )
         if data.project_id != self.id:

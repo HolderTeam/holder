@@ -127,6 +127,8 @@ class Project(TypedDict):
     project_key_id: str | None
     created_at: int
     updated_at: int
+    is_home: bool
+    can_be_shared: bool
 
 
 class ProjectUpdate(TypedDict):

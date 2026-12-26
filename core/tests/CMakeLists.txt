@@ -167,6 +167,7 @@ add_executable(holder_core_tests
   CardStoreFsFailure_test.cpp
   Cascade_test.cpp
   DefaultProject_test.cpp
+  Home_test.cpp
   Db_test.cpp
   FsAdapterFailure_test.cpp
   FtsIndexer_test.cpp

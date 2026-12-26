@@ -43,7 +43,7 @@ private void test_parse_projects_full_and_defaults() {
     var root = parse_json_object(
         "{\"data\":[" +
         "{\"project_id\":\"p1\",\"name\":\"Project One\",\"privacy_mode\":\"encrypted_git\",\"root_path\":\"/tmp/p1\",\"created_at\":11,\"updated_at\":12,\"git_remote_url\":\"git@example/repo.git\",\"card_count\":7,\"root_card_count\":3}," +
-        "{\"project_id\":\"p2\",\"name\":\"Project Two\"}," +
+        "{\"project_id\":\"p2\",\"name\":\"Project Two\",\"is_home\":true,\"can_be_shared\":false}," +
         "{\"project_id\":\"p3\",\"name\":\"Project Three\"}" +
         "]}"
     );
@@ -67,6 +67,8 @@ private void test_parse_projects_full_and_defaults() {
     assert(p1.git_remote_url == "git@example/repo.git");
     assert(p1.card_count == 7);
     assert(p1.root_card_count == 3);
+    assert(!p1.is_home && p1.can_be_shared);
+    assert(projects[1].is_home && !projects[1].can_be_shared);
     // A project's sync state is read on its own.
     assert(!p1.sync.has_last_commit_at);
     var status = parse_json_object(

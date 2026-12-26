@@ -1,0 +1,264 @@
+#include "home/Home.h"
+
+#include "api/Contract.h"
+#include "platform/Fs.h"
+#include "privacy/ProjectPrivacy.h"
+#include "project/ProjectManifest.h"
+#include "project/ProjectRepo.h"
+#include "project/ProjectSyncRepo.h"
+
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <stdexcept>
+#include <string_view>
+#include <tuple>
+
+namespace holder::home {
+namespace {
+
+namespace fs = std::filesystem;
+using holder::model::Project;
+using nlohmann::json;
+
+// Whether anything is there, a link included.
+bool present(const fs::path& path) {
+  std::error_code ignored;
+  const auto type = fs::symlink_status(path, ignored).type();
+  return type != fs::file_type::not_found && type != fs::file_type::none;
+}
+
+std::optional<std::string> read(const fs::path& path) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) return std::nullopt;
+  return std::string{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+bool encrypted(const Project& project) {
+  return project.privacy_mode == "encrypted_git" && project.project_key_id &&
+         !project.project_key_id->empty();
+}
+
+std::string encode(const Project& project, const json& body) {
+  return holder::privacy::encrypt_project_blob(
+      project.project_id,
+      *project.project_key_id,
+      body.dump(2) + '\n'
+  );
+}
+
+std::optional<json> decode(const Project& project, const std::string& raw) {
+  try {
+    auto body = json::parse(
+        holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, raw)
+    );
+    if (body.is_object()) return std::make_optional<json>(std::move(body));
+  } catch (const std::exception&) {
+  }
+  return std::nullopt;
+}
+
+void write_mark(holder::git::GitOps& git, const Project& project) {
+  auto operation = git.lock_operation(project.root_path);
+  // Encrypted first: without the key, nothing is touched.
+  const auto mark = encode(project, {{"version", 1}, {"project_id", project.project_id}});
+  holder::core::require_no_link_below(project.root_path, kHomeMarkPath);
+  git.open_for_writing(project.root_path);
+  git.write_file(kHomeMarkPath, mark);
+  git.stage_path(kHomeMarkPath);
+  holder::privacy::assert_encryption_index_paths_safe(project.root_path, {kHomeMarkPath});
+  git.commit("Update project metadata");
+}
+
+bool waits_for_first_pull(const Project& project) {
+  return fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+}
+
+bool is_called_home(const std::string& name) {
+  const std::string_view home = holder::contract::HOME_PROJECT_NAME;
+  return std::ranges::equal(name, home, [](unsigned char a, unsigned char b) {
+    return std::tolower(a) == std::tolower(b);
+  });
+}
+
+// Whether somebody else could have this project, as far as the device can tell.
+bool may_be_shared(holder::platform::Db& db, const Project& project) {
+  const fs::path root = project.root_path;
+  if (project.git_remote_url && !project.git_remote_url->empty()) return true;
+  if (holder::git::GitRepo::saved_remote_url(root, "origin")) return true;
+  if (const auto sync = holder::project::ProjectSyncRepo(db).get(project.project_id);
+      sync && (sync->last_pull_at || sync->last_push_at))
+    return true;
+  if (present(root / ".holder/devices")) return true;
+  // Opened from a file someone made: they have its key too.
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  constexpr std::size_t kEnough = 100000;
+  const auto history = repo.history_all(kEnough, std::nullopt, kEnough);
+  return history.has_more || history.scan_limited ||
+         std::ranges::any_of(history.commits, [](const auto& commit) {
+           return commit.message.starts_with("Restore encrypted project metadata");
+         });
+}
+
+bool older(const Project& a, const Project& b) {
+  return std::tie(a.created_at, a.project_id) < std::tie(b.created_at, b.project_id);
+}
+
+void check_name(const std::string& name) {
+  const bool plain = std::ranges::all_of(name, [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+  });
+  if (name.empty() || name.size() > 64 || !plain)
+    throw std::invalid_argument("not a name for a record in Home: " + name);
+}
+
+std::string record_path(const std::string& kind, const std::string& id) {
+  check_name(kind);
+  check_name(id);
+  return std::string(kHomeDir) + "/" + kind + "/" + id + ".json";
+}
+
+void require_writable_home(const Project& home) {
+  if (!is_home(home)) throw std::invalid_argument("this project isn't this device's Home");
+  if (waits_for_first_pull(home)) throw std::runtime_error("Home hasn't pulled yet");
+}
+
+} // namespace
+
+bool is_home_path(const std::string& relative_path) {
+  return relative_path.starts_with(std::string(kHomeDir) + "/");
+}
+
+bool is_home(const Project& project) {
+  if (!encrypted(project)) return false;
+  const auto note = fs::path(project.root_path) / kThisDevicesHomePath;
+  return present(note) && read(note) == project.project_id;
+}
+
+bool is_any_home(const Project& project) {
+  return present(fs::path(project.root_path) / kHomeMarkPath) || is_home(project);
+}
+
+void make_home(holder::git::GitOps& git, const Project& project) {
+  if (!encrypted(project)) throw std::invalid_argument("Home has to be encrypted");
+  if (!present(fs::path(project.root_path) / kHomeMarkPath)) write_mark(git, project);
+  std::ofstream note(fs::path(project.root_path) / kThisDevicesHomePath, std::ios::binary);
+  note << project.project_id;
+  note.close();
+  if (!note) throw std::runtime_error("cannot note which project is Home");
+}
+
+void settle_home(holder::platform::Db& db, holder::git::GitOps& git) {
+  auto projects = holder::project::ProjectRepo(db).list();
+  std::ranges::sort(projects, older);
+  std::vector<Project> homes;
+  std::ranges::copy_if(projects, std::back_inserter(homes), is_home);
+  const auto attempt = [](const Project& project, const auto& body) {
+    try {
+      body();
+      return true;
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't settle Home in project {} yet: {}", project.project_id, error.what());
+      return false;
+    }
+  };
+  if (!homes.empty()) {
+    // One that was removed from this device and came back, after another took its place.
+    for (auto home = homes.begin() + 1; home != homes.end(); ++home) {
+      std::error_code ignored;
+      fs::remove(fs::path(home->root_path) / kThisDevicesHomePath, ignored);
+    }
+    const auto& home = homes.front();
+    if (!waits_for_first_pull(home))
+      attempt(home, [&] {
+        make_home(git, home);
+      });
+    return;
+  }
+  for (const auto& project : projects) {
+    if (!encrypted(project) || !is_called_home(project.name) || waits_for_first_pull(project))
+      continue;
+    bool made = false;
+    attempt(project, [&] {
+      auto operation = git.lock_operation(project.root_path);
+      if (may_be_shared(db, project)) return;
+      make_home(git, project);
+      made = true;
+    });
+    if (made) return;
+  }
+}
+
+HomeRecords list_home_records(const Project& home, const std::string& kind) {
+  check_name(kind);
+  if (!encrypted(home)) throw std::invalid_argument("Home has to be encrypted");
+  HomeRecords out;
+  const auto relative = std::string(kHomeDir) + "/" + kind;
+  const auto folder = fs::path(home.root_path) / relative;
+  if (!present(folder)) return out;
+  holder::core::require_no_link_below(home.root_path, relative);
+  for (const auto& entry : fs::directory_iterator(folder)) {
+    if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".json")
+      continue;
+    const auto id = entry.path().stem().string();
+    const auto raw = read(entry.path());
+    auto body = raw ? decode(home, *raw) : std::nullopt;
+    if (body) {
+      out.records.push_back({id, std::move(*body)});
+    } else {
+      out.unreadable.push_back(id);
+    }
+  }
+  std::ranges::sort(out.records, {}, &HomeRecord::id);
+  std::ranges::sort(out.unreadable);
+  return out;
+}
+
+void put_home_record(
+    holder::git::GitOps& git,
+    const Project& home,
+    const std::string& kind,
+    const std::string& id,
+    json body
+) {
+  const auto path = record_path(kind, id);
+  if (!body.is_object()) throw std::invalid_argument("a record in Home is an object");
+  auto operation = git.lock_operation(home.root_path);
+  require_writable_home(home);
+  if (!body.contains("version")) body["version"] = 1;
+  holder::core::require_no_link_below(home.root_path, path);
+  if (const auto raw = read(fs::path(home.root_path) / path); raw && decode(home, *raw) == body)
+    return;
+  const auto bytes = encode(home, body);
+  git.open_for_writing(home.root_path);
+  git.write_file(path, bytes);
+  git.stage_path(path);
+  holder::privacy::assert_encryption_index_paths_safe(home.root_path, {path});
+  git.commit("Update Home");
+}
+
+bool remove_home_record(
+    holder::git::GitOps& git,
+    const Project& home,
+    const std::string& kind,
+    const std::string& id
+) {
+  const auto path = record_path(kind, id);
+  auto operation = git.lock_operation(home.root_path);
+  require_writable_home(home);
+  if (!present(fs::path(home.root_path) / path)) return false;
+  holder::core::require_no_link_below(home.root_path, path);
+  git.open_for_writing(home.root_path);
+  fs::remove(fs::path(home.root_path) / path);
+  git.remove_path(path);
+  git.commit("Update Home");
+  return true;
+}
+
+} // namespace holder::home

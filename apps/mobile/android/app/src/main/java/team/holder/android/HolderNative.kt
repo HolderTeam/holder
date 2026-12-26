@@ -93,6 +93,7 @@ import team.holder.android.contract.PushOptions
 import team.holder.android.contract.PushPhase
 import team.holder.android.contract.Recovery
 import team.holder.android.contract.RecoveryTokenExportRequest
+import team.holder.android.contract.RecoveryTokenExportRequestPurpose
 import team.holder.android.contract.RecoveryTokenImportRequest
 import team.holder.android.contract.RemoteTest
 import team.holder.android.contract.RemoteTestResultStatus
@@ -126,7 +127,21 @@ data class HolderProject(
     val name: String,
     val gitRemoteUrl: String?,
     val privacyMode: String,
+    /** This device's Home, whatever it is called. */
+    val isHome: Boolean = false,
+    /** False for a Home, this device's or another's: it is private to one person. */
+    val canBeShared: Boolean = true,
 )
+
+/** Home, or, on a device that has none yet, a project called that. */
+fun List<HolderProject>.home(): HolderProject? =
+    firstOrNull { it.isHome } ?: firstOrNull { it.name == HOME_PROJECT_NAME }
+
+/** Home first, then the rest in the order they came. */
+fun List<HolderProject>.homeFirst(): List<HolderProject> {
+    val home = home()
+    return sortedByDescending { it == home }
+}
 
 data class HolderCard(
     val cardId: String,
@@ -518,12 +533,6 @@ data class RecoveryTokenImportGlobalResult(
  * app's lifetime instead of reopening the SQLite store on every call.
  */
 object HolderNative {
-    /** The project `ensure_home_project` seeds on first run -- see RestoreOffer/
-     * SnapshotProtection's doc comments. Not private: the share-in project picker (see
-     * MainActivity's ProjectPickerDialog usage) sorts this project first since it's the one
-     * most people land in most often. */
-    const val DEFAULT_PROJECT_NAME = HOME_PROJECT_NAME
-
     private val loadError: Throwable? = runCatching {
         System.loadLibrary("holder_jni")
     }.exceptionOrNull()
@@ -821,7 +830,8 @@ object HolderNative {
                 count = page.size
                 page.forEach { project ->
                     result.add(HolderProject(project.projectId, project.name,
-                        project.gitRemoteUrl, project.privacyMode.value))
+                        project.gitRemoteUrl, project.privacyMode.value,
+                        project.isHome, project.canBeShared))
                 }
             } while (count == PROJECT_PAGE)
         }
@@ -1063,6 +1073,7 @@ object HolderNative {
 
     private fun fromContractProject(project: Project) = HolderProject(
         project.projectId, project.name, project.gitRemoteUrl, project.privacyMode.value,
+        project.isHome, project.canBeShared,
     )
 
     fun createCard(projectId: String, title: String, content: String, parentCardId: String? = null): HolderCard =
@@ -1947,9 +1958,14 @@ object HolderNative {
         )
     }
 
-    fun exportRecoveryToken(projectId: String, pin: String): RecoveryTokenExportResult {
+    /** [purpose] says who the file is for: a Home's can only be made to recover it. */
+    fun exportRecoveryToken(
+        projectId: String,
+        pin: String,
+        purpose: RecoveryTokenExportRequestPurpose,
+    ): RecoveryTokenExportResult {
         val result = backgroundLane.call {
-            Recovery.exportProjectRecoveryToken(it, projectId, RecoveryTokenExportRequest(pin = pin))
+            Recovery.exportProjectRecoveryToken(it, projectId, RecoveryTokenExportRequest(pin = pin, purpose = purpose))
         }
         return RecoveryTokenExportResult(
             projectId = result.projectId,

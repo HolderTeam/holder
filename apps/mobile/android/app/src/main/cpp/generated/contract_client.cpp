@@ -2046,45 +2046,7 @@ jobject to_java_holder_ocr_provenance(JNIEnv* env, const holder_ocr_provenance& 
 jobject to_java_holder_project(JNIEnv* env, const holder_project& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Project");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ProjectPrivacyMode;Ljava/lang/String;JJ)V");
-  if (!constructor) return nullptr;
-  Locals locals(env);
-  jvalue args[9] = {};
-  args[0].l = locals.add(string(env, value.project_id));
-  if (env->ExceptionCheck()) return nullptr;
-  args[1].l = locals.add(string(env, value.name));
-  if (env->ExceptionCheck()) return nullptr;
-  args[2].l = locals.add(string(env, value.root_path));
-  if (env->ExceptionCheck()) return nullptr;
-  args[3].l = locals.add(string(env, value.git_remote_url));
-  if (env->ExceptionCheck()) return nullptr;
-  args[4].l = locals.add(string(env, value.git_provider));
-  if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add(to_java_holder_project_privacy_mode(env, static_cast<int>(value.privacy_mode)));
-  if (env->ExceptionCheck()) return nullptr;
-  args[6].l = locals.add(string(env, value.project_key_id));
-  if (env->ExceptionCheck()) return nullptr;
-  args[7].j = static_cast<jlong>(value.created_at);
-  args[8].j = static_cast<jlong>(value.updated_at);
-  return env->NewObjectA(type, constructor, args);
-}
-
-jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/HomeProject");
-  if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Project;)V");
-  if (!constructor) return nullptr;
-  Locals locals(env);
-  jvalue args[1] = {};
-  args[0].l = locals.add((value.project ? to_java_holder_project(env, *value.project) : nullptr));
-  if (env->ExceptionCheck()) return nullptr;
-  return env->NewObjectA(type, constructor, args);
-}
-
-jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/ProjectListItem");
-  if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ProjectPrivacyMode;Ljava/lang/String;JJLjava/lang/Integer;Ljava/lang/Integer;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ProjectPrivacyMode;Ljava/lang/String;JJZZ)V");
   if (!constructor) return nullptr;
   Locals locals(env);
   jvalue args[11] = {};
@@ -2104,9 +2066,51 @@ jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_
   if (env->ExceptionCheck()) return nullptr;
   args[7].j = static_cast<jlong>(value.created_at);
   args[8].j = static_cast<jlong>(value.updated_at);
-  args[9].l = locals.add((value.card_count ? box_int32(env, *value.card_count) : nullptr));
+  args[9].z = static_cast<jboolean>(value.is_home ? JNI_TRUE : JNI_FALSE);
+  args[10].z = static_cast<jboolean>(value.can_be_shared ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HomeProject");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Project;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add((value.project ? to_java_holder_project(env, *value.project) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
-  args[10].l = locals.add((value.root_card_count ? box_int32(env, *value.root_card_count) : nullptr));
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ProjectListItem");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ProjectPrivacyMode;Ljava/lang/String;JJZZLjava/lang/Integer;Ljava/lang/Integer;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[13] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.root_path));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.git_remote_url));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.git_provider));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(to_java_holder_project_privacy_mode(env, static_cast<int>(value.privacy_mode)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].l = locals.add(string(env, value.project_key_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[7].j = static_cast<jlong>(value.created_at);
+  args[8].j = static_cast<jlong>(value.updated_at);
+  args[9].z = static_cast<jboolean>(value.is_home ? JNI_TRUE : JNI_FALSE);
+  args[10].z = static_cast<jboolean>(value.can_be_shared ? JNI_TRUE : JNI_FALSE);
+  args[11].l = locals.add((value.card_count ? box_int32(env, *value.card_count) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[12].l = locals.add((value.root_card_count ? box_int32(env, *value.root_card_count) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -5376,12 +5380,19 @@ bool from_java_holder_recovery_token_export_request(JNIEnv* env, jobject object,
   static const jclass type = global_class(env, "team/holder/android/contract/RecoveryTokenExportRequest");
   if (!type) return false;
   static const jfieldID field_pin = env->GetFieldID(type, "pin", "Ljava/lang/String;");
+  static const jfieldID field_purpose = env->GetFieldID(type, "purpose", "Lteam/holder/android/contract/RecoveryTokenExportRequestPurpose;");
   out = holder_recovery_token_export_request{};
   {
     Locals locals(env);
     jobject item = locals.add(env->GetObjectField(object, field_pin));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.pin)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_purpose));
+    if (env->ExceptionCheck()) return false;
+    out.purpose = item ? static_cast<holder_recovery_token_export_request_purpose>(ordinal(env, item) + 1) : static_cast<holder_recovery_token_export_request_purpose>(0);
   }
   return !env->ExceptionCheck();
 }

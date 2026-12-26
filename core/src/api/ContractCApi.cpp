@@ -2226,6 +2226,8 @@ holder_project to_c(holder_arena* arena, const contract::Project& value) {
   out.project_key_id = copy_text(arena, value.project_key_id);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.is_home = value.is_home;
+  out.can_be_shared = value.can_be_shared;
   return out;
 }
 
@@ -2248,6 +2250,8 @@ holder_project_list_item to_c(holder_arena* arena, const contract::ProjectListIt
   out.project_key_id = copy_text(arena, value.project_key_id);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.is_home = value.is_home;
+  out.can_be_shared = value.can_be_shared;
   out.card_count = copy_value<int32_t>(arena, value.card_count);
   out.root_card_count = copy_value<int32_t>(arena, value.root_card_count);
   return out;
@@ -4369,6 +4373,20 @@ contract::RecoverySnapshotRestore from_c(const holder_recovery_snapshot_restore&
 contract::RecoveryTokenExportRequest from_c(const holder_recovery_token_export_request& value) {
   contract::RecoveryTokenExportRequest out;
   out.pin = text(value.pin, "recovery_token_export_request.pin", 0, SIZE_MAX);
+  switch (value.purpose) {
+  case HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_DEFAULT:
+    break;
+  case HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_SHARE:
+    out.purpose = contract::RecoveryTokenExportRequestPurpose::Share;
+    break;
+  case HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_RECOVER:
+    out.purpose = contract::RecoveryTokenExportRequestPurpose::Recover;
+    break;
+  default:
+    throw ArgumentError(
+        "recovery_token_export_request.purpose is not a holder_recovery_token_export_request_purpose value"
+    );
+  }
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 

@@ -341,6 +341,41 @@ TEST_CASE(
   REQUIRE(text.find(home.project->project_id) != std::string::npos);
 }
 
+TEST_CASE("Home can be recovered but not shared", "[contract][projects][home]") {
+  Host host;
+  const auto home = contract::ensure_home_project(host.context).project.value();
+  const auto other = host.make("Home");
+  CHECK(home.is_home);
+  CHECK_FALSE(home.can_be_shared);
+  CHECK_FALSE(other.is_home);
+  CHECK(other.can_be_shared);
+
+  contract::ProjectUpdate rename;
+  rename.name = "My things";
+  CHECK(contract::update_project(host.context, home.project_id, rename).is_home);
+  CHECK(host.names() == std::vector<std::string>{"My things", "Home"});
+
+  using Purpose = contract::RecoveryTokenExportRequestPurpose;
+  try {
+    contract::export_project_recovery_token(host.context, home.project_id, {"1234"});
+    FAIL("Home was shared");
+  } catch (const contract::Conflict& error) {
+    CHECK(std::string(error.what()) == contract::HOME_IS_PRIVATE);
+  }
+  const auto file = contract::export_project_recovery_token(
+      host.context,
+      home.project_id,
+      {"1234", Purpose::Recover}
+  );
+  CHECK_FALSE(file.recovery_token.empty());
+
+  // On another device it opens as before.
+  Host another;
+  const auto opened =
+      contract::import_recovery_token_global(another.context, {"1234", file.recovery_token});
+  CHECK(opened.project_id == home.project_id);
+}
+
 TEST_CASE("ensure_home_project leaves a device with any project alone", "[contract][projects]") {
   Host host;
   host.make("Plain one");

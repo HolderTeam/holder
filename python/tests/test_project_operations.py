@@ -191,7 +191,7 @@ def test_encryption_recovery_and_removal():
                 }
             )
         if path.endswith("/recovery-token/export"):
-            assert json.loads(request.content) == {"pin": "1234"}
+            assert json.loads(request.content) == {"pin": "1234", "purpose": "recover"}
             return ok(
                 {"project_id": "p-0", "key_id": "key", "recovery_token": "SECRET"}
             )
