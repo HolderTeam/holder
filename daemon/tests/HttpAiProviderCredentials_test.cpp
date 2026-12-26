@@ -67,20 +67,23 @@ http::request<http::string_body> make_req(
 }
 } // namespace
 
-TEST_CASE("Removing ChadJeopardy's API key leaves its plan switched on", "[http][provider-plan]") {
+TEST_CASE("An API key's switch leaves the ChatGPT plan's alone", "[http][provider-plan]") {
   const auto dir = make_temp_dir();
   auto db = open_db_with_schema(dir / "holder.db");
   auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(dir / "keyring");
-  const std::string provider = GENERATE("chadjeopardy", "chocolatefactory");
+  const bool plan_enabled = GENERATE(false, true);
+  holder::ai::AiProviderSettingRepo settings(db);
+  settings.upsert("chadjeopardy-plan", plan_enabled, 1);
   holder::api::upsert_provider_credential(
       db,
       secrets.get(),
-      {.provider = provider, .api_key = "test-key-1234567890"}
+      {.provider = "chadjeopardy", .api_key = "test-key-1234567890"}
   );
-  holder::api::delete_provider_credential(db, secrets.get(), provider);
-  const auto setting = holder::ai::AiProviderSettingRepo(db).get(provider);
-  REQUIRE(setting);
-  CHECK(setting->enabled == (provider == "chadjeopardy"));
+  CHECK(settings.get("chadjeopardy")->enabled);
+  CHECK(settings.get("chadjeopardy-plan")->enabled == plan_enabled);
+  holder::api::delete_provider_credential(db, secrets.get(), "chadjeopardy");
+  CHECK_FALSE(settings.get("chadjeopardy")->enabled);
+  CHECK(settings.get("chadjeopardy-plan")->enabled == plan_enabled);
 }
 
 TEST_CASE("API key preview preserves UTF-8 characters", "[ai-credentials]") {

@@ -79,9 +79,7 @@ AiProviderCredentialDeleteResponse delete_provider_credential(
     throw ProviderCredentialSecretFailure(error.code(), error.what());
   }
   holder::ai::AiProviderCredentialRepo(db).remove(provider);
-  // ChadJeopardy may still be in use through a ChatGPT plan, which has the same switch.
-  if (provider != "chadjeopardy")
-    holder::ai::AiProviderSettingRepo(db).upsert(provider, false, support::now_epoch_seconds());
+  holder::ai::AiProviderSettingRepo(db).upsert(provider, false, support::now_epoch_seconds());
   holder::core::persist_device_config(db);
   return {true, {std::move(provider)}};
 }

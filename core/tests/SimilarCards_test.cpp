@@ -65,7 +65,10 @@ struct Fixture {
         "SELECT 'filler-' || i, '" +
         project_id + "', 'Filler', 'filler-' || i || '.md', 1, 1 FROM n; " + numbers +
         "INSERT INTO cards_fts(card_id, project_id, title, body, tags) SELECT 'filler-' || i, '" +
-        project_id + "', 'Filler', '" + body + "', '' FROM n; COMMIT;"
+        project_id + "', 'Filler', '" + body +
+        "', '' FROM n; "
+        "INSERT INTO card_text_revisions(card_id, revision, search_row) "
+        "SELECT card_id, 1, rowid FROM cards_fts WHERE card_id LIKE 'filler-%'; COMMIT;"
     );
   }
 

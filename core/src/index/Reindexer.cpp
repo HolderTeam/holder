@@ -126,6 +126,14 @@ void insert_row(
   if (sqlite3_step(stmt.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "insert cards_fts failed");
 }
 
+// Records every card's row in the index after rows moved, without raising revisions.
+void record_rows(holder::platform::Db& db) {
+  db.exec("UPDATE card_text_revisions SET search_row = NULL;"
+          "INSERT INTO card_text_revisions(card_id, revision, search_row) "
+          "SELECT card_id, 0, max(rowid) FROM cards_fts WHERE card_id IS NOT NULL GROUP BY card_id "
+          "ON CONFLICT(card_id) DO UPDATE SET search_row = excluded.search_row;");
+}
+
 // Each live card's text from its file, or nullopt when it can't be read: missing, unreadable, or
 // encrypted with a key this device lacks. Each is read under its project's repository lock, as
 // saves write, so a save's file is never read before the save has finished or been rolled back.
@@ -216,6 +224,7 @@ void Reindexer::run() {
     }
     insert_row(db_, card_id, card, *read->second);
   }
+  record_rows(db_);
   if (unread > 0) spdlog::warn("Reindex kept the indexed text of {} unreadable cards", unread);
   // Rows rewritten here don't raise revisions, so term statistics start again.
   db_.exec("DELETE FROM term_sets;");

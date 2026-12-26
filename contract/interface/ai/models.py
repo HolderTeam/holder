@@ -165,7 +165,7 @@ class AiRunCreateRequest(OpenRecord):
     model: str | None | MISSING = MISSING
     """Optional explicit model id; interpreted for local or cloud selected provider."""
     provider: str | None | MISSING = MISSING
-    """Optional cloud provider id when local runner is unavailable."""
+    """The cloud provider to use. Without it only a local runner is used: the daemon never chooses a cloud provider itself."""
     cloud_auth: Literal["api_key", "plan"] | None | MISSING = MISSING
     """Use an API key by default. Plan usage requires explicitly selecting a supported cloud provider."""
     project_id: str | None | MISSING = MISSING
@@ -574,7 +574,7 @@ class AiProviderSettingUpdateRequest(OpenRecord):
     """AI ProviderSettingUpdateRequest."""
 
     provider: str
-    """The provider."""
+    """The provider whose API key this is for, or `chadjeopardy-plan` for a connected ChatGPT plan."""
     enabled: bool
     """The enabled."""
     updated_at: Int64 | None | MISSING = MISSING

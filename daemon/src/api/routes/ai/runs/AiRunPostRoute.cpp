@@ -210,9 +210,9 @@ PlanRun prepare_plan_run(
     auth::chadjeopardy::SessionManager* sessions,
     const std::optional<std::string>& model
 ) {
-  const auto setting = holder::ai::AiProviderSettingRepo(db).get("chadjeopardy");
+  const auto setting = holder::ai::AiProviderSettingRepo(db).get(auth::chadjeopardy::kPlanSetting);
   if (setting && !setting->enabled) {
-    throw AiRunUnavailable("cloud_provider_disabled", "The cloud provider is disabled.");
+    throw AiRunUnavailable("cloud_provider_disabled", "The ChatGPT subscription is switched off.");
   }
   if (!sessions)
     throw AiRunUnavailable(
@@ -283,7 +283,7 @@ RouteDispatchResult execute_cloud_post_path(
   if (!cloud_cfg.has_value()) {
     throw AiRunUnavailable(
         "runner_unavailable",
-        "No local runner and ai_catalog.yaml models runtime/catalog not found."
+        "The ai_catalog.yaml models runtime/catalog was not found."
     );
   }
 
@@ -317,7 +317,7 @@ RouteDispatchResult execute_cloud_post_path(
     return true;
   };
 
-  if (!plan && !requested_provider.empty()) {
+  if (!plan) {
     const auto* provider = support::find_cloud_provider(cloud_cfg.value(), requested_provider);
     if (provider && try_select(*provider)) {
       // selected by request
@@ -327,21 +327,6 @@ RouteDispatchResult execute_cloud_post_path(
           "Requested cloud provider is not enabled/configured."
       );
     }
-  }
-
-  if (!selected_provider) {
-    for (const auto* provider_cfg : support::ordered_cloud_providers(cloud_cfg.value())) {
-      if (provider_cfg && try_select(*provider_cfg)) {
-        break;
-      }
-    }
-  }
-
-  if (!selected_provider) {
-    throw AiRunUnavailable(
-        "cloud_not_configured",
-        "No enabled cloud provider with stored API key."
-    );
   }
 
   if (selected_provider) {
@@ -1467,9 +1452,18 @@ RouteDispatchResult execute_ai_run(
     const bool local_runner_ready = has_runner && runner_status.available &&
                                     !runner_status.models.empty();
 
+    // A cloud provider is paid for and sees the prompt, so it is only ever used when asked for.
+    if (!local_runner_ready && !cloud_provider_requested) {
+      throw AiRunUnavailable(
+          "runner_unavailable",
+          "The chosen model runner is offline or has no models. The prompt was not sent. "
+          "Choose another runner, or an API key."
+      );
+    }
+
     ensure_ai_run_thread(input, db, uuid_v4);
 
-    if (!local_runner_ready || cloud_provider_requested) {
+    if (cloud_provider_requested) {
       return execute_cloud_post_path(
           requested_provider,
           model,

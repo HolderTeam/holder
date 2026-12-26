@@ -193,13 +193,7 @@ models:
   runtime:
     route_policy:
       prefer_local: true
-      allow_cloud_fallback: true
       default_provider: chocolatefactory
-      provider_order:
-      - chocolatefactory
-      - switchyard
-      - chadjeopardy
-      - mechatropic
     cooldown:
       base_seconds: 30
       cap_seconds: 900
