@@ -21,7 +21,8 @@ class IdentityStore {
 
   // One project mutation, e.g. add a name claim and change the person's preferred name.
   // Callers allocate IDs with generate_id(project.id_scheme). Correct an assertion by adding
-  // a new claim. The only change to an existing assertion is withdrawal.
+  // a new claim. When saving both together, list the original claim before its correction.
+  // The only change to an existing assertion is withdrawal.
   void save(
       const std::string& project_id,
       const std::vector<model::Identity>& people,

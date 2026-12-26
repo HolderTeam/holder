@@ -19,7 +19,9 @@ the same person independently.
 
 Use lowercase UUIDs from the project's UUIDv4 or UUIDv7 scheme. The first four
 hex digits of the full ID supply the two directory names. A project without
-these directories has no people or claims.
+these directories has no people or claims. When indexing, Core ignores ordinary
+files without a `.json` extension, including `.DS_Store` and temporary files
+left by an interrupted write. It rejects symlinks and misplaced JSON files.
 
 Version 1 uses a UTF-8 JSON object with an integer `version` field alongside
 the contract fields. Include every field, writing `null` for absent optional
@@ -53,7 +55,8 @@ cached record.
 ## Saves and recovery
 
 `IdentityStore::save` accepts one project's changed records. Allocate their IDs
-with `generate_id(project.id_scheme)`. A new preferred name must identify a live
+with `generate_id(project.id_scheme)`. When saving an original claim and its
+correction together, list the original first. A new preferred name must identify a live
 text claim about that person. Existing creation times and assertions are
 immutable except for withdrawal. When the selected claim is withdrawn or
 unavailable, keep the ID and use the unnamed-person fallback.

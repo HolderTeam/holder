@@ -296,6 +296,32 @@ TEST_CASE("Invalid identity changes leave the index, files and history intact", 
   CHECK(f.head() == head);
 }
 
+TEST_CASE(
+    "Identity discovery ignores unrelated files but still checks record paths",
+    "[identities]"
+) {
+  People f;
+  fs::create_directories(f.root / "identities");
+  fs::create_directories(f.root / "claims");
+  f.files.write_file(f.root / "identities/.DS_Store", "metadata");
+  f.files.write_file(f.root / "claims/notes.txt", "notes");
+  CHECK_FALSE(needs_identity_index(f.db, f.project));
+  CHECK(f.records.find_by_name(f.id, "Amélie Strauss").empty());
+  REQUIRE_NOTHROW(f.rebuild());
+
+  SECTION("A JSON file outside the expected shard is still an error") {
+    f.files.write_file(f.root / "claims/misplaced.json", render_claim(f.name));
+    CHECK(needs_identity_index(f.db, f.project));
+  }
+  SECTION("A symlink is refused even without a JSON extension") {
+    std::error_code error;
+    fs::create_symlink(f.root / "claims/notes.txt", f.root / "identities/link", error);
+    if (error) return; // Windows without symlink privileges.
+  }
+  CHECK_THROWS(f.records.get(f.id, f.alice.identity_id));
+  CHECK_THROWS(f.rebuild());
+}
+
 TEST_CASE("Damaged or misplaced records cannot be silently replaced", "[identities]") {
   People f;
   f.records.save(f.id, {f.alice}, {f.name});
@@ -394,6 +420,33 @@ TEST_CASE("A failed save rolls back the entire identity change", "[identities]")
   CHECK_FALSE(f.records.get(f.id, f.alice.identity_id));
   CHECK_FALSE(f.records.get_claim(f.id, f.name.claim_id));
   CHECK(f.head() == head);
+}
+
+TEST_CASE("Recovery ignores temporary files left before an atomic rename", "[identities]") {
+  for (const std::string mode : {"plain", "encrypted_git"}) {
+    People f(mode);
+    f.records.save(f.id, {f.alice}, {f.name});
+    for (const auto& path :
+         {identity_rel_path(f.alice.identity_id), claim_rel_path(f.name.claim_id)}) {
+      CAPTURE(mode, path);
+      const auto bytes = f.files.read_file(f.root / path);
+      const auto temporary = (f.root / path).parent_path() / (".holder-write-" + uuid_v4());
+      {
+        git::RealGitOps repo;
+        auto guard = repo.lock_operation(f.root);
+        repo.open_for_writing(f.root);
+        card::CardMutation mutation(f.files, f.root, {path}, {{path, bytes}});
+        mutation.begin();
+        // Simulate a crash part way through writing the temporary file, before replacement.
+        f.files.write_file(temporary, bytes.substr(0, bytes.size() / 2));
+      }
+      REQUIRE(card::CardMutation::pending(f.root));
+      CHECK(f.records.get(f.id, f.alice.identity_id) == f.alice);
+      CHECK(f.records.get_claim(f.id, f.name.claim_id) == f.name);
+      CHECK_FALSE(card::CardMutation::pending(f.root));
+      CHECK(fs::exists(temporary));
+    }
+  }
 }
 
 TEST_CASE("The first read after a crash settles an interrupted identity rename", "[identities]") {

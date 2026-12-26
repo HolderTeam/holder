@@ -152,6 +152,15 @@ const std::string& key_id(const Project& project) {
   return *project.project_key_id;
 }
 
+// Only ordinary .json files are records. Finder metadata and interrupted .holder-write-*
+// files can share a directory with them. Reject links before checking the extension.
+bool is_record_file(const fs::directory_entry& entry) {
+  if (entry.is_symlink()) throw std::runtime_error("symlink in identity records");
+  if (entry.is_directory()) return false;
+  if (!entry.is_regular_file()) throw std::runtime_error("unexpected file in identity records");
+  return entry.path().extension() == ".json";
+}
+
 std::string read_record(core::Fs& files, const Project& project, const std::string& path) {
   core::require_no_link_below(project.root_path, path);
   const auto raw = files.read_file(fs::path(project.root_path) / path);
@@ -366,9 +375,8 @@ bool needs_identity_index(Db& db, const Project& project) {
     core::require_no_link_below(project.root_path, directory);
     const auto path = fs::path(project.root_path) / directory;
     if (!fs::is_directory(path)) continue;
-    // A rolled-back write can leave empty shard directories behind.
     for (const auto& entry : fs::recursive_directory_iterator(path)) {
-      if (entry.is_symlink() || !entry.is_directory()) return true;
+      if (is_record_file(entry)) return true;
     }
   }
   return false;
@@ -390,10 +398,9 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
     core::require_no_link_below(root, directory);
     if (!files.exists(root / directory)) continue;
     for (const auto& entry : fs::recursive_directory_iterator(root / directory)) {
-      if (entry.is_symlink()) throw std::runtime_error("symlink in identity records");
-      if (entry.is_directory()) continue;
+      if (!is_record_file(entry)) continue;
       const auto path = entry.path().lexically_relative(root).generic_string();
-      if (!entry.is_regular_file() || !is_identity_record_path(path))
+      if (!is_identity_record_path(path))
         throw std::runtime_error("unexpected file in " + directory);
       const auto json = read_record(files, project, path);
       try {
