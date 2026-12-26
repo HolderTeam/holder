@@ -2840,6 +2840,7 @@ holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& v
   holder_history_author out{};
   out.name = copy(arena, value.name);
   out.email = copy(arena, value.email);
+  out.username = copy_text(arena, value.username);
   return out;
 }
 
@@ -4770,6 +4771,13 @@ int holder_configure_git_home(const char* path, holder_error** out_error) {
   return run_guarded(out_error, [&] {
     const auto path_value = text(path, "path", 1, SIZE_MAX);
     contract::configure_git_home(path_value);
+  });
+}
+
+int holder_configure_git_certificates(const char* path, holder_error** out_error) {
+  return run_guarded(out_error, [&] {
+    const auto path_value = text(path, "path", 1, SIZE_MAX);
+    contract::configure_git_certificates(path_value);
   });
 }
 

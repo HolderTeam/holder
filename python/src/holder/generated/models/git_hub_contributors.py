@@ -8,6 +8,7 @@ from typing_extensions import Self
 
 if TYPE_CHECKING:
     from ..models.device_key_owner import DeviceKeyOwner
+    from ..models.git_hub_account import GitHubAccount
     from ..models.git_hub_contributor import GitHubContributor
     from ..models.git_hub_invitation import GitHubInvitation
 
@@ -26,11 +27,15 @@ class GitHubContributors:
         devices_still_syncing (list[DeviceKeyOwner]): Devices with keys of their own, which can still sync although
             their person can't push any more. Removing that
             person stops them.
+        still_listed (list[GitHubAccount]): People who have no access any more, but whose devices the project itself
+            still lists. Removing them again
+            finishes that.
     """
 
     members: list[GitHubContributor]
     invitations: list[GitHubInvitation]
     devices_still_syncing: list[DeviceKeyOwner]
+    still_listed: list[GitHubAccount]
 
     def to_dict(self) -> dict[str, Any]:
         members = []
@@ -48,6 +53,11 @@ class GitHubContributors:
             devices_still_syncing_item = devices_still_syncing_item_data.to_dict()
             devices_still_syncing.append(devices_still_syncing_item)
 
+        still_listed = []
+        for still_listed_item_data in self.still_listed:
+            still_listed_item = still_listed_item_data.to_dict()
+            still_listed.append(still_listed_item)
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -55,6 +65,7 @@ class GitHubContributors:
                 "members": members,
                 "invitations": invitations,
                 "devices_still_syncing": devices_still_syncing,
+                "still_listed": still_listed,
             }
         )
 
@@ -63,6 +74,7 @@ class GitHubContributors:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.device_key_owner import DeviceKeyOwner
+        from ..models.git_hub_account import GitHubAccount
         from ..models.git_hub_contributor import GitHubContributor
         from ..models.git_hub_invitation import GitHubInvitation
 
@@ -90,10 +102,18 @@ class GitHubContributors:
 
             devices_still_syncing.append(devices_still_syncing_item)
 
+        still_listed = []
+        _still_listed = d.pop("still_listed")
+        for still_listed_item_data in _still_listed:
+            still_listed_item = GitHubAccount.from_dict(still_listed_item_data)
+
+            still_listed.append(still_listed_item)
+
         git_hub_contributors = cls(
             members=members,
             invitations=invitations,
             devices_still_syncing=devices_still_syncing,
+            still_listed=still_listed,
         )
 
         return git_hub_contributors

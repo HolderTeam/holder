@@ -2,7 +2,6 @@ package team.holder.android.git.github
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
 import androidx.browser.auth.AuthTabIntent
 import java.util.UUID
 import kotlinx.coroutines.flow.StateFlow
@@ -14,8 +13,7 @@ import team.holder.android.HolderNative
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import team.holder.android.HolderProject
-import team.holder.android.git.DeviceKeyRequest
-import team.holder.android.git.GitIdentity
+import team.holder.android.git.keyFingerprint
 
 /** A single shared client for direct calls to api.github.com -- separate from the
  * relay-calling client in [GitHubOAuth], a different concern hitting a different host. */
@@ -109,49 +107,7 @@ object GitHubConnection {
     fun dispatchInstallationReturn(context: Context, returnedState: String?) =
         GitHubConnectionCoordinator.dispatchInstallationReturn(context, returnedState)
 
-    /** `POST /user/repos`, private, named from [project]. Idempotent in the sense that
-     * matters here: a name collision against a repo Holder itself already created is treated
-     * as success (returns the existing repo) rather than an error -- safe to retry after a
-     * partial failure without producing a duplicate. See [ensureProjectRepo]'s doc comment for
-     * the naming scheme. */
-    suspend fun createRepository(context: Context, project: HolderProject, private: Boolean = true): GitHubResult<GitHubRepo> {
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return withPersonalInstallation(context, authority) { installation ->
-            createRepositoryWithAuthority(
-                context = context,
-                authority = authority,
-                client = githubApiHttpClient,
-                login = installation.accountLogin,
-                name = repoNameFor(project),
-                description = project.name,
-                private = private,
-            )
-        }
-    }
-
-    /** `POST /repos/{owner}/{repo}/keys` with [projectId]'s own [GitIdentity] public key --
-     * each project gets its own device keypair (see [GitIdentity.aliasForProject]), since
-     * GitHub rejects the same public key being a deploy key on more than one repository.
-     * Idempotent: GitHub's "key already in use" response is only ever treated as success once
-     * actually verified as *this* key already being on *this* repo (see
-     * [addDeployKeyWithAuthority]) --
-     * never assumed just because the response shape matches. */
-    suspend fun registerDeployKey(context: Context, projectId: String, owner: String, repo: String): GitHubResult<Unit> {
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return withPersonalInstallation(context, authority) { installation ->
-            addDeployKeyWithAuthority(
-                context = context,
-                authority = authority,
-                client = githubApiHttpClient,
-                installation = installation,
-                owner = owner,
-                repo = repo,
-                publicKeyLine = GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(projectId)),
-            ).map { }
-        }
-    }
-
-    /** What the signed-in account may do with [owner]/[repo]; see [canAddDevices]. */
+    /** What the signed-in account may do with [owner]/[repo]. */
     suspend fun repositoryAccess(context: Context, owner: String, repo: String): GitHubResult<RepositoryAccess> {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
@@ -159,10 +115,9 @@ object GitHubConnection {
         }
     }
 
-    /** Invites [login] to [owner]/[repo] with push access, for the repository's admin. They
-     * accept on GitHub; then their Holder can see the repository and ask to add its device.
-     * Someone who can already push is left as they are: inviting them would change their role. */
-    suspend fun inviteCollaborator(context: Context, owner: String, repo: String, login: String): GitHubResult<InviteResult> {
+    /** Invites [login] to [owner]/[repo] with push access, for the repository's admin. Their
+     * Holder accepts it when they open the project's file, which names the invitation. Someone who can already push is left as they are: inviting them would change their role. */
+    suspend fun inviteCollaborator(context: Context, owner: String, repo: String, login: String): GitHubResult<Invite> {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         when (
             val permission = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
@@ -171,7 +126,7 @@ object GitHubConnection {
         ) {
             // A 404 may be no such account: the invitation below finds out, and inviting takes nothing away.
             is GitHubResult.Failure -> if ((permission.error as? GitHubError.Unexpected)?.httpStatus != 404) return permission
-            is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) return GitHubResult.Success(InviteResult.AlreadyCollaborator)
+            is GitHubResult.Success -> if (GitHubNames.canPush(permission.value)) return GitHubResult.Success(Invite(InviteResult.AlreadyCollaborator))
         }
         val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
             GitHubApi.inviteCollaborator(githubApiHttpClient, accessToken, owner, repo, login)
@@ -179,9 +134,10 @@ object GitHubConnection {
         val refused = when (invited) {
             is GitHubResult.Failure -> return invited
             is GitHubResult.Success -> when (val response = invited.value) {
-                InviteResponse.Invited -> return GitHubResult.Success(InviteResult.Invited)
+                is InviteResponse.Invited ->
+                    return GitHubResult.Success(Invite(InviteResult.Invited, response.invitationId ?: invitationFor(context, authority, owner, repo, login)))
                 // They couldn't push a moment ago, so GitHub has just let them.
-                InviteResponse.AlreadyCollaborator -> return GitHubResult.Success(InviteResult.GrantedPush)
+                InviteResponse.AlreadyCollaborator -> return GitHubResult.Success(Invite(InviteResult.GrantedPush))
                 is InviteResponse.Refused -> response.error
             }
         }
@@ -191,11 +147,44 @@ object GitHubConnection {
             GitHubApi.accountExists(githubApiHttpClient, accessToken, login)
         }
         return if (exists is GitHubResult.Success && !exists.value) {
-            GitHubResult.Success(InviteResult.NoSuchAccount)
+            GitHubResult.Success(Invite(InviteResult.NoSuchAccount))
         } else {
             GitHubResult.Failure(refused)
         }
     }
+
+    /** [login]'s invitation, for when GitHub's answer didn't name it. Null if it can't be found:
+     * they're invited all the same, and can accept it on GitHub. */
+    private suspend fun invitationFor(
+        context: Context,
+        authority: GitHubConnectionCoordinator.ControlPlaneRequestAuthority,
+        owner: String,
+        repo: String,
+        login: String,
+    ): Long? {
+        val invited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.invitations(githubApiHttpClient, accessToken, owner, repo)
+        }
+        return (invited as? GitHubResult.Success)?.value?.firstOrNull { it.login.equals(login, ignoreCase = true) }?.invitationId
+    }
+
+    /** Joins [owner]/[repo], a project someone shared, as the account signed in. [invitationId] is
+     * the one the project's file names, if it does. Needs no installation of Holder's app: the
+     * owner's covers the repository. */
+    suspend fun joinRepository(context: Context, owner: String, repo: String, invitationId: Long?): GitHubResult<JoinOutcome> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        suspend fun <T> ask(request: (accessToken: String) -> GitHubResult<T>) =
+            GitHubConnectionCoordinator.withAccessToken(context, authority) { request(it) }
+        val steps = object : GitHubJoin.Steps {
+            override suspend fun access() = ask { GitHubApi.repositoryAccess(githubApiHttpClient, it, owner, repo) }
+            override suspend fun accept(invitationId: Long) = ask { GitHubApi.acceptInvitation(githubApiHttpClient, it, invitationId) }
+            override suspend fun myInvitations() = ask { GitHubApi.myInvitations(githubApiHttpClient, it) }
+        }
+        return GitHubJoin.join(steps, "$owner/$repo", invitationId)
+    }
+
+    /** The login of the account signed in, as GitHub last gave it; null when signed out. */
+    fun signedInLogin(context: Context): String? = GitHubConnectionCoordinator.accountStore.read(context)?.login
 
     /** Who can work on [owner]/[repo]: its collaborators, the owner first, then those invited. */
     suspend fun contributors(context: Context, owner: String, repo: String): GitHubResult<List<Contributor>> {
@@ -247,165 +236,6 @@ object GitHubConnection {
         }
     }
 
-    /** Files this device's [request] as a labelled issue on [owner]/[repo], for the owner's
-     * Holder to find; the issue's number. Needs the invitation accepted first: until then
-     * GitHub doesn't show the repository to Holder's app. */
-    suspend fun fileDeviceRequest(context: Context, owner: String, repo: String, request: DeviceKeyRequest): GitHubResult<Int> {
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-            GitHubApi.createIssue(
-                githubApiHttpClient,
-                accessToken,
-                owner,
-                repo,
-                DeviceRequests.title(request),
-                DeviceRequests.body(request, UUID.randomUUID().toString()),
-                DEVICE_REQUEST_LABEL,
-            )
-        }
-    }
-
-    /** Where this device's request, issue [number], stands. */
-    suspend fun deviceRequestState(context: Context, owner: String, repo: String, number: Int): GitHubResult<DeviceRequestState> {
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-            GitHubApi.deviceRequestState(githubApiHttpClient, accessToken, owner, repo, number)
-        }
-    }
-
-    /** Other devices' open requests on [owner]/[repo], for its owner to add or decline. */
-    suspend fun openDeviceRequests(context: Context, owner: String, repo: String): GitHubResult<List<DeviceRequestIssue>> {
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-            GitHubApi.openDeviceRequests(githubApiHttpClient, accessToken, owner, repo)
-        }
-    }
-
-    sealed interface ApproveOutcome {
-        /** Added as a deploy key, and the issue closed. [record] says whether it was recorded
-         * in the project. */
-        data class Added(val login: String, val record: RecordOutcome) : ApproveOutcome
-
-        /** Added, but the issue couldn't be commented on or closed. Adding again is harmless and
-         * retries that. */
-        data class AddedNotClosed(val login: String, val error: GitHubError, val record: RecordOutcome) : ApproveOutcome
-
-        /** Added, but neither recorded in the project nor queued to be ([message] says why), so
-         * the request stays open: adding again is harmless and retries the record. */
-        data class AddedNotRecorded(val login: String, val message: String) : ApproveOutcome
-
-        /** The issue was closed, relabelled or edited since it was shown, so nothing was added. */
-        data object Changed : ApproveOutcome
-
-        /** Not added unattended: the issue was edited after it was filed, so its key may not be
-         * the author's. The owner decides. */
-        data object Edited : ApproveOutcome
-
-        /** The requester can't push to the repository (any more), so nothing was added. */
-        data class NotAllowed(val login: String) : ApproveOutcome
-
-        /** The issue isn't a complete request for this repository. */
-        data object Unreadable : ApproveOutcome
-        data class Failed(val error: GitHubError) : ApproveOutcome
-    }
-
-    /** Adds [issue]'s device to its repository, after checking with GitHub that the issue is
-     * still the request shown and that its author, found by their immutable ID, can push there
-     * now; then comments and closes it. */
-    suspend fun approveDeviceRequest(
-        context: Context,
-        projectId: String,
-        issue: DeviceRequestIssue,
-        requireUnedited: Boolean = false,
-    ): ApproveOutcome {
-        val (owner, repo) = issue.repository.split('/', limit = 2).takeIf { it.size == 2 } ?: return ApproveOutcome.Unreadable
-        val request = issue.request
-        if (request == null || (request.repository != null && !request.repository.equals(issue.repository, ignoreCase = true))) {
-            return ApproveOutcome.Unreadable
-        }
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        when (
-            val now = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                GitHubApi.deviceRequestSnapshot(githubApiHttpClient, accessToken, owner, repo, issue.number)
-            }
-        ) {
-            is GitHubResult.Failure -> return ApproveOutcome.Failed(now.error)
-            is GitHubResult.Success -> if (!DeviceRequests.unchanged(issue, now.value)) return ApproveOutcome.Changed
-        }
-        if (requireUnedited) {
-            when (
-                val edited = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                    GitHubApi.issueEdited(githubApiHttpClient, accessToken, owner, repo, issue.number)
-                }
-            ) {
-                is GitHubResult.Failure -> return ApproveOutcome.Failed(edited.error)
-                is GitHubResult.Success -> if (edited.value) return ApproveOutcome.Edited
-            }
-        }
-        val login = when (
-            val found = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                GitHubApi.loginForId(githubApiHttpClient, accessToken, issue.authorId)
-            }
-        ) {
-            is GitHubResult.Failure -> return ApproveOutcome.Failed(found.error)
-            is GitHubResult.Success -> found.value
-        }
-        when (
-            val permission = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                GitHubApi.collaboratorPermission(githubApiHttpClient, accessToken, owner, repo, login)
-            }
-        ) {
-            is GitHubResult.Failure -> return ApproveOutcome.Failed(permission.error)
-            is GitHubResult.Success -> if (!DeviceRequests.canPush(permission.value)) return ApproveOutcome.NotAllowed(login)
-        }
-        var addedBy: String? = null
-        val added = withPersonalInstallation(context, authority) { installation ->
-            addedBy = installation.accountLogin
-            addDeployKeyWithAuthority(
-                context = context,
-                authority = authority,
-                client = githubApiHttpClient,
-                installation = installation,
-                owner = owner,
-                repo = repo,
-                publicKeyLine = request.publicKeyLine,
-                title = DeviceRequests.keyTitle(request.titleFor(repo), login, issue.authorId),
-            )
-        }
-        val keyId = when (added) {
-            is GitHubResult.Failure -> return ApproveOutcome.Failed(added.error)
-            is GitHubResult.Success -> added.value
-        }
-        val record = recordDevice(context, projectId, owner, repo, keyId, request, issue.authorId, login, issue.number, addedBy)
-        // Closed only once the record, or what's needed to write it later, is kept.
-        if (record is RecordOutcome.NotSaved) return ApproveOutcome.AddedNotRecorded(login, record.message)
-        val device = request.deviceName ?: "the device"
-        val closed = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-            GitHubApi.commentAndClose(
-                githubApiHttpClient,
-                accessToken,
-                owner,
-                repo,
-                issue.number,
-                "Added $device for $login. It can sync now.",
-                completed = true,
-            )
-        }
-        return when (closed) {
-            is GitHubResult.Failure -> ApproveOutcome.AddedNotClosed(login, closed.error, record)
-            is GitHubResult.Success -> ApproveOutcome.Added(login, record)
-        }
-    }
-
-    /** Declines [issue]: comments and closes it as not planned, adding nothing. */
-    suspend fun declineDeviceRequest(context: Context, issue: DeviceRequestIssue): GitHubResult<Unit> {
-        val (owner, repo) = issue.repository.split('/', limit = 2)
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-            GitHubApi.commentAndClose(githubApiHttpClient, accessToken, owner, repo, issue.number, "Not added.", completed = false)
-        }
-    }
-
     /** Whether the account a device's key was added for can still push to [owner]/[repo]. The
      * account comes from the key's title on GitHub, which only the repository's admins can set,
      * never from the record, which anyone who can push could have written: the record only says
@@ -431,7 +261,7 @@ object GitHubConnection {
             is KeyLookup.Gone -> return DeviceAccess.KeyGone
             is KeyLookup.Found -> found.key
         }
-        val userId = DeviceRequests.keyTitleUserId(key.title) ?: return DeviceAccess.NoRequester
+        val userId = GitHubNames.keyTitleUserId(key.title) ?: return DeviceAccess.NoRequester
         return accountAccess(context, owner, repo, userId)
     }
 
@@ -454,7 +284,7 @@ object GitHubConnection {
             }
         ) {
             is GitHubResult.Failure -> DeviceAccess.Unknown(permission.error)
-            is GitHubResult.Success -> if (DeviceRequests.canPush(permission.value)) DeviceAccess.Kept(login) else DeviceAccess.Lost(login)
+            is GitHubResult.Success -> if (GitHubNames.canPush(permission.value)) DeviceAccess.Kept(login) else DeviceAccess.Lost(login)
         }
     }
 
@@ -463,7 +293,7 @@ object GitHubConnection {
      * deletes, since a key's ID and contents never change. */
     sealed interface KeyLookup {
         data class Found(val target: DeviceKeyTarget, val key: GitHubDeployKey) : KeyLookup {
-            val fingerprint: String get() = DeviceKeyRequest.fingerprint(key.key)
+            val fingerprint: String get() = keyFingerprint(key.key)
         }
 
         /** The repository's key list, read in full, doesn't have it. */
@@ -478,7 +308,7 @@ object GitHubConnection {
 
     /** Looks up [device]'s key on its repository (recorded, or [current], the project's). */
     suspend fun lookUpDeviceKey(context: Context, current: String, device: ProjectDevice): KeyLookup {
-        val (owner, repo) = deviceRepository(device, current)?.let(DeviceRequests::repositoryName)
+        val (owner, repo) = deviceRepository(device, current)?.let(GitHubNames::repositoryName)
             ?: return KeyLookup.Failed(GitHubError.Unexpected(0, "the record's repository isn't a GitHub repository name"))
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         return keyOnGitHub(context, authority, owner, repo, device.deployKeyId)
@@ -533,7 +363,7 @@ object GitHubConnection {
      * repository name. */
     fun deviceRepository(device: ProjectDevice, current: String): String? {
         val recorded = device.repository ?: return current
-        return DeviceRequests.repositoryName(recorded)?.let { (owner, repo) -> "$owner/$repo" }
+        return GitHubNames.repositoryName(recorded)?.let { (owner, repo) -> "$owner/$repo" }
     }
 
     /** Deletes [target], a key the owner confirmed or the background check looked up, then the
@@ -573,149 +403,9 @@ object GitHubConnection {
             )
     }
 
-    /** Adds another device's key, from a [DeviceKeyRequest], to [owner]/[repo] as a deploy key
-     * with write access. For the repository's owner: a collaborator's device can't add its own
-     * key, because GitHub lets only the owner add deploy keys to a personal repository. */
-    suspend fun addOtherDeviceKey(
-        context: Context,
-        projectId: String,
-        owner: String,
-        repo: String,
-        request: DeviceKeyRequest,
-    ): GitHubResult<RecordOutcome> {
-        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
-        var addedBy: String? = null
-        val added = withPersonalInstallation(context, authority) { installation ->
-            addedBy = installation.accountLogin
-            addDeployKeyWithAuthority(
-                context = context,
-                authority = authority,
-                client = githubApiHttpClient,
-                installation = installation,
-                owner = owner,
-                repo = repo,
-                publicKeyLine = request.publicKeyLine,
-                title = request.titleFor(repo),
-            )
-        }
-        return added.map { keyId ->
-            // No account asked: a pasted request isn't tied to anyone, so it's only removed by hand.
-            recordDevice(context, projectId, owner, repo, keyId, request, null, null, null, addedBy)
-        }
-    }
-
-    /** Whether an added device was recorded in its project. */
-    sealed interface RecordOutcome {
-        data object Recorded : RecordOutcome
-
-        /** Not yet ([message] says why); background sync retries until it is. */
-        data class Queued(val message: String) : RecordOutcome
-
-        /** Neither recorded nor queued ([message] says why), so Holder can't remove it later. */
-        data class NotSaved(val message: String) : RecordOutcome
-
-        /** What to add to a message about the device being added: nothing once recorded. */
-        val note: String
-            get() = when (this) {
-                Recorded -> ""
-                is Queued -> " It isn't recorded in the project yet ($message); Holder retries when it syncs."
-                is NotSaved -> " Couldn't record it in the project ($message), so Holder can't remove it later."
-            }
-    }
-
-    /** Records an added device in [projectId], and syncs to share it. The record goes through
-     * the queue, so one that fails is retried by [recordPendingDevices]: the key is on the
-     * repository either way. */
-    private suspend fun recordDevice(
-        context: Context,
-        projectId: String,
-        owner: String,
-        repo: String,
-        keyId: Long?,
-        request: DeviceKeyRequest,
-        hostUserId: Long?,
-        hostLogin: String?,
-        requestNumber: Int?,
-        addedBy: String?,
-    ): RecordOutcome {
-        if (keyId == null) return RecordOutcome.NotSaved("GitHub didn't give the key's ID")
-        val pending = PendingDeviceRecord(
-            "$owner/$repo",
-            ProjectDevice(
-                deployKeyId = keyId,
-                keyFingerprint = DeviceKeyRequest.fingerprint(request.publicKeyLine),
-                repository = "$owner/$repo",
-                deviceName = request.deviceName,
-                hostUserId = hostUserId,
-                hostLogin = hostLogin,
-                requestNumber = requestNumber,
-                addedAt = System.currentTimeMillis() / 1000,
-                addedBy = addedBy,
-            ),
-        )
-        val elsewhere = RecordOutcome.NotSaved("the project doesn't sync with ${pending.repository} any more")
-        if (!PendingDeviceRecords.add(context, projectId, pending)) {
-            // Not queued: record it now, or not at all.
-            return runCatching { writeRecord(projectId, pending) }.fold(
-                onSuccess = { written ->
-                    if (written) {
-                        GitSyncScheduler.syncAfterChange(context)
-                        RecordOutcome.Recorded
-                    } else {
-                        elsewhere
-                    }
-                },
-                onFailure = { RecordOutcome.NotSaved(it.message ?: it::class.java.simpleName) },
-            )
-        }
-        val run = recordPendingDevices(context, projectId)
-        val mine = { it: PendingDeviceRecord -> it.repository.equals(pending.repository, ignoreCase = true) && it.device.deployKeyId == keyId }
-        return when {
-            run.written.any(mine) -> RecordOutcome.Recorded
-            // Kept queued, but the issue stays open: this project may never sync there again.
-            run.elsewhere.any(mine) -> elsewhere
-            else -> RecordOutcome.Queued(run.error ?: "not written yet")
-        }
-    }
-
-    private suspend fun writeRecord(projectId: String, pending: PendingDeviceRecord): Boolean =
-        withContext(Dispatchers.IO) { HolderNative.recordProjectDeviceFor(projectId, pending.repository, pending.device) }
-
-    /** What a [recordPendingDevices] run did: the records it [written], those it left queued as
-     * the project syncs [elsewhere] now, and why the first that failed did, if any. */
-    class PendingRecordRun(
-        val written: List<PendingDeviceRecord>,
-        val elsewhere: List<PendingDeviceRecord>,
-        val error: String?,
-    )
-
-    /** Records [projectId]'s queued devices, and syncs to share them. One queued for a
-     * repository the project doesn't sync with now stays queued, in case it does again: its key
-     * is still live there, and its record would describe another repository's key here. */
-    suspend fun recordPendingDevices(context: Context, projectId: String): PendingRecordRun {
-        val written = mutableListOf<PendingDeviceRecord>()
-        val elsewhere = mutableListOf<PendingDeviceRecord>()
-        var error: String? = null
-        for (pending in PendingDeviceRecords.pending(context, projectId)) {
-            runCatching { writeRecord(projectId, pending) }
-                .onSuccess { ok ->
-                    if (ok) {
-                        PendingDeviceRecords.remove(context, projectId, pending)
-                        written += pending
-                    } else {
-                        elsewhere += pending
-                    }
-                }
-                .onFailure { if (error == null) error = it.message ?: it::class.java.simpleName }
-        }
-        if (written.isNotEmpty()) GitSyncScheduler.syncAfterChange(context)
-        return PendingRecordRun(written, elsewhere, error)
-    }
-
-    /** The actual paved-road compound operation: [createRepository] then [registerDeployKey],
-     * returning the resulting `ssh_url` for `HolderNative.updateProjectGitRemote`. Safe to
-     * call repeatedly for the same project -- every step underneath is idempotent, so a
-     * retried call after a transient failure never produces a duplicate repo or deploy key.
+    /** Makes [project]'s repository, or finds the one an earlier try made, and returns its
+     * `ssh_url` for `HolderNative.updateProjectGitRemote`. Sync then reaches it as the account
+     * signed in, so no key is added. Safe to call repeatedly for the same project.
      *
      * The repo's GitHub `name` is `holder-<slug>-<project id>` ([repoNameFor]) -- Holder
      * project names are freeform and GitHub repo names are not, so the slug is a best-effort,
@@ -723,30 +413,43 @@ object GitHubConnection {
     suspend fun ensureProjectRepo(context: Context, project: HolderProject, private: Boolean = true): GitHubResult<String> {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         return withPersonalInstallation(context, authority) { installation ->
-            when (
-                val createResult = createRepositoryWithAuthority(
-                    context = context,
-                    authority = authority,
-                    client = githubApiHttpClient,
-                    login = installation.accountLogin,
-                    name = repoNameFor(project),
-                    description = project.name,
-                    private = private,
-                )
-            ) {
-                is GitHubResult.Failure -> createResult
-                is GitHubResult.Success -> addDeployKeyWithAuthority(
-                    context = context,
-                    authority = authority,
-                    client = githubApiHttpClient,
-                    installation = installation,
-                    owner = createResult.value.ownerLogin,
-                    repo = createResult.value.name,
-                    publicKeyLine = GitIdentity.sshPublicKeyLine(
-                        alias = GitIdentity.aliasForProject(project.projectId),
-                    ),
-                ).map { createResult.value.sshUrl }
-            }
+            ensureRepositoryWithAuthority(
+                context = context,
+                authority = authority,
+                client = githubApiHttpClient,
+                installation = installation,
+                name = repoNameFor(project),
+                description = project.name,
+                private = private,
+            ).map { it.sshUrl }
+        }
+    }
+
+    /** [createRepositoryWithAuthority], then a check that Holder may use what it gave: with "Only
+     * select repositories", one that Holder didn't just make itself may not be among them, which
+     * GitHub shows as not found. */
+    internal suspend fun ensureRepositoryWithAuthority(
+        context: Context,
+        authority: GitHubConnectionCoordinator.ControlPlaneRequestAuthority,
+        client: OkHttpClient,
+        installation: GitHubInstallation,
+        name: String,
+        description: String,
+        private: Boolean,
+    ): GitHubResult<GitHubRepo> {
+        val login = installation.accountLogin
+        val notAccessible = GitHubResult.Failure(GitHubError.RepositoryNotAccessible("$login/$name", installation.settingsUrl))
+        val made = when (val created = createRepositoryWithAuthority(context, authority, client, login, name, description, private)) {
+            is GitHubResult.Failure ->
+                return if ((created.error as? GitHubError.Unexpected)?.httpStatus == 404) notAccessible else created
+            is GitHubResult.Success -> created.value
+        }
+        val access = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.repositoryAccess(client, accessToken, made.ownerLogin, made.name)
+        }
+        return when (access) {
+            is GitHubResult.Failure -> access
+            is GitHubResult.Success -> if (access.value == RepositoryAccess.Admin) GitHubResult.Success(made) else notAccessible
         }
     }
 
@@ -799,76 +502,6 @@ object GitHubConnection {
                         )
                     } else {
                         existing
-                    }
-                }
-            }
-        }
-    }
-
-    /** One gated deploy-key POST followed, only for an already-used response, by a fresh gated
-     * key-list GET against the same credential authority. [beforeVerification] is a test seam
-     * at the lock-free boundary between those requests. */
-    internal suspend fun addDeployKeyWithAuthority(
-        context: Context,
-        authority: GitHubConnectionCoordinator.ControlPlaneRequestAuthority,
-        client: OkHttpClient,
-        installation: GitHubInstallation,
-        owner: String,
-        repo: String,
-        publicKeyLine: String,
-        title: String = "Holder — $repo",
-        beforeVerification: suspend () -> Unit = {},
-    ): GitHubResult<Long?> {
-        val postResult = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-            GitHubApi.addDeployKey(
-                client = client,
-                accessToken = accessToken,
-                owner = owner,
-                repo = repo,
-                title = title,
-                publicKeyLine = publicKeyLine,
-                installationSettingsUrl = installation.settingsUrl,
-            )
-        }
-        return when (postResult) {
-            is GitHubResult.Failure -> GitHubResult.Failure(postResult.error)
-            is GitHubResult.Success -> when (val response = postResult.value) {
-                is AddDeployKeyResponse.Added -> if (response.keyId != null) {
-                    GitHubResult.Success(response.keyId)
-                } else {
-                    // GitHub's answer should carry it; failing that, the repository's key list does.
-                    when (
-                        val listed = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                            GitHubResult.Success(GitHubApi.findKeyOnThisRepo(client, accessToken, owner, repo, publicKeyLine))
-                        }
-                    ) {
-                        is GitHubResult.Failure -> GitHubResult.Success(null)
-                        is GitHubResult.Success -> GitHubResult.Success(listed.value.keyId)
-                    }
-                }
-                is AddDeployKeyResponse.KeyAlreadyInUse -> {
-                    beforeVerification()
-                    when (
-                        val verification = GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
-                            GitHubResult.Success(
-                                GitHubApi.findKeyOnThisRepo(
-                                    client,
-                                    accessToken,
-                                    owner,
-                                    repo,
-                                    publicKeyLine,
-                                ),
-                            )
-                        }
-                    ) {
-                        is GitHubResult.Failure -> GitHubResult.Failure(verification.error)
-                        is GitHubResult.Success -> if (verification.value.found) {
-                            Log.d("GitHubConnection", "addDeployKey: verified key is already registered for $owner/$repo")
-                            GitHubResult.Success(verification.value.keyId)
-                        } else {
-                            Log.w("GitHubConnection", "addDeployKey: key is already in use, but not on $owner/$repo")
-                            GitHubResult.Failure(GitHubError.Unexpected(422, response.responseBody))
-                        }
                     }
                 }
             }

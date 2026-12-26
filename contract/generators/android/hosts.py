@@ -83,6 +83,15 @@ def generate_android_hosts(types: CoreTypes) -> dict[str, str]:
             files["apps/mobile/android/app/src/main/cpp/generated/user_work_host.cpp"] = \
                 TEMPLATES.get_template("user_work.cpp.j2").render()
             continue
+        if interface.name == "GitSignIn":
+            if {name: method_shape(method) for name, method in methods.items()} != {
+                "access_token": ((), "nullable string"), "account": ((), "nullable string")
+            } or op.parameters or op.context != "none":
+                raise Unsupported("Android host adapter does not support GitSignIn's callback shapes")
+            files[f"{KOTLIN_DIR}/GitSignIn.kt"] = TEMPLATES.get_template("git_sign_in.kt.j2").render()
+            files["apps/mobile/android/app/src/main/cpp/generated/git_sign_in_host.cpp"] = \
+                TEMPLATES.get_template("git_sign_in.cpp.j2").render()
+            continue
         # The pilot's supported shape is checked here as well as in CoreTypes: JNI needs an
         # explicit lowering for every method shape before another host interface can use it.
         if interface.name != "TimeZoneProvider" or {

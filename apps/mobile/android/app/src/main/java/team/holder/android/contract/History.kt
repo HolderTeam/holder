@@ -31,6 +31,8 @@ data class HistoryAuthor(
     val name: String,
     /** The author's email address. */
     val email: String,
+    /** Their username on the service the project syncs with, when the address is one it gives accounts to stand for them, as GitHub and GitLab do; null otherwise. */
+    val username: String? = null,
 )
 
 /** A changed path with any display details found in its historical version. */

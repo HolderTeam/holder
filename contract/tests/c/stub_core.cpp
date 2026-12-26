@@ -562,6 +562,7 @@ SimilarCards find_similar_cards(holder_context& context, const SimilarCardsReque
 CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}
+void configure_git_certificates(std::string) {}
 
 holder_context* context_open(std::string data_dir, std::optional<std::string> schema_sql) {
   (void)data_dir, (void)schema_sql;

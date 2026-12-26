@@ -2851,13 +2851,15 @@ jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_
 jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/HistoryAuthor");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[2] = {};
+  jvalue args[3] = {};
   args[0].l = locals.add(string(env, value.name));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.email));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.username));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -6024,6 +6026,18 @@ Java_team_holder_android_contract_Runtime_configureGitHome(JNIEnv* env, jobject,
   if (!c_text(env, a_path, keep, p_path)) return ;
   holder_error* error = nullptr;
   const int status = holder_configure_git_home(
+      p_path,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Runtime_configureGitCertificates(JNIEnv* env, jobject, jstring a_path) {
+  Keep keep;
+  const char* p_path = nullptr;
+  if (!c_text(env, a_path, keep, p_path)) return ;
+  holder_error* error = nullptr;
+  const int status = holder_configure_git_certificates(
       p_path,
       &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return ; }

@@ -100,7 +100,7 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
     }
 
     public static string entry_meta(CardHistoryEntry entry) {
-        var details = "%s · %s".printf(format_when(entry.ended_at), entry.author_name);
+        var details = "%s · %s".printf(format_when(entry.ended_at), entry.author_label);
         if (entry.commit_count > 1) {
             details += " · %d saves".printf(entry.commit_count);
         }
@@ -210,12 +210,12 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
         string meta;
         if (mode == HistoryComparisonMode.VERSION) {
             title = comparison.to_version.exists ? comparison.to_version.title : "No saved card";
-            meta = "%s by %s · Saved version".printf(when, entry.author_name);
+            meta = "%s by %s · Saved version".printf(when, entry.author_label);
         } else {
             title = entry.summary;
             meta = mode == HistoryComparisonMode.CHANGE
-                ? "%s by %s · This change".printf(when, entry.author_name)
-                : "%s by %s  →  Current saved version".printf(when, entry.author_name);
+                ? "%s by %s · This change".printf(when, entry.author_label)
+                : "%s by %s  →  Current saved version".printf(when, entry.author_label);
             if (comparison.truncated) meta += " · Diff shortened";
         }
         return new HistoryDetailText(title, meta);
@@ -301,13 +301,15 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
     // ---- entries and saves ----
 
     public static CardHistoryEntry entry_for_save(CardHistoryEntry group, CardHistorySave save) {
-        return new CardHistoryEntry(
+        var entry = new CardHistoryEntry(
             save.oid, save.oid, save.parent_oids,
             group.author_name, group.author_email,
             save.committed_at, save.committed_at,
             "updated", "Saved version", 1, false,
             { save }
         );
+        entry.author_username = group.author_username;
+        return entry;
     }
 
     // Finds the timeline entry whose head, or one of whose exact saves, has this OID.

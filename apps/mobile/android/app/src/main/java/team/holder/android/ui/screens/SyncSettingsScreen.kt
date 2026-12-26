@@ -311,7 +311,7 @@ private fun GitHubConnectionSection(
                 when (status) {
                     GitHubStatus.NotConnected -> "Let Holder manage repositories."
                     is GitHubStatus.AuthorizationRequired -> "Your GitHub sign-in needs to be renewed."
-                    is GitHubStatus.InstallationRequired -> "Signed in -- one more step is needed on GitHub."
+                    is GitHubStatus.InstallationRequired -> "Signed in. Projects shared with you can sync. To keep your own on GitHub too, finish setup."
                     is GitHubStatus.Connected -> "Connected as @${status.login}"
                     is GitHubStatus.Unchecked ->
                         "GitHub sign-in saved; couldn't check it (${githubCheckFailureReason(status.reason)})."
@@ -330,6 +330,7 @@ private fun GitHubConnectionSection(
                 // Setup URL returns are only correlated hints. This authenticated check is
                 // always available when the return was missing, stale, or opened elsewhere.
                 TextButton(onClick = onCheckInstallation) { Text("Check installation") }
+                TextButton(onClick = onDisconnect) { Text("Disconnect") }
             }
             status is GitHubStatus.AuthorizationRequired -> Button(onClick = onConnect) { Text("Reconnect") }
             status is GitHubStatus.Unchecked -> Column {

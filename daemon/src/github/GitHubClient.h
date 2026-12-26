@@ -2,6 +2,7 @@
 // Holder on Android gives their devices.
 #pragma once
 
+#include "git/GitHubAccount.h"
 #include "github/GitHubTransport.h"
 
 #include <cstdint>
@@ -83,8 +84,7 @@ struct DeployKey {
 std::string lower(std::string_view name);
 bool same_name(std::string_view a, std::string_view b);
 
-// owner/repo from a remote on github.com, or nothing for any other host.
-std::optional<std::string> github_repository(const std::string& remote_url);
+using git::github_repository;
 
 // Every call throws GitHubError when it fails. A repository is owner/repo; one that isn't, or a
 // login that can't be one, is std::invalid_argument and never reaches GitHub. A renamed repository

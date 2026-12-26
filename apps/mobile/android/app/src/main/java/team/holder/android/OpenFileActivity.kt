@@ -26,7 +26,7 @@ class OpenFileActivity : ComponentActivity() {
                 runCatching { readSmallTextFile(this@OpenFileActivity, uri) }.getOrNull()
             }?.takeIf { it.isNotBlank() }
             when (val opened = if (text == null) null else OpenedFile.of(text)) {
-                is OpenedFile.DeviceRequest, is OpenedFile.RecoveryKey -> startActivity(
+                is OpenedFile.RecoveryKey -> startActivity(
                     Intent(this@OpenFileActivity, MainActivity::class.java)
                         .setAction(ACTION_OPEN_FILE_TEXT)
                         .putExtra(EXTRA_FILE_TEXT, text)

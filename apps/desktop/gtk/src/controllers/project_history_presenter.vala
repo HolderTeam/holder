@@ -62,7 +62,7 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             )
             : "";
         var meta = "%s · %s".printf(
-            HistoryPresenter.format_when(activity.committed_at), activity.author_name
+            HistoryPresenter.format_when(activity.committed_at), activity.author_label
         );
         if (merge_context != "") meta += " · " + merge_context;
         if (kinds != "") meta += " · " + kinds;

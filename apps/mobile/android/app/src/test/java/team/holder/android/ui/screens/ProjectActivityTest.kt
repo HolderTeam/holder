@@ -19,6 +19,10 @@ class ProjectActivityTest {
         assertEquals(ProjectActivity("1 card · Edited 2 hr ago", null, false), projectActivity(1, now - 7_200, null, now, utc))
         assertEquals(ProjectActivity("3 cards · Edited yesterday", null, false), projectActivity(3, now - 86_400, null, now, utc))
         assertEquals(ProjectActivity("No cards yet", null, false), projectActivity(0, null, null, now, utc))
+        // Opened from its file, but its cards never came.
+        val neverFetched = GitSyncStatus(now, null, 0, 0, "up_to_date", "failed", "the SSL certificate is invalid")
+        assertEquals("Cards not here yet · Sync needs you", projectActivity(0, null, neverFetched, now, utc).text)
+        assertEquals("No cards yet · Synced just now", projectActivity(0, null, neverFetched.copy(lastPullAt = now, lastPullStatus = "succeeded", lastSyncError = null), now, utc).text)
         // Every card in the trash: none live, but it was edited.
         assertEquals(ProjectActivity("No cards · Edited just now", null, false), projectActivity(0, now, null, now, utc))
     }

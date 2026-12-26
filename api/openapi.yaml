@@ -12952,9 +12952,17 @@ components:
             push any more. Removing that
 
             person stops them.'
+        still_listed:
+          items: {$ref: '#/components/schemas/GitHubAccount'}
+          type: array
+          title: Still Listed
+          description: 'People who have no access any more, but whose devices the project itself still
+            lists. Removing them again
+
+            finishes that.'
       additionalProperties: false
       type: object
-      required: [members, invitations, devices_still_syncing]
+      required: [members, invitations, devices_still_syncing, still_listed]
       title: GitHubContributors
       description: Who can work on a project's repository.
     GitHubContributorsResponse:
@@ -13323,9 +13331,18 @@ components:
       properties:
         name: {type: string, title: Name, description: The author's name.}
         email: {type: string, title: Email, description: The author's email address.}
+        username:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Username
+          description: 'Their username on the service the project syncs with, when the address is one
+            it gives accounts to stand for
+
+            them, as GitHub and GitLab do; null otherwise.'
       additionalProperties: false
       type: object
-      required: [name, email]
+      required: [name, email, username]
       title: HistoryAuthor
       description: The author recorded on a Git commit.
     HistoryObjectKind:

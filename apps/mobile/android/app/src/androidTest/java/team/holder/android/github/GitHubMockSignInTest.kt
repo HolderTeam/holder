@@ -66,7 +66,8 @@ class GitHubMockSignInTest {
         // Back in the app: it offers to put the existing Home project on GitHub.
         await(By.text(Pattern.compile("Keep your existing projects safe.*")))
         dialogButton("Sync").click()
-        await(By.text("1 of 1 synced."))
+        // The mock has no Git behind it, so the repository is made but its first sync can't finish.
+        await(By.text("0 of 1 synced."))
         click(By.text("Done"))
         await(By.text("Connected as @mock-user"))
 
@@ -75,7 +76,7 @@ class GitHubMockSignInTest {
         assertEquals("one repository created: $repos", 1, repos.length())
         val repo = repos.getJSONObject(0)
         assertTrue("Home's repository: $repo", repo.getString("name").startsWith("mock-user/holder-home-"))
-        assertEquals("the device's deploy key added", 1, repo.getInt("keys"))
+        assertEquals("no device key added", 0, repo.getInt("keys"))
         assertEquals("no refresh token sent twice", 0, state.getInt("replays"))
     }
 

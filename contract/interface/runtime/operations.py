@@ -5,7 +5,7 @@ from typing import Annotated
 from authoring import Bytes, Contract, Field
 
 from ..locations.models import HostedStorageProvider
-from .hosts import KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider, UserWork
+from .hosts import GitSignIn, KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider, UserWork
 from .models import CoreVersion, DatabaseRebuildReport
 
 
@@ -53,6 +53,18 @@ def register(contract: Contract) -> None:
         destruction releases it after active signing calls finish. Callbacks may run on any thread.
         """
 
+    @contract.runtime_operation(context="none", host=GitSignIn)
+    def register_git_sign_in() -> None:
+        """Install this process's GitHub sign-in, so projects on GitHub sync as that person.
+
+        Git connects to repositories on github.com over HTTPS with the account's token, and with
+        the context's SSH signer when there is no token or GitHub refuses it. Changes to those
+        projects, and to ones without a remote, name the account as their author. Other hosts
+        never see the sign-in. Registration takes ownership even when validation fails; a
+        replacement releases the previous provider after active callbacks finish. Callbacks may
+        run on any thread.
+        """
+
     @contract.runtime_operation(context="none", host=StorageProvider)
     def register_storage_provider(kind: HostedStorageProvider) -> None:
         """Install or replace the process-wide storage provider for one location provider kind.
@@ -69,6 +81,15 @@ def register(contract: Contract) -> None:
 
         On Android, pass a writable app-private directory so SSH can find its known_hosts file.
         Call once before Git work starts; desktop hosts with a normal home directory need no override.
+        """
+
+    @contract.runtime_operation(context="none")
+    def configure_git_certificates(path: Annotated[str, Field(min_length=1)]) -> None:
+        """Trust the certificate authorities in a PEM file when Git connects over HTTPS.
+
+        For a system whose own list Git can't find, as on Android; without it Git refuses every HTTPS
+        server there. Call once before Git work starts. Desktop systems need no override, and macOS and
+        Windows, which check with the system itself, refuse one.
         """
 
     @contract.runtime_operation(context="opens")

@@ -24,8 +24,8 @@ sealed interface BackfillOutcome {
     data class NotSyncedYet(val message: String) : BackfillOutcome
 }
 
-/** How long to wait before the one retry of a first sync that failed: a key GitHub has just been
- * given can take a moment to work. */
+/** How long to wait before the one retry of a first sync that failed: a repository GitHub has
+ * just made can take a moment to show. */
 private const val FIRST_SYNC_RETRY_MILLIS = 3_000L
 
 data class BackfillResult(val project: HolderProject, val outcome: BackfillOutcome)

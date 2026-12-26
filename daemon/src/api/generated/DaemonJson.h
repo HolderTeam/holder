@@ -1231,6 +1231,8 @@ inline json codec<holder::api::GitHubContributors>::encode(
   result["devices_still_syncing"] = codec<std::vector<holder::contract::DeviceKeyOwner>>::encode(
       value.devices_still_syncing
   );
+  result["still_listed"] = codec<std::vector<holder::api::GitHubAccount>>::encode(value.still_listed
+  );
   return result;
 }
 inline holder::api::GitHubContributors codec<holder::api::GitHubContributors>::decode(
@@ -1238,7 +1240,8 @@ inline holder::api::GitHubContributors codec<holder::api::GitHubContributors>::d
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "members" && it.key() != "invitations" && it.key() != "devices_still_syncing")
+    if (it.key() != "members" && it.key() != "invitations" && it.key() != "devices_still_syncing" &&
+        it.key() != "still_listed")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::GitHubContributors result{};
   if (!value.contains("members")) throw std::invalid_argument("members must be an array");
@@ -1259,6 +1262,13 @@ inline holder::api::GitHubContributors codec<holder::api::GitHubContributors>::d
     result.devices_still_syncing = decode_field<std::vector<holder::contract::DeviceKeyOwner>>(
         value.at("devices_still_syncing"),
         "devices_still_syncing"
+    );
+  }
+  if (!value.contains("still_listed")) throw std::invalid_argument("still_listed must be an array");
+  if (value.contains("still_listed")) {
+    result.still_listed = decode_field<std::vector<holder::api::GitHubAccount>>(
+        value.at("still_listed"),
+        "still_listed"
     );
   }
   return result;
