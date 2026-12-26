@@ -287,6 +287,28 @@ Card update(
   return read_back(store, card_id);
 }
 
+KeptCardVersions keep_both(
+    holder_context& context,
+    const std::string& project_id,
+    const std::string& card_id,
+    const CardVersionToKeep& version
+) {
+  auto store = card_store(context);
+  live_card(store, project_id, card_id);
+  const auto kept = store.keep_both(
+      project_id,
+      card_id,
+      version.replaced_revision,
+      version.title,
+      version.content,
+      now_epoch_seconds()
+  );
+  if (!kept.found) throw NotFound("card not found: " + card_id);
+  KeptCardVersions out{read_back(store, card_id), std::nullopt};
+  if (kept.copy_id) out.copy_card = read_back(store, *kept.copy_id);
+  return out;
+}
+
 Card trash(
     holder_context& context,
     const std::string& project_id,
@@ -499,6 +521,17 @@ Card update_card(
 ) {
   return with_contract_errors([&] {
     return holder::contract::update(context, project_id, card_id, update);
+  });
+}
+
+KeptCardVersions keep_both_card_versions(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id,
+    const CardVersionToKeep& version
+) {
+  return with_contract_errors([&] {
+    return keep_both(context, project_id, card_id, version);
   });
 }
 

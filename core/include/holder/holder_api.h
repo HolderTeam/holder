@@ -632,6 +632,15 @@ typedef struct holder_card_update {
                     since they were read. Not with base_revision. NULL for the default, false. */
 } holder_card_update;
 
+/* New text for a card, and the version of the card it replaces. */
+typedef struct holder_card_version_to_keep {
+  const char*
+      replaced_revision; /* The revision the new text replaces, which is kept as a separate card. */
+  const char*
+      title; /* The card's new title. Left out, the title stays as it is. NULL when absent. */
+  const char* content; /* The card's new body, which can be empty. */
+} holder_card_version_to_keep;
+
 /* into makes the card target_card_id's last child; before and after place it beside target_card_id,
  * as its sibling; left and right swap it with its previous or next sibling; to_start and to_end
  * make it the first or last of its siblings; up_level makes it its grandparent's last child. */
@@ -1628,6 +1637,13 @@ typedef struct holder_card_list_item_page {
   holder_card_list_item_list items; /* The page's items. */
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_card_list_item_page;
+
+/* A card's two versions, each now a card. */
+typedef struct holder_kept_card_versions {
+  holder_card card; /* The card, with the new text. */
+  const holder_card* copy_card; /* A new card holding the version that was replaced; null when the
+                                   new text is what the card already had. May be NULL. */
+} holder_kept_card_versions;
 
 /* A tag and how many of a project's live cards carry it. */
 typedef struct holder_tag_count {
@@ -3638,6 +3654,29 @@ int holder_update_card(
     const holder_card_update* update,
     holder_arena* arena,
     const holder_card** out_card,
+    holder_error** out_error
+);
+
+/* Save a card's new text and keep the version it replaces as a separate card.
+ * For an editor whose text clashes with a change made elsewhere: update_card refuses it with
+ * Conflict, and this saves it without losing the other version. The version replaced becomes a new
+ * card, the last of the card's siblings, titled "<title> (conflicted copy)", with that version's
+ * text, tags, links and milestones. It is a conflict copy like those a sync makes, so
+ * compare_conflict_copy and the operations beside it work on it.
+ *
+ * Both cards are written as one change in the project's history. When the card is no longer at
+ * replaced_revision nothing is written and the error is Conflict: get the card again to see which
+ * version would now be replaced. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_keep_both_card_versions(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    const holder_card_version_to_keep* version,
+    holder_arena* arena,
+    const holder_kept_card_versions** out_kept_card_versions,
     holder_error** out_error
 );
 

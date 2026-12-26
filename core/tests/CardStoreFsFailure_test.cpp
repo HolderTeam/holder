@@ -81,6 +81,9 @@ TEST_CASE("CardStore saves no text for a card whose file is missing", "[cardstor
   std::filesystem::remove(project_root / rel_path);
 
   CHECK_FALSE(store.save_text("proj-1", card.card_id, {std::nullopt, "new", {}, 2}));
+  CHECK_FALSE(store.keep_both("proj-1", card.card_id, "", std::nullopt, "new", 2).found);
+  CHECK_FALSE(store.keep_both("proj-1", "missing", "", std::nullopt, "new", 2).found);
+  CHECK_FALSE(store.keep_both("missing", card.card_id, "", std::nullopt, "new", 2).found);
   REQUIRE_FALSE(std::filesystem::exists(project_root / rel_path));
 }
 

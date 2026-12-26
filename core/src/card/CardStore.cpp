@@ -5,6 +5,7 @@
 #include "card/CardHierarchy.h"
 #include "card/CardMutation.h"
 #include "card/CardPaths.h"
+#include "card/ConflictCopy.h"
 #include "card/LinkRepo.h"
 #include "card/TagExtractor.h"
 #include "git/GitOps.h"
@@ -600,6 +601,83 @@ bool CardStore::save_text(
   target.body = std::move(body);
   apply_card_changes(project, *card, std::move(target), {}, "Update card " + title);
   return true;
+}
+
+CardStore::KeptBoth CardStore::keep_both(
+    const std::string& project_id,
+    const std::string& card_id,
+    const std::string& replaced_revision,
+    const std::optional<std::string>& title,
+    const std::string& content,
+    long long now
+) {
+  const auto owner = project_repo_.get(project_id);
+  if (!owner) return {};
+  auto operation = git_->lock_operation(owner->root_path);
+  // Recover any pending card mutation before reading the current card.
+  const auto project = require_project(project_id);
+  const auto card = card_repo_.find_by_id(project_id, card_id, holder::model::CardScope::Live);
+  if (!card) return {};
+  git_->open_for_writing(project.root_path);
+  if (project.git_remote_url) git_->set_remote("origin", *project.git_remote_url);
+  if (card->rel_path != holder::core::card_rel_path(card_id))
+    throw std::runtime_error("card rel_path does not match card_id");
+  const auto path = git_->repo_dir() / card->rel_path;
+  if (!fs_->exists(path)) return {};
+  const auto raw = fs_->read_file(path);
+  if (replaced_revision != holder::git::GitRepo::blob_id(raw))
+    throw holder::model::ConflictError("the card has changed since that revision: " + card_id);
+  auto target = holder::core::parse_card_for_change(decode_card_blob(project, raw), *card);
+  const auto current_title = target.has_front_matter && !target.card.title.empty()
+                                 ? target.card.title
+                                 : card->title;
+  const auto new_title = title.value_or(current_title);
+  if (new_title == current_title && content == target.body) return {true, std::nullopt};
+
+  auto replaced = target;
+  replaced.card = *card;
+  replaced.card.title = current_title;
+  // The file can name cards deleted for good.
+  std::erase_if(replaced.links, [&](const auto& link) {
+    return needs_its_target(link) && !card_repo_.get(link.to_card_id);
+  });
+  auto copy = make_conflict_copy(
+      replaced,
+      project_id,
+      holder::identity::generate_id(project.id_scheme),
+      now
+  );
+  copy.card.rel_path = holder::core::card_rel_path(copy.card.card_id);
+  try {
+    copy.card.parent_card_id = reachable_card_parent(card_repo_, *card);
+  } catch (const CardPlacementError&) {
+    // The card's ancestors loop. Keep the copy at the top level, where it can be found.
+    copy.card.parent_card_id.reset();
+  }
+
+  target.card = *card;
+  target.card.title = new_title;
+  target.card.updated_at = now;
+  target.body = content;
+  std::vector<CardChange> others;
+  for (const auto& placed : append_card_placement(card_repo_, copy.card)) {
+    if (placed.card_id == card_id) {
+      target.card.sort_key = placed.sort_key;
+      continue;
+    }
+    others.push_back(placement_change(project, placed));
+    others.back().placement_only = true;
+  }
+
+  // As in save_text: an edit made outside Holder may not be in Git yet.
+  git_->keep_blob(raw);
+  const auto copy_id = copy.card.card_id;
+  std::vector<CardChange> changes;
+  changes.push_back({*card, std::move(target)});
+  changes.push_back({std::nullopt, std::move(copy)});
+  std::ranges::move(others, std::back_inserter(changes));
+  apply_card_changes(project, std::move(changes), "Keep both versions of " + new_title);
+  return {true, copy_id};
 }
 
 void CardStore::save_conflict_resolution(

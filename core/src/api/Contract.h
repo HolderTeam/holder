@@ -397,6 +397,14 @@ struct CardUpdate {
                           ///< change made since they were read. Not with base_revision.
 };
 
+/// New text for a card, and the version of the card it replaces.
+struct CardVersionToKeep {
+  std::string
+      replaced_revision; ///< The revision the new text replaces, which is kept as a separate card.
+  std::optional<std::string> title; ///< The card's new title. Left out, the title stays as it is.
+  std::string content; ///< The card's new body, which can be empty.
+};
+
 /// into makes the card target_card_id's last child; before and after place it beside
 /// target_card_id, as its sibling; left and right swap it with its previous or next sibling;
 /// to_start and to_end make it the first or last of its siblings; up_level makes it its
@@ -1166,6 +1174,13 @@ struct CardListItem : CardMetadata {
   std::optional<std::int32_t> child_count; ///< The card's live children; present when asked for.
   std::optional<std::string> content; ///< The card's body; present when asked for.
   std::optional<std::string> revision; ///< The revision the content came from; present with it.
+};
+
+/// A card's two versions, each now a card.
+struct KeptCardVersions {
+  Card card; ///< The card, with the new text.
+  std::optional<Card> copy_card; ///< A new card holding the version that was replaced; null when
+                                 ///< the new text is what the card already had.
 };
 
 /// A tag and how many of a project's live cards carry it.
@@ -2694,6 +2709,24 @@ Card update_card(
     std::string project_id,
     std::string card_id,
     const CardUpdate& update
+);
+
+/// Save a card's new text and keep the version it replaces as a separate card.
+/// For an editor whose text clashes with a change made elsewhere: update_card refuses it with
+/// Conflict, and this saves it without losing the other version. The version replaced becomes a new
+/// card, the last of the card's siblings, titled "<title> (conflicted copy)", with that version's
+/// text, tags, links and milestones. It is a conflict copy like those a sync makes, so
+/// compare_conflict_copy and the operations beside it work on it.
+///
+/// Both cards are written as one change in the project's history. When the card is no longer at
+/// replaced_revision nothing is written and the error is Conflict: get the card again to see which
+/// version would now be replaced.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+KeptCardVersions keep_both_card_versions(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id,
+    const CardVersionToKeep& version
 );
 
 enum class TrashCardChildren { Promote, TrashSubtree };

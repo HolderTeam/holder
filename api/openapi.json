@@ -8530,6 +8530,112 @@
         }
       }
     },
+    "/projects/{project_id}/cards/{card_id}/keep-both": {
+      "post": {
+        "summary": "Save a card's new text and keep the version it replaces as a separate card.",
+        "description": "For an editor whose text clashes with a change made elsewhere: update_card refuses it with Conflict, and this\nsaves it without losing the other version. The version replaced becomes a new card, the last of the card's\nsiblings, titled \"<title> (conflicted copy)\", with that version's text, tags, links and milestones. It is a\nconflict copy like those a sync makes, so compare_conflict_copy and the operations beside it work on it.\n\nBoth cards are written as one change in the project's history. When the card is no longer at replaced_revision\nnothing is written and the error is Conflict: get the card again to see which version would now be replaced.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardVersionToKeep"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptCardVersionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/cards/{card_id}/links": {
       "get": {
         "summary": "List a card's links.",
@@ -23218,6 +23324,33 @@
         "title": "CardUpdate",
         "description": "Changes to a card. Each field left out keeps its value."
       },
+      "CardVersionToKeep": {
+        "properties": {
+          "replaced_revision": {
+            "$ref": "#/components/schemas/CardRevision",
+            "description": "The revision the new text replaces, which is kept as a separate card."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Title",
+            "description": "The card's new title. Left out, the title stays as it is."
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "The card's new body, which can be empty."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "replaced_revision",
+          "content"
+        ],
+        "title": "CardVersionToKeep",
+        "description": "New text for a card, and the version of the card it replaces."
+      },
       "CasteInfo": {
         "properties": {
           "name": {
@@ -25804,6 +25937,51 @@
         ]
       },
       "JsonValue": {},
+      "KeptCardVersions": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/Card",
+            "description": "The card, with the new text."
+          },
+          "copy_card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new card holding the version that was replaced; null when the new text is what the card already had."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card",
+          "copy_card"
+        ],
+        "title": "KeptCardVersions",
+        "description": "A card's two versions, each now a card."
+      },
+      "KeptCardVersionsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/KeptCardVersions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "KeptCardVersionsResponse"
+      },
       "Keyphrase": {
         "properties": {
           "text": {

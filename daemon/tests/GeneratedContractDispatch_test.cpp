@@ -92,6 +92,11 @@ Card update_card(holder_context& context, std::string, std::string, const CardUp
   context.invoke("update_card");
   return {};
 }
+KeptCardVersions
+keep_both_card_versions(holder_context& context, std::string, std::string, const CardVersionToKeep&) {
+  context.invoke("keep_both_card_versions");
+  return {};
+}
 Card trash_card(holder_context& context, std::string, std::string, TrashCardChildren) {
   context.invoke("trash_card");
   return {};
@@ -869,6 +874,42 @@ TEST_CASE(
             422,
             [] {
               throw holder::contract::InvalidMove("operation rejected");
+            }},
+           {"keyring_unavailable",
+            503,
+            [] {
+              throw holder::contract::KeyringUnavailable("operation rejected");
+            }},
+           {"key_missing",
+            409,
+            [] {
+              throw holder::contract::KeyMissing("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
+       }},
+      {"keep_both_card_versions",
+       "POST",
+       "/projects/a/cards/a/keep-both",
+       R"({"replaced_revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","content":"b"})",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"conflict",
+            409,
+            [] {
+              throw holder::contract::Conflict("operation rejected");
             }},
            {"keyring_unavailable",
             503,
