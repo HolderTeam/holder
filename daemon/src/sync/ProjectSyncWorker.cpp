@@ -14,6 +14,7 @@
 #include <git2.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <exception>
@@ -64,13 +65,17 @@ bool has_remote_tracking_ref(const std::filesystem::path& repo_dir, const std::s
 ProjectSyncWorker::ProjectSyncWorker(
     std::filesystem::path db_path,
     ProjectSyncWorkerIntervals intervals,
-    MakeCredentials make_credentials
+    MakeCredentials make_credentials,
+    SomebodyHere somebody_here
 )
     : db_path_(std::move(db_path)),
       make_credentials_(std::move(make_credentials)),
       push_interval_seconds_(intervals.push_interval_seconds),
       pull_interval_seconds_(intervals.pull_interval_seconds),
-      poll_interval_seconds_(intervals.poll_interval_seconds) {}
+      poll_interval_seconds_(intervals.poll_interval_seconds),
+      changes_push_interval_seconds_(intervals.changes_push_interval_seconds),
+      open_pull_interval_seconds_(intervals.open_pull_interval_seconds),
+      somebody_here_(std::move(somebody_here)) {}
 
 void ProjectSyncWorker::run(const holder::core::SignalHandler& signals) {
   // Only syncing that is actually due counts as activity (see below). Waking up to find nothing
@@ -227,6 +232,10 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
   if (make_credentials_) git.set_credential_provider(make_credentials_());
 
   const auto now = now_epoch_seconds();
+  const int pull_interval_seconds =
+      somebody_here_ && somebody_here_()
+          ? std::min(open_pull_interval_seconds_, pull_interval_seconds_)
+          : pull_interval_seconds_;
   for (const auto& project : projects.list()) {
     if (!project.git_remote_url.has_value() || project.git_remote_url->empty()) {
       continue;
@@ -262,18 +271,22 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
                                .next_pull_retry_at = state.has_value() ? state->next_pull_retry_at
                                                                        : std::optional<long long>{},
                                .now = now,
-                               .pull_interval_seconds = pull_interval_seconds_}
+                               .pull_interval_seconds = pull_interval_seconds}
                           );
     // A final push ignores the interval, since the daemon is about to stop, but not the back-off
     // after a failed push. It skips a project only when the count of unpushed commits is known
     // and zero; with no remote-tracking ref the count says nothing, so the push decides.
+    const int push_interval_seconds =
+        final_push             ? 0
+        : unpushed_commits > 0 ? std::min(changes_push_interval_seconds_, push_interval_seconds_)
+                               : push_interval_seconds_;
     const bool push_due =
         (!final_push || unpushed_commits > 0 || !push_state_known) &&
         should_attempt_push( // LCOV_EXCL_LINE: aggregate initializer bookkeeping.
             {.last_push_at = state.has_value() ? state->last_push_at : std::optional<long long>{},
              .next_retry_at = state.has_value() ? state->next_retry_at : std::optional<long long>{},
              .now = now,
-             .push_interval_seconds = final_push ? 0 : push_interval_seconds_}
+             .push_interval_seconds = push_interval_seconds}
         );
     if (!pull_due && !push_due) continue;
 
