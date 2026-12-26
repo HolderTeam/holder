@@ -20,7 +20,7 @@ bool should_attempt_pull(const PullDecisionInput& input) {
     return false;
   }
 
-  if (!input.last_pull_at.has_value()) {
+  if (input.before_push || !input.last_pull_at.has_value()) {
     return true;
   }
 

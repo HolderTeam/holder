@@ -264,15 +264,6 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
     }
 
     const auto state = sync.get(project.project_id);
-    const bool pull_due = !final_push &&
-                          should_attempt_pull( // LCOV_EXCL_LINE: aggregate initializer bookkeeping.
-                              {.last_pull_at = state.has_value() ? state->last_pull_at
-                                                                 : std::optional<long long>{},
-                               .next_pull_retry_at = state.has_value() ? state->next_pull_retry_at
-                                                                       : std::optional<long long>{},
-                               .now = now,
-                               .pull_interval_seconds = pull_interval_seconds}
-                          );
     // A final push ignores the interval, since the daemon is about to stop, but not the back-off
     // after a failed push. It skips a project only when the count of unpushed commits is known
     // and zero; with no remote-tracking ref the count says nothing, so the push decides.
@@ -288,6 +279,16 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
              .now = now,
              .push_interval_seconds = push_interval_seconds}
         );
+    const bool pull_due = !final_push &&
+                          should_attempt_pull( // LCOV_EXCL_LINE: aggregate initializer bookkeeping.
+                              {.last_pull_at = state.has_value() ? state->last_pull_at
+                                                                 : std::optional<long long>{},
+                               .next_pull_retry_at = state.has_value() ? state->next_pull_retry_at
+                                                                       : std::optional<long long>{},
+                               .now = now,
+                               .pull_interval_seconds = pull_interval_seconds,
+                               .before_push = push_due && unpushed_commits > 0}
+                          );
     if (!pull_due && !push_due) continue;
 
     // Held until this project is done, so a daemon started with --idle-exit does not stop in the

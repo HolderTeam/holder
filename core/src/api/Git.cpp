@@ -282,7 +282,6 @@ DueSyncResult run_if_due(
       .now = now,
   };
   if (pull_interval_seconds > 0) pull_input.pull_interval_seconds = pull_interval_seconds;
-  const bool pull_due = holder::sync::should_attempt_pull(pull_input);
   holder::sync::PushDecisionInput push_input{
       .last_push_at = state ? state->last_push_at : std::optional<long long>{},
       .next_retry_at = state ? state->next_retry_at : std::optional<long long>{},
@@ -290,6 +289,8 @@ DueSyncResult run_if_due(
   };
   if (push_interval_seconds > 0) push_input.push_interval_seconds = push_interval_seconds;
   const bool push_due = holder::sync::should_attempt_push(push_input);
+  pull_input.before_push = push_due;
+  const bool pull_due = holder::sync::should_attempt_pull(pull_input);
   if (!pull_due && !push_due) return convert_due_result(skipped);
 
   std::optional<holder::git::RealGitOps> own;

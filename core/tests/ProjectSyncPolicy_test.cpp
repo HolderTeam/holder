@@ -49,3 +49,20 @@ TEST_CASE("ProjectSyncPolicy allows pull after interval and retry gate", "[sync]
   );
   REQUIRE(decision);
 }
+
+TEST_CASE(
+    "ProjectSyncPolicy pulls before a push, unless a failed pull is waiting",
+    "[sync][policy]"
+) {
+  holder::sync::PullDecisionInput input{
+      .last_pull_at = 1000,
+      .next_pull_retry_at = std::nullopt,
+      .now = 1001,
+      .pull_interval_seconds = 300
+  };
+  CHECK_FALSE(holder::sync::should_attempt_pull(input));
+  input.before_push = true;
+  CHECK(holder::sync::should_attempt_pull(input));
+  input.next_pull_retry_at = 1400;
+  CHECK_FALSE(holder::sync::should_attempt_pull(input));
+}
