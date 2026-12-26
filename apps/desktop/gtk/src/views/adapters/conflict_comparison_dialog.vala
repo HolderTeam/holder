@@ -506,8 +506,11 @@ internal class ConflictComparisonDialog : Adw.Dialog {
             var id = incoming ? link.from_card_id : link.to_card_id;
             var link_project = incoming ? link.source_project_id : link.target_project_id;
             var target = (link_project == project_id ? titles[id] : null) ?? id;
-            var label = link.label ?? (link.kind == "conflict_copy_of" ? "Preserved version" :
-                                       link.to_type == "resource" ? "Attachment" : link.kind.replace("_", " "));
+            // Not one expression: Vala 0.56.16 frees a string made inside nested conditions too early.
+            var label = link.kind.replace("_", " ");
+            if (link.label != null) label = (!) link.label;
+            else if (link.kind == "conflict_copy_of") label = "Preserved version";
+            else if (link.to_type == "resource") label = "Attachment";
             if (link_project != project_id) target += " · " + link_project;
             rows += "%s · %s".printf(label, target);
         }

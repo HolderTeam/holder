@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -73,6 +73,59 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferen
         string recovery_token
     ) throws Error {
         return yield ApiClientProjectsEndpoints.import_recovery_token(this, pin, recovery_token); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
+    // Sharing over GitHub
+    public async GitHubAccountState get_github_account() throws Error {
+        return yield ApiClientGitHubEndpoints.get_account(this);
+    }
+
+    public async void sign_out_of_github() throws Error {
+        yield ApiClientGitHubEndpoints.sign_out(this);
+    }
+
+    public async GitHubSignInState start_github_sign_in() throws Error {
+        return yield ApiClientGitHubEndpoints.start_sign_in(this);
+    }
+
+    public async GitHubSignInState get_github_sign_in(string attempt_id) throws Error {
+        return yield ApiClientGitHubEndpoints.get_sign_in(this, attempt_id);
+    }
+
+    public async GitHubSignInState cancel_github_sign_in(string attempt_id) throws Error {
+        return yield ApiClientGitHubEndpoints.cancel_sign_in(this, attempt_id);
+    }
+
+    public async GitHubProjectSharing get_github_sharing(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.get_sharing(this, project_id);
+    }
+
+    public async GitHubContributorList list_github_contributors(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.list_contributors(this, project_id);
+    }
+
+    public async GitHubInvitationResult invite_github_contributor(string project_id, string login) throws Error {
+        return yield ApiClientGitHubEndpoints.invite(this, project_id, login);
+    }
+
+    public async GitHubSetupResult set_up_github_repository(string project_id) throws Error {
+        return yield ApiClientGitHubEndpoints.set_up_repository(this, project_id);
+    }
+
+    public async string write_github_share_file(string project_id, string pin, int64 invitation_id) throws Error {
+        return yield ApiClientGitHubEndpoints.write_share_file(this, project_id, pin, invitation_id);
+    }
+
+    public async string join_github_project(string project_id, string file) throws Error {
+        return yield ApiClientGitHubEndpoints.join(this, project_id, file);
+    }
+
+    public async string cancel_github_invitation(string project_id, GitHubInvitation invitation) throws Error {
+        return yield ApiClientGitHubEndpoints.cancel_invitation(this, project_id, invitation);
+    }
+
+    public async GitHubRemovalResult remove_github_contributor(string project_id, int64 account_id) throws Error {
+        return yield ApiClientGitHubEndpoints.remove_contributor(this, project_id, account_id);
     }
 
     // Cards

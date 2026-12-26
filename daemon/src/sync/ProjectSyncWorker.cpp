@@ -63,9 +63,11 @@ bool has_remote_tracking_ref(const std::filesystem::path& repo_dir, const std::s
 
 ProjectSyncWorker::ProjectSyncWorker(
     std::filesystem::path db_path,
-    ProjectSyncWorkerIntervals intervals
+    ProjectSyncWorkerIntervals intervals,
+    MakeCredentials make_credentials
 )
     : db_path_(std::move(db_path)),
+      make_credentials_(std::move(make_credentials)),
       push_interval_seconds_(intervals.push_interval_seconds),
       pull_interval_seconds_(intervals.pull_interval_seconds),
       poll_interval_seconds_(intervals.poll_interval_seconds) {}
@@ -122,6 +124,7 @@ void ProjectSyncWorker::run_startup_pull_pass() {
   holder::project::ProjectRepo projects(db);
   holder::project::ProjectSyncRepo sync(db);
   holder::git::RealGitOps git;
+  if (make_credentials_) git.set_credential_provider(make_credentials_());
 
   const auto now = now_epoch_seconds();
   for (const auto& project : projects.list()) {
@@ -221,6 +224,7 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
   holder::project::ProjectRepo projects(db);
   holder::project::ProjectSyncRepo sync(db);
   holder::git::RealGitOps git;
+  if (make_credentials_) git.set_credential_provider(make_credentials_());
 
   const auto now = now_epoch_seconds();
   for (const auto& project : projects.list()) {

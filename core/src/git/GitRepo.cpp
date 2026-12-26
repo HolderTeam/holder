@@ -2,12 +2,16 @@
 
 #include "platform/Fs.h"
 
+#include "git/CommitAuthor.h"
 #include "git/GitHubHostTrust.h"
 #include "git/GitLocks.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "model/GitLockedError.h"
 
 #include <git2.h>
+#if __has_include(<git2/sys/errors.h>)
+#include <git2/sys/errors.h>
+#endif // Older libgit2 releases have git_error_set_str in the public error header.
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -190,7 +194,18 @@ static bool contains_icase(const std::string& haystack, const std::string& needl
   return h.find(n) != std::string::npos;
 }
 
+// How Git over HTTPS is refused: GitHub answers 404 for a private repository the account can't see.
+static bool refused_over_http(const std::string& message) {
+  return contains_icase(message, "status code: 401") || contains_icase(message, "status code: 403");
+}
+
+static bool missing_over_http(const std::string& message) {
+  return contains_icase(message, "status code: 404");
+}
+
 static RemoteProbeStatus classify_remote_probe_error(const std::string& message) {
+  if (refused_over_http(message)) return RemoteProbeStatus::AuthFailed;
+  if (missing_over_http(message)) return RemoteProbeStatus::NotFound;
   if (contains_icase(message, "authentication") || contains_icase(message, "permission denied") ||
       contains_icase(message, "publickey") || contains_icase(message, "access denied")) {
     return RemoteProbeStatus::AuthFailed;
@@ -214,6 +229,8 @@ static RemoteProbeStatus classify_remote_probe_error(const std::string& message)
 }
 
 static PushStatus classify_push_error(const std::string& message) {
+  if (refused_over_http(message)) return PushStatus::AuthFailed;
+  if (missing_over_http(message)) return PushStatus::NotFound;
   if (contains_icase(message, "authentication") || contains_icase(message, "permission denied") ||
       contains_icase(message, "publickey") || contains_icase(message, "access denied")) {
     return PushStatus::AuthFailed;
@@ -378,6 +395,51 @@ static git_remote_callbacks make_push_callbacks(PushCallbackPayload& payload) {
     return 0;
   };
   return callbacks;
+}
+
+// Connects [remote], first as the person signed in when the provider has an address for that. If
+// they're refused there, it goes on to the remote's own address, as someone's SSH key may still let
+// them in. [callbacks] have to be the ones the transfer then uses: it goes on with this connection.
+static int connect_remote(
+    git_remote* remote,
+    git_direction direction,
+    const git_remote_callbacks& callbacks,
+    GitCredentialProvider* provider
+) {
+  const auto connect = [&] {
+    return git_remote_connect(remote, direction, &callbacks, nullptr, nullptr);
+  };
+  const char* saved = direction == GIT_DIRECTION_PUSH ? git_remote_pushurl(remote) : nullptr;
+  // A push address someone set by hand is theirs to keep.
+  if (provider == nullptr || saved != nullptr || git_remote_url(remote) == nullptr)
+    return connect();
+  const std::string own = git_remote_url(remote);
+  const auto signed_in = provider->signed_in_url(own);
+  if (!signed_in) return connect();
+
+  int rc = git_remote_set_instance_url(remote, signed_in->c_str());
+  if (rc != 0) return rc; // LCOV_EXCL_LINE
+  rc = connect();
+  if (rc == 0) return 0;
+  const auto error = git_error_message_or_default("git_remote_connect failed");
+  const auto status = classify_remote_probe_error(error);
+  if (rc != GIT_EAUTH && status != RemoteProbeStatus::AuthFailed &&
+      status != RemoteProbeStatus::NotFound)
+    return rc;
+  provider->begin_operation();
+  const int restored = git_remote_set_instance_url(remote, own.c_str());
+  if (restored != 0) return restored; // LCOV_EXCL_LINE
+  const int own_rc = connect();
+  if (own_rc != 0) {
+    const auto own_error = git_error_message_or_default("git_remote_connect failed");
+    if (own_rc == GIT_EAUTH ||
+        classify_remote_probe_error(own_error) == RemoteProbeStatus::AuthFailed)
+      git_error_set_str(
+          GIT_ERROR_NET,
+          "access denied: the account signed in here can't reach this repository"
+      );
+  }
+  return own_rc;
 }
 
 static std::string trim_ref_prefix(const std::string& refname, const std::string& prefix) {
@@ -849,8 +911,25 @@ void GitRepo::make_signature(void** out_sig) const {
   ensure_open();
   git_signature* sig = nullptr;
 
+  std::string remote_url;
+  git_remote* origin = nullptr;
+  if (git_remote_lookup(&origin, reinterpret_cast<git_repository*>(repo_), "origin") == 0) {
+    const char* url = git_remote_url(origin);
+    remote_url = url ? url : "";
+    git_remote_free(origin);
+  }
+  int rc = 0;
+  if (const auto author = commit_author_for(remote_url)) {
+    // Git refuses a name it can't write, such as an empty one.
+    rc = git_signature_now(&sig, author->name.c_str(), author->email.c_str());
+    if (rc == 0) {
+      *out_sig = sig;
+      return;
+    }
+  }
+
   // Try user's git config (user.name/user.email)
-  int rc = git_signature_default(&sig, reinterpret_cast<git_repository*>(repo_));
+  rc = git_signature_default(&sig, reinterpret_cast<git_repository*>(repo_));
   if (rc == 0 && sig) {
     *out_sig = sig;
     return;
@@ -1006,8 +1085,7 @@ void GitRepo::remove_remote(const std::string& name) {
 static RemoteProbeResult probe_connection(git_remote* remote, GitCredentialProvider* credentials) {
   const std::unique_ptr<git_remote, decltype(&git_remote_free)> guard(remote, git_remote_free);
   auto callbacks = make_remote_callbacks(credentials);
-  const int connect_rc =
-      git_remote_connect(remote, GIT_DIRECTION_FETCH, &callbacks, nullptr, nullptr);
+  const int connect_rc = connect_remote(remote, GIT_DIRECTION_FETCH, callbacks, credentials);
   if (connect_rc != 0) {
     const std::string error = git_error_message_or_default("git_remote_connect failed");
     const auto status = classify_remote_probe_error(error);
@@ -1174,7 +1252,8 @@ PushResult GitRepo::push_branch(
   if (rc != 0) throw git_err("git_push_options_init failed", rc); // LCOV_EXCL_LINE
   PushCallbackPayload push_payload{credential_provider_.get()};
   push_opts.callbacks = make_push_callbacks(push_payload);
-  rc = git_remote_push(remote, &refspecs, &push_opts);
+  rc = connect_remote(remote, GIT_DIRECTION_PUSH, push_opts.callbacks, credential_provider_.get());
+  if (rc == 0) rc = git_remote_push(remote, &refspecs, &push_opts);
   if (rc != 0) {
     const std::string error = git_error_message_or_default("git_remote_push failed");
     git_remote_free(remote);
@@ -1234,7 +1313,9 @@ void GitRepo::fetch_remote(
   rc = git_fetch_options_init(&fetch_opts, GIT_FETCH_OPTIONS_VERSION);
   if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
   fetch_opts.callbacks = make_remote_callbacks(credential_provider_.get());
-  rc = git_remote_fetch(remote, nullptr, &fetch_opts, nullptr);
+  rc =
+      connect_remote(remote, GIT_DIRECTION_FETCH, fetch_opts.callbacks, credential_provider_.get());
+  if (rc == 0) rc = git_remote_fetch(remote, nullptr, &fetch_opts, nullptr);
   if (rc != 0) {
     git_remote_free(remote);
     throw git_err("git_remote_fetch failed", rc);

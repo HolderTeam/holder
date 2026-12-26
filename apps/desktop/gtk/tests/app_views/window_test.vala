@@ -1958,6 +1958,11 @@ private class WindowConflictApi : MainControllerFakeApi, HolderLinux.IConflictCo
         cleanup.copy_tags = { "copy-only" };
         var milestone = new HolderLinux.ConflictCleanupMilestone("m1", null, "Ship Friday");
         cleanup.copy_milestones = { milestone };
+        cleanup.copy_links = {
+            new HolderLinux.CardLink("c2", "r-9", "resource", "attachment", null, 1, "p1", "p1"),
+            new HolderLinux.CardLink("c2", "c-8", "card", "relates_to", null, 1, "p1", "p1"),
+            new HolderLinux.CardLink("c2", "c-7", "card", "relates_to", "See also", 1, "p1", "p1")
+        };
         cleanup.children = { new HolderLinux.ConflictCleanupCard("c9", "Preserved checklist") };
         return new HolderLinux.ConflictResolutionResult(yield get_card(project_id, "c1"), cleanup);
     }
@@ -2238,6 +2243,9 @@ private void test_keeping_the_original_and_preserved_copy() {
     assert(api.resolved_title == "Card 1");
     assert(api.resolved_content == "# Card 1\n\nBody");
     assert(av_find_label(comparison, "Ship Friday") != null);
+    assert(av_find_label(comparison, "Attachment · r-9") != null);
+    assert(av_find_label(comparison, "relates to · c-8") != null);
+    assert(av_find_label(comparison, "See also · c-7") != null);
     assert(av_find_label(comparison, "Preserved checklist") != null);
     comparison_button(comparison, "Decide later").clicked();
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
@@ -2591,6 +2599,9 @@ private class WindowFailureTransport : Object, HolderLinux.IApiHttpTransport {
         }
         if (path == "/health") {
             return new HolderLinux.ApiHttpBytesResponse(200, new Bytes("test-credential".data));
+        }
+        if (path == "/github/device-requests") {
+            return new HolderLinux.ApiHttpBytesResponse(200, new Bytes("{\"ok\":true,\"data\":{\"pending\":[]}}".data));
         }
         return new HolderLinux.ApiHttpBytesResponse(200, new Bytes("{\"ok\":true,\"data\":[]}".data));
     }
@@ -3333,8 +3344,71 @@ private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
     w.request_import_recovery_key();
     f.enter_pin("2468");
     var summary = f.wait_for_dialog();
-    assert(summary.get_heading() != "Unlock Recovery Key");
+    assert(summary.get_heading() != "Enter the Password");
     av_answer(summary, "ok");
+    f.destroy();
+}
+
+private bool av_shows_button(Gtk.Widget root, string label) {
+    foreach (var widget in av_descendants(root)) {
+        var button = widget as Gtk.Button;
+        if (button != null && ((!) button).get_mapped() && ((!) button).get_label() == label) return true;
+    }
+    return false;
+}
+
+private void test_opening_a_project_somebody_shared() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    api.login = "bob";
+    api.project_git_remote_url = "git@github.com:alice/notes.git";
+    f.api = api;
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "Shopping.holder");
+    var shared = "{\"payload\":{\"plain_project\":{},\"github_invitation_id\":40}}";
+    try {
+        FileUtils.set_contents(path, shared);
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+
+    // An unlocked file asks for no password; the invitation is accepted and the cards fetched.
+    f.window.workspace_for_tests.toolbox.show_tool("sharing");
+    Gtk.Button? open_shared = null;
+    foreach (var widget in av_descendants(f.window.workspace_for_tests.toolbox.sharing_tool.widget)) {
+        var button = widget as Gtk.Button;
+        if (button != null && ((!) button).get_label() == "Open Shared Project…") open_shared = button;
+    }
+    assert(open_shared != null && ((!) open_shared).get_sensitive());
+    ((!) open_shared).clicked();
+    assert(wait_for_condition(() => f.has_toast("“Project 1” is ready.")));
+    assert(api.last_import_pin == "" && api.joined_with == shared && api.sync_project_git_calls == 1);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    // Closed before it was finished.
+    api.join_outcome = "not_invited";
+    api.joined_with = "";
+    f.window.activate_action("open-shared-project", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() != null &&
+        ((!) f.window.get_visible_dialog()).get_title() == "Open “Project 1”"));
+    assert(wait_for_condition(() => api.joined_with == shared &&
+        av_shows_button((!) f.window.get_visible_dialog(), "Look for the invitation on GitHub")));
+    ((!) f.window.get_visible_dialog()).close();
+    assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish.")));
+
+    // Its cards came with it, and nobody was invited: there is nothing left to do.
+    try {
+        FileUtils.set_contents(path, "{\"payload\":{\"plain_project\":{}}}");
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    api.import_pull_status = "succeeded";
+    api.joined_with = "";
+    var reloads = api.list_projects_calls;
+    f.window.activate_action("open-shared-project", null);
+    assert(wait_for_condition(() => api.list_projects_calls >= reloads + 2));
+    assert(api.joined_with == "");
     f.destroy();
 }
 
@@ -3506,7 +3580,7 @@ private void test_recovery_keys_need_a_project_and_a_daemon() {
     g.open();
     g.window.request_import_recovery_key();
     g.enter_pin("2468");
-    assert(wait_for_condition(() => g.reports_error("Recovery key import failed", "API client not connected.")));
+    assert(wait_for_condition(() => g.reports_error("Couldn't open the file", "API client not connected.")));
     g.destroy();
 }
 
@@ -3734,6 +3808,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/attachments_fail", test_attachments_that_fail_to_load_say_so_in_the_open_preview);
     av_add_test("/app_views/window/export_asset", test_an_asset_can_be_exported_where_the_user_chooses);
     av_add_test("/app_views/window/recovery_key", test_a_recovery_key_can_be_emailed_saved_and_imported);
+    av_add_test("/app_views/window/open-shared-project", test_opening_a_project_somebody_shared);
     av_add_test("/app_views/window/close_after_save", test_closing_waits_for_the_save_and_then_closes);
     av_add_test("/app_views/window/inline_previews", test_inline_image_previews_appear_when_turned_on);
     av_add_test("/app_views/window/intelligence", test_the_intelligence_panel_follows_the_card);

@@ -7,7 +7,7 @@ public class ToolScopePresenter { // LCOV_EXCL_LINE: declaration-only coverage a
                                              CardSummary? selected_card,
                                              bool is_loading = false) {
         var project_id = selected_project != null ? selected_project.project_id : null;
-        var project_label = selected_project != null ? selected_project.name : "(none)";
+        var project_label = selected_project != null ? selected_project.label : "(none)";
         var card_id = selected_card != null ? selected_card.card_id : null;
         var card_label = selected_card != null ? selected_card.title : "Overview";
 
@@ -40,7 +40,7 @@ public class ToolScopePresenter { // LCOV_EXCL_LINE: declaration-only coverage a
                                                                 Project? selected_project,
                                                                 CardSummary? selected_card) {
         var project_id = selected_project != null ? selected_project.project_id : null;
-        var project_label = selected_project != null ? selected_project.name : "(none)";
+        var project_label = selected_project != null ? selected_project.label : "(none)";
         var card_id = selected_card != null ? selected_card.card_id : null;
         var card_label = selected_card != null ? selected_card.title : "Overview";
 

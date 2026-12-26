@@ -331,7 +331,8 @@ Session::Session(
     holder::api::support::EventService* events,
     const mcp::Access* mcp_access,
     TranslationPreviewJobs* translation_jobs,
-    auth::chadjeopardy::SessionManager* provider_sessions
+    auth::chadjeopardy::SessionManager* provider_sessions,
+    github::GitHubSharing* github_sharing
 )
     : socket_(std::move(socket)),
       db_(db),
@@ -345,7 +346,8 @@ Session::Session(
       events_(events),
       mcp_access_(mcp_access),
       translation_jobs_(translation_jobs),
-      provider_sessions_(provider_sessions) {}
+      provider_sessions_(provider_sessions),
+      github_sharing_(github_sharing) {}
 
 Session::Session(
     PreparedRequest prepared,
@@ -360,7 +362,8 @@ Session::Session(
     holder::api::support::EventService* events,
     const mcp::Access* mcp_access,
     TranslationPreviewJobs* translation_jobs,
-    auth::chadjeopardy::SessionManager* provider_sessions
+    auth::chadjeopardy::SessionManager* provider_sessions,
+    github::GitHubSharing* github_sharing
 )
     : socket_(std::move(prepared.socket)),
       db_(db),
@@ -375,6 +378,7 @@ Session::Session(
       mcp_access_(mcp_access),
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
+      github_sharing_(github_sharing),
       req_(std::move(prepared.req)),
       request_started_(prepared.request_started),
       path_(std::move(prepared.path)),
@@ -513,7 +517,8 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  &socket_,
                  &file,
                  translation_jobs_,
-                 provider_sessions_
+                 provider_sessions_,
+                 github_sharing_
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated
     // route has checked is written here, on this request's socket.
@@ -578,7 +583,8 @@ void Session::write_prepared_response(
 Session::RequestLane Session::classify_request_lane(const Request& req, const std::string& path) {
   // Initial route-to-lane mapping:
   // - save: card writes except link graph mutations
-  // - background: AI routes, history reads, links/backlinks refresh work, and forced Git sync
+  // - background: AI and GitHub routes, history reads, links/backlinks refresh work, and forced
+  //   Git sync
   // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
   //   count a project's terms
   // - foreground: everything else
@@ -586,6 +592,10 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   const bool is_get_like = method == http::verb::get || method == http::verb::head;
   const bool is_card_route = is_card_path(path);
   const bool is_ai_route = path == "/ai" || path.rfind("/ai/", 0) == 0;
+  const bool is_github_route = path.starts_with("/github/") ||
+                               (path.starts_with("/projects/") &&
+                                (path.ends_with("/github") ||
+                                 path.find("/github/") != std::string::npos));
   const bool is_history_route = path.ends_with("/history") ||
                                 path.find("/history/") != std::string::npos;
   const bool is_link_route = path.find("/links") != std::string::npos ||
@@ -611,7 +621,7 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;
   }
-  if (is_ai_route || is_history_route || is_link_route || is_forced_sync_route ||
+  if (is_ai_route || is_github_route || is_history_route || is_link_route || is_forced_sync_route ||
       is_extraction_preview || is_ocr_pack_route) {
     return RequestLane::Background;
   }

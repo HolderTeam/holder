@@ -74,7 +74,7 @@ internal class RecoveryDialogAdapter : Object {
 
     private async void choose_import_file(owned RecoveryImportReady on_import_ready) {
         try {
-            var file = yield file_picker.pick_file(parent, "Import Recovery Key", false);
+            var file = yield file_picker.pick_file(parent, "Open Project File", false);
             if (file == null) {
                 return;
             }
@@ -82,9 +82,13 @@ internal class RecoveryDialogAdapter : Object {
             if (recovery_token == null) {
                 return;
             }
+            if (!ProjectFile.needs_password((!) recovery_token)) {
+                on_import_ready("", recovery_token);
+                return;
+            }
             request_pin(
-                "Unlock Recovery Key",
-                "Enter the recovery key password to unlock and import this `.holder` file.",
+                "Enter the Password",
+                "This file is locked with a password. If someone sent it to you, they have the password too.",
                 (pin) => {
                     on_import_ready(pin, recovery_token);
                 }
@@ -92,7 +96,7 @@ internal class RecoveryDialogAdapter : Object {
         } catch (IOError.CANCELLED e) {
             // User cancelled.
         } catch (Error e) {
-            error_reported("Recovery key import failed", e.message);
+            error_reported("Couldn't open the file", e.message);
         }
     }
 
@@ -119,7 +123,7 @@ internal class RecoveryDialogAdapter : Object {
 
     public void show_import_summary(RecoveryTokenImportResult result) {
         var dialog = new Adw.AlertDialog(
-            "Recovery Key Imported",
+            "Project Opened",
             recovery_ui_ops.import_summary_body(result)
         );
         dialog.add_response("ok", "OK");

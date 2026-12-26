@@ -33,7 +33,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs", "provider_sessions",
+    "translation_jobs", "provider_sessions", "github_sharing",
 ]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
@@ -48,8 +48,11 @@ SERVICE_TYPES = {
     "socket": "holder::api::support::RequestSocket*",
     "translation_jobs": "holder::api::TranslationPreviewJobs*",
     "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
+    "github_sharing": "holder::github::GitHubSharing*",
 }
-CORE_RECORDS = frozenset({"Extraction", "NewTranslation", "ProjectStorageLocation"})
+CORE_RECORDS = frozenset({
+    "DeviceKeyOwner", "DeviceRequest", "Extraction", "NewTranslation", "ProjectStorageLocation",
+})
 CONSTRAINTS = ("min_length", "max_length", "pattern", "ge", "le", "gt", "lt", "format")
 
 
@@ -90,7 +93,41 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
     message_errors = {"holder::api::AiMessageNotFound": 404}
+    github_errors = {
+        "holder::api::GitHubForbidden": 403,
+        "holder::api::GitHubNotFound": 404,
+        "holder::api::GitHubConflict": 409,
+        "holder::api::GitHubFailed": 502,
+        "holder::api::GitHubUnavailable": 503,
+    }
     return {
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/GitHubSharing.h",
+                services=("github_sharing", *services),
+                arguments=arguments,
+                exceptions={error: status for error, status in github_errors.items() if status in statuses},
+                response_mode="envelope",
+            )
+            for name, services, arguments, statuses in (
+                ("get_github_account", (), (), {503}),
+                ("sign_out_of_github", (), (), {503}),
+                ("start_github_sign_in", (), (), {403, 502, 503}),
+                ("get_github_sign_in", (), ("attempt_id",), {404, 503}),
+                ("cancel_github_sign_in", (), ("attempt_id",), {404, 503}),
+                *((name, services, ("project_id", *arguments), {403, 404, 409, 502, 503}) for name, services, arguments in (
+                    ("get_project_github_sharing", ("db",), ()),
+                    ("list_github_contributors", ("db",), ()),
+                    ("invite_github_contributor", ("db",), ("request",)),
+                    ("cancel_github_invitation", ("db",), ("invitation_id", "login")),
+                    ("remove_github_contributor", ("db", "fts", "git_ops"), ("account_id",)),
+                    ("set_up_github_repository", ("db", "fts", "git_ops"), ()),
+                    ("write_github_share_file", ("db", "fts"), ("request",)),
+                    ("join_github_project", ("db",), ("request",)),
+                )),
+            )
+        },
         **{
             name: BoundaryBinding(
                 handler=f"holder::api::{name}",

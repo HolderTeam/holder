@@ -46,6 +46,57 @@ AiProviderDisconnectResponse disconnect_provider_account(
   return {true, {{}, true}};
 }
 
+using github::GitHubSharing;
+
+GitHubAccountStatus get_github_account(GitHubSharing*) { return {GitHubAccount{2, "bob"}, false}; }
+GitHubAccountStatus sign_out_of_github(GitHubSharing*) { return {std::nullopt, false}; }
+GitHubSignIn start_github_sign_in(GitHubSharing*) {
+  throw GitHubUnavailable("github_offline", "GitHub couldn't be reached.");
+}
+GitHubSignIn get_github_sign_in(GitHubSharing*, std::string) {
+  throw GitHubNotFound("not_found", "Not the latest sign-in.");
+}
+GitHubSignIn cancel_github_sign_in(GitHubSharing*, std::string attempt_id) {
+  return {attempt_id, "cancelled", std::nullopt, "https://github.com/login/device", 1, std::nullopt};
+}
+GitHubProjectSharing get_project_github_sharing(GitHubSharing*, holder::platform::Db&, std::string) {
+  throw GitHubForbidden("github_forbidden", "Not allowed.");
+}
+GitHubContributors list_github_contributors(GitHubSharing*, holder::platform::Db&, std::string) {
+  throw GitHubFailed("github_error", "Unexpected.");
+}
+GitHubInvitationResult invite_github_contributor(
+    GitHubSharing*, holder::platform::Db&, std::string, GitHubInvitationRequest request
+) {
+  assert(request.login == "carol");
+  return {"invited", 40};
+}
+GitHubCancellationResult cancel_github_invitation(
+    GitHubSharing*, holder::platform::Db&, std::string, std::string, std::string
+) {
+  return {"cancelled"};
+}
+GitHubContributorRemoval remove_github_contributor(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string,
+    std::string
+) {
+  throw GitHubConflict("github_sign_in_required", "Sign in.");
+}
+GitHubSetupResult set_up_github_repository(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*, std::string
+) {
+  return {"ready", "alice/holder-p", std::nullopt};
+}
+GitHubShareFile write_github_share_file(
+    GitHubSharing*, holder::platform::Db&, holder::index::FtsIndexer*, std::string, GitHubShareFileRequest request
+) {
+  assert(request.pin == "1234" && request.invitation_id == 40);
+  return {"file"};
+}
+GitHubJoinResult join_github_project(GitHubSharing*, holder::platform::Db&, std::string, GitHubJoinRequest request) {
+  return {request.file ? "joined" : "not_invited"};
+}
+
 AiLocalModelConfigResponse get_local_model_config(holder::platform::Db&) {
   return {true, {"fast", std::nullopt, std::nullopt, 5000000000LL}};
 }
@@ -653,7 +704,25 @@ int main() {
     holder::api::support::RequestSocket* socket = nullptr;
     holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
+    holder::github::GitHubSharing* github_sharing = nullptr;
   } context;
+  const auto github = [&](const char* method, const char* target, const char* body = "") {
+    const auto answered = daemon_http::dispatch(method, target, body, context);
+    assert(answered);
+    return *answered;
+  };
+  assert(github("GET", "/github/account").body["data"]["account"]["login"] == "bob");
+  assert(github("POST", "/github/sign-in").status == 503);
+  assert(github("GET", "/github/sign-in/old").status == 404);
+  assert(github("GET", "/projects/p/github").status == 403);
+  assert(github("GET", "/projects/p/github/contributors").status == 502);
+  assert(github("POST", "/projects/p/github/repository").body["data"]["outcome"] == "ready");
+  assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");
+  assert(github("POST", "/projects/p/github/join", R"({"file":"file"})").body["data"]["outcome"] == "joined");
+  assert(github("POST", "/projects/p/github/join", R"({"file":null})").body["data"]["outcome"] == "not_invited");
+  const auto removal = github("DELETE", "/projects/p/github/contributors/2");
+  assert(removal.status == 409 && removal.body["error"]["code"] == "github_sign_in_required");
+  assert(github("POST", "/projects/p/github/invitations", R"({"login":"carol"})").status == 200);
   const auto signin = daemon_http::dispatch(
       "POST", "/ai/providers/example/sign-in?account=account%2Bid&mode=consent", "", context
   );

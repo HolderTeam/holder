@@ -5099,6 +5099,354 @@
         }
       }
     },
+    "/github/account": {
+      "get": {
+        "summary": "Read who is signed in to GitHub on this device",
+        "description": "Read who is signed in to GitHub on this device",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAccountStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Sign out of GitHub on this device",
+        "description": "GitHub keeps the authorization until the person removes it in their settings there. Projects on\nGitHub go on syncing only if an SSH key on this device can reach them.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubAccountStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/sign-in": {
+      "post": {
+        "summary": "Start signing in to GitHub",
+        "description": "Gives a code for the person to type on github.com. The daemon waits for that; read the attempt to follow it.\nAn attempt still waiting is returned as it is.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSignInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/sign-in/{attempt_id}": {
+      "get": {
+        "summary": "Read how a sign-in attempt stands",
+        "description": "Read how a sign-in attempt stands",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSignInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest sign-in attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel a sign-in attempt",
+        "description": "One that is over already is returned as it is.",
+        "parameters": [
+          {
+            "name": "attempt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Attempt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSignInResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest sign-in attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health check.",
@@ -11415,6 +11763,937 @@
           },
           "500": {
             "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github": {
+      "get": {
+        "summary": "Read how a project can be shared over GitHub",
+        "description": "Read how a project can be shared over GitHub",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubProjectSharingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/contributors": {
+      "get": {
+        "summary": "List who can work on a project's repository",
+        "description": "List who can work on a project's repository",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubContributorsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/contributors/{account_id}": {
+      "delete": {
+        "summary": "Remove someone from a project's repository, with their devices",
+        "description": "Deletes the keys of their devices and nobody else's, once GitHub confirms that they can't push. What they have\nalready synced stays with them. Removing them again finishes a removal that was only partly done.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Account Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubContributorRemovalResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/invitations": {
+      "post": {
+        "summary": "Invite someone to a project's repository",
+        "description": "Never sends a second invitation, nor changes the role of someone who can already push.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubInvitationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubInvitationResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/invitations/{invitation_id}": {
+      "delete": {
+        "summary": "Cancel an invitation",
+        "description": "Cancel an invitation",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          },
+          {
+            "name": "login",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Who was invited, to tell whether they accepted it first.",
+              "title": "Login"
+            },
+            "description": "Who was invited, to tell whether they accepted it first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubCancellationResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/join": {
+      "post": {
+        "summary": "Join a project someone shared with the signed-in account",
+        "description": "Accepts the invitation to its repository, if one is waiting. Sync the project afterwards to get its cards.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubJoinRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubJoinResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/repository": {
+      "post": {
+        "summary": "Give a project a private repository on the signed-in account",
+        "description": "Makes the repository and sets it as the project's remote. Sync the project afterwards to fill it. Repeating this\nafter a failure uses the repository already made. A project already on GitHub keeps the repository it has.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSetupResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project syncs somewhere else",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/github/share-file": {
+      "post": {
+        "summary": "Make a project's file for someone invited to its repository",
+        "description": "The same file as exporting a recovery token, which also names their invitation. Asks GitHub nothing.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Project Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubShareFileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubShareFileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "GitHub doesn't let the account do this",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project, or GitHub doesn't show the account what was asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not signed in to GitHub, or the project isn't on GitHub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub gave an unexpected answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GitHub or the device's keyring can't be used now",
             "content": {
               "application/json": {
                 "schema": {
@@ -22468,6 +23747,67 @@
         "maxLength": 10,
         "minLength": 10
       },
+      "DeviceKeyOwner": {
+        "properties": {
+          "deploy_key_id": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "format": "int64",
+            "title": "Deploy Key Id",
+            "description": "The key's ID on the host."
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id",
+            "description": "The account Holder added it for; null for a key Holder didn't title for one, such as one added by hand."
+          },
+          "login": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login",
+            "description": "That account's login when the key was added; null with account_id."
+          },
+          "device_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Name",
+            "description": "The device's name; null with account_id, or when its request gave none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deploy_key_id",
+          "account_id",
+          "login",
+          "device_name"
+        ],
+        "title": "DeviceKeyOwner",
+        "description": "Whose device a deploy key is for, from its title."
+      },
       "DeviceRequest": {
         "properties": {
           "public_key": {
@@ -23133,6 +24473,786 @@
         ],
         "title": "ExtractionSource",
         "description": "The exact asset bytes from which text was extracted."
+      },
+      "GitHubAccount": {
+        "properties": {
+          "account_id": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Account Id",
+            "description": "Its numeric ID, which never changes."
+          },
+          "login": {
+            "type": "string",
+            "title": "Login",
+            "description": "Its username, which can."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "login"
+        ],
+        "title": "GitHubAccount",
+        "description": "A GitHub account."
+      },
+      "GitHubAccountStatus": {
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubAccount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who is signed in; null for nobody."
+          },
+          "needs_sign_in": {
+            "type": "boolean",
+            "title": "Needs Sign In",
+            "description": "Whether GitHub no longer accepts the sign-in, so the person has to sign in again. Known once something has\nasked GitHub since."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account",
+          "needs_sign_in"
+        ],
+        "title": "GitHubAccountStatus",
+        "description": "This device's GitHub sign-in."
+      },
+      "GitHubAccountStatusResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubAccountStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubAccountStatusResponse"
+      },
+      "GitHubCancellationOutcome": {
+        "type": "string",
+        "enum": [
+          "cancelled",
+          "accepted_first",
+          "still_there",
+          "unconfirmed"
+        ]
+      },
+      "GitHubCancellationResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubCancellationOutcome",
+            "description": "What happened."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "GitHubCancellationResult",
+        "description": "What cancelling an invitation did."
+      },
+      "GitHubCancellationResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubCancellationResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubCancellationResultResponse"
+      },
+      "GitHubContributor": {
+        "properties": {
+          "account_id": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Account Id",
+            "description": "Their account's ID."
+          },
+          "login": {
+            "type": "string",
+            "title": "Login",
+            "description": "Their username now."
+          },
+          "owner": {
+            "type": "boolean",
+            "title": "Owner",
+            "description": "Whether they own the repository, so can't be removed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "account_id",
+          "login",
+          "owner"
+        ],
+        "title": "GitHubContributor",
+        "description": "Someone who can work on a project's repository."
+      },
+      "GitHubContributorRemoval": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubRemovalOutcome",
+            "description": "What became of their access."
+          },
+          "account_gone": {
+            "type": "boolean",
+            "title": "Account Gone",
+            "description": "Whether their account no longer exists, so there were only devices to remove."
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubDeviceRemoval"
+            },
+            "type": "array",
+            "title": "Devices",
+            "description": "What became of each of their devices."
+          },
+          "records_unread": {
+            "type": "boolean",
+            "title": "Records Unread",
+            "description": "Whether the project's own list of devices couldn't be read, so a device only it names may have been missed."
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubProblem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What went wrong, when it's unconfirmed or not every device could be checked or removed. Removing them again\nfinishes it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "account_gone",
+          "devices",
+          "records_unread",
+          "problem"
+        ],
+        "title": "GitHubContributorRemoval",
+        "description": "What removing someone did."
+      },
+      "GitHubContributorRemovalResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubContributorRemoval"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubContributorRemovalResponse"
+      },
+      "GitHubContributors": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubContributor"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "The repository's own collaborators, the owner first. Not those with access through an organization."
+          },
+          "invitations": {
+            "items": {
+              "$ref": "#/components/schemas/GitHubInvitation"
+            },
+            "type": "array",
+            "title": "Invitations",
+            "description": "Invitations not accepted yet."
+          },
+          "devices_still_syncing": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceKeyOwner"
+            },
+            "type": "array",
+            "title": "Devices Still Syncing",
+            "description": "Devices with keys of their own, which can still sync although their person can't push any more. Removing that\nperson stops them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "members",
+          "invitations",
+          "devices_still_syncing"
+        ],
+        "title": "GitHubContributors",
+        "description": "Who can work on a project's repository."
+      },
+      "GitHubContributorsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubContributors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubContributorsResponse"
+      },
+      "GitHubDeviceOutcome": {
+        "type": "string",
+        "enum": [
+          "removed",
+          "not_forgotten",
+          "still_there",
+          "unsure"
+        ]
+      },
+      "GitHubDeviceRemoval": {
+        "properties": {
+          "deploy_key_id": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Deploy Key Id",
+            "description": "Its key's ID on GitHub."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubDeviceOutcome",
+            "description": "What became of it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "deploy_key_id",
+          "outcome"
+        ],
+        "title": "GitHubDeviceRemoval",
+        "description": "What became of a device whose access was to be removed."
+      },
+      "GitHubInvitation": {
+        "properties": {
+          "invitation_id": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Invitation Id",
+            "description": "Its ID."
+          },
+          "login": {
+            "type": "string",
+            "title": "Login",
+            "description": "Who was invited."
+          },
+          "expired": {
+            "type": "boolean",
+            "title": "Expired",
+            "description": "Whether it can't be accepted any more. Inviting them again replaces it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invitation_id",
+          "login",
+          "expired"
+        ],
+        "title": "GitHubInvitation",
+        "description": "An invitation that hasn't been accepted."
+      },
+      "GitHubInvitationOutcome": {
+        "type": "string",
+        "enum": [
+          "invited",
+          "already_invited",
+          "already_contributor",
+          "granted_push",
+          "no_such_account"
+        ]
+      },
+      "GitHubInvitationRequest": {
+        "properties": {
+          "login": {
+            "type": "string",
+            "title": "Login",
+            "description": "Their GitHub username."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "login"
+        ],
+        "title": "GitHubInvitationRequest",
+        "description": "Someone to invite."
+      },
+      "GitHubInvitationResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubInvitationOutcome",
+            "description": "What happened."
+          },
+          "invitation_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Id",
+            "description": "The invitation waiting for them, for the project's file; null when there's none, or GitHub didn't say."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "invitation_id"
+        ],
+        "title": "GitHubInvitationResult",
+        "description": "What inviting someone did."
+      },
+      "GitHubInvitationResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubInvitationResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubInvitationResultResponse"
+      },
+      "GitHubJoinOutcome": {
+        "type": "string",
+        "enum": [
+          "joined",
+          "already_in",
+          "read_only",
+          "invitation_expired",
+          "not_invited"
+        ]
+      },
+      "GitHubJoinRequest": {
+        "properties": {
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File",
+            "description": "The file the project came in, which names the invitation to accept: GitHub doesn't list invitations to Holder.\nNull when there's none to hand."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "GitHubJoinRequest",
+        "description": "How to join a project."
+      },
+      "GitHubJoinResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubJoinOutcome",
+            "description": "What happened. The project can sync after joined and already_in."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "GitHubJoinResult",
+        "description": "What joining a project shared with the signed-in account did."
+      },
+      "GitHubJoinResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubJoinResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubJoinResultResponse"
+      },
+      "GitHubProblem": {
+        "type": "string",
+        "enum": [
+          "github_sign_in_required",
+          "github_forbidden",
+          "github_not_found",
+          "github_rate_limited",
+          "github_offline",
+          "github_error",
+          "keyring_unavailable"
+        ]
+      },
+      "GitHubProjectSharing": {
+        "properties": {
+          "repository": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repository",
+            "description": "Its repository on GitHub, as owner/repo; null when its remote isn't on GitHub, or it has none."
+          },
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GitHubRepositoryAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the signed-in account can do there; null with repository, or when nobody is signed in."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "repository",
+          "access"
+        ],
+        "title": "GitHubProjectSharing",
+        "description": "How a project can be shared over GitHub from this device."
+      },
+      "GitHubProjectSharingResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubProjectSharing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubProjectSharingResponse"
+      },
+      "GitHubRemovalOutcome": {
+        "type": "string",
+        "enum": [
+          "removed",
+          "is_owner",
+          "is_yourself",
+          "still_there",
+          "access_elsewhere",
+          "unconfirmed"
+        ]
+      },
+      "GitHubRepositoryAccess": {
+        "type": "string",
+        "enum": [
+          "admin",
+          "write",
+          "read",
+          "not_visible",
+          "unknown"
+        ]
+      },
+      "GitHubSetupOutcome": {
+        "type": "string",
+        "enum": [
+          "ready",
+          "app_needed",
+          "repository_public"
+        ]
+      },
+      "GitHubSetupResult": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GitHubSetupOutcome",
+            "description": "What happened. The project can sync once it's ready."
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repository",
+            "description": "The repository, as owner/repo; null before there is one."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The page on GitHub where it can be put right; null when it's ready."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "repository",
+          "url"
+        ],
+        "title": "GitHubSetupResult",
+        "description": "What setting up a project's repository did."
+      },
+      "GitHubSetupResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubSetupResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubSetupResultResponse"
+      },
+      "GitHubShareFile": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "title": "File",
+            "description": "A Holder Message (.holder) of type recovery.key."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "GitHubShareFile",
+        "description": "A project's file, to send to someone."
+      },
+      "GitHubShareFileRequest": {
+        "properties": {
+          "pin": {
+            "type": "string",
+            "title": "Pin",
+            "description": "The password for an encrypted project's file. Ignored, and may be empty, for a plain project."
+          },
+          "invitation_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Id",
+            "description": "The invitation waiting for them, so that their Holder can accept it; null for none."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pin",
+          "invitation_id"
+        ],
+        "title": "GitHubShareFileRequest",
+        "description": "A project's file to make for someone."
+      },
+      "GitHubShareFileResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubShareFile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubShareFileResponse"
+      },
+      "GitHubSignIn": {
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id",
+            "description": "The attempt's ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/GitHubSignInStatus",
+            "description": "How it stands."
+          },
+          "user_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Code",
+            "description": "The code to type; null once the attempt is over."
+          },
+          "verification_url": {
+            "type": "string",
+            "title": "Verification Url",
+            "description": "Where to type it."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "When the code stops working, in seconds since the Unix epoch."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "Why it ended without signing in, for the person; null otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "attempt_id",
+          "status",
+          "user_code",
+          "verification_url",
+          "expires_at",
+          "message"
+        ],
+        "title": "GitHubSignIn",
+        "description": "An attempt to sign in with a code the person types on github.com, on any device."
+      },
+      "GitHubSignInResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitHubSignIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitHubSignInResponse"
+      },
+      "GitHubSignInStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "connected",
+          "cancelled",
+          "declined",
+          "expired",
+          "failed"
+        ]
       },
       "GitRemoteUrl": {
         "type": "string",

@@ -62,6 +62,33 @@ private void test_apply_keeps_project_store_items_when_unchanged() {
     assert(first_item == second_item);
 }
 
+private void test_projects_with_the_same_name_are_numbered() {
+    var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
+    var renderer = new HolderLinux.SidebarDataRenderer(
+        project_store, new GLib.ListStore(typeof(HolderLinux.CardSummary)),
+        new GLib.ListStore(typeof(HolderLinux.AiThreadSummary)));
+    var projects = new Gee.ArrayList<HolderLinux.Project>();
+    var names = new string[] { "Home", "home", "Home", "Home (2)", "Work" };
+    var created = new int64[] { 30, 10, 20, 40, 50 };
+    for (int i = 0; i < names.length; i++) {
+        projects.add(new HolderLinux.Project("p%d".printf(i), names[i], "plain", "/tmp", created[i], 1));
+    }
+    renderer.apply(projects, make_cards(), make_threads());
+    string[] labels = {};
+    for (uint i = 0; i < project_store.get_n_items(); i++) {
+        labels += ((HolderLinux.Project) project_store.get_item(i)).label;
+    }
+    // The oldest keeps its name, and no number makes one look like "Home (2)".
+    assert(string.joinv(",", labels) == "Home (4),home,Home (3),Home (2),Work");
+    assert(((HolderLinux.Project) project_store.get_item(0)).name == "Home");
+
+    // Without the others, it needs no number.
+    var alone = new Gee.ArrayList<HolderLinux.Project>();
+    alone.add(projects[0]);
+    renderer.apply(alone, make_cards(), make_threads());
+    assert(((HolderLinux.Project) project_store.get_item(0)).label == "Home");
+}
+
 private void test_apply_rebuilds_project_store_items_when_changed() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
@@ -162,6 +189,7 @@ public static int main(string[] args) {
         "/holder/sidebar-data-renderer/apply-keeps-project-store-items-when-unchanged",
         test_apply_keeps_project_store_items_when_unchanged
     );
+    Test.add_func("/sidebar-data-renderer/same-names", test_projects_with_the_same_name_are_numbered);
     Test.add_func(
         "/holder/sidebar-data-renderer/apply-rebuilds-project-store-items-when-changed",
         test_apply_rebuilds_project_store_items_when_changed

@@ -46,6 +46,7 @@ private void test_tool_views_are_freed() {
     lt_check("TrashToolView", new HolderLinux.TrashToolView());
     lt_check("DebugToolView", new HolderLinux.DebugToolView());
     lt_check("SharingToolView", new HolderLinux.SharingToolView());
+    lt_check("ContributorsToolView", new HolderLinux.ContributorsToolView());
     lt_check("AiPanel", new HolderLinux.AiPanel());
 }
 

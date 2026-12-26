@@ -6,6 +6,7 @@ namespace holder::cli {
 
 int command_token(const holder::core::Paths& paths);
 int command_ai(const holder::core::Paths& paths, int argc, char* argv[]);
+int command_github(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_status(const holder::core::Paths& paths);
 int command_health(const holder::core::Paths& paths);
 int command_ensure(const holder::core::Paths& paths, int argc, char* argv[]);

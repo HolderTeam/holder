@@ -235,6 +235,25 @@ NATIVE = {
         )
         for name in ("record_project_device", "list_project_devices", "remove_project_device")
     },
+    **{
+        name: ("HTTP", "daemon/tests/HttpGitHub_test.cpp", scenario)
+        for scenario, names in {
+            "Signing in to GitHub over HTTP follows the code the person enters": (
+                "get_github_account", "sign_out_of_github", "start_github_sign_in", "get_github_sign_in",
+                "cancel_github_sign_in",
+            ),
+            "People are invited and removed with their devices": (
+                "list_github_contributors", "invite_github_contributor", "cancel_github_invitation",
+                "remove_github_contributor",
+            ),
+            "A project gets a repository of its own on GitHub": ("set_up_github_repository",),
+            "Someone joins a project they were invited to": (
+                "write_github_share_file", "join_github_project",
+            ),
+            "A project says how it can be shared over GitHub": ("get_project_github_sharing",),
+        }.items()
+        for name in names
+    },
     "register_ssh_signer": (
         "C",
         "core/tests/CApiLegacyHostResource_test.cpp",

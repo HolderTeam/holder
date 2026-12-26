@@ -87,7 +87,7 @@ internal class MainProjectFlowController : Object {
         }
 
         owner.current_project = selected;
-        owner.window_title_changed(selected.name);
+        owner.window_title_changed(selected.label);
         if (owner.project_cards_loading_status_id != 0) {
             owner.scheduler.cancel(owner.project_cards_loading_status_id);
             owner.project_cards_loading_status_id = 0;

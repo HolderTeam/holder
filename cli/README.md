@@ -30,6 +30,21 @@ holderctl repair                       # make them reachable again
 Cards are named by ID, an unambiguous ID prefix or an exact title. Placement, trash and repair rules live in
 Holder Core; holderctl sends the request and reports the result.
 
+## Sharing over GitHub
+
+Manage who can work on a project whose Git remote is on GitHub:
+
+```sh
+holderctl github login                 # type the code it shows on github.com, on any device
+holderctl github setup                 # give a project a private repository on your account
+holderctl github invite <username>
+holderctl github people                # who can work on it, and who is invited
+holderctl github remove <username>     # their access, not what they already have
+holderctl github join --file <file>    # accept the invitation to a project shared with you
+```
+
+A project on GitHub syncs as whoever is signed in, or with an SSH key. Other Git hosts need none of this.
+
 ## Primary language for PDF translation
 
 ```sh

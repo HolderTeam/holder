@@ -115,7 +115,7 @@ public class FlowboardController : Object {
             if (visible_tiles.get_n_items() == 0) {
                 var loading_segments = new Gee.ArrayList<FlowboardBreadcrumbSegment>();
                 loading_segments.add(new FlowboardBreadcrumbSegment("Projects"));
-                loading_segments.add(new FlowboardBreadcrumbSegment(selected_project.name));
+                loading_segments.add(new FlowboardBreadcrumbSegment(selected_project.label));
                 breadcrumb_segments_changed(loading_segments);
                 empty_message_changed("Loading cards...");
             }
@@ -376,7 +376,7 @@ public class FlowboardController : Object {
             }
             visible_tiles.append(new FlowboardTile(
                 "project:%s".printf(project.project_id),
-                project.name,
+                project.label,
                 project.updated_at,
                 true,
                 null,
@@ -573,7 +573,7 @@ public class FlowboardController : Object {
         }
         var selected_project = project_selection.get_selected_item() as Project;
         if (selected_project != null) {
-            return selected_project.name;
+            return selected_project.label;
         }
         return "project";
     }

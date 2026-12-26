@@ -55,7 +55,7 @@ public class SidebarPane : Object {
             var list_item = (Gtk.ListItem) item;
             var project = list_item.get_item() as Project;
             var label = list_item.get_child() as Gtk.Label;
-            label.set_text(project != null ? project.name : "");
+            label.set_text(project != null ? project.label : "");
         });
 
         var project_list = new Gtk.ListView(project_selection, project_factory);

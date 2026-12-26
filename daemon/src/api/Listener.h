@@ -28,6 +28,10 @@ namespace holder::auth::chadjeopardy {
 class SessionManager;
 }
 
+namespace holder::github {
+struct GitHubSharing;
+}
+
 namespace holder::api {
 
 namespace mcp {
@@ -55,7 +59,8 @@ class Listener {
       holder::api::ConcurrencyProfile concurrency = {},
       const mcp::Access* mcp_access = nullptr,
       TranslationPreviewJobs* translation_jobs = nullptr,
-      auth::chadjeopardy::SessionManager* provider_sessions = nullptr
+      auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
+      github::GitHubSharing* github_sharing = nullptr
   );
 
   BoundInfo start();
@@ -98,6 +103,7 @@ class Listener {
   const mcp::Access* mcp_access_;
   TranslationPreviewJobs* translation_jobs_;
   auth::chadjeopardy::SessionManager* provider_sessions_;
+  github::GitHubSharing* github_sharing_;
   std::mutex event_service_mutex_;
   std::shared_ptr<holder::api::support::EventService> events_;
   holder::git::GitOps* request_git_ops_ = nullptr;

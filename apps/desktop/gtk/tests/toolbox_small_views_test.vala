@@ -237,7 +237,7 @@ private void test_recovery_key_view_buttons_emit_signals_and_scope() {
 
     var email_btn = find_button_with_label(view.widget, "Email Recovery Key");
     var usb_btn = find_button_with_label(view.widget, "Save Recovery Key to USB Drive");
-    var import_btn = find_button_with_label(view.widget, "Import Recovery Key");
+    var import_btn = find_button_with_label(view.widget, "Open Project File…");
     assert(email_btn != null);
     assert(usb_btn != null);
     assert(import_btn != null);

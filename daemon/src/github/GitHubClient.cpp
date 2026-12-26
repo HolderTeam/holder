@@ -84,47 +84,19 @@ const std::string& checked_login(const std::string& login) {
   return login;
 }
 
-std::string query_value(const std::string& text) {
-  static constexpr char kHex[] = "0123456789ABCDEF";
-  std::string out;
-  for (const char ch : text) {
-    const auto c = static_cast<unsigned char>(ch);
-    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-') {
-      out += ch;
-    } else {
-      out += {'%', kHex[c >> 4U], kHex[c & 0x0FU]};
-    }
-  }
-  return out;
-}
-
 Account account_in(const json& user) {
   return {user.at("id").get<long long>(), user.at("login").get<std::string>()};
+}
+
+OwnRepository own_repository_in(const json& repo) {
+  return {repo.at("full_name").get<std::string>(), repo.at("private").get<bool>()};
 }
 
 DeployKey key_in(const json& key) {
   return {
       key.at("id").get<long long>(),
       key.at("title").get<std::string>(),
-      key.at("key").get<std::string>(),
-      key.value("read_only", false),
   };
-}
-
-Issue issue_in(const json& item) {
-  Issue issue;
-  issue.number = item.at("number").get<std::int32_t>();
-  // Null when GitHub has no account to show. No request matches an ID of 0.
-  if (const auto& user = item.at("user"); !user.is_null()) issue.author = account_in(user);
-  issue.open = item.at("state") == "open";
-  const auto reason = item.find("state_reason");
-  issue.completed = !issue.open && reason != item.end() && *reason == "completed";
-  issue.pull_request = item.contains("pull_request");
-  for (const auto& label : item.at("labels"))
-    issue.labels.push_back(label.at("name").get<std::string>());
-  if (const auto body = item.find("body"); body != item.end() && body->is_string())
-    issue.body = body->get<std::string>();
-  return issue;
 }
 
 // Every entry of a list, read a page at a time until one comes back short.
@@ -147,11 +119,6 @@ template <class Send, class Read> auto all_pages(Send send, const std::string& l
   }
 }
 
-// "type base64", without the comment a key may carry.
-std::string without_comment(const std::string& key) {
-  return key.substr(0, key.find(' ', key.find(' ') + 1));
-}
-
 } // namespace
 
 std::string lower(std::string_view name) {
@@ -164,8 +131,36 @@ std::string lower(std::string_view name) {
 
 bool same_name(std::string_view a, std::string_view b) { return lower(a) == lower(b); }
 
-bool same_key(const std::string& a, const std::string& b) {
-  return without_comment(a) == without_comment(b);
+std::optional<std::string> github_repository(const std::string& remote_url) {
+  // Git's forms: scheme://[user@]host[:port]/path, and [user@]host:path for SSH.
+  std::string_view rest = remote_url;
+  std::string scheme;
+  char path_after = ':';
+  if (const auto end = rest.find("://"); end != std::string_view::npos) {
+    scheme = lower(rest.substr(0, end));
+    rest.remove_prefix(end + 3);
+    path_after = '/';
+  }
+  const auto end = rest.find(path_after);
+  if (end == std::string_view::npos) return std::nullopt;
+  auto host = rest.substr(0, end);
+  if (host.find('/') != std::string_view::npos)
+    return std::nullopt; // a path that happens to have a colon
+  rest.remove_prefix(end + 1);
+  if (const auto user = host.rfind('@'); user != std::string_view::npos)
+    host.remove_prefix(user + 1);
+  const auto name = lower(host);
+  const bool on_github = scheme.empty()    ? name == "github.com"
+                         : scheme == "ssh" ? name == "github.com" || name == "github.com:22" ||
+                                                 name == "ssh.github.com:443"
+                                           : scheme == "https" &&
+                                                 (name == "github.com" || name == "github.com:443");
+  if (!on_github) return std::nullopt;
+  if (rest.ends_with('/')) rest.remove_suffix(1);
+  if (rest.ends_with(".git")) rest.remove_suffix(4);
+  std::string repository(rest);
+  if (!holder::message::is_repository(repository)) return std::nullopt;
+  return repository;
 }
 
 bool stops_everything(ErrorKind kind) {
@@ -186,8 +181,8 @@ GitHubClient::GitHubClient(
 
 HttpResponse GitHubClient::send_as_account(const HttpRequest& request) {
   for (bool second = false;; second = true) {
-    if (before_each_ && !held_token_) before_each_();
-    const auto token = held_token_ && !second ? *held_token_ : access_token_();
+    if (before_each_) before_each_();
+    const auto token = access_token_();
     HttpResponse response;
     try {
       response = transport_(request, token);
@@ -247,6 +242,52 @@ Account GitHubClient::repository_owner(const std::string& repository) {
   return read_json(send_ok({"GET", repo_path(repository), {}}), [](const json& repo) {
     return account_in(repo.at("owner"));
   });
+}
+
+std::optional<Installation> GitHubClient::own_installation(long long account_id) {
+  for (int page = 1;; ++page) {
+    const auto response = send_ok(
+        {"GET",
+         "/user/installations?per_page=" + std::to_string(kPageSize) +
+             "&page=" + std::to_string(page),
+         {}}
+    );
+    std::optional<Installation> found;
+    const auto count = read_json(response, [&](const json& answer) {
+      const auto& installations = answer.at("installations");
+      for (const auto& item : installations) {
+        const auto& account = item.at("account");
+        if (account.is_null() || account.at("id").get<long long>() != account_id) continue;
+        const auto suspended = item.find("suspended_at");
+        if (suspended != item.end() && !suspended->is_null()) continue;
+        found = Installation{item.at("id").get<long long>()};
+      }
+      return installations.size();
+    });
+    if (found || count < kPageSize) return found;
+  }
+}
+
+std::optional<OwnRepository> GitHubClient::create_repository(
+    const std::string& name,
+    const std::string& description
+) {
+  const auto response = send({
+      "POST",
+      "/user/repos",
+      json{{"name", name}, {"description", description}, {"private", true}}.dump(),
+  });
+  if (response.status == 422 && response.body.find("name already exists") != std::string::npos)
+    return std::nullopt;
+  if (!succeeded(response)) throw error_from(response);
+  return read_json(response, own_repository_in);
+}
+
+std::optional<OwnRepository> GitHubClient::own_repository(const std::string& repository) {
+  const auto response = send({"GET", repo_path(repository), {}});
+  if (response.status == 404) return std::nullopt;
+  if (!succeeded(response)) throw error_from(response);
+  return read_json(response, own_repository_in);
 }
 
 std::vector<Account> GitHubClient::collaborators(const std::string& repository) {
@@ -319,6 +360,40 @@ std::vector<Invitation> GitHubClient::invitations(const std::string& repository)
   return all;
 }
 
+std::optional<Invitation> GitHubClient::my_invitation(const std::string& repository) {
+  struct Mine {
+    std::string repository;
+    Invitation invitation;
+  };
+  const auto all = all_pages(
+      [this](const HttpRequest& request) {
+        return send_ok(request);
+      },
+      "/user/repository_invitations",
+      [](const json& item) {
+        Mine mine;
+        mine.repository = lower(item.at("repository").at("full_name").get<std::string>());
+        mine.invitation.id = item.at("id").get<long long>();
+        mine.invitation.expired = item.value("expired", false);
+        return mine;
+      }
+  );
+  // One that can still be accepted, if there's also an old one.
+  std::optional<Invitation> found;
+  for (const auto& mine : all)
+    if (mine.repository == lower(repository) && (!found || found->expired)) found = mine.invitation;
+  return found;
+}
+
+bool GitHubClient::accept_invitation(long long invitation_id) {
+  const auto response = send(
+      {"PATCH", "/user/repository_invitations/" + std::to_string(invitation_id), {}}
+  );
+  if (response.status == 404) return false;
+  if (!succeeded(response) && response.status != 304) throw error_from(response);
+  return true;
+}
+
 void GitHubClient::remove_collaborator(const std::string& repository, const std::string& login) {
   const auto response = send(
       {"DELETE", repo_path(repository) + "/collaborators/" + checked_login(login), {}}
@@ -343,46 +418,6 @@ std::vector<DeployKey> GitHubClient::deploy_keys(const std::string& repository) 
   );
 }
 
-AddedKey GitHubClient::add_deploy_key(
-    const std::string& repository,
-    const std::string& title,
-    const std::string& public_key
-) {
-  const auto response = send({
-      "POST",
-      repo_path(repository) + "/keys",
-      json{{"title", title}, {"key", public_key}, {"read_only", false}}.dump(),
-  });
-  if (succeeded(response)) return {read_json(response, key_in).id, std::nullopt};
-  if (response.status != 422 || response.body.find("already in use") == std::string::npos)
-    throw error_from(response);
-  // GitHub says the same whether the key is on this repository or somewhere else.
-  for (auto& key : deploy_keys(repository)) {
-    if (!same_key(key.key, public_key)) continue;
-    const auto id = key.id;
-    return {id, std::move(key)};
-  }
-  GitHubError error(ErrorKind::KeyInUse, "That key is already in use elsewhere on GitHub");
-  error.status = response.status;
-  throw error;
-}
-
-AddedKey GitHubClient::replace_deploy_key(
-    const std::string& repository,
-    long long key_id,
-    const std::string& title,
-    const std::string& public_key
-) {
-  if (before_each_) before_each_();
-  struct Release {
-    std::optional<std::string>& token;
-    ~Release() { token.reset(); }
-  } release{held_token_};
-  held_token_ = access_token_();
-  delete_deploy_key(repository, key_id);
-  return add_deploy_key(repository, title, public_key);
-}
-
 bool GitHubClient::delete_deploy_key(const std::string& repository, long long key_id) {
   const auto response = send(
       {"DELETE", repo_path(repository) + "/keys/" + std::to_string(key_id), {}}
@@ -390,87 +425,6 @@ bool GitHubClient::delete_deploy_key(const std::string& repository, long long ke
   if (response.status == 404) return false;
   if (!succeeded(response)) throw error_from(response);
   return true;
-}
-
-std::int32_t GitHubClient::create_issue(
-    const std::string& repository,
-    const std::string& title,
-    const std::string& body,
-    const std::string& label
-) {
-  const json issue{{"title", title}, {"body", body}, {"labels", json::array({label})}};
-  return read_json(
-      send_ok({"POST", repo_path(repository) + "/issues", issue.dump()}),
-      [](const json& created) {
-        return created.at("number").get<std::int32_t>();
-      }
-  );
-}
-
-std::vector<Issue> GitHubClient::open_issues(
-    const std::string& repository,
-    const std::string& label
-) {
-  auto issues = all_pages(
-      [this](const HttpRequest& request) {
-        return send_ok(request);
-      },
-      repo_path(repository) + "/issues?state=open&labels=" + query_value(label),
-      issue_in
-  );
-  std::erase_if(issues, [](const Issue& issue) {
-    return issue.pull_request;
-  });
-  return issues;
-}
-
-Issue GitHubClient::issue(const std::string& repository, std::int32_t number) {
-  return read_json(
-      send_ok({"GET", repo_path(repository) + "/issues/" + std::to_string(number), {}}),
-      issue_in
-  );
-}
-
-std::optional<bool> GitHubClient::issue_edited(const std::string& repository, std::int32_t number) {
-  (void)repo_path(repository);
-  const auto slash = repository.find('/');
-  const json query{
-      {"query",
-       "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo)"
-       "{issue(number:$number){lastEditedAt}}}"},
-      {"variables",
-       {{"owner", repository.substr(0, slash)},
-        {"repo", repository.substr(slash + 1)},
-        {"number", number}}},
-  };
-  const auto response = send_ok({"POST", "/graphql", query.dump()});
-  return read_json(response, [](const json& answer) -> std::optional<bool> {
-    // Unedited only for an explicit null in an answer without errors.
-    if (const auto errors = answer.find("errors"); errors != answer.end() && !errors->empty())
-      return std::nullopt;
-    static const json::json_pointer kEdited("/data/repository/issue/lastEditedAt");
-    if (!answer.contains(kEdited)) return std::nullopt;
-    return !answer.at(kEdited).is_null();
-  });
-}
-
-void GitHubClient::close_issue(
-    const std::string& repository,
-    std::int32_t number,
-    const std::string& comment,
-    bool completed
-) {
-  const auto path = repo_path(repository) + "/issues/" + std::to_string(number);
-  const json close{
-      {"state", "closed"},
-      {"state_reason", completed ? "completed" : "not_planned"},
-  };
-  send_ok({"PATCH", path, close.dump()});
-  try {
-    send_ok({"POST", path + "/comments", json{{"body", comment}}.dump()});
-  } catch (const GitHubError& error) {
-    spdlog::warn("closed a device request without a comment: {}", error.what());
-  }
 }
 
 } // namespace holder::github

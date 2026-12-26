@@ -52,6 +52,27 @@ bool forget_device(const DeviceRecords& records, long long deploy_key_id) {
   return true;
 }
 
+enum class DeviceRemoval {
+  Removed,
+  NotForgotten, // it can't sync any more, but the project still lists it
+  StillThere, // GitHub didn't delete its key
+};
+
+// Deletes a device's key from the repository, then its record.
+DeviceRemoval remove_device(
+    GitHubClient& client,
+    const std::string& repository,
+    long long deploy_key_id,
+    const DeviceRecords& records
+) {
+  // "Not found" can also mean no access, so the full list has to agree that the key is gone.
+  if (!client.delete_deploy_key(repository, deploy_key_id) &&
+      has_key(client, repository, deploy_key_id))
+    return DeviceRemoval::StillThere;
+  return forget_device(records, deploy_key_id) ? DeviceRemoval::Removed
+                                               : DeviceRemoval::NotForgotten;
+}
+
 // Removes the account's devices, putting in [removal] what became of each.
 void remove_devices_of(
     GitHubClient& client,
@@ -212,45 +233,6 @@ CancelOutcome cancel_invitation(
     spdlog::warn("couldn't check that an invitation was cancelled: {}", error.what());
     return CancelOutcome::Unconfirmed;
   }
-}
-
-DeviceRemoval remove_device(
-    GitHubClient& client,
-    const std::string& repository,
-    long long deploy_key_id,
-    const DeviceRecords& records
-) {
-  // "Not found" can also mean no access, so the full list has to agree that the key is gone.
-  if (!client.delete_deploy_key(repository, deploy_key_id) &&
-      has_key(client, repository, deploy_key_id))
-    return DeviceRemoval::StillThere;
-  return forget_device(records, deploy_key_id) ? DeviceRemoval::Removed
-                                               : DeviceRemoval::NotForgotten;
-}
-
-LeftoverRemoval remove_leftover_device(
-    GitHubClient& client,
-    const std::string& repository,
-    long long deploy_key_id,
-    const DeviceRecords& records
-) {
-  const auto owners = holder::contract::read_device_key_owners({device_keys(client, repository)});
-  const auto device = std::ranges::find(owners, deploy_key_id, &DeviceKeyOwner::deploy_key_id);
-  if (device == owners.end())
-    return forget_device(records, deploy_key_id) ? LeftoverRemoval::Gone
-                                                 : LeftoverRemoval::NotForgotten;
-  // Access may have been given back since the owner was shown the device.
-  if (!device->account_id || can_push(client, repository, *device->account_id))
-    return LeftoverRemoval::Kept;
-  switch (remove_device(client, repository, deploy_key_id, records)) {
-  case DeviceRemoval::Removed:
-    return LeftoverRemoval::Removed;
-  case DeviceRemoval::NotForgotten:
-    return LeftoverRemoval::NotForgotten;
-  case DeviceRemoval::StillThere:
-    break;
-  }
-  return LeftoverRemoval::StillThere;
 }
 
 ContributorRemoval remove_contributor(

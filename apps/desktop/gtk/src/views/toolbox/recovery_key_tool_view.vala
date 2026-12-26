@@ -67,7 +67,7 @@ public class RecoveryKeyToolView : Object, IToolShellAdapter {
         });
         root.append(usb_btn);
 
-        var import_btn = new Gtk.Button.with_label("Import Recovery Key");
+        var import_btn = new Gtk.Button.with_label("Open Project File…");
         import_btn.set_halign(Gtk.Align.START);
         import_btn.clicked.connect(() => {
             import_recovery_key_requested();

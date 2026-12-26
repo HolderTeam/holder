@@ -145,6 +145,10 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             if (details.strip() != "") return details.strip();
             break;
         }
+        // These say what went wrong with GitHub, which isn't the backend being unavailable.
+        if (code.has_prefix("github_") && details.strip().length > 0) {
+            return details.strip();
+        }
         switch (status) {
         case 401:
             return "Holder could not authenticate with the backend. Reopen Holder to reconnect.";
@@ -177,6 +181,16 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         case "data_corrupted":
         case "history_unavailable":
         case "history_key_unavailable":
+        case "github_sign_in_required":
+        case "github_forbidden":
+        case "github_not_found":
+        case "github_rate_limited":
+        case "github_offline":
+        case "github_key_in_use":
+        case "github_error":
+        case "not_on_github":
+        case "github_ssh_needed":
+        case "github_other_repository":
         case "internal_error":
             return code;
         default:
@@ -200,6 +214,9 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             case "health": case "history": case "clear-locks": case "import": case "imports": case "links": case "link-kinds":
             case "locations": case "milestones": case "preferred": case "projects": case "pull":
             case "push": case "recovery-token": case "resources": case "search": case "sync":
+            case "account": case "approve": case "automatic-approval": case "check": case "contributors":
+            case "decline": case "device-access": case "device-requests": case "devices": case "github": case "invitations":
+            case "join": case "repository": case "share-file": case "sign-in":
             case "sync-status": case "tags": case "test": case "test-remote": case "trash":
                 result.append("/" + part);
                 break;

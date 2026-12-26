@@ -1,7 +1,8 @@
 """HTTP schema suite scope and documented exceptions."""
 
-STREAM_EXCLUSIONS = {
+SCHEMA_EXCLUSIONS = {
     "stream_changes": "A successful change feed stays open. The native replay test exercises the stream over HTTP.",
+    "start_github_sign_in": "It asks the real GitHub for a sign-in code. The native test answers in its place.",
 }
 
 SERVICE_UNAVAILABLE_OPERATIONS = {
@@ -17,13 +18,15 @@ SERVICE_UNAVAILABLE_OPERATIONS = {
 
 
 def schema_routes(bindings):
-    return [binding for binding in bindings if binding["operation"] not in STREAM_EXCLUSIONS]
+    return [binding for binding in bindings if binding["operation"] not in SCHEMA_EXCLUSIONS]
 
 
 def positive_acceptance_limits(operation, path, query, params, body):
     """Reasons a schema-valid request may still fail against a disposable daemon."""
     if path.startswith("/ai/"):
         yield "Requires configured providers/runners or seeded project, thread, message or run state."
+    if "/github" in path:
+        yield "Requires a GitHub sign-in, and a project whose remote is on GitHub."
     if "cursor" in query:
         yield "A cursor must have been issued by the daemon for the query."
     if "tag" in query or "tag" in params:

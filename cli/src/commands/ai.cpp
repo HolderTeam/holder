@@ -1,9 +1,9 @@
 #include "commands/AiRun.h"
 #include "commands/Commands.h"
+#include "commands/Interrupt.h"
 #include "commands/Support.h"
 
 #include <chrono>
-#include <csignal>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -14,27 +14,6 @@ namespace {
 namespace http = boost::beast::http;
 using Json = nlohmann::json;
 using namespace std::chrono_literals;
-
-volatile std::sig_atomic_t login_interrupted = 0;
-
-void interrupt_login(int) { login_interrupted = 1; }
-
-class LoginSignal {
- public:
-  LoginSignal() {
-    login_interrupted = 0;
-    previous_ = std::signal(SIGINT, interrupt_login);
-  }
-  ~LoginSignal() {
-    if (previous_ != SIG_ERR) std::signal(SIGINT, previous_);
-  }
-  LoginSignal(const LoginSignal&) = delete;
-  LoginSignal& operator=(const LoginSignal&) = delete;
-
- private:
-  using Handler = void (*)(int);
-  Handler previous_;
-};
 
 Json provider_request(
     const DaemonConnection& connection,
@@ -86,7 +65,7 @@ int sign_in(
     bool consent,
     bool recover
 ) {
-  const LoginSignal signals;
+  const Interrupt interrupt;
   const auto target = path + "/sign-in";
   auto query = account.empty() ? "" : "?account=" + url_encode_component(account);
   if (consent) query += "&mode=consent";
@@ -95,7 +74,7 @@ int sign_in(
   const auto attempt = target + "/" + url_encode_component(progress.at("id").get<std::string>());
   std::string previous_url;
   while (json_string(progress, "status") == "pending") {
-    if (login_interrupted) {
+    if (Interrupt::requested()) {
       provider_request(connection, http::verb::delete_, attempt);
       return 130;
     }

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "git/GitCredentialProvider.h"
 #include "platform/Signal.h"
 
 #include <filesystem>
+#include <functional>
+#include <memory>
 
 namespace holder::sync {
 
@@ -12,11 +15,15 @@ struct ProjectSyncWorkerIntervals {
   int poll_interval_seconds = 30;
 };
 
+// Makes the credentials for one GitOps. Without it, Git uses its default.
+using MakeCredentials = std::function<std::shared_ptr<holder::git::GitCredentialProvider>()>;
+
 class ProjectSyncWorker {
  public:
   explicit ProjectSyncWorker(
       std::filesystem::path db_path,
-      ProjectSyncWorkerIntervals intervals = {}
+      ProjectSyncWorkerIntervals intervals = {},
+      MakeCredentials make_credentials = {}
   );
 
   void run(const holder::core::SignalHandler& signals);
@@ -39,6 +46,7 @@ class ProjectSyncWorker {
   int run_push_cycle(bool final_push = false);
 
   std::filesystem::path db_path_;
+  MakeCredentials make_credentials_;
   int push_interval_seconds_ = 1200;
   int pull_interval_seconds_ = 300;
   int poll_interval_seconds_ = 30;

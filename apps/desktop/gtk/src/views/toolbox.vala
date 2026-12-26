@@ -10,6 +10,7 @@ public class ToolboxPane : Object {
     internal MilestonesToolView milestones_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal HistoryToolView history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal SharingToolView sharing_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal ContributorsToolView contributors_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal DebugToolView debug_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TerminalToolView terminal_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal FlowboardToolView flowboard_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -99,6 +100,12 @@ public class ToolboxPane : Object {
         if (trash_tool != null) {
             trash_tool.set_api_client(api);
         }
+        if (sharing_tool != null) {
+            sharing_tool.set_api_client(api);
+        }
+        if (contributors_tool != null) {
+            contributors_tool.set_api_client(api);
+        }
     }
 
     public void set_settings(Settings? settings) {
@@ -163,6 +170,12 @@ public class ToolboxPane : Object {
         }
         if (trash_tool != null) {
             trash_tool.set_project_selection(project_selection);
+        }
+        if (sharing_tool != null) {
+            sharing_tool.set_project_selection(project_selection);
+        }
+        if (contributors_tool != null) {
+            contributors_tool.set_project_selection(project_selection);
         }
     }
 
@@ -432,6 +445,17 @@ public class ToolboxPane : Object {
         );
         sharing_page.set_icon_name("send-to-symbolic");
 
+        contributors_tool = new ContributorsToolView();
+        tool_adapters.set("contributors", contributors_tool);
+        contributors_tool.share_project_requested.connect(() => {
+            show_tool("sharing");
+        });
+        contributors_tool.toast_requested.connect((message) => {
+            toast_requested(message);
+        });
+        var contributors_page = stack.add_titled(contributors_tool.widget, "contributors", "Contributors");
+        contributors_page.set_icon_name("system-users-symbolic");
+
         terminal_tool = new TerminalToolView();
         tool_adapters.set("terminals", terminal_tool);
         terminal_tool.debug_log_requested.connect((line) => {
@@ -535,6 +559,12 @@ public class ToolboxPane : Object {
             if (history_tool != null) {
                 history_tool.set_tool_visible(page != null && page.name == "history");
             }
+            if (sharing_tool != null) {
+                sharing_tool.set_tool_visible(page != null && page.name == "sharing");
+            }
+            if (contributors_tool != null) {
+                contributors_tool.set_tool_visible(page != null && page.name == "contributors");
+            }
             apply_shell_state();
             if (page.title == "Trash") {
                 refresh_trash();
@@ -611,6 +641,12 @@ public class ToolboxPane : Object {
         tool_adapters.set("sharing", sharing_tool);
         sharing_tool.send_card_as_email_requested.connect(() => {
             send_card_as_email_requested();
+        });
+        sharing_tool.contributors_requested.connect(() => {
+            show_tool("contributors");
+        });
+        sharing_tool.toast_requested.connect((message) => {
+            toast_requested(message);
         });
         refresh_sharing_action_state();
         return sharing_tool.widget;

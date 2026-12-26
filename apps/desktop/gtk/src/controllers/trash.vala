@@ -120,7 +120,7 @@ public class TrashController : Object {
             if (serial != refresh_serial) {
                 return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: stale no-api guard already covered behaviorally
             }
-            scope_text = "Projects / %s / Trash".printf(project.name);
+            scope_text = "Projects / %s / Trash".printf(project.label);
             empty_text = "API unavailable.";
             clear_store();
             empty_visible = true;
@@ -135,7 +135,7 @@ public class TrashController : Object {
             if (serial != refresh_serial) {
                 return;
             }
-            scope_text = "Projects / %s / Trash".printf(project.name);
+            scope_text = "Projects / %s / Trash".printf(project.label);
             clear_store();
             foreach (var item in items) {
                 items_store.append(item);
@@ -154,7 +154,7 @@ public class TrashController : Object {
             // A failed refresh keeps what is already shown only when it is this project's own list;
             // another project's items must not stay on screen under the new project's name.
             if (committed_project_id != project.project_id) {
-                scope_text = "Projects / %s / Trash".printf(project.name);
+                scope_text = "Projects / %s / Trash".printf(project.label);
                 empty_text = "Failed to load trash.";
                 clear_store();
                 empty_visible = true;
@@ -286,7 +286,7 @@ public class TrashController : Object {
     }
 
     public string empty_trash_dialog_body(Project project) {
-        return "Permanently delete all trash items in %s?".printf(project.name);
+        return "Permanently delete all trash items in %s?".printf(project.label);
     }
 
     public TrashConfirmDialogSpec hard_delete_confirmation(TrashItem item) {

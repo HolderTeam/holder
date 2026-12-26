@@ -60,12 +60,12 @@ private class FakeRecoveryDialogOps : Object, HolderLinux.IRecoveryDialogOps {
 
     public string? load_import_payload_from_path(string? path) {
         if (path == null || path.strip().length == 0) {
-            errors.add("Recovery key import failed|Please choose a local filesystem path.");
+            errors.add("Couldn't open the file|Please choose a local filesystem path.");
             return null;
         }
         loaded_from = path;
         if (fail_load) {
-            errors.add("Recovery key import failed|unreadable key file");
+            errors.add("Couldn't open the file|unreadable key file");
             return null;
         }
         return payload;
@@ -483,7 +483,7 @@ private void test_import_summary_dialog_shows_the_controllers_summary() {
     f.adapter.show_import_summary(result);
 
     var dialog = f.host.wait_for_dialog();
-    assert(dialog.get_heading() == "Recovery Key Imported");
+    assert(dialog.get_heading() == "Project Opened");
     assert(dialog.get_body() == f.ui.import_summary_body(result));
     assert(dialog.has_response("ok"));
     assert(dialog.get_default_response() == "ok");
@@ -498,10 +498,10 @@ private void test_importing_a_key_asks_for_its_pin_and_hands_over_the_payload() 
     f.adapter.open_import_dialog((p, t) => { pin = p; token = t; });
 
     var dialog = f.host.wait_for_dialog();
-    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "file|Import Recovery Key|any");
+    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "file|Open Project File|any");
     assert(f.ui.loaded_from == f.picker.choice.get_path());
-    assert(dialog.get_heading() == "Unlock Recovery Key");
-    assert(dialog.get_body() == "Enter the recovery key password to unlock and import this `.holder` file.");
+    assert(dialog.get_heading() == "Enter the Password");
+    assert(dialog.get_body() == "This file is locked with a password. If someone sent it to you, they have the password too.");
     assert(pin == null);
 
     entry_in(dialog).set_text("9876");
@@ -538,7 +538,7 @@ private void test_importing_reports_a_chooser_failure() {
     f.adapter.open_import_dialog((p, t) => {});
 
     assert(wait_for_condition(() => f.adapter_errors.size == 1));
-    assert(f.adapter_errors[0] == "Recovery key import failed|portal unavailable");
+    assert(f.adapter_errors[0] == "Couldn't open the file|portal unavailable");
     f.host.assert_no_new_dialog();
 }
 
@@ -549,12 +549,12 @@ private void test_importing_reports_an_unreadable_key_and_a_non_local_file() {
 
     f.adapter.open_import_dialog((p, t) => {});
     assert(wait_for_condition(() => f.ui_errors.size == 1));
-    assert(f.ui_errors[0] == "Recovery key import failed|unreadable key file");
+    assert(f.ui_errors[0] == "Couldn't open the file|unreadable key file");
 
     f.picker.choice = File.new_for_uri("https://example.test/remote.holder");
     f.adapter.open_import_dialog((p, t) => {});
     assert(wait_for_condition(() => f.ui_errors.size == 2));
-    assert(f.ui_errors[1] == "Recovery key import failed|Please choose a local filesystem path.");
+    assert(f.ui_errors[1] == "Couldn't open the file|Please choose a local filesystem path.");
     f.host.assert_no_new_dialog();
 }
 

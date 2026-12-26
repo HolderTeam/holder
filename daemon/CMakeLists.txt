@@ -491,6 +491,7 @@ add_executable(holderd
   src/api/AssetImportWrite.cpp
   src/api/ProviderCredentials.cpp
   src/api/ProviderSignIn.cpp
+  src/api/GitHubSharing.cpp
   src/api/ProviderSettings.cpp
   src/api/Listener.cpp
   src/api/AiNudges.cpp
@@ -540,9 +541,7 @@ add_executable(holderd
   src/github/GitHubClient.cpp
   src/github/GitHubSignIn.cpp
   src/github/Contributors.cpp
-  src/github/DeviceApproval.cpp
-  src/github/DeviceRequestMonitor.cpp
-  src/github/SharingSettings.cpp
+  src/github/SignInCredentials.cpp
   # add more sources as you create them, e.g.:
   # src/api/router.cpp
   # src/store/sqlite_store.cpp
@@ -768,6 +767,7 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/Support.cpp
   ${HOLDER_CLI_DIR}/src/commands/ai.cpp
   ${HOLDER_CLI_DIR}/src/commands/AiRun.cpp
+  ${HOLDER_CLI_DIR}/src/commands/github.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp
   ${HOLDER_CLI_DIR}/src/commands/history.cpp
