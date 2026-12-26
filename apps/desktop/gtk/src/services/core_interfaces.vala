@@ -421,10 +421,10 @@ public interface IHolderApi : Object {
                                              string content,
                                              string? parent_card_id = null) throws Error;
     // Saves new text written from base_revision. Changes made since are merged, so the card returned can
-    // hold more than was sent; ApiError.CONFLICT when they clash.
+    // hold more than was sent; ApiError.CONFLICT when they clash. A null title stays as it is.
     public abstract async CardDetail update_card(string project_id,
                                                  string card_id,
-                                                 string title,
+                                                 string? title,
                                                  string content,
                                                  int64 updated_at,
                                                  string base_revision) throws Error;
@@ -433,7 +433,7 @@ public interface IHolderApi : Object {
     public abstract async KeptCardVersions keep_both_card_versions(string project_id,
                                                                    string card_id,
                                                                    string replaced_revision,
-                                                                   string title,
+                                                                   string? title,
                                                                    string content) throws Error;
     // Two changes to one text, merged line by line; null when they clash.
     public abstract async string? merge_text(string base_text, string mine, string theirs) throws Error;

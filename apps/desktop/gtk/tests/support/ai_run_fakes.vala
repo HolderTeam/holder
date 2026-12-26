@@ -421,7 +421,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
     }
     public async HolderLinux.CardDetail update_card(string project_id,
                                                     string card_id,
-                                                    string title,
+                                                    string? title,
                                                     string content,
                                                     int64 updated_at,
                                                     string base_revision) throws Error {
@@ -430,7 +430,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
     public async HolderLinux.KeptCardVersions keep_both_card_versions(string project_id,
                                                                       string card_id,
                                                                       string replaced_revision,
-                                                                      string title,
+                                                                      string? title,
                                                                       string content) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }

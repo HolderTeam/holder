@@ -57,6 +57,12 @@ def step_another_app_changes_card(context, old, new, title):
     )
 
 
+@when('another app renames card "{title}" to "{new_title}"')
+def step_another_app_renames_card(context, title, new_title):
+    path, card = _wait_for_saved_card(title, "")
+    fixture_request("PATCH", path, {"title": new_title, "base_revision": card["revision"], "updated_at": int(time())})
+
+
 @then('card "{title}" should be saved with "{text}"')
 def step_card_is_saved_with(context, title, text):
     _wait_for_saved_card(title, text)

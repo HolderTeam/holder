@@ -343,6 +343,29 @@ private void test_saves_from_the_revision_last_saved_or_read() {
     assert(f.api.keep_both_calls == 0 && f.api.merge_text_calls == 0);
 }
 
+private void test_a_title_changed_elsewhere_is_not_undone() {
+    var f = new SaveFixture();
+    f.load_card();
+    f.type("# Heading\n\nBody");
+    f.autosave();
+    assert(f.api.last_title_was_sent);
+
+    // Another app renames the card without changing its text, so the heading stays as it was.
+    f.api.kept_title = "Renamed";
+    f.type("# Heading\n\nBody, more");
+    f.autosave();
+    assert(!f.api.last_title_was_sent);
+    assert(f.controller.get_current_card().title == "Renamed");
+    f.type("# Heading\n\nBody, more still");
+    f.autosave();
+    assert(!f.api.last_title_was_sent);
+
+    f.type("# New heading\n\nBody, more still");
+    f.autosave();
+    assert(f.api.last_title_was_sent);
+    assert(f.controller.get_current_card().title == "New heading");
+}
+
 private void test_a_merged_save_shows_the_merged_text() {
     var f = new SaveFixture();
     f.load_card();
@@ -573,6 +596,8 @@ public static int main(string[] args) {
                   test_restore_recovery_draft_for_another_card_is_ignored);
     Test.add_func("/editor_save/saves_from_the_revision_last_saved_or_read",
                   test_saves_from_the_revision_last_saved_or_read);
+    Test.add_func("/editor_save/a_title_changed_elsewhere_is_not_undone",
+                  test_a_title_changed_elsewhere_is_not_undone);
     Test.add_func("/editor_save/a_merged_save_shows_the_merged_text",
                   test_a_merged_save_shows_the_merged_text);
     Test.add_func("/editor_save/typing_during_a_merged_save_is_merged_too",

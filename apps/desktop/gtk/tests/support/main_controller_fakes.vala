@@ -1205,6 +1205,9 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     // What update_card answers with instead of the text it was sent, as after a merge.
     public string? returned_content = null;
     public string last_base_revision = "";
+    // The title of a card saved without one.
+    public string kept_title = "Card 1";
+    public bool last_title_was_sent = false;
     public bool clash_next_update = false;
     public int keep_both_calls = 0;
     public int keep_both_clashes = 0;
@@ -1215,9 +1218,9 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     // Answers merge_text; without it, every merge clashes.
     public MergeTextHook? merge_hook = null;
 
-    private HolderLinux.CardDetail saved_card(string project_id, string card_id, string title, string content,
+    private HolderLinux.CardDetail saved_card(string project_id, string card_id, string? title, string content,
                                               int64 updated_at, string revision) {
-        var card = new HolderLinux.CardDetail(card_id, project_id, title, content, updated_at);
+        var card = new HolderLinux.CardDetail(card_id, project_id, title ?? kept_title, content, updated_at);
         card.revision = revision;
         return card;
     }
@@ -1225,7 +1228,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public async HolderLinux.KeptCardVersions keep_both_card_versions(string project_id,
                                                                       string card_id,
                                                                       string replaced_revision,
-                                                                      string title,
+                                                                      string? title,
                                                                       string content) throws Error {
         keep_both_calls++;
         last_replaced_revision = replaced_revision;
@@ -1248,7 +1251,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
 
     public async HolderLinux.CardDetail update_card(string project_id,
                                                     string card_id,
-                                                    string title,
+                                                    string? title,
                                                     string content,
                                                     int64 updated_at,
                                                     string base_revision) throws Error {
@@ -1257,7 +1260,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         }
         update_card_calls++;
         last_updated_card_id = card_id;
-        last_updated_title = title;
+        last_title_was_sent = title != null;
+        last_updated_title = title ?? kept_title;
         last_updated_content = content;
         last_updated_at = updated_at;
         last_base_revision = base_revision;

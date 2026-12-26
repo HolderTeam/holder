@@ -254,7 +254,7 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferen
 
     public async CardDetail update_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                         string card_id,
-                                        string title,
+                                        string? title,
                                         string content,
                                         int64 updated_at,
                                         string base_revision) throws Error {
@@ -264,7 +264,7 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferen
     public async KeptCardVersions keep_both_card_versions(string project_id,
                                                           string card_id,
                                                           string replaced_revision,
-                                                          string title,
+                                                          string? title,
                                                           string content) throws Error {
         return yield ApiClientCardsEndpoints.keep_both_card_versions(
             this, project_id, card_id, replaced_revision, title, content);

@@ -31,3 +31,20 @@ Feature: A card changed by another app while it is open
     And the editor should contain "My words"
     And card "Shared Card (conflicted copy)" should be saved with "Their words"
     And I should see a card titled "Shared Card (conflicted copy)"
+
+  Scenario: Leave a title another app changed alone
+    Given the Holder frontend is running
+    When I create project "Renaming Project"
+    And I create a new card
+    And I replace the editor text with
+      """
+      # Old Title
+
+      My words
+      """
+    Then I should see a card titled "Old Title"
+    When another app renames card "Old Title" to "New Title"
+    And I replace all "My words" with "My second words"
+    Then card "New Title" should be saved with "My second words"
+    When I replace all "My second words" with "My third words"
+    Then card "New Title" should be saved with "My third words"

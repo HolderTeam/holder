@@ -560,14 +560,16 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
     public static async CardDetail update_card(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact
                                                string project_id,
                                                string card_id,
-                                               string title,
+                                               string? title,
                                                string content,
                                                int64 updated_at,
                                                string base_revision) throws Error {
         var body = new Json.Builder();
         body.begin_object();
-        body.set_member_name("title");
-        body.add_string_value(title);
+        if (title != null) {
+            body.set_member_name("title");
+            body.add_string_value((!) title);
+        }
         body.set_member_name("content");
         body.add_string_value(content);
         body.set_member_name("updated_at");
@@ -589,14 +591,16 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
                                                                  string project_id,
                                                                  string card_id,
                                                                  string replaced_revision,
-                                                                 string title,
+                                                                 string? title,
                                                                  string content) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("replaced_revision");
         body.add_string_value(replaced_revision);
-        body.set_member_name("title");
-        body.add_string_value(title);
+        if (title != null) {
+            body.set_member_name("title");
+            body.add_string_value((!) title);
+        }
         body.set_member_name("content");
         body.add_string_value(content);
         body.end_object();
