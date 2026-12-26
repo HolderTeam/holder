@@ -43,14 +43,14 @@ struct Project {
     std::filesystem::remove_all(dir, ignored);
   }
 
-  // As `git config user.name` and `user.email` do.
+  // As `git config user.name` and `user.email` do; without an email, only the name.
   void set_own(const char* name, const char* email) {
     git_repository* raw = nullptr;
     REQUIRE(git_repository_open(&raw, dir.string().c_str()) == 0);
     git_config* config = nullptr;
     REQUIRE(git_repository_config(&config, raw) == 0);
     CHECK(git_config_set_string(config, "user.name", name) == 0);
-    CHECK(git_config_set_string(config, "user.email", email) == 0);
+    if (email) CHECK(git_config_set_string(config, "user.email", email) == 0);
     git_config_free(config);
     git_repository_free(raw);
   }
@@ -127,6 +127,17 @@ TEST_CASE("A name set in Git goes with the account's address", "[git]") {
     return git::CommitAuthor{"alice", "2+alice@users.noreply.github.com"};
   });
   CHECK(project.change() == "Alice Smith <2+alice@users.noreply.github.com>");
+}
+
+TEST_CASE("A name set in Git without an email is still used", "[git]") {
+  Project project;
+  const git::CommitAuthorScope scope([](const std::string&) {
+    return git::CommitAuthor{"alice", "2+alice@users.noreply.github.com"};
+  });
+  project.set_own("Alice Smith", nullptr);
+  CHECK(project.change() == "Alice Smith <2+alice@users.noreply.github.com>");
+  project.set_own(" ", nullptr);
+  CHECK(project.change() == "alice <2+alice@users.noreply.github.com>");
 }
 
 TEST_CASE("Usernames are read from the addresses services give accounts", "[git]") {
