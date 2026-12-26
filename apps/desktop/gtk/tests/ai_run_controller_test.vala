@@ -338,7 +338,7 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
     ctx.api = api;
     ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "assistant", "cloud", "openai", "gpt-5.4", "answer", 1)
+        new HolderLinux.AiMessage("m1", "t1", "assistant", "cloud", "openai", "gpt-5.4", "answer", 1, "length")
     );
     ctx.transcript_messages.add(
         new HolderLinux.AiMessage("m2", "t1", "user", "local", null, null, "question", 2)
@@ -353,7 +353,27 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
     controller.refresh_selected_thread_output.begin();
     assert(wait_for_condition(() => transcript.length > 0));
     assert(transcript.contains("reply (gpt-5.4 · OpenAI): answer"));
+    assert(transcript.contains("This reply was cut short: it reached the length limit."));
     assert(transcript.contains("prompt: question"));
+}
+
+private void test_a_finished_run_says_why_its_reply_was_cut_short() {
+    string[] reasons = { "length", "filtered", "something new", "" };
+    string[] notes = {
+        "This reply was cut short: it reached the length limit.",
+        "This reply was cut short: the service's content filter stopped it.",
+        "This reply was cut short: the service stopped before finishing it.",
+        ""
+    };
+    for (int i = 0; i < reasons.length; i++) {
+        var controller = new HolderLinux.AiRunController(new AiRunFakeContext(), new TestScheduler());
+        string shown = "";
+        controller.append_output_requested.connect((kind, heading, text) => shown += text);
+        var data = new Json.Object();
+        if (reasons[i].length > 0) data.set_string_member("cut_short", reasons[i]);
+        controller.handle_ai_run_event("done", data);
+        assert(shown == notes[i]);
+    }
 }
 
 private void test_refresh_selected_thread_output_without_thread_clears_output() {
@@ -1195,6 +1215,7 @@ int main(string[] args) {
         test_show_selected_thread_loads_only_a_different_thread
     );
     Test.add_func("/ai_run/reply_stays_out_of_another_thread", test_a_reply_stays_out_of_another_thread);
+    Test.add_func("/ai_run/cut_short_note", test_a_finished_run_says_why_its_reply_was_cut_short);
     Test.add_func("/ai_run/reply_after_note", test_a_reply_after_a_note_gets_its_own_heading);
     Test.add_func("/ai_run/running_reply_shown_on_return", test_a_running_reply_is_shown_again_on_return);
     Test.add_func(

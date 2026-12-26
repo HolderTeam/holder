@@ -9729,7 +9729,8 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Meta Json
-          description: The meta json.
+          description: 'A JSON object of further details. cut_short says why the service stopped before
+            the reply was finished: length, filtered or other.'
       type: object
       required: [message_id, thread_id, role, source, provider, model, content, created_at, deleted_at,
         prompt_hash, meta_json]
@@ -10634,6 +10635,13 @@ components:
           - {type: 'null'}
           title: Partial
           description: 'On a local fallback: whether the failed model had already streamed some output.'
+        cut_short:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Cut Short
+          description: 'On done: why the service stopped before the reply was finished. length, filtered
+            or other.'
       type: object
       required: [run_id]
       title: AiRunEventData

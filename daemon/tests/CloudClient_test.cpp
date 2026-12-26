@@ -14,6 +14,25 @@ TEST_CASE("CloudClient parses chocolatefactory response", "[cloud_client]") {
   REQUIRE(parsed.error_code.empty());
 }
 
+TEST_CASE("CloudClient leaves a model's thoughts out of its reply", "[cloud_client]") {
+  const auto answered = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"candidates":[{"finishReason":"STOP","content":{"parts":[
+          {"text":"The user wants a greeting.","thought":true},{"text":"Hello!"}]}}]})"
+  );
+  REQUIRE(answered.text == "Hello!");
+
+  const auto only_thoughts = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[
+          {"text":"A lighthouse. Long story.","thought":true}]}}]})"
+  );
+  CHECK_FALSE(only_thoughts.text.has_value());
+  CHECK(only_thoughts.error_code == "response_incomplete");
+}
+
 TEST_CASE("CloudClient parses generic chat response", "[cloud_client]") {
   const std::string body = R"({"choices":[{"message":{"content":"chat answer"}}]})";
   const auto parsed = holder::api::support::parse_cloud_response("generic_chat", 200, body);
@@ -453,4 +472,105 @@ TEST_CASE(
 
   REQUIRE_FALSE(out.has_value());
   REQUIRE(error.find("rate_limited:") != std::string::npos);
+}
+
+TEST_CASE("CloudClient says when and why a reply was cut short", "[cloud_client]") {
+  struct Case {
+    const char* kind;
+    const char* body;
+    const char* cut_short;
+  };
+  const Case cases[] = {
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[
+           {"type":"message","content":[{"type":"output_text","text":"half"}]}]})",
+       "length"},
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output_text":"half"})",
+       "filtered"},
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":null,"output_text":"half"})",
+       "other"},
+      {"generic_responses",
+       R"({"status":"completed","incomplete_details":null,"output_text":"half"})",
+       ""},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"length","message":{"content":"half"}}]})",
+       "length"},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"content_filter","message":{"content":"half"}}]})",
+       "filtered"},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"error","message":{"content":"half"}}]})",
+       "other"},
+      {"generic_chat", R"({"choices":[{"finish_reason":"stop","message":{"content":"half"}}]})", ""
+      },
+      {"mechatropic_messages",
+       R"({"stop_reason":"max_tokens","content":[{"type":"text","text":"half"}]})",
+       "length"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"model_context_window_exceeded","content":[{"type":"text","text":"half"}]})",
+       "length"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"refusal","content":[{"type":"text","text":"half"}]})",
+       "filtered"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"end_turn","content":[{"type":"text","text":"half"}]})",
+       ""},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"half"}]}}]})",
+       "length"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"SAFETY","content":{"parts":[{"text":"half"}]}}]})",
+       "filtered"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"OTHER","content":{"parts":[{"text":"half"}]}}]})",
+       "other"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"half"}]}}]})",
+       ""},
+  };
+  for (const auto& item : cases) {
+    CAPTURE(item.kind, item.body);
+    const auto parsed = holder::api::support::parse_cloud_response(item.kind, 200, item.body);
+    REQUIRE(parsed.text == "half");
+    CHECK(parsed.cut_short == item.cut_short);
+  }
+
+  // A reasoning model can use its whole allowance before it writes anything.
+  const auto silent = holder::api::support::parse_cloud_response(
+      "generic_responses",
+      200,
+      R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[]})"
+  );
+  CHECK_FALSE(silent.text.has_value());
+  CHECK(silent.error_code == "response_incomplete");
+
+  const auto refused = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}})"
+  );
+  CHECK_FALSE(refused.text.has_value());
+  CHECK(refused.error_code == "response_incomplete");
+  CHECK(refused.cut_short == "filtered");
+}
+
+TEST_CASE("CloudClient shows a model's explanation for declining a request", "[cloud_client]") {
+  const std::pair<const char*, const char*> cases[] = {
+      {"generic_responses",
+       R"({"status":"completed","output":[{"type":"reasoning","summary":[]},
+           {"type":"message","content":[{"type":"refusal","refusal":"I can't help with that."}]}]})"
+      },
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"stop",
+           "message":{"content":null,"refusal":"I can't help with that."}}]})"},
+  };
+  for (const auto& [kind, body] : cases) {
+    CAPTURE(kind);
+    const auto parsed = holder::api::support::parse_cloud_response(kind, 200, body);
+    CHECK(parsed.text == std::optional<std::string>("I can't help with that."));
+    CHECK(parsed.cut_short == "filtered");
+    CHECK(parsed.error_code.empty());
+  }
 }

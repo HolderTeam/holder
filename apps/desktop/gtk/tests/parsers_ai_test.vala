@@ -303,7 +303,10 @@ private void test_parse_ai_provider_catalog_paths() {
 private void test_parse_ai_messages_paths() {
     var root = parse_json_object(
         "{\"data\":[" +
-        "{\"message_id\":\"m1\",\"thread_id\":\"t1\",\"role\":\"assistant\",\"source\":\"cloud\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"content\":\"Hello\",\"created_at\":10}," +
+        "{\"message_id\":\"m1\",\"thread_id\":\"t1\",\"role\":\"assistant\",\"source\":\"cloud\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"content\":\"Hello\",\"created_at\":10,\"meta_json\":\"{\\\"cut_short\\\":\\\"length\\\"}\"}," +
+        "{\"message_id\":\"m3\",\"role\":\"assistant\",\"meta_json\":\"not json\"}," +
+        "{\"message_id\":\"m4\",\"role\":\"assistant\",\"meta_json\":\"{\\\"cut_short\\\":3}\"}," +
+        "{\"message_id\":\"m5\",\"role\":\"assistant\",\"meta_json\":\"{\\\"url\\\":\\\"x\\\"}\"}," +
         "{\"message_id\":\"m2\",\"thread_id\":\"t1\",\"role\":\"user\",\"source\":\"local\",\"provider\":null,\"model\":null,\"content\":\"Hi\"}" +
         "]}"
     );
@@ -315,12 +318,14 @@ private void test_parse_ai_messages_paths() {
         assert_not_reached();
     }
 
-    assert(messages.size == 2);
+    assert(messages.size == 5);
     assert(messages[0].provider == "openrouter");
     assert(messages[0].model == "gpt-x");
-    assert(messages[1].provider == null);
-    assert(messages[1].model == null);
-    assert(messages[1].created_at == 0);
+    assert(messages[0].cut_short == "length");
+    for (int i = 1; i < messages.size; i++) assert(messages[i].cut_short == "");
+    assert(messages[4].provider == null);
+    assert(messages[4].model == null);
+    assert(messages[4].created_at == 0);
 
     bool got_protocol = false;
     try {

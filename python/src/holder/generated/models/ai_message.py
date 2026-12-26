@@ -25,7 +25,8 @@ class AiMessage:
         created_at (int): The created at.
         deleted_at (int | None): The deleted at.
         prompt_hash (None | str): The prompt hash.
-        meta_json (None | str): The meta json.
+        meta_json (None | str): A JSON object of further details. cut_short says why the service stopped before the
+            reply was finished: length, filtered or other.
     """
 
     message_id: str

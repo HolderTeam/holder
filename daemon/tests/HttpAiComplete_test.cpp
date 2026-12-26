@@ -7,6 +7,7 @@
 #include "ai/AiThreadRepo.h"
 #include "api/support/CloudClient.h"
 #include "api/support/CloudQuota.h"
+#include "api/support/RunEventStore.h"
 #include "api/support/ThreadCompaction.h"
 #include "api/support/Time.h"
 #include "http_test_helpers.h"
@@ -3380,6 +3381,159 @@ TEST_CASE("AiRunPostRoute cloud compaction records failed summary refresh cooldo
   REQUIRE(cooldown->failure_count == 1);
   REQUIRE(cooldown->last_error == "summary refresh failed (forced)");
   REQUIRE(cooldown->cooldown_until - cooldown->updated_at == 7);
+
+  boost::system::error_code ec;
+  server_socket.shutdown(tcp::socket::shutdown_both, ec);
+  server_socket.close(ec);
+  client.shutdown(tcp::socket::shutdown_both, ec);
+  client.close(ec);
+}
+
+TEST_CASE("AiRunPostRoute keeps a reply that was cut short and says so", "[http]") {
+  // Every reply, the summary's included, stops at the length limit.
+  struct TransportGuard {
+    TransportGuard() {
+      holder::api::support::set_cloud_transport_post_override_for_tests(
+          [](const std::string&,
+             const std::string&,
+             const std::vector<std::pair<std::string, std::string>>&,
+             const std::string&,
+             int* out_status,
+             std::string* out_body,
+             std::string*) {
+            *out_status = 200;
+            *out_body =
+                R"({"choices":[{"finish_reason":"length","message":{"content":"half an ans"}}]})";
+            return true;
+          }
+      );
+    }
+    ~TransportGuard() { holder::api::support::clear_cloud_transport_post_override_for_tests(); }
+  } const transport_guard;
+
+  const auto dir = make_temp_dir();
+  holder::test::EnvGuard keystore_dir("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
+  auto secret_store = holder::privacy::make_default_secret_store(dir / "server");
+  const auto db_path = dir / "holder.db";
+  const auto cloud_cfg_path = dir / "ai_catalog_cut_short.yaml";
+  const auto repo_dir = dir / "repo";
+  std::filesystem::create_directories(repo_dir);
+
+  {
+    std::ofstream out(cloud_cfg_path);
+    REQUIRE(out.is_open());
+    out << "models:\n";
+    out << "  runtime:\n";
+    out << "    route_policy:\n";
+    out << "      default_provider: switchyard\n";
+    out << "    cooldown:\n";
+    out << "      base_seconds: 30\n";
+    out << "      cap_seconds: 900\n";
+    out << "  provider_defaults:\n";
+    out << "    switchyard:\n";
+    out << "      provider: Switchyard\n";
+    out << "      credential_key: switchyard\n";
+    out << "      enabled: true\n";
+    out << "      base_url: https://127.0.0.1:1\n";
+    out << "      api_kind: generic_chat\n";
+    out << "      auth_type: bearer_header\n";
+    out << "      provider_cooldown:\n";
+    out << "        base_seconds: 50\n";
+    out << "        cap_seconds: 700\n";
+    out << "  Models:\n";
+    out << "    Cloud:\n";
+    out << "      - provider_id: switchyard\n";
+    out << "        model_id: main-model\n";
+    out << "        endpoint: /api/v1/chat/completions\n";
+    out << "        role: default\n";
+    out << "      - provider_id: switchyard\n";
+    out << "        model_id: compact-model\n";
+    out << "        endpoint: /api/v1/chat/completions\n";
+    out << "        role: compact\n";
+    out << "        model_cooldown:\n";
+    out << "          base_seconds: 7\n";
+    out << "          cap_seconds: 70\n";
+    out << "  summary_refresh:\n";
+    out << "    trigger_context_tokens: 1\n";
+    out << "    source_context_tokens: 256\n";
+    out << "    response_tokens_budget: 64\n";
+    out << "    max_summary_chars: 2048\n";
+    out << "    min_interval_seconds: 0\n";
+    out << "    min_delta_tokens: 0\n";
+    out << "    force_refresh_tokens: 1\n";
+  }
+  holder::test::EnvGuard cloud_cfg_env("HOLDER_AI_CATALOG_PATH", cloud_cfg_path.string());
+
+  holder::platform::Db db = holder::test::open_db_with_schema(db_path);
+  db.exec(
+      std::string(
+          "INSERT INTO projects(project_id, name, root_path, privacy_mode, created_at, updated_at) "
+          "VALUES('proj-1', 'Project', '"
+      ) +
+      repo_dir.string() + "', 'plain', 1, 1);"
+  );
+  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
+          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
+
+  namespace http = boost::beast::http;
+  using tcp = boost::asio::ip::tcp;
+  boost::asio::io_context ioc;
+  tcp::socket client(ioc);
+  tcp::socket server_socket(ioc);
+  try {
+    tcp::acceptor acceptor(ioc, {boost::asio::ip::make_address("127.0.0.1"), 0});
+    const auto endpoint = acceptor.local_endpoint();
+    client.connect(endpoint);
+    acceptor.accept(server_socket);
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket pair not available in test environment: ") + ex.what());
+  }
+
+  http::request<http::string_body> req{http::verb::post, "/ai/runs", 11};
+  req.set(http::field::host, "127.0.0.1");
+  req.set(http::field::content_type, "application/json");
+  const std::string long_context_summary_fail(6000, 'f');
+  req.body() = nlohmann::json{
+      {"prompt", "cloud prompt"},
+      {"project_id", "proj-1"},
+      {"thread_id", "thread-1"},
+      {"provider", "switchyard"},
+      {"model", "main-model"},
+      {"context", {{"card_id", "card-1"}, {"card_body", long_context_summary_fail}}}
+  }.dump();
+  req.prepare_payload();
+
+  http::response<http::string_body> res;
+  int id_seq = 1;
+  const auto out =
+      run_post(req, res, server_socket, db, nullptr, secret_store.get(), nullptr, [&id_seq]() {
+        return std::string("uuid-") + std::to_string(id_seq++);
+      });
+
+  REQUIRE(out.handled);
+  REQUIRE(out.streamed);
+  holder::ai::AiRunRepo run_repo(db);
+  const auto runs = run_repo.list_by_thread("thread-1");
+  REQUIRE(runs.size() == 1);
+  REQUIRE(runs[0].policy_trace_json.has_value());
+  const auto trace = nlohmann::json::parse(runs[0].policy_trace_json.value());
+  CHECK(runs[0].status == "completed");
+  CHECK(trace["result"]["cut_short"] == "length");
+  CHECK(trace["compaction"]["summary_refresh"]["status"] == "failed");
+
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  REQUIRE(messages.size() == 2);
+  const auto& reply = messages[0].role == "assistant" ? messages[0] : messages[1];
+  CHECK(reply.content == "half an ans");
+  REQUIRE(reply.meta_json.has_value());
+  CHECK(nlohmann::json::parse(*reply.meta_json)["cut_short"] == "length");
+
+  const auto stored = holder::api::support::read_run_events(runs[0].run_id, "");
+  REQUIRE(stored);
+  REQUIRE_FALSE(stored->events.empty());
+  CHECK(stored->events.back().name == "done");
+  CHECK(stored->events.back().data["cut_short"] == "length");
 
   boost::system::error_code ec;
   server_socket.shutdown(tcp::socket::shutdown_both, ec);
