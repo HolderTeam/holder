@@ -96,7 +96,22 @@ public class ApiParsersCommon { // LCOV_EXCL_LINE: declaration-only coverage art
         add_strings(obj, "restored_from_trash_card_ids", changes.restored_from_trash_card_ids);
         add_strings(obj, "conflict_copy_ids", changes.conflict_copy_ids);
         changes.hidden_cards_repaired = (int) obj.get_int_member_with_default("hidden_cards_repaired", 0);
+        if (obj.has_member("clashes")) {
+            obj.get_array_member("clashes").foreach_element((array, index, node) => {
+                var clash = node.get_object();
+                changes.clashes.add(new GitPullClash(
+                    text_or_empty(clash, "kind"),
+                    text_or_empty(clash, "label"),
+                    text_or_empty(clash, "field"),
+                    text_or_empty(clash, "kept") == "this_device",
+                    text_or_empty(clash, "dropped_text")));
+            });
+        }
         return changes;
+    }
+
+    private static string text_or_empty(Json.Object obj, string key) {
+        return obj.has_member(key) && !obj.get_null_member(key) ? obj.get_string_member(key) : "";
     }
 
     private static void add_strings(Json.Object obj, string key, Gee.ArrayList<string> into) {

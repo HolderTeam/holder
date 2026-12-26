@@ -145,6 +145,10 @@ TEST_CASE("ProjectSyncRepo keeps the last pull that changed something", "[sync][
   changes.restored_from_trash_card_ids = {"restored-1", "restored-2"};
   changes.conflict_copy_ids = {"copy"};
   changes.hidden_cards_repaired = 3;
+  changes.clashes = {
+      {"project_settings", ".holder/project.json", "Groceries", "name", false, "Shopping"},
+      {"location", "locations/a.json", std::nullopt, std::nullopt, true, std::nullopt},
+  };
   sync.record_pull_result("proj-1", "succeeded", true, std::nullopt, 200, &changes);
 
   // Later pulls that change nothing, or fail, leave it in place.
@@ -163,6 +167,17 @@ TEST_CASE("ProjectSyncRepo keeps the last pull that changed something", "[sync][
   );
   CHECK(last->changes.conflict_copy_ids == std::vector<std::string>{"copy"});
   CHECK(last->changes.hidden_cards_repaired == 3);
+  REQUIRE(last->changes.clashes.size() == 2);
+  CHECK(last->changes.clashes[0].kind == "project_settings");
+  CHECK(last->changes.clashes[0].path == ".holder/project.json");
+  CHECK(last->changes.clashes[0].label == "Groceries");
+  CHECK(last->changes.clashes[0].field == "name");
+  CHECK_FALSE(last->changes.clashes[0].kept_this_device);
+  CHECK(last->changes.clashes[0].dropped_text == "Shopping");
+  CHECK_FALSE(last->changes.clashes[1].label);
+  CHECK_FALSE(last->changes.clashes[1].field);
+  CHECK(last->changes.clashes[1].kept_this_device);
+  CHECK_FALSE(last->changes.clashes[1].dropped_text);
 
   holder::model::PullChanges repaired;
   repaired.hidden_cards_repaired = 1;

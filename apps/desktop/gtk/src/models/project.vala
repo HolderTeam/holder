@@ -84,21 +84,43 @@ public class GitConflictCopy : Object {
     }
 }
 
+// A change to something other than a card that a pull could not combine with another device's.
+public class GitPullClash : Object {
+    public string kind { get; construct; }
+    public string label { get; construct; }
+    // The part that clashed, such as "name"; empty for all of it.
+    public string field { get; construct; }
+    public bool kept_this_device { get; construct; }
+    // The text that was not kept; empty when there is none short enough to show.
+    public string dropped_text { get; construct; }
+
+    public GitPullClash(string kind, string label, string field, bool kept_this_device, string dropped_text) {
+        Object(kind: kind, label: label, field: field, kept_this_device: kept_this_device,
+               dropped_text: dropped_text);
+    }
+
+    public bool is_project_name() {
+        return kind == "project_settings" && field == "name";
+    }
+}
+
 // What a pull changed to bring this device's and another device's versions of the project
 // together: cards whose edits were merged, cards edited here that the other device had moved to
 // Trash (kept out of it, or restored from it), copies that preserve a version that could not be
-// merged, and live cards the pull left hidden that were made reachable again.
+// merged, live cards the pull left hidden that were made reachable again, and clashes in anything
+// that is not a card.
 public class GitPullChanges : Object {
     public Gee.ArrayList<string> merged_card_ids { get; private set; default = new Gee.ArrayList<string>(); }
     public Gee.ArrayList<string> kept_out_of_trash_card_ids { get; private set; default = new Gee.ArrayList<string>(); }
     public Gee.ArrayList<string> restored_from_trash_card_ids { get; private set; default = new Gee.ArrayList<string>(); }
     public Gee.ArrayList<string> conflict_copy_ids { get; private set; default = new Gee.ArrayList<string>(); }
     public int hidden_cards_repaired { get; set; default = 0; }
+    public Gee.ArrayList<GitPullClash> clashes { get; private set; default = new Gee.ArrayList<GitPullClash>(); }
 
     public bool is_empty() {
         return merged_card_ids.is_empty && kept_out_of_trash_card_ids.is_empty &&
                restored_from_trash_card_ids.is_empty && conflict_copy_ids.is_empty &&
-               hidden_cards_repaired == 0;
+               hidden_cards_repaired == 0 && clashes.is_empty;
     }
 }
 

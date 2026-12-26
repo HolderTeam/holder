@@ -288,6 +288,8 @@ set(HOLDER_CORE_SOURCES
   src/sync/ProjectSyncOperation.cpp
   src/sync/ProjectSyncPolicy.cpp
   src/sync/CardMerge.cpp
+  src/sync/RecordMerge.cpp
+  src/sync/ProjectFileMerge.cpp
   src/sync/PullConflictResolution.cpp
 )
 

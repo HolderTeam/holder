@@ -149,13 +149,34 @@ RemoteTestResultStatus probe_status(holder::git::RemoteProbeStatus status) {
   return RemoteTestResultStatus::UnknownError;
 }
 
+PullClashKind clash_kind(const std::string& name) {
+  if (name == "card") return PullClashKind::Card;
+  if (name == "resource") return PullClashKind::Resource;
+  if (name == "location") return PullClashKind::Location;
+  if (name == "ai_data") return PullClashKind::AiData;
+  if (name == "project_settings") return PullClashKind::ProjectSettings;
+  return PullClashKind::Unknown;
+}
+
 PullChanges convert_pull_changes(const holder::model::PullChanges& changes) {
+  std::vector<PullClash> clashes;
+  for (const auto& clash : changes.clashes) {
+    clashes.push_back(
+        {clash_kind(clash.kind),
+         clash.path,
+         clash.label,
+         clash.field,
+         clash.kept_this_device ? PullClashKept::ThisDevice : PullClashKept::AnotherDevice,
+         clash.dropped_text}
+    );
+  }
   return {
       changes.merged_card_ids,
       changes.kept_out_of_trash_card_ids,
       changes.restored_from_trash_card_ids,
       changes.conflict_copy_ids,
-      changes.hidden_cards_repaired
+      changes.hidden_cards_repaired,
+      std::move(clashes)
   };
 }
 

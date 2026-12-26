@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+if TYPE_CHECKING:
+    from ..models.pull_clash import PullClash
+
 
 T = TypeVar("T", bound="PullChanges")
 
 
 @_attrs_define
 class PullChanges:
-    """What a pull changed on this device to bring two devices' versions of the same cards together. Each card
+    """What a pull changed on this device to bring two devices' versions of the same project together. Each card
     change is its own commit, so card history can undo it.
 
         Attributes:
@@ -28,6 +32,8 @@ class PullChanges:
                 other device's. The
                 original holds the other device's version.
             hidden_cards_repaired (int): Live cards the pull left under a missing or trashed parent, made reachable again.
+            clashes (list[PullClash]): Project files other than cards that both devices changed in ways that could not all
+                be kept.
     """
 
     merged_card_ids: list[str]
@@ -35,6 +41,7 @@ class PullChanges:
     restored_from_trash_card_ids: list[str]
     conflict_copy_ids: list[str]
     hidden_cards_repaired: int
+    clashes: list[PullClash]
 
     def to_dict(self) -> dict[str, Any]:
         merged_card_ids = self.merged_card_ids
@@ -47,6 +54,11 @@ class PullChanges:
 
         hidden_cards_repaired = self.hidden_cards_repaired
 
+        clashes = []
+        for clashes_item_data in self.clashes:
+            clashes_item = clashes_item_data.to_dict()
+            clashes.append(clashes_item)
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -56,6 +68,7 @@ class PullChanges:
                 "restored_from_trash_card_ids": restored_from_trash_card_ids,
                 "conflict_copy_ids": conflict_copy_ids,
                 "hidden_cards_repaired": hidden_cards_repaired,
+                "clashes": clashes,
             }
         )
 
@@ -63,6 +76,8 @@ class PullChanges:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.pull_clash import PullClash
+
         d = dict(src_dict)
         merged_card_ids = cast(list[str], d.pop("merged_card_ids"))
 
@@ -78,12 +93,20 @@ class PullChanges:
 
         hidden_cards_repaired = d.pop("hidden_cards_repaired")
 
+        clashes = []
+        _clashes = d.pop("clashes")
+        for clashes_item_data in _clashes:
+            clashes_item = PullClash.from_dict(clashes_item_data)
+
+            clashes.append(clashes_item)
+
         pull_changes = cls(
             merged_card_ids=merged_card_ids,
             kept_out_of_trash_card_ids=kept_out_of_trash_card_ids,
             restored_from_trash_card_ids=restored_from_trash_card_ids,
             conflict_copy_ids=conflict_copy_ids,
             hidden_cards_repaired=hidden_cards_repaired,
+            clashes=clashes,
         )
 
         return pull_changes

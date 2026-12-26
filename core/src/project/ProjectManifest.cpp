@@ -1,5 +1,6 @@
 #include "project/ProjectManifest.h"
 
+#include "git/GitRepo.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 
@@ -92,9 +93,6 @@ std::string render_project_manifest(const holder::model::Project& project) {
   if (project.git_provider.has_value()) {
     body["git_provider"] = *project.git_provider;
   }
-  if (project.git_remote_url.has_value()) {
-    body["git_remote_url"] = *project.git_remote_url;
-  }
 
   const auto plain = body.dump(2) + '\n';
   if (project.privacy_mode != "encrypted_git") {
@@ -131,6 +129,8 @@ readable in Holder, with the project's key.
 void write_project_manifest(holder::git::GitOps& git, const holder::model::Project& project) {
   auto operation = git.lock_operation(project.root_path);
   git.open_for_writing(project.root_path);
+  if (project.git_remote_url && !project.git_remote_url->empty())
+    git.set_remote("origin", *project.git_remote_url);
   git.write_file(kProjectBootstrapPath, render_project_bootstrap(project));
   git.write_file(kProjectManifestPath, render_project_manifest(project));
   git.stage_path(kProjectBootstrapPath);
@@ -217,7 +217,9 @@ holder::model::Project read_project_manifest(const std::filesystem::path& root_p
   if (manifest.contains("git_provider") && manifest.at("git_provider").is_string()) {
     project.git_provider = manifest.at("git_provider").get<std::string>();
   }
-  if (manifest.contains("git_remote_url") && manifest.at("git_remote_url").is_string()) {
+  project.git_remote_url = holder::git::GitRepo::saved_remote_url(root_path, "origin");
+  if (!project.git_remote_url && manifest.contains("git_remote_url") &&
+      manifest.at("git_remote_url").is_string()) {
     project.git_remote_url = manifest.at("git_remote_url").get<std::string>();
   }
   return project;

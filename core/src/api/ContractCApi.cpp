@@ -613,6 +613,38 @@ holder_device_request_verdict_decision to_c_enum(contract::DeviceRequestVerdictD
   // LCOV_EXCL_STOP
 }
 
+holder_pull_clash_kind to_c_enum(contract::PullClashKind value) {
+  switch (value) {
+  case contract::PullClashKind::Card:
+    return HOLDER_PULL_CLASH_KIND_CARD;
+  case contract::PullClashKind::Resource:
+    return HOLDER_PULL_CLASH_KIND_RESOURCE;
+  case contract::PullClashKind::Location:
+    return HOLDER_PULL_CLASH_KIND_LOCATION;
+  case contract::PullClashKind::AiData:
+    return HOLDER_PULL_CLASH_KIND_AI_DATA;
+  case contract::PullClashKind::ProjectSettings:
+    return HOLDER_PULL_CLASH_KIND_PROJECT_SETTINGS;
+  case contract::PullClashKind::Unknown:
+    return HOLDER_PULL_CLASH_KIND_UNKNOWN;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::PullClashKind value");
+  // LCOV_EXCL_STOP
+}
+
+holder_pull_clash_kept to_c_enum(contract::PullClashKept value) {
+  switch (value) {
+  case contract::PullClashKept::ThisDevice:
+    return HOLDER_PULL_CLASH_KEPT_THIS_DEVICE;
+  case contract::PullClashKept::AnotherDevice:
+    return HOLDER_PULL_CLASH_KEPT_ANOTHER_DEVICE;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::PullClashKept value");
+  // LCOV_EXCL_STOP
+}
+
 holder_conflict_comparison_original_edited_on to_c_enum(
     contract::ConflictComparisonOriginalEditedOn value
 ) {
@@ -1166,6 +1198,11 @@ holder_device_key_owner to_c(holder_arena* arena, const contract::DeviceKeyOwner
 holder_device_key_owner_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::DeviceKeyOwner>& values
+);
+holder_pull_clash to_c(holder_arena* arena, const contract::PullClash& value);
+holder_pull_clash_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::PullClash>& values
 );
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value);
 holder_conflict_copy to_c(holder_arena* arena, const contract::ConflictCopy& value);
@@ -2656,6 +2693,27 @@ holder_device_key_owner_list to_c_list(
   return {items, values.size()};
 }
 
+holder_pull_clash to_c(holder_arena* arena, const contract::PullClash& value) {
+  holder_pull_clash out{};
+  out.kind = to_c_enum(value.kind);
+  out.path = copy(arena, value.path);
+  out.label = copy_text(arena, value.label);
+  out.field = copy_text(arena, value.field);
+  out.kept = to_c_enum(value.kept);
+  out.dropped_text = copy_text(arena, value.dropped_text);
+  return out;
+}
+
+holder_pull_clash_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::PullClash>& values
+) {
+  auto* items = make<holder_pull_clash>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
 holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChanges& value) {
   holder_last_pull_changes out{};
   out.merged_card_ids = copy_strings(arena, value.merged_card_ids);
@@ -2663,6 +2721,7 @@ holder_last_pull_changes to_c(holder_arena* arena, const contract::LastPullChang
   out.restored_from_trash_card_ids = copy_strings(arena, value.restored_from_trash_card_ids);
   out.conflict_copy_ids = copy_strings(arena, value.conflict_copy_ids);
   out.hidden_cards_repaired = value.hidden_cards_repaired;
+  out.clashes = to_c_list(arena, value.clashes);
   out.pulled_at = value.pulled_at;
   return out;
 }
@@ -2787,6 +2846,7 @@ holder_pull_changes to_c(holder_arena* arena, const contract::PullChanges& value
   out.restored_from_trash_card_ids = copy_strings(arena, value.restored_from_trash_card_ids);
   out.conflict_copy_ids = copy_strings(arena, value.conflict_copy_ids);
   out.hidden_cards_repaired = value.hidden_cards_repaired;
+  out.clashes = to_c_list(arena, value.clashes);
   return out;
 }
 

@@ -1719,7 +1719,29 @@ struct DeviceKeyOwner {
       device_name; ///< The device's name; null with account_id, or when its request gave none.
 };
 
-/// What a pull changed on this device to bring two devices' versions of the same cards together.
+/// What the file holds.
+enum class PullClashKind { Card, Resource, Location, AiData, ProjectSettings, Unknown };
+
+/// Whose version was kept: the other device's, unless one device removed something the other had
+/// changed or still used, which stays.
+enum class PullClashKept { ThisDevice, AnotherDevice };
+
+/// A change to a project file other than a card that could not be combined with another device's
+/// change to it. The version that was not kept is in project history.
+struct PullClash {
+  PullClashKind kind; ///< What the file holds.
+  std::string path; ///< The file, relative to the project, as project history names it.
+  std::optional<std::string>
+      label; ///< What the file describes, such as a resource's label; null when it has no name.
+  std::optional<std::string>
+      field; ///< The part both devices changed, such as "name"; null when it is the whole file.
+  PullClashKept kept; ///< Whose version was kept: the other device's, unless one device removed
+                      ///< something the other had changed or still used, which stays.
+  std::optional<std::string> dropped_text; ///< The text that was not kept, so it can be shown or
+                                           ///< put back; null when it was not short text.
+};
+
+/// What a pull changed on this device to bring two devices' versions of the same project together.
 /// Each card change is its own commit, so card history can undo it.
 struct PullChanges {
   std::vector<std::string>
@@ -1738,6 +1760,8 @@ struct PullChanges {
                                               ///< The original holds the other device's version.
   std::int32_t hidden_cards_repaired{
   }; ///< Live cards the pull left under a missing or trashed parent, made reachable again.
+  std::vector<PullClash> clashes; ///< Project files other than cards that both devices changed in
+                                  ///< ways that could not all be kept.
 };
 
 /// The most recent pull that changed anything, kept until a later pull changes something. This

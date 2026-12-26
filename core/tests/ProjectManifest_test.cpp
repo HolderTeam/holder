@@ -50,6 +50,8 @@ TEST_CASE(
       read_file(std::filesystem::path(project.root_path) / holder::project::kProjectManifestPath)
   );
   REQUIRE(manifest.at("id_scheme") == "uuid7");
+  // Every device has its own address for the remote, so it isn't in the shared file.
+  REQUIRE_FALSE(manifest.contains("git_remote_url"));
 
   const auto recovered = holder::project::read_project_manifest(project.root_path);
   REQUIRE(recovered.project_id == project.project_id);
@@ -62,6 +64,34 @@ TEST_CASE(
   REQUIRE_FALSE(recovered.project_key_id.has_value());
   REQUIRE(recovered.created_at == project.created_at);
   REQUIRE(recovered.updated_at == project.updated_at);
+}
+
+TEST_CASE("an older manifest's remote is used only without one of our own", "[project][manifest]") {
+  const auto dir = holder::test::make_temp_dir();
+  holder::model::Project project;
+  project.project_id = "plain-project-id";
+  project.name = "Recipes";
+  project.root_path = (dir / "recipes").string();
+  project.privacy_mode = "plain";
+  holder::git::RealGitOps git;
+  holder::project::write_project_manifest(git, project);
+  REQUIRE_FALSE(holder::project::read_project_manifest(project.root_path).git_remote_url);
+
+  const auto path = std::filesystem::path(project.root_path) /
+                    holder::project::kProjectManifestPath;
+  auto manifest = nlohmann::json::parse(read_file(path));
+  manifest["git_remote_url"] = "https://example.com/holder/recipes.git";
+  git.write_file(holder::project::kProjectManifestPath, manifest.dump());
+  CHECK(
+      holder::project::read_project_manifest(project.root_path).git_remote_url ==
+      "https://example.com/holder/recipes.git"
+  );
+
+  git.set_remote("origin", "git@example.com:holder/recipes.git");
+  CHECK(
+      holder::project::read_project_manifest(project.root_path).git_remote_url ==
+      "git@example.com:holder/recipes.git"
+  );
 }
 
 TEST_CASE("encrypted project manifest does not expose its name", "[project][manifest][privacy]") {

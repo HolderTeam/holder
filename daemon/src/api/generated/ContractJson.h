@@ -673,6 +673,58 @@ template <> struct codec<holder::contract::DeviceRequestVerdictDecision> {
   }
 };
 
+template <> struct codec<holder::contract::PullClashKind> {
+  static json encode(holder::contract::PullClashKind value) {
+    switch (value) {
+    case holder::contract::PullClashKind::Card:
+      return "card";
+    case holder::contract::PullClashKind::Resource:
+      return "resource";
+    case holder::contract::PullClashKind::Location:
+      return "location";
+    case holder::contract::PullClashKind::AiData:
+      return "ai_data";
+    case holder::contract::PullClashKind::ProjectSettings:
+      return "project_settings";
+    case holder::contract::PullClashKind::Unknown:
+      return "unknown";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::PullClashKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "card") return holder::contract::PullClashKind::Card;
+    if (text == "resource") return holder::contract::PullClashKind::Resource;
+    if (text == "location") return holder::contract::PullClashKind::Location;
+    if (text == "ai_data") return holder::contract::PullClashKind::AiData;
+    if (text == "project_settings") return holder::contract::PullClashKind::ProjectSettings;
+    if (text == "unknown") return holder::contract::PullClashKind::Unknown;
+    throw std::invalid_argument(
+        "must be one of card, resource, location, ai_data, project_settings, unknown"
+    );
+  }
+};
+
+template <> struct codec<holder::contract::PullClashKept> {
+  static json encode(holder::contract::PullClashKept value) {
+    switch (value) {
+    case holder::contract::PullClashKept::ThisDevice:
+      return "this_device";
+    case holder::contract::PullClashKept::AnotherDevice:
+      return "another_device";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::PullClashKept decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "this_device") return holder::contract::PullClashKept::ThisDevice;
+    if (text == "another_device") return holder::contract::PullClashKept::AnotherDevice;
+    throw std::invalid_argument("must be one of this_device, another_device");
+  }
+};
+
 template <> struct codec<holder::contract::ConflictComparisonOriginalEditedOn> {
   static json encode(holder::contract::ConflictComparisonOriginalEditedOn value) {
     switch (value) {
@@ -1708,6 +1760,10 @@ template <> struct codec<holder::contract::DeviceKeyDescription> {
 template <> struct codec<holder::contract::DeviceKeyOwner> {
   static json encode(const holder::contract::DeviceKeyOwner& value);
   static holder::contract::DeviceKeyOwner decode(const json& value);
+};
+template <> struct codec<holder::contract::PullClash> {
+  static json encode(const holder::contract::PullClash& value);
+  static holder::contract::PullClash decode(const json& value);
 };
 template <> struct codec<holder::contract::LastPullChanges> {
   static json encode(const holder::contract::LastPullChanges& value);
@@ -7817,6 +7873,83 @@ inline holder::contract::DeviceKeyOwner codec<holder::contract::DeviceKeyOwner>:
   return out;
 }
 
+inline json codec<holder::contract::PullClash>::encode(const holder::contract::PullClash& value) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::PullClashKind>::encode(value.kind);
+  result["path"] = codec<std::string>::encode(value.path);
+  result["label"] = value.label ? codec<std::string>::encode(*value.label) : json(nullptr);
+  result["field"] = value.field ? codec<std::string>::encode(*value.field) : json(nullptr);
+  result["kept"] = codec<holder::contract::PullClashKept>::encode(value.kept);
+  result["dropped_text"] = value.dropped_text ? codec<std::string>::encode(*value.dropped_text)
+                                              : json(nullptr);
+  return result;
+}
+inline holder::contract::PullClash codec<holder::contract::PullClash>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a PullClash object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "path" && it.key() != "label" && it.key() != "field" &&
+        it.key() != "kept" && it.key() != "dropped_text")
+      throw std::invalid_argument("PullClash has no field " + it.key());
+  holder::contract::PullClash out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::PullClashKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
+  if (value.contains("path") && !value.at("path").is_null()) {
+    const auto& item = value.at("path");
+    out.path = check_text(
+        decode_field<std::string>(item, "path"),
+        "path",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("path is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("label")) {
+    throw std::invalid_argument("label is required");
+  }
+  if (value.contains("field") && !value.at("field").is_null()) {
+    const auto& item = value.at("field");
+    out.field = check_text(
+        decode_field<std::string>(item, "field"),
+        "field",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("field")) {
+    throw std::invalid_argument("field is required");
+  }
+  if (value.contains("kept") && !value.at("kept").is_null()) {
+    const auto& item = value.at("kept");
+    out.kept = decode_field<holder::contract::PullClashKept>(item, "kept");
+  } else {
+    throw std::invalid_argument("kept is required and must not be null");
+  }
+  if (value.contains("dropped_text") && !value.at("dropped_text").is_null()) {
+    const auto& item = value.at("dropped_text");
+    out.dropped_text = check_text(
+        decode_field<std::string>(item, "dropped_text"),
+        "dropped_text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("dropped_text")) {
+    throw std::invalid_argument("dropped_text is required");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::LastPullChanges>::encode(
     const holder::contract::LastPullChanges& value
 ) {
@@ -7830,6 +7963,7 @@ inline json codec<holder::contract::LastPullChanges>::encode(
   );
   result["conflict_copy_ids"] = codec<std::vector<std::string>>::encode(value.conflict_copy_ids);
   result["hidden_cards_repaired"] = codec<std::int32_t>::encode(value.hidden_cards_repaired);
+  result["clashes"] = codec<std::vector<holder::contract::PullClash>>::encode(value.clashes);
   result["pulled_at"] = codec<long long>::encode(value.pulled_at);
   return result;
 }
@@ -7840,7 +7974,7 @@ inline holder::contract::LastPullChanges codec<holder::contract::LastPullChanges
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "merged_card_ids" && it.key() != "kept_out_of_trash_card_ids" &&
         it.key() != "restored_from_trash_card_ids" && it.key() != "conflict_copy_ids" &&
-        it.key() != "hidden_cards_repaired" && it.key() != "pulled_at")
+        it.key() != "hidden_cards_repaired" && it.key() != "clashes" && it.key() != "pulled_at")
       throw std::invalid_argument("LastPullChanges has no field " + it.key());
   holder::contract::LastPullChanges out;
   if (value.contains("merged_card_ids") && !value.at("merged_card_ids").is_null()) {
@@ -7886,6 +8020,12 @@ inline holder::contract::LastPullChanges codec<holder::contract::LastPullChanges
     out.hidden_cards_repaired = decode_field<std::int32_t>(item, "hidden_cards_repaired");
   } else {
     throw std::invalid_argument("hidden_cards_repaired is required and must not be null");
+  }
+  if (value.contains("clashes") && !value.at("clashes").is_null()) {
+    const auto& item = value.at("clashes");
+    out.clashes = decode_field<std::vector<holder::contract::PullClash>>(item, "clashes");
+  } else {
+    throw std::invalid_argument("clashes is required and must not be null");
   }
   if (value.contains("pulled_at") && !value.at("pulled_at").is_null()) {
     const auto& item = value.at("pulled_at");
@@ -8388,6 +8528,7 @@ inline json codec<holder::contract::PullChanges>::encode(const holder::contract:
   );
   result["conflict_copy_ids"] = codec<std::vector<std::string>>::encode(value.conflict_copy_ids);
   result["hidden_cards_repaired"] = codec<std::int32_t>::encode(value.hidden_cards_repaired);
+  result["clashes"] = codec<std::vector<holder::contract::PullClash>>::encode(value.clashes);
   return result;
 }
 inline holder::contract::PullChanges codec<holder::contract::PullChanges>::decode(const json& value
@@ -8396,7 +8537,7 @@ inline holder::contract::PullChanges codec<holder::contract::PullChanges>::decod
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "merged_card_ids" && it.key() != "kept_out_of_trash_card_ids" &&
         it.key() != "restored_from_trash_card_ids" && it.key() != "conflict_copy_ids" &&
-        it.key() != "hidden_cards_repaired")
+        it.key() != "hidden_cards_repaired" && it.key() != "clashes")
       throw std::invalid_argument("PullChanges has no field " + it.key());
   holder::contract::PullChanges out;
   if (value.contains("merged_card_ids") && !value.at("merged_card_ids").is_null()) {
@@ -8442,6 +8583,12 @@ inline holder::contract::PullChanges codec<holder::contract::PullChanges>::decod
     out.hidden_cards_repaired = decode_field<std::int32_t>(item, "hidden_cards_repaired");
   } else {
     throw std::invalid_argument("hidden_cards_repaired is required and must not be null");
+  }
+  if (value.contains("clashes") && !value.at("clashes").is_null()) {
+    const auto& item = value.at("clashes");
+    out.clashes = decode_field<std::vector<holder::contract::PullClash>>(item, "clashes");
+  } else {
+    throw std::invalid_argument("clashes is required and must not be null");
   }
   return out;
 }

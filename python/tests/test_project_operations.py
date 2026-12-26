@@ -26,6 +26,18 @@ def sync_data(*, succeeded=True):
                 "restored_from_trash_card_ids": ["c-2"] if succeeded else [],
                 "conflict_copy_ids": ["c-3", "c-4"] if succeeded else [],
                 "hidden_cards_repaired": 0,
+                "clashes": [
+                    {
+                        "kind": "project_settings",
+                        "path": ".holder/project.json",
+                        "label": "Shopping",
+                        "field": "name",
+                        "kept": "another_device",
+                        "dropped_text": "Food",
+                    }
+                ]
+                if succeeded
+                else [],
             },
             "error_message": None if succeeded else "Cannot pull",
         },
@@ -73,6 +85,7 @@ def test_git_operations_use_scoped_routes_and_preserve_phase_failures():
                     "restored_from_trash_card_ids": [],
                     "conflict_copy_ids": [],
                     "hidden_cards_repaired": 0,
+                    "clashes": [],
                 },
                 "error_message": None,
             }
@@ -109,6 +122,9 @@ def test_git_operations_use_scoped_routes_and_preserve_phase_failures():
         assert pulled.pull.changes.merged_card_ids == ("c-1",)
         assert pulled.pull.changes.restored_from_trash_card_ids == ("c-2",)
         assert pulled.pull.changes.conflict_copy_ids == ("c-3", "c-4")
+        assert [(c.field, c.kept, c.dropped_text) for c in pulled.pull.changes.clashes] == [
+            ("name", "another_device", "Food")
+        ]
         assert pulled.pull.changes and not push.pull.changes
         assert not pulled.push.attempted
         synced = project.git.sync()

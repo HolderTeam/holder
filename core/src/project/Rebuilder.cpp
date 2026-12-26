@@ -167,6 +167,14 @@ Rebuilder::Rebuilder(
       require_ai_thread_manifests_(require_ai_thread_manifests) {}
 
 Rebuilder::RebuildStats Rebuilder::rebuild_project(const holder::model::Project& project) {
+  return rebuild_project(project, [] {
+  });
+}
+
+Rebuilder::RebuildStats Rebuilder::rebuild_project(
+    const holder::model::Project& project,
+    const std::function<void()>& also
+) {
   const auto mutex = holder::git::repo_mutex_for(project.root_path);
   std::lock_guard<std::recursive_mutex> lock(*mutex);
   // Settle an interrupted card change before indexing; the journal is removed only
@@ -174,6 +182,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project(const holder::model::Project&
   holder::card::CardMutation::recover_files(*fs_, project.root_path);
   holder::platform::Tx tx(db_);
   auto stats = rebuild_project_in_transaction(project);
+  also();
   tx.commit();
   holder::card::CardMutation::finish_recovery(*fs_, project.root_path);
   return stats;

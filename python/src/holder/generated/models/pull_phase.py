@@ -24,7 +24,7 @@ class PullPhase:
         status (PullPhaseStatus): How the pull ended.
         conflicts_resolved (int): Local card versions actually preserved as new cards by this pull.
         hidden_cards_repaired (int): Live cards the pull left under a missing or trashed parent, made reachable again.
-        changes (PullChanges): What a pull changed on this device to bring two devices' versions of the same cards
+        changes (PullChanges): What a pull changed on this device to bring two devices' versions of the same project
             together. Each card
             change is its own commit, so card history can undo it.
         error_message (None | str): Why the pull failed; null when it did not.

@@ -13,8 +13,10 @@
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "sync/CardMerge.h"
+#include "sync/ProjectFileMerge.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -38,6 +40,36 @@ holder::model::IdScheme recovery_manifest_scheme(const holder::model::Project& p
   return durable.id_scheme;
 }
 
+// Makes the project's row say what its files say.
+void apply_pulled_settings(holder::platform::Db& db, const holder::model::Project& project) {
+  if (!holder::project::has_project_manifest(project.root_path)) return;
+  holder::model::Project pulled;
+  try {
+    pulled = holder::project::read_project_manifest(project.root_path);
+  } catch (const std::exception& error) {
+    spdlog::warn(
+        "Pulled project settings can't be read for {}: {}",
+        project.project_id,
+        error.what()
+    );
+    return;
+  }
+  if (pulled.project_id != project.project_id || pulled.privacy_mode != project.privacy_mode ||
+      pulled.project_key_id != project.project_key_id) {
+    spdlog::warn("Pulled project settings don't match project {}", project.project_id);
+    return;
+  }
+  holder::project::ProjectRepo projects(db);
+  const auto row = projects.get(project.project_id);
+  if (!row) return;
+  const auto changed_at = std::max(row->updated_at, pulled.updated_at);
+  if (pulled.name != row->name) projects.update_name(project.project_id, pulled.name, changed_at);
+  if (pulled.git_provider != row->git_provider)
+    projects.update_git_provider(project.project_id, pulled.git_provider, changed_at);
+  if (pulled.id_scheme != row->id_scheme)
+    projects.update_id_scheme(project.project_id, pulled.id_scheme, changed_at);
+}
+
 } // namespace
 
 void reconcile_index_after_pull(
@@ -50,7 +82,9 @@ void reconcile_index_after_pull(
       std::filesystem::exists(root / holder::project::kProjectManifestPath)) {
     (void)recovery_manifest_scheme(project);
   }
-  holder::store::Rebuilder(db, fts).rebuild_project(project);
+  holder::store::Rebuilder(db, fts).rebuild_project(project, [&] {
+    apply_pulled_settings(db, project);
+  });
 }
 
 void check_recovery_remote(holder::git::GitOps& git, const holder::model::Project& project) {
@@ -134,6 +168,8 @@ int resolve_pull_conflicts(
 
   const bool encrypted = project.privacy_mode == "encrypted_git" &&
                          project.project_key_id.has_value();
+  merge_project_files(git, project, diverged, merge_result, recovering, changes);
+
   // A version that cannot be read or decrypted is treated as missing: the card keeps today's
   // behaviour instead of being merged.
   const auto read_version = [&](const std::string& commit, const std::string& path

@@ -152,6 +152,27 @@ public class GitPullReportTracker : Object {
         if (repaired > 0) {
             parts.add("made %s reachable again".printf(repaired == 1 ? "a hidden card" : "%d hidden cards".printf(repaired)));
         }
+        GitPullClash? renamed = null;
+        var kept_theirs = new Gee.ArrayList<GitPullClash>();
+        var kept_ours = new Gee.ArrayList<GitPullClash>();
+        foreach (var clash in changes.clashes) {
+            if (clash.is_project_name()) {
+                renamed = clash;
+            } else {
+                (clash.kept_this_device ? kept_ours : kept_theirs).add(clash);
+            }
+        }
+        if (renamed != null) {
+            var ours = ((!) renamed).dropped_text;
+            parts.add("kept its name for this project, “%s”".printf(((!) renamed).label) +
+                      (ours.length > 0 ? " instead of “%s”".printf(ours) : ""));
+        }
+        if (kept_theirs.size > 0) {
+            parts.add("kept its version of %s".printf(things(kept_theirs)));
+        }
+        if (kept_ours.size > 0) {
+            parts.add("kept %s it had removed".printf(things(kept_ours)));
+        }
         var text = new StringBuilder("Pulled changes from another device: ");
         for (int i = 0; i < parts.size; i++) {
             if (i > 0) {
@@ -161,6 +182,15 @@ public class GitPullReportTracker : Object {
         }
         text.append(".");
         return text.str;
+    }
+
+    // Several parts of one thing can clash; it is still one thing.
+    private static string things(Gee.ArrayList<GitPullClash> clashes) {
+        var names = new Gee.HashSet<string>();
+        foreach (var clash in clashes) names.add(clash.kind + "/" + clash.label);
+        if (names.size > 1) return "%d items".printf(names.size);
+        var label = clashes[0].label;
+        return label.length > 0 ? "“%s”".printf(label) : "1 item";
     }
 
     private static string cards(int count) {

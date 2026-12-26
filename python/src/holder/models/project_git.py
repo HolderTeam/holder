@@ -48,14 +48,29 @@ class RemoteCheck:
 
 
 @dataclass(frozen=True)
+class PullClash:
+    """A change to something other than a card that could not be combined with another device's.
+
+    kept is "this_device" or "another_device". The version that was not kept is in history."""
+
+    kind: str
+    path: str
+    label: str | None
+    field: str | None
+    kept: str
+    dropped_text: str | None
+
+
+@dataclass(frozen=True)
 class PullChanges:
-    """What a pull changed to bring two devices' versions of the same cards together."""
+    """What a pull changed to bring two devices' versions of the same project together."""
 
     merged_card_ids: tuple[str, ...] = ()
     kept_out_of_trash_card_ids: tuple[str, ...] = ()
     restored_from_trash_card_ids: tuple[str, ...] = ()
     conflict_copy_ids: tuple[str, ...] = ()
     hidden_cards_repaired: int = 0
+    clashes: tuple[PullClash, ...] = ()
 
     def __bool__(self) -> bool:
         return bool(
@@ -64,6 +79,7 @@ class PullChanges:
             or self.restored_from_trash_card_ids
             or self.conflict_copy_ids
             or self.hidden_cards_repaired
+            or self.clashes
         )
 
 
@@ -205,6 +221,17 @@ class ProjectGit:
                     tuple(data.pull.changes.restored_from_trash_card_ids),
                     tuple(data.pull.changes.conflict_copy_ids),
                     data.pull.changes.hidden_cards_repaired,
+                    tuple(
+                        PullClash(
+                            str(clash.kind),
+                            clash.path,
+                            clash.label,
+                            clash.field,
+                            str(clash.kept),
+                            clash.dropped_text,
+                        )
+                        for clash in data.pull.changes.clashes
+                    ),
                 ),
             ),
             PushPhase(

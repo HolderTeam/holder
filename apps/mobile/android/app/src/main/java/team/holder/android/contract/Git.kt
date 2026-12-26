@@ -1,6 +1,22 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** What the file holds. */
+enum class PullClashKind(val value: String) {
+    CARD("card"),
+    RESOURCE("resource"),
+    LOCATION("location"),
+    AI_DATA("ai_data"),
+    PROJECT_SETTINGS("project_settings"),
+    UNKNOWN("unknown"),
+}
+
+/** Whose version was kept: the other device's, unless one device removed something the other had changed or still used, which stays. */
+enum class PullClashKept(val value: String) {
+    THIS_DEVICE("this_device"),
+    ANOTHER_DEVICE("another_device"),
+}
+
 /** Which device made the latest change to the original. */
 enum class ConflictComparisonOriginalEditedOn(val value: String) {
     THIS_DEVICE("this_device"),
@@ -62,6 +78,25 @@ enum class ConflictCopyLinkTargetTargetType(val value: String) {
 }
 
 /**
+ * A change to a project file other than a card that could not be combined with another device's change to it.
+ * The version that was not kept is in project history.
+ */
+data class PullClash(
+    /** What the file holds. */
+    val kind: PullClashKind,
+    /** The file, relative to the project, as project history names it. */
+    val path: String,
+    /** What the file describes, such as a resource's label; null when it has no name. */
+    val label: String? = null,
+    /** The part both devices changed, such as "name"; null when it is the whole file. */
+    val field: String? = null,
+    /** Whose version was kept: the other device's, unless one device removed something the other had changed or still used, which stays. */
+    val kept: PullClashKept,
+    /** The text that was not kept, so it can be shown or put back; null when it was not short text. */
+    val droppedText: String? = null,
+)
+
+/**
  * The most recent pull that changed anything, kept until a later pull changes something. This device only;
  * a rebuilt database starts without it.
  */
@@ -76,6 +111,8 @@ data class LastPullChanges(
     val conflictCopyIds: List<String>,
     /** Live cards the pull left under a missing or trashed parent, made reachable again. */
     val hiddenCardsRepaired: Int,
+    /** Project files other than cards that both devices changed in ways that could not all be kept. */
+    val clashes: List<PullClash>,
     /** When that pull happened. */
     val pulledAt: Long,
 )
@@ -188,7 +225,7 @@ data class ConflictResolutionResult(
 )
 
 /**
- * What a pull changed on this device to bring two devices' versions of the same cards together. Each card
+ * What a pull changed on this device to bring two devices' versions of the same project together. Each card
  * change is its own commit, so card history can undo it.
  */
 data class PullChanges(
@@ -202,6 +239,8 @@ data class PullChanges(
     val conflictCopyIds: List<String>,
     /** Live cards the pull left under a missing or trashed parent, made reachable again. */
     val hiddenCardsRepaired: Int,
+    /** Project files other than cards that both devices changed in ways that could not all be kept. */
+    val clashes: List<PullClash>,
 )
 
 /** What a pull did. */
