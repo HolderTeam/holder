@@ -62,6 +62,7 @@ def _seed_history_fixture(context) -> None:
         {
             "title": "History Fixture Card",
             "content": "Fixture revised history body\n",
+            "base_revision": card["revision"],
             "updated_at": int(time()) + 1,
         },
     )
