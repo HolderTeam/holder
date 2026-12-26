@@ -4,6 +4,7 @@
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
 #include "card/CardStore.h"
+#include "card/ConflictCopy.h"
 #include "identity/Uuid.h"
 #include "model/Card.h"
 #include "model/CardLink.h"
@@ -418,52 +419,30 @@ int resolve_pull_conflicts(
         }
       }
 
-      holder::model::Card duplicate;
-      duplicate.card_id = copy.new_card_id;
-      duplicate.project_id = project.project_id;
-      duplicate.title = parsed.card.title + " (conflicted copy)";
-      duplicate.parent_card_id = parent_card_id;
-      duplicate.created_at = now;
-      duplicate.updated_at = now;
-
-      auto links = parsed.links;
-      // A copy of a copy points at the identity involved in this pull.
-      std::erase_if(links, [](const auto& link) {
-        return link.kind == holder::model::kConflictCopyLinkKind;
-      });
-      for (auto& link : links) {
-        link.project_id = project.project_id;
-        link.from_card_id = duplicate.card_id;
-        if (link.to_type == "card" &&
+      auto duplicate =
+          holder::card::make_conflict_copy(parsed, project.project_id, copy.new_card_id, now);
+      duplicate.card.parent_card_id = parent_card_id;
+      for (auto& link : duplicate.links) {
+        if (link.kind != holder::model::kConflictCopyLinkKind && link.to_type == "card" &&
             (!link.target_project_id || *link.target_project_id == project.project_id)) {
           const auto copied_target = copied_card_ids.find(link.to_card_id);
           if (copied_target != copied_card_ids.end()) link.to_card_id = copied_target->second;
         }
       }
-      links.push_back(
-          {project.project_id,
-           duplicate.card_id,
-           parsed.card.card_id,
-           "card",
-           holder::model::kConflictCopyLinkKind,
-           std::nullopt,
-           now,
-           std::nullopt}
-      );
-
-      auto milestones = parsed.milestones;
-      for (auto& milestone : milestones) {
-        milestone.milestone_id = holder::identity::uuid_v4();
-        milestone.project_id = project.project_id;
-        milestone.card_id = duplicate.card_id;
-      }
 
       try {
-        store.create(duplicate, parsed.body, std::nullopt, links, milestones, parsed.tags);
+        store.create(
+            duplicate.card,
+            duplicate.body,
+            std::nullopt,
+            duplicate.links,
+            duplicate.milestones,
+            duplicate.tags
+        );
         resolved++;
         if (preserved_count) *preserved_count = resolved;
-        created_card_ids.insert(duplicate.card_id);
-        note(&holder::model::PullChanges::conflict_copy_ids, duplicate.card_id);
+        created_card_ids.insert(copy.new_card_id);
+        note(&holder::model::PullChanges::conflict_copy_ids, copy.new_card_id);
         made_progress = true;
       } catch (const std::exception& ex) {
         throw std::runtime_error(

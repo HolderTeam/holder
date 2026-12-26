@@ -19,6 +19,8 @@ from .models import (
     CardMetadata,
     CardMove,
     CardNeighbours,
+    CardVersionToKeep,
+    KeptCardVersions,
     Tag,
     TagCount,
 )
@@ -196,6 +198,25 @@ def register(contract: Contract) -> None:
         errors=[NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="update",
     )
+
+    @contract.route("POST", "/projects/{project_id}/cards/{card_id}/keep-both",
+                    authority=ProjectAuthority("write"),
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def keep_both_card_versions(
+        project_id: Annotated[ProjectId, Path()],
+        card_id: Annotated[CardId, Path()],
+        version: Annotated[CardVersionToKeep, Body()],
+    ) -> KeptCardVersions:
+        """Save a card's new text and keep the version it replaces as a separate card.
+
+        For an editor whose text clashes with a change made elsewhere: update_card refuses it with Conflict, and this
+        saves it without losing the other version. The version replaced becomes a new card, the last of the card's
+        siblings, titled "<title> (conflicted copy)", with that version's text, tags, links and milestones. It is a
+        conflict copy like those a sync makes, so compare_conflict_copy and the operations beside it work on it.
+
+        Both cards are written as one change in the project's history. When the card is no longer at replaced_revision
+        nothing is written and the error is Conflict: get the card again to see which version would now be replaced.
+        """
 
     contract.resource(
         Card,

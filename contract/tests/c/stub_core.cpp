@@ -148,6 +148,16 @@ Card update_card(holder_context& context, std::string project_id, std::string ca
   return card;
 }
 
+KeptCardVersions keep_both_card_versions(
+    holder_context& context, std::string project_id, std::string card_id, const CardVersionToKeep& version
+) {
+  auto& card = live_card(context, project_id, card_id);
+  auto replaced = card;
+  if (version.title) card.title = *version.title;
+  card.content = version.content;
+  return {card, std::move(replaced)};
+}
+
 Card trash_card(holder_context& context, std::string project_id, std::string card_id, TrashCardChildren children) {
   auto& card = live_card(context, project_id, card_id);
   card.deleted_at = children == TrashCardChildren::TrashSubtree ? 1793000200 : 1793000100;

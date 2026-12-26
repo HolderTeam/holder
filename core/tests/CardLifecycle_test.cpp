@@ -11,6 +11,7 @@
 #include "card/CardMutation.h"
 #include "card/CardPaths.h"
 #include "card/CardStore.h"
+#include "card/LinkRepo.h"
 #include "core_test_helpers.h"
 #include "model/CardFileError.h"
 #include "model/ConflictError.h"
@@ -1947,4 +1948,110 @@ TEST_CASE("Saving merges changes made since the base revision", "[cardstore][rev
     CHECK_FALSE(f.store.save_text("elsewhere", parent_id, {std::nullopt, "x", base, 5}));
     CHECK_FALSE(f.store.save_text(f.project.project_id, "no-card", {std::nullopt, "x", base, 5}));
   }
+}
+
+TEST_CASE(
+    "Keeping both versions copies the replaced one beside the card",
+    "[cardstore][keep-both]"
+) {
+  Fixture f;
+  f.add(parent_id);
+  f.add(before_id, parent_id, 9007199255137754.0);
+  f.add(child_id, parent_id, 9007199255137756.0, "Card");
+  f.add(missing_id);
+  const auto link = [&](const std::string& to) {
+    return holder::model::CardLink{
+        f.project.project_id,
+        child_id,
+        to,
+        "card",
+        "about",
+        std::nullopt,
+        1,
+        std::nullopt
+    };
+  };
+  holder::card::LinkRepo(f.db).upsert_links(
+      f.project.project_id,
+      child_id,
+      {link(before_id), link(child_id), link(missing_id)}
+  );
+  f.store.update_links(child_id, 2);
+  f.store.trash(missing_id, 3);
+  f.store.hard_delete(missing_id);
+
+  const auto revision = holder::git::GitRepo::blob_id(f.bytes(child_id));
+  const auto kept =
+      f.store.keep_both(f.project.project_id, child_id, revision, std::nullopt, "mine\n", 5);
+  REQUIRE(kept.found);
+  REQUIRE(kept.copy_id);
+
+  const auto check = [&] {
+    // No key fits after the last sibling, so the card itself is re-spaced with the others.
+    CHECK(f.cards.get(child_id)->sort_key != 9007199255137756.0);
+    CHECK(f.order(parent_id) == std::vector<std::string>{before_id, child_id, *kept.copy_id});
+    CHECK(f.store.get_text(*f.cards.get(child_id))->content == "mine\n");
+    CHECK(
+        f.store.get_text(*f.cards.get(*kept.copy_id))->content == "body " + child_id + "\n#keep\n"
+    );
+    std::map<std::string, std::string> links;
+    for (const auto& saved :
+         holder::card::LinkRepo(f.db).list_outgoing(f.project.project_id, *kept.copy_id))
+      links[saved.to_card_id] = saved.kind;
+    CHECK(
+        links ==
+        std::map<std::string, std::string>{
+            {before_id, "about"},
+            {*kept.copy_id, "about"},
+            {child_id, holder::model::kConflictCopyLinkKind}
+        }
+    );
+  };
+  check();
+  f.rebuild();
+  check();
+}
+
+TEST_CASE("Keeping both versions saves neither when it fails", "[cardstore][keep-both]") {
+  Fixture f;
+  f.add(child_id, {}, 1, "Card");
+  const auto head = f.head();
+  const auto bytes = f.bytes(child_id);
+  SECTION("the second card's write fails") { f.git.writes_until_failure = 2; }
+  SECTION("commit fails") { f.git.fail_commit = true; }
+  SECTION("failure after Git committed") { f.git.fail_after_commit = true; }
+  REQUIRE_THROWS(f.store.keep_both(
+      f.project.project_id,
+      child_id,
+      holder::git::GitRepo::blob_id(bytes),
+      "Mine",
+      "mine\n",
+      5
+  ));
+  CHECK(f.bytes(child_id) == bytes);
+  CHECK(f.head() == head);
+  CHECK(f.cards.get(child_id)->title == "Card");
+  CHECK(f.order() == std::vector<std::string>{child_id});
+  CHECK_FALSE(holder::card::CardMutation::pending(f.project.root_path));
+}
+
+TEST_CASE("Keeping both versions puts the copy where it can be found", "[cardstore][keep-both]") {
+  Fixture f;
+  f.add(parent_id);
+  f.add(child_id, parent_id, 1, "Card");
+  // Files edited outside Holder can make a card its own ancestor.
+  f.db.exec(
+      "UPDATE cards SET parent_card_id = '" + child_id + "' WHERE card_id = '" + parent_id + "';"
+  );
+  const auto kept = f.store.keep_both(
+      f.project.project_id,
+      child_id,
+      holder::git::GitRepo::blob_id(f.bytes(child_id)),
+      "Mine",
+      "mine\n",
+      5
+  );
+  REQUIRE(kept.copy_id);
+  CHECK_FALSE(f.cards.get(*kept.copy_id)->parent_card_id);
+  CHECK(f.cards.get(child_id)->parent_card_id == parent_id);
 }

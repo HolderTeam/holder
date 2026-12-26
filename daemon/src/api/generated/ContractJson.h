@@ -1457,6 +1457,10 @@ template <> struct codec<holder::contract::Page<holder::contract::CardListItem>>
   static json encode(const holder::contract::Page<holder::contract::CardListItem>& value);
   static holder::contract::Page<holder::contract::CardListItem> decode(const json& value);
 };
+template <> struct codec<holder::contract::KeptCardVersions> {
+  static json encode(const holder::contract::KeptCardVersions& value);
+  static holder::contract::KeptCardVersions decode(const json& value);
+};
 template <> struct codec<holder::contract::TagCount> {
   static json encode(const holder::contract::TagCount& value);
   static holder::contract::TagCount decode(const json& value);
@@ -2000,6 +2004,10 @@ template <> struct codec<holder::contract::NewCard> {
 template <> struct codec<holder::contract::CardUpdate> {
   static json encode(const holder::contract::CardUpdate& value);
   static holder::contract::CardUpdate decode(const json& value);
+};
+template <> struct codec<holder::contract::CardVersionToKeep> {
+  static json encode(const holder::contract::CardVersionToKeep& value);
+  static holder::contract::CardVersionToKeep decode(const json& value);
 };
 template <> struct codec<holder::contract::CardMove> {
   static json encode(const holder::contract::CardMove& value);
@@ -3819,6 +3827,38 @@ inline holder::contract::Page<holder::contract::CardListItem> codec<
     );
   } else if (!value.contains("next_cursor")) {
     throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::KeptCardVersions>::encode(
+    const holder::contract::KeptCardVersions& value
+) {
+  json result = json::object();
+  result["card"] = codec<holder::contract::Card>::encode(value.card);
+  result["copy_card"] = value.copy_card ? codec<holder::contract::Card>::encode(*value.copy_card)
+                                        : json(nullptr);
+  return result;
+}
+inline holder::contract::KeptCardVersions codec<holder::contract::KeptCardVersions>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a KeptCardVersions object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card" && it.key() != "copy_card")
+      throw std::invalid_argument("KeptCardVersions has no field " + it.key());
+  holder::contract::KeptCardVersions out;
+  if (value.contains("card") && !value.at("card").is_null()) {
+    const auto& item = value.at("card");
+    out.card = codec<holder::contract::Card>::decode(item);
+  } else {
+    throw std::invalid_argument("card is required and must not be null");
+  }
+  if (value.contains("copy_card") && !value.at("copy_card").is_null()) {
+    const auto& item = value.at("copy_card");
+    out.copy_card = codec<holder::contract::Card>::decode(item);
+  } else if (!value.contains("copy_card")) {
+    throw std::invalid_argument("copy_card is required");
   }
   return out;
 }
@@ -12323,6 +12363,59 @@ inline holder::contract::CardUpdate codec<holder::contract::CardUpdate>::decode(
     out.overwrite = decode_field<bool>(item, "overwrite");
   } else if (value.contains("overwrite")) {
     throw std::invalid_argument("overwrite must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardVersionToKeep>::encode(
+    const holder::contract::CardVersionToKeep& value
+) {
+  json result = json::object();
+  result["replaced_revision"] = codec<std::string>::encode(value.replaced_revision);
+  if (value.title) result["title"] = codec<std::string>::encode(*value.title);
+  result["content"] = codec<std::string>::encode(value.content);
+  return result;
+}
+inline holder::contract::CardVersionToKeep codec<holder::contract::CardVersionToKeep>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a CardVersionToKeep object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "replaced_revision" && it.key() != "title" && it.key() != "content")
+      throw std::invalid_argument("CardVersionToKeep has no field " + it.key());
+  holder::contract::CardVersionToKeep out;
+  if (value.contains("replaced_revision") && !value.at("replaced_revision").is_null()) {
+    const auto& item = value.at("replaced_revision");
+    out.replaced_revision = check_text(
+        decode_field<std::string>(item, "replaced_revision"),
+        "replaced_revision",
+        40,
+        40
+    );
+  } else {
+    throw std::invalid_argument("replaced_revision is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (value.contains("title")) {
+    throw std::invalid_argument("title must not be null");
+  }
+  if (value.contains("content") && !value.at("content").is_null()) {
+    const auto& item = value.at("content");
+    out.content = check_text(
+        decode_field<std::string>(item, "content"),
+        "content",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("content is required and must not be null");
   }
   return out;
 }

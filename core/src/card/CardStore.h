@@ -181,6 +181,23 @@ class CardStore {
       const std::string& card_id,
       const CardTextChange& change
   );
+  // Saves new text for a live card and, in the same commit, keeps the version it replaces as a new
+  // card (see make_conflict_copy). Throws ConflictError, saving nothing, unless the card is still
+  // at replaced_revision, so the copy is always of the version the caller named. Gives the copy's
+  // ID, or none when the text is what the card already has. Not found when there is no such card,
+  // or its file is missing.
+  struct KeptBoth {
+    bool found = false;
+    std::optional<std::string> copy_id;
+  };
+  KeptBoth keep_both(
+      const std::string& project_id,
+      const std::string& card_id,
+      const std::string& replaced_revision,
+      const std::optional<std::string>& title,
+      const std::string& content,
+      long long now
+  );
   // save_text without a base revision: replaces whatever is there.
   void update_content(
       const std::string& card_id,

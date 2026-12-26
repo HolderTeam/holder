@@ -800,6 +800,7 @@ contract::CardReferenceCandidatesRequest from_c(
 );
 contract::NewCard from_c(const holder_new_card& value);
 contract::CardUpdate from_c(const holder_card_update& value);
+contract::CardVersionToKeep from_c(const holder_card_version_to_keep& value);
 contract::CardMove from_c(const holder_card_move& value);
 contract::NewLink from_c(const holder_new_link& value);
 contract::MilestoneDate from_c(const holder_milestone_date& value);
@@ -934,6 +935,7 @@ holder_card_list_item_page to_c(
     holder_arena* arena,
     const contract::Page<contract::CardListItem>& value
 );
+holder_kept_card_versions to_c(holder_arena* arena, const contract::KeptCardVersions& value);
 holder_tag_count to_c(holder_arena* arena, const contract::TagCount& value);
 holder_tag_count_list to_c_list(holder_arena* arena, const std::vector<contract::TagCount>& values);
 holder_link_kind_labels to_c(holder_arena* arena, const contract::LinkKindLabels& value);
@@ -1698,6 +1700,15 @@ holder_card_list_item_page to_c(
   holder_card_list_item_page out{};
   out.items = to_c_list(arena, value.items);
   out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_kept_card_versions to_c(holder_arena* arena, const contract::KeptCardVersions& value) {
+  holder_kept_card_versions out{};
+  out.card = to_c(arena, value.card);
+  out.copy_card = copy_optional<holder_card>(arena, value.copy_card, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -3878,6 +3889,15 @@ contract::CardUpdate from_c(const holder_card_update& value) {
   return out;
 }
 
+contract::CardVersionToKeep from_c(const holder_card_version_to_keep& value) {
+  contract::CardVersionToKeep out;
+  out.replaced_revision =
+      text(value.replaced_revision, "card_version_to_keep.replaced_revision", 40, 40);
+  out.title = optional_text(value.title, "card_version_to_keep.title", 1, SIZE_MAX);
+  out.content = text(value.content, "card_version_to_keep.content", 0, SIZE_MAX);
+  return out;
+}
+
 contract::CardMove from_c(const holder_card_move& value) {
   contract::CardMove out;
   switch (value.intent) {
@@ -5272,6 +5292,32 @@ int holder_update_card(
     *out =
         to_c(arena, contract::update_card(*context, project_id_value, card_id_value, update_value));
     *out_card = out;
+  });
+}
+
+int holder_keep_both_card_versions(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    const holder_card_version_to_keep* version,
+    holder_arena* arena,
+    const holder_kept_card_versions** out_kept_card_versions,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_kept_card_versions != nullptr, "out_kept_card_versions must not be null");
+    *out_kept_card_versions = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto card_id_value = text(card_id, "card_id", 1, SIZE_MAX);
+    require(version != nullptr, "version must not be null");
+    const auto version_value = from_c(*version);
+    auto* out = make<holder_kept_card_versions>(arena);
+    *out = to_c(
+        arena,
+        contract::keep_both_card_versions(*context, project_id_value, card_id_value, version_value)
+    );
+    *out_kept_card_versions = out;
   });
 }
 
