@@ -35,6 +35,8 @@ class AiRunEventData:
         router_model (None | str | Unset): On router_result: the model that ranked the candidates.
         ranked (list[str] | None | Unset): On router_result: the candidate models, best first.
         partial (bool | None | Unset): On a local fallback: whether the failed model had already streamed some output.
+        cut_short (None | str | Unset): On done: why the service stopped before the reply was finished. length, filtered
+            or other.
     """
 
     run_id: str
@@ -53,6 +55,7 @@ class AiRunEventData:
     router_model: None | str | Unset = UNSET
     ranked: list[str] | None | Unset = UNSET
     partial: bool | None | Unset = UNSET
+    cut_short: None | str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -151,6 +154,12 @@ class AiRunEventData:
         else:
             partial = self.partial
 
+        cut_short: None | str | Unset
+        if isinstance(self.cut_short, Unset):
+            cut_short = UNSET
+        else:
+            cut_short = self.cut_short
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -188,6 +197,8 @@ class AiRunEventData:
             field_dict["ranked"] = ranked
         if partial is not UNSET:
             field_dict["partial"] = partial
+        if cut_short is not UNSET:
+            field_dict["cut_short"] = cut_short
 
         return field_dict
 
@@ -339,6 +350,15 @@ class AiRunEventData:
 
         partial = _parse_partial(d.pop("partial", UNSET))
 
+        def _parse_cut_short(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        cut_short = _parse_cut_short(d.pop("cut_short", UNSET))
+
         ai_run_event_data = cls(
             run_id=run_id,
             status=status,
@@ -356,6 +376,7 @@ class AiRunEventData:
             router_model=router_model,
             ranked=ranked,
             partial=partial,
+            cut_short=cut_short,
         )
 
         ai_run_event_data.additional_properties = d

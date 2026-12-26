@@ -4906,6 +4906,10 @@ TEST_CASE("holderctl ai run streams explicit cloud runs", "[holderctl][ai-run]")
     expected_error = "Plan limit reached.";
     status = 1;
   }
+  SECTION("A reply that was cut short is printed with a warning") {
+    terminal = "event: done\ndata: {\"run_id\":\"run\",\"cut_short\":\"length\"}\n\n";
+    expected_error = "Warning: this reply was cut short: it reached the length limit.";
+  }
   SECTION("A stream without a terminal event fails") {
     terminal.clear();
     expected_error = "ended before the run finished";

@@ -5371,6 +5371,10 @@ inline json codec<holder::api::AiRunEventData>::encode(const holder::api::AiRunE
   if (value.partial) {
     result["partial"] = *value.partial ? codec<bool>::encode(**value.partial) : json(nullptr);
   }
+  if (value.cut_short) {
+    result["cut_short"] = *value.cut_short ? codec<std::string>::encode(**value.cut_short)
+                                           : json(nullptr);
+  }
   return result;
 }
 inline holder::api::AiRunEventData codec<holder::api::AiRunEventData>::decode(const json& value) {
@@ -5484,6 +5488,13 @@ inline holder::api::AiRunEventData codec<holder::api::AiRunEventData>::decode(co
       result.partial.emplace();
     } else {
       result.partial = decode_field<bool>(value.at("partial"), "partial");
+    }
+  }
+  if (value.contains("cut_short")) {
+    if (value.at("cut_short").is_null()) {
+      result.cut_short.emplace();
+    } else {
+      result.cut_short = decode_field<std::string>(value.at("cut_short"), "cut_short");
     }
   }
   return result;

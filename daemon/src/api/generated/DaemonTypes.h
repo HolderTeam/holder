@@ -770,6 +770,7 @@ struct AiRunEventData {
   std::optional<std::optional<std::string>> router_model{};
   std::optional<std::optional<std::vector<std::string>>> ranked{};
   std::optional<std::optional<bool>> partial{};
+  std::optional<std::optional<std::string>> cut_short{};
 };
 
 struct AiStreamResyncData {

@@ -412,6 +412,10 @@ public class AiRunController : Object {
             case "failed":
                 break;
             case "done":
+                var cut_short = json_string_member_or_empty(data, "cut_short");
+                if (cut_short.length > 0) {
+                    append_run_output(AiMessageKind.NOTE, "", cut_short_note(cut_short));
+                }
                 var model_done = describe_run_target(data);
                 if (model_done.length > 0) {
                     append_run_output(AiMessageKind.NOTE, "", "Completed with %s".printf(model_done));
@@ -488,6 +492,9 @@ public class AiRunController : Object {
                     break;
                 case "assistant":
                     result.add(AiMessageKind.REPLY, reply_heading(message.provider, message.model), message.content);
+                    if (message.cut_short.length > 0) {
+                        result.add(AiMessageKind.NOTE, "", cut_short_note(message.cut_short));
+                    }
                     break;
                 default:
                     result.add(AiMessageKind.NOTE, message.role == "system" ? "" : message.role, message.content);
@@ -495,6 +502,17 @@ public class AiRunController : Object {
             }
         }
         return result;
+    }
+
+    private static string cut_short_note(string reason) {
+        switch (reason) {
+            case "length":
+                return "This reply was cut short: it reached the length limit.";
+            case "filtered":
+                return "This reply was cut short: the service's content filter stopped it.";
+            default:
+                return "This reply was cut short: the service stopped before finishing it.";
+        }
     }
 
     // What wrote the reply, such as "gpt-5.4 · OpenAI".

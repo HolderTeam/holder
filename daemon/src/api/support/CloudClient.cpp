@@ -219,6 +219,8 @@ std::optional<std::string> parse_chocolatefactory_text(const nlohmann::json& par
   }
   std::string text;
   for (const auto& part : first["content"]["parts"]) {
+    // Thinking models list their thoughts before the answer.
+    if (part.contains("thought") && part["thought"] == true) continue;
     if (part.contains("text") && part["text"].is_string()) {
       text += part["text"].get<std::string>();
     }
@@ -291,6 +293,79 @@ std::optional<std::string> parse_mechatropic_messages_text(const nlohmann::json&
   return text.empty() ? std::nullopt : std::optional<std::string>(text);
 }
 
+std::string string_member(const nlohmann::json& object, const char* key) {
+  if (!object.is_object()) return {};
+  const auto it = object.find(key);
+  return it != object.end() && it->is_string() ? it->get<std::string>() : std::string{};
+}
+
+// Each service answers 200 when it stops early, and says so in a field of its own.
+std::string reason_cut_short(const std::string& provider_kind, const nlohmann::json& parsed) {
+  const auto first_of = [&](const char* key) {
+    const auto it = parsed.find(key);
+    return it != parsed.end() && it->is_array() && !it->empty() ? it->front() : nlohmann::json{};
+  };
+  if (!parsed.is_object()) return {};
+
+  if (provider_kind == "chocolatefactory_generative_language") {
+    // A refused prompt has no candidates.
+    const auto feedback = parsed.find("promptFeedback");
+    if (feedback != parsed.end() && !string_member(*feedback, "blockReason").empty()) {
+      return "filtered";
+    }
+    const auto reason = string_member(first_of("candidates"), "finishReason");
+    if (reason.empty() || reason == "STOP" || reason == "FINISH_REASON_UNSPECIFIED") return {};
+    if (reason == "MAX_TOKENS") return "length";
+    if (reason == "SAFETY" || reason == "RECITATION" || reason == "BLOCKLIST" ||
+        reason == "PROHIBITED_CONTENT" || reason == "SPII") {
+      return "filtered";
+    }
+    return "other";
+  }
+  if (provider_kind == "generic_chat") {
+    const auto reason = string_member(first_of("choices"), "finish_reason");
+    if (reason == "length") return "length";
+    if (reason == "content_filter") return "filtered";
+    return reason == "error" ? "other" : "";
+  }
+  if (provider_kind == "generic_responses") {
+    const auto status = string_member(parsed, "status");
+    if (status.empty() || status == "completed") return {};
+    const auto details = parsed.find("incomplete_details");
+    const auto reason = details != parsed.end() ? string_member(*details, "reason") : std::string{};
+    if (reason == "max_output_tokens") return "length";
+    return reason == "content_filter" ? "filtered" : "other";
+  }
+  if (provider_kind == "mechatropic_messages") {
+    const auto reason = string_member(parsed, "stop_reason");
+    if (reason == "max_tokens" || reason == "model_context_window_exceeded") return "length";
+    return reason == "refusal" ? "filtered" : "";
+  }
+  return {};
+}
+
+// Where a model that declines a request explains why, apart from its reply text.
+std::optional<std::string> parse_refusal(
+    const std::string& provider_kind,
+    const nlohmann::json& parsed
+) {
+  std::string text;
+  if (provider_kind == "generic_chat") {
+    const auto choices = parsed.value("choices", nlohmann::json::array());
+    if (choices.is_array() && !choices.empty()) {
+      text = string_member(choices.front().value("message", nlohmann::json::object()), "refusal");
+    }
+  } else if (provider_kind == "generic_responses") {
+    for (const auto& item : parsed.value("output", nlohmann::json::array())) {
+      if (string_member(item, "type") != "message") continue;
+      for (const auto& part : item.value("content", nlohmann::json::array())) {
+        if (string_member(part, "type") == "refusal") text += string_member(part, "refusal");
+      }
+    }
+  }
+  return text.empty() ? std::nullopt : std::optional<std::string>(text);
+}
+
 std::mutex g_run_cloud_model_override_mu;
 CloudModelRunnerOverride g_run_cloud_model_override;
 std::mutex g_cloud_transport_post_override_mu;
@@ -351,8 +426,19 @@ CloudResponseParse parse_cloud_response(
     } else if (provider_kind == "mechatropic_messages") {
       text = parse_mechatropic_messages_text(parsed);
     }
+    out.cut_short = reason_cut_short(provider_kind, parsed);
+    if (!text.has_value()) {
+      text = parse_refusal(provider_kind, parsed);
+      // Callers must be able to tell it from an answer: it is no summary of a thread, for one.
+      if (text.has_value()) out.cut_short = "filtered";
+    }
     if (text.has_value()) {
       out.text = std::move(text);
+      return out;
+    }
+    if (!out.cut_short.empty()) {
+      out.error_code = "response_incomplete";
+      out.error_message = "the service stopped before writing any text (" + out.cut_short + ")";
       return out;
     }
     out.error_code = "malformed_response";
@@ -370,8 +456,10 @@ std::optional<std::string> run_cloud_model(
     const CloudModelConfig& model,
     const std::string& api_key,
     const std::string& prompt_with_context,
-    std::string* error
+    std::string* error,
+    std::string* cut_short
 ) {
+  if (cut_short) cut_short->clear();
   CloudModelRunnerOverride override_fn;
   {
     std::lock_guard<std::mutex> lock(g_run_cloud_model_override_mu);
@@ -427,7 +515,9 @@ std::optional<std::string> run_cloud_model(
   } else if (provider.kind == "mechatropic_messages") {
     headers.emplace_back("anthropic-version", "2023-06-01");
     req["model"] = model.id;
-    req["max_tokens"] = 1000;
+    // This service requires a limit. The reply is not streamed, so one much longer than this could
+    // outlast a client waiting for it.
+    req["max_tokens"] = 8000;
     req["messages"] = nlohmann::json::array({nlohmann::json{
         {"role", "user"},
         {"content", prompt_with_context},
@@ -476,6 +566,7 @@ std::optional<std::string> run_cloud_model(
     }
     return std::nullopt;
   }
+  if (cut_short) *cut_short = parsed.cut_short;
   return parsed.text;
 }
 

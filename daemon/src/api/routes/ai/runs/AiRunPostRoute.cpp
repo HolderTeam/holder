@@ -436,6 +436,7 @@ RouteDispatchResult execute_cloud_post_path(
       long long output_prompt_tokens = 0;
       std::string final_error = "All cloud model attempts failed.";
       std::optional<std::string> final_error_code;
+      std::string cut_short;
       bool plan_output_started = false;
       std::optional<support::ThreadCompactionState> compaction_state;
       bool summary_refreshed = false;
@@ -552,13 +553,21 @@ RouteDispatchResult execute_cloud_post_path(
                      .provider = selected_provider->id}
                 );
                 std::string summary_error;
-                const auto summary_output = support::run_cloud_model(
+                std::string summary_cut_short;
+                auto summary_output = support::run_cloud_model(
                     *selected_provider,
                     *compact_model,
                     provider_api_key,
                     summarize_prompt,
-                    &summary_error
+                    &summary_error,
+                    &summary_cut_short
                 );
+                // Half a summary would replace a whole one, and lose what it left out.
+                if (summary_output.has_value() && !summary_cut_short.empty()) {
+                  summary_output.reset();
+                  summary_error = "response_incomplete: the summary was cut short (" +
+                                  summary_cut_short + ")";
+                }
                 if (summary_output.has_value()) {
                   support::clear_cloud_model_cooldown(
                       db,
@@ -804,7 +813,8 @@ RouteDispatchResult execute_cloud_post_path(
               *candidate,
               provider_api_key,
               prompt_full,
-              &cloud_error
+              &cloud_error,
+              &cut_short
           );
         }
         if (candidate_output.has_value()) {
@@ -901,6 +911,7 @@ RouteDispatchResult execute_cloud_post_path(
             {"prompt_tokens", output_prompt_tokens},
             {"response_tokens", response_tokens},
         };
+        if (!cut_short.empty()) policy_trace["result"]["cut_short"] = cut_short;
 
         if (!plan)
           send_event(
@@ -920,6 +931,9 @@ RouteDispatchResult execute_cloud_post_path(
           assistant_msg.model = chosen_model_id.value();
           assistant_msg.content = output.value();
           assistant_msg.created_at = updated_at;
+          if (!cut_short.empty()) {
+            assistant_msg.meta_json = nlohmann::json{{"cut_short", cut_short}}.dump();
+          }
           append_answer(msg_repo, assistant_msg);
           message_id = assistant_msg.message_id;
         }
@@ -937,10 +951,9 @@ RouteDispatchResult execute_cloud_post_path(
             std::optional<std::string>(policy_trace.dump()),
             updated_at
         );
-        send_event(
-            daemon_events::make_done,
-            {.model = *chosen_model_id, .provider = selected_provider->id}
-        );
+        AiRunEventData done{.model = *chosen_model_id, .provider = selected_provider->id};
+        if (!cut_short.empty()) done.cut_short = cut_short;
+        send_event(daemon_events::make_done, std::move(done));
         // Loading a model for the title takes a while, so the reply does not wait for it.
         if (stopgap_title) {
           channel->finish();

@@ -14,6 +14,8 @@ struct CloudResponseParse {
   std::optional<std::string> text;
   std::string error_code;
   std::string error_message;
+  // Why the service stopped before the reply was finished: "length", "filtered" or "other".
+  std::string cut_short;
 };
 
 using CloudModelRunnerOverride = std::function<std::optional<std::string>(
@@ -49,7 +51,8 @@ std::optional<std::string> run_cloud_model(
     const CloudModelConfig& model,
     const std::string& api_key,
     const std::string& prompt_with_context,
-    std::string* error
+    std::string* error,
+    std::string* cut_short = nullptr
 );
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn);
 void clear_run_cloud_model_override_for_tests();
