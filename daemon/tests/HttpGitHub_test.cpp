@@ -60,6 +60,7 @@ struct FakeGitHub {
   std::set<long long> members{1, 2};
   std::map<long long, std::string> invited;
   bool outsider = false; // whoever is signed in can't see the repository
+  bool opens_other = false; // accepting an invitation lets them into another repository
   std::vector<json> my_invitations;
   json installations = json::array();
   std::map<std::string, bool> made; // repositories, and whether each is private
@@ -117,7 +118,7 @@ struct FakeGitHub {
       }
     if (name == "GET /user/repository_invitations") return answer(200, my_invitations);
     if (name == "PATCH /user/repository_invitations/40") {
-      outsider = false;
+      if (!opens_other) outsider = false;
       my_invitations.clear();
       return answer(204);
     }
@@ -482,6 +483,17 @@ TEST_CASE("People are invited and removed with their devices", "[github][http]")
     CHECK(f.get(project + "/contributors")["devices_still_syncing"].empty());
     CHECK(f.devices().empty());
   }
+  SECTION("only the project still lists their device") {
+    CHECK(f.get(project + "/contributors")["still_listed"].empty());
+    f.fake.members.erase(2);
+    f.fake.keys.clear();
+    people = f.get(project + "/contributors");
+    CHECK(people["devices_still_syncing"].empty());
+    CHECK(people["still_listed"] == json::array({{{"account_id", 2}, {"login", "bob"}}}));
+    CHECK(f.cli("remove bob --project Shared").code == 0);
+    CHECK(f.devices().empty());
+    CHECK(f.get(project + "/contributors")["still_listed"].empty());
+  }
 }
 
 TEST_CASE("A project gets a repository of its own on GitHub", "[github][http]") {
@@ -601,6 +613,11 @@ TEST_CASE("Someone joins a project they were invited to", "[github][http]") {
   CHECK(outcome() == "not_invited"); // cancelled since
   file = share(40);
   CHECK(outcome() == "joined");
+  // One that came with another project's file says nothing about this one.
+  f.fake.outsider = true;
+  f.fake.opens_other = true;
+  CHECK(outcome() == "not_invited");
+  f.fake.opens_other = false;
   file = nullptr;
   // Cancelled while it was being accepted.
   f.fake.outsider = true;

@@ -6559,13 +6559,26 @@
                 "type": "string",
                 "title": "Email",
                 "description": "The author's email address."
+              },
+              "username": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Username",
+                "description": "Their username on the service the project syncs with, when the address is one it gives accounts to stand for\nthem, as GitHub and GitLab do; null otherwise."
               }
             },
             "additionalProperties": false,
             "type": "object",
             "required": [
               "name",
-              "email"
+              "email",
+              "username"
             ],
             "title": "HistoryAuthor",
             "description": "The author recorded on a Git commit."
@@ -8368,13 +8381,26 @@
                 "type": "string",
                 "title": "Email",
                 "description": "The author's email address."
+              },
+              "username": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Username",
+                "description": "Their username on the service the project syncs with, when the address is one it gives accounts to stand for\nthem, as GitHub and GitLab do; null otherwise."
               }
             },
             "additionalProperties": false,
             "type": "object",
             "required": [
               "name",
-              "email"
+              "email",
+              "username"
             ],
             "title": "HistoryAuthor",
             "description": "The author recorded on a Git commit."
@@ -8839,13 +8865,26 @@
                 "type": "string",
                 "title": "Email",
                 "description": "The author's email address."
+              },
+              "username": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Username",
+                "description": "Their username on the service the project syncs with, when the address is one it gives accounts to stand for\nthem, as GitHub and GitLab do; null otherwise."
               }
             },
             "additionalProperties": false,
             "type": "object",
             "required": [
               "name",
-              "email"
+              "email",
+              "username"
             ],
             "title": "HistoryAuthor",
             "description": "The author recorded on a Git commit."

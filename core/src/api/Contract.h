@@ -1902,6 +1902,9 @@ struct RemoteTestResult {
 struct HistoryAuthor {
   std::string name; ///< The author's name.
   std::string email; ///< The author's email address.
+  std::optional<std::string>
+      username; ///< Their username on the service the project syncs with, when the address is one
+                ///< it gives accounts to stand for them, as GitHub and GitLab do; null otherwise.
 };
 
 /// A changed path with any display details found in its historical version.

@@ -3,6 +3,7 @@
 #include "api/Contract.h"
 
 #include "capi/Context.h"
+#include "git/CommitAuthor.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "git/RevisionReferenceResolver.h"
@@ -34,6 +35,18 @@ namespace holder::contract {
 namespace {
 
 constexpr std::size_t max_history_response_bytes = 2 * 1024 * 1024;
+
+HistoryAuthor author_of(const std::string& name, const std::string& email) {
+  return {name, email, holder::git::username_in(email)};
+}
+
+nlohmann::json author_json(const HistoryAuthor& author) {
+  return {
+      {"name", author.name},
+      {"email", author.email},
+      {"username", author.username ? nlohmann::json(*author.username) : nlohmann::json(nullptr)}
+  };
+}
 
 holder::history::ProjectHistoryObjectKind to_core(ListProjectHistoryKind kind) {
   using Kind = holder::history::ProjectHistoryObjectKind;
@@ -122,7 +135,7 @@ ProjectHistoryPage read(
     ProjectActivity item{
         activity.oid,
         activity.parent_oids,
-        {activity.author_name, activity.author_email},
+        author_of(activity.author_name, activity.author_email),
         activity.authored_at,
         activity.committed_at,
         activity.message,
@@ -167,7 +180,7 @@ std::size_t response_size(const ProjectHistoryPage& page) {
     activities.push_back(
         {{"oid", activity.oid},
          {"parent_oids", activity.parent_oids},
-         {"author", {{"name", activity.author.name}, {"email", activity.author.email}}},
+         {"author", author_json(activity.author)},
          {"authored_at", activity.authored_at},
          {"committed_at", activity.committed_at},
          {"message", activity.message},
@@ -404,7 +417,7 @@ CardHistoryPage list_card_history(
           entry.last_oid,
           entry.parent_oids,
           entry.visible_parent_oids,
-          {entry.author_name, entry.author_email},
+          author_of(entry.author_name, entry.author_email),
           entry.started_at,
           entry.ended_at,
           entry.kind,
@@ -435,7 +448,7 @@ CardHistoryPage list_card_history(
            {"last_oid", item.last_oid},
            {"parent_oids", item.parent_oids},
            {"visible_parent_oids", item.visible_parent_oids},
-           {"author", {{"name", item.author.name}, {"email", item.author.email}}},
+           {"author", author_json(item.author)},
            {"started_at", item.started_at},
            {"ended_at", item.ended_at},
            {"kind", item.kind},
@@ -663,13 +676,13 @@ ResourceHistoryPage list_resource_history(
       }
       page.revisions.push_back(
           {commit.oid,
-           {commit.author_name, commit.author_email},
+           author_of(commit.author_name, commit.author_email),
            commit.committed_at,
            commit.message}
       );
       revisions.push_back(
           {{"oid", commit.oid},
-           {"author", {{"name", commit.author_name}, {"email", commit.author_email}}},
+           {"author", author_json(author_of(commit.author_name, commit.author_email))},
            {"committed_at", commit.committed_at},
            {"message", commit.message}}
       );

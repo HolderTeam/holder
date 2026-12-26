@@ -2657,6 +2657,9 @@ typedef struct holder_remote_test_result {
 typedef struct holder_history_author {
   const char* name; /* The author's name. */
   const char* email; /* The author's email address. */
+  const char* username; /* Their username on the service the project syncs with, when the address is
+                           one it gives accounts to stand for them, as GitHub and GitLab do; null
+                           otherwise. May be NULL. */
 } holder_history_author;
 
 /* A changed path with any display details found in its historical version. */

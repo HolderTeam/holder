@@ -418,6 +418,7 @@ class HistoryAuthor(TypedDict):
 
     name: str
     email: str
+    username: str | None
 
 
 class CardHistorySave(TypedDict):

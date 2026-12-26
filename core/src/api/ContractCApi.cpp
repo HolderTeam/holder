@@ -2830,6 +2830,7 @@ holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& v
   holder_history_author out{};
   out.name = copy(arena, value.name);
   out.email = copy(arena, value.email);
+  out.username = copy_text(arena, value.username);
   return out;
 }
 

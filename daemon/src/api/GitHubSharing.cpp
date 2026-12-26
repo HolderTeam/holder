@@ -10,7 +10,9 @@
 #include "platform/Paths.h"
 #include "project/ProjectRepo.h"
 
+#include <chrono>
 #include <spdlog/spdlog.h>
+#include <thread>
 
 #include <algorithm>
 #include <charconv>
@@ -196,6 +198,37 @@ class ProjectRecords {
   std::string project_id_;
 };
 
+// Who only the project's own records still know, as when removing them stopped halfway.
+void add_still_listed(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& repository,
+    GitHubContributors& found
+) {
+  std::vector<holder::contract::ProjectDevice> recorded;
+  try {
+    ProjectRecords records(db, nullptr, nullptr, project_id);
+    recorded = records.records().list();
+  } catch (const std::exception& error) {
+    spdlog::warn("couldn't read a project's devices: {}", error.what());
+    return;
+  }
+  for (const auto& device : recorded) {
+    if (!device.host_user_id || !device.host_login) continue;
+    if (device.repository && github::lower(*device.repository) != github::lower(repository))
+      continue;
+    const auto id = *device.host_user_id;
+    const auto is_them = [&](const auto& other) {
+      return other.account_id == id;
+    };
+    if (std::ranges::any_of(found.members, is_them) ||
+        std::ranges::any_of(found.devices_still_syncing, is_them) ||
+        std::ranges::any_of(found.still_listed, is_them))
+      continue;
+    found.still_listed.push_back({id, *device.host_login});
+  }
+}
+
 GitHubAccountStatus account_status(GitHubSharing& sharing) {
   const auto signed_in = sharing.sign_in.account();
   if (!signed_in) return {std::nullopt, false};
@@ -374,6 +407,7 @@ GitHubContributors list_github_contributors(
       result.invitations.push_back({invitation.id, std::move(invitation.login), invitation.expired}
       );
     result.devices_still_syncing = github::devices_still_syncing(client, repository);
+    add_still_listed(db, project_id, repository, result);
     return result;
   });
 }
@@ -548,8 +582,13 @@ GitHubJoinResult join_github_project(
     if (can_push(now)) return {"already_in"};
     // Someone who can only read it, such as a public one, may have been invited to do more.
     if (const auto id = request.file ? invitation_in(*request.file) : std::nullopt) {
-      if (client.accept_invitation(*id)) return {"joined"};
-      if (can_push(access())) return {"already_in"};
+      const bool accepted = client.accept_invitation(*id);
+      // The file can be another project's, so what counts is whether this one opened up. GitHub
+      // can take a moment to say so.
+      for (int tries = accepted ? 3 : 1; tries > 0; --tries) {
+        if (can_push(access())) return {accepted ? "joined" : "already_in"};
+        if (tries > 1) std::this_thread::sleep_for(std::chrono::seconds(1));
+      }
     }
     const auto invitation = client.my_invitation(repository);
     if (invitation && !invitation->expired) {

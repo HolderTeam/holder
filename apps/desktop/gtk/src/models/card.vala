@@ -443,6 +443,15 @@ public class CardHistoryEntry : Object {
     public string[] visible_parent_oids;
     public string author_name { get; construct; }
     public string author_email { get; construct; }
+    // Their username on the service the project syncs with, or "".
+    public string author_username { get; set; default = ""; }
+    // Who to show: the name, and the username when it says something more.
+    public string author_label {
+        owned get {
+            return author_username == "" || author_username == author_name
+                ? author_name : "%s (@%s)".printf(author_name, author_username);
+        }
+    }
     public int64 started_at { get; construct; }
     public int64 ended_at { get; construct; }
     public string kind { get; construct; }
@@ -569,6 +578,15 @@ public class ProjectHistoryActivity : Object {
     public string[] parent_oids;
     public string author_name { get; construct; }
     public string author_email { get; construct; }
+    // Their username on the service the project syncs with, or "".
+    public string author_username { get; set; default = ""; }
+    // Who to show: the name, and the username when it says something more.
+    public string author_label {
+        owned get {
+            return author_username == "" || author_username == author_name
+                ? author_name : "%s (@%s)".printf(author_name, author_username);
+        }
+    }
     public int64 committed_at { get; construct; }
     public string message { get; construct; }
     public ProjectHistoryAffectedObject[] affected_objects;

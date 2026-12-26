@@ -85,6 +85,7 @@ struct GitHubContributors {
   std::vector<holder::api::GitHubContributor> members{};
   std::vector<holder::api::GitHubInvitation> invitations{};
   std::vector<holder::contract::DeviceKeyOwner> devices_still_syncing{};
+  std::vector<holder::api::GitHubAccount> still_listed{};
 };
 
 struct GitHubInvitationRequest {

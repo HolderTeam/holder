@@ -920,8 +920,16 @@ void GitRepo::make_signature(void** out_sig) const {
   }
   int rc = 0;
   if (const auto author = commit_author_for(remote_url)) {
+    // A name set in Git is the person's own, and says more than their username, which the address
+    // carries anyway.
+    std::string name = author->name;
+    git_signature* own = nullptr;
+    if (git_signature_default(&own, reinterpret_cast<git_repository*>(repo_)) == 0) {
+      name = own->name;
+      git_signature_free(own);
+    }
     // Git refuses a name it can't write, such as an empty one.
-    rc = git_signature_now(&sig, author->name.c_str(), author->email.c_str());
+    rc = git_signature_now(&sig, name.c_str(), author->email.c_str());
     if (rc == 0) {
       *out_sig = sig;
       return;

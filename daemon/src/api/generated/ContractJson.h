@@ -8710,6 +8710,7 @@ inline json codec<holder::contract::HistoryAuthor>::encode(
   json result = json::object();
   result["name"] = codec<std::string>::encode(value.name);
   result["email"] = codec<std::string>::encode(value.email);
+  result["username"] = value.username ? codec<std::string>::encode(*value.username) : json(nullptr);
   return result;
 }
 inline holder::contract::HistoryAuthor codec<holder::contract::HistoryAuthor>::decode(
@@ -8717,7 +8718,7 @@ inline holder::contract::HistoryAuthor codec<holder::contract::HistoryAuthor>::d
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a HistoryAuthor object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "name" && it.key() != "email")
+    if (it.key() != "name" && it.key() != "email" && it.key() != "username")
       throw std::invalid_argument("HistoryAuthor has no field " + it.key());
   holder::contract::HistoryAuthor out;
   if (value.contains("name") && !value.at("name").is_null()) {
@@ -8741,6 +8742,17 @@ inline holder::contract::HistoryAuthor codec<holder::contract::HistoryAuthor>::d
     );
   } else {
     throw std::invalid_argument("email is required and must not be null");
+  }
+  if (value.contains("username") && !value.at("username").is_null()) {
+    const auto& item = value.at("username");
+    out.username = check_text(
+        decode_field<std::string>(item, "username"),
+        "username",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("username")) {
+    throw std::invalid_argument("username is required");
   }
   return out;
 }
