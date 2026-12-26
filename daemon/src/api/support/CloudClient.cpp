@@ -219,6 +219,8 @@ std::optional<std::string> parse_chocolatefactory_text(const nlohmann::json& par
   }
   std::string text;
   for (const auto& part : first["content"]["parts"]) {
+    // Thinking models list their thoughts before the answer.
+    if (part.contains("thought") && part["thought"] == true) continue;
     if (part.contains("text") && part["text"].is_string()) {
       text += part["text"].get<std::string>();
     }

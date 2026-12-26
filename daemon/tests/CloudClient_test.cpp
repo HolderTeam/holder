@@ -14,6 +14,25 @@ TEST_CASE("CloudClient parses chocolatefactory response", "[cloud_client]") {
   REQUIRE(parsed.error_code.empty());
 }
 
+TEST_CASE("CloudClient leaves a model's thoughts out of its reply", "[cloud_client]") {
+  const auto answered = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"candidates":[{"finishReason":"STOP","content":{"parts":[
+          {"text":"The user wants a greeting.","thought":true},{"text":"Hello!"}]}}]})"
+  );
+  REQUIRE(answered.text == "Hello!");
+
+  const auto only_thoughts = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[
+          {"text":"A lighthouse. Long story.","thought":true}]}}]})"
+  );
+  CHECK_FALSE(only_thoughts.text.has_value());
+  CHECK(only_thoughts.error_code == "response_incomplete");
+}
+
 TEST_CASE("CloudClient parses generic chat response", "[cloud_client]") {
   const std::string body = R"({"choices":[{"message":{"content":"chat answer"}}]})";
   const auto parsed = holder::api::support::parse_cloud_response("generic_chat", 200, body);
