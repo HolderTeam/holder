@@ -18,6 +18,12 @@ struct CloudResponseParse {
   std::string cut_short;
 };
 
+// What a cloud call reports besides its text.
+struct CloudCallInfo {
+  std::string cut_short; // As in CloudResponseParse.
+  std::string error_code;
+};
+
 using CloudModelRunnerOverride = std::function<std::optional<std::string>(
     const CloudProviderConfig& provider,
     const CloudModelConfig& model,
@@ -51,9 +57,11 @@ std::optional<std::string> run_cloud_model(
     const CloudModelConfig& model,
     const std::string& api_key,
     const std::string& prompt_with_context,
-    std::string* error,
-    std::string* cut_short = nullptr
+    std::string* error, // A sentence for the person who sent the prompt.
+    CloudCallInfo* info = nullptr
 );
+// Whether the same request could succeed later without anyone changing anything.
+bool cloud_error_may_pass(const std::string& error_code);
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn);
 void clear_run_cloud_model_override_for_tests();
 void set_cloud_transport_post_override_for_tests(CloudTransportPostOverride fn);

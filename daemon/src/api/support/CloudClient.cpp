@@ -7,6 +7,7 @@
 #include <boost/beast/ssl.hpp>
 #include <nlohmann/json.hpp>
 #include <openssl/ssl.h>
+#include <spdlog/spdlog.h>
 
 #include <cctype>
 #include <mutex>
@@ -145,6 +146,8 @@ bool https_post_json(
 
 std::string status_error_code(int status) {
   if (status == 401 || status == 403) return "auth_failed";
+  if (status == 402) return "quota_exceeded";
+  if (status == 404) return "model_unavailable";
   if (status == 429) return "rate_limited";
   if (status == 408 || status == 504) return "provider_timeout";
   if (status >= 500) return "provider_unavailable";
@@ -172,7 +175,7 @@ std::optional<std::string> classify_error_from_body(
   if (status >= 500) return std::string("provider_unavailable");
 
   // Default mappings from status if body does not provide stronger signal.
-  std::string code = (status == 429) ? "rate_limited" : "provider_error";
+  std::string code = status_error_code(status);
 
   try {
     const auto parsed = nlohmann::json::parse(response_body);
@@ -188,6 +191,13 @@ std::optional<std::string> classify_error_from_body(
           err["type"].get<std::string>() == "insufficient_quota") {
         return std::string("quota_exceeded");
       }
+    }
+
+    // This one answers 400, not 401.
+    if (provider_kind == "chocolatefactory_generative_language" && err.contains("message") &&
+        err["message"].is_string() &&
+        contains_insensitive(err["message"].get<std::string>(), "API key not valid")) {
+      return std::string("auth_failed");
     }
 
     if (provider_kind == "mechatropic_messages" && err.contains("message") &&
@@ -344,6 +354,56 @@ std::string reason_cut_short(const std::string& provider_kind, const nlohmann::j
   return {};
 }
 
+// The service's own explanation, on one line. Empty if the reply has none.
+std::string provider_message(const std::string& response_body) {
+  const auto parsed = nlohmann::json::parse(response_body, nullptr, false);
+  if (!parsed.is_object() || !parsed.contains("error")) return {};
+  const auto& error = parsed["error"];
+  auto message = error.is_string() ? error.get<std::string>() : string_member(error, "message");
+  for (char& ch : message) {
+    if (static_cast<unsigned char>(ch) < 0x20) ch = ' ';
+  }
+  constexpr std::size_t kMaxBytes = 300;
+  if (message.size() > kMaxBytes) {
+    auto end = kMaxBytes;
+    while (end > 0 && (static_cast<unsigned char>(message[end]) & 0xc0) == 0x80)
+      --end;
+    message = message.substr(0, end) + "...";
+  }
+  return message;
+}
+
+std::string describe_error(
+    const std::string& code,
+    const std::string& cut_short,
+    const std::string& said
+) {
+  // The service's words help with these: they name the setting or page that needs attention.
+  const auto quoted = [&](std::string text) {
+    return said.empty() ? text : text + " It said: " + said;
+  };
+  if (code == "auth_failed") return quoted("The service did not accept this API key.");
+  if (code == "quota_exceeded") return quoted("This API key's account has no credit left.");
+  if (code == "rate_limited") {
+    return quoted("The service is limiting requests for this API key. Try again in a minute.");
+  }
+  if (code == "model_unavailable") return quoted("The service does not offer this model.");
+  if (code == "provider_unavailable") {
+    return "The service is busy or unavailable. Try again in a minute.";
+  }
+  if (code == "provider_timeout") return "The service took too long to answer. Try again.";
+  if (code == "transport_error") {
+    return "Could not reach the service. Check the internet connection.";
+  }
+  if (code == "response_incomplete") {
+    if (cut_short == "length") return "The reply reached its length limit before any text.";
+    if (cut_short == "filtered") return "The service's content filter stopped the reply.";
+    return "The service stopped before writing a reply.";
+  }
+  if (code == "malformed_response") return "The service sent a reply that Holder could not read.";
+  return quoted("The service refused the request.");
+}
+
 // Where a model that declines a request explains why, apart from its reply text.
 std::optional<std::string> parse_refusal(
     const std::string& provider_kind,
@@ -457,9 +517,9 @@ std::optional<std::string> run_cloud_model(
     const std::string& api_key,
     const std::string& prompt_with_context,
     std::string* error,
-    std::string* cut_short
+    CloudCallInfo* info
 ) {
-  if (cut_short) cut_short->clear();
+  if (info) *info = {};
   CloudModelRunnerOverride override_fn;
   {
     std::lock_guard<std::mutex> lock(g_run_cloud_model_override_mu);
@@ -551,23 +611,34 @@ std::optional<std::string> run_cloud_model(
                                                      &transport_error
                                                  );
   if (!transport_ok) {
-    if (error) {
-      *error = "transport_error: " +
-               (transport_error.empty() ? std::string("cloud request failed") : transport_error);
-    }
+    spdlog::warn("Cloud request to {} failed: {}", provider.id, transport_error);
+    if (error) *error = describe_error("transport_error", {}, {});
+    if (info) info->error_code = "transport_error";
     return std::nullopt;
   }
 
   const auto parsed = parse_cloud_response(provider.kind, status, response_body);
   if (!parsed.text.has_value()) {
+    spdlog::warn(
+        "Cloud model {} of {} failed with {}: HTTP {}",
+        model.id,
+        provider.id,
+        parsed.error_code,
+        status
+    );
     if (error) {
-      *error = parsed.error_code.empty() ? parsed.error_message
-                                         : (parsed.error_code + ": " + parsed.error_message);
+      *error = describe_error(parsed.error_code, parsed.cut_short, provider_message(response_body));
     }
+    if (info) info->error_code = parsed.error_code;
     return std::nullopt;
   }
-  if (cut_short) *cut_short = parsed.cut_short;
+  if (info) info->cut_short = parsed.cut_short;
   return parsed.text;
+}
+
+bool cloud_error_may_pass(const std::string& error_code) {
+  return error_code != "auth_failed" && error_code != "quota_exceeded" &&
+         error_code != "response_incomplete";
 }
 
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn) {

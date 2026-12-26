@@ -1665,6 +1665,133 @@ TEST_CASE("AiRunPostRoute cloud failure records cooldown for selected model", "[
   client.close(ec);
 }
 
+TEST_CASE("AiRunPostRoute lets a prompt be sent again at once after credit is added", "[http]") {
+  struct TransportGuard {
+    TransportGuard() {
+      holder::api::support::set_cloud_transport_post_override_for_tests(
+          [](const std::string&,
+             const std::string&,
+             const std::vector<std::pair<std::string, std::string>>&,
+             const std::string&,
+             int* out_status,
+             std::string* out_body,
+             std::string*) {
+            *out_status = 402;
+            *out_body = R"({"error":{"message":"Insufficient credits."}})";
+            return true;
+          }
+      );
+    }
+    ~TransportGuard() { holder::api::support::clear_cloud_transport_post_override_for_tests(); }
+  } const transport_guard;
+
+  const auto dir = make_temp_dir();
+  holder::test::EnvGuard keystore_dir("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
+  auto secret_store = holder::privacy::make_default_secret_store(dir / "server");
+  const auto db_path = dir / "holder.db";
+  const auto cloud_cfg_path = dir / "ai_catalog_no_credit.yaml";
+  const auto repo_dir = dir / "repo";
+  std::filesystem::create_directories(repo_dir);
+
+  {
+    std::ofstream out(cloud_cfg_path);
+    REQUIRE(out.is_open());
+    out << "models:\n";
+    out << "  runtime:\n";
+    out << "    route_policy:\n";
+    out << "      default_provider: switchyard\n";
+    out << "    cooldown:\n";
+    out << "      base_seconds: 30\n";
+    out << "      cap_seconds: 900\n";
+    out << "  provider_defaults:\n";
+    out << "    switchyard:\n";
+    out << "      provider: Switchyard\n";
+    out << "      credential_key: switchyard\n";
+    out << "      enabled: true\n";
+    out << "      base_url: https://127.0.0.1:1\n";
+    out << "      api_kind: generic_chat\n";
+    out << "      auth_type: bearer_header\n";
+    out << "      provider_cooldown:\n";
+    out << "        base_seconds: 50\n";
+    out << "        cap_seconds: 700\n";
+    out << "  Models:\n";
+    out << "    Cloud:\n";
+    out << "      - provider_id: switchyard\n";
+    out << "        model_id: failing-model\n";
+    out << "        endpoint: /api/v1/chat/completions\n";
+    out << "        model_cooldown:\n";
+    out << "          base_seconds: 12\n";
+    out << "          cap_seconds: 180\n";
+  }
+  holder::test::EnvGuard cloud_cfg_env("HOLDER_AI_CATALOG_PATH", cloud_cfg_path.string());
+
+  holder::platform::Db db = holder::test::open_db_with_schema(db_path);
+  db.exec(
+      std::string(
+          "INSERT INTO projects(project_id, name, root_path, privacy_mode, created_at, updated_at) "
+          "VALUES('proj-1', 'Project', '"
+      ) +
+      repo_dir.string() + "', 'plain', 1, 1);"
+  );
+  seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
+
+  namespace http = boost::beast::http;
+  using tcp = boost::asio::ip::tcp;
+
+  boost::asio::io_context ioc;
+  tcp::socket client(ioc);
+  tcp::socket server_socket(ioc);
+  try {
+    tcp::acceptor acceptor(ioc, {boost::asio::ip::make_address("127.0.0.1"), 0});
+    const auto endpoint = acceptor.local_endpoint();
+    client.connect(endpoint);
+    acceptor.accept(server_socket);
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket pair not available in test environment: ") + ex.what());
+  }
+
+  http::request<http::string_body> req{http::verb::post, "/ai/runs", 11};
+  req.set(http::field::host, "127.0.0.1");
+  req.set(http::field::content_type, "application/json");
+  req.body() = nlohmann::json{
+      {"prompt", "cloud prompt"},
+      {"project_id", "proj-1"},
+      {"provider", "switchyard"},
+      {"model", "failing-model"}
+  }.dump();
+  req.prepare_payload();
+
+  http::response<http::string_body> res;
+  int id_seq = 1;
+  const auto out =
+      run_post(req, res, server_socket, db, nullptr, secret_store.get(), nullptr, [&id_seq]() {
+        return std::string("uuid-") + std::to_string(id_seq++);
+      });
+
+  REQUIRE(out.handled);
+  REQUIRE(out.streamed);
+
+  holder::ai::AiRunRepo run_repo(db);
+  const auto runs = run_repo.list_by_project("proj-1");
+  REQUIRE(runs.size() == 1);
+  REQUIRE(runs[0].status == "failed");
+  CHECK(
+      runs[0].error == "This API key's account has no credit left. It said: Insufficient credits."
+  );
+  const auto stored = holder::api::support::read_run_events(runs[0].run_id, "");
+  REQUIRE(stored);
+  REQUIRE_FALSE(stored->events.empty());
+  CHECK(stored->events.back().name == "failed");
+  CHECK(stored->events.back().data["error_code"] == "quota_exceeded");
+  CHECK_FALSE(holder::api::support::load_cloud_model_cooldown(db, "switchyard", "failing-model"));
+
+  boost::system::error_code ec;
+  server_socket.shutdown(tcp::socket::shutdown_both, ec);
+  server_socket.close(ec);
+  client.shutdown(tcp::socket::shutdown_both, ec);
+  client.close(ec);
+}
+
 TEST_CASE("AiRunPostRoute cloud path records attempt rejection reasons on failed run", "[http]") {
   const auto dir = make_temp_dir();
   holder::test::EnvGuard keystore_dir("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
@@ -1806,6 +1933,8 @@ TEST_CASE("AiRunPostRoute cloud path records attempt rejection reasons on failed
   const auto runs = run_repo.list_by_thread("thread-1");
   REQUIRE(runs.size() == 1);
   REQUIRE(runs[0].status == "failed");
+  REQUIRE(runs[0].error.has_value());
+  CHECK(runs[0].error->starts_with("This prompt was not sent, because the last one failed."));
   REQUIRE(runs[0].policy_trace_json.has_value());
   const auto trace = nlohmann::json::parse(runs[0].policy_trace_json.value());
   REQUIRE(trace["result"]["status"] == "failed");

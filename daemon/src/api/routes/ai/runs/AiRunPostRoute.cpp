@@ -435,6 +435,9 @@ RouteDispatchResult execute_cloud_post_path(
       std::optional<std::string> output;
       long long output_prompt_tokens = 0;
       std::string final_error = "All cloud model attempts failed.";
+      // Set while no model has been asked: when the first of them may be tried again.
+      std::optional<support::CloudModelCooldownState> next_try;
+      bool asked_a_model = false;
       std::optional<std::string> final_error_code;
       std::string cut_short;
       bool plan_output_started = false;
@@ -553,20 +556,19 @@ RouteDispatchResult execute_cloud_post_path(
                      .provider = selected_provider->id}
                 );
                 std::string summary_error;
-                std::string summary_cut_short;
+                support::CloudCallInfo summary_info;
                 auto summary_output = support::run_cloud_model(
                     *selected_provider,
                     *compact_model,
                     provider_api_key,
                     summarize_prompt,
                     &summary_error,
-                    &summary_cut_short
+                    &summary_info
                 );
                 // Half a summary would replace a whole one, and lose what it left out.
-                if (summary_output.has_value() && !summary_cut_short.empty()) {
+                if (summary_output.has_value() && !summary_info.cut_short.empty()) {
                   summary_output.reset();
-                  summary_error = "response_incomplete: the summary was cut short (" +
-                                  summary_cut_short + ")";
+                  summary_error = "The summary was cut short (" + summary_info.cut_short + ").";
                 }
                 if (summary_output.has_value()) {
                   support::clear_cloud_model_cooldown(
@@ -674,6 +676,9 @@ RouteDispatchResult execute_cloud_post_path(
                                                   : nlohmann::json(cooldown_state->last_error)},
           };
           policy_trace["attempts"].push_back(attempt);
+          if (!next_try || cooldown_state->cooldown_until < next_try->cooldown_until) {
+            next_try = cooldown_state;
+          }
           continue;
         }
 
@@ -775,7 +780,9 @@ RouteDispatchResult execute_cloud_post_path(
              .context_compacted = compacted}
         );
 
+        asked_a_model = true;
         std::string cloud_error;
+        support::CloudCallInfo call_info;
         std::optional<std::string> candidate_output;
         if (plan) {
           const auto run_plan = [&](const std::string& token) {
@@ -814,12 +821,13 @@ RouteDispatchResult execute_cloud_post_path(
               provider_api_key,
               prompt_full,
               &cloud_error,
-              &cut_short
+              &call_info
           );
         }
         if (candidate_output.has_value()) {
           chosen_model_id = candidate->id;
           output = candidate_output.value();
+          cut_short = call_info.cut_short;
           output_prompt_tokens = prompt_full_tokens;
           if (!plan) {
             support::clear_cloud_model_cooldown(
@@ -832,6 +840,11 @@ RouteDispatchResult execute_cloud_post_path(
           break;
         }
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
+        final_error_code.reset();
+        if (!call_info.error_code.empty()) final_error_code = call_info.error_code;
+        // Another model of the same account would be refused too, and a fixed key or added credit
+        // should work at once.
+        if (!support::cloud_error_may_pass(call_info.error_code)) break;
         const auto [cooldown_base, cooldown_cap] =
             effective_cooldown_policy(*cloud_cfg, *selected_provider, *candidate);
         const auto cooldown = support::record_cloud_model_failure(
@@ -863,6 +876,24 @@ RouteDispatchResult execute_cloud_post_path(
              .provider = selected_provider->id,
              .cooldown_until = cooldown.cooldown_until}
         );
+      }
+
+      if (!plan && !asked_a_model) {
+        if (next_try) {
+          const auto seconds =
+              std::max(1LL, next_try->cooldown_until - support::now_epoch_seconds());
+          final_error =
+              "This prompt was not sent, because the last one failed. Holder will ask this "
+              "service again in " +
+              (seconds < 90 ? std::to_string(seconds) + " s."
+                            : std::to_string((seconds + 59) / 60) + " min.");
+          final_error_code = "model_cooling_down";
+        } else {
+          final_error =
+              "This prompt was not sent: it would go over the request limits Holder keeps "
+              "for this service. Try again later, or shorten it.";
+          final_error_code = "request_limit_reached";
+        }
       }
 
       const long long updated_at = support::now_epoch_seconds();
