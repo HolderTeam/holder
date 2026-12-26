@@ -31,11 +31,15 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         login = "";
         access = "";
     }
+    private int attempts = 0;
     public async HolderLinux.GitHubSignInState start_github_sign_in() throws Error {
         yield answer("sign-in");
+        attempts++;
         return attempt();
     }
     public async HolderLinux.GitHubSignInState get_github_sign_in(string attempt_id) throws Error {
+        calls.add("check " + attempt_id);
+        if (attempt_id != "a%d".printf(attempts)) throw new HolderLinux.ApiError.HTTP("That sign-in is over.");
         return attempt();
     }
     public async HolderLinux.GitHubSignInState cancel_github_sign_in(string attempt_id) throws Error {
@@ -44,7 +48,7 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         return attempt();
     }
     private HolderLinux.GitHubSignInState attempt() {
-        return new HolderLinux.GitHubSignInState("a1", sign_in_status, "WDJB-MJHT", "https://github.com/login/device",
+        return new HolderLinux.GitHubSignInState("a%d".printf(attempts), sign_in_status, "WDJB-MJHT", "https://github.com/login/device",
                                                  sign_in_status == "expired" ? "The code ran out." : "");
     }
     public async HolderLinux.GitHubProjectSharing get_github_sharing(string project_id) throws Error {
@@ -480,6 +484,24 @@ private void test_signing_in_with_a_code() {
     f.done();
 }
 
+private void test_a_cancelled_sign_in_leaves_the_next_one_alone() {
+    var f = new SharingFixture();
+    f.api.login = "";
+    f.api.access = "";
+    f.share.set_tool_visible(true);
+    f.click(f.share.widget, "Sign in to GitHub");
+    f.expect(f.share.widget, "WDJB-MJHT");
+    f.click(f.share.widget, "Cancel sign-in");
+    f.api.sign_in_status = "pending";
+    f.click(f.share.widget, "Sign in to GitHub");
+    assert(wait_for_condition(() => f.api.calls.contains("check a2")));
+    f.expect(f.share.widget, "WDJB-MJHT");
+    f.api.login = "alice";
+    f.api.sign_in_status = "connected";
+    f.expect(f.share.widget, "Signed in to GitHub as alice.");
+    f.done();
+}
+
 private void fill_people(FakeGitHubApi api) {
     api.people.members.add(new HolderLinux.GitHubContributor(1, "alice", true));
     api.people.members.add(new HolderLinux.GitHubContributor(2, "bob"));
@@ -850,6 +872,8 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/other-hosts", test_other_projects_can_still_be_sent);
     av_add_test("/app_views/github_sharing/invite-then-move", test_an_invitation_is_said_after_moving_to_another_project);
     av_add_test("/app_views/github_sharing/sign-in", test_signing_in_with_a_code);
+    av_add_test("/app_views/github_sharing/sign_in_again",
+                test_a_cancelled_sign_in_leaves_the_next_one_alone);
     av_add_test("/app_views/github_sharing/manage", test_the_owner_manages_people);
     av_add_test("/app_views/github_sharing/remove-then-move", test_a_removal_is_said_after_moving_to_another_project);
     av_add_test("/app_views/github_sharing/not-the-owner", test_someone_who_isnt_the_owner_is_told_so);
