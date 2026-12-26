@@ -1978,8 +1978,9 @@ project_activity_record(const holder_project_activity *activity)
             return NULL;
         }
     }
-    PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s},s:L,s:L,s:s,s:O,s:O}",
+    PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s,s:z},s:L,s:L,s:s,s:O,s:O}",
         "oid", activity->oid, "author", "name", activity->author.name, "email", activity->author.email,
+        "username", activity->author.username,
         "authored_at", (long long)activity->authored_at, "committed_at", (long long)activity->committed_at,
         "message", activity->message, "affected_objects", objects,
         "is_merge", activity->is_merge ? Py_True : Py_False);
@@ -2056,8 +2057,9 @@ resource_history_page_record(const holder_resource_history_page *page)
     if (revisions == NULL) return NULL;
     for (size_t i = 0; i < page->revisions.count; ++i) {
         const holder_resource_history_revision *item = &page->revisions.items[i];
-        PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s},s:L,s:s}",
+        PyObject *record = Py_BuildValue("{s:s,s:{s:s,s:s,s:z},s:L,s:s}",
             "oid", item->oid, "author", "name", item->author.name, "email", item->author.email,
+            "username", item->author.username,
             "committed_at", (long long)item->committed_at, "message", item->message);
         if (append_record(revisions, record) < 0) {
             Py_DECREF(revisions);
@@ -2196,9 +2198,10 @@ history_entry_record(const holder_card_history_entry *entry)
             return NULL;
         }
     }
-    PyObject *record = Py_BuildValue("{s:s,s:s,s:{s:s,s:s},s:L,s:L,s:s,s:s,s:i,s:O,s:O}",
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:{s:s,s:s,s:z},s:L,s:L,s:s,s:s,s:i,s:O,s:O}",
         "first_oid", entry->first_oid, "last_oid", entry->last_oid,
         "author", "name", entry->author.name, "email", entry->author.email,
+        "username", entry->author.username,
         "started_at", (long long)entry->started_at, "ended_at", (long long)entry->ended_at,
         "kind", entry->kind, "summary", entry->summary, "commit_count", (int)entry->commit_count,
         "is_merge", entry->is_merge ? Py_True : Py_False, "saves", saves);
