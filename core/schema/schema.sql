@@ -1,5 +1,5 @@
--- schema.sql (schema version 9)
--- Local-first holder schema: projects, cards, links, milestones, resources, AI threads/messages, and FTS5.
+-- schema.sql (schema version 21)
+-- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
 PRAGMA foreign_keys = ON;
@@ -24,6 +24,34 @@ CREATE TABLE IF NOT EXISTS projects (
 
 CREATE INDEX IF NOT EXISTS idx_projects_updated
   ON projects(updated_at);
+
+-- Project-scoped people and assertions. Only live names have a folded lookup key.
+CREATE TABLE IF NOT EXISTS identities (
+  project_id   TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  identity_id  TEXT NOT NULL,
+  record_json  TEXT NOT NULL,
+  PRIMARY KEY(project_id, identity_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS claims (
+  project_id    TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  claim_id      TEXT NOT NULL,
+  subject_type  TEXT NOT NULL,
+  subject_id    TEXT NOT NULL,
+  property      TEXT NOT NULL,
+  target_type   TEXT,
+  target_id     TEXT,
+  name_key      TEXT,
+  record_json   TEXT NOT NULL,
+  PRIMARY KEY(project_id, claim_id)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_claims_subject
+  ON claims(project_id, subject_type, subject_id, property);
+CREATE INDEX IF NOT EXISTS idx_claims_target
+  ON claims(project_id, target_type, target_id, property) WHERE target_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_claims_name
+  ON claims(project_id, name_key, subject_id) WHERE name_key IS NOT NULL;
 
 -- ----------------------------
 -- cards
@@ -583,7 +611,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 20 if empty
+-- Initialize schema version to 21 if empty
 INSERT INTO schema_version(version)
-SELECT 20
+SELECT 21
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

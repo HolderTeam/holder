@@ -66,7 +66,9 @@ All instants use Unix seconds, including negative values for dates before 1970.
 
 The last example includes second 100 and excludes second 160. A positive
 duration rules out empty and reversed intervals using constraints shared by
-the native and HTTP generators. An unknown boundary does not establish that
+the native and HTTP generators. The exclusive end must fit in a signed 64-bit
+Unix timestamp. Before adding a duration, Core rejects a `valid_from` greater
+than `INT64_MAX - duration_seconds`. An unknown boundary does not establish that
 a claim still holds. Keep approximate dates in the evidence when exact
 boundaries are unknown.
 

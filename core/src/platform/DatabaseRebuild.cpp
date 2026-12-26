@@ -4,11 +4,14 @@
 #include "ai/AiThreadManifest.h"
 #include "card/CardMutation.h"
 #include "card/CardPaths.h"
+#include "git/RepoLocks.h"
+#include "identity/IdentityStore.h"
 #include "index/FtsIndexer.h"
 #include "platform/Migrations.h"
 #include "platform/Tx.h"
 #include "project/ProjectManifest.h"
-#include "project/StartupRecovery.h"
+#include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
 #include "resource/ResourcePaths.h"
 
 #include <nlohmann/json.hpp>
@@ -21,6 +24,8 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -95,8 +100,8 @@ std::vector<std::filesystem::path> normalized_roots(std::vector<std::filesystem:
   return roots;
 }
 
-std::map<std::string, long long> durable_counts(Db& db) {
-  static const std::vector<std::string> tables = {
+std::map<std::string, long long> durable_counts(Db& db, bool include_identities) {
+  std::vector<std::string> tables = {
       "projects",
       "cards",
       "card_links",
@@ -109,6 +114,10 @@ std::map<std::string, long long> durable_counts(Db& db) {
       "ai_threads",
       "ai_messages",
   };
+  if (include_identities) {
+    tables.emplace_back("identities");
+    tables.emplace_back("claims");
+  }
   std::map<std::string, long long> result;
   for (const auto& table : tables) {
     sqlite3_stmt* stmt = nullptr;
@@ -495,13 +504,25 @@ static nlohmann::json quarantine_cards_with_missing_files(Db& db) {
   return log_entries;
 }
 
-static nlohmann::json audit_core_ownership(Db& db) {
+static nlohmann::json audit_core_ownership(Db& db, bool include_identities) {
   require_file_rows(
       db,
       "project metadata",
       "SELECT root_path, '.holder/privacy.json' FROM projects "
       "UNION ALL SELECT root_path, '.holder/project.json' FROM projects;"
   );
+  if (include_identities) {
+    require_file_rows(
+        db,
+        "Identity or claim",
+        "SELECT root_path, 'identities/' || substr(identity_id,1,2) || '/' || "
+        "substr(identity_id,3,2) || '/' || identity_id || '.json' "
+        "FROM identities JOIN projects USING(project_id) UNION ALL "
+        "SELECT root_path, 'claims/' || substr(claim_id,1,2) || '/' || "
+        "substr(claim_id,3,2) || '/' || claim_id || '.json' "
+        "FROM claims JOIN projects USING(project_id);"
+    );
+  }
   // Cards are quarantined rather than audited-and-thrown -- see
   // quarantine_cards_with_missing_files's doc comment. This also folds in the trash-path fix: a
   // trashed card's stored rel_path is never updated to its post-trash location (CardStore::trash
@@ -598,7 +619,7 @@ static nlohmann::json audit_core_ownership(Db& db) {
 
 std::size_t audit_core_durable_ownership(Db& db, const std::filesystem::path& quarantine_log_path) {
   Tx tx(db);
-  const auto entries = audit_core_ownership(db);
+  const auto entries = audit_core_ownership(db, Migrations::read_schema_version(db) >= 21);
   append_quarantine_log(quarantine_log_path, entries);
   tx.commit();
   return entries.size();
@@ -638,6 +659,21 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     }
   }
 
+  // Offline rebuild owns recovery until the replacement database is installed. Acquire the
+  // project locks in normalized root order and keep the journals if any later step fails.
+  struct LockedProject {
+    std::shared_ptr<std::recursive_mutex> mutex;
+    std::unique_lock<std::recursive_mutex> lock;
+    holder::model::Project project;
+    bool pending;
+
+    explicit LockedProject(const std::filesystem::path& root)
+        : mutex(holder::git::repo_mutex_for(root)),
+          lock(*mutex),
+          project(holder::project::read_project_manifest(root)),
+          pending(holder::card::CardMutation::pending(root)) {}
+  };
+  std::vector<LockedProject> projects;
   std::set<std::string> project_ids;
   for (const auto& root : request.project_roots) {
     if (!std::filesystem::is_directory(root)) {
@@ -648,19 +684,27 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
           "project recovery is waiting for a successful pull: " + root.string()
       );
     }
-    if (request.dry_run && holder::card::CardMutation::pending(root)) {
+    const auto& item = projects.emplace_back(root);
+    if (request.dry_run && item.pending) {
       throw std::runtime_error(
           "project has an interrupted card change to recover: " + root.string()
       );
     }
-    const auto project = holder::project::read_project_manifest(root);
-    if (!project_ids.insert(project.project_id).second) {
-      throw std::runtime_error("duplicate project_id in discovered roots: " + project.project_id);
+    if (!project_ids.insert(item.project.project_id).second) {
+      throw std::runtime_error(
+          "duplicate project_id in discovered roots: " + item.project.project_id
+      );
     }
+  }
+  holder::core::RealFs files;
+  for (const auto& item : projects) {
+    if (item.pending) holder::card::CardMutation::recover_files(files, item.project.root_path);
   }
 
   const auto quarantine_log_path = request.database_path.parent_path() / "quarantined-cards.json";
   std::map<std::string, long long> old_counts;
+  // A pre-v21 database cannot tell us how many people a newer checkout contains.
+  bool compare_identities = true;
   auto quarantine_entries = nlohmann::json::array();
   if (health.health == DatabaseHealth::Healthy) {
     Db old_db;
@@ -668,9 +712,18 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     // Count the source after a prospective quarantine, then roll back. Keep
     // the original rows available in the active database and in any backup.
     Tx preview(old_db);
-    quarantine_entries = audit_core_ownership(old_db);
+    compare_identities = Migrations::read_schema_version(old_db) >= 21;
+    quarantine_entries = audit_core_ownership(old_db, compare_identities);
+    // A committed save may have added records since SQLite last committed. First audit every
+    // old row above, then count the settled files in this rollback-only preview.
+    if (compare_identities) {
+      for (const auto& item : projects) {
+        if (item.pending || holder::identity::needs_identity_index(old_db, item.project))
+          holder::identity::rebuild_identities(old_db, files, item.project);
+      }
+    }
     if (request.hooks.audit_existing) request.hooks.audit_existing(old_db);
-    old_counts = durable_counts(old_db);
+    old_counts = durable_counts(old_db, compare_identities);
   }
 
   DatabaseRebuildReport report;
@@ -701,24 +754,18 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     rebuilt.exec(request.schema_sql);
     if (request.hooks.restore_before_projects) request.hooks.restore_before_projects(rebuilt);
     holder::index::FtsIndexer fts(rebuilt);
-    holder::project::recover_project_roots(
-        rebuilt,
-        &fts,
-        request.project_roots,
-        // Strict recovery rejects encrypted projects whose durable key material is absent,
-        // so this fallback generator is deliberately unreachable. The callback is still
-        // required by recover_project_roots' shared API.
-        // LCOV_EXCL_START
-        [] {
-          return std::string("unused-in-strict-recovery");
-        },
-        // LCOV_EXCL_STOP
-        true
-    );
+    holder::project::ProjectRepo registry(rebuilt);
+    holder::store::Rebuilder rebuilder(rebuilt, &fts, &files, true, true);
+    for (const auto& item : projects) {
+      Tx tx(rebuilt);
+      registry.create(item.project);
+      rebuilder.rebuild_project_in_transaction(item.project);
+      tx.commit();
+    }
     if (request.hooks.restore_after_projects) request.hooks.restore_after_projects(rebuilt);
     validate_database(rebuilt, request.expected_schema_version);
     if (request.hooks.validate_rebuilt) request.hooks.validate_rebuilt(rebuilt);
-    new_counts = durable_counts(rebuilt);
+    new_counts = durable_counts(rebuilt, compare_identities);
     if (!old_counts.empty() && old_counts != new_counts) {
       throw std::runtime_error("rebuilt database durable object counts do not match source database"
       );
@@ -782,6 +829,9 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
       }
     }
     throw;
+  }
+  for (const auto& item : projects) {
+    if (item.pending) holder::card::CardMutation::finish_recovery(files, item.project.root_path);
   }
   report.backup_path = backup_dir;
   return report;

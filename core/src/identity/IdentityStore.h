@@ -1,0 +1,59 @@
+#pragma once
+
+#include "git/GitOps.h"
+#include "model/Identity.h"
+#include "model/Project.h"
+#include "platform/Db.h"
+#include "platform/Fs.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace holder::identity {
+
+class IdentityStore {
+ public:
+  explicit IdentityStore(platform::Db& db, git::GitOps* git = nullptr, core::Fs* fs = nullptr);
+  IdentityStore(const IdentityStore&) = delete;
+  IdentityStore& operator=(const IdentityStore&) = delete;
+
+  // One project mutation, e.g. add a name claim and change the person's preferred name.
+  // Callers allocate IDs with generate_id(project.id_scheme). Correct an assertion by adding
+  // a new claim. The only change to an existing assertion is withdrawal.
+  void save(
+      const std::string& project_id,
+      const std::vector<model::Identity>& people,
+      const std::vector<model::Claim>& claims
+  );
+
+  std::optional<model::Identity> get(const std::string& project_id, const std::string& id);
+  std::optional<model::Claim> get_claim(const std::string& project_id, const std::string& id);
+  std::vector<model::Identity> find_by_name(const std::string& project_id, const std::string& name);
+  std::vector<model::Claim> claims_about(
+      const std::string& project_id,
+      const model::ClaimReference& subject
+  );
+  std::vector<model::Claim> claims_to(
+      const std::string& project_id,
+      const model::ClaimReference& target
+  );
+
+ private:
+  struct Access;
+  platform::Db& db_;
+  std::unique_ptr<git::RealGitOps> owned_git_;
+  git::GitOps& git_;
+  core::RealFs real_fs_;
+  core::Fs& fs_;
+};
+
+// An older client may have checked out records before its database had these tables.
+// Call under the project lock, after handling any interrupted mutation.
+bool needs_identity_index(platform::Db& db, const model::Project& project);
+
+// Rebuilder owns the project lock and transaction. An absent directory means no records.
+void rebuild_identities(platform::Db& db, core::Fs& fs, const model::Project& project);
+
+} // namespace holder::identity

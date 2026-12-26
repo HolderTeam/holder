@@ -1,0 +1,420 @@
+#include "identity/IdentityStore.h"
+
+#include "card/CardMutation.h"
+#include "identity/IdentityManifest.h"
+#include "model/ConflictError.h"
+#include "platform/Tx.h"
+#include "privacy/ProjectPrivacy.h"
+#include "project/ProjectManifest.h"
+#include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
+#include "text/Unicode.h"
+
+#include <sqlite3.h>
+
+#include <filesystem>
+#include <set>
+#include <stdexcept>
+#include <utility>
+
+namespace holder::identity {
+namespace {
+using namespace holder::model;
+using platform::Db;
+namespace fs = std::filesystem;
+
+// Store the complete record alongside just the fields used for lookup. In particular, no
+// relationship key is unique: identical assertions can be made by different people.
+class Statement {
+ public:
+  Statement(Db& db, const char* sql)
+      : db_(db.handle()) {
+    check(sqlite3_prepare_v2(db_, sql, -1, &statement_, nullptr));
+  }
+  ~Statement() { sqlite3_finalize(statement_); }
+  Statement(const Statement&) = delete;
+  Statement& operator=(const Statement&) = delete;
+
+  void bind(int index, const std::string& value) {
+    check(sqlite3_bind_text64(
+        statement_,
+        index,
+        value.data(),
+        value.size(),
+        SQLITE_TRANSIENT,
+        SQLITE_UTF8
+    ));
+  }
+
+  bool next() {
+    const int rc = sqlite3_step(statement_);
+    if (rc == SQLITE_ROW) return true;
+    if (rc != SQLITE_DONE) check(rc);
+    return false;
+  }
+
+  std::string record() const {
+    const auto* bytes = sqlite3_column_text(statement_, 0);
+    if (!bytes) throw std::runtime_error("missing identity or claim data");
+    return reinterpret_cast<const char*>(bytes);
+  }
+
+ private:
+  void check(int rc) const {
+    if (rc != SQLITE_OK)
+      throw std::runtime_error(std::string("identity index: ") + sqlite3_errmsg(db_));
+  }
+  sqlite3* db_;
+  sqlite3_stmt* statement_ = nullptr;
+};
+
+void index_person(Db& db, const Identity& person, const std::string& json) {
+  Statement stmt(
+      db,
+      "INSERT INTO identities(project_id,identity_id,record_json) VALUES(?,?,?) "
+      "ON CONFLICT(project_id,identity_id) DO UPDATE SET record_json=excluded.record_json;"
+  );
+  stmt.bind(1, person.project_id);
+  stmt.bind(2, person.identity_id);
+  stmt.bind(3, json);
+  stmt.next();
+}
+
+void index_claim(Db& db, const Claim& claim, const std::string& json) {
+  Statement stmt(
+      db,
+      "INSERT INTO claims(project_id,claim_id,subject_type,subject_id,property,"
+      "target_type,target_id,name_key,record_json) VALUES(?,?,?,?,?,?,?,?,?) "
+      "ON CONFLICT(project_id,claim_id) DO UPDATE SET "
+      "name_key=excluded.name_key, record_json=excluded.record_json;"
+  );
+  stmt.bind(1, claim.project_id);
+  stmt.bind(2, claim.claim_id);
+  stmt.bind(3, claim.subject.object_type);
+  stmt.bind(4, claim.subject.object_id);
+  stmt.bind(5, claim.property);
+  if (const auto* link = std::get_if<ClaimRelationship>(&claim.value)) {
+    stmt.bind(6, link->target.object_type);
+    stmt.bind(7, link->target.object_id);
+  }
+  if (!claim.withdrawn && claim.subject.object_type == "identity" && claim.property == "known_as") {
+    if (const auto* name = std::get_if<ClaimText>(&claim.value))
+      stmt.bind(8, text::caseless_key(name->text));
+  }
+  stmt.bind(9, json);
+  stmt.next();
+}
+
+std::optional<Identity> person_row(Db& db, const std::string& project_id, const std::string& id) {
+  Statement stmt(db, "SELECT record_json FROM identities WHERE project_id=? AND identity_id=?;");
+  stmt.bind(1, project_id);
+  stmt.bind(2, id);
+  if (!stmt.next()) return std::nullopt;
+  return parse_identity(stmt.record());
+}
+
+std::optional<Claim> claim_row(Db& db, const std::string& project_id, const std::string& id) {
+  Statement stmt(db, "SELECT record_json FROM claims WHERE project_id=? AND claim_id=?;");
+  stmt.bind(1, project_id);
+  stmt.bind(2, id);
+  if (!stmt.next()) return std::nullopt;
+  return parse_claim(stmt.record());
+}
+
+std::vector<Claim> matching_claims(
+    Db& db,
+    const char* sql,
+    const std::string& project_id,
+    const ClaimReference& ref
+) {
+  Statement stmt(db, sql);
+  stmt.bind(1, project_id);
+  stmt.bind(2, ref.object_type);
+  stmt.bind(3, ref.object_id);
+  std::vector<Claim> claims;
+  while (stmt.next())
+    claims.push_back(parse_claim(stmt.record()));
+  return claims;
+}
+
+Project require_project(Db& db, const std::string& project_id) {
+  const auto project = project::ProjectRepo(db).get(project_id);
+  if (!project) throw std::runtime_error("project not found");
+  return *project;
+}
+
+const std::string& key_id(const Project& project) {
+  if (!project.project_key_id || project.project_key_id->empty())
+    throw privacy::PrivacyError(
+        privacy::PrivacyErrorCode::KeyMaterialMissing,
+        "project has no key ID"
+    );
+  return *project.project_key_id;
+}
+
+std::string read_record(core::Fs& files, const Project& project, const std::string& path) {
+  core::require_no_link_below(project.root_path, path);
+  const auto raw = files.read_file(fs::path(project.root_path) / path);
+  if (project.privacy_mode == "plain") return raw;
+  return privacy::decrypt_project_blob(project.project_id, key_id(project), raw);
+}
+
+// Refuse to create over an unindexed file or replace a file that has gone missing, changed
+// outside Holder, or can no longer be decoded. The caller can rebuild and retry.
+template <typename T>
+void check_original(
+    core::Fs& files,
+    const Project& project,
+    const std::string& path,
+    const std::optional<T>& indexed,
+    T (*parse)(const std::string&)
+) {
+  core::require_no_link_below(project.root_path, path);
+  const auto absolute = fs::path(project.root_path) / path;
+  if (files.exists(absolute) != indexed.has_value() ||
+      (indexed && (!fs::is_regular_file(absolute) || fs::hard_link_count(absolute) != 1 ||
+                   parse(read_record(files, project, path)) != *indexed)))
+    throw ConflictError("identity record differs from the index: " + path);
+}
+
+void check_name(Db& db, const Identity& person, bool selecting) {
+  if (!person.preferred_name_claim_id) return;
+  const auto name = claim_row(db, person.project_id, *person.preferred_name_claim_id);
+  // During reconstruction an unavailable or withdrawn name is retained for the unnamed fallback.
+  if (!name && !selecting) return;
+  if (!name || (selecting && name->withdrawn) ||
+      name->subject != ClaimReference{"identity", person.identity_id} ||
+      name->property != "known_as" || !std::holds_alternative<ClaimText>(name->value))
+    throw std::invalid_argument("invalid preferred name claim");
+}
+
+} // namespace
+
+// Scope the lock and the key to one operation, including reads from the local projection.
+struct IdentityStore::Access {
+  Project project;
+  git::GitOperationGuard lock;
+  privacy::ProjectKeyScope keys;
+
+  Access(IdentityStore& owner, const std::string& project_id)
+      : project(require_project(owner.db_, project_id)),
+        lock(owner.git_.lock_operation(project.root_path)) {
+    // A keyring entry alone does not prove that this project can be unlocked. Authenticate
+    // its manifest before returning cached plaintext or encrypting new data with this key.
+    if (project.privacy_mode == "encrypted_git") {
+      core::require_no_link_below(project.root_path, project::kProjectBootstrapPath);
+      core::require_no_link_below(project.root_path, project::kProjectManifestPath);
+      const auto disk = project::read_project_manifest(project.root_path);
+      if (disk.project_id != project_id || disk.privacy_mode != project.privacy_mode ||
+          disk.project_key_id != project.project_key_id)
+        throw privacy::PrivacyError(
+            privacy::PrivacyErrorCode::EnvelopeMetadataMismatch,
+            "identity project metadata mismatch"
+        );
+    }
+    if (card::CardMutation::pending(project.root_path)) {
+      index::FtsIndexer fts(owner.db_);
+      store::Rebuilder(owner.db_, &fts, &owner.fs_).rebuild_project(project);
+    } else if (needs_identity_index(owner.db_, project)) {
+      platform::Tx tx(owner.db_);
+      rebuild_identities(owner.db_, owner.fs_, project);
+      tx.commit();
+    }
+  }
+};
+
+IdentityStore::IdentityStore(Db& db, git::GitOps* git, core::Fs* files)
+    : db_(db),
+      owned_git_(git ? nullptr : std::make_unique<git::RealGitOps>()),
+      git_(git ? *git : *owned_git_),
+      fs_(files ? *files : real_fs_) {}
+
+std::optional<Identity> IdentityStore::get(const std::string& project_id, const std::string& id) {
+  Access access(*this, project_id);
+  return person_row(db_, project_id, id);
+}
+
+std::optional<Claim> IdentityStore::get_claim(
+    const std::string& project_id,
+    const std::string& id
+) {
+  Access access(*this, project_id);
+  return claim_row(db_, project_id, id);
+}
+
+std::vector<Identity> IdentityStore::find_by_name(
+    const std::string& project_id,
+    const std::string& name
+) {
+  Access access(*this, project_id);
+  Statement stmt(
+      db_,
+      "SELECT record_json FROM identities WHERE project_id=?1 AND identity_id IN "
+      "(SELECT subject_id FROM claims WHERE project_id=?1 AND name_key=?2) ORDER BY identity_id;"
+  );
+  stmt.bind(1, project_id);
+  stmt.bind(2, text::caseless_key(name));
+  std::vector<Identity> people;
+  while (stmt.next())
+    people.push_back(parse_identity(stmt.record()));
+  return people;
+}
+
+std::vector<Claim> IdentityStore::claims_about(
+    const std::string& project_id,
+    const ClaimReference& subject
+) {
+  Access access(*this, project_id);
+  return matching_claims(
+      db_,
+      "SELECT record_json FROM claims WHERE project_id=? AND subject_type=? "
+      "AND subject_id=? ORDER BY claim_id;",
+      project_id,
+      subject
+  );
+}
+
+std::vector<Claim> IdentityStore::claims_to(
+    const std::string& project_id,
+    const ClaimReference& target
+) {
+  Access access(*this, project_id);
+  return matching_claims(
+      db_,
+      "SELECT record_json FROM claims WHERE project_id=? AND target_type=? "
+      "AND target_id=? ORDER BY claim_id;",
+      project_id,
+      target
+  );
+}
+
+void IdentityStore::save(
+    const std::string& project_id,
+    const std::vector<Identity>& people,
+    const std::vector<Claim>& claims
+) {
+  Access access(*this, project_id);
+  const auto& project = access.project;
+  git_.open_for_writing(project.root_path);
+  platform::Tx tx(db_);
+  std::vector<std::pair<std::string, std::string>> writes;
+  std::vector<std::string> paths;
+  std::set<std::string> seen;
+  auto prepare = [&](const std::string& path, const std::string& json) {
+    paths.push_back(path);
+    writes.emplace_back(
+        path,
+        project.privacy_mode == "plain"
+            ? json
+            : privacy::encrypt_project_blob(project_id, key_id(project), json)
+    );
+  };
+
+  for (const auto& claim : claims) {
+    const auto path = claim_rel_path(claim.claim_id);
+    if (claim.project_id != project_id || !seen.insert(path).second)
+      throw std::invalid_argument("foreign or duplicate claim in change");
+    auto prior = claim_row(db_, project_id, claim.claim_id);
+    check_original(fs_, project, path, prior, parse_claim);
+    if (prior) {
+      if (*prior == claim) continue;
+      prior->withdrawn = true;
+      if (*prior != claim) throw ConflictError("correct an assertion with a new claim");
+    } else if (claim.corrects && !claim_row(db_, project_id, *claim.corrects)) {
+      throw std::invalid_argument("missing claim to correct");
+    }
+    const auto json = render_claim(claim);
+    index_claim(db_, claim, json);
+    prepare(path, json);
+  }
+  for (const auto& person : people) {
+    const auto path = identity_rel_path(person.identity_id);
+    if (person.project_id != project_id || !seen.insert(path).second)
+      throw std::invalid_argument("foreign or duplicate identity in change");
+    const auto prior = person_row(db_, project_id, person.identity_id);
+    check_original(fs_, project, path, prior, parse_identity);
+    if (prior == person) continue;
+    if (prior && prior->created_at != person.created_at)
+      throw ConflictError("identity creation time is immutable");
+    check_name(db_, person, true);
+    const auto json = render_identity(person);
+    index_person(db_, person, json);
+    prepare(path, json);
+  }
+  if (paths.empty()) return;
+  card::commit_project_mutation(
+      fs_,
+      git_,
+      project,
+      tx,
+      paths,
+      {},
+      writes,
+      "Update identities and claims"
+  );
+}
+
+bool needs_identity_index(Db& db, const Project& project) {
+  Statement existing(
+      db,
+      "SELECT 1 FROM identities WHERE project_id=?1 UNION ALL "
+      "SELECT 1 FROM claims WHERE project_id=?1 LIMIT 1;"
+  );
+  existing.bind(1, project.project_id);
+  if (existing.next()) return false;
+  for (const auto* directory : {"identities", "claims"}) {
+    core::require_no_link_below(project.root_path, directory);
+    const auto path = fs::path(project.root_path) / directory;
+    if (!fs::is_directory(path)) continue;
+    // A rolled-back write can leave empty shard directories behind.
+    for (const auto& entry : fs::recursive_directory_iterator(path)) {
+      if (entry.is_symlink() || !entry.is_directory()) return true;
+    }
+  }
+  return false;
+}
+
+void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
+  if (sqlite3_get_autocommit(db.handle()) != 0)
+    throw std::invalid_argument("identity rebuild requires a transaction");
+  privacy::ProjectKeyScope keys;
+  for (const auto* sql :
+       {"DELETE FROM identities WHERE project_id=?;", "DELETE FROM claims WHERE project_id=?;"}) {
+    Statement remove(db, sql);
+    remove.bind(1, project.project_id);
+    remove.next();
+  }
+  const fs::path root = project.root_path;
+  // Index all assertions first so checking a preferred name never depends on traversal order.
+  for (const std::string directory : {"claims", "identities"}) {
+    core::require_no_link_below(root, directory);
+    if (!files.exists(root / directory)) continue;
+    for (const auto& entry : fs::recursive_directory_iterator(root / directory)) {
+      if (entry.is_symlink()) throw std::runtime_error("symlink in identity records");
+      if (entry.is_directory()) continue;
+      const auto path = entry.path().lexically_relative(root).generic_string();
+      if (!entry.is_regular_file() || !is_identity_record_path(path))
+        throw std::runtime_error("unexpected file in " + directory);
+      const auto json = read_record(files, project, path);
+      try {
+        if (directory == "claims") {
+          const auto claim = parse_claim(json);
+          if (claim.project_id != project.project_id || claim_rel_path(claim.claim_id) != path)
+            throw std::invalid_argument("claim project or path mismatch");
+          index_claim(db, claim, json);
+        } else {
+          const auto person = parse_identity(json);
+          if (person.project_id != project.project_id ||
+              identity_rel_path(person.identity_id) != path)
+            throw std::invalid_argument("identity project or path mismatch");
+          check_name(db, person, false);
+          index_person(db, person, json);
+        }
+      } catch (const std::invalid_argument& error) {
+        throw std::runtime_error(path + ": " + error.what());
+      }
+    }
+  }
+}
+
+} // namespace holder::identity
