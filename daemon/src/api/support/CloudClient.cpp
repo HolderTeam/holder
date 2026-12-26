@@ -636,9 +636,12 @@ std::optional<std::string> run_cloud_model(
   return parsed.text;
 }
 
+bool cloud_error_is_for_account(const std::string& error_code) {
+  return error_code == "auth_failed" || error_code == "quota_exceeded";
+}
+
 bool cloud_error_may_pass(const std::string& error_code) {
-  return error_code != "auth_failed" && error_code != "quota_exceeded" &&
-         error_code != "response_incomplete";
+  return !cloud_error_is_for_account(error_code) && error_code != "response_incomplete";
 }
 
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn) {

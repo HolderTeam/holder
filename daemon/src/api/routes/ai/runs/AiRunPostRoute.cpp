@@ -438,6 +438,7 @@ RouteDispatchResult execute_cloud_post_path(
       // Set while no model has been asked: when the first of them may be tried again.
       std::optional<support::CloudModelCooldownState> next_try;
       bool asked_a_model = false;
+      bool account_refused = false;
       std::optional<std::string> final_error_code;
       std::string cut_short;
       bool plan_output_started = false;
@@ -627,6 +628,17 @@ RouteDispatchResult execute_cloud_post_path(
                         {"response_tokens", summary_response_tokens},
                     };
                   }
+                } else if (support::cloud_error_is_for_account(summary_info.error_code)) {
+                  // The prompt would be refused too, so the run ends with this.
+                  account_refused = true;
+                  final_error = summary_error;
+                  final_error_code = summary_info.error_code;
+                  compaction_trace["summary_refresh"] = {
+                      {"status", "failed"},
+                      {"model", compact_model->id},
+                      {"forced", forced_refresh},
+                      {"error", summary_error},
+                  };
                 } else {
                   const std::string fail_error = summary_error.empty() ? "summary refresh failed"
                                                                        : summary_error;
@@ -657,6 +669,7 @@ RouteDispatchResult execute_cloud_post_path(
       }
 
       for (const auto* candidate : candidate_models) {
+        if (account_refused) break;
         nlohmann::json attempt;
         attempt["model"] = candidate->id;
         const long long now = support::now_epoch_seconds();
@@ -878,7 +891,7 @@ RouteDispatchResult execute_cloud_post_path(
         );
       }
 
-      if (!plan && !asked_a_model) {
+      if (!plan && !asked_a_model && !account_refused) {
         if (next_try) {
           const auto seconds =
               std::max(1LL, next_try->cooldown_until - support::now_epoch_seconds());
@@ -905,6 +918,7 @@ RouteDispatchResult execute_cloud_post_path(
             {"status", "failed"},
             {"error", final_error},
         };
+        if (final_error_code) policy_trace["result"]["error_code"] = *final_error_code;
         run_repo.update_status(
             run.run_id,
             "failed",

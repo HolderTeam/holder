@@ -60,6 +60,8 @@ std::optional<std::string> run_cloud_model(
     std::string* error, // A sentence for the person who sent the prompt.
     CloudCallInfo* info = nullptr
 );
+// Whether the service refused the key or its account, so that no model of it would answer.
+bool cloud_error_is_for_account(const std::string& error_code);
 // Whether the same request could succeed later without anyone changing anything.
 bool cloud_error_may_pass(const std::string& error_code);
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn);
