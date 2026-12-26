@@ -11,13 +11,6 @@ class GitHubBrowserSelectionTest {
         "https://github.com/login/oauth/authorize?client_id=holder&state=fresh"
 
     @Test
-    fun onlyNonResultBrowserLaunchesAreCancellable() {
-        assertEquals(false, GitHubConnectionCoordinator.isCancellableBrowserLaunch(GitHubConnectionCoordinator.LaunchKind.AuthTab))
-        assertEquals(true, GitHubConnectionCoordinator.isCancellableBrowserLaunch(GitHubConnectionCoordinator.LaunchKind.CustomTab))
-        assertEquals(true, GitHubConnectionCoordinator.isCancellableBrowserLaunch(GitHubConnectionCoordinator.LaunchKind.ExternalBrowser))
-    }
-
-    @Test
     fun pendingAuthTabForcesTheNextAttemptToUseCustomTab() {
         val requested = GitHubConnectionCoordinator.BrowserLaunch(
             GitHubConnectionCoordinator.LaunchKind.AuthTab,

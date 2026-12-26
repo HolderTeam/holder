@@ -435,6 +435,20 @@ class GitHubConnectionCoordinatorTest {
         }
     }
 
+    /** Gives the in-flight operation the pending record it has while GitHub's page is open. */
+    private suspend fun markBrowserPageOpen() {
+        val coordinator = GitHubConnectionCoordinator
+        val attemptId = currentAttempt()!!
+        val mutex = coordinator.javaClass.getDeclaredField("connectStateMutex").apply { isAccessible = true }
+            .get(coordinator) as Mutex
+        val pending = coordinator.javaClass.declaredClasses.single { it.simpleName == "PendingOAuth" }
+            .declaredConstructors.single { it.parameterCount == 6 }.apply { isAccessible = true }
+            .newInstance(attemptId, "state", "verifier", "redirect", 0L, CompletableDeferred<Any>())
+        mutex.withLock {
+            coordinator.javaClass.getDeclaredField("pendingOAuth").apply { isAccessible = true }.set(coordinator, pending)
+        }
+    }
+
     /** Sets the in-flight operation's code marker under its real mutex, as the callback does. */
     private suspend fun markAuthorizationCodeReceived() {
         val coordinator = GitHubConnectionCoordinator
@@ -1362,6 +1376,34 @@ class GitHubConnectionCoordinatorTest {
         )
         assertEquals(1, browser.resolveCallCount.get())
         assertEquals(DurableGitHubCredentialState.Absent, durableBackend.state)
+    }
+
+    /** An Auth Tab that someone leaves without closing reports nothing. */
+    @Test
+    fun cancelConnectEndsASignInWhoseGitHubPageWasLeftOpen() = runBlocking(Dispatchers.IO) {
+        fakeStore.credential = StoredGitHubCredential("refresh_old", "cap_old", Long.MAX_VALUE)
+        val waiting = CompletableDeferred<Unit>()
+        GitHubConnectionCoordinator.storedCredentialStatusOverride = {
+            waiting.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        val connect = async { GitHubConnectionCoordinator.connect(fakeContext, UnavailableBrowserLauncher()) }
+        waiting.await()
+        markBrowserPageOpen()
+
+        assertTrue(GitHubConnectionCoordinator.cancelConnect())
+        assertEquals(
+            GitHubResult.Success(GitHubStatus.NotConnected),
+            kotlinx.coroutines.withTimeout(5_000) { connect.await() },
+        )
+        assertNull(currentAttempt())
+
+        // The next sign-in opens a page of its own rather than waiting for the abandoned one.
+        fakeStore.credential = null
+        GitHubConnectionCoordinator.storedCredentialStatusOverride = null
+        val browser = UnavailableBrowserLauncher()
+        kotlinx.coroutines.withTimeout(5_000) { GitHubConnectionCoordinator.connect(fakeContext, browser) }
+        assertEquals(1, browser.resolveCallCount.get())
     }
 
     @Test

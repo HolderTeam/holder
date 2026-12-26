@@ -243,6 +243,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Holder's icon should return to whatever was open. When Holder was first started some
+        // other way, such as by opening a project's file, Android puts a second copy on top
+        // instead, hiding GitHub's sign-in page. Close it, which shows what was open.
+        if (!isTaskRoot && intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
         authTabOutstandingAttemptId = savedInstanceState?.getString(KEY_AUTH_TAB_OUTSTANDING_ATTEMPT_ID)
         GitHubConnection.restoreAuthTabOutstandingAttemptId(
             authTabOutstandingAttemptId?.let { runCatching { UUID.fromString(it) }.getOrNull() },

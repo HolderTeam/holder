@@ -164,7 +164,6 @@ object GitHubConnectionCoordinator {
          * it from global configuration while validating a callback. */
         val redirectUri: String,
         val startedAtMonotonic: Long,
-        val launchKind: LaunchKind,
         /** Resolved by whichever entry point (App Link delivery, or an AuthTab
          * ActivityResultCallback) observes a matching callback first -- the *one* coroutine
          * running [runConnectOperation] awaits this and then does the actual exchange/commit
@@ -495,7 +494,6 @@ object GitHubConnectionCoordinator {
                 codeVerifier = codeVerifier,
                 redirectUri = GitHubEnvironment.OAUTH_CALLBACK_URL,
                 startedAtMonotonic = SystemClock.elapsedRealtime(),
-                launchKind = actualLaunch.kind,
                 callbackOutcome = callbackOutcome,
             )
             actualLaunch
@@ -631,20 +629,16 @@ object GitHubConnectionCoordinator {
         }
     }
 
-    /** Ends a Custom Tab/external-browser authorization attempt. This is intentionally not a
-     * generic cancellation hook: Auth Tab has its own result lifecycle, while these browser
-     * launches otherwise give the user no return signal until the long OAuth timeout. The
-     * finalizer's guarded lock clears the exact pending record before any later App Link can
-     * consume it. */
+    /** Ends an authorization attempt whose browser page is still open, whichever way the page
+     * was opened: someone can leave an Auth Tab without closing it, and it then sends no result
+     * until they do. The finalizer's guarded lock clears the exact pending record before any
+     * later App Link can consume it. A cancelled Auth Tab keeps its result slot until its
+     * result arrives, which is then discarded, so a new attempt meanwhile uses a Custom Tab. */
     suspend fun cancelPendingBrowserAuthorization(): Boolean {
         val attemptId = connectStateMutex.withLock {
             val pending = pendingOAuth
             val operation = connectInFlight
-            if (
-                pending == null ||
-                operation?.attemptId != pending.attemptId ||
-                !isCancellableBrowserLaunch(pending.launchKind)
-            ) {
+            if (pending == null || operation?.attemptId != pending.attemptId) {
                 null
             } else {
                 pending.attemptId
@@ -692,12 +686,7 @@ object GitHubConnectionCoordinator {
         val detached = connectStateMutex.withLock {
             val current = connectInFlight
             if (current == null || current.attemptId != attemptId) return@withLock null  // not mine to finish
-            if (
-                requirePendingBrowserAuthorization &&
-                (pendingOAuth?.let { it.attemptId == attemptId && isCancellableBrowserLaunch(it.launchKind) } != true)
-            ) {
-                return@withLock null
-            }
+            if (requirePendingBrowserAuthorization && pendingOAuth?.attemptId != attemptId) return@withLock null
             if (
                 requireNoPendingBrowserAuthorization &&
                 (pendingOAuth?.attemptId == attemptId || current.authorizationCodeReceived)
@@ -1563,9 +1552,6 @@ object GitHubConnectionCoordinator {
      * therefore the sole authority for whether they may complete a pending OAuth attempt. */
     internal fun authTabResultMayFinishAttempt(resolvedAttemptId: UUID, pendingAttemptId: UUID): Boolean =
         resolvedAttemptId == pendingAttemptId
-
-    internal fun isCancellableBrowserLaunch(kind: LaunchKind): Boolean =
-        kind == LaunchKind.CustomTab || kind == LaunchKind.ExternalBrowser
 
     /** Kept pure so the timeout's domain outcome remains covered without waiting twelve
      * minutes in a JVM test. Ownership is still enforced by [finishConnectOperation]. */
