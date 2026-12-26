@@ -454,3 +454,76 @@ TEST_CASE(
   REQUIRE_FALSE(out.has_value());
   REQUIRE(error.find("rate_limited:") != std::string::npos);
 }
+
+TEST_CASE("CloudClient says when and why a reply was cut short", "[cloud_client]") {
+  struct Case {
+    const char* kind;
+    const char* body;
+    const char* cut_short;
+  };
+  const Case cases[] = {
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[
+           {"type":"message","content":[{"type":"output_text","text":"half"}]}]})",
+       "length"},
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output_text":"half"})",
+       "filtered"},
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":null,"output_text":"half"})",
+       "other"},
+      {"generic_responses",
+       R"({"status":"completed","incomplete_details":null,"output_text":"half"})",
+       ""},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"length","message":{"content":"half"}}]})",
+       "length"},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"content_filter","message":{"content":"half"}}]})",
+       "filtered"},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"error","message":{"content":"half"}}]})",
+       "other"},
+      {"generic_chat", R"({"choices":[{"finish_reason":"stop","message":{"content":"half"}}]})", ""
+      },
+      {"mechatropic_messages",
+       R"({"stop_reason":"max_tokens","content":[{"type":"text","text":"half"}]})",
+       "length"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"model_context_window_exceeded","content":[{"type":"text","text":"half"}]})",
+       "length"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"refusal","content":[{"type":"text","text":"half"}]})",
+       "filtered"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"end_turn","content":[{"type":"text","text":"half"}]})",
+       ""},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"half"}]}}]})",
+       "length"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"SAFETY","content":{"parts":[{"text":"half"}]}}]})",
+       "filtered"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"OTHER","content":{"parts":[{"text":"half"}]}}]})",
+       "other"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"half"}]}}]})",
+       ""},
+  };
+  for (const auto& item : cases) {
+    CAPTURE(item.kind, item.body);
+    const auto parsed = holder::api::support::parse_cloud_response(item.kind, 200, item.body);
+    REQUIRE(parsed.text == "half");
+    CHECK(parsed.cut_short == item.cut_short);
+  }
+
+  // A reasoning model can use its whole allowance before it writes anything.
+  const auto silent = holder::api::support::parse_cloud_response(
+      "generic_responses",
+      200,
+      R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[]})"
+  );
+  CHECK_FALSE(silent.text.has_value());
+  CHECK(silent.error_code == "response_incomplete");
+}

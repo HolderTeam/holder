@@ -177,6 +177,8 @@ public class AiMessage : Object {
     public string? model { get; construct; }
     public string content { get; construct; }
     public int64 created_at { get; construct; }
+    // Why the service stopped before the reply was finished, or empty if it did not.
+    public string cut_short { get; construct; }
 
     public AiMessage(string message_id,
                      string thread_id,
@@ -185,7 +187,8 @@ public class AiMessage : Object {
                      string? provider,
                      string? model,
                      string content,
-                     int64 created_at) {
+                     int64 created_at,
+                     string cut_short = "") {
         Object(
             message_id: message_id,
             thread_id: thread_id,
@@ -194,7 +197,8 @@ public class AiMessage : Object {
             provider: provider,
             model: model,
             content: content,
-            created_at: created_at
+            created_at: created_at,
+            cut_short: cut_short
         );
     }
 }
