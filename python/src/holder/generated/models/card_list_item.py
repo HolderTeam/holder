@@ -27,6 +27,7 @@ class CardListItem:
         deleted_at (int | None): When the card was moved to the trash; null when it is not in the trash.
         child_count (int | Unset): The card's live children; present when asked for.
         content (str | Unset): The card's body; present when asked for.
+        revision (str | Unset):
     """
 
     card_id: str
@@ -40,6 +41,7 @@ class CardListItem:
     deleted_at: int | None
     child_count: int | Unset = UNSET
     content: str | Unset = UNSET
+    revision: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         card_id = self.card_id
@@ -66,6 +68,8 @@ class CardListItem:
 
         content = self.content
 
+        revision = self.revision
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -85,6 +89,8 @@ class CardListItem:
             field_dict["child_count"] = child_count
         if content is not UNSET:
             field_dict["content"] = content
+        if revision is not UNSET:
+            field_dict["revision"] = revision
 
         return field_dict
 
@@ -123,6 +129,8 @@ class CardListItem:
 
         content = d.pop("content", UNSET)
 
+        revision = d.pop("revision", UNSET)
+
         card_list_item = cls(
             card_id=card_id,
             project_id=project_id,
@@ -135,6 +143,7 @@ class CardListItem:
             deleted_at=deleted_at,
             child_count=child_count,
             content=content,
+            revision=revision,
         )
 
         return card_list_item

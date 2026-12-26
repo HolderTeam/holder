@@ -120,7 +120,7 @@ def remote(embedded, tmp_path, monkeypatch):
         root = Path(source.project["root_path"])
         git(root, "branch", "review", before)
         source.session.card_operations.update_card(
-            source.project_id, card["card_id"], {"content": "New upstream body"}
+            source.project_id, card["card_id"], {"content": "New upstream body", "overwrite": True}
         )
         project_id = source.project_id
         latest = source.revision
@@ -222,7 +222,7 @@ def test_clone_selected_branch_and_keep_private_edits(remote, tmp_path, monkeypa
         assert (
             cards.get_card(project_id, card_id)["content"] == "Captured body #research"
         )
-        cards.update_card(project_id, card_id, {"content": "Private edit"})
+        cards.update_card(project_id, card_id, {"content": "Private edit", "overwrite": True})
     assert git(bare, "rev-parse", "HEAD") == latest
     assert git(bare, "rev-parse", "review") == before
 
@@ -341,7 +341,7 @@ def test_publish_new_branch_then_fast_forward_after_reopening(remote, tmp_path):
 
     with reopen_workspace(destination) as work:
         work.session.card_operations.update_card(
-            project_id, card_id, {"content": "Publish this"}
+            project_id, card_id, {"content": "Publish this", "overwrite": True}
         )
         preview = work.preview_push(branch=branch)
         assert not preview.new_branch
@@ -425,7 +425,7 @@ def test_discard_keeps_remote_and_reports_work_lost(remote, tmp_path):
         published = work.push(branch="analysis")
         assert not work.preview_discard().has_unpublished_commits
         work.session.card_operations.update_card(
-            project_id, card_id, {"content": "Local only"}
+            project_id, card_id, {"content": "Local only", "overwrite": True}
         )
         (Path(work.project["root_path"]) / "draft.txt").touch()
         with pytest.raises(ValueError, match="confirm=True"):

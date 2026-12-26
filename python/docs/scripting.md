@@ -611,7 +611,9 @@ for card in cards:
 
 `.all()` makes a fresh, independent query. Objects also have `.refresh()`.
 Card bodies load when you read `card.content`. Explicit `.update(...)` writes
-changes; card attributes cannot be assigned directly. Moves and tag changes
+changes; card attributes cannot be assigned directly. `card.update(...)` merges
+changes made elsewhere since the card was read, and raises an `APIError` with
+status 409, saving nothing, when they clash. Moves and tag changes
 refresh the affected card, but other previously loaded listings still need `.refresh()`.
 A move may also change nearby siblings' sort keys. Iteration observes live
 data rather than a frozen snapshot.

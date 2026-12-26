@@ -119,6 +119,15 @@ class RecordingGitOps final : public holder::git::GitOps {
     last_thread = std::this_thread::get_id();
     return "unmerged local content";
   }
+  std::optional<std::string> read_blob(const std::string& oid_hex) override {
+    last_local_oid = oid_hex;
+    last_thread = std::this_thread::get_id();
+    return "a blob";
+  }
+  void keep_blob(const std::string& bytes) override {
+    last_name = bytes;
+    last_thread = std::this_thread::get_id();
+  }
 };
 
 } // namespace
@@ -222,6 +231,15 @@ TEST_CASE(
   CHECK(inner.last_path == std::filesystem::path("cards/x.md"));
   CHECK(inner.last_thread == worker);
   CHECK(blob == "unmerged local content");
+
+  inner.last_thread = {};
+  CHECK(git.read_blob("some-blob") == "a blob");
+  CHECK(inner.last_local_oid == "some-blob");
+  CHECK(inner.last_thread == worker);
+  inner.last_thread = {};
+  git.keep_blob("replaced");
+  CHECK(inner.last_name == "replaced");
+  CHECK(inner.last_thread == worker);
 }
 
 TEST_CASE("GitOps defaults leave credentials alone and report unsupported URL probes", "[git]") {

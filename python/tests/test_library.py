@@ -83,6 +83,7 @@ def card_payload(index=0, project_id="p-0", content=False):
         result["tags"] = []
         result["tag_occurrences"] = []
         result["removable_tags"] = []
+        result["revision"] = "a" * 40
     return result
 
 
@@ -614,7 +615,12 @@ def test_update_sends_only_what_changes_and_refreshes_after_write():
             return ok(project_payload())
         if request.method == "PATCH":
             # The daemon keeps what is left out, so the content is not sent back.
-            assert json.loads(request.content) == {"title": "Better"}
+            # The revision it was read at lets the daemon merge a change made since.
+            assert json.loads(request.content) == {
+                "title": "Better",
+                "base_revision": "a" * 40,
+                "overwrite": False,
+            }
             title = "Better"
             return ok({**card_payload(content=True), "title": title})
         return ok({**card_payload(content=True), "title": title})
@@ -629,6 +635,37 @@ def test_update_sends_only_what_changes_and_refreshes_after_write():
             card.update()
         with pytest.raises(TypeError):
             card.update(content=None)
+
+
+def test_title_update_of_a_listed_card_refuses_a_title_changed_elsewhere():
+    writes = []
+    title = "Card 0"
+
+    def respond(request):
+        if "/cards" not in request.url.path:
+            return ok(project_payload())
+        if request.method == "PATCH":
+            writes.append(json.loads(request.content))
+        elif request.url.path.endswith("/cards"):
+            return ok({"items": [card_payload()], "next_cursor": None})
+        return ok({**card_payload(content=True), "title": title})
+
+    with holder_for(respond) as h:
+        card = next(iter(h.projects.get("p-0").cards))
+        title = "Renamed elsewhere"
+        with pytest.raises(APIError) as clash:
+            card.update(title=card.title + "!")
+        assert clash.value.status == 409
+        assert writes == []
+        # Read again, the new title is there to build on.
+        card.refresh().update(title=card.title + "!")
+        assert writes == [
+            {
+                "title": "Renamed elsewhere!",
+                "base_revision": "a" * 40,
+                "overwrite": False,
+            }
+        ]
 
 
 def test_content_only_update_preserves_omitted_title():

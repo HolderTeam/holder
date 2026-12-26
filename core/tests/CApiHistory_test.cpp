@@ -13,6 +13,9 @@
 #include <set>
 #include <string>
 
+// These tests replace a card's text without a base revision.
+static const bool kOverwrite = true;
+
 namespace {
 
 struct HistoryFixture {
@@ -74,6 +77,7 @@ struct HistoryFixture {
 
   void edit() {
     holder_card_update update{};
+    update.overwrite = &kOverwrite;
     update.title = "Revised title";
     update.content = "Revised body\n";
     const holder_card* result = nullptr;
@@ -731,6 +735,7 @@ TEST_CASE(
   HistoryFixture f;
   const std::string body(2 * 1024 * 1024, 'x');
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.content = body.c_str();
   const holder_card* card = nullptr;
   REQUIRE(

@@ -28,6 +28,9 @@
 #include <string>
 #include <vector>
 
+// These tests replace a card's text without a base revision.
+static const bool kOverwrite = true;
+
 namespace {
 struct Host {
   std::filesystem::path dir = holder::test::make_temp_dir();
@@ -172,6 +175,7 @@ TEST_CASE(
     );
   } else {
     holder_card_update update{};
+    update.overwrite = &kOverwrite;
     update.parent_card_id = {HOLDER_SET, target.c_str()};
     host.failed(
         holder_update_card(

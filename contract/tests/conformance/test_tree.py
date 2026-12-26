@@ -208,7 +208,7 @@ def test_card_neighbours_follow_sibling_and_edit_order(transport):
 
     # Edited a second later than the rest, A is the newest card and nothing is newer.
     time.sleep(1.1)
-    transport.call("update_card", project_id=project, card_id=a, update={"title": "A, edited"})
+    transport.call("update_card", project_id=project, card_id=a, update={"title": "A, edited", "overwrite": True})
     assert around(a)["newer"] is None
     assert around(a)["older"] in {b, c, child}
     assert all(around(card)["newer"] is not None for card in (b, c, child))

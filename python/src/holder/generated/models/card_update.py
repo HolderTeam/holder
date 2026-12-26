@@ -21,6 +21,10 @@ class CardUpdate:
         parent_card_id (None | str | Unset): The card's new parent; null makes it a root card.
         sort_key (float | Unset): The card's new place among its siblings.
         updated_at (int | Unset): When the card was changed, for imports; omit for now.
+        base_revision (str | Unset):
+        overwrite (bool | Unset): Replace the title and content whatever they are now, losing any change made since they
+            were read. Not with
+            base_revision. Default: False.
     """
 
     title: str | Unset = UNSET
@@ -28,6 +32,8 @@ class CardUpdate:
     parent_card_id: None | str | Unset = UNSET
     sort_key: float | Unset = UNSET
     updated_at: int | Unset = UNSET
+    base_revision: str | Unset = UNSET
+    overwrite: bool | Unset = False
 
     def to_dict(self) -> dict[str, Any]:
         title = self.title
@@ -44,6 +50,10 @@ class CardUpdate:
 
         updated_at = self.updated_at
 
+        base_revision = self.base_revision
+
+        overwrite = self.overwrite
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update({})
@@ -57,6 +67,10 @@ class CardUpdate:
             field_dict["sort_key"] = sort_key
         if updated_at is not UNSET:
             field_dict["updated_at"] = updated_at
+        if base_revision is not UNSET:
+            field_dict["base_revision"] = base_revision
+        if overwrite is not UNSET:
+            field_dict["overwrite"] = overwrite
 
         return field_dict
 
@@ -80,12 +94,18 @@ class CardUpdate:
 
         updated_at = d.pop("updated_at", UNSET)
 
+        base_revision = d.pop("base_revision", UNSET)
+
+        overwrite = d.pop("overwrite", UNSET)
+
         card_update = cls(
             title=title,
             content=content,
             parent_card_id=parent_card_id,
             sort_key=sort_key,
             updated_at=updated_at,
+            base_revision=base_revision,
+            overwrite=overwrite,
         )
 
         return card_update

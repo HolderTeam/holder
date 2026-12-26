@@ -473,7 +473,7 @@ TEST_CASE("Corrupt encrypted card content is reported without rewriting it", "[c
     CAPTURE(target);
     http::request<http::string_body> req{method, target, 11};
     if (method == http::verb::patch) {
-      req.body() = R"({"content":"replacement"})";
+      req.body() = R"({"content":"replacement","overwrite":true})";
       req.prepare_payload();
     }
     http::response<http::string_body> res;

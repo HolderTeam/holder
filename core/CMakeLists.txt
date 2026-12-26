@@ -245,6 +245,7 @@ set(HOLDER_CORE_SOURCES
   src/text/HtmlEntityData.cpp
   src/text/Keyphrases.cpp
   src/text/VocabularyMatch.cpp
+  src/text/MergeLines.cpp
   src/text/Stem.cpp
   src/text/StopwordData.cpp
   src/text/Stopwords.cpp

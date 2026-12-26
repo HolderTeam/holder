@@ -86,6 +86,10 @@ def title_key(title: str) -> bytes:
     return key[:end]
 
 
+def without_revision(card: dict) -> dict:
+    return {name: value for name, value in card.items() if name != "revision"}
+
+
 ORDER_KEYS = {
     "card_id_asc": (lambda c: c["card_id"], False),
     "updated_desc": (lambda c: (c["updated_at"], c["card_id"]), True),
@@ -179,6 +183,7 @@ class Cards(RuleBasedStateMachine):
         self.projects = list(self.project_records)
         self.cards: dict[str, dict] = {}  # every card created, by ID, as the model expects it
         self.deleted: set[str] = set()
+        self.revisions: dict[str, tuple] = {}  # each revision seen: its card, title and content
         self.cursors: dict[str, tuple] = {}  # each cursor handed out: its query and the key it stops at
         self.links: dict[str, list[dict]] = {}  # each card's links, by its ID
         self.milestones: dict[str, list[dict]] = {}  # each card's milestones, by its ID, in the order made
@@ -366,7 +371,7 @@ class Cards(RuleBasedStateMachine):
         if metadata is not None:
             self.conforms("get_card_metadata", metadata)
             assert metadata == {key: value for key, value in self.cards[card_id].items()
-                                if key not in {"content", "tags", "tag_occurrences", "removable_tags"}}
+                                if key not in {"content", "revision", "tags", "tag_occurrences", "removable_tags"}}
 
     @rule(data=st.data())
     def list_cards(self, data):
@@ -393,6 +398,13 @@ class Cards(RuleBasedStateMachine):
         event(f"paged through {min(len(seen), 5)}{'+' if len(seen) >= 5 else ''} cards")
 
     # ---- the hierarchy ------------------------------------------------------------------------
+
+    def revision(self, card_id: str) -> str:
+        """The card's revision now, or any for a card that can't be read."""
+        if card_id not in self.cards or card_id in self.deleted:
+            return "0" * 40
+        card = self.cards[card_id]
+        return self.core.call("get_card", project_id=card["project_id"], card_id=card_id)["revision"]
 
     def under(self, card_id: str | None, ancestor: str) -> bool:
         """Whether card_id is ancestor or one of its descendants."""
@@ -440,6 +452,16 @@ class Cards(RuleBasedStateMachine):
         update = data.draw(self.values().record("CardUpdate"))
         parent = update.get("parent_card_id", ...)
         kinds = set()
+        # Mostly from the card as it is; test_card_revisions.py covers older revisions and merging.
+        update.pop("base_revision", None)
+        update.pop("overwrite", None)
+        based = data.draw(st.sampled_from(["current", "current", "overwrite", "neither", "both"]))
+        if based in ("current", "both"):
+            update["base_revision"] = self.revision(card_id)
+        if based in ("overwrite", "both"):
+            update["overwrite"] = True
+        if based == "both" or (based == "neither" and ("title" in update or "content" in update)):
+            kinds.add("InvalidArgument")
         new_parent = parent not in (..., None)
         if not self.is_live(card_id, project) or (new_parent and not self.is_live(parent, project)):
             kinds.add("NotFound")
@@ -1441,7 +1463,12 @@ class Cards(RuleBasedStateMachine):
     @invariant()
     def cards_are_where_the_model_says(self):
         for card in self.live():
-            assert self.core.call("get_card", project_id=card["project_id"], card_id=card["card_id"]) == card
+            current = self.core.call("get_card", project_id=card["project_id"], card_id=card["card_id"])
+            assert without_revision(current) == without_revision(card)
+            # Its links and milestones are in its file too, so they change its revision.
+            card["revision"] = current["revision"]
+            text = (current["card_id"], current["title"], current["content"])
+            assert self.revisions.setdefault(current["revision"], text) == text, "one revision, two texts"
 
     # ---- list_cards ---------------------------------------------------------------------------
 
@@ -1485,7 +1512,11 @@ class Cards(RuleBasedStateMachine):
             if arguments.get("include_child_count", False):
                 item["child_count"] = sum(1 for c in self.live() if c["parent_card_id"] == card["card_id"])
             expected.append(item)
-        assert page["items"] == expected
+        for item in page["items"]:
+            assert ("revision" in item) == include_content
+            if include_content:
+                assert item["revision"] == self.revision(item["card_id"])
+        assert [without_revision(item) for item in page["items"]] == expected
         assert (page["next_cursor"] is not None) == (len(matching) > limit)
         if page["next_cursor"] is not None:
             self.cursors[page["next_cursor"]] = (query, ORDER_KEYS[order][0](matching[limit - 1]))
@@ -1554,7 +1585,7 @@ def test_text_that_is_not_utf8_is_rejected_over_http(text):
 
 CARD = {"card_id": "c1", "project_id": "p1", "title": "A card", "rel_path": "a-card.md", "parent_card_id": None,
         "sort_key": 1.5, "created_at": 1700000000, "updated_at": 1700000000, "deleted_at": None,
-        "content": "#idea", "tags": ["idea"], "tag_occurrences": [{"tag": "idea", "byte_start": 0, "byte_end": 5}],
+        "content": "#idea", "revision": "0" * 40, "tags": ["idea"], "tag_occurrences": [{"tag": "idea", "byte_start": 0, "byte_end": 5}],
         "removable_tags": []}
 
 

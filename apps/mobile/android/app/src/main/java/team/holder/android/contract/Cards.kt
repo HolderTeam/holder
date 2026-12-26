@@ -93,6 +93,8 @@ data class Card(
     val deletedAt: Long? = null,
     /** The card's body. */
     val content: String,
+    /** Which saved state of the card this is. Send it as base_revision when changing the title or content. */
+    val revision: String,
     /** The card's normalized tags: those Holder keeps with the card, and those written in its content. */
     val tags: List<String>,
     /** Each tag written in the content, in order. */
@@ -209,6 +211,8 @@ data class CardListItem(
     val childCount: Int? = null,
     /** The card's body; present when asked for. */
     val content: String? = null,
+    /** The revision the content came from; present with it. */
+    val revision: String? = null,
 )
 
 /** A tag and how many of a project's live cards carry it. */
@@ -271,6 +275,10 @@ data class CardUpdate(
     val sortKey: Double? = null,
     /** When the card was changed, for imports; omit for now. */
     val updatedAt: Long? = null,
+    /** The revision the new title or content was written from. Required to change either, unless overwrite is true. */
+    val baseRevision: String? = null,
+    /** Replace the title and content whatever they are now, losing any change made since they were read. Not with base_revision. */
+    val overwrite: Boolean = false,
 )
 
 /** Where to move a card, relative to another card or among its siblings. */
@@ -395,6 +403,11 @@ object Cards {
      * content are written first, then the parent and place, each as its own change in the project's history. A card
      * in the trash or in another project is not found, and neither is a new parent that does not exist or is in the
      * trash; a parent under the card itself is an InvalidMove.
+     *
+     * A new title or content needs base_revision, the revision it was written from. When the card has changed since,
+     * both changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to
+     * the same lines or lines next to each other, two different new titles, and a revision Holder can't find are a
+     * Conflict, and nothing is saved: read the card again and redo the change.
      */
     external fun updateCard(
         contextHandle: Long,

@@ -38,12 +38,12 @@ def test_a_locked_project_refuses_changes_until_its_locks_are_cleared(transport)
     lock.touch()
 
     with pytest.raises(OperationError) as locked:
-        transport.call("update_card", project_id=project, card_id=card, update={"content": "After"})
+        transport.call("update_card", project_id=project, card_id=card, update={"content": "After", "overwrite": True})
     assert locked.value.kind == "RepositoryLocked"
     assert "Before" in transport.call("get_card", project_id=project, card_id=card)["content"]
 
     assert transport.call("clear_git_locks", project_id=project) == {"removed": ["index.lock"]}
     assert not lock.exists()
-    transport.call("update_card", project_id=project, card_id=card, update={"content": "After"})
+    transport.call("update_card", project_id=project, card_id=card, update={"content": "After", "overwrite": True})
     assert "After" in transport.call("get_card", project_id=project, card_id=card)["content"]
     assert transport.call("clear_git_locks", project_id=project) == {"removed": []}

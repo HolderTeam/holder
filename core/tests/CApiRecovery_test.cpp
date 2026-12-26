@@ -25,6 +25,9 @@
 #include <optional>
 #include <string>
 
+// These tests replace a card's text without a base revision.
+static const bool kOverwrite = true;
+
 namespace {
 
 // A recovery token the privacy layer made, as the recovery.key message a device would send.
@@ -340,6 +343,7 @@ TEST_CASE(
   f.restore();
   const auto edit = [&](holder_context* context, const char* content) {
     holder_card_update update{};
+    update.overwrite = &kOverwrite;
     update.content = content;
     const holder_card* result = nullptr;
     REQUIRE(
@@ -839,6 +843,7 @@ TEST_CASE("Generated explicit sync pulls and pushes through a local remote", "[c
   f.push();
   f.restore();
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.content = "Edited on the restored device";
   const holder_card* card = nullptr;
   REQUIRE(

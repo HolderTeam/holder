@@ -344,7 +344,11 @@ def test_patch_preserves_omitted_and_explicit_null_fields():
     def respond(request):
         assert request.method == "PATCH"
         assert request.url.raw_path == b"/projects/project%2Fone/cards/card%2Fone"
-        assert json.loads(request.content) == {"updated_at": 123, "parent_card_id": None}
+        assert json.loads(request.content) == {
+            "updated_at": 123,
+            "parent_card_id": None,
+            "overwrite": False,
+        }
         return httpx.Response(
             401, json={"ok": False, "error": {"code": "auth", "message": "auth"}}
         )

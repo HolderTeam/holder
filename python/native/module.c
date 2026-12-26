@@ -181,7 +181,8 @@ full_card_record(const holder_card *card)
     }
     const int result = PyDict_SetItemString(record, "tag_occurrences", occurrences);
     Py_DECREF(occurrences);
-    if (result < 0 || put_string_list(record, "tags", card->tags) < 0 ||
+    if (result < 0 || put_text(record, "revision", card->revision) < 0 ||
+        put_string_list(record, "tags", card->tags) < 0 ||
         put_string_list(record, "removable_tags", card->removable_tags) < 0) {
         Py_DECREF(record);
         return NULL;
@@ -3605,6 +3606,7 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
             card->updated_at, card->deleted_at, include_content ? card->content : NULL);
         if (record == NULL ||
             (card->child_count != NULL && put_int64(record, "child_count", *card->child_count) < 0) ||
+            (card->revision != NULL && put_text(record, "revision", card->revision) < 0) ||
             PyList_Append(cards, record) < 0) {
             Py_XDECREF(record);
             Py_DECREF(cards);
@@ -3664,52 +3666,6 @@ Context_get_card_content(ContextObject *self, PyObject *args, PyObject *kwargs)
 }
 
 static PyObject *
-Context_update_card(ContextObject *self, PyObject *args, PyObject *kwargs)
-{
-    const char *project_id = NULL;
-    const char *card_id = NULL;
-    const char *content = NULL;
-    const char *title = NULL;
-    static char *keywords[] = {"project_id", "card_id", "content", "title", NULL};
-
-    if (!PyArg_ParseTupleAndKeywords(
-            args,
-            kwargs,
-            "sss|z:update_card",
-            keywords,
-            &project_id,
-            &card_id,
-            &content,
-            &title)) {
-        return NULL;
-    }
-    if (!ensure_context_open(self)) {
-        return NULL;
-    }
-
-    holder_card_update update = {0};
-    update.content = content;
-    update.title = title;
-    holder_arena *arena = holder_arena_new();
-    if (arena == NULL) return PyErr_NoMemory();
-    const holder_card *card = NULL;
-    holder_error *error = NULL;
-    const int result = holder_update_card(self->context, project_id, card_id,
-                                          &update, arena, &card, &error);
-    if (result != HOLDER_OK) {
-        raise_holder_error(self, result, error);
-        holder_arena_free(arena);
-        return NULL;
-    }
-    holder_error_destroy(error);
-    PyObject *record = card_record(card->card_id, card->project_id, card->title,
-        card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
-        card->updated_at, card->deleted_at, NULL);
-    holder_arena_free(arena);
-    return record;
-}
-
-static PyObject *
 Context_get_live_card(ContextObject *self, PyObject *args)
 {
     const char *project_id;
@@ -3742,11 +3698,14 @@ Context_patch_card(ContextObject *self, PyObject *args, PyObject *kwargs)
     const char *parent = NULL;
     double sort_key = 0;
     long long timestamp = 0;
+    int overwrite_flag = 0;
     static char *keywords[] = {
-        "project_id", "card_id", "title", "content", "parent_card_id", "sort_key", "updated_at", NULL
+        "project_id", "card_id", "title", "content", "parent_card_id", "sort_key", "updated_at",
+        "base_revision", "overwrite", NULL
     };
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$sszdL:patch_card", keywords,
-        &project_id, &card_id, &update.title, &update.content, &parent, &sort_key, &timestamp) ||
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$sszdLsp:patch_card", keywords,
+        &project_id, &card_id, &update.title, &update.content, &parent, &sort_key, &timestamp,
+        &update.base_revision, &overwrite_flag) ||
         !ensure_context_open(self)) return NULL;
 
     if (kwargs != NULL && PyDict_GetItemString(kwargs, "parent_card_id") != NULL) {
@@ -3760,6 +3719,9 @@ Context_patch_card(ContextObject *self, PyObject *args, PyObject *kwargs)
     if (kwargs != NULL && PyDict_GetItemString(kwargs, "updated_at") != NULL) {
         update.updated_at = &updated_at;
     }
+
+    const bool overwrite = overwrite_flag != 0;
+    update.overwrite = &overwrite;
 
     holder_arena *arena = holder_arena_new();
     if (arena == NULL) return PyErr_NoMemory();
@@ -3959,8 +3921,6 @@ static PyMethodDef Context_methods[] = {
      "Update only the supplied fields of a live card."},
     {"get_card_content", PyCFunction_CAST(Context_get_card_content),
      METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Return a card's Markdown body.")},
-    {"update_card", PyCFunction_CAST(Context_update_card),
-     METH_VARARGS | METH_KEYWORDS, PyDoc_STR("Replace a card's content and optionally title.")},
     {NULL, NULL, 0, NULL}
 };
 

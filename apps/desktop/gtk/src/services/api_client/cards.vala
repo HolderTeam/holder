@@ -571,6 +571,9 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         body.add_string_value(content);
         body.set_member_name("updated_at");
         body.add_int_value(updated_at);
+        // TODO(#944): send the revision the text was written from instead.
+        body.set_member_name("overwrite");
+        body.add_boolean_value(true);
         body.end_object();
 
         yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact

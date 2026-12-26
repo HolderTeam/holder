@@ -142,9 +142,10 @@ CardOptions parse_card_options(int argc, char* argv[]) {
   return options;
 }
 
-// An update leaves out what it keeps, so only the content is sent.
-nlohmann::json card_update_body(const std::string& content) {
-  return {{"content", content}};
+// An update leaves out what it keeps, so only the content is sent, with the revision of the card it
+// was written from: a change made since is merged, not lost.
+nlohmann::json card_update_body(const std::string& content, const nlohmann::json& read) {
+  return {{"content", content}, {"base_revision", read.at("revision")}};
 } // LCOV_EXCL_LINE
 
 std::string shell_quote(const std::string& value) {
@@ -433,12 +434,17 @@ int command_edit(const holder::core::Paths& paths, int argc, char* argv[]) {
       return 0;
     }
 
-    (void)card_api_request(
-        paths,
-        boost::beast::http::verb::patch,
-        card_api_path(current_project_id, card_id),
-        card_update_body(edited_content)
-    );
+    try {
+      (void)card_api_request(
+          paths,
+          boost::beast::http::verb::patch,
+          card_api_path(current_project_id, card_id),
+          card_update_body(edited_content, data)
+      );
+    } catch (const std::exception&) {
+      std::cerr << "The card was not saved. Your text is in " << temp_path.string() << "\n";
+      throw;
+    }
     remove_temp_file(temp_path);
     std::cout << "Updated card: " << display_card_id(card_id) << "\n";
     return 0;
@@ -521,7 +527,7 @@ int command_append(const holder::core::Paths& paths, int argc, char* argv[]) {
         paths,
         boost::beast::http::verb::patch,
         card_api_path(current_project_id, card_id),
-        card_update_body(content)
+        card_update_body(content, data)
     );
     std::cout << "Appended to card: " << display_card_id(card_id) << "\n";
     return 0;
