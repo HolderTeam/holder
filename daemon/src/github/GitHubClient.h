@@ -2,6 +2,7 @@
 // Holder on Android gives their devices.
 #pragma once
 
+#include "git/GitHubAccount.h"
 #include "github/GitHubTransport.h"
 
 #include <cstdint>

@@ -4753,6 +4753,13 @@ int holder_configure_git_home(const char* path, holder_error** out_error) {
   });
 }
 
+int holder_configure_git_certificates(const char* path, holder_error** out_error) {
+  return run_guarded(out_error, [&] {
+    const auto path_value = text(path, "path", 1, SIZE_MAX);
+    contract::configure_git_certificates(path_value);
+  });
+}
+
 int holder_context_open(
     const char* data_dir,
     const char* schema_sql,

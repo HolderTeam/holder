@@ -304,6 +304,7 @@ preview_pdf_extraction save_pdf_extraction_preview discard_pdf_extraction_previe
 """,
     "Add live ABI evidence for initialization, teardown, errors or host callback ownership as applicable.": """
 version register_time_zone_provider register_keyring_provider register_storage_provider configure_git_home
+configure_git_certificates
 context_open context_destroy error_message error_destroy
 """,
     "Exercise rebuild and repair on a damaged or stale index while checking durable project data.": """

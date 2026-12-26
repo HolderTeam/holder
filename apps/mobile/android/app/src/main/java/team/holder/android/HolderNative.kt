@@ -706,6 +706,7 @@ object HolderNative {
             // Core divides Chinese, Japanese and Thai into words only with ICU's dictionaries.
             team.holder.android.text.AndroidTextSegmenter.register()
             registerUserWork()
+            team.holder.android.git.TrustedCertificates.register(context)
             // Before the store opens, as opening it can commit: each change names who made it.
             team.holder.android.git.github.GitHubGitSignIn.register(context)
             // WorkManager can open the store in a fresh process before any Activity starts.

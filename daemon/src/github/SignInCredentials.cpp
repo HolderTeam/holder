@@ -7,9 +7,9 @@
 namespace holder::github {
 namespace {
 
-class SignedInAccount final : public git::GitHubAccount {
+class SyncAccount final : public git::GitHubAccount {
  public:
-  explicit SignedInAccount(GitHubSignIn& sign_in)
+  explicit SyncAccount(GitHubSignIn& sign_in)
       : sign_in_(sign_in) {}
 
   std::optional<std::string> access_token() override {
@@ -39,14 +39,14 @@ std::shared_ptr<git::GitCredentialProvider> sign_in_credentials(
     GitHubSignIn& sign_in,
     std::shared_ptr<git::GitCredentialProvider> others
 ) {
-  return git::github_credentials(std::make_shared<SignedInAccount>(sign_in), std::move(others));
+  return git::github_credentials(std::make_shared<SyncAccount>(sign_in), std::move(others));
 }
 
 std::optional<git::CommitAuthor> signed_in_author(
     GitHubSignIn& sign_in,
     const std::string& remote_url
 ) {
-  SignedInAccount account(sign_in);
+  SyncAccount account(sign_in);
   return git::github_author(account, remote_url);
 }
 

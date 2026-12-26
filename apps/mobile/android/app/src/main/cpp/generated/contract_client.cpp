@@ -5970,6 +5970,18 @@ Java_team_holder_android_contract_Runtime_configureGitHome(JNIEnv* env, jobject,
   if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Runtime_configureGitCertificates(JNIEnv* env, jobject, jstring a_path) {
+  Keep keep;
+  const char* p_path = nullptr;
+  if (!c_text(env, a_path, keep, p_path)) return ;
+  holder_error* error = nullptr;
+  const int status = holder_configure_git_certificates(
+      p_path,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_team_holder_android_contract_Runtime_contextOpen(JNIEnv* env, jobject, jstring a_data_dir, jstring a_schema_sql) {
   Keep keep;
