@@ -8,13 +8,15 @@
 #include "llm/ExecutorRunnerClient.h"
 
 #include <atomic>
+#include <future>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace {
 
-class RecordingRunnerClient final : public holder::llm::RunnerClient {
+class RecordingRunnerClient : public holder::llm::RunnerClient {
  public:
   std::atomic<int> background_probe_calls{0};
   std::atomic<int> status_calls{0};
@@ -161,4 +163,36 @@ TEST_CASE("ExecutorRunnerClient handles null inner client safely", "[llm][execut
       &error
   ));
   REQUIRE(error == "unchanged");
+}
+
+TEST_CASE("A queued probe keeps its runner client alive", "[llm][executor]") {
+  struct ProbedClient final : RecordingRunnerClient {
+    ProbedClient(std::atomic<int>& probes, std::atomic<bool>& destroyed)
+        : probes_(probes),
+          destroyed_(destroyed) {}
+    ~ProbedClient() override { destroyed_ = true; }
+    void start_background_probe() override { ++probes_; }
+    std::atomic<int>& probes_;
+    std::atomic<bool>& destroyed_;
+  };
+  std::atomic<int> probes{0};
+  std::atomic<bool> destroyed{false};
+  holder::core::SerialExecutor executor("runner-executor-lifetime-test");
+  std::promise<void> go;
+  executor.submit([ready = go.get_future().share()] {
+    ready.wait();
+  });
+
+  auto client = std::make_unique<holder::llm::ExecutorRunnerClient>(
+      std::make_unique<ProbedClient>(probes, destroyed),
+      executor
+  );
+  client->start_background_probe();
+  client.reset();
+  REQUIRE_FALSE(destroyed);
+
+  go.set_value();
+  executor.stop();
+  CHECK(probes == 1);
+  CHECK(destroyed);
 }

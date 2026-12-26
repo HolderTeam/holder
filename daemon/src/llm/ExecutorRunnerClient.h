@@ -35,7 +35,8 @@ class ExecutorRunnerClient final : public RunnerClient {
   ) override;
 
  private:
-  std::unique_ptr<RunnerClient> owned_inner_;
+  // Shared with a queued probe, which can outlive this client. Null if the client is not ours.
+  std::shared_ptr<RunnerClient> owned_inner_;
   RunnerClient* inner_ = nullptr;
   const holder::core::SerialExecutor& executor_;
 };
