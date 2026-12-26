@@ -353,7 +353,8 @@ public class ApiParsersAi { // LCOV_EXCL_LINE: declaration-only coverage artifac
                 item.has_member("enabled") ? item.get_boolean_member("enabled") : false,
                 item.has_member("configured") ? item.get_boolean_member("configured") : false,
                 ApiParsersCommon.string_member_or_empty(item, "setup_url"),
-                ApiParsersCommon.string_member_or_empty(item, "docs_url")
+                ApiParsersCommon.string_member_or_empty(item, "docs_url"),
+                ApiParsersCommon.string_member_or_empty(item, "api_key_hint")
             ));
         }
 

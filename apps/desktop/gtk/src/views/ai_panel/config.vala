@@ -744,6 +744,12 @@ public class AiConfigPanelView : Object {
             remove_provider_key.begin(provider_id);
         }));
         row.append(key_entry);
+        if (provider.api_key_hint.length > 0) {
+            var hint = new Gtk.Label(provider.api_key_hint) { xalign = 0.0f, wrap = true };
+            hint.add_css_class("caption");
+            hint.add_css_class("dim-label");
+            row.append(hint);
+        }
         row.append(NarrowLayout.wrapping_row({ save_btn, remove_btn }));
 
         var enabled_label = new Gtk.Label("Enabled");

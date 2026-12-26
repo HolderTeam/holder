@@ -340,7 +340,7 @@ private void test_parse_ai_runtime_providers_and_local_model_config_paths() {
     Gee.ArrayList<HolderLinux.AiRuntimeProvider> providers;
     try {
         providers = HolderLinux.ApiParsersAi.parse_ai_runtime_providers(parse_json_object(
-            "{\"data\":{\"providers\":[{\"id\":\"switchyard\",\"display_name\":\"Switchyard\",\"enabled\":true,\"configured\":false,\"setup_url\":\"s\",\"docs_url\":\"d\"}]}}"
+            "{\"data\":{\"providers\":[{\"id\":\"switchyard\",\"display_name\":\"Switchyard\",\"enabled\":true,\"configured\":false,\"setup_url\":\"s\",\"docs_url\":\"d\",\"api_key_hint\":\"h\"}]}}"
         ));
     } catch (Error e) {
         assert_not_reached();
@@ -348,6 +348,7 @@ private void test_parse_ai_runtime_providers_and_local_model_config_paths() {
     assert(providers.size == 1);
     assert(providers[0].id == "switchyard");
     assert(providers[0].display_name == "Switchyard");
+    assert(providers[0].api_key_hint == "h");
 
     bool got_missing_data = false;
     try {

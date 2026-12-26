@@ -235,20 +235,24 @@ public class AiRuntimeProvider : Object {
     public bool configured { get; construct; }
     public string setup_url { get; construct; }
     public string docs_url { get; construct; }
+    // Something to know before saving a key, or empty.
+    public string api_key_hint { get; construct; }
 
     public AiRuntimeProvider(string id,
                              string display_name,
                              bool enabled,
                              bool configured,
                              string setup_url,
-                             string docs_url) {
+                             string docs_url,
+                             string api_key_hint = "") {
         Object(
             id: id,
             display_name: display_name,
             enabled: enabled,
             configured: configured,
             setup_url: setup_url,
-            docs_url: docs_url
+            docs_url: docs_url,
+            api_key_hint: api_key_hint
         );
     }
 }

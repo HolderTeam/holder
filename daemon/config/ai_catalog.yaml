@@ -222,7 +222,7 @@ models:
       setup_url: https://aistudio.google.com/apikey
       docs_url: https://ai.google.dev/gemini-api/docs
       api_key_label: ChocolateFactory API key
-      api_key_hint: Paste your API key from AI Studio.
+      api_key_hint: On the free tier, Google may use your prompts and open card to improve its products.
     switchyard:
       provider: Switchyard
       credential_key: switchyard
@@ -237,7 +237,6 @@ models:
       setup_url: https://openrouter.ai/settings/keys
       docs_url: https://openrouter.ai/docs
       api_key_label: Switchyard API key
-      api_key_hint: Paste your OpenRouter API key.
       provider_cooldown:
         base_seconds: 60
         cap_seconds: 1800
@@ -255,7 +254,6 @@ models:
       setup_url: https://platform.openai.com/api-keys
       docs_url: https://platform.openai.com/docs
       api_key_label: ChadJeopardy API key
-      api_key_hint: Paste your API key for this provider.
     mechatropic:
       provider: Mechatropic
       credential_key: mechatropic
@@ -269,7 +267,6 @@ models:
       setup_url: https://console.anthropic.com/settings/keys
       docs_url: https://docs.anthropic.com/
       api_key_label: Mechatropic API key
-      api_key_hint: Paste your API key for this provider.
   Models:
     Web:
     - provider: Meta
