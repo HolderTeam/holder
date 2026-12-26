@@ -84,6 +84,10 @@ NATIVE = {
         "C", "core/tests/SimilarCards_test.cpp",
         "Find cards sharing telling words, in a large project and in Chinese, giving way to saves",
     ),
+    "merge_text": (
+        "C", "core/tests/CardMerge_test.cpp",
+        "Keep edits to different lines, and refuse edits to the same or neighbouring ones",
+    ),
     "extract_keyphrases": (
         "C", "core/tests/Keyphrases_test.cpp",
         "Weigh Markdown's headings, emphasis and links, leave out code and autolinks, and point spans into the source",
@@ -562,6 +566,21 @@ SCENARIOS = (
     *(("test_keyphrases", f"test_keyphrases_match_the_reference_for_each_example[{{transport}}-{name}]",
        f"Match the Python reference for {name}", ("C", "HTTP"), ("extract_keyphrases", "tokenize"))
       for name in sorted(path.name for path in TEXTS.glob("*.txt"))),
+    *(("test_card_revisions", f"{name}[{{transport}}]", behaviour, ("C", "HTTP"), operations)
+      for name, behaviour, operations in (
+          ("test_a_revision_is_the_file_s_git_blob", "A revision is the Git blob ID of the card's file",
+           ("get_card", "update_card")),
+          ("test_changes_to_different_parts_are_merged", "Merge changes to different parts of a card",
+           ("update_card",)),
+          ("test_clashing_changes_are_refused", "Refuse clashing changes and save nothing", ("update_card",)),
+          ("test_an_unchecked_save_has_to_be_asked_for", "Replace a card's text unchecked only when asked",
+           ("update_card",)),
+          ("test_a_revision_of_anything_else_is_refused", "Refuse a revision the card never had", ("update_card",)),
+          ("test_a_file_edited_outside_holder_is_merged_too", "Merge with a file edited outside Holder",
+           ("get_card", "update_card")),
+          ("test_merge_text_keeps_an_editor_s_typing", "Merge an editor's text with the text a save returned",
+           ("merge_text", "update_card")),
+      )),
     ("test_keyphrases", "test_keyphrases_match_the_reference_for_generated_texts[{transport}]",
      "Match the Python reference for generated texts, limits and lengths", ("C", "HTTP"),
      ("extract_keyphrases", "tokenize")),

@@ -137,6 +137,11 @@ class GitOps {
   ) {
     throw std::runtime_error("Historical blob reads are not supported by this Git adapter.");
   } // LCOV_EXCL_STOP
+  virtual std::optional<std::string> read_blob(const std::string&) { // LCOV_EXCL_START
+    throw std::runtime_error("Blob reads are not supported by this Git adapter.");
+  } // LCOV_EXCL_STOP
+  // GitRepo::keep_blob. An adapter that keeps none only makes older revisions unreadable.
+  virtual void keep_blob(const std::string&) {}
   virtual std::filesystem::path repo_dir() const = 0;
 
  private:
@@ -188,6 +193,10 @@ class RealGitOps final : public GitOps {
       const std::string& commit_oid_hex,
       const std::filesystem::path& relative_path
   ) override;
+  std::optional<std::string> read_blob(const std::string& oid_hex) override {
+    return repo_.read_blob(oid_hex);
+  }
+  void keep_blob(const std::string& bytes) override { repo_.keep_blob(bytes); }
 
  private:
   GitRepo repo_;

@@ -296,6 +296,7 @@ TEST_CASE("Recovery capture stops before reading cards beyond its budget", "[rec
   Host host;
   const auto later = host.card("Later in the export");
   contract::CardUpdate backdate;
+  backdate.overwrite = true;
   backdate.title = "Older card";
   backdate.updated_at = 1000;
   contract::update_card(host.context, host.project_id, later, backdate);
@@ -347,6 +348,7 @@ TEST_CASE("A captured recovery snapshot is bounded and restores independently", 
   );
 
   contract::CardUpdate update;
+  update.overwrite = true;
   update.content = "Later edit";
   contract::update_card(host.context, host.project_id, source, update);
 

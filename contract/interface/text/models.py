@@ -116,6 +116,24 @@ type TextFormat = Literal["plain", "markdown"]
 bare links, as cards are written."""
 
 
+class MergeTextRequest(Record):
+    """Two edits of one text, and the text both started from."""
+
+    base: str
+    """The text both edits started from."""
+    mine: str
+    """One edit."""
+    theirs: str
+    """The other edit."""
+
+
+class MergedText(Record):
+    """Two edits of one text, merged."""
+
+    text: str | None
+    """The text with both edits; null when they clash, changing the same lines or lines next to each other."""
+
+
 class KeyphraseRequest(Record):
     """Text to find keyphrases in, and how many."""
 

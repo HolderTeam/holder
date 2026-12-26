@@ -382,7 +382,7 @@ def generate_python_workspace(ir: ContractView) -> str:
         "from typing import Literal, NotRequired, Protocol, TypedDict",
         "",
     ]
-    for name in ("ProjectId", "ProjectName", "GitRemoteUrl", "PrivacyMode", "CardId", "Tag", "TrashItemType", "LinkKind", "LinkTargetType", "LinkTargetId", "MilestoneId", "MilestoneRole", "Day", "DateTime", "MilestoneText", "ResourceId", "ResourceType", "ResourceMetadata", "LocationId", "LocationProvider", "LocationConfiguration", "RevisionRef", "HistoryObjectKind"):
+    for name in ("ProjectId", "ProjectName", "GitRemoteUrl", "PrivacyMode", "CardId", "CardRevision", "Tag", "TrashItemType", "LinkKind", "LinkTargetType", "LinkTargetId", "MilestoneId", "MilestoneRole", "Day", "DateTime", "MilestoneText", "ResourceId", "ResourceType", "ResourceMetadata", "LocationId", "LocationProvider", "LocationConfiguration", "RevisionRef", "HistoryObjectKind"):
         lines.append(f"{name} = {annotation(ir.alias(name))}")
     order = next(parameter.type for parameter in ir.operation("list_projects").parameters if parameter.name == "order")
     lines.append(f"ProjectListOrder = {annotation(order)}")

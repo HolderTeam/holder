@@ -162,7 +162,7 @@ TEST_CASE(
   const auto cleared = contract_json::decode<CardUpdate>({{"parent_card_id", nullptr}});
   REQUIRE(cleared.parent_card_id);
   CHECK_FALSE(*cleared.parent_card_id);
-  CHECK(contract_json::encode(cleared) == json{{"parent_card_id", nullptr}});
+  CHECK(contract_json::encode(cleared) == json{{"parent_card_id", nullptr}, {"overwrite", false}});
   const auto changed = contract_json::decode<CardUpdate>(
       {{"parent_card_id", "parent"}, {"content", ""}, {"sort_key", 1.5}}
   );
@@ -172,7 +172,7 @@ TEST_CASE(
   CHECK(changed.sort_key == 1.5);
   CHECK(
       contract_json::encode(changed) ==
-      json{{"parent_card_id", "parent"}, {"content", ""}, {"sort_key", 1.5}}
+      json{{"parent_card_id", "parent"}, {"content", ""}, {"sort_key", 1.5}, {"overwrite", false}}
   );
 
   for (const std::string field : {"title", "content", "sort_key", "updated_at"}) {

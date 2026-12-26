@@ -1326,6 +1326,7 @@ TEST_CASE("Listener serves card nudge and ai status routes without regression", 
           {"title", "Frog Updated"},
           {"content", "Now has body"},
           {"updated_at", 2},
+          {"overwrite", true},
       },
       http::status::ok
   );
@@ -1446,6 +1447,7 @@ TEST_CASE(
           {"title", "Saved While Busy"},
           {"content", "updated"},
           {"updated_at", 2},
+          {"overwrite", true},
       },
       http::status::ok
   );

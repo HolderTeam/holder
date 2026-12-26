@@ -38,7 +38,9 @@ Card full_card(holder::card::CardStore& store, const holder::model::Card& card) 
   if (!text) throw NotFound("card content missing: " + card.card_id);
   // Tags are read from the file, so a card in the trash, which the tag index leaves out, has them
   // too.
-  Card out{card, std::move(text->content), {}, {}, {}};
+  Card out{card, std::move(text->content), std::move(text->revision), {}, {}, {}};
+  // The file's own, as the revision has it, when it was edited outside Holder.
+  if (!text->title.empty()) out.title = std::move(text->title);
   std::set<std::string> written;
   for (const auto& occurrence : holder::core::extract_tag_occurrences(out.content)) {
     out.tag_occurrences.push_back(
@@ -139,10 +141,14 @@ Page<CardListItem> list_page(
     out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   for (auto& [card, text] : page.cards) {
-    CardListItem item{card, std::nullopt, std::nullopt};
+    CardListItem item{card, std::nullopt, std::nullopt, std::nullopt};
     if (include_child_count)
       item.child_count = cards.count_children_not_deleted(project_id, card.card_id);
-    if (include_content) item.content = std::move(text.content);
+    if (include_content) {
+      if (!text.title.empty()) item.title = std::move(text.title);
+      item.content = std::move(text.content);
+      item.revision = std::move(text.revision);
+    }
     out.items.push_back(std::move(item));
   }
   return out;
@@ -247,29 +253,25 @@ Card update(
 ) {
   auto store = card_store(context);
   const auto card = live_card(store, project_id, card_id);
+  const bool rewrite = update.title || update.content;
+  if (update.overwrite && update.base_revision)
+    throw InvalidArgument("Give base_revision or overwrite, not both.");
+  if (rewrite && !update.overwrite && !update.base_revision)
+    throw InvalidArgument("base_revision is required to change a card's title or content: send the "
+                          "revision of the card the change was made to.");
   // A field set to its current value changes nothing, and nothing is written for it.
-  std::optional<std::string> content;
-  if (update.title || update.content) {
-    content = store.get_content(card);
-    if (!content) throw NotFound("card content missing: " + card_id);
-  }
-  const bool retitle = update.title && *update.title != card.title;
-  const bool rewrite = retitle || (update.content && *update.content != *content);
   const bool reparent = update.parent_card_id && *update.parent_card_id != card.parent_card_id;
   const bool resort = update.sort_key && *update.sort_key != card.sort_key;
-  // Every check comes first, since the content and the placement are written separately.
+  // Every check comes first, since the text and the placement are written separately.
   if (reparent) check_parent(store, card, *update.parent_card_id);
   const auto updated_at = update.updated_at.value_or(now_epoch_seconds());
   try {
-    if (rewrite) {
-      // The title is written in the card's file, so a new title rewrites the file with its content.
-      store.update_content(
-          card_id,
-          update.content.value_or(*content),
-          retitle ? update.title : std::nullopt,
-          updated_at
-      );
-    }
+    if (rewrite && !store.save_text(
+                       project_id,
+                       card_id,
+                       {update.title, update.content, update.base_revision, updated_at}
+                   ))
+      throw NotFound("card not found: " + card_id);
     if (reparent || resort) {
       store.move(
           card_id,

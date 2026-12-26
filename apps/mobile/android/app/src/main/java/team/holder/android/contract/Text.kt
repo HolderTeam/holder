@@ -86,6 +86,12 @@ data class Segmentation(
     val sentences: List<Span>,
 )
 
+/** Two edits of one text, merged. */
+data class MergedText(
+    /** The text with both edits; null when they clash, changing the same lines or lines next to each other. */
+    val text: String? = null,
+)
+
 /** One phrase that says what the text is about. */
 data class Keyphrase(
     /** The phrase as written most often, its words joined by single spaces: what to show people, never a stem. */
@@ -136,6 +142,16 @@ data class SegmentRequest(
     val language: String? = null,
 )
 
+/** Two edits of one text, and the text both started from. */
+data class MergeTextRequest(
+    /** The text both edits started from. */
+    val base: String,
+    /** One edit. */
+    val mine: String,
+    /** The other edit. */
+    val theirs: String,
+)
+
 /** Text to find keyphrases in, and how many. */
 data class KeyphraseRequest(
     /** The text to read. */
@@ -182,6 +198,15 @@ object Text {
     external fun segment(
         request: SegmentRequest,
     ): Segmentation
+
+    /**
+     * Merge two edits of one text line by line, as Git merges a file and as update_card merges a card.
+     * For an editor whose text changed while a save was under way: base is the text it sent, mine the text it
+     * holds now, and theirs the content update_card returned. Text holding a NUL is an InvalidArgument.
+     */
+    external fun mergeText(
+        request: MergeTextRequest,
+    ): MergedText
 
     /**
      * Find the phrases that best say what a text is about.

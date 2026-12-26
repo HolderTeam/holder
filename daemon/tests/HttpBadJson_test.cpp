@@ -307,7 +307,7 @@ TEST_CASE("Card routes reject cycles and preserve tags written in prose", "[http
            Case{
                http::verb::patch,
                "",
-               {{"parent_card_id", "child"}, {"content", "changed"}},
+               {{"parent_card_id", "child"}, {"content", "changed"}, {"overwrite", true}},
                http::status::unprocessable_entity,
                "invalid_move"
            },

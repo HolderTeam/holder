@@ -1,5 +1,6 @@
 #include "api/Contract.h"
 
+#include "text/MergeLines.h"
 #include "text/Segment.h"
 #include "text/Stem.h"
 #include "text/Stopwords.h"
@@ -159,6 +160,13 @@ Tokenization segment_tokens(const TokenizeRequest& request, bool stem) {
 }
 
 } // namespace
+
+MergedText merge_text(const MergeTextRequest& request) {
+  for (const auto* text : {&request.base, &request.mine, &request.theirs})
+    if (!holder::text::valid_text(*text))
+      throw InvalidArgument("Text must be valid UTF-8 without NUL characters.");
+  return {holder::text::merge_lines(request.base, request.mine, request.theirs)};
+}
 
 Segmentation segment(const SegmentRequest& request) {
   const auto& text = request.text;

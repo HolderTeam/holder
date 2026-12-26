@@ -7,6 +7,7 @@ ProjectName = str
 GitRemoteUrl = str
 PrivacyMode = Literal["encrypted_git", "plain"]
 CardId = str
+CardRevision = str
 Tag = str
 TrashItemType = Literal["card", "ai_message"]
 LinkKind = str
@@ -63,12 +64,14 @@ class CardListItem(CardMetadata):
 
     child_count: NotRequired[int]
     content: NotRequired[str]
+    revision: NotRequired[CardRevision]
 
 
 class Card(CardMetadata):
     """A card, with its content and tags."""
 
     content: str
+    revision: CardRevision
     tags: list[str]
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
@@ -93,6 +96,8 @@ class CardUpdate(TypedDict):
     parent_card_id: NotRequired[CardId | None]
     sort_key: NotRequired[float]
     updated_at: NotRequired[int]
+    base_revision: NotRequired[CardRevision]
+    overwrite: NotRequired[bool]
 
 
 class CardMove(TypedDict):
@@ -699,6 +704,13 @@ class CardOperations(Protocol):
         place, each as its own change in the project's history. A card in the trash or
         in another project is not found, and neither is a new parent that does not exist
         or is in the trash; a parent under the card itself is an InvalidMove.
+
+        A new title or content needs base_revision, the revision it was written from.
+        When the card has changed since, both changes are merged as Git merges a file,
+        so the card returned may hold more than was sent. Changes to the same lines or
+        lines next to each other, two different new titles, and a revision Holder can't
+        find are a Conflict, and nothing is saved: read the card again and redo the
+        change.
         """
         ...
 

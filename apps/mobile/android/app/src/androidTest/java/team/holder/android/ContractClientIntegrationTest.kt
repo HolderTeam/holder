@@ -91,7 +91,7 @@ class ContractClientIntegrationTest {
         assertEquals(parent.cardId, moved.parentCardId)
         assertEquals("Child", moved.title)
 
-        val renamed = HolderNative.onContract { Cards.updateCard(it, projectId, child.cardId, CardUpdate(title = "Renamed")) }
+        val renamed = HolderNative.onContract { Cards.updateCard(it, projectId, child.cardId, CardUpdate(title = "Renamed", baseRevision = moved.revision)) }
         assertEquals(parent.cardId, renamed.parentCardId)
 
         val root = HolderNative.onContract {

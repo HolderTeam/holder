@@ -83,6 +83,7 @@ def card_payload(index=0, project_id="p-0", content=False):
         result["tags"] = []
         result["tag_occurrences"] = []
         result["removable_tags"] = []
+        result["revision"] = "a" * 40
     return result
 
 
@@ -614,7 +615,12 @@ def test_update_sends_only_what_changes_and_refreshes_after_write():
             return ok(project_payload())
         if request.method == "PATCH":
             # The daemon keeps what is left out, so the content is not sent back.
-            assert json.loads(request.content) == {"title": "Better"}
+            # The revision it was read at lets the daemon merge a change made since.
+            assert json.loads(request.content) == {
+                "title": "Better",
+                "base_revision": "a" * 40,
+                "overwrite": False,
+            }
             title = "Better"
             return ok({**card_payload(content=True), "title": title})
         return ok({**card_payload(content=True), "title": title})

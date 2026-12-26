@@ -315,7 +315,8 @@ def test_write_tools(port, env, rest, fetch):
         assert persisted_card["card_id"] == card["card_id"] and persisted_card["title"] == card["title"]
         assert rest(f"{path}/milestones") == [milestone]
         send(process, "tools/call", 5, _meta=metadata, name="update_card",
-             arguments={"card_id": card["card_id"], "update": {"title": "Renamed", "content": "Release notes"}})
+             arguments={"card_id": card["card_id"], "update": {"title": "Renamed", "content": "Release notes",
+                                                                  "base_revision": persisted_card["revision"]}})
         updated = result(process, 5)["structuredContent"]["data"]
         assert updated["title"] == "Renamed" and updated["content"] == "Release notes"
 
@@ -692,7 +693,8 @@ def test_full_project_grant(port, env, rest):
         path = f"/projects/{PROJECT}/cards/{card_id}"
         history_path = f"/projects/{PROJECT}/history/cards/{card_id}"
         saved_oid = rest(history_path)["entries"][0]["last_oid"]
-        rest(path, {"title": "Edited title", "content": "Edited content"}, method="PATCH")
+        rest(path, {"title": "Edited title", "content": "Edited content", "base_revision": card["revision"]},
+             method="PATCH")
         edited_oid = rest(history_path)["entries"][0]["last_oid"]
 
         restore_args = {"card_id": card_id, "oid": saved_oid}

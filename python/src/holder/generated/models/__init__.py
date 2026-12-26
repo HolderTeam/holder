@@ -307,6 +307,9 @@ from .location_delete_result_response import LocationDeleteResultResponse
 from .location_provider import LocationProvider
 from .location_test import LocationTest
 from .location_test_response import LocationTestResponse
+from .merge_text_request import MergeTextRequest
+from .merged_text import MergedText
+from .merged_text_response import MergedTextResponse
 from .milestone import Milestone
 from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
@@ -764,6 +767,9 @@ __all__ = (
     "LocationProvider",
     "LocationTest",
     "LocationTestResponse",
+    "MergeTextRequest",
+    "MergedText",
+    "MergedTextResponse",
     "Milestone",
     "MilestoneDate",
     "MilestoneListResponse",

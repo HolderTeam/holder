@@ -18,6 +18,7 @@
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
+#include "text/MergeLines.h"
 
 #include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
@@ -161,7 +162,12 @@ std::optional<CardText> read_card_text_under(
   const auto plain = decode_card_blob(project, raw);
   auto parsed = for_change ? holder::core::parse_card_for_change(plain, card)
                            : holder::core::parse_card_file(plain, card.card_id);
-  return CardText{std::move(parsed.body), std::move(parsed.tags)};
+  return CardText{
+      std::move(parsed.body),
+      std::move(parsed.tags),
+      parsed.has_front_matter ? std::move(parsed.card.title) : std::string(),
+      holder::git::GitRepo::blob_id(raw)
+  };
 }
 
 std::optional<CardText> read_card_text_locked(
@@ -525,74 +531,75 @@ void CardStore::update_content(
     throw std::runtime_error("card not found: " + card_id);
   }
 
-  const auto& card = card_opt.value();
-  const auto project = require_project(card.project_id);
-  auto operation = git_->lock_operation(project.root_path);
+  if (!save_text(card_opt->project_id, card_id, {title, content, std::nullopt, updated_at}))
+    throw std::runtime_error("live card not found: " + card_id);
+}
+
+bool CardStore::save_text(
+    const std::string& project_id,
+    const std::string& card_id,
+    const CardTextChange& change
+) {
+  using holder::model::ConflictError;
+  const auto owner = project_repo_.get(project_id);
+  if (!owner) return false;
+  auto operation = git_->lock_operation(owner->root_path);
+  // Recover any pending card mutation before reading the current card.
+  const auto project = require_project(project_id);
+  const auto card = card_repo_.find_by_id(project_id, card_id, holder::model::CardScope::Live);
+  if (!card) return false;
   git_->open_for_writing(project.root_path);
-  if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
-  const std::string expected = holder::core::card_rel_path(card.card_id);
-  if (card.rel_path != expected) {
+  if (project.git_remote_url) git_->set_remote("origin", *project.git_remote_url);
+  if (card->rel_path != holder::core::card_rel_path(card_id))
     throw std::runtime_error("card rel_path does not match card_id");
-  }
+  const auto path = git_->repo_dir() / card->rel_path;
+  if (!fs_->exists(path)) return false;
+  const auto raw = fs_->read_file(path);
+  auto target = holder::core::parse_card_for_change(decode_card_blob(project, raw), *card);
+  const auto current_title = target.has_front_matter && !target.card.title.empty()
+                                 ? target.card.title
+                                 : card->title;
+  auto title = change.title.value_or(current_title);
+  auto body = change.content.value_or(target.body);
 
-  const auto full_path = git_->repo_dir() / card.rel_path;
-  bool body_unchanged = false;
-  std::vector<holder::model::Milestone> existing_milestones;
-  std::vector<std::string> existing_tags;
-  if (fs_->exists(full_path)) {
-    const auto plain = decode_card_blob(project, fs_->read_file(full_path));
-    const auto parsed = holder::core::parse_card_for_change(plain, card);
-    body_unchanged = (parsed.body == content);
-    existing_milestones = parsed.milestones;
-    existing_tags = parsed.tags;
-  }
-  const bool title_changed = title.has_value() && title.value() != card.title;
-  const bool file_changed = !body_unchanged || title_changed;
-
-  if (file_changed) {
-    auto updated_card = card;
-    if (title.has_value()) {
-      updated_card.title = title.value();
+  if (change.base_revision && *change.base_revision != holder::git::GitRepo::blob_id(raw)) {
+    const auto base_raw = git_->read_blob(*change.base_revision);
+    std::optional<holder::core::ParsedCardFile> base;
+    try {
+      if (base_raw) base = holder::core::parse_card_file(decode_card_blob(project, *base_raw));
+    } catch (const holder::privacy::PrivacyError& error) {
+      using Code = holder::privacy::PrivacyErrorCode;
+      // Another project's blob, or no card at all; a missing key is reported as it is.
+      if (error.code() == Code::KeyringUnavailable || error.code() == Code::KeyMaterialMissing)
+        throw;
     }
-    updated_card.updated_at = updated_at;
-    const auto links = link_repo_.list_outgoing(card.project_id, card.card_id);
-    write_card_file(
-        *git_,
-        project,
-        updated_card,
-        links,
-        existing_milestones,
-        existing_tags,
-        content
-    );
+    if (!base || !base->has_front_matter || base->card.card_id != card_id ||
+        base->card.project_id != project_id)
+      throw ConflictError("this project has no such revision of the card: " + card_id);
+    // As sync merges: a side that made no change takes the other's.
+    if (change.title && *change.title != current_title && current_title != base->card.title) {
+      if (*change.title != base->card.title)
+        throw ConflictError("the card's title was also changed elsewhere: " + card_id);
+      title = current_title;
+    }
+    if (change.content && *change.content != target.body) {
+      auto merged = holder::text::merge_lines(base->body, *change.content, target.body);
+      if (!merged)
+        throw ConflictError("the same part of the card was also changed elsewhere: " + card_id);
+      body = std::move(*merged);
+    }
   }
+  if (title == card->title && title == current_title && body == target.body) return true;
 
-  if (file_changed) {
-    git_->stage_path(card.rel_path);
-    assert_project_staged_blobs_safe(project, {card.rel_path});
-  }
-
-  if (title.has_value()) {
-    card_repo_.update_title(card_id, title.value(), updated_at);
-  } else {
-    card_repo_.touch_updated(card_id, updated_at);
-  }
-
-  const std::string fts_title = title.has_value() ? title.value() : card.title;
-  if (fts_) {
-    fts_->upsert_card(card.card_id, card.project_id, fts_title, content, existing_tags);
-  }
-  tag_repo_.set_tags_for_card(
-      card.project_id,
-      card_id,
-      holder::core::card_tags(existing_tags, content),
-      updated_at
-  );
-
-  if (file_changed) {
-    const std::string commit_title = title.has_value() ? title.value() : card.title;
-    git_->commit("Update card " + commit_title);
-  }
+  // Git has it already, unless the file was edited outside Holder: a client that read that edit
+  // can still name it as its base after this save.
+  git_->keep_blob(raw);
+  target.card = *card;
+  target.card.title = title;
+  target.card.updated_at = change.updated_at;
+  target.body = std::move(body);
+  apply_card_changes(project, *card, std::move(target), {}, "Update card " + title);
+  return true;
 }
 
 void CardStore::save_conflict_resolution(

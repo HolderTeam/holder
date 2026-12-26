@@ -168,7 +168,7 @@ class Evaluation:
 
     def restore(self, card: dict[str, Any]) -> None:
         self.call("update_card", project_id=self.project_id, card_id=card["card_id"],
-                  update={"title": card["title"], "content": card["content"]})
+                  update={"title": card["title"], "content": card["content"], "overwrite": True})
 
     def tags(self, cards: list[dict[str, Any]]) -> dict[str, Any]:
         """Hides the tags Holder keeps for each card, and those on a last line of nothing but tags.
@@ -179,7 +179,8 @@ class Evaluation:
             target = {"project_id": self.project_id, "card_id": card["card_id"]}
             listed: list[str] = []
             try:
-                self.call("update_card", **target, update={"content": without_tag_line(card["content"])})
+                self.call("update_card", **target,
+                          update={"content": without_tag_line(card["content"]), "overwrite": True})
                 listed = self.call("get_card", **target)["removable_tags"]
                 for tag in listed:
                     self.call("remove_card_tag", **target, tag=tag)
@@ -230,7 +231,7 @@ class Evaluation:
                 continue
             try:
                 self.call("update_card", project_id=self.project_id, card_id=card["card_id"],
-                          update={"title": HIDDEN_TITLE, "content": content})
+                          update={"title": HIDDEN_TITLE, "content": content, "overwrite": True})
                 # Read as the title is, so the "of" inside a phrase doesn't count against it.
                 phrases = [self.title_words(phrase["text"]) for phrase in
                            self.ask("get_card_keyphrases", card["card_id"], limit=3)["keyphrases"]]

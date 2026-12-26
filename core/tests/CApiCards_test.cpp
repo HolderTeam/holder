@@ -32,6 +32,9 @@
 #include <utility>
 #include <vector>
 
+// These tests replace a card's text without a base revision.
+static const bool kOverwrite = true;
+
 namespace {
 
 std::string read_schema_sql() {
@@ -492,6 +495,7 @@ TEST_CASE(
   const std::string parent_id = f.create("Parent")->card_id;
   const std::string child_id = f.create("Child", "Old body")->card_id;
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.title = "Renamed";
   update.content = "New body";
   const holder_card* card = nullptr;
@@ -768,6 +772,7 @@ TEST_CASE("holder_list_cards pages by creation and by title ignoring case", "[ca
 
   // Renaming moves a card in title order.
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.title = "aardvark";
   const holder_card* updated = nullptr;
   REQUIRE(
@@ -902,6 +907,7 @@ TEST_CASE("Tagged card order and tied pages survive a project rebuild", "[capi][
 
   const int64_t edit_time = 20;
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.content = "Updated body #draft";
   update.updated_at = &edit_time;
   const holder_card* updated = nullptr;
@@ -1036,6 +1042,7 @@ TEST_CASE("A save during a reindex keeps its fresher search text", "[capi][contr
   const std::string id = f.create("Racing", "before")->card_id;
   RacingFs fs([&] {
     holder_card_update update{};
+    update.overwrite = &kOverwrite;
     update.content = "after";
     const holder_card* card = nullptr;
     REQUIRE(
@@ -1089,6 +1096,7 @@ TEST_CASE("Saves during a reindex that restore earlier text keep it", "[capi][co
   const std::string id = f.create("Racing", "original")->card_id;
   const auto save = [&](const char* content) {
     holder_card_update update{};
+    update.overwrite = &kOverwrite;
     update.content = content;
     const holder_card* card = nullptr;
     REQUIRE(
@@ -1136,6 +1144,7 @@ TEST_CASE("holder_search_cards follows card changes and reindexing", "[capi][con
   REQUIRE(std::string(results->items[0].card_id) == id);
 
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.content = "beta marker";
   const holder_card* card = nullptr;
   REQUIRE(
@@ -1197,6 +1206,7 @@ TEST_CASE("holder_list_card_history reads committed card changes", "[capi][contr
   Fixture f;
   const std::string id = f.create("History", "First body")->card_id;
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.content = "Second body";
   const holder_card* card = nullptr;
   REQUIRE(
@@ -2816,6 +2826,7 @@ TEST_CASE(
     target = elsewhere->card_id;
   }
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.title = "Must not be written";
   update.content = "Must not replace original";
   update.parent_card_id = {HOLDER_SET, target.c_str()};
@@ -2854,6 +2865,7 @@ TEST_CASE(
   const std::string parent = f.create("Parent")->card_id;
   const std::string child = f.create("Child", "Keep this body")->card_id;
   holder_card_update update{};
+  update.overwrite = &kOverwrite;
   update.parent_card_id = {HOLDER_SET, parent.c_str()};
   const holder_card* result = nullptr;
   REQUIRE(
@@ -3077,6 +3089,7 @@ TEST_CASE(
   int status = HOLDER_OK;
   SECTION("partial update change tag") {
     holder_card_update request{};
+    request.overwrite = &kOverwrite;
     request.title = "Must not be saved";
     request.parent_card_id.change = static_cast<holder_change>(3);
     const holder_card* result = nullptr;

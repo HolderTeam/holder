@@ -49,6 +49,8 @@ class ExecutorGitOps final : public GitOps {
       const std::string& commit_oid_hex,
       const std::filesystem::path& relative_path
   ) override;
+  std::optional<std::string> read_blob(const std::string& oid_hex) override;
+  void keep_blob(const std::string& bytes) override;
   std::filesystem::path repo_dir() const override;
 
  private:

@@ -8,7 +8,16 @@ from authoring import Contract, McpTool
 from authoring.routes import ErrorResponse
 
 from .hosts import TextSegmenter
-from .models import KeyphraseRequest, Keyphrases, Segmentation, SegmentRequest, Tokenization, TokenizeRequest
+from .models import (
+    KeyphraseRequest,
+    Keyphrases,
+    MergedText,
+    MergeTextRequest,
+    Segmentation,
+    SegmentRequest,
+    Tokenization,
+    TokenizeRequest,
+)
 
 
 def register(contract: Contract) -> None:
@@ -47,6 +56,14 @@ def register(contract: Contract) -> None:
         without one, core divides by Unicode's character properties, and segmenter says which did
         it. Tokens include punctuation, symbols and emoji; tokenize's segments scheme gives each
         one's kind.
+        """
+
+    @contract.route("POST", "/text/merge", context="none")
+    def merge_text(request: Annotated[MergeTextRequest, Body()]) -> MergedText:
+        """Merge two edits of one text line by line, as Git merges a file and as update_card merges a card.
+
+        For an editor whose text changed while a save was under way: base is the text it sent, mine the text it
+        holds now, and theirs the content update_card returned. Text holding a NUL is an InvalidArgument.
         """
 
     @contract.route("POST", "/text/keyphrases", context="none", mcp=McpTool(
