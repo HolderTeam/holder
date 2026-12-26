@@ -18,6 +18,7 @@ DECLARATION_ORDER = (
     "git.models",
     "history.models",
     "history.errors",
+    "identities.models",
     "links.models",
     "locations.models",
     "maintenance.models",

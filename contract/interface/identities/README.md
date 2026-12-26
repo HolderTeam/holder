@@ -1,0 +1,78 @@
+# People and claims
+
+An [Identity](models.py) lets a project refer to a person before anyone knows their
+name. The same model covers a bookbinder I once met, a historian working on my
+project and Shakespeare. An ID grants no access and proves nothing about authorship.
+
+## Referring to someone
+
+Holder assigns independent UUIDs to people and to assertions. Read an ID in the
+scope of its project. A `ClaimReference` takes its project from the enclosing
+claim, so the complete address is `(project_id, object_type, object_id)`. The same
+rule applies to `asserted_by`, `corrects` and `preferred_name_claim_id`. No lookup
+falls back to another project, even if its IDs or names match.
+
+I can link a card about a bookbinder to an Identity with no preferred name.
+When I learn her name, I add a `known_as` text claim about that Identity and
+set `preferred_name_claim_id` to the claim's ID. To change the displayed name,
+select another name claim. Keep the others as searchable aliases. Names have
+no uniqueness constraint. Two Alices can even share an alias.
+
+Use the chosen spelling while the claim is available and has not been withdrawn.
+Otherwise show a localised unnamed-person label with the ID for disambiguation.
+Keep that label out of the name claims. The original words on a card or in a
+document survive a change of display name.
+
+## Links, claims and evidence
+
+A link such as `mentions` is enough to get from a card to a person and back.
+Use a claim when a statement needs dates, evidence or an ID of its own. For
+example, two scholars can independently attribute the same play to Shakespeare.
+These are two claims, even though the subject, property and value agree.
+
+| Field | First assertion | Second assertion |
+| --- | --- | --- |
+| `claim_id` | A | B |
+| `subject` | Play card | Same play card |
+| `property` | `attributed_to` | `attributed_to` |
+| `value` | Reference to Shakespeare | Reference to Shakespeare |
+| `asserted_by` | First scholar | Second scholar |
+| `source` | First edition resource | Second edition resource |
+
+The historian who transcribed both accounts appears in project history. Leave
+`asserted_by` or `source` null when unknown. A challenge can refer to claim A
+alone. To correct A, make a new claim with `corrects` set to A's ID. Withdrawing
+A sets its `withdrawn` flag and keeps it available for citation. A correction
+alone does not withdraw another person's assertion. Neither action changes B.
+
+For an external account, keep the service, host, identifier type and identifier
+together. A login on one GitLab installation can belong to a different person
+on another. A login and a stable service ID are distinct even when their text
+matches. An email address is a text claim. None of these observations automatically
+assigns a Git commit to a person.
+
+## Two kinds of time
+
+`recorded_at` is when Holder learned of the assertion. `validity` describes
+when it applied. An alias recorded today may have fallen out of use long ago.
+All instants use Unix seconds, including negative values for dates before 1970.
+
+| Known boundaries | `validity` |
+| --- | --- |
+| Neither | `null` |
+| Start only | `{"kind":"from","valid_from":100,"duration_seconds":null}` |
+| End only | `{"kind":"until","valid_until":160}` |
+| Both | `{"kind":"from","valid_from":100,"duration_seconds":60}` |
+
+The last example includes second 100 and excludes second 160. A positive
+duration rules out empty and reversed intervals using constraints shared by
+the native and HTTP generators. An unknown boundary does not establish that
+a claim still holds. Keep approximate dates in the evidence when exact
+boundaries are unknown.
+
+## Validation boundary
+
+The contract checks the shape of individual records, including the alternatives
+for values and time periods. Operations in Core will need the project to check
+references, such as whether a preferred name is a live `known_as` text claim
+about the right person. These declarations add no public operations.

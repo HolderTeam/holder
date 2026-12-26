@@ -1,0 +1,123 @@
+"""Project identities and individually attributable statements about people and their work."""
+
+from typing import Annotated, Literal
+
+from authoring import Field, Int64, Record, Timestamp
+
+from ..projects.ids import ProjectId
+
+type IdentityId = Annotated[str, Field(min_length=1)]
+"""A person's stable ID within a project. Holder assigns a UUID."""
+
+type ClaimId = Annotated[str, Field(min_length=1)]
+"""One assertion's stable ID within a project. Holder assigns a UUID."""
+
+
+class Identity(Record):
+    """A person a project refers to, whether or not they use Holder."""
+
+    project_id: ProjectId
+    """The project that owns this Identity and scopes its references."""
+    identity_id: IdentityId
+    """The person's ID, unchanged by a change of name, address or account."""
+    created_at: Timestamp
+    """When the project created this record."""
+    preferred_name_claim_id: ClaimId | None
+    """The chosen known_as claim for this person, or null if none is chosen. Other names are aliases."""
+
+
+class ClaimReference(Record):
+    """An object in the enclosing claim's project. Its kind and ID together identify it there."""
+
+    object_type: Literal["identity", "card", "resource", "claim"]
+    """The kind of object being referenced."""
+    object_id: Annotated[str, Field(min_length=1)]
+    """The object's ID within that kind, preserved even if the object becomes unavailable."""
+
+
+class ClaimText(Record):
+    """A literal spelling, such as a name or email address."""
+
+    kind: Literal["text"]
+    """Selects a text value."""
+    text: Annotated[str, Field(min_length=1)]
+    """The text as recorded, retaining the original spelling."""
+
+
+class ClaimAccount(Record):
+    """An external account identifier scoped to a particular service and installation."""
+
+    kind: Literal["account"]
+    """Selects an account value."""
+    service: Annotated[str, Field(min_length=1)]
+    """The service, such as github or gitlab."""
+    host: Annotated[str, Field(min_length=1)]
+    """The service host, such as github.com or git.example.org."""
+    identifier_type: Literal["id", "login"]
+    """Whether the service assigned a stable account ID or only a login is known."""
+    identifier: Annotated[str, Field(min_length=1)]
+    """The account ID or login as text, scoped to this service and host."""
+
+
+class ClaimRelationship(Record):
+    """A relationship from the subject to another object."""
+
+    kind: Literal["reference"]
+    """Selects a reference value."""
+    target: ClaimReference
+    """The other end of the relationship."""
+
+
+type ClaimValue = Annotated[ClaimText | ClaimAccount | ClaimRelationship, Field(discriminator="kind")]
+"""Exactly one text, external account or reference value."""
+
+
+class ClaimFrom(Record):
+    """A period with a known beginning and possibly a known length."""
+
+    kind: Literal["from"]
+    """Selects a period with a known start."""
+    valid_from: Timestamp
+    """The first second for which the assertion applies."""
+    duration_seconds: Annotated[Int64, Field(ge=1)] | None
+    """The length of the period in seconds, or null if its end is unknown."""
+
+
+class ClaimUntil(Record):
+    """A period whose end alone is known."""
+
+    kind: Literal["until"]
+    """Selects a period with only a known end."""
+    valid_until: Timestamp
+    """The first second for which the assertion no longer applies."""
+
+
+type ClaimValidity = Annotated[ClaimFrom | ClaimUntil, Field(discriminator="kind")]
+"""The period described by an assertion, independent of when it was recorded."""
+
+
+class Claim(Record):
+    """One assertion. Independent assertions keep distinct IDs even when their contents agree."""
+
+    project_id: ProjectId
+    """The owning project. All Holder references in this record are local to it."""
+    claim_id: ClaimId
+    """The stable ID used to cite, correct or challenge this assertion."""
+    subject: ClaimReference
+    """Who or what the assertion concerns."""
+    property: Annotated[str, Field(min_length=1)]
+    """What is asserted, such as known_as, email, account, worked_with or attributed_to."""
+    value: ClaimValue
+    """The asserted value or the other end of a relationship."""
+    validity: ClaimValidity | None
+    """When this applied in the world, or null if neither boundary is known."""
+    recorded_at: Timestamp
+    """When Holder recorded the assertion."""
+    asserted_by: IdentityId | None
+    """Who made the assertion, if known. Project history records who saved it."""
+    source: ClaimReference | None
+    """The cited evidence, such as a card or a particular edition of a work, if known."""
+    corrects: ClaimId | None
+    """The earlier claim this one corrects, if any. Both remain independently addressable."""
+    withdrawn: bool
+    """Whether this assertion has been withdrawn. Its original content remains available for citation."""

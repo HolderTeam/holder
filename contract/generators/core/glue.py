@@ -325,13 +325,17 @@ def generate_glue(types: CoreTypes) -> str:
         for instance in unique(types.inputs):
             out.append(f"{instance.qualified('contract::')} from_c(const {instance.c_name}& value);")
     for alias in (name for name in types.tagged if name in types.tagged_outputs):
-        c_type = Instance(alias).c_name
-        out += [f"{c_type} to_c(holder_arena* arena, const contract::{alias}& value);",
-                f"{c_type}_list to_c_list(holder_arena* arena, const std::vector<contract::{alias}>& values);"]
+        instance = Instance(alias)
+        out.append(f"{instance.c_name} to_c(holder_arena* arena, const contract::{alias}& value);")
+        if instance in types.listed_outputs:
+            out.append(f"{instance.c_name}_list to_c_list(holder_arena* arena, "
+                       f"const std::vector<contract::{alias}>& values);")
     for alias in (name for name in types.tagged if name in types.tagged_inputs):
-        c_type = Instance(alias).c_name
-        out += [f"contract::{alias} from_c(const {c_type}& value);",
-                f"std::vector<contract::{alias}> from_c_list(const {c_type}_list& values, const char* label);"]
+        instance = Instance(alias)
+        out.append(f"contract::{alias} from_c(const {instance.c_name}& value);")
+        if instance in types.listed_inputs:
+            out.append(f"std::vector<contract::{alias}> from_c_list(const {instance.c_name}_list& values, "
+                       "const char* label);")
     for instance in outputs:
         out.append(f"{instance.c_name} to_c(holder_arena* arena, const {instance.qualified('contract::')}& value);")
         if instance in types.listed_outputs:
@@ -355,7 +359,8 @@ def generate_glue(types: CoreTypes) -> str:
                     "  for (std::size_t i = 0; i < values.size(); ++i) items[i] = to_c(arena, values[i]);",
                     "  return {items, values.size()};", "}", ""]
     for alias, variants in types.tagged.items():
-        c_type = Instance(alias).c_name
+        instance = Instance(alias)
+        c_type = instance.c_name
         if alias in types.tagged_outputs:
             out += [f"{c_type} to_c(holder_arena* arena, const contract::{alias}& value) {{",
                     f"  {c_type} out{{}};"]
@@ -366,8 +371,9 @@ def generate_glue(types: CoreTypes) -> str:
                         "    *payload = to_c(arena, *item);",
                         f"    out.tag = {c_type.upper()}_{field.upper()};",
                         f"    out.value.{field} = payload;", "    return out;", "  }"]
-            out += ['  throw std::logic_error("invalid discriminated union result");', "}", "",
-                    f"{c_type}_list to_c_list(holder_arena* arena, const std::vector<contract::{alias}>& values) {{",
+            out += ['  throw std::logic_error("invalid discriminated union result");', "}", ""]
+        if instance in types.listed_outputs:
+            out += [f"{c_type}_list to_c_list(holder_arena* arena, const std::vector<contract::{alias}>& values) {{",
                     f"  auto* items = make<{c_type}>(arena, values.size());",
                     "  for (std::size_t i = 0; i < values.size(); ++i) items[i] = to_c(arena, values[i]);",
                     "  return {items, values.size()};", "}", ""]
@@ -378,8 +384,9 @@ def generate_glue(types: CoreTypes) -> str:
                 out += [f"  case {c_type.upper()}_{field.upper()}:",
                         f'    require(value.value.{field} != nullptr, "{alias} payload is required");',
                         f"    return from_c(*value.value.{field});"]
-            out += [f'  default: throw ArgumentError("unknown {alias} tag");', "  }", "}", "",
-                    f"std::vector<contract::{alias}> from_c_list(const {c_type}_list& values, const char* label) {{",
+            out += [f'  default: throw ArgumentError("unknown {alias} tag");', "  }", "}", ""]
+        if instance in types.listed_inputs:
+            out += [f"std::vector<contract::{alias}> from_c_list(const {c_type}_list& values, const char* label) {{",
                     '  require(values.count == 0 || values.items != nullptr, std::string(label) + " has no items");',
                     f"  std::vector<contract::{alias}> result;",
                     "  result.reserve(values.count);",
