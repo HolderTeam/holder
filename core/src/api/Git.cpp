@@ -53,6 +53,24 @@ void configure_git_home(std::string path) {
   }
 }
 
+void configure_git_certificates(std::string path) {
+  if (path.empty()) throw InvalidArgument("path must not be empty");
+
+  // Kept for the process, as the list belongs to libgit2's TLS setup, which ends with it.
+  git_libgit2_init();
+  if (git_libgit2_opts(
+          GIT_OPT_SET_SSL_CERT_LOCATIONS,
+          path.c_str(),
+          static_cast<const char*>(nullptr)
+      ) != 0) {
+    const git_error* error = git_error_last();
+    throw std::runtime_error(
+        std::string("git_libgit2_opts(GIT_OPT_SET_SSL_CERT_LOCATIONS) failed: ") +
+        (error && error->message ? error->message : "unknown error")
+    );
+  }
+}
+
 namespace {
 
 holder::model::Project find(holder_context& context, const std::string& project_id) {

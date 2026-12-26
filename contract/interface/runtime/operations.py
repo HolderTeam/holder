@@ -83,6 +83,15 @@ def register(contract: Contract) -> None:
         Call once before Git work starts; desktop hosts with a normal home directory need no override.
         """
 
+    @contract.runtime_operation(context="none")
+    def configure_git_certificates(path: Annotated[str, Field(min_length=1)]) -> None:
+        """Trust the certificate authorities in a PEM file when Git connects over HTTPS.
+
+        For a system whose own list Git can't find, as on Android; without it Git refuses every HTTPS
+        server there. Call once before Git work starts. Desktop systems need no override, and macOS and
+        Windows, which check with the system itself, refuse one.
+        """
+
     @contract.runtime_operation(context="opens")
     def context_open(data_dir: Annotated[str, Field(min_length=1)], schema_sql: str | None = None) -> None:
         """Open a context on a data directory: the handle every other operation works through.

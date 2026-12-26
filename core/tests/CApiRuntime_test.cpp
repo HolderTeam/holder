@@ -167,6 +167,36 @@ TEST_CASE("The generated C API configures libgit2's process-wide home", "[capi][
   REQUIRE(std::filesystem::equivalent(actual_path, dir));
 }
 
+TEST_CASE("The generated C API gives Git the certificates to trust", "[capi][git]") {
+  holder_error* error = nullptr;
+  REQUIRE(holder_configure_git_certificates("", &error) == HOLDER_ERROR_INVALID_ARGUMENT);
+  REQUIRE(error != nullptr);
+  holder_error_destroy(error);
+
+  // A list that can't be read is an error, not a quiet return to refusing every server.
+  error = nullptr;
+  const auto file = holder::test::make_temp_dir() / "trusted.pem";
+  REQUIRE(holder_configure_git_certificates(file.string().c_str(), &error) != HOLDER_OK);
+  REQUIRE(error != nullptr);
+  holder_error_destroy(error);
+
+#ifdef __linux__ // macOS and Windows check with the system itself.
+  error = nullptr;
+  std::ofstream(file) << "-----BEGIN CERTIFICATE-----\n"
+                         "MIIBYTCCAQigAwIBAgIUTIeFy3EvUZxvImwIcFZQJqUAWH4wCgYIKoZIzj0EAwIw\n"
+                         "FjEUMBIGA1UEAwwLSG9sZGVyIHRlc3QwIBcNMjYxMjI2MDAzNDU3WhgPMjEyNjEy\n"
+                         "MDIwMDM0NTdaMBYxFDASBgNVBAMMC0hvbGRlciB0ZXN0MFkwEwYHKoZIzj0CAQYI\n"
+                         "KoZIzj0DAQcDQgAEskEkpNiM4WooMr6rysyF3Uu4biIycWysEPDAXOe5ZWFZs42X\n"
+                         "RFj1t0Y0bSZtyOSkY4Hf/XNcgrOTya6kJQEJWaMyMDAwHQYDVR0OBBYEFNDI9B1d\n"
+                         "aSlchJon3uaFhsUiZt68MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDRwAw\n"
+                         "RAIgYpFjzj2h2P3vTW8TqfjNbcgAdNds/XCD/igUJqWJXeECIDwCpO2cHBhuHfXj\n"
+                         "Y6CvdT9E/FvrT2wyDRTLf6OVRTtp\n"
+                         "-----END CERTIFICATE-----\n";
+  REQUIRE(holder_configure_git_certificates(file.string().c_str(), &error) == HOLDER_OK);
+  REQUIRE(error == nullptr);
+#endif
+}
+
 TEST_CASE("The generated C API opens a context with no projects", "[capi][runtime]") {
   const auto data_dir = holder::test::make_temp_dir();
   const auto schema = schema_sql();
