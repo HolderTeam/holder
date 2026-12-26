@@ -875,8 +875,8 @@ models:
       notes: TODO
     Cloud:
     - provider_id: chocolatefactory
-      model_id: gemma-4-26b-a4b-it
-      endpoint: /v1beta/models/gemma-4-26b-a4b-it:generateContent
+      model_id: gemini-3.1-flash-lite
+      endpoint: /v1beta/models/gemini-3.1-flash-lite:generateContent
       role: compact
       model_cost_tier: free
       default_for_low_budget: true
@@ -888,11 +888,20 @@ models:
         tpm: 15000
         rpd: 14400
     - provider_id: chocolatefactory
-      model_id: gemma-4-31b-it
-      endpoint: /v1beta/models/gemma-4-31b-it:generateContent
+      model_id: gemini-3.5-flash-lite
+      endpoint: /v1beta/models/gemini-3.5-flash-lite:generateContent
       role: default
       model_cost_tier: free
       default_for_low_budget: true
+      limits:
+        rpm: 30
+        tpm: 15000
+        rpd: 14400
+    - provider_id: chocolatefactory
+      model_id: gemma-4-31b-it
+      endpoint: /v1beta/models/gemma-4-31b-it:generateContent
+      role: quality
+      model_cost_tier: free
       limits:
         rpm: 30
         tpm: 15000
