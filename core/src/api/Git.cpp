@@ -1,5 +1,6 @@
 // The contract's Git sync operations (contract/interface/git.py). The generated glue checks their
 // arguments first; these do the work.
+#include "ai/AiMessageFile.h"
 #include "api/Contract.h"
 
 #include "api/CardAccess.h"
@@ -264,13 +265,16 @@ SyncResult run(
   const auto project = find(context, project_id);
   // An encrypted project with plaintext in it is refused before any Git work. The sync operation
   // checks again before it pushes, and would only record a failure.
-  if (push && project.privacy_mode == "encrypted_git")
-    holder::privacy::assert_encryption_push_safe(project.root_path);
   std::optional<holder::git::RealGitOps> own;
+  auto& git = git_for(context, own);
+  if (push && project.privacy_mode == "encrypted_git") {
+    holder::ai::encrypt_plain_ai_messages(git, project);
+    holder::privacy::assert_encryption_push_safe(project.root_path);
+  }
   const auto result = holder::sync::run_project_sync(
       context.db,
       &context.fts,
-      git_for(context, own),
+      git,
       project_id,
       {.pull = pull,
        .push = push,

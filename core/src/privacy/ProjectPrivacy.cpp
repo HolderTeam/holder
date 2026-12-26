@@ -581,7 +581,14 @@ RecoveryTokenMetadata inspect_recovery_token(
 EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path) {
   EncryptionSafetyCheck out;
   const auto project_root = std::filesystem::path(root_path);
-  for (const auto* directory : {"cards", "resources", "locations", "identities", "claims"}) {
+  for (const auto* directory :
+       {"cards",
+        "resources",
+        "locations",
+        "identities",
+        "claims",
+        "ai_messages",
+        "trash/ai_messages"}) {
     const auto protected_root = project_root / directory;
     if (!std::filesystem::exists(protected_root)) {
       continue;
@@ -647,7 +654,8 @@ void assert_encryption_index_paths_safe(
   for (const auto& rel_path : relative_paths) {
     if (!starts_with(rel_path, "cards/") && !starts_with(rel_path, "resources/") &&
         !starts_with(rel_path, "locations/") && !starts_with(rel_path, "identities/") &&
-        !starts_with(rel_path, "claims/")) {
+        !starts_with(rel_path, "claims/") && !starts_with(rel_path, "ai_messages/") &&
+        !starts_with(rel_path, "trash/ai_messages/")) {
       continue;
     }
 

@@ -1,5 +1,6 @@
 #include "project/Rebuilder.h"
 
+#include "ai/AiMessageFile.h"
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiMessagePaths.h"
 #include "ai/AiThreadManifest.h"
@@ -551,9 +552,9 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   std::unordered_map<std::string, std::pair<long long, long long>> thread_times;
   std::vector<MessageRecord> records;
   auto rebuild_message_file = [&](const std::filesystem::path& path, bool is_trash) {
-    const std::string raw = fs.read_file(path);
-    const auto parsed = holder::core::parse_ai_message_file(decode_blob_for_project(project, raw));
-    if (raw.rfind("---\n", 0) == 0 && !parsed.has_front_matter) {
+    const auto text = holder::ai::decode_ai_message_file(project, fs.read_file(path));
+    const auto parsed = holder::core::parse_ai_message_file(text);
+    if (text.rfind("---\n", 0) == 0 && !parsed.has_front_matter) {
       throw std::runtime_error("invalid ai message front matter");
     }
     holder::model::AiMessage message = parsed.message;

@@ -79,6 +79,7 @@ TEST_CASE("Deleting project cascades to dependent rows", "[cascade]") {
   project.project_id = "proj-1";
   project.name = "Project";
   project.root_path = (dir / "project_repo").string();
+  project.privacy_mode = "plain";
   project.created_at = 1;
   project.updated_at = 1;
   project_repo.create(project);

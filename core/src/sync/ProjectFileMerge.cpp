@@ -1,5 +1,6 @@
 #include "sync/ProjectFileMerge.h"
 
+#include "ai/AiMessageFile.h"
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiThreadManifest.h"
 #include "history/ProjectHistory.h"
@@ -139,6 +140,8 @@ class FileMerge {
         path == holder::project::kProjectReadmePath)
       return raw;
     try {
+      if (holder::ai::is_ai_message_path(path))
+        return holder::ai::decode_ai_message_file(project_, raw);
       return holder::privacy::decrypt_project_blob(
           project_.project_id,
           *project_.project_key_id,
@@ -197,6 +200,15 @@ class FileMerge {
     );
   }
 
+  // An older version of Holder may have saved a message unencrypted; it isn't put back like that.
+  void keep_ours(const std::string& path, const Version& local) {
+    if (local.text && holder::ai::is_ai_message_path(path)) {
+      write_text(path, *local.text);
+    } else {
+      write(path, *git_.read_blob_at(local_, path));
+    }
+  }
+
   // Nothing is changed until every path has been checked: a refusal partway would leave files
   // staged, which could block the next pull.
   void commit(const std::string& message) {
@@ -243,7 +255,7 @@ class FileMerge {
     // Encrypting the same text twice gives different bytes, so compare what they say.
     if (local.text && (local.text == remote.text || local.text == base.text)) return;
     if (remote.text && remote.text == base.text) {
-      write(path, *git_.read_blob_at(local_, path));
+      keep_ours(path, local);
       return;
     }
     const auto ours = parse_object(local.text);
@@ -286,7 +298,7 @@ class FileMerge {
       report(path, label_of(ours), std::nullopt, false);
       return;
     }
-    write(path, *git_.read_blob_at(local_, path));
+    keep_ours(path, local);
     if (in_trash) removals_.push_back(trash_path);
     report(path, label_of(ours), std::nullopt, true);
   }
