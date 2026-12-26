@@ -36,9 +36,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import team.holder.android.HolderSettings
 import team.holder.android.combineTitleAndBody
 import team.holder.android.editor.CardAutosaver
+import team.holder.android.editor.CardText
+import team.holder.android.editor.EditorFields
+import team.holder.android.editor.mergeIn
 import team.holder.android.editor.CardWriter
 import team.holder.android.editor.EditorRecoveryStore
 import team.holder.android.editor.EditorSnapshot
@@ -93,6 +97,19 @@ class CardEditor internal constructor(
     val formattingShown: Boolean get() = !separateTitle || !titleFocused
 }
 
+/** The editor's fields for [CardAutosaver], which is made before the functions that read them. */
+private class DeferredEditorFields : EditorFields {
+    lateinit var snapshot: () -> EditorSnapshot
+    lateinit var show: (CardText) -> Unit
+
+    override fun snapshot() = snapshot.invoke()
+
+    // On the main thread and in one go, so nothing can be typed between looking and changing.
+    override suspend fun replace(expected: CardText, merged: CardText): Boolean = withContext(Dispatchers.Main.immediate) {
+        (snapshot().text == expected).also { if (it) show(merged) }
+    }
+}
+
 /**
  * Remembers a [CardEditor] for one card: an existing one ([cardId]) or a new one, created in
  * [projectId] (under [parentCardId]) by its first save with any text in it.
@@ -116,6 +133,8 @@ fun rememberCardEditor(
     projectId: String = "",
     parentCardId: String? = null,
     cardId: String? = null,
+    // The state of the card initialTitle and initialContent were read from.
+    initialRevision: String = "",
     onDeleted: () -> Unit = {},
     // Given to a new card once it's created; kept out of its text.
     newCardTag: String? = null,
@@ -156,7 +175,7 @@ fun rememberCardEditor(
     val initialSplit = remember(initialContent, initialTitle) { splitTitleLine(initialContent, initialTitle) }
     val initialSeparateBody = initialSplit?.body ?: initialContent
     // Saved back the way it came: a plain first-line title stays plain. New cards get a heading.
-    val titleAsHeading = initialSplit?.asHeading ?: true
+    var titleAsHeading by remember { mutableStateOf(initialSplit?.asHeading ?: true) }
     val initialFirstLineBody = remember(initialContent) {
         if (blankStart) initialContent else initialContent.ifBlank { "# $defaultTitle\n\n" }
     }
@@ -192,7 +211,11 @@ fun rememberCardEditor(
     var currentCardId by if (keepsSession) rememberSaveable { mutableStateOf(cardId) } else remember { mutableStateOf(cardId) }
     var recoveryKey by if (keepsSession) rememberSaveable { mutableStateOf<String?>(null) } else remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<CardAutosaver.Status?>(if (cardId != null) CardAutosaver.Status.Saved else null) }
+    // With the fields' text, so an editor recreated by Android still saves from where it started.
+    var revision by if (keepsSession) rememberSaveable { mutableStateOf(initialRevision) } else remember { mutableStateOf(initialRevision) }
     val store = recoveryStore ?: remember { EditorRecoveryStore.forContext(context) }
+    // Set below, once the functions reading and changing the fields exist.
+    val fields = remember { DeferredEditorFields() }
     val autosaver = remember {
         CardAutosaver(
             scope = scope,
@@ -204,6 +227,9 @@ fun rememberCardEditor(
             initialRecoveryKey = recoveryKey,
             initialSaved = null,
             newCardTag = newCardTag,
+            initialRevision = revision,
+            fields = fields,
+            onRevision = { revision = it },
             onCardCreated = { id ->
                 currentCardId = id
                 recoveryKey = EditorRecoveryStore.keyFor(projectId, id)
@@ -269,6 +295,21 @@ fun rememberCardEditor(
         return if (untouched) live.copy(blank = true) else live
     }
 
+    // Changes made elsewhere go into the fields on screen, around what's being written.
+    fun showMerged(merged: CardText) {
+        if (!separateTitle) {
+            firstLineBodyState.mergeIn(merged.content)
+            return
+        }
+        // No title typed: the body holds its own first line, as snapshotOf saves it.
+        val split = if (titleState.text.isBlank()) null else splitTitleLine(merged.content, merged.title)
+        if (titleState.text.isNotBlank()) titleState.mergeIn(merged.title)
+        if (split != null) titleAsHeading = split.asHeading
+        separateBodyState.mergeIn(split?.body ?: merged.content)
+    }
+    fields.snapshot = ::liveSnapshot
+    fields.show = ::showMerged
+
     // Feed every change to the autosaver, once settings are known.
     LaunchedEffect(settingsLoaded) {
         if (!settingsLoaded) return@LaunchedEffect
@@ -323,7 +364,8 @@ fun rememberCardEditor(
             leaving = false
             when {
                 !saved -> showLeaveAnywayDialog = true
-                snap.blank -> showDeleteEmptyDialog = true
+                // Looked at again: the save may have brought in text written elsewhere.
+                liveSnapshot().blank -> showDeleteEmptyDialog = true
                 else -> finish(autosaver.cardId)
             }
         }

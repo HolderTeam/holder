@@ -105,7 +105,7 @@ class TrashCardDialogTest {
                 refreshKey = Unit,
                 focusMode = false,
                 onExitFocusMode = {},
-                onEditRequested = {},
+                onEditRequested = { _, _ -> },
                 onNavigateToCard = { _, _ -> },
                 onNavigateToTag = {},
                 onCardCreated = { _, _, _ -> },

@@ -758,18 +758,18 @@ class HolderNativeIntegrationTest {
         val other = HolderNative.createProject("Other project")
         val card = HolderNative.createCard(project.projectId, "Café 📝", "First body")
         assertThrows(RuntimeException::class.java) {
-            HolderNative.updateCard(other.projectId, card.cardId, "Wrong", "Wrong")
+            updateCardText(other.projectId, card.cardId, "Wrong", "Wrong")
         }
         assertThrows(RuntimeException::class.java) {
             HolderNative.deleteCard(other.projectId, card.cardId)
         }
         // An empty title from the editor keeps the card's title.
-        assertEquals("Café 📝", HolderNative.updateCard(project.projectId, card.cardId, "", "Привет 🌍").title)
+        assertEquals("Café 📝", updateCardText(project.projectId, card.cardId, "", "Привет 🌍").text.title)
         assertEquals("Привет 🌍", HolderNative.getCardContent(project.projectId, card.cardId))
 
         repeat(3) { round ->
             val body = "Body $round #tag"
-            HolderNative.updateCard(project.projectId, card.cardId, "Café 📝", body)
+            updateCardText(project.projectId, card.cardId, "Café 📝", body)
             assertEquals(body, HolderNative.getCardContent(project.projectId, card.cardId))
             HolderNative.deleteCard(project.projectId, card.cardId)
             assertThrows(RuntimeException::class.java) { HolderNative.getCard(project.projectId, card.cardId) }
@@ -1155,7 +1155,7 @@ class HolderNativeIntegrationTest {
         assertEquals(2, projectTags.size)
         assertTrue(projectTags.all { it.count == 1 })
 
-        HolderNative.updateCard(project.projectId, card.cardId, "Tagged", "Only #urgent now.")
+        updateCardText(project.projectId, card.cardId, "Tagged", "Only #urgent now.")
         assertEquals(listOf("urgent"), HolderNative.listCardTags(project.projectId, card.cardId))
         assertTrue(HolderNative.cardsWithTag(project.projectId, "todo").isEmpty())
     }
@@ -1339,7 +1339,7 @@ class HolderNativeIntegrationTest {
         assertNotNull(firstPage.headOid)
         val creationOid = firstPage.entries.single().lastOid
 
-        HolderNative.updateCard(project.projectId, card.cardId, "Knife care", "Sharpen at 15-20 degrees")
+        updateCardText(project.projectId, card.cardId, "Knife care", "Sharpen at 15-20 degrees")
 
         val page = HolderNative.listCardHistory(project.projectId, card.cardId)
         assertEquals(2, page.entries.size)
@@ -1389,7 +1389,7 @@ class HolderNativeIntegrationTest {
         initialize()
         val project = HolderNative.createProject("History pages")
         val card = HolderNative.createCard(project.projectId, "Résumé", "First version")
-        HolderNative.updateCard(project.projectId, card.cardId, "Résumé", "Second version")
+        updateCardText(project.projectId, card.cardId, "Résumé", "Second version")
 
         val history = HolderNative.listCardHistory(project.projectId, card.cardId)
         assertEquals(2, history.entries.size)
@@ -1406,7 +1406,7 @@ class HolderNativeIntegrationTest {
         val project = HolderNative.createProject("History comparisons")
         val card = HolderNative.createCard(project.projectId, "Résumé", "First line\nOld line")
         val createdOid = HolderNative.listCardHistory(project.projectId, card.cardId).entries.single().lastOid
-        HolderNative.updateCard(project.projectId, card.cardId, "Résumé", "First line\nNew café line")
+        updateCardText(project.projectId, card.cardId, "Résumé", "First line\nNew café line")
         val updatedOid = HolderNative.listCardHistory(project.projectId, card.cardId).entries.first().lastOid
 
         val since = HolderNative.compareCardHistory(project.projectId, card.cardId, createdOid, updatedOid)
@@ -1426,7 +1426,7 @@ class HolderNativeIntegrationTest {
         repeat(2) { index ->
             val card = HolderNative.createCard(project.projectId, "Restore $index", "Earlier version")
             val oid = HolderNative.listCardHistory(project.projectId, card.cardId).entries.single().lastOid
-            HolderNative.updateCard(project.projectId, card.cardId, "Restore $index", "Later version")
+            updateCardText(project.projectId, card.cardId, "Restore $index", "Later version")
 
             val restored = HolderNative.restoreCardHistory(project.projectId, card.cardId, oid)
             assertEquals(card.cardId, restored.cardId)

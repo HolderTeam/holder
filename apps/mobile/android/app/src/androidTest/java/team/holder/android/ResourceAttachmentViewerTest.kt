@@ -943,7 +943,7 @@ class ResourceAttachmentViewerTest {
             pdf.close()
         }
         val imported = HolderNative.importAsset(project.projectId, card.cardId, location, file.absolutePath)
-        HolderNative.updateCard(project.projectId, card.cardId, card.title, "[sample.pdf](holder://resource/${imported.resourceId})")
+        updateCardText(project.projectId, card.cardId, card.title, "[sample.pdf](holder://resource/${imported.resourceId})")
         if (receiver != null) {
             val schema = context.assets.open("schema.sql").bufferedReader().use { it.readText() }
             // Import into the empty receiver before Android's normal startup creates Home.

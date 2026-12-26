@@ -1,7 +1,9 @@
 package team.holder.android.editor
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 /**
  * Saves in the background one write at a time, so an older write can never land after a newer
@@ -15,12 +17,13 @@ class LatestWinsSaver<T : Any, R>(
 ) {
     private var pending: T? = null
     private var running = false
+    private var job: Job? = null
 
     fun submit(value: T) {
         pending = value
         if (running) return
         running = true
-        scope.launch {
+        job = scope.launch {
             try {
                 while (true) {
                     val next = pending ?: break
@@ -32,5 +35,10 @@ class LatestWinsSaver<T : Any, R>(
                 running = false
             }
         }
+    }
+
+    /** Returns once everything submitted has been written, or has failed. */
+    suspend fun awaitIdle() {
+        while (running) job?.join() ?: yield()
     }
 }

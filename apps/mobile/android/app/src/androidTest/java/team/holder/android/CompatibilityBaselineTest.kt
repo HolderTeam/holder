@@ -152,8 +152,8 @@ class CompatibilityBaselineTest {
         // the rename leaves alone.
         val plain = HolderNative.createCard(project.projectId, "Old plain", "Old plain\n\nBody")
         val headed = HolderNative.createCard(project.projectId, "Old headed", "# Old headed\n\nBody")
-        HolderNative.updateCard(project.projectId, plain.cardId, "New plain", "Old plain\n\nBody")
-        HolderNative.updateCard(project.projectId, headed.cardId, "New headed", "# Old headed\n\nBody")
+        updateCardText(project.projectId, plain.cardId, "New plain", "Old plain\n\nBody")
+        updateCardText(project.projectId, headed.cardId, "New headed", "# Old headed\n\nBody")
 
         fun titles() = HolderNative.listCards(project.projectId).associate { it.cardId to it.title }
         val expected = mapOf(plain.cardId to "New plain", headed.cardId to "New headed")

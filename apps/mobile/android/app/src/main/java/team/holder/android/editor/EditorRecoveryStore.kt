@@ -37,6 +37,8 @@ open class EditorRecoveryStore(private val dir: File) {
         val tag: String? = null,
         /** The card already has this text; only the tag is missing. */
         val textSaved: Boolean = false,
+        /** The state of the card the text was written from; null until the card exists. */
+        val baseRevision: String? = null,
     )
 
     /** Writes atomically (temp file + rename), so a kill mid-write leaves the previous copy. */
@@ -52,6 +54,7 @@ open class EditorRecoveryStore(private val dir: File) {
             .put("updatedAt", draft.updatedAt)
             .put("tag", draft.tag ?: JSONObject.NULL)
             .put("textSaved", draft.textSaved)
+            .put("baseRevision", draft.baseRevision ?: JSONObject.NULL)
         val target = fileFor(draft.key)
         val temp = File(dir, "${target.name}.tmp")
         temp.writeText(json.toString())
@@ -87,6 +90,7 @@ open class EditorRecoveryStore(private val dir: File) {
             updatedAt = json.optLong("updatedAt", 0L),
             tag = json.optString("tag").takeUnless { json.isNull("tag") || it.isEmpty() },
             textSaved = json.optBoolean("textSaved"),
+            baseRevision = json.optString("baseRevision").takeUnless { json.isNull("baseRevision") || it.isEmpty() },
         )
     }.getOrNull()
 

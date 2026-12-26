@@ -40,6 +40,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
 import team.holder.android.HolderCardLinks
@@ -63,7 +65,12 @@ import team.holder.android.HolderNative
 import team.holder.android.HolderSettings
 import team.holder.android.OnDeviceMlKit
 import team.holder.android.R
+import team.holder.android.editor.CardText
+import team.holder.android.editor.CardTextSaver
+import team.holder.android.editor.HolderCardWriter
 import team.holder.android.editor.LatestWinsSaver
+import team.holder.android.editor.LiveText
+import team.holder.android.editor.StoredCard
 import team.holder.android.language.LanguageIdentificationDialog
 import team.holder.android.language.cardProse
 import team.holder.android.rememberOnDeviceMlKitLauncher
@@ -89,7 +96,8 @@ fun CardViewScreen(
     // the rendered body itself, which is now the only in-viewer way to reach the editor (no more
     // separate long-press-anywhere gesture -- redundant once tap-to-position existed, and this
     // way a plain tap always does the same, single thing). See click_to_edit_position.md.
-    onEditRequested: (cursorOffset: Int?) -> Unit,
+    // The text is what's on screen, saved, and the state of the card it's from.
+    onEditRequested: (text: StoredCard, cursorOffset: Int?) -> Unit,
     onNavigateToCard: (cardId: String, title: String) -> Unit,
     onNavigateToTag: (tag: String) -> Unit,
     onCardCreated: (cardId: String, title: String, content: String) -> Unit,
@@ -113,25 +121,46 @@ fun CardViewScreen(
     var location by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
     // Ticks save one write at a time, newest last, so quick ticks can't overwrite each other.
     // On the app's scope: a tick still saves if the page is left straight after.
-    var savedBody by remember(cardId, refreshKey) { mutableStateOf<String?>(null) }
-    val onTickSaved by rememberUpdatedState { body: String, result: Result<HolderCard>, newerWaiting: Boolean ->
-        result.onSuccess {
-            savedBody = body
-            cardMeta = it
-        }.onFailure {
-            if (!newerWaiting) {
-                val saved = savedBody
-                if (saved != null && (state as? LoadState.Success)?.value == body) state = LoadState.Success(saved)
-                Toast.makeText(context, "Couldn't save the tick", Toast.LENGTH_SHORT).show()
+    // The card as last read or saved; what's on screen can be ahead of it by some ticks.
+    var stored by remember(cardId, refreshKey) { mutableStateOf<StoredCard?>(null) }
+    // Made anew with them: a tick still saving when the page reloads belongs to the text before.
+    val tickSaver = remember(projectId, cardId, refreshKey) {
+        val shown = object : LiveText {
+            override fun current() = CardText(stored?.text?.title.orEmpty(), (state as? LoadState.Success)?.value.orEmpty())
+
+            override suspend fun replace(expected: CardText, merged: CardText): Boolean = withContext(Dispatchers.Main.immediate) {
+                (current() == expected).also { if (it) state = LoadState.Success(merged.content) }
             }
         }
-    }
-    val tickSaver = remember(projectId, cardId) {
-        LatestWinsSaver<String, HolderCard>(
+        LatestWinsSaver<Unit, StoredCard>(
             scope = EditorSaveScope,
-            write = { body -> withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, "", body) } },
-            onResult = { body, result, newerWaiting -> onTickSaved(body, result, newerWaiting) },
+            // What's on screen now, not when it was ticked: a save before this one may have brought
+            // in changes made elsewhere.
+            write = {
+                val from = checkNotNull(stored)
+                CardTextSaver(HolderCardWriter, projectId, cardId, from.revision).save(shown.current(), shown)
+            },
+            onResult = { _, result, newerWaiting ->
+                result.onSuccess {
+                    stored = it
+                    cardMeta = cardMeta?.copy(title = it.text.title, updatedAt = it.updatedAt)
+                }.onFailure {
+                    if (!newerWaiting) {
+                        stored?.let { saved -> state = LoadState.Success(saved.text.content) }
+                        Toast.makeText(context, "Couldn't save the tick", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
         )
+    }
+    val scope = rememberCoroutineScope()
+    // Once ticks are saved, so the editor starts from the card as it is: a line both ticked and
+    // edited would otherwise clash with itself.
+    val requestEdit: (Int?) -> Unit = { cursorOffset ->
+        scope.launch(Dispatchers.Main.immediate) {
+            tickSaver.awaitIdle()
+            stored?.let { onEditRequested(it, cursorOffset) }
+        }
     }
     LaunchedEffect(cardId, projectId, refreshKey) {
         location = runCatching {
@@ -153,9 +182,12 @@ fun CardViewScreen(
 
     LaunchedEffect(cardId, refreshKey) {
         state = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.getCardContent(projectId, cardId) }
+            withContext(Dispatchers.IO) { HolderNative.getStoredCard(projectId, cardId) }
         }.fold(
-            onSuccess = { LoadState.Success(it) },
+            onSuccess = {
+                stored = it
+                LoadState.Success(it.text.content)
+            },
             onFailure = { LoadState.Error(it.message ?: it::class.java.simpleName) },
         )
     }
@@ -195,7 +227,7 @@ fun CardViewScreen(
                     actions = {
                         val loaded = state as? LoadState.Success
                         // Edit note, not a pencil: the pencil means write a new card.
-                        IconButton(onClick = { onEditRequested(null) }, enabled = loaded != null) {
+                        IconButton(onClick = { requestEdit(null) }, enabled = loaded != null) {
                             Icon(painterResource(R.drawable.ic_edit_note), contentDescription = "Edit")
                         }
                         CardAttachButton(projectId, cardId, attachments, enabled = loaded != null)
@@ -303,7 +335,7 @@ fun CardViewScreen(
                             // with any real content keeps relying on tapping that content itself.
                             .then(
                                 if (displayed.isBlank()) {
-                                    Modifier.clickable { onEditRequested(null) }
+                                    Modifier.clickable { requestEdit(null) }
                                 } else {
                                     Modifier
                                 },
@@ -347,7 +379,7 @@ fun CardViewScreen(
                             // screen happened to be showing the body at tap time.
                             onRequestEditAt = { offsetInDisplayed ->
                                 val prefixLength = current.value.length - displayed.length
-                                onEditRequested(offsetInDisplayed + prefixLength)
+                                requestEdit(offsetInDisplayed + prefixLength)
                             },
                             // Ticking a box shows at once and saves in the background; a failed
                             // save puts the boxes back as last saved.
@@ -356,9 +388,8 @@ fun CardViewScreen(
                                 val before = (state as? LoadState.Success)?.value ?: current.value
                                 val after = toggleTaskInLatest(before, displayed.length, offsetInDisplayed)
                                 if (after != null) {
-                                    if (savedBody == null) savedBody = before
                                     state = LoadState.Success(after)
-                                    tickSaver.submit(after)
+                                    tickSaver.submit(Unit)
                                 }
                             },
                         )

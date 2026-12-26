@@ -16,9 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.RepositoryLockedException
-import team.holder.android.contract.TrashCardChildren
 
 class CardAutosaverTest {
     private lateinit var dir: File
@@ -49,6 +47,8 @@ class CardAutosaverTest {
         tag: String? = null,
         recoveryKey: String? = null,
         store: EditorRecoveryStore = this.store,
+        revision: String = "r1",
+        fields: EditorFields? = null,
     ) = CardAutosaver(
         scope = scope,
         writer = writer,
@@ -59,6 +59,8 @@ class CardAutosaverTest {
         initialRecoveryKey = recoveryKey,
         initialSaved = null,
         newCardTag = tag,
+        initialRevision = revision,
+        fields = fields,
         autosaveDelayMs = autosaveMs,
         retryDelaysMs = retry,
     )
@@ -220,6 +222,76 @@ class CardAutosaverTest {
     }
 
     @Test
+    fun savesFollowOnFromEachOther() = runBlocking {
+        val saver = autosaver(revision = "r1")
+        saver.markSaved(snap("Original"))
+        saver.onEdited(snap("One"))
+        assertEquals("r1", store.all().single().baseRevision)
+        assertTrue(saver.flush())
+        saver.onEdited(snap("Two"))
+        assertTrue(saver.flush())
+        assertEquals(listOf("r1", "r2"), writer.bases)
+    }
+
+    @Test
+    fun aNewCardsNextSaveFollowsOnFromItsCreation() = runBlocking {
+        val saver = autosaver(cardId = null)
+        saver.onEdited(snap("One"))
+        assertTrue(saver.flush())
+        saver.onEdited(snap("Two"))
+        assertTrue(saver.flush())
+        assertEquals(listOf("r2"), writer.bases)
+    }
+
+    @Test
+    fun changesMadeElsewhereAreShownAndNotSavedAgain() = runBlocking {
+        val fields = FakeFields(snap("mine"))
+        val saver = autosaver(fields = fields, autosaveMs = 10_000)
+        saver.markSaved(snap("Original"))
+        writer.mergedInto = "mine and theirs"
+        saver.onEdited(fields.snapshot())
+        assertTrue(saver.flush())
+        assertEquals("mine and theirs", fields.now.content)
+
+        // The editor reports its new text, as after any change to its fields.
+        saver.onEdited(fields.snapshot())
+        assertTrue(saver.flush())
+        assertEquals(listOf("update c1: mine"), writer.calls)
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun textTypedDuringAMergedSaveIsKeptAndSavedNext() = runBlocking {
+        val fields = FakeFields(snap("sent"))
+        val saver = autosaver(fields = fields, autosaveMs = 50)
+        saver.markSaved(snap("Original"))
+        writer.mergedInto = "sent, theirs"
+        writer.duringSave = { fields.now = snap("sent, typed") }
+        writer.merges = { base, mine, theirs ->
+            assertEquals(listOf("sent", "sent, typed", "sent, theirs"), listOf(base, mine, theirs))
+            "sent, typed, theirs"
+        }
+        saver.onEdited(fields.snapshot())
+        assertTrue(saver.flush())
+        assertEquals("sent, typed, theirs", fields.now.content)
+        // Not in the card yet, so still in a copy, which says what it follows on from.
+        assertEquals("sent, typed, theirs", store.all().single().content)
+        assertEquals("r2", store.all().single().baseRevision)
+
+        delay(400)
+        assertEquals(listOf("update c1: sent", "update c1: sent, typed, theirs"), writer.calls)
+        assertEquals("r2", writer.bases.last())
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun aCopyIsSavedFromTheStateItWasWrittenFrom() = runBlocking {
+        store.write(EditorRecoveryStore.Draft("k1", "p", "c", null, "T", "typed", 0, 1, baseRevision = "r-old"))
+        assertTrue(replay(store) { "changed since" }.single().saved)
+        assertEquals(listOf("r-old"), writer.bases)
+    }
+
+    @Test
     fun storeRoundTripsAndListsOldestFirst() {
         store.write(EditorRecoveryStore.Draft("b", "p", null, "parent", "T2", "two", 3, updatedAt = 2))
         store.write(EditorRecoveryStore.Draft("a", "p", "c", null, "T1", "one", 1, updatedAt = 1))
@@ -240,10 +312,8 @@ class CardAutosaverTest {
     fun replayKeepsTheCopyOfACardItCannotRead() = runBlocking {
         store.write(EditorRecoveryStore.Draft("k1", "p", "c-damaged", null, "T", "text", 0, 1))
         store.write(EditorRecoveryStore.Draft("k2", "p", "c-gone", null, "T", "wanted", 0, 2))
-        RecoveryReplay.replay(store, writer) { _, cardId ->
-            RecoveryReplay.contentUnlessGone {
-                if (cardId == "c-gone") throw NotFoundException("gone") else throw IllegalStateException("damaged")
-            }
+        replay(store) { cardId ->
+            if (cardId == "c-gone") null else throw IllegalStateException("damaged")
         }
         assertEquals(listOf("create: wanted"), writer.calls)
         assertEquals(listOf("k1"), store.all().map { it.key })
@@ -255,7 +325,7 @@ class CardAutosaverTest {
         store.write(EditorRecoveryStore.Draft("k2", "p", "c-same", null, "Same", "unchanged", 0, 2))
         store.write(EditorRecoveryStore.Draft("k3", "p", null, null, "Fresh", "never created", 0, 3))
         store.write(EditorRecoveryStore.Draft("k4", "p", "c-trashed", null, "Gone", "still wanted", 0, 4))
-        val outcomes = RecoveryReplay.replay(store, writer) { _, cardId ->
+        val outcomes = replay(store) { cardId ->
             when (cardId) {
                 "c-live" -> "old text"
                 "c-same" -> "unchanged"
@@ -275,7 +345,7 @@ class CardAutosaverTest {
     fun replayKeepsCopiesItCouldNotSave() = runBlocking {
         writer.failNext = 1
         store.write(EditorRecoveryStore.Draft("k1", "p", "c", null, "T", "text", 0, 1))
-        val outcomes = RecoveryReplay.replay(store, writer) { _, _ -> "older" }
+        val outcomes = replay(store) { "older" }
         assertFalse(outcomes.single().saved)
         assertNotNull(store.read("k1"))
     }
@@ -333,14 +403,14 @@ class CardAutosaverTest {
     fun replayAddsTheTagAndNeverCreatesTheCardTwice() = runBlocking {
         store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, tag = "soil"))
         writer.failTags = 1
-        val failed = RecoveryReplay.replay(store, writer) { _, _ -> null }.single()
+        val failed = replay(store) { null }.single()
         assertFalse(failed.saved)
         assertEquals("k1", failed.key)
         assertEquals("new-1", failed.cardId)
         // Kept where the new card's editor looks for it.
         assertEquals("soil", store.read(EditorRecoveryStore.keyFor("p", "new-1"))?.tag)
         assertNull(store.read("k1"))
-        val outcome = RecoveryReplay.replay(store, writer) { _, cardId -> "Worms".takeIf { cardId == "new-1" } }.single()
+        val outcome = replay(store) { cardId -> "Worms".takeIf { cardId == "new-1" } }.single()
         assertTrue(outcome.saved)
         assertEquals("new-1", outcome.cardId)
         assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
@@ -355,7 +425,7 @@ class CardAutosaverTest {
         assertFalse(saver.flush())
         assertTrue(store.all().single().textSaved)
         // The card was edited since.
-        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
+        assertTrue(replay(store) { "Newer" }.single().saved)
         assertEquals(listOf("create: Worms", "tag new-1: soil"), writer.calls)
         assertTrue(store.all().isEmpty())
     }
@@ -373,7 +443,7 @@ class CardAutosaverTest {
         saver.onEdited(snap("Worms"))
         assertFalse(saver.flush())
         assertEquals(2, store.all().size)
-        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.all { it.saved })
+        assertTrue(replay(store) { "Newer" }.all { it.saved })
         assertEquals(listOf("create: Worms", "tag new-1: soil", "tag new-1: soil"), writer.calls)
         assertTrue(store.all().isEmpty())
 
@@ -381,9 +451,9 @@ class CardAutosaverTest {
         writer.calls.clear()
         store.write(EditorRecoveryStore.Draft("k1", "p", null, null, "Worms", "Worms", 0, 1, "soil"))
         writer.failTags = 1
-        RecoveryReplay.replay(stuck, writer) { _, _ -> null }
+        replay(stuck) { null }
         assertEquals(2, store.all().size)
-        RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }
+        replay(store) { "Newer" }
         assertEquals(listOf("create: Worms", "tag new-2: soil", "tag new-2: soil"), writer.calls)
         assertTrue(store.all().isEmpty())
     }
@@ -391,7 +461,7 @@ class CardAutosaverTest {
     @Test
     fun aCopyKeptForItsTagIsDroppedWithItsCard() = runBlocking {
         store.write(EditorRecoveryStore.Draft("k1", "p", "gone", null, "Worms", "Worms", 0, 1, "soil", textSaved = true))
-        assertNull(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().cardId)
+        assertNull(replay(store) { null }.single().cardId)
         assertTrue(writer.calls.isEmpty())
         assertTrue(store.all().isEmpty())
     }
@@ -400,8 +470,8 @@ class CardAutosaverTest {
     fun replayWritesTextOnceWhenOnlyTheTagFails() = runBlocking {
         store.write(EditorRecoveryStore.Draft(EditorRecoveryStore.keyFor("p", "c"), "p", "c", null, "Worms", "Worms", 0, 1, "soil"))
         writer.failTags = 1
-        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> "older" }.single().saved)
-        assertTrue(RecoveryReplay.replay(store, writer) { _, _ -> "Newer" }.single().saved)
+        assertFalse(replay(store) { "older" }.single().saved)
+        assertTrue(replay(store) { "Newer" }.single().saved)
         assertEquals(listOf("update c: Worms", "tag c: soil"), writer.calls)
         assertTrue(store.all().isEmpty())
     }
@@ -413,59 +483,26 @@ class CardAutosaverTest {
         // A folder in its place stops the new copy being written.
         val blocked = File(dir, EditorRecoveryStore.keyFor("p", "new-1") + ".json").apply { mkdirs() }
         File(blocked, "in-the-way").writeText("")
-        assertFalse(RecoveryReplay.replay(store, writer) { _, _ -> null }.single().saved)
-        RecoveryReplay.replay(store, writer) { _, _ -> null }
+        assertFalse(replay(store) { null }.single().saved)
+        replay(store) { null }
         assertEquals(listOf("create: Worms"), writer.calls)
     }
 
-    private class FakeWriter : CardWriter {
-        val calls = mutableListOf<String>()
-        var failNext = 0
-        var failTags = 0
-        var locked = false
-        private var created = 0
+    private suspend fun replay(
+        store: EditorRecoveryStore,
+        content: (cardId: String) -> String?,
+    ): List<RecoveryReplay.Outcome> {
+        writer.cards = content
+        return RecoveryReplay.replay(store, writer)
+    }
 
-        private fun maybeFail() {
-            if (locked) throw RepositoryLockedException("index.lock exists")
-            if (failNext > 0) {
-                failNext--
-                throw IllegalStateException("backend unavailable")
-            }
-        }
+    private class FakeFields(@Volatile var now: EditorSnapshot) : EditorFields {
+        override fun snapshot() = now
 
-        override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String {
-            maybeFail()
-            calls += "create: $content"
-            return "new-${++created}"
-        }
-
-        override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
-            maybeFail()
-            calls += "update $cardId: $content"
-        }
-
-        override suspend fun addTag(projectId: String, cardId: String, tag: String) {
-            if (locked) throw RepositoryLockedException("index.lock exists")
-            if (failTags > 0) {
-                failTags--
-                throw IllegalStateException("backend unavailable")
-            }
-            calls += "tag $cardId: $tag"
-        }
-
-        override suspend fun countChildren(projectId: String, cardId: String): Int = 0
-
-        override suspend fun trash(
-            projectId: String,
-            cardId: String,
-            children: TrashCardChildren,
-        ) {
-            calls += "trash $cardId"
-        }
-
-        override suspend fun clearLocks(projectId: String) {
-            calls += "clear locks $projectId"
-            locked = false
+        override suspend fun replace(expected: CardText, merged: CardText): Boolean {
+            if (now.text != expected) return false
+            now = now.copy(title = merged.title, content = merged.content)
+            return true
         }
     }
 }
