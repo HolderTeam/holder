@@ -15,7 +15,7 @@ struct CloudResponseParse {
   std::string error_code;
   std::string error_message;
   // Why the service stopped before the reply was finished: "length", "filtered" or "other".
-  // "declined" means that the text is the model's own explanation for not answering.
+  // "declined" means that the text is the model's complete explanation for not answering.
   std::string cut_short;
 };
 

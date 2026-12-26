@@ -9811,9 +9811,9 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Meta Json
-          description: 'A JSON object of further details. cut_short says why the service stopped before
-            the reply was finished: length, filtered, declined or other. declined means that the reply
-            is the model''s explanation for not answering.'
+          description: 'A JSON object of further details. cut_short is there when a reply is not a whole
+            answer: length, filtered or other if the service stopped before the reply was finished. declined
+            if the reply is the model''s complete explanation for not answering.'
       type: object
       required: [message_id, thread_id, role, source, provider, model, content, created_at, deleted_at,
         prompt_hash, meta_json]
@@ -10723,8 +10723,9 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Cut Short
-          description: 'On done: why the service stopped before the reply was finished. length, filtered,
-            declined or other. declined means that the reply is the model''s explanation for not answering.'
+          description: 'On done, when the reply is not a whole answer: length, filtered or other if the
+            service stopped before the reply was finished. declined if the reply is the model''s complete
+            explanation for not answering.'
       type: object
       required: [run_id]
       title: AiRunEventData

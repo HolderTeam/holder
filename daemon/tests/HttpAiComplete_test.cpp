@@ -3650,6 +3650,7 @@ TEST_CASE("AiRunPostRoute keeps a reply that was cut short and says so", "[http]
   CHECK(runs[0].status == "completed");
   CHECK(trace["result"]["cut_short"] == "length");
   CHECK(trace["compaction"]["summary_refresh"]["status"] == "failed");
+  CHECK_FALSE(holder::api::support::load_cloud_model_cooldown(db, "switchyard", "compact-model"));
 
   const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
   REQUIRE(messages.size() == 2);

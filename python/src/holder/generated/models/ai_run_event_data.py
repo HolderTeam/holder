@@ -35,8 +35,9 @@ class AiRunEventData:
         router_model (None | str | Unset): On router_result: the model that ranked the candidates.
         ranked (list[str] | None | Unset): On router_result: the candidate models, best first.
         partial (bool | None | Unset): On a local fallback: whether the failed model had already streamed some output.
-        cut_short (None | str | Unset): On done: why the service stopped before the reply was finished. length,
-            filtered, declined or other. declined means that the reply is the model's explanation for not answering.
+        cut_short (None | str | Unset): On done, when the reply is not a whole answer: length, filtered or other if the
+            service stopped before the reply was finished. declined if the reply is the model's complete explanation for not
+            answering.
     """
 
     run_id: str

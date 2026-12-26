@@ -639,7 +639,8 @@ RouteDispatchResult execute_cloud_post_path(
                       {"forced", forced_refresh},
                       {"error", summary_error},
                   };
-                } else if (support::cloud_error_is_for_model(summary_info.error_code)) {
+                } else if (!summary_info.cut_short.empty() ||
+                           !support::cloud_error_may_pass(summary_info.error_code)) {
                   // Waiting would not help, and would hold back prompts to this model.
                   compaction_trace["summary_refresh"] = {
                       {"status", "failed"},

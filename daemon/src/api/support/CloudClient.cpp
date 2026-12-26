@@ -358,11 +358,23 @@ std::string reason_cut_short(const std::string& provider_kind, const nlohmann::j
   return {};
 }
 
+// OpenRouter puts an error at the top of its reply, or on the choice if the model had started.
+nlohmann::json reported_error(const nlohmann::json& parsed) {
+  if (!parsed.is_object()) return {};
+  const auto error = parsed.find("error");
+  if (error != parsed.end() && !error->is_null()) return *error;
+  const auto choices = parsed.find("choices");
+  if (choices == parsed.end() || !choices->is_array() || choices->empty() ||
+      !choices->front().is_object()) {
+    return {};
+  }
+  return choices->front().value("error", nlohmann::json{});
+}
+
 // The service's own explanation, on one line. Empty if the reply has none.
 std::string provider_message(const std::string& response_body) {
   const auto parsed = nlohmann::json::parse(response_body, nullptr, false);
-  if (!parsed.is_object() || !parsed.contains("error")) return {};
-  const auto& error = parsed["error"];
+  const auto error = reported_error(parsed);
   auto message = error.is_string() ? error.get<std::string>() : string_member(error, "message");
   for (char& ch : message) {
     if (static_cast<unsigned char>(ch) < 0x20) ch = ' ';
@@ -501,8 +513,8 @@ CloudResponseParse parse_cloud_response(
       return out;
     }
     // OpenRouter answers 200 once a model accepts the request, and reports a later failure here.
-    if (provider_kind == "generic_chat" && parsed.contains("error") && !parsed["error"].is_null()) {
-      const auto& error = parsed["error"];
+    const auto error = reported_error(parsed);
+    if (provider_kind == "generic_chat" && !error.is_null()) {
       const auto code = error.is_object() ? error.find("code") : error.end();
       const bool has_status = code != error.end() && code->is_number_integer();
       out.cut_short.clear();
