@@ -59,6 +59,11 @@ public class GitHubAccountBox : Object {
         render();
     }
 
+    // Whether this sign-in is still the one shown: not cancelled, nor replaced by a newer one.
+    private bool is_current(string attempt_id) {
+        return attempt != null && ((!) attempt).attempt_id == attempt_id;
+    }
+
     public void set_api_client(IGitHubSharingApi? api) {
         this.api = api;
         generation++;
@@ -95,22 +100,24 @@ public class GitHubAccountBox : Object {
         busy = true;
         trouble = "";
         render();
+        var attempt_id = "";
         try {
             var latest = yield client.start_github_sign_in();
             if (current != generation) return;
             busy = false;
             attempt = latest;
+            attempt_id = latest.attempt_id;
             render();
             while (latest.status == "pending") {
                 yield wait();
                 // Cancelled here, or another backend.
-                if (current != generation || attempt == null) return;
+                if (current != generation || !is_current(attempt_id)) return;
                 try {
                     latest = yield client.get_github_sign_in(latest.attempt_id);
                 } catch (ApiError.TRANSPORT e) {
                     continue; // the code is still good
                 }
-                if (current != generation || attempt == null) return;
+                if (current != generation || !is_current(attempt_id)) return;
             }
             attempt = null;
             if (latest.status != "connected") {
@@ -119,7 +126,7 @@ public class GitHubAccountBox : Object {
                 return;
             }
         } catch (Error e) {
-            if (current != generation) return;
+            if (current != generation || (attempt_id != "" && !is_current(attempt_id))) return;
             busy = false;
             attempt = null;
             trouble = e.message;
