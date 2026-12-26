@@ -26,7 +26,8 @@ class AiMessage:
         deleted_at (int | None): The deleted at.
         prompt_hash (None | str): The prompt hash.
         meta_json (None | str): A JSON object of further details. cut_short says why the service stopped before the
-            reply was finished: length, filtered or other.
+            reply was finished: length, filtered, declined or other. declined means that the reply is the model's
+            explanation for not answering.
     """
 
     message_id: str

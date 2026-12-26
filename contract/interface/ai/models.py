@@ -154,7 +154,7 @@ class AiRunEventData(OpenRecord):
     partial: bool | None | MISSING = MISSING
     """On a local fallback: whether the failed model had already streamed some output."""
     cut_short: str | None | MISSING = MISSING
-    """On done: why the service stopped before the reply was finished. length, filtered or other."""
+    """On done: why the service stopped before the reply was finished. length, filtered, declined or other. declined means that the reply is the model's explanation for not answering."""
 
 
 class AiRunCreateRequest(OpenRecord):
@@ -234,7 +234,7 @@ class AiMessage(OpenRecord):
     prompt_hash: str | None
     """The prompt hash."""
     meta_json: str | None
-    """A JSON object of further details. cut_short says why the service stopped before the reply was finished: length, filtered or other."""
+    """A JSON object of further details. cut_short says why the service stopped before the reply was finished: length, filtered, declined or other. declined means that the reply is the model's explanation for not answering."""
 
 
 class AiMessageCreateResponseData(OpenRecord):

@@ -89,7 +89,9 @@ class RunOutput {
     }
     finished_ = event_ == "done";
     const auto cut_short = json_string(data, "cut_short");
-    if (finished_ && !as_json_ && !cut_short.empty()) {
+    if (finished_ && !as_json_ && cut_short == "declined") {
+      std::cerr << "\nNote: the model declined this request.\n";
+    } else if (finished_ && !as_json_ && !cut_short.empty()) {
       std::cerr << "\nWarning: this reply was cut short: " << cut_short_reason(cut_short) << '\n';
     }
   }

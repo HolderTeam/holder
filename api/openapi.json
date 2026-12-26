@@ -17673,7 +17673,7 @@
               }
             ],
             "title": "Meta Json",
-            "description": "A JSON object of further details. cut_short says why the service stopped before the reply was finished: length, filtered or other."
+            "description": "A JSON object of further details. cut_short says why the service stopped before the reply was finished: length, filtered, declined or other. declined means that the reply is the model's explanation for not answering."
           }
         },
         "type": "object",
@@ -19741,7 +19741,7 @@
               }
             ],
             "title": "Cut Short",
-            "description": "On done: why the service stopped before the reply was finished. length, filtered or other."
+            "description": "On done: why the service stopped before the reply was finished. length, filtered, declined or other. declined means that the reply is the model's explanation for not answering."
           }
         },
         "type": "object",

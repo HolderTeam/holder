@@ -161,7 +161,7 @@ TEST_CASE("CloudClient truncates long non-2xx response message", "[cloud_client]
   const std::string body(800, 'x');
   const auto parsed = holder::api::support::parse_cloud_response("generic_chat", 400, body);
   REQUIRE_FALSE(parsed.text.has_value());
-  REQUIRE(parsed.error_code == "provider_error");
+  REQUIRE(parsed.error_code == "invalid_request");
   // "cloud HTTP 400: " is prefix then at most 300 bytes of body
   REQUIRE(parsed.error_message.size() <= std::string("cloud HTTP 400: ").size() + 300);
 }
@@ -573,7 +573,7 @@ TEST_CASE("CloudClient shows a model's explanation for declining a request", "[c
     CAPTURE(kind);
     const auto parsed = holder::api::support::parse_cloud_response(kind, 200, body);
     CHECK(parsed.text == std::optional<std::string>("I can't help with that."));
-    CHECK(parsed.cut_short == "filtered");
+    CHECK(parsed.cut_short == "declined");
     CHECK(parsed.error_code.empty());
   }
 }
@@ -635,8 +635,26 @@ TEST_CASE("CloudClient explains a failure in plain words", "[cloud_client]") {
       {"mechatropic_messages",
        400,
        R"({"error":{"message":")" + std::string(299, 'x') + "\u00e9\u00e9" + R"("}})",
-       "provider_error",
+       "invalid_request",
        "The service refused the request. It said: " + std::string(299, 'x') + "...",
+       false},
+      {"generic_chat",
+       200,
+       R"({"error":{"code":502,"message":"Upstream failed"}})",
+       "provider_unavailable",
+       "The service is busy or unavailable. Try again in a minute.",
+       true},
+      {"generic_chat",
+       200,
+       R"({"error":{"code":403,"message":"Flagged"},"choices":[{"finish_reason":"error"}]})",
+       "request_refused",
+       "The service refused the request. It said: Flagged",
+       false},
+      {"generic_chat",
+       200,
+       R"({"error":{"code":"odd","message":"Something broke"}})",
+       "provider_error",
+       "The service refused the request. It said: Something broke",
        true},
       {"generic_chat",
        200,

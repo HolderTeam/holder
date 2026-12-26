@@ -15,6 +15,7 @@ struct CloudResponseParse {
   std::string error_code;
   std::string error_message;
   // Why the service stopped before the reply was finished: "length", "filtered" or "other".
+  // "declined" means that the text is the model's own explanation for not answering.
   std::string cut_short;
 };
 
@@ -64,6 +65,9 @@ std::optional<std::string> run_cloud_model(
 bool cloud_error_is_for_account(const std::string& error_code);
 // Whether the same request could succeed later without anyone changing anything.
 bool cloud_error_may_pass(const std::string& error_code);
+// Whether this model cannot take the request, such as a prompt that is too long for it, although
+// another model might.
+bool cloud_error_is_for_model(const std::string& error_code);
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn);
 void clear_run_cloud_model_override_for_tests();
 void set_cloud_transport_post_override_for_tests(CloudTransportPostOverride fn);

@@ -147,6 +147,7 @@ bool https_post_json(
 std::string status_error_code(int status) {
   if (status == 401 || status == 403) return "auth_failed";
   if (status == 402) return "quota_exceeded";
+  if (status == 400 || status == 413 || status == 422) return "invalid_request";
   if (status == 404) return "model_unavailable";
   if (status == 429) return "rate_limited";
   if (status == 408 || status == 504) return "provider_timeout";
@@ -493,10 +494,23 @@ CloudResponseParse parse_cloud_response(
     if (!text.has_value()) {
       text = parse_refusal(provider_kind, parsed);
       // Callers must be able to tell it from an answer: it is no summary of a thread, for one.
-      if (text.has_value()) out.cut_short = "filtered";
+      if (text.has_value()) out.cut_short = "declined";
     }
     if (text.has_value()) {
       out.text = std::move(text);
+      return out;
+    }
+    // OpenRouter answers 200 once a model accepts the request, and reports a later failure here.
+    if (provider_kind == "generic_chat" && parsed.contains("error") && !parsed["error"].is_null()) {
+      const auto& error = parsed["error"];
+      const auto code = error.is_object() ? error.find("code") : error.end();
+      const bool has_status = code != error.end() && code->is_number_integer();
+      out.cut_short.clear();
+      out.error_code =
+          has_status ? classify_error_from_body(provider_kind, code->get<int>(), response_body)
+                           .value_or("provider_error")
+                     : "provider_error";
+      out.error_message = "the service reported an error in its reply";
       return out;
     }
     if (!out.cut_short.empty()) {
@@ -645,7 +659,11 @@ bool cloud_error_is_for_account(const std::string& error_code) {
 
 bool cloud_error_may_pass(const std::string& error_code) {
   return !cloud_error_is_for_account(error_code) && error_code != "response_incomplete" &&
-         error_code != "request_refused";
+         error_code != "request_refused" && !cloud_error_is_for_model(error_code);
+}
+
+bool cloud_error_is_for_model(const std::string& error_code) {
+  return error_code == "invalid_request";
 }
 
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn) {
