@@ -16,6 +16,9 @@ struct PullDecisionInput {
   std::optional<long long> next_pull_retry_at;
   long long now = 0;
   int pull_interval_seconds = 300;
+  // Changes are about to be sent. They're refused if somebody else sent some first, so theirs are
+  // brought in now, whenever the last pull was.
+  bool before_push = false;
 };
 
 bool should_attempt_push(const PushDecisionInput& input);

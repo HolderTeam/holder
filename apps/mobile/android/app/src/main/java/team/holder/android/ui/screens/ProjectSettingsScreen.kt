@@ -17,9 +17,7 @@ import team.holder.android.GitSyncStatus
 import team.holder.android.R
 import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.parseGitHubOwnerRepo
-import team.holder.android.ui.shareDeviceKeyRequest
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -296,8 +294,8 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
 }
 
 /** Whether the device key shows before it's asked for: only when the person may need to add
- * it somewhere themselves. A GitHub remote never does (Holder registers the key itself, see
- * GitHubConnection.registerDeployKey), nor does another remote that has already synced. */
+ * it somewhere themselves. A GitHub remote syncs with the
+ * GitHub sign-in, and never does; nor does another remote that has already synced. */
 internal fun defaultShowDeviceKey(remoteUrl: String?, syncStatus: GitSyncStatus?): Boolean {
     if (remoteUrl.isNullOrBlank()) return true
     if (parseGitHubOwnerRepo(remoteUrl) != null) return false
@@ -333,7 +331,7 @@ private fun DeviceKeySection(project: HolderProject, remote: String, output: Out
     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
     Text("This device’s key", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Holder adds it to GitHub by itself. Setting up Git yourself? Add it to the repository as a deploy key that can write.",
+        "Not needed when you're signed in to GitHub. Setting up Git yourself? Add it to the repository as a deploy key that can write.",
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(top = 4.dp),
     )
@@ -347,17 +345,6 @@ private fun DeviceKeySection(project: HolderProject, remote: String, output: Out
                 Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy public key")
             }
         }
-        TextButton(onClick = {
-            scope.launch {
-                try {
-                    shareDeviceKeyRequest(context, project.projectId, project.name, parseGitHubOwnerRepo(remote))
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    output.add("Device key request", Output.needsYou("Couldn't send the request.", error.message))
-                }
-            }
-        }) { Text("Send device key request") }
     }
 }
 

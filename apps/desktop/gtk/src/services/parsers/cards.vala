@@ -100,13 +100,15 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 }
                 affected += new ProjectHistoryAffectedObject(object.get_string_member("kind"), paths);
             }
-            activities += new ProjectHistoryActivity(
+            var activity = new ProjectHistoryActivity(
                 item.get_string_member("oid"), parents,
                 ApiParsersCommon.string_member_or_empty(author, "name"),
                 ApiParsersCommon.string_member_or_empty(author, "email"),
                 item.get_int_member("committed_at"), item.get_string_member("message"),
                 affected, item.get_boolean_member("is_merge")
             );
+            activity.author_username = ApiParsersCommon.string_member_or_empty(author, "username");
+            activities += activity;
         }
         return new ProjectHistoryPage(
             ApiParsersCommon.nullable_string_member_or_null(data, "head_oid"), activities,
@@ -172,7 +174,7 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                     item.get_string_member("last_oid"), parents, item.get_int_member("ended_at")
                 );
             }
-            entries += new CardHistoryEntry(
+            var entry = new CardHistoryEntry(
                 item.get_string_member("first_oid"),
                 item.get_string_member("last_oid"),
                 parents,
@@ -187,6 +189,8 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 saves,
                 visible_parents
             );
+            entry.author_username = ApiParsersCommon.string_member_or_empty(author, "username");
+            entries += entry;
         }
         return new CardHistoryPage(
             ApiParsersCommon.nullable_string_member_or_null(data, "head_oid"),

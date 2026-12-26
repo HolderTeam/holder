@@ -243,39 +243,6 @@ TEST_CASE("Deploy keys are listed and deleted", "[github]") {
   CHECK_THROWS_AS(client.delete_deploy_key(kRepo, 7), github::GitHubError);
 }
 
-TEST_CASE("A GitHub repository is recognised in a project's remote", "[github]") {
-  for (const auto* remote :
-       {"git@github.com:alice/notes.git",
-        "git@github.com:alice/notes",
-        "git@github.com:alice/notes.git/",
-        "ssh://git@github.com/alice/notes.git",
-        "ssh://git@ssh.github.com:443/alice/notes.git",
-        "https://github.com/alice/notes",
-        "https://alice@github.com/alice/notes.git",
-        "https://alice:token@GitHub.com:443/alice/notes.git",
-        "SSH://git@GitHub.com:22/alice/notes.git",
-        "org-1@github.com:alice/notes.git"}) {
-    CAPTURE(remote);
-    CHECK(github::github_repository(remote) == "alice/notes");
-  }
-  for (const auto* remote :
-       {"",
-        "/srv/git/notes",
-        "git@gitlab.com:alice/notes.git",
-        "https://github.com.example/alice/notes",
-        "https://github.com@example.com/alice/notes",
-        "https://github.com:8443/alice/notes",
-        "git@example.com:github.com/notes",
-        "/srv/git@github.com:alice/notes",
-        "file:///github.com/alice/notes",
-        "https://example.com/github.com/alice/notes",
-        "git@github.com:notes",
-        "git@github.com:alice/team/notes"}) {
-    CAPTURE(remote);
-    CHECK_FALSE(github::github_repository(remote).has_value());
-  }
-}
-
 TEST_CASE("GitHub requests go over verified TLS with the token in a header", "[github]") {
   holder::test::EnvGuard trust{"SSL_CERT_FILE", Server::certificate_file()};
   Server server(

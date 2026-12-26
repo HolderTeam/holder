@@ -175,6 +175,19 @@ typedef struct holder_ssh_signer_callbacks {
  * Null strings mean absence only for nullable results.
  * A null numeric result sets *out_present=0. */
 
+/* The GitHub account the person is signed in to on this device, for Git to sync with. */
+typedef struct holder_git_sign_in_callbacks {
+  /* A token that works now, or null when there is no sign-in to use. */
+  int (*access_token)(void* user_data, char** out_value, char** out_error);
+  /* Who is signed in, or null: the account's ID and login as ID+login, such as 583231+octocat. */
+  int (*account)(void* user_data, char** out_value, char** out_error);
+} holder_git_sign_in_callbacks;
+
+/* Each callback returns zero on success; nonzero may set malloc-owned *out_error.
+ * String and byte results must be malloc-allocated; core frees them after copying.
+ * Null strings mean absence only for nullable results.
+ * A null numeric result sets *out_present=0. */
+
 typedef enum holder_storage_error_code {
   HOLDER_STORAGE_ERROR_UNAVAILABLE = 0,
   HOLDER_STORAGE_ERROR_AUTHENTICATION = 1,
@@ -2665,6 +2678,9 @@ typedef struct holder_remote_test_result {
 typedef struct holder_history_author {
   const char* name; /* The author's name. */
   const char* email; /* The author's email address. */
+  const char* username; /* Their username on the service the project syncs with, when the address is
+                           one it gives accounts to stand for them, as GitHub and GitLab do; null
+                           otherwise. May be NULL. */
 } holder_history_author;
 
 /* A changed path with any display details found in its historical version. */
@@ -3245,6 +3261,21 @@ int holder_register_ssh_signer(
     holder_error** out_error
 );
 
+/* Install this process's GitHub sign-in, so projects on GitHub sync as that person.
+ * Git connects to repositories on github.com over HTTPS with the account's token, and with
+ * the context's SSH signer when there is no token or GitHub refuses it. Changes to those
+ * projects, and to ones without a remote, name the account as their author. Other hosts
+ * never see the sign-in. Registration takes ownership even when validation fails; a
+ * replacement releases the previous provider after active callbacks finish. Callbacks may
+ * run on any thread.
+ */
+int holder_register_git_sign_in(
+    const holder_git_sign_in_callbacks* callbacks,
+    void* user_data,
+    holder_destroy_fn destroy_user_data,
+    holder_error** out_error
+);
+
 typedef enum holder_register_storage_provider_kind {
   HOLDER_REGISTER_STORAGE_PROVIDER_KIND_S3_COMPATIBLE = 1,
   HOLDER_REGISTER_STORAGE_PROVIDER_KIND_GOOGLE_DRIVE = 2,
@@ -3271,6 +3302,13 @@ int holder_register_storage_provider(
  * Call once before Git work starts; desktop hosts with a normal home directory need no override.
  */
 int holder_configure_git_home(const char* path, holder_error** out_error);
+
+/* Trust the certificate authorities in a PEM file when Git connects over HTTPS.
+ * For a system whose own list Git can't find, as on Android; without it Git refuses every HTTPS
+ * server there. Call once before Git work starts. Desktop systems need no override, and macOS and
+ * Windows, which check with the system itself, refuse one.
+ */
+int holder_configure_git_certificates(const char* path, holder_error** out_error);
 
 /* Open a context on a data directory: the handle every other operation works through.
  * Opening makes the directory's database, or rebuilds it from the project files when it is

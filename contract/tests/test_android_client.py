@@ -52,6 +52,10 @@ def test_host_provider_has_generated_callbacks_and_thread_attachment():
     assert "holder_register_ssh_signer(" in signer
     assert "AttachCurrentThread" in signer and "DetachCurrentThread" in signer
     assert "fun sign(data: ByteArray): ByteArray" in files[f"{KOTLIN_DIR}/SshSigner.kt"]
+    sign_in = files["apps/mobile/android/app/src/main/cpp/generated/git_sign_in_host.cpp"]
+    assert "holder_register_git_sign_in(&callbacks, ctx, destroy, &error)" in sign_in
+    assert "AttachCurrentThread" in sign_in and "DetachCurrentThread" in sign_in
+    assert "fun accessToken(): String?" in files[f"{KOTLIN_DIR}/GitSignIn.kt"]
     storage = files["apps/mobile/android/app/src/main/cpp/generated/storage_provider_host.cpp"]
     assert "holder_register_storage_provider(c_kind, &callbacks, ctx, destroy, &error)" in storage
     assert "AttachCurrentThread" in storage and "DetachCurrentThread" in storage

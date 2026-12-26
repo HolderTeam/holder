@@ -127,13 +127,23 @@ private class UnavailableBrowserLauncher(
     }
 }
 
+private class FakeAccountStore : GitHubAccountStore {
+    @Volatile var account: GitHubAuthenticatedUser? = null
+    override fun read(context: Context) = account
+    override fun write(context: Context, account: GitHubAuthenticatedUser?) {
+        this.account = account
+    }
+}
+
 class GitHubConnectionCoordinatorTest {
+    private val fakeAccounts = FakeAccountStore()
     private val durableBackend = FakeDurableCredentialState()
     private val fakeStore = FakeCredentialStore(durableBackend)
     private val fakeContext = FakeContext()
 
     init {
         GitHubConnectionCoordinator.credentialStore = fakeStore
+        GitHubConnectionCoordinator.accountStore = fakeAccounts
     }
 
     @After
@@ -151,6 +161,7 @@ class GitHubConnectionCoordinatorTest {
             kotlinx.coroutines.withTimeout(5_000) { shutdown?.await() }
         }
         GitHubConnectionCoordinator.credentialStore = RealGitHubCredentialStore
+        GitHubConnectionCoordinator.accountStore = RealGitHubAccountStore
         GitHubConnectionCoordinator.storedCredentialStatusOverride = null
         GitHubConnectionCoordinator.relayRefreshOverride = null
         GitHubConnectionCoordinator.standaloneStatusOverride = null
@@ -421,6 +432,20 @@ class GitHubConnectionCoordinatorTest {
             val operation = coordinator.javaClass.getDeclaredField("connectInFlight").apply { isAccessible = true }
                 .get(coordinator) ?: return@withLock null
             operation.javaClass.getDeclaredField("attemptId").apply { isAccessible = true }.get(operation) as UUID
+        }
+    }
+
+    /** Gives the in-flight operation the pending record it has while GitHub's page is open. */
+    private suspend fun markBrowserPageOpen() {
+        val coordinator = GitHubConnectionCoordinator
+        val attemptId = currentAttempt()!!
+        val mutex = coordinator.javaClass.getDeclaredField("connectStateMutex").apply { isAccessible = true }
+            .get(coordinator) as Mutex
+        val pending = coordinator.javaClass.declaredClasses.single { it.simpleName == "PendingOAuth" }
+            .declaredConstructors.single { it.parameterCount == 6 }.apply { isAccessible = true }
+            .newInstance(attemptId, "state", "verifier", "redirect", 0L, CompletableDeferred<Any>())
+        mutex.withLock {
+            coordinator.javaClass.getDeclaredField("pendingOAuth").apply { isAccessible = true }.set(coordinator, pending)
         }
     }
 
@@ -1353,6 +1378,34 @@ class GitHubConnectionCoordinatorTest {
         assertEquals(DurableGitHubCredentialState.Absent, durableBackend.state)
     }
 
+    /** An Auth Tab that someone leaves without closing reports nothing. */
+    @Test
+    fun cancelConnectEndsASignInWhoseGitHubPageWasLeftOpen() = runBlocking(Dispatchers.IO) {
+        fakeStore.credential = StoredGitHubCredential("refresh_old", "cap_old", Long.MAX_VALUE)
+        val waiting = CompletableDeferred<Unit>()
+        GitHubConnectionCoordinator.storedCredentialStatusOverride = {
+            waiting.complete(Unit)
+            kotlinx.coroutines.awaitCancellation()
+        }
+        val connect = async { GitHubConnectionCoordinator.connect(fakeContext, UnavailableBrowserLauncher()) }
+        waiting.await()
+        markBrowserPageOpen()
+
+        assertTrue(GitHubConnectionCoordinator.cancelConnect())
+        assertEquals(
+            GitHubResult.Success(GitHubStatus.NotConnected),
+            kotlinx.coroutines.withTimeout(5_000) { connect.await() },
+        )
+        assertNull(currentAttempt())
+
+        // The next sign-in opens a page of its own rather than waiting for the abandoned one.
+        fakeStore.credential = null
+        GitHubConnectionCoordinator.storedCredentialStatusOverride = null
+        val browser = UnavailableBrowserLauncher()
+        kotlinx.coroutines.withTimeout(5_000) { GitHubConnectionCoordinator.connect(fakeContext, browser) }
+        assertEquals(1, browser.resolveCallCount.get())
+    }
+
     @Test
     fun cancelConnectRefusesOnceAnAuthorizationCodeHasArrived() = runBlocking(Dispatchers.IO) {
         fakeStore.credential = StoredGitHubCredential("refresh_old", "cap_old", Long.MAX_VALUE)
@@ -1794,6 +1847,45 @@ class GitHubConnectionCoordinatorTest {
         )
         assertEquals(credential, fakeStore.credential)
         assertEquals(cache, GitHubConnectionCoordinator.accessTokenCache)
+    }
+
+    @Test
+    fun coreSyncsAsTheAccountGitHubConfirmed() = runBlocking {
+        val signIn = GitHubGitSignIn(fakeContext)
+        assertNull(signIn.account())
+        assertNull(signIn.accessToken())
+
+        fakeStore.credential = StoredGitHubCredential("ghr_current", "cap_current", Long.MAX_VALUE)
+        GitHubConnectionCoordinator.accessTokenCache =
+            GitHubConnectionCoordinator.AccessTokenCache("gho_current", 60_000L)
+        GitHubConnectionCoordinator.statusAuthenticatedUserOverride = {
+            GitHubResult.Success(GitHubAuthenticatedUser(id = 583231L, login = "octocat"))
+        }
+        // Someone invited needn't have the app installed.
+        GitHubConnectionCoordinator.statusInstallationsOverride = { GitHubResult.Success(emptyList()) }
+        GitHubConnectionCoordinator.status(fakeContext)
+        assertEquals("583231+octocat", signIn.account())
+        assertEquals("gho_current", signIn.accessToken())
+
+        // Still them once GitHub wants a new sign-in, but there's nothing to sync with.
+        fakeStore.credential = null
+        GitHubConnectionCoordinator.accessTokenCache = null
+        assertEquals("583231+octocat", signIn.account())
+        assertNull(signIn.accessToken())
+
+        GitHubConnectionCoordinator.disconnect(fakeContext)
+        assertNull(signIn.account())
+    }
+
+    @Test
+    fun coreIsToldWhenTheSignInCouldNotBeRenewed() = runBlocking {
+        fakeStore.credential = StoredGitHubCredential("ghr_current", "cap_current", Long.MAX_VALUE)
+        GitHubConnectionCoordinator.accessTokenCache = null
+        GitHubConnectionCoordinator.relayRefreshOverride = { _, _, _ ->
+            RelayResult.Failure(RelayError.NetworkError(IOException("offline")))
+        }
+        val failure = runCatching { GitHubGitSignIn(fakeContext).accessToken() }.exceptionOrNull()
+        assertTrue(failure is IOException)
     }
 
     @Test
@@ -2429,98 +2521,32 @@ class GitHubConnectionCoordinatorTest {
     }
 
     @Test
-    fun deployKeyCollisionUsesASeparatelyGatedVerificationRequest() = runBlocking(Dispatchers.IO) {
-        val requests = CopyOnWriteArrayList<String>()
-        val authority = controlPlaneAuthority()
-
-        val result = GitHubConnection.addDeployKeyWithAuthority(
-            context = fakeContext,
-            authority = authority,
-            client = collisionClient(requests),
-            installation = personalInstallation(),
-            owner = "alice",
-            repo = "holder-project",
-            publicKeyLine = "ssh-ed25519 AAAATEST holder",
-        )
-
-        // The existing key's ID, found while verifying it's on this repository.
-        assertEquals(GitHubResult.Success(42L), result)
-        assertEquals(
-            listOf(
-                "POST /repos/alice/holder-project/keys Bearer gho_a",
-                "GET /repos/alice/holder-project/keys Bearer gho_a",
-            ),
-            requests,
-        )
-    }
-
-    @Test
-    fun anotherDevicesKeyIsAddedWithItsOwnTitle() = runBlocking(Dispatchers.IO) {
-        val bodies = CopyOnWriteArrayList<String>()
-        val client = OkHttpClient.Builder().addInterceptor { chain ->
-            val request = chain.request()
-            val buffer = okio.Buffer()
-            request.body?.writeTo(buffer)
-            bodies += "${request.method} ${request.url.encodedPath} ${buffer.readUtf8()}"
-            Response.Builder()
-                .request(request)
-                .protocol(Protocol.HTTP_1_1)
-                .code(201)
-                .message("test response")
-                .body("{\"id\":7}".toResponseBody())
-                .build()
-        }.build()
-        val request = team.holder.android.git.DeviceKeyRequest("ssh-ed25519 AAAATEST", deviceName = "Pixel 6")
-
-        val result = GitHubConnection.addDeployKeyWithAuthority(
+    fun aRepositoryIsReadyOnceHolderMayUseIt_withNoKeyAdded() = runBlocking(Dispatchers.IO) {
+        suspend fun ensure(client: OkHttpClient) = GitHubConnection.ensureRepositoryWithAuthority(
             context = fakeContext,
             authority = controlPlaneAuthority(),
             client = client,
             installation = personalInstallation(),
-            owner = "alice",
-            repo = "holder-project",
-            publicKeyLine = request.publicKeyLine,
-            title = request.titleFor("holder-project"),
+            name = "holder-project",
+            description = "Project",
+            private = true,
+        )
+        val requests = CopyOnWriteArrayList<String>()
+        val made = ensure(collisionClient(requests, permissions = ",\"permissions\":{\"admin\":true}"))
+        assertEquals("git@github.com:alice/holder-project.git", (made as GitHubResult.Success).value.sshUrl)
+        assertEquals(
+            listOf(
+                "POST /user/repos Bearer gho_a",
+                "GET /repos/alice/holder-project Bearer gho_a",
+                "GET /repos/alice/holder-project Bearer gho_a",
+            ),
+            requests,
         )
 
-        assertEquals(GitHubResult.Success(7L), result)
-        assertEquals(1, bodies.size)
-        val sent = org.json.JSONObject(bodies.single().substringAfter("keys "))
-        assertEquals("Holder — holder-project — Pixel 6", sent.getString("title"))
-        assertEquals("ssh-ed25519 AAAATEST", sent.getString("key"))
-        assertEquals(false, sent.getBoolean("read_only"))
-    }
-
-    @Test
-    fun disconnectBetweenDeployKeyPostAndVerificationPreventsTheGet() = runBlocking(Dispatchers.IO) {
-        val requests = CopyOnWriteArrayList<String>()
-        val authority = controlPlaneAuthority()
-        val verificationReached = CountDownLatch(1)
-        val resumeVerification = CountDownLatch(1)
-        val operation = async {
-            GitHubConnection.addDeployKeyWithAuthority(
-                context = fakeContext,
-                authority = authority,
-                client = collisionClient(requests),
-                installation = personalInstallation(),
-                owner = "alice",
-                repo = "holder-project",
-                publicKeyLine = "ssh-ed25519 AAAATEST holder",
-                beforeVerification = {
-                    verificationReached.countDown()
-                    resumeVerification.await(5, TimeUnit.SECONDS)
-                },
-            )
-        }
-        try {
-            assertTrue("deploy-key POST never reached the verification boundary", verificationReached.await(5, TimeUnit.SECONDS))
-            GitHubConnectionCoordinator.disconnect(fakeContext)
-        } finally {
-            resumeVerification.countDown()
-        }
-
-        assertEquals(GitHubResult.Failure(GitHubError.AuthorizationRequired), operation.await())
-        assertEquals(listOf("POST /repos/alice/holder-project/keys Bearer gho_a"), requests)
+        // With "Only select repositories", GitHub hides one that isn't among them.
+        val refused = GitHubResult.Failure(GitHubError.RepositoryNotAccessible("alice/holder-project", personalInstallation().settingsUrl))
+        assertEquals(refused, ensure(collisionClient(CopyOnWriteArrayList(), hidden = true)))
+        assertEquals(refused, ensure(collisionClient(CopyOnWriteArrayList(), permissions = ",\"permissions\":{\"pull\":true}")))
     }
 
     private suspend fun controlPlaneAuthority(): GitHubConnectionCoordinator.ControlPlaneRequestAuthority {
@@ -2537,19 +2563,20 @@ class GitHubConnectionCoordinatorTest {
         accountType = "User",
     )
 
-    private fun collisionClient(requests: MutableList<String>, existingPrivate: Boolean = true): OkHttpClient =
+    private fun collisionClient(
+        requests: MutableList<String>,
+        existingPrivate: Boolean = true,
+        permissions: String = "",
+        hidden: Boolean = false,
+    ): OkHttpClient =
         OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             requests += "${request.method} ${request.url.encodedPath} ${request.header("Authorization")}"
             val (code, body) = when (request.method to request.url.encodedPath) {
                 "POST" to "/user/repos" -> 422 to
                     "{\"message\":\"Repository creation failed.\",\"errors\":[{\"message\":\"name already exists on this account\"}]}"
-                "GET" to "/repos/alice/holder-project" -> 200 to
-                    "{\"owner\":{\"login\":\"alice\"},\"name\":\"holder-project\",\"ssh_url\":\"git@github.com:alice/holder-project.git\",\"private\":$existingPrivate}"
-                "POST" to "/repos/alice/holder-project/keys" -> 422 to
-                    "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"key is already in use\"}]}"
-                "GET" to "/repos/alice/holder-project/keys" -> 200 to
-                    "[{\"id\":42,\"key\":\"ssh-ed25519 AAAATEST\"}]"
+                "GET" to "/repos/alice/holder-project" -> if (hidden) 404 to "{\"message\":\"Not Found\"}" else 200 to
+                    "{\"owner\":{\"login\":\"alice\"},\"name\":\"holder-project\",\"ssh_url\":\"git@github.com:alice/holder-project.git\",\"private\":$existingPrivate$permissions}"
                 else -> error("unexpected request: ${request.method} ${request.url.encodedPath}")
             }
             Response.Builder()

@@ -17,7 +17,7 @@ sealed interface Contributor {
 /** A deploy key on the repository, as GitHub lists it. */
 data class RepositoryKey(val id: Long, val title: String) {
     /** The account Holder added it for, from its title; null for a key added by hand. */
-    val userId: Long? get() = DeviceRequests.keyTitleUserId(title)
+    val userId: Long? get() = GitHubNames.keyTitleUserId(title)
 
     /** That account's login when the key was added, from its title. */
     val login: String? get() = if (userId == null) null else KEY_TITLE_END.find(title)?.groupValues?.get(1)
@@ -58,6 +58,17 @@ internal object Contributors {
             val id = invitation.optLong("id", 0L).takeIf { it > 0 } ?: return@mapNotNull null
             Contributor.Invited(login, id)
         }.sortedBy { it.login.lowercase() }
+    }
+
+    /** `GET /user/repository_invitations`, one page. */
+    fun parseMyInvitations(json: String): List<MyInvitation> {
+        val array = JSONArray(json)
+        return (0 until array.length()).mapNotNull { index ->
+            val invitation = array.optJSONObject(index) ?: return@mapNotNull null
+            val repository = invitation.optJSONObject("repository")?.optString("full_name")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val id = invitation.optLong("id", 0L).takeIf { it > 0 } ?: return@mapNotNull null
+            MyInvitation(repository, id, invitation.optBoolean("expired"))
+        }
     }
 
     /** `GET /repos/{owner}/{repo}/keys`, one page. */

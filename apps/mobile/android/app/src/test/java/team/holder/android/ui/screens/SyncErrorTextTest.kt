@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.GitSyncStatus
+import team.holder.android.git.github.JoinOutcome
 import team.holder.android.git.github.RepositoryAccess
 
 class SyncErrorTextTest {
@@ -22,7 +23,7 @@ class SyncErrorTextTest {
     fun aDeviceStillJoining_orOneThatCanSeeTheRepository_hasNotLostAccess() {
         // Never synced: an invitation not yet accepted, which has its own guidance.
         assertFalse(lostAccessToRepository(RepositoryAccess.NotVisible, status(pullAt = null, error = refused)))
-        // Can still push: only this device's key is missing, which the owner can add.
+        // Can still push: GitHub is refusing Holder, not the person.
         assertFalse(lostAccessToRepository(RepositoryAccess.Write, status(pullAt = 100, error = refused)))
         // Offline: nothing has changed about access.
         assertFalse(lostAccessToRepository(RepositoryAccess.NotVisible, status(pullAt = 100, error = "Could not resolve host: github.com")))
@@ -31,12 +32,12 @@ class SyncErrorTextTest {
     }
 
     @Test
-    fun noNetworkIsOffline_andDoesNotOfferRegisteringTheDevice() {
+    fun noNetworkIsOffline_notARefusal() {
         // As the Moto showed it with Wi-Fi and data off (#535).
         val raw = "git_remote_fetch failed (rc=-1): failed to resolve address for github.com: " +
             "No address associated with hostname"
         assertEquals(SyncErrorKind.OFFLINE, syncErrorKind(raw))
-        assertFalse(syncErrorKind(raw).offersRegisterDevice)
+        assertFalse(syncErrorKind(raw).isRefusal)
         for (other in listOf("connect: Network is unreachable", "failed to connect to github.com: Connection timed out",
                 "Software caused connection abort", "Could not resolve host: github.com")) {
             assertEquals(other, SyncErrorKind.OFFLINE, syncErrorKind(other))
@@ -44,15 +45,15 @@ class SyncErrorTextTest {
     }
 
     @Test
-    fun aRefusedKeyOrMissingRepository_offersRegisteringTheDevice() {
+    fun aRefusedSignInOrMissingRepository_isARefusal() {
         val refused = "git_remote_fetch failed (rc=-16): ERROR: Permission denied (publickey)"
         assertEquals(SyncErrorKind.AUTH, syncErrorKind(refused))
-        assertTrue(syncErrorKind(refused).offersRegisterDevice)
+        assertTrue(syncErrorKind(refused).isRefusal)
         val missing = "ERROR: Repository not found."
         assertEquals(SyncErrorKind.NOT_FOUND, syncErrorKind(missing))
-        assertTrue(syncErrorKind(missing).offersRegisterDevice)
+        assertTrue(syncErrorKind(missing).isRefusal)
         assertEquals(SyncErrorKind.OTHER, syncErrorKind("Pull blocked by staged or unresolved Git changes"))
-        assertFalse(SyncErrorKind.OTHER.offersRegisterDevice)
+        assertFalse(SyncErrorKind.OTHER.isRefusal)
     }
 
     @Test
@@ -62,5 +63,38 @@ class SyncErrorTextTest {
             syncNowOutcome(true, null, true, "Permission denied (publickey)", " (1 conflict copy preserved)"))
         assertEquals("Synced.", syncNowOutcome(true, null, true, null, ""))
         assertEquals("Nothing to sync.", syncNowOutcome(false, null, false, null, ""))
+    }
+
+    @Test
+    fun aRefusalIsPutDownToGitHubOnlyForAProjectOnGitHub() {
+        assertEquals("GitHub refused to sync this project.", syncErrorSummary(SyncErrorKind.AUTH))
+        assertEquals("The Git server didn't accept this device's key.", syncErrorSummary(SyncErrorKind.AUTH, onGitHub = false))
+    }
+
+    @Test
+    fun whatToDoAboutARefusalDependsOnWhatTheAccountMayDo() {
+        assertTrue(refusedText("alice", RepositoryAccess.NotVisible).contains("Ask alice to invite you"))
+        assertTrue(refusedText("alice", RepositoryAccess.Read).contains("only read this project"))
+        assertTrue(refusedText("alice", RepositoryAccess.Write).contains("Check that Holder is allowed"))
+        assertTrue(refusedText("alice", null).contains("Try again"))
+    }
+
+    @Test
+    fun someoneWhoCouldntJoinIsToldWhoToAsk() {
+        assertEquals(null, notJoinedText("bob", JoinOutcome.Joined))
+        assertEquals("The invitation has run out. Ask whoever sent you the file to invite bob again.", notJoinedText("bob", JoinOutcome.InvitationExpired))
+        assertTrue(notJoinedText("bob", JoinOutcome.NotInvited)!!.startsWith("bob hasn't been invited to this project."))
+        assertTrue(notJoinedText(null, JoinOutcome.NotInvited)!!.startsWith("This account hasn't been invited"))
+    }
+
+    @Test
+    fun `cards that couldn't be fetched say why, and don't promise that waiting helps`() {
+        assertEquals(
+            "The project is open to you, but its cards couldn't be fetched. Holder was told: the SSL certificate is invalid.",
+            cardsNotFetchedText("git_remote_fetch failed (rc=-1): the SSL certificate is invalid"),
+        )
+        assertEquals("The project is open to you, but its cards couldn't be fetched.", cardsNotFetchedText(null))
+        assertTrue(cardsNotFetchedText("failed to resolve address for github.com").contains("back online"))
+        assertTrue(cardsNotFetchedText("remote: Repository not found.").contains("GitHub didn't let Holder"))
     }
 }

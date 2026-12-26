@@ -32,4 +32,8 @@ class CommitAuthorScope {
 // Nothing without a source, or when it has no answer or fails: a change is never lost over a name.
 std::optional<CommitAuthor> commit_author_for(const std::string& remote_url);
 
+// The username in an address that a service gives an account to stand for it, such as
+// 2+bob@users.noreply.github.com, 2-bob@users.noreply.gitlab.com or bob@noreply.codeberg.org.
+std::optional<std::string> username_in(const std::string& email);
+
 } // namespace holder::git

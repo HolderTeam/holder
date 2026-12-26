@@ -25,7 +25,6 @@ import team.holder.android.contract.Change
 import team.holder.android.contract.ConflictComparison
 import team.holder.android.contract.ConflictResolution
 import team.holder.android.contract.ProjectDevice
-import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.contract.TrashConflictCopyRequest
 import team.holder.android.contract.ConflictCopyLinkTarget
 import team.holder.android.contract.ConflictCopyLinkTargetTargetType
@@ -285,6 +284,10 @@ data class HolderCardHistorySave(
     val committedAt: Long,
     val message: String,
 )
+
+/** Who to show as an author: the name, and the username when it says something more. */
+internal fun authorLabel(name: String, username: String?): String =
+    if (username == null || username == name) name else "$name (@$username)"
 
 /** One row of card_id's history timeline: either a single structural event (creation, move,
  * trash, restore, merge...) or a burst of ordinary same-author saves grouped into one editing
@@ -707,6 +710,9 @@ object HolderNative {
             // Core divides Chinese, Japanese and Thai into words only with ICU's dictionaries.
             team.holder.android.text.AndroidTextSegmenter.register()
             registerUserWork()
+            team.holder.android.git.TrustedCertificates.register(context)
+            // Before the store opens, as opening it can commit: each change names who made it.
+            team.holder.android.git.github.GitHubGitSignIn.register(context)
             // WorkManager can open the store in a fresh process before any Activity starts.
             GoogleDriveConnection.registerProvider(context)
             S3Connection.registerProvider(context)
@@ -1129,7 +1135,7 @@ object HolderNative {
                     lastOid = entry.lastOid,
                     parentOids = entry.parentOids,
                     visibleParentOids = entry.visibleParentOids,
-                    authorName = entry.author.name,
+                    authorName = authorLabel(entry.author.name, entry.author.username),
                     authorEmail = entry.author.email,
                     startedAt = entry.startedAt,
                     endedAt = entry.endedAt,
@@ -1614,25 +1620,6 @@ object HolderNative {
             Projects.updateProject(it, projectId, ProjectUpdate(gitRemoteUrl = change))
         })
 
-    /** Records [device] in [projectId]'s files and commits it, for the next sync to share. */
-    fun recordProjectDevice(projectId: String, device: ProjectDevice): ProjectDevice =
-        saveLane.call { Projects.recordProjectDevice(it, projectId, device) }
-
-    /** Records [device] in [projectId] only while the project syncs with [repository]
-     * (`owner/repo` on GitHub); false, recording nothing, when it syncs elsewhere. Checked in
-     * the same save-lane call as the commit, and a remote only changes on this lane, so it
-     * can't change in between. */
-    fun recordProjectDeviceFor(projectId: String, repository: String, device: ProjectDevice): Boolean =
-        saveLane.call {
-            val remote = Projects.getProject(it, projectId).gitRemoteUrl?.let(::parseGitHubOwnerRepo)
-            if (remote == null || !"${remote.first}/${remote.second}".equals(repository, ignoreCase = true)) {
-                false
-            } else {
-                Projects.recordProjectDevice(it, projectId, device)
-                true
-            }
-        }
-
     /** The devices recorded in [projectId], oldest first. */
     fun listProjectDevices(projectId: String): List<ProjectDevice> =
         saveLane.callWithoutChange { Projects.listProjectDevices(it, projectId) }
@@ -1911,23 +1898,6 @@ object HolderNative {
             unsafeFiles = check.unsafeFiles,
             unsafePaths = check.unsafePaths,
             message = check.message,
-        )
-    }
-
-    /** What a Holder Message is, without acting on it; InvalidArgumentException says why it can't be read. */
-    fun readHolderMessage(text: String): team.holder.android.contract.HolderMessageSummary = readLane.call {
-        team.holder.android.contract.Messages.readHolderMessage(it, team.holder.android.contract.HolderMessageRead(message = text))
-    }
-
-    /** This device's request to be added to a repository, as a Holder Message to send. */
-    fun writeDeviceRequestMessage(
-        request: team.holder.android.contract.DeviceRequest,
-        projectId: String?,
-        projectName: String?,
-    ): team.holder.android.contract.HolderMessageFile = readLane.call {
-        team.holder.android.contract.Messages.writeDeviceRequestMessage(
-            it,
-            team.holder.android.contract.DeviceRequestMessageRequest(request = request, projectId = projectId, projectName = projectName),
         )
     }
 

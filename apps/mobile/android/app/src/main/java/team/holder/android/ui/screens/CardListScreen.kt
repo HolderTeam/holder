@@ -123,10 +123,23 @@ fun CardListScreen(
     onSwitchProject: (HolderProject) -> Unit = {},
     onAllProjects: () -> Unit = {},
     onNewProject: () -> Unit = {},
+    onSyncClick: () -> Unit = {},
 ) {
-    val projectTitle = projectName.ifEmpty { "Cards" }
+    // Whoever opened the list may not know the project's name, as after importing it.
+    val foundName by produceState(projectName, projectId, projectName) {
+        value = projectName.ifEmpty {
+            runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(projectId) } }.getOrNull()?.name.orEmpty()
+        }
+    }
+    val projectTitle = foundName.ifEmpty { "Cards" }
     var cardsState by remember(projectId) { mutableStateOf<LoadState<List<HolderCard>>>(LoadState.Loading) }
     var query by remember(projectId) { mutableStateOf("") }
+    // Read again with the cards: a sync that brings them in reloads the list.
+    val notHereYet by produceState(false, projectId, cardsState) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { cardsNotHereYet(HolderNative.gitSyncStatus(projectId)) }.getOrDefault(false)
+        }
+    }
     // Null means "not searching" -- show the normal card list instead.
     var searchState by remember(projectId) { mutableStateOf<LoadState<List<HolderSearchResult>>?>(null) }
     var cardPendingDelete by remember { mutableStateOf<HolderCard?>(null) }
@@ -539,6 +552,7 @@ fun CardListScreen(
                         help = help,
                         // At the top level only: a new card goes there, not into the open folder.
                         onWriteFirstCard = onCreateCard.takeIf { breadcrumbs.isEmpty() },
+                        onGetCards = onSyncClick.takeIf { notHereYet },
                         listOrder = listOrder,
                         projectTitle = projectTitle,
                         breadcrumbs = breadcrumbs,
@@ -651,6 +665,7 @@ private fun CardListBody(
     onReorderRequested: () -> Unit,
     help: HelpState,
     onWriteFirstCard: (() -> Unit)?,
+    onGetCards: (() -> Unit)?,
     listOrder: CardListOrder,
     onNearEnd: () -> Unit,
     canLoadMore: Boolean,
@@ -677,8 +692,10 @@ private fun CardListBody(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(horizontal = 12.dp),
                     ) {
-                        Text("No cards yet")
-                        if (onWriteFirstCard != null) {
+                        Text(if (onGetCards != null) "This project's cards aren't here yet" else "No cards yet")
+                        if (onGetCards != null) {
+                            Button(onClick = onGetCards) { Text("Get the cards") }
+                        } else if (onWriteFirstCard != null) {
                             Button(onClick = onWriteFirstCard) { Text("Write your first card") }
                         }
                         HelpBox(help, "What is a Card?", CARD_HELP)

@@ -14,7 +14,8 @@
 
 namespace holder::git {
 class GitOps;
-}
+class RealGitOps;
+} // namespace holder::git
 namespace holder::privacy {
 class SecretStore;
 }
@@ -73,6 +74,10 @@ namespace holder::capi {
 inline std::filesystem::path rebuild_readiness_path(const std::filesystem::path& data_dir) {
   return data_dir / "server" / "database-rebuild-ready.json";
 }
+
+// Gives core's own Git what it can sign in with: the host's GitHub sign-in, then the context's SSH
+// signer, or the keys Git finds without one.
+void set_git_credentials(const holder_context& context, holder::git::RealGitOps& git);
 
 } // namespace holder::capi
 

@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.browser.auth.AuthTabIntent
 import java.util.concurrent.TimeUnit
-import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -90,6 +89,9 @@ object GitHubConnectionCoordinator {
      * doc comment for why this seam exists. Never swapped at runtime in production. */
     internal var credentialStore: GitHubCredentialStore = RealGitHubCredentialStore
 
+    /** Whose sign-in it is. Swapped only by tests, as [credentialStore] is. */
+    internal var accountStore: GitHubAccountStore = RealGitHubAccountStore
+
     /** Test seam for the stored-credential branch of [connect]. Production always uses
      * [statusAgainstStoredCredential]; plain JVM tests can exercise its terminal handling
      * without a real relay/GitHub call. */
@@ -162,7 +164,6 @@ object GitHubConnectionCoordinator {
          * it from global configuration while validating a callback. */
         val redirectUri: String,
         val startedAtMonotonic: Long,
-        val launchKind: LaunchKind,
         /** Resolved by whichever entry point (App Link delivery, or an AuthTab
          * ActivityResultCallback) observes a matching callback first -- the *one* coroutine
          * running [runConnectOperation] awaits this and then does the actual exchange/commit
@@ -493,7 +494,6 @@ object GitHubConnectionCoordinator {
                 codeVerifier = codeVerifier,
                 redirectUri = GitHubEnvironment.OAUTH_CALLBACK_URL,
                 startedAtMonotonic = SystemClock.elapsedRealtime(),
-                launchKind = actualLaunch.kind,
                 callbackOutcome = callbackOutcome,
             )
             actualLaunch
@@ -620,6 +620,8 @@ object GitHubConnectionCoordinator {
                 }
                 accessTokenCache = cache
                 credentialEpoch.incrementAndGet()
+                // May be someone else's: nobody until GitHub says who.
+                accountStore.write(appContext, null)
                 val committed = currentSnapshotLocked(DurableGitHubCredentialState.Ready(credential))
                 adoptGenerationLocked(operation, committed.epoch, committed.statusRevision)
                 committed
@@ -627,20 +629,16 @@ object GitHubConnectionCoordinator {
         }
     }
 
-    /** Ends a Custom Tab/external-browser authorization attempt. This is intentionally not a
-     * generic cancellation hook: Auth Tab has its own result lifecycle, while these browser
-     * launches otherwise give the user no return signal until the long OAuth timeout. The
-     * finalizer's guarded lock clears the exact pending record before any later App Link can
-     * consume it. */
+    /** Ends an authorization attempt whose browser page is still open, whichever way the page
+     * was opened: someone can leave an Auth Tab without closing it, and it then sends no result
+     * until they do. The finalizer's guarded lock clears the exact pending record before any
+     * later App Link can consume it. A cancelled Auth Tab keeps its result slot until its
+     * result arrives, which is then discarded, so a new attempt meanwhile uses a Custom Tab. */
     suspend fun cancelPendingBrowserAuthorization(): Boolean {
         val attemptId = connectStateMutex.withLock {
             val pending = pendingOAuth
             val operation = connectInFlight
-            if (
-                pending == null ||
-                operation?.attemptId != pending.attemptId ||
-                !isCancellableBrowserLaunch(pending.launchKind)
-            ) {
+            if (pending == null || operation?.attemptId != pending.attemptId) {
                 null
             } else {
                 pending.attemptId
@@ -688,12 +686,7 @@ object GitHubConnectionCoordinator {
         val detached = connectStateMutex.withLock {
             val current = connectInFlight
             if (current == null || current.attemptId != attemptId) return@withLock null  // not mine to finish
-            if (
-                requirePendingBrowserAuthorization &&
-                (pendingOAuth?.let { it.attemptId == attemptId && isCancellableBrowserLaunch(it.launchKind) } != true)
-            ) {
-                return@withLock null
-            }
+            if (requirePendingBrowserAuthorization && pendingOAuth?.attemptId != attemptId) return@withLock null
             if (
                 requireNoPendingBrowserAuthorization &&
                 (pendingOAuth?.attemptId == attemptId || current.authorizationCodeReceived)
@@ -759,6 +752,7 @@ object GitHubConnectionCoordinator {
                     ) { "GitHub credential authority changed during disconnect" }
                     accessTokenCache = null
                     credentialEpoch.incrementAndGet()
+                    accountStore.write(appContext, null)
                     mutableStatusFlow.value = GitHubStatus.NotConnected
 
                     if (current == null) {
@@ -868,6 +862,9 @@ object GitHubConnectionCoordinator {
             is GitHubResult.Success -> result.value
             is GitHubResult.Failure -> return CredentialStatusQueryResult.Completed(GitHubResult.Failure(result.error), authority.snapshot)
         }
+        credentialMutationMutex.withLock {
+            if (credentialEpoch.get() == authority.snapshot.epoch) accountStore.write(appContext, user)
+        }
         statusBetweenRequestsOverride?.invoke()
         val installationsRequest = withStatusAccessToken(appContext, authority, gateWaitMillis) { accessToken ->
             statusInstallationsOverride?.invoke(accessToken)
@@ -972,7 +969,7 @@ object GitHubConnectionCoordinator {
 
     // ================= refresh / single-flight / access-token cache =================
 
-    /** The gate every direct GitHub REST call (createRepository/registerDeployKey/
+    /** The gate every direct GitHub REST call (createRepository/repositoryAccess/
      * listInstallations/etc.) goes through -- never called with a bare, unmanaged access
      * token. If there is no stored credential at all, returns [GitHubError.AuthorizationRequired]
      * without ever touching the network. */
@@ -1555,9 +1552,6 @@ object GitHubConnectionCoordinator {
      * therefore the sole authority for whether they may complete a pending OAuth attempt. */
     internal fun authTabResultMayFinishAttempt(resolvedAttemptId: UUID, pendingAttemptId: UUID): Boolean =
         resolvedAttemptId == pendingAttemptId
-
-    internal fun isCancellableBrowserLaunch(kind: LaunchKind): Boolean =
-        kind == LaunchKind.CustomTab || kind == LaunchKind.ExternalBrowser
 
     /** Kept pure so the timeout's domain outcome remains covered without waiting twelve
      * minutes in a JVM test. Ownership is still enforced by [finishConnectOperation]. */

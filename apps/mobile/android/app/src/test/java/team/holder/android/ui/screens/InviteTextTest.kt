@@ -9,7 +9,7 @@ import team.holder.android.git.github.InviteResult
 
 class InviteTextTest {
     @Test
-    fun `someone invited is told to accept first, then open the file`() {
+    fun `someone whose file couldn't name their invitation accepts it on GitHub first`() {
         assertEquals(
             "I've shared my Holder project \"Family\" with you.\n" +
                 "1. Accept the invitation: https://github.com/alice/family/invitations\n" +
@@ -19,7 +19,7 @@ class InviteTextTest {
     }
 
     @Test
-    fun `someone who can already push only opens the file, with no password for a plain project`() {
+    fun `the file is otherwise all there is to open, with no password for a plain project`() {
         assertEquals(
             "I've shared my Holder project \"Family\" with you.\nOpen the attached file in Holder.",
             shareProjectMessage("Family", invitationUrl = null, encrypted = false),

@@ -1,6 +1,7 @@
 package team.holder.android.sync
 
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -10,12 +11,17 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import team.holder.android.HolderNative
+import team.holder.android.HolderSettings
+import team.holder.android.network.LocalNetworkAccess
 
 private const val UNIQUE_WORK_NAME = "git-sync"
 private const val SOON_WORK_NAME = "git-sync-soon"
@@ -31,6 +37,10 @@ internal const val SYNC_AFTER_CHANGE_SECONDS = 30L
 /** Opening Holder syncs at most this often, so returning to it again and again doesn't. While
  * it stays open, it pulls this often too, so another device's changes arrive within a minute. */
 internal const val SYNC_ON_OPEN_MIN_GAP_MS = 60_000L
+
+/** How often the project on screen is pulled, so that people using it together see each other's
+ * changes soon. */
+internal const val PULL_SHOWN_PROJECT_MS = 15_000L
 
 /** Reconciles WorkManager's scheduled periodic sync with HolderSettings, matching an
  * enable/disable toggle and an interval the user can change from SettingsScreen. Call
@@ -54,6 +64,10 @@ object GitSyncScheduler {
     private var pending: Job? = null
     private var lastOpenSyncAt = 0L
     private var whileOpen: Job? = null
+
+    /** The project whose screens are showing, if any. */
+    @Volatile
+    var shownProjectId: String? = null
 
     /** Syncs [SYNC_AFTER_CHANGE_SECONDS] after the last of a run of local changes. Each change
      * restarts the wait. The sync waits for a network, so changes made offline go out once the
@@ -89,7 +103,8 @@ object GitSyncScheduler {
     }
 
     /** Holder came to the foreground: sync now if it hasn't lately, then about once a minute
-     * while it stays open. A sync with nothing new is one small request per project. */
+     * while it stays open, and the project on screen more often. A sync with nothing new is one
+     * small request per project. */
     @Synchronized
     fun foregroundStarted(context: Context) {
         val appContext = context.applicationContext
@@ -97,10 +112,33 @@ object GitSyncScheduler {
         // Already counting, as after a rotation: carry on, so the minute isn't started over.
         if (whileOpen?.isActive == true) return
         whileOpen = scope.launch {
+            var sinceSync = 0L
             while (true) {
-                delay(SYNC_ON_OPEN_MIN_GAP_MS)
-                syncOnOpen(appContext)
+                delay(PULL_SHOWN_PROJECT_MS)
+                sinceSync += PULL_SHOWN_PROJECT_MS
+                if (sinceSync >= SYNC_ON_OPEN_MIN_GAP_MS) {
+                    sinceSync = 0
+                    syncOnOpen(appContext)
+                } else {
+                    shownProjectId?.let { pullShown(appContext, it) }
+                }
             }
+        }
+    }
+
+    /** Only the project on screen, and only what others sent: the usual sync sends this phone's
+     * changes, and reports problems. */
+    private suspend fun pullShown(context: Context, projectId: String) {
+        try {
+            if (!HolderSettings.gitBackgroundSyncEnabled(context).first()) return
+            val remote = HolderNative.getProject(projectId).gitRemoteUrl
+            if (remote.isNullOrEmpty()) return
+            if (LocalNetworkAccess.isBlocked(context, LocalNetworkAccess.hostOfGitRemote(remote))) return
+            HolderNative.gitSyncIfDue(projectId, pushIntervalSeconds = Int.MAX_VALUE, pullIntervalSeconds = 10)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            Log.w("GitSyncScheduler", "Couldn't pull the project on screen", e)
         }
     }
 

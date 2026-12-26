@@ -2,12 +2,16 @@
 #include "capi/Context.h"
 #include "capi/StorageProviders.h"
 #include "git/EcdsaDerSigningCredentialProvider.h"
+#include "git/GitHubAccount.h"
+#include "git/GitOps.h"
+#include "git/SshAgentAndFileCredentialProvider.h"
 #include "platform/UserWork.h"
 #include "platform/time_zone/TimeZones.h"
 #include "privacy/PlatformKeyring.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/StorageProvider.h"
 
+#include <charconv>
 #include <exception>
 #include <map>
 #include <memory>
@@ -102,6 +106,41 @@ class RegisteredStorageProvider final : public holder::resource::StorageProvider
   std::shared_ptr<holder::contract::StorageProvider> provider_;
 };
 
+class RegisteredGitSignIn final : public holder::git::GitHubAccount {
+ public:
+  explicit RegisteredGitSignIn(std::shared_ptr<GitSignIn> provider)
+      : provider_(std::move(provider)) {}
+
+  std::optional<std::string> access_token() override { return provider_->access_token(); }
+
+  std::optional<holder::git::GitHubLogin> login() override {
+    const auto account = provider_->account();
+    if (!account) return std::nullopt;
+    holder::git::GitHubLogin login;
+    const auto* end = account->data() + account->size();
+    const auto [plus, error] = std::from_chars(account->data(), end, login.id);
+    if (error != std::errc{} || login.id <= 0 || plus == end || *plus != '+' || plus + 1 == end)
+      throw std::runtime_error("GitSignIn.account: expected ID+login");
+    login.login.assign(plus + 1, end);
+    return login;
+  }
+
+ private:
+  std::shared_ptr<GitSignIn> provider_;
+};
+
+std::mutex git_sign_in_mutex;
+
+std::shared_ptr<holder::git::GitHubAccount>& git_sign_in_locked() {
+  static std::shared_ptr<holder::git::GitHubAccount> account;
+  return account;
+}
+
+std::shared_ptr<holder::git::GitHubAccount> git_sign_in() {
+  std::lock_guard lock(git_sign_in_mutex);
+  return git_sign_in_locked();
+}
+
 std::mutex& storage_mutex() {
   static std::mutex mutex;
   return mutex;
@@ -186,6 +225,20 @@ void register_ssh_signer(
   );
 }
 
+void register_git_sign_in(std::shared_ptr<GitSignIn> provider) {
+  // Kept for the process: it finds nobody until someone is registered.
+  static const holder::git::CommitAuthorScope author(
+      [](const std::string& remote) -> std::optional<holder::git::CommitAuthor> {
+        const auto account = git_sign_in();
+        return account ? holder::git::github_author(*account, remote) : std::nullopt;
+      }
+  );
+  std::shared_ptr<holder::git::GitHubAccount> next;
+  if (provider) next = std::make_shared<RegisteredGitSignIn>(std::move(provider));
+  std::lock_guard lock(git_sign_in_mutex);
+  git_sign_in_locked().swap(next);
+}
+
 void register_storage_provider(
     RegisterStorageProviderKind kind,
     std::shared_ptr<StorageProvider> provider
@@ -224,6 +277,19 @@ std::shared_ptr<holder::resource::StorageProvider> holder::capi::storage_provide
   if (it == holder::contract::storage_registry().end())
     throw std::runtime_error("no storage provider registered for: " + name);
   return it->second;
+}
+
+void holder::capi::set_git_credentials(
+    const holder_context& context,
+    holder::git::RealGitOps& git
+) {
+  auto credentials = context.credential_provider;
+  if (auto account = holder::contract::git_sign_in()) {
+    if (!credentials)
+      credentials = std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();
+    credentials = holder::git::github_credentials(std::move(account), std::move(credentials));
+  }
+  if (credentials) git.set_credential_provider(std::move(credentials));
 }
 
 void holder::capi::clear_storage_providers() {

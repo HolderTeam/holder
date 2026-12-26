@@ -60,6 +60,16 @@ object Runtime {
     )
 
     /**
+     * Trust the certificate authorities in a PEM file when Git connects over HTTPS.
+     * For a system whose own list Git can't find, as on Android; without it Git refuses every HTTPS
+     * server there. Call once before Git work starts. Desktop systems need no override, and macOS and
+     * Windows, which check with the system itself, refuse one.
+     */
+    external fun configureGitCertificates(
+        path: String,
+    )
+
+    /**
      * Open a context on a data directory: the handle every other operation works through.
      * Opening makes the directory's database, or rebuilds it from the project files when it is
      * missing, damaged or from an older schema; that needs schema_sql. A context holds one database

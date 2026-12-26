@@ -1923,6 +1923,9 @@ struct RemoteTestResult {
 struct HistoryAuthor {
   std::string name; ///< The author's name.
   std::string email; ///< The author's email address.
+  std::optional<std::string>
+      username; ///< Their username on the service the project syncs with, when the address is one
+                ///< it gives accounts to stand for them, as GitHub and GitLab do; null otherwise.
 };
 
 /// A changed path with any display details found in its historical version.
@@ -2384,6 +2387,16 @@ class SshSigner {
   virtual std::vector<unsigned char> sign(const std::vector<unsigned char>& data) = 0;
 };
 
+/// The GitHub account the person is signed in to on this device, for Git to sync with.
+class GitSignIn {
+ public:
+  virtual ~GitSignIn() = default;
+  /// A token that works now, or null when there is no sign-in to use.
+  virtual std::optional<std::string> access_token() = 0;
+  /// Who is signed in, or null: the account's ID and login as ID+login, such as 583231+octocat.
+  virtual std::optional<std::string> account() = 0;
+};
+
 class StorageProviderFailure : public std::runtime_error {
  public:
   StorageProviderFailure(int error_code, const std::string& message)
@@ -2457,6 +2470,15 @@ void register_ssh_signer(
     std::shared_ptr<SshSigner> provider
 );
 
+/// Install this process's GitHub sign-in, so projects on GitHub sync as that person.
+/// Git connects to repositories on github.com over HTTPS with the account's token, and with
+/// the context's SSH signer when there is no token or GitHub refuses it. Changes to those
+/// projects, and to ones without a remote, name the account as their author. Other hosts
+/// never see the sign-in. Registration takes ownership even when validation fails; a
+/// replacement releases the previous provider after active callbacks finish. Callbacks may
+/// run on any thread.
+void register_git_sign_in(std::shared_ptr<GitSignIn> provider);
+
 enum class RegisterStorageProviderKind { S3Compatible, GoogleDrive };
 
 /// Install or replace the process-wide storage provider for one location provider kind.
@@ -2473,6 +2495,12 @@ void register_storage_provider(
 /// On Android, pass a writable app-private directory so SSH can find its known_hosts file.
 /// Call once before Git work starts; desktop hosts with a normal home directory need no override.
 void configure_git_home(std::string path);
+
+/// Trust the certificate authorities in a PEM file when Git connects over HTTPS.
+/// For a system whose own list Git can't find, as on Android; without it Git refuses every HTTPS
+/// server there. Call once before Git work starts. Desktop systems need no override, and macOS and
+/// Windows, which check with the system itself, refuse one.
+void configure_git_certificates(std::string path);
 
 /// Open a context on a data directory: the handle every other operation works through.
 /// Opening makes the directory's database, or rebuilds it from the project files when it is

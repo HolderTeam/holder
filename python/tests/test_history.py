@@ -38,7 +38,7 @@ def entry():
         "last_oid": NEW,
         "parent_oids": [OLD],
         "visible_parent_oids": [],
-        "author": {"name": "Ada", "email": "ada@example.test"},
+        "author": {"name": "Ada", "email": "ada@example.test", "username": None},
         "started_at": 100,
         "ended_at": 110,
         "kind": "updated",
@@ -79,7 +79,7 @@ def test_project_activity_filter_details_pagination_and_cache():
                     {
                         "oid": NEW if cursor is None else OLD,
                         "parent_oids": [OLD],
-                        "author": {"name": "Ada", "email": "ada@example.test"},
+                        "author": {"name": "Ada", "email": "ada@example.test", "username": None},
                         "authored_at": 90,
                         "committed_at": 100,
                         "message": "Attach notes",

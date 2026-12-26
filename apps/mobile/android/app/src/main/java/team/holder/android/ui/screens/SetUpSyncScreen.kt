@@ -82,9 +82,10 @@ fun SetUpSyncScreen(
     onBack: () -> Unit,
     onAdvanced: () -> Unit,
     onDone: () -> Unit,
+    doneLabel: String? = null,
 ) {
     ProjectPage(projectId, "Set up sync", onBack) { project, output ->
-        SetUpSyncContent(project, output, browserLauncher, onAdvanced, onDone)
+        SetUpSyncContent(project, output, browserLauncher, onAdvanced, onDone, doneLabel)
     }
 }
 
@@ -95,6 +96,7 @@ private fun SetUpSyncContent(
     browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
     onAdvanced: () -> Unit,
     onDone: () -> Unit,
+    doneLabel: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,7 +137,7 @@ private fun SetUpSyncContent(
     suspend fun firstSync(thisRun: Int) {
         suspend fun sync() = withContext(Dispatchers.IO) { HolderNative.gitSyncNow(project.projectId) }
         var result = sync()
-        // GitHub can take a moment to accept a key it has just been given, or be having a busy day:
+        // GitHub can take a moment to show a repository it has just made, or be having a busy day:
         // after a setup that may have felt long, give it the benefit of the doubt before asking.
         for (wait in FIRST_SYNC_RETRY_WAITS_MILLIS) {
             if (result.pullError == null && result.pushError == null) break
@@ -241,7 +243,7 @@ private fun SetUpSyncContent(
         })
     }
     if (finished && step == null) {
-        AllSet(project, waiting.size, offerOthers, onDone)
+        AllSet(project, waiting.size, offerOthers, onDone, doneLabel)
         return
     }
     if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
@@ -250,7 +252,7 @@ private fun SetUpSyncContent(
             null -> Text("Checking…")
             true -> {
                 Text("This project already syncs with $where.")
-                Button(onClick = onDone, modifier = Modifier.padding(top = 12.dp)) { Text("Open \"${project.name}\"") }
+                Button(onClick = onDone, modifier = Modifier.padding(top = 12.dp)) { Text(doneLabel ?: "Open \"${project.name}\"") }
             }
             false -> {
                 Text("\"${project.name}\" is set up to sync with $where, but hasn't synced yet.")
@@ -351,7 +353,7 @@ private fun SetUpSyncContent(
         }
     }
     if (finished) {
-        AllSet(project, waiting.size, offerOthers, onDone, modifier = Modifier.padding(top = 24.dp))
+        AllSet(project, waiting.size, offerOthers, onDone, doneLabel, modifier = Modifier.padding(top = 24.dp))
         return
     }
     problem?.let { message ->
@@ -382,15 +384,15 @@ private fun SetUpSyncContent(
 /** The end of a setup: the project syncs, and the way into it. With [others] projects still kept
  * on this phone only, syncing them is the next thing to do, and opening the project waits. */
 @Composable
-private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit, onDone: () -> Unit, doneLabel: String?, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text("You're all set", style = MaterialTheme.typography.titleMedium)
         Text(
             "\"${project.name}\" is now kept safe on GitHub, and Holder keeps it in sync by itself." +
-                if (others == 0) " Well done. Sync setup is complete. Go create cards and explore your ideas." else "",
+                if (others == 0 && doneLabel == null) " Well done. Sync setup is complete. Go create cards and explore your ideas." else "",
             modifier = Modifier.padding(top = 8.dp),
         )
-        val open = "Open \"${project.name}\""
+        val open = doneLabel ?: "Open \"${project.name}\""
         if (others > 0) {
             Text(
                 if (others == 1) "You have 1 other project kept only on this phone." else "You have $others other projects kept only on this phone.",

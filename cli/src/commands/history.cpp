@@ -160,6 +160,15 @@ void print_continuation(const nlohmann::json& data) {
   }
 }
 
+// The name, and the username when it says something more.
+std::string author_label(const nlohmann::json& author) {
+  const auto name = json_string(author, "name");
+  const auto found = author.find("username");
+  if (found == author.end() || !found->is_string() || found->get<std::string>() == name)
+    return name;
+  return name + " (@" + found->get<std::string>() + ")";
+}
+
 void print_project_history(const nlohmann::json& data) {
   const auto& activities = data.at("activities");
   if (activities.empty()) {
@@ -181,7 +190,7 @@ void print_project_history(const nlohmann::json& data) {
       kind_text << kinds.at(i);
     }
     std::cout << short_revision(json_string(activity, "oid")) << "\t"
-              << table_text(json_string(activity.at("author"), "name")) << "\t"
+              << table_text(author_label(activity.at("author"))) << "\t"
               << activity.value("committed_at", 0LL) << "\t" << kind_text.str() << "\t"
               << table_text(json_string(activity, "message")) << "\n";
   }

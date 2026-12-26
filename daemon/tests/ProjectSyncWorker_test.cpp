@@ -855,6 +855,136 @@ TEST_CASE(
   REQUIRE(state->unpushed_commits_count == 0);
 }
 
+TEST_CASE("Changes are sent soon after they're made", "[sync][worker]") {
+  FinalPushFixture fixture;
+  REQUIRE(worker_with_long_push_interval(fixture.db_path).run_final_push() == 1);
+  {
+    holder::platform::Db db;
+    db.open(fixture.db_path);
+    holder::project::ProjectSyncRepo(db)
+        .record_pull_result("proj-final", "succeeded", true, std::nullopt, now_epoch_seconds());
+  }
+  holder::git::GitRepo local;
+  local.open_or_init(fixture.local_dir);
+  local.write_file("cards/a.md", "hello again");
+  local.stage_path("cards/a.md");
+  local.commit("another");
+  REQUIRE_FALSE(holder::test::remote_has_local_head(fixture.local_dir, fixture.remote_dir));
+
+  run_worker_until(
+      fixture.db_path,
+      {.push_interval_seconds = 2000000000,
+       .pull_interval_seconds = 3600,
+       .poll_interval_seconds = 1,
+       .changes_push_interval_seconds = 1},
+      [&] {
+        return holder::test::remote_has_local_head(fixture.local_dir, fixture.remote_dir);
+      }
+  );
+  CHECK(holder::test::remote_has_local_head(fixture.local_dir, fixture.remote_dir));
+}
+
+TEST_CASE("Somebody else's changes are fetched before ours are sent", "[sync][worker]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto db_path = dir / "holder.db";
+  const auto remote_dir = dir / "remote.git";
+  const auto alice_dir = dir / "alice";
+  const auto bob_dir = dir / "bob";
+  holder::test::init_bare_repo(remote_dir);
+
+  holder::git::GitRepo bob;
+  bob.open_or_init(bob_dir);
+  seed_real_card(bob_dir, "proj-two", "Seed", "hello");
+  bob.set_remote("origin", remote_dir.string());
+  const auto bob_sends = [&] {
+    REQUIRE(bob.push_branch("origin", "", true).status == holder::git::PushStatus::Pushed);
+  };
+  bob_sends();
+  {
+    auto db = holder::test::open_db_with_schema(db_path);
+    holder::project::ProjectRepo projects(db);
+    create_project(projects, "proj-two", alice_dir, remote_dir.string(), "plain");
+  }
+  const auto state = [&] {
+    return load_sync_state(db_path, "proj-two");
+  };
+  run_worker_until(db_path, kPullIntervals, [&] {
+    return state() && state()->last_pull_at;
+  });
+  REQUIRE(state()->last_pull_at);
+
+  // Both change something, and Bob's goes first. The next regular pull is an hour away.
+  bob.write_file("bob.txt", "crisps");
+  bob.stage_path("bob.txt");
+  bob.commit("Bob's");
+  bob_sends();
+  holder::git::GitRepo alice;
+  alice.open_or_init(alice_dir);
+  alice.write_file("alice.txt", "cake");
+  alice.stage_path("alice.txt");
+  alice.commit("Alice's");
+  {
+    holder::platform::Db db;
+    db.open(db_path);
+    holder::project::ProjectSyncRepo(db)
+        .record_pull_result("proj-two", "succeeded", true, std::nullopt, now_epoch_seconds());
+  }
+  // A refused push would wait a minute before the next try, longer than this runs.
+  run_worker_until(
+      db_path,
+      {.push_interval_seconds = 2000000000,
+       .pull_interval_seconds = 3600,
+       .poll_interval_seconds = 1,
+       .changes_push_interval_seconds = 1},
+      [&] {
+        return holder::test::remote_has_local_head(alice_dir, remote_dir);
+      }
+  );
+  CHECK(holder::test::remote_has_local_head(alice_dir, remote_dir));
+  CHECK(std::filesystem::exists(alice_dir / "bob.txt"));
+  CHECK_FALSE(state()->last_sync_error);
+}
+
+TEST_CASE("Projects are pulled more often while an app is open", "[sync][worker]") {
+  FinalPushFixture fixture;
+  REQUIRE(worker_with_long_push_interval(fixture.db_path).run_final_push() == 1);
+  const auto pulled_at = now_epoch_seconds() - 60;
+  {
+    holder::platform::Db db;
+    db.open(fixture.db_path);
+    holder::project::ProjectSyncRepo(db)
+        .record_pull_result("proj-final", "succeeded", true, std::nullopt, pulled_at);
+  }
+  const auto pulls = [&](bool somebody_here) {
+    holder::core::SignalHandler signals;
+    holder::sync::ProjectSyncWorker worker(
+        fixture.db_path,
+        {.push_interval_seconds = 2000000000,
+         .pull_interval_seconds = 3600,
+         .poll_interval_seconds = 1},
+        {},
+        [somebody_here] {
+          return somebody_here;
+        }
+    );
+    std::thread thread([&] {
+      worker.run(signals);
+    });
+    bool pulled = false;
+    for (int i = 0; i < (somebody_here ? 200 : 20) && !pulled; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      const auto state = load_sync_state(fixture.db_path, "proj-final");
+      // The fixture's file isn't a card, so what counts is that a pull was tried.
+      pulled = state && (state->last_pull_at != pulled_at || state->next_pull_retry_at);
+    }
+    signals.request_stop();
+    thread.join();
+    return pulled;
+  };
+  CHECK_FALSE(pulls(false));
+  CHECK(pulls(true));
+}
+
 TEST_CASE(
     "a final push has nothing to do once everything is pushed",
     "[sync][worker][final-push]"
