@@ -205,6 +205,7 @@ sources = [
   'src/views/ai_panel.vala',
   'src/views/asset_preview_pane.vala',
   'src/views/editor_whitespace_cleaner.vala',
+  'src/views/editor_text_merger.vala',
   'src/views/inline_resource_image_renderer.vala',
   'src/views/preferences_dialog.vala',
   'src/views/search.vala',
@@ -492,6 +493,25 @@ editor_whitespace_cleaner_test_exe = executable(
 )
 
 test('holder-gtk-editor-whitespace-cleaner-tests', editor_whitespace_cleaner_test_exe)
+
+editor_text_merger_test_exe = executable(
+  'holder-gtk-editor-text-merger-tests',
+  [
+    'src/views/editor_text_merger.vala',
+    'tests/editor_text_merger_test.vala',
+  ],
+  dependencies: [
+    dependency('gtk4'),
+    dependency('gio-2.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-editor-text-merger-tests', editor_text_merger_test_exe)
 
 ai_controller_test_exe = executable(
   'holder-gtk-ai-controller-tests',

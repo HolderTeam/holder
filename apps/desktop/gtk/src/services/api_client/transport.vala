@@ -105,6 +105,9 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                 throw new ApiError.REPOSITORY_LOCKED(
                     "Git has locked this project. Another program may be using it, or one stopped before it finished.");
             }
+            if (server_code == "conflict") {
+                throw new ApiError.CONFLICT(http_message(status, server_code, server_message));
+            }
             throw new ApiError.HTTP(http_message(status, server_code, server_message));
         }
 

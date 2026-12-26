@@ -12,6 +12,7 @@ private class EditorSaveAttemptResult : Object {
 internal class EditorSaveController : Object {
     private const uint AUTOSAVE_DELAY_MS = 900;
     private const uint RECOVERY_SNAPSHOT_DELAY_MS = 250;
+    private const int KEEP_BOTH_ATTEMPTS = 3;
     // Duplicated for lightweight controller tests; AppSettings depends on Adwaita.
     private const string KEY_NO_PLAINTEXT_RECOVERY_FILES = "no-plaintext-recovery-files";
 
@@ -82,35 +83,18 @@ internal class EditorSaveController : Object {
             set_editor_save_state("Unsaved");
             return new EditorSaveAttemptResult(false, recovery_saved);
         }
+        var api = (!) owner.api;
         var previous_title = saving_card.title;
         var saved_card_id = saving_card.card_id;
         var saved_project_id = saving_card.project_id;
-        var title = TextUtils.title_from_content(text);
-        var updated_at = owner.now_epoch_seconds();
-        var doc_chars = text.char_count();
-        var previous_doc_chars = previous_content.char_count();
-        var delta_chars = doc_chars - previous_doc_chars;
-        var body_text = body_text_from_content(text);
-        var body_chars = body_text.char_count();
-        var body_empty = body_text.strip().length == 0;
-        var content_fingerprint = short_content_fingerprint(text);
 
         try {
             set_editor_save_state("Saving...");
-            yield ((!) owner.api).update_card(saved_project_id, saved_card_id, title, text, updated_at);
-            note_confirmed_durable_save(
-                saved_card_id,
-                previous_title,
-                title,
-                text,
-                updated_at,
-                body_empty,
-                doc_chars,
-                body_chars,
-                delta_chars,
-                content_fingerprint
-            );
-            yield refresh_validated_tag_occurrences(saved_card_id, text);
+            var saved = yield save_text(api, saving_card, text);
+            var merged = saved.content != text;
+            saved = yield take_in_saved_text(api, saved, text);
+            note_confirmed_durable_save(saved, previous_title, previous_content, merged);
+            yield refresh_validated_tag_occurrences(saved_card_id, saved.content);
             return new EditorSaveAttemptResult(true, recovery_saved);
         } catch (Error e) {
             owner.emit_activity(
@@ -138,6 +122,89 @@ internal class EditorSaveController : Object {
             );
             return new EditorSaveAttemptResult(false, recovery_saved);
         }
+    }
+
+    // Saves text written from the open card's revision. When it clashes with a change made elsewhere, both
+    // versions are kept.
+    private async CardDetail save_text(IHolderApi api, CardDetail card, string text) throws Error {
+        try {
+            return yield api.update_card(card.project_id, card.card_id, TextUtils.title_from_content(text), text,
+                                         owner.now_epoch_seconds(), card.revision);
+        } catch (ApiError.CONFLICT e) {
+            // Handled below: the other version has to be read first.
+        }
+        return yield keep_both(api, card.project_id, card.card_id, text, null);
+    }
+
+    // Saves text and keeps the version it replaces, by default the one there now, as a conflict copy.
+    private async CardDetail keep_both(IHolderApi api,
+                                       string project_id,
+                                       string card_id,
+                                       string text,
+                                       string? replaced_revision) throws Error {
+        var revision = replaced_revision;
+        for (int attempts_left = KEEP_BOTH_ATTEMPTS; ; attempts_left--) {
+            if (revision == null) {
+                revision = (yield api.get_card(project_id, card_id)).revision;
+            }
+            try {
+                var kept = yield api.keep_both_card_versions(
+                    project_id, card_id, (!) revision, TextUtils.title_from_content(text), text);
+                if (kept.copy_id != null) {
+                    owner.card_versions_kept(project_id, card_id, (!) kept.copy_id);
+                }
+                return kept.card;
+            } catch (ApiError.CONFLICT e) {
+                if (attempts_left <= 1) {
+                    throw e;
+                }
+                // It changed again since it was read, so keep the version there now instead.
+                revision = null;
+            }
+        }
+    }
+
+    // A save can return text the editor hasn't got: changes made elsewhere, merged with what was sent. Brings
+    // them into the editor beside anything typed since. Returns the saved card the editor's text now follows
+    // from, which is what the next save is based on.
+    private async CardDetail take_in_saved_text(IHolderApi api, CardDetail saved, string text) throws Error {
+        var latest = saved;
+        var sent = text;
+        while (latest.content != sent && is_open(latest.card_id)) {
+            var typed = owner.editor_text.get_text();
+            var merged = yield merge_typed_text(api, sent, typed, latest.content);
+            if (!is_open(latest.card_id) || owner.editor_text.get_text() != typed) {
+                continue;
+            }
+            if (merged != null) {
+                owner.editor_text_merged((!) merged);
+                break;
+            }
+            // What was typed since clashes with what came in.
+            sent = trim_for_save(typed);
+            latest = yield keep_both(api, latest.project_id, latest.card_id, sent, latest.revision);
+        }
+        return latest;
+    }
+
+    private async string? merge_typed_text(IHolderApi api,
+                                           string sent,
+                                           string typed,
+                                           string returned) throws Error {
+        if (typed == sent) {
+            return returned;
+        }
+        var merged = yield api.merge_text(sent, typed, returned);
+        var tidy = trim_for_save(typed);
+        if (merged != null || tidy == typed) {
+            return merged;
+        }
+        // Whitespace that is never saved shouldn't cause a clash.
+        return tidy == sent ? returned : yield api.merge_text(sent, tidy, returned);
+    }
+
+    private bool is_open(string card_id) {
+        return owner.current_card != null && owner.current_card.card_id == card_id;
     }
 
     public async bool save_now() {
@@ -233,6 +300,10 @@ internal class EditorSaveController : Object {
     public void restore_recovery_draft(EditorRecoveryDraft draft) {
         if (owner.current_card == null || owner.current_card.card_id != draft.card_id) {
             return;
+        }
+        // The card may have changed since the draft was written, so its own revision is what to merge from.
+        if (draft.base_revision.length > 0) {
+            owner.current_card.revision = draft.base_revision;
         }
         owner.editor_state_changed(draft.content, true);
         owner.editor_save_state_changed("Unsaved");
@@ -377,7 +448,8 @@ internal class EditorSaveController : Object {
             card.project_id,
             TextUtils.title_from_content(content),
             content,
-            owner.now_epoch_seconds()
+            owner.now_epoch_seconds(),
+            card.revision
         );
     }
 
@@ -431,19 +503,23 @@ internal class EditorSaveController : Object {
     // A save is confirmed only after the backend request returns success.
     // Frontend cleanup that assumes durability, such as clearing recovery
     // drafts or advancing the committed editor baseline, must happen here.
-    private void note_confirmed_durable_save(string saved_card_id,
+    private void note_confirmed_durable_save(CardDetail saved,
                                              string previous_title,
-                                             string title,
-                                             string text,
-                                             int64 updated_at,
-                                             bool body_empty,
-                                             int doc_chars,
-                                             int body_chars,
-                                             int delta_chars,
-                                             string content_fingerprint) {
-        if (owner.current_card == null || owner.current_card.card_id != saved_card_id) {
+                                             string previous_content,
+                                             bool merged) {
+        if (!is_open(saved.card_id)) {
             return; // LCOV_EXCL_LINE: defensive async race guard after successful save if selection changed mid-flight
         }
+
+        var title = saved.title;
+        var text = saved.content;
+        var updated_at = saved.updated_at;
+        var doc_chars = text.char_count();
+        var delta_chars = doc_chars - previous_content.char_count();
+        var body_text = body_text_from_content(text);
+        var body_chars = body_text.char_count();
+        var body_empty = body_text.strip().length == 0;
+        var content_fingerprint = short_content_fingerprint(text);
 
         if (previous_title != title) {
             owner.emit_activity(
@@ -462,6 +538,7 @@ internal class EditorSaveController : Object {
         owner.current_card.title = title;
         owner.current_card.content = text;
         owner.current_card.updated_at = updated_at;
+        owner.current_card.revision = saved.revision;
         owner.current_card.tag_occurrences = new CardTagOccurrence[0];
         owner.editor_draft_state.mark_save_succeeded(owner.current_card.card_id, text);
         remove_local_recovery_draft_if_current(owner.current_card.card_id, text);
@@ -491,8 +568,10 @@ internal class EditorSaveController : Object {
         owner.window_title_changed(title);
         note_autosave_success();
         set_editor_save_state("Autosaved");
-        owner.status_changed("Saved %s".printf(TextUtils.format_relative_time(owner.now_epoch_seconds(), updated_at)));
-        owner.card_durable_save_completed(owner.current_card.project_id, saved_card_id, updated_at);
+        owner.status_changed(merged
+            ? "Saved, with changes made elsewhere"
+            : "Saved %s".printf(TextUtils.format_relative_time(owner.now_epoch_seconds(), updated_at)));
+        owner.card_durable_save_completed(owner.current_card.project_id, saved.card_id, updated_at);
     }
 
     private bool save_local_recovery_draft(CardDetail card, string content) {
@@ -505,7 +584,8 @@ internal class EditorSaveController : Object {
                 card.project_id,
                 TextUtils.title_from_content(content),
                 content,
-                owner.now_epoch_seconds()
+                owner.now_epoch_seconds(),
+                card.revision
             ));
             recovery_write_failure_reported = false;
             return true;

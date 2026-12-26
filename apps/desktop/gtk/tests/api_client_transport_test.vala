@@ -206,7 +206,7 @@ private void test_request_json_unwrapped_non_2xx_with_error_object_maps_to_http(
             try {
                 HolderLinux.ApiClientTransport.request_json_unwrapped.end(res);
             } catch (Error e) {
-                got_http = (e is HolderLinux.ApiError.HTTP);
+                got_http = (e is HolderLinux.ApiError.CONFLICT);
                 preserves_advice = e.message == "already exists";
             }
             done = true;

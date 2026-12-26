@@ -184,10 +184,66 @@ private void test_create_link_missing_data_and_move_missing_data_are_protocol_er
     assert(got_move_protocol);
 }
 
+private const string SAVED_CARD =
+    "{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"New Title\",\"content\":\"New Body\",\"revision\":\"rev-2\"}";
+
+private void test_keep_both_card_versions() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200,
+        "{\"ok\":true,\"data\":{\"card\":" + SAVED_CARD + ",\"copy_card\":{\"card_id\":\"c-copy\"}}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card\":" + SAVED_CARD + ",\"copy_card\":null}}");
+    transport.enqueue_read(409, "{\"ok\":false,\"error\":{\"code\":\"conflict\",\"message\":\"changed\"}}");
+    transport.enqueue_read(200, "{\"ok\":true}");
+    var client = make_client(transport);
+    HolderLinux.KeptCardVersions? kept = null;
+    Error? failure = null;
+    for (int i = 0; i < 4; i++) {
+        bool done = false;
+        kept = null;
+        failure = null;
+        client.keep_both_card_versions.begin("p1", "c1", "rev-1", "New Title", "New Body", (obj, res) => {
+            try { kept = client.keep_both_card_versions.end(res); } catch (Error e) { failure = e; }
+            done = true;
+        });
+        assert(wait_for_condition(() => done));
+        assert(transport.last_method == "POST");
+        assert(transport.last_uri.has_suffix("/projects/p1/cards/c1/keep-both"));
+        if (i < 2) {
+            assert(((!) kept).card.revision == "rev-2");
+            assert(((!) kept).copy_id == (i == 0 ? "c-copy" : null));
+        } else if (i == 2) {
+            assert(failure is HolderLinux.ApiError.CONFLICT);
+        } else {
+            assert(failure is HolderLinux.ApiError.PROTOCOL);
+        }
+    }
+}
+
+private void test_merge_text() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"text\":\"both\"}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"text\":null}}");
+    transport.enqueue_read(200, "{\"ok\":true}");
+    var client = make_client(transport);
+    string?[] texts = {};
+    bool refused = false;
+    for (int i = 0; i < 3; i++) {
+        bool done = false;
+        client.merge_text.begin("base", "mine", "theirs", (obj, res) => {
+            try { texts += client.merge_text.end(res); } catch (Error e) { refused = e is HolderLinux.ApiError.PROTOCOL; }
+            done = true;
+        });
+        assert(wait_for_condition(() => done));
+        assert(transport.last_uri.has_suffix("/text/merge"));
+    }
+    assert(texts.length == 2 && texts[0] == "both" && texts[1] == null);
+    assert(refused);
+}
+
 private void test_create_update_position_and_move_card_success() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card_id\":\"c-new\"}}");
-    transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":" + SAVED_CARD + "}");
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
     transport.enqueue_read(
         200,
@@ -207,8 +263,8 @@ private void test_create_update_position_and_move_card_success() {
 
     bool done_update = false;
     bool ok_update = false;
-    client.update_card.begin("p1", "c1", "New Title", "New Body", 100, (obj, res) => {
-        try { client.update_card.end(res); ok_update = true; } catch (Error e) { ok_update = false; }
+    client.update_card.begin("p1", "c1", "New Title", "New Body", 100, "rev-1", (obj, res) => {
+        try { ok_update = client.update_card.end(res).revision == "rev-2"; } catch (Error e) { ok_update = false; }
         done_update = true;
     });
     assert(wait_for_condition(() => done_update));
@@ -783,6 +839,8 @@ public static int main(string[] args) {
                   test_links_create_delete_and_list);
     Test.add_func("/api_client_cards/create_link_missing_data_and_move_missing_data_are_protocol_errors",
                   test_create_link_missing_data_and_move_missing_data_are_protocol_errors);
+    Test.add_func("/api_client_cards/keep_both_card_versions", test_keep_both_card_versions);
+    Test.add_func("/api_client_cards/merge_text", test_merge_text);
     Test.add_func("/api_client_cards/create_update_position_and_move_card_success",
                   test_create_update_position_and_move_card_success);
     Test.add_func("/api_client_cards/delete_card_sends_delete_to_card_path",

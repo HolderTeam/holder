@@ -18,7 +18,8 @@ private void test_save_load_and_remove_recovery_draft_round_trip() {
         "project-1",
         "Card 1",
         "# Card 1\n\nBody",
-        123
+        123,
+        "rev-1"
     );
 
     try {
@@ -42,6 +43,7 @@ private void test_save_load_and_remove_recovery_draft_round_trip() {
     assert(loaded.title == "Card 1");
     assert(loaded.content == "# Card 1\n\nBody");
     assert(loaded.saved_at == 123);
+    assert(loaded.base_revision == "rev-1");
 
     try {
         service.remove_draft("card-1");

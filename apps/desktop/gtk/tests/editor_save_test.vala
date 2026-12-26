@@ -328,6 +328,186 @@ private void test_restore_recovery_draft_for_another_card_is_ignored() {
     assert(!f.controller.has_unsaved_editor_changes());
 }
 
+private void test_saves_from_the_revision_last_saved_or_read() {
+    var f = new SaveFixture();
+    f.load_card();
+    var read = f.controller.get_current_card().revision;
+    assert(read.has_prefix("read-"));
+
+    f.type("# Changed\n\nText");
+    f.autosave();
+    assert(f.api.last_base_revision == read);
+    f.type("# Changed again\n\nText");
+    f.autosave();
+    assert(f.api.last_base_revision == "saved-1");
+    assert(f.api.keep_both_calls == 0 && f.api.merge_text_calls == 0);
+}
+
+private void test_a_merged_save_shows_the_merged_text() {
+    var f = new SaveFixture();
+    f.load_card();
+    f.api.returned_content = "# Mine\n\nTheirs";
+
+    f.type("# Mine\n\nBody");
+    assert(f.save_now());
+    assert(f.harness.editor_text.value == "# Mine\n\nTheirs");
+    assert(!f.controller.has_unsaved_editor_changes());
+    assert(f.statuses.contains("Saved, with changes made elsewhere"));
+    assert(f.api.merge_text_calls == 0);
+}
+
+private void test_typing_during_a_merged_save_is_merged_too() {
+    var f = new SaveFixture();
+    f.load_card();
+    f.api.returned_content = "sent\ntheirs";
+    f.api.update_card_before_complete_hook = (card_id) => {
+        f.api.update_card_before_complete_hook = null;
+        f.type("sent and typed\nold");
+    };
+    int asked = 0;
+    f.api.merge_hook = (base_text, mine, theirs) => {
+        assert(base_text == "sent\nold");
+        assert(theirs == "sent\ntheirs");
+        if (++asked == 1) {
+            // More is typed while the daemon merges, so that merge is out of date.
+            assert(mine == "sent and typed\nold");
+            f.type("sent and typed more\nold");
+            return "sent and typed\ntheirs";
+        }
+        assert(mine == "sent and typed more\nold");
+        return "sent and typed more\ntheirs";
+    };
+
+    f.type("sent\nold");
+    f.autosave();
+    assert(asked == 2);
+    assert(f.harness.editor_text.value == "sent and typed more\ntheirs");
+    assert(f.controller.get_current_card().content == "sent\ntheirs");
+    assert(f.controller.has_unsaved_editor_changes());
+
+    f.autosave();
+    assert(f.api.last_base_revision == "saved-1");
+    assert(f.api.last_updated_content == "sent and typed more\ntheirs");
+    assert(!f.controller.has_unsaved_editor_changes());
+}
+
+private void test_typing_that_clashes_with_a_merged_save_keeps_both() {
+    var f = new SaveFixture();
+    f.load_card();
+    string? copy = null;
+    f.controller.card_versions_kept.connect((project_id, card_id, copy_id) => {
+        assert(project_id == "p1" && card_id == "c1");
+        copy = copy_id;
+    });
+    f.api.returned_content = "sent\ntheirs";
+    f.api.update_card_before_complete_hook = (card_id) => {
+        f.api.update_card_before_complete_hook = null;
+        f.type("sent\nmine");
+    };
+
+    f.type("sent\nold");
+    f.autosave();
+    // The version replaced is the merged one just returned, not whatever is there by now.
+    assert(f.api.last_replaced_revision == "saved-1");
+    assert(f.api.last_kept_content == "sent\nmine");
+    assert(copy == "c-copy");
+    assert(f.harness.editor_text.value == "sent\nmine");
+    assert(!f.controller.has_unsaved_editor_changes());
+
+    f.type("sent\nmine, more");
+    f.autosave();
+    assert(f.api.last_base_revision == "kept-1");
+}
+
+private void test_a_clashing_save_keeps_both() {
+    var f = new SaveFixture();
+    f.load_card();
+    int copies = 0;
+    f.controller.card_versions_kept.connect(() => { copies++; });
+    f.api.clash_next_update = true;
+    f.api.keep_both_clashes = 1;
+
+    f.type("Mine");
+    var reads = f.api.get_card_calls;
+    assert(f.save_now());
+    // The card moved on once more, so it was read again before being replaced.
+    assert(f.api.get_card_calls == reads + 2);
+    assert(f.api.keep_both_calls == 2);
+    assert(f.api.last_replaced_revision == "read-%d".printf(reads + 2));
+    assert(f.api.last_kept_content == "Mine");
+    assert(copies == 1);
+    assert(f.harness.editor_text.value == "Mine");
+    assert(f.errors.is_empty);
+}
+
+private void test_a_clash_that_cannot_be_settled_is_tried_again() {
+    var f = new SaveFixture();
+    f.load_card();
+    var read = f.controller.get_current_card().revision;
+    f.api.clash_next_update = true;
+    f.api.keep_both_clashes = 3;
+
+    f.type("# Mine");
+    assert(!f.save_now());
+    assert(f.api.keep_both_calls == 3);
+    assert(f.controller.has_unsaved_editor_changes());
+    assert(f.controller.has_pending_autosave_retry());
+    assert(f.controller.get_current_card().revision == read);
+}
+
+private void test_a_failed_merge_leaves_the_editor_and_its_base_alone() {
+    var f = new SaveFixture();
+    f.load_card();
+    var read = f.controller.get_current_card().revision;
+    f.api.returned_content = "sent\ntheirs";
+    f.api.fail_keep_both = true;
+    f.api.update_card_before_complete_hook = (card_id) => {
+        f.api.update_card_before_complete_hook = null;
+        f.type("sent\nmine");
+    };
+
+    f.type("sent\nold");
+    f.autosave();
+    assert(f.harness.editor_text.value == "sent\nmine");
+    assert(f.controller.has_unsaved_editor_changes());
+    // Not the returned revision: the editor never took those changes in.
+    assert(f.controller.get_current_card().revision == read);
+    assert(f.controller.has_pending_autosave_retry());
+}
+
+private void test_trailing_space_being_typed_does_not_clash() {
+    var settings = new Settings.with_backend("team.holder.Holder", SettingsBackend.memory_settings_backend_new());
+    settings.set_boolean("preserve-trailing-whitespace", false);
+    var f = new SaveFixture(settings);
+    f.load_card();
+    f.api.returned_content = "theirs";
+
+    f.type("mine ");
+    f.autosave();
+    assert(f.api.last_updated_content == "mine");
+    assert(f.api.keep_both_calls == 0);
+    assert(f.harness.editor_text.value == "theirs");
+}
+
+private void test_a_restored_draft_is_saved_from_its_own_revision() {
+    var f = new SaveFixture();
+    f.load_card();
+    f.type("# Unsaved");
+    f.scheduler.run_all_once();
+    var draft = f.drafts.last_saved_draft;
+    assert(draft != null && draft.base_revision.length > 0);
+
+    // The card is read again later, when it has moved on.
+    var g = new SaveFixture();
+    g.api.get_card_calls = 40;
+    g.load_card();
+    assert(g.controller.get_current_card().revision != draft.base_revision);
+    g.controller.restore_recovery_draft(draft);
+    g.autosave();
+    assert(g.api.last_base_revision == draft.base_revision);
+    assert(g.api.last_updated_content == "# Unsaved");
+}
+
 private void test_resource_reference_snippets_for_missing_and_blank_kinds() {
     var f = new SaveFixture();
     var resource = new HolderLinux.ProjectResource("r1", "p1", "image", "", "Photo", null, 1, 2);
@@ -391,6 +571,24 @@ public static int main(string[] args) {
                   test_inspect_recovery_draft_failure_is_reported);
     Test.add_func("/editor_save/restore_recovery_draft_for_another_card_is_ignored",
                   test_restore_recovery_draft_for_another_card_is_ignored);
+    Test.add_func("/editor_save/saves_from_the_revision_last_saved_or_read",
+                  test_saves_from_the_revision_last_saved_or_read);
+    Test.add_func("/editor_save/a_merged_save_shows_the_merged_text",
+                  test_a_merged_save_shows_the_merged_text);
+    Test.add_func("/editor_save/typing_during_a_merged_save_is_merged_too",
+                  test_typing_during_a_merged_save_is_merged_too);
+    Test.add_func("/editor_save/typing_that_clashes_with_a_merged_save_keeps_both",
+                  test_typing_that_clashes_with_a_merged_save_keeps_both);
+    Test.add_func("/editor_save/a_clashing_save_keeps_both",
+                  test_a_clashing_save_keeps_both);
+    Test.add_func("/editor_save/a_clash_that_cannot_be_settled_is_tried_again",
+                  test_a_clash_that_cannot_be_settled_is_tried_again);
+    Test.add_func("/editor_save/a_failed_merge_leaves_the_editor_and_its_base_alone",
+                  test_a_failed_merge_leaves_the_editor_and_its_base_alone);
+    Test.add_func("/editor_save/trailing_space_being_typed_does_not_clash",
+                  test_trailing_space_being_typed_does_not_clash);
+    Test.add_func("/editor_save/a_restored_draft_is_saved_from_its_own_revision",
+                  test_a_restored_draft_is_saved_from_its_own_revision);
     Test.add_func("/editor_save/resource_reference_snippets_for_missing_and_blank_kinds",
                   test_resource_reference_snippets_for_missing_and_blank_kinds);
 

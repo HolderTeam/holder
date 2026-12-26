@@ -59,17 +59,15 @@ public class AiNudgeController : Object {
             return;
         }
 
-        var updated_content = replace_card_title_line(card.content, title);
-        var updated_at = owner.now_epoch_seconds();
+        // Through the editor, so text not saved yet is kept and changes made elsewhere are merged.
+        owner.editor_text_merged(replace_card_title_line(owner.editor_text.get_text(), title));
+        yield owner.save_before_navigation();
+        if (card.title != title) {
+            // The save reported why, and is tried again.
+            debug_log_requested("TITLE_SUGGESTION_APPLY_ERROR not saved");
+            return;
+        }
         try {
-            yield api.update_card(card.project_id, card_id, title, updated_content, updated_at);
-            card.title = title;
-            card.content = updated_content;
-            card.updated_at = updated_at;
-            owner.set_loaded_card_editor_state(card);
-            owner.update_selected_card_summary(title, updated_at);
-            owner.window_title_changed(title);
-            owner.editor_save_state_changed("Saved");
             yield api.dismiss_ai_nudge(nudge_id);
             nudges_refresh_requested(owner.selected_project_id(), owner.selected_card_id());
             owner.emit_activity(

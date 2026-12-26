@@ -1,13 +1,5 @@
 namespace HolderLinux {
 
-public errordomain ApiError {
-    TRANSPORT,
-    HTTP,
-    REPOSITORY_LOCKED,
-    PROTOCOL,
-    PARSE
-}
-
 public interface IApiHttpTransport : Object {
     public abstract async ApiHttpBytesResponse send_and_read(Soup.Message message) throws Error;
     public virtual async ApiHttpBytesResponse send_and_read_ocr_preview(Soup.Message message) throws Error {

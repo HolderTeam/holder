@@ -728,6 +728,60 @@ private void test_closing_saves_the_window_and_says_goodbye() {
     f.destroy();
 }
 
+private void set_editor_text(WindowFixture f, string text) {
+    f.window.workspace_for_tests.editor_buffer.set_text(text, -1);
+}
+
+private void save_from_window(WindowFixture f) {
+    bool done = false;
+    f.controller().save_now.begin((obj, res) => {
+        assert(f.controller().save_now.end(res));
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+}
+
+private void test_a_merged_save_keeps_the_cursor_in_place() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    set_editor_text(f, "# Card 1\n\nMine");
+    var buffer = f.window.workspace_for_tests.editor_buffer;
+    Gtk.TextIter cursor;
+    buffer.get_end_iter(out cursor);
+    buffer.place_cursor(cursor);
+    f.api.returned_content = "# Card 1\n\nTheirs\n\nMine\n\nAlso theirs";
+    save_from_window(f);
+    assert(f.editor_text() == "# Card 1\n\nTheirs\n\nMine\n\nAlso theirs");
+    buffer.get_iter_at_mark(out cursor, buffer.get_insert());
+    assert(cursor.get_line() == 4 && cursor.get_line_offset() == 4);
+    // Merged text isn't an edit to save.
+    assert(!f.controller().has_unsaved_editor_changes());
+    f.destroy();
+}
+
+private void test_a_clashing_save_offers_to_compare_both_versions() {
+    Gtk.Settings.get_default().gtk_enable_animations = false;
+    var f = new WindowFixture();
+    var api = new WindowConflictApi();
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    var lists = api.list_cards_calls;
+    api.clash_next_update = true;
+    set_editor_text(f, "# Card 1\n\nMine");
+    save_from_window(f);
+    assert(f.editor_text() == "# Card 1\n\nMine");
+    assert(wait_for_condition(() => f.has_toast("This card was also changed elsewhere. Both versions were kept.")));
+    assert(wait_for_condition(() => api.list_cards_calls > lists));
+    var compare = toast_button(f, "Compare");
+    assert(compare != null);
+    ((!) compare).clicked();
+    assert(wait_for_condition(() => api.comparison_calls == 1));
+    ((!) f.window.get_visible_dialog()).force_close();
+    f.destroy();
+}
+
 private void test_a_recovery_draft_can_be_restored_or_discarded() {
     var f = new WindowFixture();
     var draft = new HolderLinux.EditorRecoveryDraft("c1", "p1", "Card 1", "# Card 1\n\nUnsaved words", 999);
@@ -3718,6 +3772,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/menu_pages", test_the_window_menu_opens_its_pages_and_dialogs);
     av_add_test("/app_views/window/card_actions", test_card_actions_work_on_the_selected_card);
     av_add_test("/app_views/window/closing", test_closing_saves_the_window_and_says_goodbye);
+    av_add_test("/app_views/window/merged_save", test_a_merged_save_keeps_the_cursor_in_place);
+    av_add_test("/app_views/window/clashing_save", test_a_clashing_save_offers_to_compare_both_versions);
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);

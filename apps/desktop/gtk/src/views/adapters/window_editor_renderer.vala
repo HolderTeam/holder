@@ -44,6 +44,18 @@ internal class WindowEditorRenderer : Object {
         apply_chrome();
     }
 
+    // As set_editor_state for the text being edited, leaving the cursor where it is.
+    public void merge_editor_text(string text) {
+        state.text = text;
+        is_applying_content = true;
+        try {
+            workspace.merge_editor_text(text);
+        } finally {
+            is_applying_content = false;
+        }
+        content_rendered();
+    }
+
     public void update_window_title(string title_text) {
         state.window_title = title_text;
         apply_chrome();

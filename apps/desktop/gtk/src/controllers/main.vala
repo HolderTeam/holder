@@ -83,6 +83,10 @@ public class MainController : Object, IAiRunContext {
     public signal void api_client_ready(IHolderApi api);
     public signal void card_trashed(string card_id);
     public signal void recovery_draft_available(EditorRecoveryDraft draft);
+    // Replaces the text of the card being edited with a version that has other changes in it.
+    public signal void editor_text_merged(string text);
+    // Text that clashed with a change made elsewhere was saved, and the other version kept as copy_id.
+    public signal void card_versions_kept(string project_id, string card_id, string copy_id);
     public signal void activity_requested(string kind,
                                           string message,
                                           string? project_id,

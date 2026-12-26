@@ -83,6 +83,8 @@ public class CardDetail : Object {
     public string title { get; set; }
     public string content { get; set; }
     public int64 updated_at { get; set; }
+    // Which saved state of the card this is: what a change to it is based on.
+    public string revision { get; set; default = ""; }
     public string[] tags { get; private set; }
     // The tags Holder keeps, not written in the card's text: remove_card_tag can take them off.
     public string[] removable_tags { get; private set; }
@@ -106,6 +108,16 @@ public class CardDetail : Object {
         this.tags = tags ?? new string[0];
         this.tag_occurrences = tag_occurrences ?? new CardTagOccurrence[0];
         this.removable_tags = removable_tags ?? new string[0];
+    }
+}
+
+// A card's text saved beside the version it replaced. copy_id is null when there was nothing to keep.
+public class KeptCardVersions : Object {
+    public CardDetail card { get; construct; }
+    public string? copy_id { get; construct; }
+
+    public KeptCardVersions(CardDetail card, string? copy_id) {
+        Object(card: card, copy_id: copy_id);
     }
 }
 
