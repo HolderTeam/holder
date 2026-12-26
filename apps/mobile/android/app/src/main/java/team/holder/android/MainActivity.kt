@@ -1029,6 +1029,8 @@ private fun HolderNavHost(
                 browserLauncher = githubBrowserLauncher,
                 initialToken = openedRecoveryToken,
                 onOpenProject = { projectId ->
+                    // Not the last project's: the card list looks this one's name up.
+                    selectedProjectName = ""
                     navController.navigate("projects/$projectId/cards") { popUpTo("recover-project") { inclusive = true } }
                 },
             )

@@ -125,7 +125,13 @@ fun CardListScreen(
     onNewProject: () -> Unit = {},
     onSyncClick: () -> Unit = {},
 ) {
-    val projectTitle = projectName.ifEmpty { "Cards" }
+    // Whoever opened the list may not know the project's name, as after importing it.
+    val foundName by produceState(projectName, projectId, projectName) {
+        value = projectName.ifEmpty {
+            runCatching { withContext(Dispatchers.IO) { HolderNative.getProject(projectId) } }.getOrNull()?.name.orEmpty()
+        }
+    }
+    val projectTitle = foundName.ifEmpty { "Cards" }
     var cardsState by remember(projectId) { mutableStateOf<LoadState<List<HolderCard>>>(LoadState.Loading) }
     var query by remember(projectId) { mutableStateOf("") }
     // Read again with the cards: a sync that brings them in reloads the list.
