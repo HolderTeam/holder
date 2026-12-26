@@ -136,8 +136,12 @@ TEST_CASE("A name set in Git without an email is still used", "[git]") {
   });
   project.set_own("Alice Smith", nullptr);
   CHECK(project.change() == "Alice Smith <2+alice@users.noreply.github.com>");
-  project.set_own(" ", nullptr);
-  CHECK(project.change() == "alice <2+alice@users.noreply.github.com>");
+  // Names that Git can't write.
+  for (const auto* name : {"", " ", "Alice <alice>"}) {
+    CAPTURE(name);
+    project.set_own(name, nullptr);
+    CHECK(project.change() == "alice <2+alice@users.noreply.github.com>");
+  }
 }
 
 TEST_CASE("Usernames are read from the addresses services give accounts", "[git]") {
