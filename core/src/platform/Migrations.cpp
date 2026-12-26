@@ -539,6 +539,20 @@ UPDATE schema_version SET version = 19 WHERE version = 18;
   tx.commit();
 }
 
+void migrate_v19_to_v20(Db& db) {
+  // Each card's row in the search index. A card without a revision starts at 0, as unchanged.
+  Tx tx(db);
+  if (!table_has_column(db, "card_text_revisions", "search_row"))
+    db.exec("ALTER TABLE card_text_revisions ADD COLUMN search_row INTEGER;");
+  db.exec(R"SQL(
+INSERT INTO card_text_revisions(card_id, revision, search_row)
+SELECT card_id, 0, max(rowid) FROM cards_fts WHERE card_id IS NOT NULL GROUP BY card_id
+ON CONFLICT(card_id) DO UPDATE SET search_row = excluded.search_row;
+UPDATE schema_version SET version = 20 WHERE version = 19;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -683,6 +697,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 18:
       migrate_v18_to_v19(db);
       version = 19;
+      migrated = true;
+      break;
+    case 19:
+      migrate_v19_to_v20(db);
+      version = 20;
       migrated = true;
       break;
     default:

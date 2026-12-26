@@ -1686,7 +1686,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '503':
-          description: No local runner or configured cloud provider available, or stream limit reached
+          description: The chosen local runner or cloud provider is not available, or stream limit reached
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -10370,7 +10370,8 @@ components:
       description: AI ProviderSetting response.
     AiProviderSettingUpdateRequest:
       properties:
-        provider: {type: string, title: Provider, description: The provider.}
+        provider: {type: string, title: Provider, description: 'The provider whose API key this is for,
+            or `chadjeopardy-plan` for a connected ChatGPT plan.'}
         enabled: {type: boolean, title: Enabled, description: The enabled.}
         updated_at:
           anyOf:
@@ -10450,7 +10451,8 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Provider
-          description: Optional cloud provider id when local runner is unavailable.
+          description: 'The cloud provider to use. Without it only a local runner is used: the daemon
+            never chooses a cloud provider itself.'
         cloud_auth:
           anyOf:
           - type: string

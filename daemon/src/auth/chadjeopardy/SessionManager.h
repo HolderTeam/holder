@@ -12,6 +12,10 @@
 
 namespace holder::auth::chadjeopardy {
 
+// The plan's own on/off setting. The "chadjeopardy" setting is for its API key: the two are paid
+// for separately, so turning one on must not turn on the other.
+inline constexpr char kPlanSetting[] = "chadjeopardy-plan";
+
 enum class SignInStatus { Pending, Connected, Cancelled, Expired, Failed };
 enum class DisconnectResult { Missing, Revoked, RevocationUnconfirmed };
 

@@ -2,6 +2,8 @@ namespace HolderLinux {
 
 internal class AiProviderPlanView : Object {
     public const string PROVIDER_ID = "chadjeopardy";
+    // The plan has its own on/off setting. The provider's is for its API key.
+    public const string SETTING_ID = "chadjeopardy-plan";
     private const string USAGE_URL = "https://chatgpt.com/settings/usage";
     private const uint POLL_INTERVAL_MS = 1000;
     private const string PENDING_MESSAGE = "Finish signing in in your browser.";
@@ -28,10 +30,14 @@ internal class AiProviderPlanView : Object {
     private Gtk.Button check_button;
     private Gtk.Button cancel_button;
 
+    private Gtk.Switch enabled_switch;
+    private bool showing_enabled = false;
+
     // A sign-in finished and the active account can use its plan.
     public signal void plan_ready();
     // The active account if its plan can be used, or null.
     public signal void accounts_changed(string? plan_account);
+    public signal void enabled_chosen(bool enabled);
 
     public AiProviderPlanView(IUriLauncher launcher, IScheduler scheduler) {
         this.launcher = launcher;
@@ -40,6 +46,10 @@ internal class AiProviderPlanView : Object {
         var title = new Gtk.Label("Use your ChatGPT subscription") { xalign = 0.0f };
         title.add_css_class("caption-heading");
         root.append(title);
+        enabled_switch = new Gtk.Switch();
+        enabled_switch.update_property(Gtk.AccessibleProperty.LABEL, title.get_text(), -1);
+        enabled_switch.notify["active"].connect(on_enabled_switched);
+        root.append(NarrowLayout.wrapping_row({ new Gtk.Label("Enabled"), enabled_switch }));
         status = new Gtk.Label("") { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
         status.add_css_class("dim-label");
         root.append(status);
@@ -78,6 +88,17 @@ internal class AiProviderPlanView : Object {
 
     ~AiProviderPlanView() {
         cancel_poll();
+    }
+
+    // Shows a saved setting, without reporting it as a choice.
+    public void show_enabled(bool enabled) {
+        showing_enabled = true;
+        enabled_switch.set_active(enabled);
+        showing_enabled = false;
+    }
+
+    private void on_enabled_switched() {
+        if (!showing_enabled) enabled_chosen(enabled_switch.get_active());
     }
 
     public void attach(Gtk.Box parent) {

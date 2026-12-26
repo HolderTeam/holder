@@ -6,6 +6,7 @@
 #include <sqlite3.h>
 
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 
@@ -174,20 +175,43 @@ FtsIndexer::FtsIndexer(holder::platform::Db& db)
 namespace {
 
 // Marks [card_id]'s search text changed, so a reindex reading files meanwhile keeps it and term
-// statistics recount it.
-void bump_text_revision(holder::platform::Db& db, const std::string& card_id) {
+// statistics recount it, and records the row that holds it now, or none.
+void bump_text_revision(
+    holder::platform::Db& db,
+    const std::string& card_id,
+    std::optional<sqlite3_int64> row
+) {
   static constexpr const char* SQL =
-      "INSERT INTO card_text_revisions(card_id, revision) VALUES(?, 1) "
-      "ON CONFLICT(card_id) DO UPDATE SET revision = revision + 1;";
+      "INSERT INTO card_text_revisions(card_id, revision, search_row) VALUES(?, 1, ?) "
+      "ON CONFLICT(card_id) DO UPDATE SET revision = revision + 1, "
+      "search_row = excluded.search_row;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db.handle(), "prepare card text revision failed");
   }
   bind_text(stmt, 1, card_id);
+  if (row) sqlite3_bind_int64(stmt, 2, *row);
   const int rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
   if (rc != SQLITE_DONE) {
     throw_sqlite(db.handle(), "card text revision failed");
+  }
+}
+
+// Deletes [card_id]'s row by the rowid recorded for it: finding it by card reads the whole index.
+void delete_card_row(holder::platform::Db& db, const std::string& card_id) {
+  static constexpr const char* SQL =
+      "DELETE FROM cards_fts WHERE card_id = ?1 AND rowid = "
+      "(SELECT search_row FROM card_text_revisions WHERE card_id = ?1);";
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db.handle(), "prepare delete cards_fts failed");
+  }
+  bind_text(stmt, 1, card_id);
+  const int rc = sqlite3_step(stmt);
+  sqlite3_finalize(stmt);
+  if (rc != SQLITE_DONE) {
+    throw_sqlite(db.handle(), "delete cards_fts failed");
   }
 }
 
@@ -235,21 +259,11 @@ void FtsIndexer::upsert_card(
     const std::vector<std::string>& tags
 ) {
   CardChange change(db_);
-  static constexpr const char* SQL_DELETE = "DELETE FROM cards_fts WHERE card_id = ?;";
   static constexpr const char* SQL_INSERT =
       "INSERT INTO cards_fts(card_id, project_id, title, body, tags) "
       "VALUES(?, ?, ?, ?, ?);";
 
-  sqlite3_stmt* del = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL_DELETE, -1, &del, nullptr) != SQLITE_OK) {
-    throw_sqlite(db_.handle(), "prepare delete cards_fts failed");
-  }
-  bind_text(del, 1, card_id);
-  const int rc_del = sqlite3_step(del);
-  sqlite3_finalize(del);
-  if (rc_del != SQLITE_DONE) {
-    throw_sqlite(db_.handle(), "delete cards_fts failed");
-  }
+  delete_card_row(db_, card_id);
 
   sqlite3_stmt* ins = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL_INSERT, -1, &ins, nullptr) != SQLITE_OK) {
@@ -265,27 +279,14 @@ void FtsIndexer::upsert_card(
   if (rc_ins != SQLITE_DONE) {
     throw_sqlite(db_.handle(), "insert cards_fts failed"); // LCOV_EXCL_LINE
   }
-  bump_text_revision(db_, card_id);
+  bump_text_revision(db_, card_id, sqlite3_last_insert_rowid(db_.handle()));
   change.release();
 }
 
 void FtsIndexer::delete_card(const std::string& card_id) {
   CardChange change(db_);
-  static constexpr const char* SQL = "DELETE FROM cards_fts WHERE card_id = ?;";
-
-  sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
-    throw_sqlite(db_.handle(), "prepare delete cards_fts failed");
-  }
-
-  bind_text(stmt, 1, card_id);
-
-  const int rc = sqlite3_step(stmt);
-  sqlite3_finalize(stmt);
-  if (rc != SQLITE_DONE) {
-    throw_sqlite(db_.handle(), "delete cards_fts failed");
-  }
-  bump_text_revision(db_, card_id);
+  delete_card_row(db_, card_id);
+  bump_text_revision(db_, card_id, std::nullopt);
   change.release();
 }
 

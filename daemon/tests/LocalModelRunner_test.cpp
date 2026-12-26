@@ -18,6 +18,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -56,6 +57,8 @@ struct HttpResponseSpec {
   std::string content_type = "application/json";
   int delay_ms = 0;
   std::string expected_model{};
+  // Sends the last bytes of the body separately, a moment later.
+  std::size_t late_bytes = 0;
 };
 
 uint16_t reserve_loopback_port() {
@@ -129,7 +132,17 @@ class StubHttpServer {
           res.keep_alive(false);
           res.body() = spec.body;
           res.prepare_payload();
-          http::write(socket, res);
+          if (spec.late_bytes > 0) {
+            std::ostringstream text;
+            text << res;
+            const auto all = text.str();
+            const auto split = all.size() - spec.late_bytes;
+            boost::asio::write(socket, boost::asio::buffer(all.data(), split));
+            std::this_thread::sleep_for(std::chrono::milliseconds(300));
+            boost::asio::write(socket, boost::asio::buffer(all.data() + split, spec.late_bytes));
+          } else {
+            http::write(socket, res);
+          }
 
           boost::system::error_code ec;
           socket.shutdown(tcp::socket::shutdown_both, ec);
@@ -490,6 +503,39 @@ TEST_CASE("LocalModelRunner start_pull non-fake marks job failed on HTTP error",
   REQUIRE(failed);
 }
 
+TEST_CASE("LocalModelRunner lists a downloaded model before the job is complete", "[llm]") {
+  HttpResponseSpec pull{200, "{\"status\":\"pulling\"}\n{\"status\":\"success\"}"};
+  std::string expected = "completed";
+  SECTION("the last line arrives whole") {}
+  SECTION("the last line arrives in two parts") { pull.late_bytes = 6; }
+  SECTION("the download stops early") {
+    pull.body = "{\"status\":\"pulling\"}\n";
+    expected = "failed";
+  }
+  std::vector<HttpResponseSpec> responses{pull};
+  if (expected == "completed") {
+    responses.push_back({200, R"({"version":"1"})"});
+    responses.push_back(
+        {200, R"({"models":[{"name":"new-model:latest"}]})", "application/json", 100}
+    );
+  }
+  const uint16_t port = reserve_loopback_port();
+  StubHttpServer server(port, std::move(responses));
+  server.start();
+
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  const auto job = runner.start_pull("new-model");
+  std::string status;
+  for (int i = 0; i < 1000; ++i) {
+    status = runner.get_pull(job.job_id)->status;
+    if (status == "completed" || status == "failed") break;
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  }
+  REQUIRE(status == expected);
+  // Whoever sees the end of the download may never look again.
+  REQUIRE(runner.status().models.size() == (expected == "completed" ? 1 : 0));
+}
+
 TEST_CASE("LocalModelRunner start_pull returns existing queued job for same model", "[llm]") {
   holder::llm::LocalModelRunner runner;
   runner.set_fake_mode(true);
@@ -773,7 +819,10 @@ TEST_CASE("LocalModelRunner stream_generate accepts valid options JSON", "[llm]"
 
 TEST_CASE("LocalModelRunner start_pull reuses job when existing status is verifying", "[llm]") {
   const uint16_t port = reserve_loopback_port();
-  StubHttpServer server(port, {HttpResponseSpec{200, "{\"status\":\"verifying\"}\n"}});
+  StubHttpServer server(
+      port,
+      {HttpResponseSpec{200, "{\"status\":\"verifying\"}\n{}\n", "application/json", 0, {}, 3}}
+  );
   server.start();
 
   EnvGuard fake_env("HOLDER_MODEL_RUNNER_FAKE", "0");
@@ -876,7 +925,14 @@ TEST_CASE("LocalModelRunner start_pull maps non-terminal status to downloading",
   StubHttpServer server(
       port,
       {
-          HttpResponseSpec{200, "{\"status\":\"pulling\",\"completed\":1,\"total\":2}\n"},
+          HttpResponseSpec{
+              200,
+              "{\"status\":\"pulling\",\"completed\":1,\"total\":2}\n{}\n",
+              "application/json",
+              0,
+              {},
+              3
+          },
       }
   );
   server.start();

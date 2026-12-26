@@ -29,7 +29,8 @@ class AiRunCreateRequest:
         prompt (str): The prompt.
         mode (None | str | Unset): auto or model
         model (None | str | Unset): Optional explicit model id; interpreted for local or cloud selected provider.
-        provider (None | str | Unset): Optional cloud provider id when local runner is unavailable.
+        provider (None | str | Unset): The cloud provider to use. Without it only a local runner is used: the daemon
+            never chooses a cloud provider itself.
         cloud_auth (AiRunCreateRequestCloudAuthType0 | None | Unset): Use an API key by default. Plan usage requires
             explicitly selecting a supported cloud provider.
         project_id (None | str | Unset): The project id.

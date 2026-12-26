@@ -42,14 +42,6 @@ std::string normalize_provider_name(const std::string& raw) {
   return key;
 }
 
-int cost_tier_rank(const std::string& cost_tier) {
-  const auto tier = lowercase_ascii(trim_ascii(cost_tier));
-  if (tier == "free") return 0;
-  if (tier == "low") return 1;
-  if (tier == "paid") return 2;
-  return 3;
-}
-
 bool is_supported_provider_kind(const std::string& kind) {
   return kind == "chocolatefactory_generative_language" || kind == "generic_chat" ||
          kind == "generic_responses" || kind == "mechatropic_messages";
@@ -74,16 +66,6 @@ std::optional<CloudProvidersConfig> load_cloudproviders_config() {
     cfg.default_provider = normalize_provider_name(
         runtime_root["route_policy"]["default_provider"].as<std::string>()
     );
-  }
-  if (runtime_root && runtime_root["route_policy"] &&
-      runtime_root["route_policy"]["provider_order"] &&
-      runtime_root["route_policy"]["provider_order"].IsSequence()) {
-    for (const auto& provider_id : runtime_root["route_policy"]["provider_order"]) {
-      const std::string normalized = normalize_provider_name(provider_id.as<std::string>());
-      if (!normalized.empty()) {
-        cfg.provider_order.push_back(normalized);
-      }
-    }
   }
   if (runtime_root && runtime_root["compaction"] && runtime_root["compaction"]["summary_refresh"]) {
     const auto summary_refresh = runtime_root["compaction"]["summary_refresh"];
@@ -492,38 +474,6 @@ std::vector<const CloudModelConfig*> cloud_model_candidates(
   }
   for (const auto& model : provider.models) {
     push(&model);
-  }
-  return out;
-}
-
-std::vector<const CloudProviderConfig*> ordered_cloud_providers(const CloudProvidersConfig& cfg) {
-  std::vector<const CloudProviderConfig*> out;
-  std::unordered_set<std::string> seen;
-  auto push = [&](const CloudProviderConfig* provider) {
-    if (!provider) return;
-    if (seen.insert(provider->id).second) {
-      out.push_back(provider);
-    }
-  };
-
-  for (const auto& id : cfg.provider_order) {
-    push(find_cloud_provider(cfg, id));
-  }
-
-  std::vector<const CloudProviderConfig*> remaining;
-  for (const auto& provider : cfg.providers) {
-    if (seen.find(provider.id) == seen.end()) {
-      remaining.push_back(&provider);
-    }
-  }
-  std::stable_sort(remaining.begin(), remaining.end(), [](const auto* a, const auto* b) {
-    const int rank_a = cost_tier_rank(a->cost_tier);
-    const int rank_b = cost_tier_rank(b->cost_tier);
-    if (rank_a != rank_b) return rank_a < rank_b;
-    return a->id < b->id;
-  });
-  for (const auto* provider : remaining) {
-    push(provider);
   }
   return out;
 }

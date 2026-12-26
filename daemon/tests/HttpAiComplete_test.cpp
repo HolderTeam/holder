@@ -336,6 +336,7 @@ TEST_CASE("AiRunPostRoute direct returns runner_unavailable when cloud catalog m
   req.body() =
       nlohmann::json{
           {"prompt", "cloud prompt"},
+          {"provider", "switchyard"},
           {"project_id", "proj-1"},
       }
           .dump();
@@ -369,6 +370,7 @@ TEST_CASE("AiRunPostRoute direct catches DB failures from thread creation path",
       nlohmann::json{
           {"prompt", "needs thread"},
           {"project_id", "proj-1"},
+          {"provider", "switchyard"},
       }
           .dump();
   req.prepare_payload();
@@ -387,7 +389,7 @@ TEST_CASE("AiRunPostRoute direct catches DB failures from thread creation path",
   REQUIRE(res.result() == http::status::internal_server_error);
 }
 
-TEST_CASE("AiRunPostRoute cloud path selects provider via ordered fallback", "[http]") {
+TEST_CASE("AiRunPostRoute never chooses an API key by itself", "[http]") {
   const auto dir = make_temp_dir();
   holder::test::EnvGuard keystore_dir("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
   auto secret_store = holder::privacy::make_default_secret_store(dir / "server");
@@ -436,15 +438,16 @@ TEST_CASE("AiRunPostRoute cloud path selects provider via ordered fallback", "[h
   namespace http = boost::beast::http;
   using tcp = boost::asio::ip::tcp;
 
+  // No runner is running here, and "second" has a key that is switched on.
+  auto body = nlohmann::json{{"prompt", "keep this here"}, {"project_id", "proj-1"}};
+  SECTION("with no runner chosen") {}
+  SECTION("with a runner of your own chosen") { body["runner_id"] = "my-server"; }
+  SECTION("with a model chosen on a runner of your own") { body["model"] = "my-server::llama"; }
+
   http::request<http::string_body> req{http::verb::post, "/ai/runs", 11};
   req.set(http::field::host, "127.0.0.1");
   req.set(http::field::content_type, "application/json");
-  req.body() =
-      nlohmann::json{
-          {"prompt", "fallback provider selection"},
-          {"project_id", "proj-1"},
-      }
-          .dump();
+  req.body() = body.dump();
   req.prepare_payload();
 
   boost::asio::io_context ioc;
@@ -457,11 +460,12 @@ TEST_CASE("AiRunPostRoute cloud path selects provider via ordered fallback", "[h
       });
 
   REQUIRE(out.handled);
-  REQUIRE(out.streamed);
-  holder::ai::AiRunRepo run_repo(db);
-  const auto runs = run_repo.list_by_project("proj-1");
-  REQUIRE(runs.size() == 1);
-  REQUIRE(runs[0].status == "failed");
+  REQUIRE_FALSE(out.streamed);
+  REQUIRE(res.result() == http::status::service_unavailable);
+  REQUIRE(nlohmann::json::parse(res.body())["error"]["code"] == "runner_unavailable");
+  // Nothing was started, so there is no run or thread to clean up.
+  REQUIRE(holder::ai::AiRunRepo(db).list_by_project("proj-1").empty());
+  REQUIRE(id_seq == 1);
 }
 
 TEST_CASE(
@@ -4180,7 +4184,7 @@ TEST_CASE(
       token,
       boost::beast::http::verb::post,
       "/ai/runs",
-      nlohmann::json{{"prompt", "hello"}, {"project_id", "proj-1"}},
+      nlohmann::json{{"prompt", "hello"}, {"project_id", "proj-1"}, {"provider", "switchyard"}},
       boost::beast::http::status::service_unavailable
   );
   REQUIRE(out["ok"] == false);

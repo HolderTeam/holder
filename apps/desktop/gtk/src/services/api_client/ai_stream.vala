@@ -26,6 +26,11 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
             body.add_string_value("chadjeopardy");
             body.set_member_name("cloud_auth");
             body.add_string_value("plan");
+        } else if (runner_id != null && AiRunTarget.api_key_provider((!) runner_id) != null) {
+            body.set_member_name("provider");
+            body.add_string_value((!) AiRunTarget.api_key_provider((!) runner_id));
+            body.set_member_name("cloud_auth");
+            body.add_string_value("api_key");
         } else if (runner_id != null && runner_id.length > 0) {
             body.set_member_name("runner_id");
             body.add_string_value(runner_id);
