@@ -1389,6 +1389,10 @@ template <> struct codec<holder::contract::Segmentation> {
   static json encode(const holder::contract::Segmentation& value);
   static holder::contract::Segmentation decode(const json& value);
 };
+template <> struct codec<holder::contract::MergedText> {
+  static json encode(const holder::contract::MergedText& value);
+  static holder::contract::MergedText decode(const json& value);
+};
 template <> struct codec<holder::contract::Keyphrase> {
   static json encode(const holder::contract::Keyphrase& value);
   static holder::contract::Keyphrase decode(const json& value);
@@ -1964,6 +1968,10 @@ template <> struct codec<holder::contract::TokenizeRequest> {
 template <> struct codec<holder::contract::SegmentRequest> {
   static json encode(const holder::contract::SegmentRequest& value);
   static holder::contract::SegmentRequest decode(const json& value);
+};
+template <> struct codec<holder::contract::MergeTextRequest> {
+  static json encode(const holder::contract::MergeTextRequest& value);
+  static holder::contract::MergeTextRequest decode(const json& value);
 };
 template <> struct codec<holder::contract::KeyphraseRequest> {
   static json encode(const holder::contract::KeyphraseRequest& value);
@@ -2689,6 +2697,30 @@ inline holder::contract::Segmentation codec<holder::contract::Segmentation>::dec
   return out;
 }
 
+inline json codec<holder::contract::MergedText>::encode(const holder::contract::MergedText& value) {
+  json result = json::object();
+  result["text"] = value.text ? codec<std::string>::encode(*value.text) : json(nullptr);
+  return result;
+}
+inline holder::contract::MergedText codec<holder::contract::MergedText>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MergedText object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "text") throw std::invalid_argument("MergedText has no field " + it.key());
+  holder::contract::MergedText out;
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("text")) {
+    throw std::invalid_argument("text is required");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::Keyphrase>::encode(const holder::contract::Keyphrase& value) {
   json result = json::object();
   result["text"] = codec<std::string>::encode(value.text);
@@ -3080,6 +3112,7 @@ inline json codec<holder::contract::Card>::encode(const holder::contract::Card& 
   result["deleted_at"] = value.deleted_at ? codec<long long>::encode(*value.deleted_at)
                                           : json(nullptr);
   result["content"] = codec<std::string>::encode(value.content);
+  result["revision"] = codec<std::string>::encode(value.revision);
   result["tags"] = codec<std::vector<std::string>>::encode(value.tags);
   result["tag_occurrences"] = codec<std::vector<holder::contract::TagOccurrence>>::encode(
       value.tag_occurrences
@@ -3093,8 +3126,8 @@ inline holder::contract::Card codec<holder::contract::Card>::decode(const json& 
     if (it.key() != "card_id" && it.key() != "project_id" && it.key() != "title" &&
         it.key() != "rel_path" && it.key() != "parent_card_id" && it.key() != "sort_key" &&
         it.key() != "created_at" && it.key() != "updated_at" && it.key() != "deleted_at" &&
-        it.key() != "content" && it.key() != "tags" && it.key() != "tag_occurrences" &&
-        it.key() != "removable_tags")
+        it.key() != "content" && it.key() != "revision" && it.key() != "tags" &&
+        it.key() != "tag_occurrences" && it.key() != "removable_tags")
       throw std::invalid_argument("Card has no field " + it.key());
   holder::contract::Card out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -3186,6 +3219,12 @@ inline holder::contract::Card codec<holder::contract::Card>::decode(const json& 
     );
   } else {
     throw std::invalid_argument("content is required and must not be null");
+  }
+  if (value.contains("revision") && !value.at("revision").is_null()) {
+    const auto& item = value.at("revision");
+    out.revision = check_text(decode_field<std::string>(item, "revision"), "revision", 40, 40);
+  } else {
+    throw std::invalid_argument("revision is required and must not be null");
   }
   if (value.contains("tags") && !value.at("tags").is_null()) {
     const auto& item = value.at("tags");
@@ -3629,6 +3668,7 @@ inline json codec<holder::contract::CardListItem>::encode(
                                           : json(nullptr);
   if (value.child_count) result["child_count"] = codec<std::int32_t>::encode(*value.child_count);
   if (value.content) result["content"] = codec<std::string>::encode(*value.content);
+  if (value.revision) result["revision"] = codec<std::string>::encode(*value.revision);
   return result;
 }
 inline holder::contract::CardListItem codec<holder::contract::CardListItem>::decode(
@@ -3639,7 +3679,7 @@ inline holder::contract::CardListItem codec<holder::contract::CardListItem>::dec
     if (it.key() != "card_id" && it.key() != "project_id" && it.key() != "title" &&
         it.key() != "rel_path" && it.key() != "parent_card_id" && it.key() != "sort_key" &&
         it.key() != "created_at" && it.key() != "updated_at" && it.key() != "deleted_at" &&
-        it.key() != "child_count" && it.key() != "content")
+        it.key() != "child_count" && it.key() != "content" && it.key() != "revision")
       throw std::invalid_argument("CardListItem has no field " + it.key());
   holder::contract::CardListItem out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -3737,6 +3777,12 @@ inline holder::contract::CardListItem codec<holder::contract::CardListItem>::dec
     );
   } else if (value.contains("content")) {
     throw std::invalid_argument("content must not be null");
+  }
+  if (value.contains("revision") && !value.at("revision").is_null()) {
+    const auto& item = value.at("revision");
+    out.revision = check_text(decode_field<std::string>(item, "revision"), "revision", 40, 40);
+  } else if (value.contains("revision")) {
+    throw std::invalid_argument("revision must not be null");
   }
   return out;
 }
@@ -11765,6 +11811,59 @@ inline holder::contract::SegmentRequest codec<holder::contract::SegmentRequest>:
   return out;
 }
 
+inline json codec<holder::contract::MergeTextRequest>::encode(
+    const holder::contract::MergeTextRequest& value
+) {
+  json result = json::object();
+  result["base"] = codec<std::string>::encode(value.base);
+  result["mine"] = codec<std::string>::encode(value.mine);
+  result["theirs"] = codec<std::string>::encode(value.theirs);
+  return result;
+}
+inline holder::contract::MergeTextRequest codec<holder::contract::MergeTextRequest>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MergeTextRequest object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "base" && it.key() != "mine" && it.key() != "theirs")
+      throw std::invalid_argument("MergeTextRequest has no field " + it.key());
+  holder::contract::MergeTextRequest out;
+  if (value.contains("base") && !value.at("base").is_null()) {
+    const auto& item = value.at("base");
+    out.base = check_text(
+        decode_field<std::string>(item, "base"),
+        "base",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("base is required and must not be null");
+  }
+  if (value.contains("mine") && !value.at("mine").is_null()) {
+    const auto& item = value.at("mine");
+    out.mine = check_text(
+        decode_field<std::string>(item, "mine"),
+        "mine",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("mine is required and must not be null");
+  }
+  if (value.contains("theirs") && !value.at("theirs").is_null()) {
+    const auto& item = value.at("theirs");
+    out.theirs = check_text(
+        decode_field<std::string>(item, "theirs"),
+        "theirs",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("theirs is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::KeyphraseRequest>::encode(
     const holder::contract::KeyphraseRequest& value
 ) {
@@ -12166,13 +12265,17 @@ inline json codec<holder::contract::CardUpdate>::encode(const holder::contract::
                                    : json(nullptr);
   if (value.sort_key) result["sort_key"] = codec<double>::encode(*value.sort_key);
   if (value.updated_at) result["updated_at"] = codec<long long>::encode(*value.updated_at);
+  if (value.base_revision)
+    result["base_revision"] = codec<std::string>::encode(*value.base_revision);
+  result["overwrite"] = codec<bool>::encode(value.overwrite);
   return result;
 }
 inline holder::contract::CardUpdate codec<holder::contract::CardUpdate>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a CardUpdate object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "title" && it.key() != "content" && it.key() != "parent_card_id" &&
-        it.key() != "sort_key" && it.key() != "updated_at")
+        it.key() != "sort_key" && it.key() != "updated_at" && it.key() != "base_revision" &&
+        it.key() != "overwrite")
       throw std::invalid_argument("CardUpdate has no field " + it.key());
   holder::contract::CardUpdate out;
   if (value.contains("title") && !value.at("title").is_null()) {
@@ -12219,6 +12322,19 @@ inline holder::contract::CardUpdate codec<holder::contract::CardUpdate>::decode(
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else if (value.contains("updated_at")) {
     throw std::invalid_argument("updated_at must not be null");
+  }
+  if (value.contains("base_revision") && !value.at("base_revision").is_null()) {
+    const auto& item = value.at("base_revision");
+    out.base_revision =
+        check_text(decode_field<std::string>(item, "base_revision"), "base_revision", 40, 40);
+  } else if (value.contains("base_revision")) {
+    throw std::invalid_argument("base_revision must not be null");
+  }
+  if (value.contains("overwrite") && !value.at("overwrite").is_null()) {
+    const auto& item = value.at("overwrite");
+    out.overwrite = decode_field<bool>(item, "overwrite");
+  } else if (value.contains("overwrite")) {
+    throw std::invalid_argument("overwrite must not be null");
   }
   return out;
 }

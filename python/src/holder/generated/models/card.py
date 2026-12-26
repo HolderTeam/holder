@@ -28,6 +28,7 @@ class Card:
         updated_at (int): When the card was last changed.
         deleted_at (int | None): When the card was moved to the trash; null when it is not in the trash.
         content (str): The card's body.
+        revision (str):
         tags (list[str]): The card's normalized tags: those Holder keeps with the card, and those written in its
             content.
         tag_occurrences (list[TagOccurrence]): Each tag written in the content, in order.
@@ -46,6 +47,7 @@ class Card:
     updated_at: int
     deleted_at: int | None
     content: str
+    revision: str
     tags: list[str]
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
@@ -73,6 +75,8 @@ class Card:
 
         content = self.content
 
+        revision = self.revision
+
         tags = self.tags
 
         tag_occurrences = []
@@ -96,6 +100,7 @@ class Card:
                 "updated_at": updated_at,
                 "deleted_at": deleted_at,
                 "content": content,
+                "revision": revision,
                 "tags": tags,
                 "tag_occurrences": tag_occurrences,
                 "removable_tags": removable_tags,
@@ -139,6 +144,8 @@ class Card:
 
         content = d.pop("content")
 
+        revision = d.pop("revision")
+
         tags = cast(list[str], d.pop("tags"))
 
         tag_occurrences = []
@@ -161,6 +168,7 @@ class Card:
             updated_at=updated_at,
             deleted_at=deleted_at,
             content=content,
+            revision=revision,
             tags=tags,
             tag_occurrences=tag_occurrences,
             removable_tags=removable_tags,

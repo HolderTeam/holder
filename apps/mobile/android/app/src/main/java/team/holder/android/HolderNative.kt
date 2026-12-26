@@ -1053,7 +1053,7 @@ object HolderNative {
      * editor sends an empty title when the user has not given one. */
     fun updateCard(projectId: String, cardId: String, title: String, content: String): HolderCard =
         fromContractCard(saveLane.call {
-            Cards.updateCard(it, projectId, cardId, CardUpdate(title = title.ifEmpty { null }, content = content))
+            Cards.updateCard(it, projectId, cardId, CardUpdate(title = title.ifEmpty { null }, content = content, overwrite = true))
         })
 
     /** Resolves and applies a placement intent to cardId within

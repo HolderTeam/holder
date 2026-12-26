@@ -4175,7 +4175,19 @@ paths:
         in the trash or in another project is not found, and neither is a new parent that does not exist
         or is in the
 
-        trash; a parent under the card itself is an InvalidMove.'
+        trash; a parent under the card itself is an InvalidMove.
+
+
+        A new title or content needs base_revision, the revision it was written from. When the card has
+        changed since,
+
+        both changes are merged as Git merges a file, so the card returned may hold more than was sent.
+        Changes to
+
+        the same lines or lines next to each other, two different new titles, and a revision Holder can''t
+        find are a
+
+        Conflict, and nothing is saved: read the card again and redo the change.'
       parameters:
       - name: project_id
         in: path
@@ -4212,10 +4224,13 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'An encrypted project''s key is not on this device; the project''s recovery token
-            restores it. Git''s lock files stop Holder changing the project: another program is using
-            its repository, or one stopped before it finished and left them behind. The change is not
-            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose. An encrypted project''s key is not on this device; the project''s
+            recovery token restores it. Git''s lock files stop Holder changing the project: another program
+            is using its repository, or one stopped before it finished and left them behind. The change
+            is not saved. Trying again works once the other program is done; if none is running, clear_git_locks
             removes them.'
           content:
             application/json:
@@ -9203,6 +9218,40 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /text/merge:
+    post:
+      summary: Merge two edits of one text line by line, as Git merges a file and as update_card merges
+        a card.
+      description: 'For an editor whose text changed while a save was under way: base is the text it sent,
+        mine the text it
+
+        holds now, and theirs the content update_card returned. Text holding a NUL is an InvalidArgument.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MergeTextRequest'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MergedTextResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /text/segment:
     post:
       summary: Divide text into tokens and sentences.
@@ -11283,6 +11332,8 @@ components:
           title: Deleted At
           description: When the card was moved to the trash; null when it is not in the trash.
         content: {type: string, title: Content, description: The card's body.}
+        revision: {$ref: '#/components/schemas/CardRevision', description: Which saved state of the card
+            this is. Send it as base_revision when changing the title or content.}
         tags:
           items: {type: string}
           type: array
@@ -11305,7 +11356,7 @@ components:
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
-        deleted_at, content, tags, tag_occurrences, removable_tags]
+        deleted_at, content, revision, tags, tag_occurrences, removable_tags]
       title: Card
       description: A card, with its content and tags.
     CardBreadcrumb:
@@ -11885,6 +11936,8 @@ components:
         child_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Child
             Count, description: The card's live children; present when asked for.}
         content: {type: string, title: Content, description: The card's body; present when asked for.}
+        revision: {$ref: '#/components/schemas/CardRevision', description: The revision the content came
+            from; present with it.}
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
@@ -12127,6 +12180,7 @@ components:
       type: object
       required: [ok, data]
       title: CardResponse
+    CardRevision: {type: string, maxLength: 40, minLength: 40}
     CardSummary:
       properties:
         card_id: {$ref: '#/components/schemas/CardId', description: The card's ID.}
@@ -12155,6 +12209,12 @@ components:
             its siblings.}
         updated_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Updated At, description: 'When the card was changed, for imports; omit for now.'}
+        base_revision: {$ref: '#/components/schemas/CardRevision', description: 'The revision the new
+            title or content was written from. Required to change either, unless overwrite is true.'}
+        overwrite: {type: boolean, title: Overwrite, description: 'Replace the title and content whatever
+            they are now, losing any change made since they were read. Not with
+
+            base_revision.', default: false}
       additionalProperties: false
       type: object
       title: CardUpdate
@@ -13691,6 +13751,37 @@ components:
       required: [ok, data]
       title: LocationTestResponse
       description: The result of testing a storage location.
+    MergeTextRequest:
+      properties:
+        base: {type: string, title: Base, description: The text both edits started from.}
+        mine: {type: string, title: Mine, description: One edit.}
+        theirs: {type: string, title: Theirs, description: The other edit.}
+      additionalProperties: false
+      type: object
+      required: [base, mine, theirs]
+      title: MergeTextRequest
+      description: Two edits of one text, and the text both started from.
+    MergedText:
+      properties:
+        text:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Text
+          description: The text with both edits; null when they clash, changing the same lines or lines
+            next to each other.
+      additionalProperties: false
+      type: object
+      required: [text]
+      title: MergedText
+      description: Two edits of one text, merged.
+    MergedTextResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/MergedText'}
+      type: object
+      required: [ok, data]
+      title: MergedTextResponse
     Milestone:
       properties:
         milestone_id: {$ref: '#/components/schemas/MilestoneId', description: The milestone's ID.}

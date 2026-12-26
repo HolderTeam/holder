@@ -518,6 +518,13 @@ typedef struct holder_segment_request {
                            caller chooses. May be NULL. */
 } holder_segment_request;
 
+/* Two edits of one text, and the text both started from. */
+typedef struct holder_merge_text_request {
+  const char* base; /* The text both edits started from. */
+  const char* mine; /* One edit. */
+  const char* theirs; /* The other edit. */
+} holder_merge_text_request;
+
 /* How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML,
  * link targets and markup are left out. */
 typedef enum holder_keyphrase_request_format {
@@ -631,6 +638,11 @@ typedef struct holder_card_update {
   const double* sort_key; /* The card's new place among its siblings. NULL when absent. */
   const int64_t*
       updated_at; /* When the card was changed, for imports; omit for now. NULL when absent. */
+  const char* base_revision; /* The revision the new title or content was written from. Required to
+                                change either, unless overwrite is true. NULL when absent. */
+  const bool*
+      overwrite; /* Replace the title and content whatever they are now, losing any change made
+                    since they were read. Not with base_revision. NULL for the default, false. */
 } holder_card_update;
 
 /* into makes the card target_card_id's last child; before and after place it beside target_card_id,
@@ -1377,6 +1389,12 @@ typedef struct holder_tokenization {
       sentences; /* Each sentence, as segment finds them, or null for index. May be NULL. */
 } holder_tokenization;
 
+/* Two edits of one text, merged. */
+typedef struct holder_merged_text {
+  const char* text; /* The text with both edits; null when they clash, changing the same lines or
+                       lines next to each other. May be NULL. */
+} holder_merged_text;
+
 /* One phrase that says what the text is about. */
 typedef struct holder_keyphrase {
   const char* text; /* The phrase as written most often, its words joined by single spaces: what to
@@ -1480,6 +1498,8 @@ typedef struct holder_card {
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
   const char* content; /* The card's body. */
+  const char* revision; /* Which saved state of the card this is. Send it as base_revision when
+                           changing the title or content. */
   holder_string_list tags; /* The card's normalized tags: those Holder keeps with the card, and
                               those written in its content. */
   holder_tag_occurrence_list tag_occurrences; /* Each tag written in the content, in order. */
@@ -1608,6 +1628,7 @@ typedef struct holder_card_list_item {
   const int32_t*
       child_count; /* The card's live children; present when asked for. NULL when absent. */
   const char* content; /* The card's body; present when asked for. NULL when absent. */
+  const char* revision; /* The revision the content came from; present with it. NULL when absent. */
 } holder_card_list_item;
 
 typedef struct holder_card_list_item_list {
@@ -3375,6 +3396,18 @@ int holder_segment(
     holder_error** out_error
 );
 
+/* Merge two edits of one text line by line, as Git merges a file and as update_card merges a card.
+ * For an editor whose text changed while a save was under way: base is the text it sent, mine the
+ * text it holds now, and theirs the content update_card returned. Text holding a NUL is an
+ * InvalidArgument.
+ */
+int holder_merge_text(
+    const holder_merge_text_request* request,
+    holder_arena* arena,
+    const holder_merged_text** out_merged_text,
+    holder_error** out_error
+);
+
 /* Find the phrases that best say what a text is about.
  * Reads the text alone: nothing about other texts or a project. Candidates are runs of up
  * to max_words words and numbers within a sentence, beginning and ending with a word that
@@ -3627,8 +3660,14 @@ int holder_create_card(
  * The title and content are written first, then the parent and place, each as its own change in the
  * project's history. A card in the trash or in another project is not found, and neither is a new
  * parent that does not exist or is in the trash; a parent under the card itself is an InvalidMove.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ *
+ * A new title or content needs base_revision, the revision it was written from. When the card has
+ * changed since, both changes are merged as Git merges a file, so the card returned may hold more
+ * than was sent. Changes to the same lines or lines next to each other, two different new titles,
+ * and a revision Holder can't find are a Conflict, and nothing is saved: read the card again and
+ * redo the change. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_update_card(
     holder_context* context,

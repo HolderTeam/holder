@@ -553,6 +553,10 @@ Segmentation segment(const SegmentRequest&) {
   dispatching->invoke("segment");
   return {};
 }
+MergedText merge_text(const MergeTextRequest&) {
+  dispatching->invoke("merge_text");
+  return {};
+}
 Keyphrases extract_keyphrases(const KeyphraseRequest&) {
   dispatching->invoke("extract_keyphrases");
   return {};
@@ -855,6 +859,11 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+           {"conflict",
+            409,
+            [] {
+              throw holder::contract::Conflict("operation rejected");
             }},
            {"invalid_move",
             422,
@@ -2402,6 +2411,7 @@ TEST_CASE(
        "{\"text\":\"a\",\"language\":null,\"scheme\":\"index\"}",
        {}},
       {"segment", "POST", "/text/segment", "{\"text\":\"a\",\"language\":null}", {}},
+      {"merge_text", "POST", "/text/merge", "{\"base\":\"a\",\"mine\":\"b\",\"theirs\":\"a\"}", {}},
       {"extract_keyphrases",
        "POST",
        "/text/keyphrases",

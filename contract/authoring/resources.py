@@ -132,7 +132,8 @@ class Resource(Record):
 
     @classmethod
     def _input_record(
-        cls, role: Literal["create", "update"], name: str, *, doc: str, fields: tuple[str, ...] | None = None
+        cls, role: Literal["create", "update"], name: str, *, doc: str, fields: tuple[str, ...] | None = None,
+        options: type[Record] | None = None,
     ) -> type[Record]:
         definitions = {}
         for field_name, info in cls.model_fields.items():
@@ -168,6 +169,10 @@ class Resource(Record):
             if len(fields) != len(set(fields)) or set(fields) != set(definitions):
                 raise ValueError(f"{cls.__name__}: {role} fields must list each selected field exactly once")
             definitions = {key: definitions[key] for key in fields}
+        for field_name, info in (options.model_fields if options is not None else {}).items():
+            if field_name in definitions:
+                raise ValueError(f"{cls.__name__}: {role} option {field_name} is already a field")
+            definitions[field_name] = (info.rebuild_annotation(), info)
         if role in cls._input_records:
             raise ValueError(f"{cls.__name__}: {role} record already declared")
         result = create_model(name, __base__=Record, __module__=cls.__module__, __doc__=doc, **definitions)
@@ -179,8 +184,11 @@ class Resource(Record):
         return cls._input_record("create", name, doc=doc, fields=fields)
 
     @classmethod
-    def update_record(cls, name: str, *, doc: str, fields: tuple[str, ...] | None = None) -> type[Record]:
-        return cls._input_record("update", name, doc=doc, fields=fields)
+    def update_record(
+        cls, name: str, *, doc: str, fields: tuple[str, ...] | None = None, options: type[Record] | None = None
+    ) -> type[Record]:
+        """[options]' fields follow the resource's: how to make the change, rather than what to change."""
+        return cls._input_record("update", name, doc=doc, fields=fields, options=options)
 
     @classmethod
     def identity_record(cls, name: str, *, doc: str, field_doc: str) -> type[Record]:

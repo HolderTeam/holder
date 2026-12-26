@@ -646,6 +646,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -684,6 +688,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -698,6 +703,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -1440,6 +1450,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -1478,6 +1492,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -1492,6 +1507,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -3851,6 +3871,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -3889,6 +3913,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -3903,6 +3928,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -7617,6 +7647,10 @@
                 "type": "string",
                 "title": "Content",
                 "description": "The card's body; present when asked for."
+              },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "The revision the content came from; present with it."
               }
             },
             "additionalProperties": false,
@@ -7642,6 +7676,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           }
         }
       }
@@ -9486,6 +9525,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -9524,6 +9567,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -9538,6 +9582,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -10085,6 +10134,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -10123,6 +10176,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -10137,6 +10191,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -10445,6 +10504,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -10483,6 +10546,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -10497,6 +10561,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -12225,6 +12294,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -12263,6 +12336,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -12277,6 +12351,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {
@@ -12317,7 +12396,7 @@
     },
     {
       "name": "update_card",
-      "description": "Change a card.\n\nEach field left out keeps its value, and an update that leaves every field out changes nothing. The title and\ncontent are written first, then the parent and place, each as its own change in the project's history. A card\nin the trash or in another project is not found, and neither is a new parent that does not exist or is in the\ntrash; a parent under the card itself is an InvalidMove.",
+      "description": "Change a card.\n\nEach field left out keeps its value, and an update that leaves every field out changes nothing. The title and\ncontent are written first, then the parent and place, each as its own change in the project's history. A card\nin the trash or in another project is not found, and neither is a new parent that does not exist or is in the\ntrash; a parent under the card itself is an InvalidMove.\n\nA new title or content needs base_revision, the revision it was written from. When the card has changed since,\nboth changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to\nthe same lines or lines next to each other, two different new titles, and a revision Holder can't find are a\nConflict, and nothing is saved: read the card again and redo the change.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -12389,12 +12468,27 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the card was changed, for imports; omit for now."
+              },
+              "base_revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "The revision the new title or content was written from. Required to change either, unless overwrite is true."
+              },
+              "overwrite": {
+                "type": "boolean",
+                "title": "Overwrite",
+                "description": "Replace the title and content whatever they are now, losing any change made since they were read. Not with\nbase_revision.",
+                "default": false
               }
             },
             "additionalProperties": false,
             "type": "object",
             "title": "CardUpdate",
             "description": "Changes to a card. Each field left out keeps its value."
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           }
         }
       },
@@ -12483,6 +12577,10 @@
                 "title": "Content",
                 "description": "The card's body."
               },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
               "tags": {
                 "items": {
                   "type": "string"
@@ -12521,6 +12619,7 @@
               "updated_at",
               "deleted_at",
               "content",
+              "revision",
               "tags",
               "tag_occurrences",
               "removable_tags"
@@ -12535,6 +12634,11 @@
           "ProjectId": {
             "type": "string",
             "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
           },
           "TagOccurrence": {
             "properties": {

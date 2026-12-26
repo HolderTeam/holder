@@ -23,7 +23,7 @@ from .._workspace_adapters import (
     write_card_update,
 )
 from ..collections import Collection
-from ..exceptions import AmbiguousCardReferenceError, ProtocolError
+from ..exceptions import AmbiguousCardReferenceError, APIError, ProtocolError
 from ..generated.api.default import post_card_references_resolve
 from ..generated.models import (
     CardReferenceResolveRequest,
@@ -245,6 +245,8 @@ class Card:
     child_count: int | None
     _project: Project = field(repr=False, compare=False)
     _content: str | None = field(default=None, repr=False, compare=False)
+    # The revision the title and content were read at, once the content has been.
+    _revision: str | None = field(default=None, repr=False, compare=False)
 
     @property
     def id(self) -> str:
@@ -362,7 +364,10 @@ class Card:
         content = getattr(data, "content", None)
         if isinstance(content, Unset):
             content = None
-        return cls(**values, _project=project, _content=content)
+        revision = getattr(data, "revision", None)
+        if isinstance(revision, Unset):
+            revision = None
+        return cls(**values, _project=project, _content=content, _revision=revision)
 
     def refresh(self) -> Self:
         fresh = self._project.cards.get(self.id)
@@ -376,6 +381,12 @@ class Card:
     def update(
         self, *, title: str | None | Unset = UNSET, content: str | Unset = UNSET
     ) -> Self:
+        """Change the title or content, then refresh this card.
+
+        Changes made elsewhere since this card was read are merged in. When they clash with this
+        one, nothing is saved and an APIError with status 409 is raised: refresh the card and redo
+        the change.
+        """
         if isinstance(title, Unset) and isinstance(content, Unset):
             raise TypeError("Supply title or content")
         if not isinstance(title, (str, Unset)) and title is not None:
@@ -383,7 +394,22 @@ class Card:
         if not isinstance(content, (str, Unset)):
             raise TypeError("content must be a string")
         # What is left out, or a None title, is kept.
-        body = CardUpdateBody(title=UNSET if title is None else title, content=content)
+        base = self._revision
+        if base is None:
+            # A listing gives the title without a revision, so it is compared here.
+            current = self._project.cards.get(self.id)
+            if isinstance(title, str) and current.title not in (self.title, title):
+                raise APIError(
+                    409,
+                    "conflict",
+                    f"the card's title was also changed elsewhere: {self.id}",
+                )
+            base = current._revision
+        body = CardUpdateBody(
+            title=UNSET if title is None else title,
+            content=content,
+            base_revision=UNSET if base is None else base,
+        )
         write_card_update(
             self._project._holder._call, self._project.id, self.id, body
         )

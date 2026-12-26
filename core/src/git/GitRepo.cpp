@@ -1689,6 +1689,43 @@ bool GitRepo::path_is_clean(const fs::path& relative_path) {
   return status == GIT_STATUS_CURRENT;
 }
 
+std::string GitRepo::blob_id(const std::string& bytes) {
+  ensure_libgit2_initialized();
+  git_oid oid{};
+  const int rc = git_odb_hash(&oid, bytes.data(), bytes.size(), GIT_OBJECT_BLOB);
+  if (rc != 0) throw git_err("git_odb_hash failed", rc); // LCOV_EXCL_LINE
+  return oid_to_hex(oid);
+}
+
+std::optional<std::string> GitRepo::read_blob(const std::string& oid_hex) {
+  ensure_open();
+  git_oid oid{};
+  if (oid_hex.size() != GIT_OID_HEXSZ || git_oid_fromstr(&oid, oid_hex.c_str()) != 0)
+    return std::nullopt;
+  git_blob* blob = nullptr;
+  const int rc = git_blob_lookup(&blob, reinterpret_cast<git_repository*>(repo_), &oid);
+  if (rc == GIT_ENOTFOUND) return std::nullopt;
+  if (rc != 0) throw git_err("git_blob_lookup failed", rc); // LCOV_EXCL_LINE
+  std::string out(
+      static_cast<const char*>(git_blob_rawcontent(blob)),
+      static_cast<std::size_t>(git_blob_rawsize(blob))
+  );
+  git_blob_free(blob);
+  return out;
+}
+
+void GitRepo::keep_blob(const std::string& bytes) {
+  ensure_open();
+  git_oid oid{};
+  const int rc = git_blob_create_from_buffer(
+      &oid,
+      reinterpret_cast<git_repository*>(repo_),
+      bytes.data(),
+      bytes.size()
+  );
+  if (rc != 0) throw git_err("git_blob_create_from_buffer failed", rc); // LCOV_EXCL_LINE
+}
+
 std::optional<std::string> GitRepo::read_blob_at(
     const std::string& commit_oid_hex,
     const fs::path& relative_path

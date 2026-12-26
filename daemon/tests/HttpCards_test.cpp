@@ -139,7 +139,8 @@ TEST_CASE("HTTP card create/get/patch", "[http]") {
   nlohmann::json update_body = {
       {"title", "First Updated"},
       {"content", "hello world"},
-      {"updated_at", 20}
+      {"updated_at", 20},
+      {"overwrite", true}
   };
 
   const auto updated = http_json_request(
@@ -426,7 +427,12 @@ TEST_CASE("HTTP card content stays plaintext over API for encrypted project", "[
   };
   for (const auto& request : {
            LockedRequest{http::verb::get, card_path, {}, "key_missing"},
-           LockedRequest{http::verb::patch, card_path, {{"content", "replacement"}}, "key_missing"},
+           LockedRequest{
+               http::verb::patch,
+               card_path,
+               {{"content", "replacement"}, {"overwrite", true}},
+               "key_missing"
+           },
            LockedRequest{
                http::verb::post,
                "/projects/proj-enc/cards",

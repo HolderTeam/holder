@@ -109,6 +109,7 @@ struct Host {
   void save(const std::string& content) {
     contract::CardUpdate update;
     update.content = content;
+    update.overwrite = true;
     contract::update_card(context, project_id, card_id, update);
   }
 

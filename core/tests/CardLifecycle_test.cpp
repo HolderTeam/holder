@@ -13,6 +13,7 @@
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "model/CardFileError.h"
+#include "model/ConflictError.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/Rebuilder.h"
@@ -112,6 +113,10 @@ class FaultGit final : public holder::git::GitOps {
   holder::git::PushResult push_branch(const std::string& n, const std::string& b, bool u) override {
     return real.push_branch(n, b, u);
   }
+  std::optional<std::string> read_blob(const std::string& oid) override {
+    return real.read_blob(oid);
+  }
+  void keep_blob(const std::string& bytes) override { real.keep_blob(bytes); }
   std::filesystem::path repo_dir() const override { return real.repo_dir(); }
 };
 
@@ -1872,4 +1877,74 @@ TEST_CASE(
       trash_outside.parent_path() /
       std::filesystem::path(holder::core::card_trash_rel_path("card-3")).filename()
   ));
+}
+
+TEST_CASE("Saving merges changes made since the base revision", "[cardstore][revision]") {
+  Fixture f;
+  holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (f.dir / "keystore").string());
+  const bool encrypted = GENERATE(false, true);
+  CAPTURE(encrypted);
+  if (encrypted) {
+    f.db.exec(
+        "UPDATE projects SET privacy_mode = 'encrypted_git' WHERE project_id = 'project-lifecycle'"
+    );
+    holder::project::ProjectRepo projects(f.db);
+    holder::privacy::ensure_encrypted_project_ready(
+        f.git.real,
+        projects,
+        f.project.project_id,
+        f.project.root_path,
+        {},
+        2,
+        [] {
+          return "revision-key";
+        }
+    );
+    f.project = *projects.get(f.project.project_id);
+  }
+  f.add(parent_id);
+  const auto save = [&](const std::string& content, std::optional<std::string> base) {
+    return f.store.save_text(f.project.project_id, parent_id, {std::nullopt, content, base, 5});
+  };
+  const auto text = [&] {
+    return *f.store.get_text(*f.cards.get(parent_id));
+  };
+  REQUIRE(save("one\n\ntwo\n\nthree\n", std::nullopt));
+  const auto base = text().revision;
+  CHECK(base == holder::git::GitRepo::blob_id(f.bytes(parent_id)));
+  REQUIRE(save("one\n\ntwo\n\nthree, theirs\n", base));
+  const auto theirs = text().revision;
+  const auto head = f.head();
+  const auto original = f.bytes(parent_id);
+
+  SECTION("different parts are both kept, in one commit") {
+    REQUIRE(save("one, mine\n\ntwo\n\nthree\n", base));
+    CHECK(text().content == "one, mine\n\ntwo\n\nthree, theirs\n");
+    CHECK(text().revision != theirs);
+    CHECK(f.head() != head);
+    f.rebuild();
+    CHECK(text().content == "one, mine\n\ntwo\n\nthree, theirs\n");
+  }
+  SECTION("a clash saves nothing") {
+    CHECK_THROWS_AS(save("one\n\ntwo\n\nthree, mine\n", base), holder::model::ConflictError);
+    CHECK_THROWS_AS(save("anything", std::string(40, '0')), holder::model::ConflictError);
+    CHECK(f.head() == head);
+    CHECK(f.bytes(parent_id) == original);
+  }
+  SECTION("a failed save leaves the card, its index and its history as they were") {
+    SECTION("staging") { f.git.fail_stage = true; }
+    SECTION("committing") { f.git.fail_commit = true; }
+    SECTION("after the commit") { f.git.fail_after_commit = true; }
+    CHECK_THROWS(save("one, mine\n\ntwo\n\nthree\n", base));
+    f.git.fail_stage = f.git.fail_commit = f.git.fail_after_commit = false;
+    CHECK(f.head() == head);
+    CHECK(f.bytes(parent_id) == original);
+    CHECK(f.cards.get(parent_id)->updated_at == 5);
+    REQUIRE(save("one, mine\n\ntwo\n\nthree\n", base));
+    CHECK(text().content == "one, mine\n\ntwo\n\nthree, theirs\n");
+  }
+  SECTION("a card in another project, or none, isn't saved") {
+    CHECK_FALSE(f.store.save_text("elsewhere", parent_id, {std::nullopt, "x", base, 5}));
+    CHECK_FALSE(f.store.save_text(f.project.project_id, "no-card", {std::nullopt, "x", base, 5}));
+  }
 }

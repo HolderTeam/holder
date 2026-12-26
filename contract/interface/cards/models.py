@@ -66,6 +66,10 @@ class CardBreadcrumb(Record):
     """The project or card title."""
 
 
+type CardRevision = Annotated[str, Field(min_length=40, max_length=40)]
+"""The Git blob ID of a card's file, exactly as Holder read it. Two reads with one revision found the same file."""
+
+
 class CardMetadata(Resource):
     """Everything about a card except its content."""
 
@@ -122,6 +126,8 @@ class CardListItem(CardMetadata):
     """The card's live children; present when asked for."""
     content: str | MISSING = MISSING
     """The card's body; present when asked for."""
+    revision: CardRevision | MISSING = MISSING
+    """The revision the content came from; present with it."""
 
 
 class TagOccurrence(Record):
@@ -150,6 +156,8 @@ class Card(
 
     content: Annotated[str, ResourceField(create=Input(default=""), update=Input(doc="The card's new body."))]
     """The card's body."""
+    revision: CardRevision
+    """Which saved state of the card this is. Send it as base_revision when changing the title or content."""
     tags: list[str]
     """The card's normalized tags: those Holder keeps with the card, and those written in its content."""
     tag_occurrences: list[TagOccurrence]
@@ -166,10 +174,21 @@ NewCard = Card.create_record(
 )
 
 
+class CardUpdateOptions(Record):
+    """How to change a card's text."""
+
+    base_revision: CardRevision | MISSING = MISSING
+    """The revision the new title or content was written from. Required to change either, unless overwrite is true."""
+    overwrite: bool = False
+    """Replace the title and content whatever they are now, losing any change made since they were read. Not with
+    base_revision."""
+
+
 CardUpdate = Card.update_record(
     "CardUpdate",
     doc="Changes to a card. Each field left out keeps its value.",
     fields=("title", "content", "parent_card_id", "sort_key", "updated_at"),
+    options=CardUpdateOptions,
 )
 
 

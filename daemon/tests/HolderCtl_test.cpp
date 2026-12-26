@@ -2662,6 +2662,46 @@ TEST_CASE("holderctl edit opens EDITOR and patches a card in the current project
   }
 
   {
+    // The card changes while the editor is open.
+    const auto busy_editor = xdg_root / "busy-editor";
+    {
+      std::ofstream out(busy_editor);
+      out << "#!/bin/sh\n"
+          << bin << " append 'Editable Card' 'added meanwhile' >/dev/null || exit 1\n"
+          << "printf '%s' \"$HOLDERCTL_FAKE_EDITOR_CONTENT\" > \"$1\"\n";
+    }
+    ::chmod(busy_editor.c_str(), S_IRWXU);
+    holder::test::EnvGuard editor_env("EDITOR", busy_editor.string());
+    const auto read_card = [&] {
+      const auto out = xdg_root / "busy-card.out";
+      REQUIRE(run_command(bin + " card 'Editable Card' > \"" + out.string() + "\"") == 0);
+      return read_text(out);
+    };
+    {
+      holder::test::EnvGuard content(
+          "HOLDERCTL_FAKE_EDITOR_CONTENT",
+          "edited twice\nsecond line\n"
+      );
+      REQUIRE(run_command(bin + " edit 'Editable Card' >/dev/null") == 0);
+      CHECK(read_card() == "edited twice\nsecond line\n\nadded meanwhile\n");
+    }
+    // Both changed the end of the card: nothing is saved, and the edited text is kept.
+    holder::test::EnvGuard content("HOLDERCTL_FAKE_EDITOR_CONTENT", "edited twice\nmy ending\n");
+    const auto error_out = xdg_root / "busy-error.out";
+    REQUIRE(
+        run_command(bin + " edit 'Editable Card' >/dev/null 2> \"" + error_out.string() + "\"") == 1
+    );
+    CHECK(read_card() == "edited twice\nsecond line\n\nadded meanwhile\n\nadded meanwhile\n");
+    const std::string message = "The card was not saved. Your text is in ";
+    const auto error = read_text(error_out);
+    REQUIRE(error.starts_with(message));
+    CHECK(
+        read_text(error.substr(message.size(), error.find('\n') - message.size())) ==
+        "edited twice\nmy ending\n"
+    );
+  }
+
+  {
     holder::test::EnvGuard editor_env("EDITOR", editor_path.string());
     holder::test::EnvGuard editor_mode_env("HOLDERCTL_FAKE_EDITOR_MODE", "noop");
     holder::test::EnvGuard editor_content_env("HOLDERCTL_FAKE_EDITOR_CONTENT", "");

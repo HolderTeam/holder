@@ -84,6 +84,8 @@ struct Fixture {
 
   void update(const std::string& id, const std::string& content) {
     holder_card_update update{};
+    const bool overwrite = true;
+    update.overwrite = &overwrite;
     update.content = content.c_str();
     const holder_card* card = nullptr;
     REQUIRE(

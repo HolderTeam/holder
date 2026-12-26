@@ -790,6 +790,7 @@ contract::Action from_c(const holder_action& value);
 contract::PlanningRequest from_c(const holder_planning_request& value);
 contract::TokenizeRequest from_c(const holder_tokenize_request& value);
 contract::SegmentRequest from_c(const holder_segment_request& value);
+contract::MergeTextRequest from_c(const holder_merge_text_request& value);
 contract::KeyphraseRequest from_c(const holder_keyphrase_request& value);
 contract::NewStorageLocation from_c(const holder_new_storage_location& value);
 contract::StorageLocationUpdate from_c(const holder_storage_location_update& value);
@@ -866,6 +867,7 @@ holder_span to_c(holder_arena* arena, const contract::Span& value);
 holder_span_list to_c_list(holder_arena* arena, const std::vector<contract::Span>& values);
 holder_tokenization to_c(holder_arena* arena, const contract::Tokenization& value);
 holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& value);
+holder_merged_text to_c(holder_arena* arena, const contract::MergedText& value);
 holder_keyphrase to_c(holder_arena* arena, const contract::Keyphrase& value);
 holder_keyphrase_list to_c_list(
     holder_arena* arena,
@@ -1413,6 +1415,12 @@ holder_segmentation to_c(holder_arena* arena, const contract::Segmentation& valu
   return out;
 }
 
+holder_merged_text to_c(holder_arena* arena, const contract::MergedText& value) {
+  holder_merged_text out{};
+  out.text = copy_text(arena, value.text);
+  return out;
+}
+
 holder_keyphrase to_c(holder_arena* arena, const contract::Keyphrase& value) {
   holder_keyphrase out{};
   out.text = copy(arena, value.text);
@@ -1518,6 +1526,7 @@ holder_card to_c(holder_arena* arena, const contract::Card& value) {
   out.updated_at = value.updated_at;
   out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
   out.content = copy(arena, value.content);
+  out.revision = copy(arena, value.revision);
   out.tags = copy_strings(arena, value.tags);
   out.tag_occurrences = to_c_list(arena, value.tag_occurrences);
   out.removable_tags = copy_strings(arena, value.removable_tags);
@@ -1668,6 +1677,7 @@ holder_card_list_item to_c(holder_arena* arena, const contract::CardListItem& va
   out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
   out.child_count = copy_value<int32_t>(arena, value.child_count);
   out.content = copy_text(arena, value.content);
+  out.revision = copy_text(arena, value.revision);
   return out;
 }
 
@@ -3703,6 +3713,14 @@ contract::SegmentRequest from_c(const holder_segment_request& value) {
   return out;
 }
 
+contract::MergeTextRequest from_c(const holder_merge_text_request& value) {
+  contract::MergeTextRequest out;
+  out.base = text(value.base, "merge_text_request.base", 0, SIZE_MAX);
+  out.mine = text(value.mine, "merge_text_request.mine", 0, SIZE_MAX);
+  out.theirs = text(value.theirs, "merge_text_request.theirs", 0, SIZE_MAX);
+  return out;
+}
+
 contract::KeyphraseRequest from_c(const holder_keyphrase_request& value) {
   contract::KeyphraseRequest out;
   out.text = text(value.text, "keyphrase_request.text", 0, SIZE_MAX);
@@ -3856,6 +3874,8 @@ contract::CardUpdate from_c(const holder_card_update& value) {
       (value.sort_key ? std::optional<double>(finite(*value.sort_key, "card_update.sort_key"))
                       : std::nullopt);
   out.updated_at = (value.updated_at ? std::optional<long long>(*value.updated_at) : std::nullopt);
+  out.base_revision = optional_text(value.base_revision, "card_update.base_revision", 40, 40);
+  out.overwrite = (value.overwrite ? *value.overwrite : bool{false});
   return out;
 }
 
@@ -4852,6 +4872,23 @@ int holder_segment(
     auto* out = make<holder_segmentation>(arena);
     *out = to_c(arena, contract::segment(request_value));
     *out_segmentation = out;
+  });
+}
+
+int holder_merge_text(
+    const holder_merge_text_request* request,
+    holder_arena* arena,
+    const holder_merged_text** out_merged_text,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_merged_text != nullptr, "out_merged_text must not be null");
+    *out_merged_text = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_merged_text>(arena);
+    *out = to_c(arena, contract::merge_text(request_value));
+    *out_merged_text = out;
   });
 }
 

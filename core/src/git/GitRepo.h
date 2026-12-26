@@ -215,6 +215,15 @@ class GitRepo {
       const std::filesystem::path& relative_path
   );
 
+  // The ID Git gives a blob of exactly these bytes, whether or not a repository holds one.
+  static std::string blob_id(const std::string& bytes);
+
+  // A blob's bytes by its full ID, from any commit or none; nullopt when the repository has none.
+  std::optional<std::string> read_blob(const std::string& oid_hex);
+
+  // Keeps bytes as a blob, exactly as they are, so read_blob can find them.
+  void keep_blob(const std::string& bytes);
+
   // Object ID of the file at a commit, without reading its contents. Missing commits and
   // paths return nullopt.
   std::optional<std::string> blob_oid_at(

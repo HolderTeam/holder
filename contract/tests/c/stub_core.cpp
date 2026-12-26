@@ -97,7 +97,7 @@ Page<CardListItem> list_cards(holder_context& context, std::string project_id, s
     if (parent && std::holds_alternative<ListCardsParentRoots>(*parent) && card.parent_card_id) continue;
     if (parent && std::holds_alternative<std::string>(*parent) && card.parent_card_id != std::get<std::string>(*parent)) continue;
     if (tag && std::find(card.tags.begin(), card.tags.end(), *tag) == card.tags.end()) continue;
-    CardListItem item{card, std::nullopt, std::nullopt};
+    CardListItem item{card, std::nullopt, std::nullopt, std::nullopt};
     if (include_content) item.content = card.content;
     if (include_child_count) {
       item.child_count = static_cast<std::int32_t>(std::count_if(context.cards.begin(), context.cards.end(),
@@ -128,6 +128,7 @@ Card create_card(holder_context& context, std::string project_id, const NewCard&
   card.created_at = request.created_at.value_or(1793000000);
   card.updated_at = request.updated_at.value_or(card.created_at);
   card.content = request.content;
+  card.revision = std::string(40, '0');
   if (card.content.find("#draft") != std::string::npos) {
     card.tags = {"draft"};
     auto at = static_cast<long long>(card.content.find("#draft"));
@@ -513,6 +514,8 @@ Tokenization tokenize(const TokenizeRequest&) {
 }
 
 Segmentation segment(const SegmentRequest&) { return {"stub", {}, {}}; }
+
+MergedText merge_text(const MergeTextRequest& request) { return {request.mine}; }
 
 Keyphrases extract_keyphrases(const KeyphraseRequest&) {
   return {std::nullopt, std::nullopt, std::nullopt, "stub", 1, 1, "16.0.0", {}};

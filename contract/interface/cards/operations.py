@@ -187,8 +187,13 @@ def register(contract: Contract) -> None:
         content are written first, then the parent and place, each as its own change in the project's history. A card
         in the trash or in another project is not found, and neither is a new parent that does not exist or is in the
         trash; a parent under the card itself is an InvalidMove.
+
+        A new title or content needs base_revision, the revision it was written from. When the card has changed since,
+        both changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to
+        the same lines or lines next to each other, two different new titles, and a revision Holder can't find are a
+        Conflict, and nothing is saved: read the card again and redo the change.
         """,
-        errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
+        errors=[NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="update",
     )
 

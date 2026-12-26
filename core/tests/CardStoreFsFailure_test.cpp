@@ -57,7 +57,7 @@ void create_project(
 
 } // namespace
 
-TEST_CASE("CardStore update recreates file if missing", "[cardstore]") {
+TEST_CASE("CardStore saves no text for a card whose file is missing", "[cardstore]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;
   db.open(dir / "holder.db");
@@ -80,8 +80,8 @@ TEST_CASE("CardStore update recreates file if missing", "[cardstore]") {
   const auto rel_path = holder::core::card_rel_path(card.card_id);
   std::filesystem::remove(project_root / rel_path);
 
-  store.update_content(card.card_id, "new body", std::nullopt, 2);
-  REQUIRE(std::filesystem::exists(project_root / rel_path));
+  CHECK_FALSE(store.save_text("proj-1", card.card_id, {std::nullopt, "new", {}, 2}));
+  REQUIRE_FALSE(std::filesystem::exists(project_root / rel_path));
 }
 
 TEST_CASE("CardStore update_links fails if card file missing", "[cardstore]") {

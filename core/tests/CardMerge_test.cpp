@@ -5,12 +5,13 @@
 #endif
 
 #include "sync/CardMerge.h"
+#include "text/MergeLines.h"
 
 namespace {
 
 using holder::core::ParsedCardFile;
-using holder::sync::merge_body_lines;
 using holder::sync::merge_card_versions;
+using holder::text::merge_lines;
 
 constexpr const char* kCardId = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -265,30 +266,25 @@ TEST_CASE("merge_card_versions merges body edits to different lines", "[sync][me
   CHECK(merged->card.updated_at == 30);
 }
 
-TEST_CASE("merge_body_lines merges as git merges a file", "[sync][merge]") {
+TEST_CASE("merge_lines merges as git merges a file", "[sync][merge]") {
   SECTION("a removal on one side and an edit elsewhere on the other") {
-    CHECK(merge_body_lines("a\nb\nc\nd\n", "b\nc\nd\n", "a\nb\nc\nD\n") == "b\nc\nD\n");
+    CHECK(merge_lines("a\nb\nc\nd\n", "b\nc\nd\n", "a\nb\nc\nD\n") == "b\nc\nD\n");
   }
   SECTION("CRLF line endings are kept") {
     CHECK(
-        merge_body_lines(
-            "1\r\n2\r\n3\r\n4\r\n",
-            "1!\r\n2\r\n3\r\n4\r\n",
-            "1\r\n2\r\n3\r\n4!\r\n"
-        ) == "1!\r\n2\r\n3\r\n4!\r\n"
+        merge_lines("1\r\n2\r\n3\r\n4\r\n", "1!\r\n2\r\n3\r\n4\r\n", "1\r\n2\r\n3\r\n4!\r\n") ==
+        "1!\r\n2\r\n3\r\n4!\r\n"
     );
   }
   SECTION("a last line without a newline") {
-    CHECK(merge_body_lines("a\nb\nc", "A\nb\nc", "a\nb\nC") == "A\nb\nC");
+    CHECK(merge_lines("a\nb\nc", "A\nb\nc", "a\nb\nC") == "A\nb\nC");
   }
   SECTION("a body written from empty on both sides cannot be merged") {
-    CHECK_FALSE(merge_body_lines("", "Here.\n", "There.\n").has_value());
+    CHECK_FALSE(merge_lines("", "Here.\n", "There.\n").has_value());
   }
   SECTION("text with a NUL byte is not merged") {
     const std::string base("a\nb\nc\n\0\n", 8);
-    CHECK_FALSE(
-        merge_body_lines(base, std::string("A\nb\nc\n\0\n", 8), std::string("a\nb\nC\n\0\n", 8))
-            .has_value()
-    );
+    CHECK_FALSE(merge_lines(base, std::string("A\nb\nc\n\0\n", 8), std::string("a\nb\nC\n\0\n", 8))
+                    .has_value());
   }
 }

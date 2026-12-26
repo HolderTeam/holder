@@ -175,4 +175,16 @@ std::optional<std::string> ExecutorGitOps::read_blob_at(
   });
 }
 
+std::optional<std::string> ExecutorGitOps::read_blob(const std::string& oid_hex) {
+  return executor_.call([&]() {
+    return inner_.read_blob(oid_hex);
+  });
+}
+
+void ExecutorGitOps::keep_blob(const std::string& bytes) {
+  executor_.call([&]() {
+    inner_.keep_blob(bytes);
+  });
+}
+
 } // namespace holder::git

@@ -30,6 +30,17 @@ namespace holder::card {
 struct CardText {
   std::string content;
   std::vector<std::string> tags;
+  std::string title; // Empty when the file gives none.
+  std::string revision; // The Git blob ID of the file's exact bytes.
+};
+
+// New text for a card, saved by CardStore::save_text.
+struct CardTextChange {
+  std::optional<std::string> title; // Unset keeps the card's.
+  std::optional<std::string> content; // Unset keeps the card's.
+  // The revision the new text was written from; unset replaces whatever is there.
+  std::optional<std::string> base_revision;
+  long long updated_at = 0;
 };
 
 /// [card]'s text from its file under [project]'s root, decrypted for an encrypted project, or
@@ -160,6 +171,17 @@ class CardStore {
       const std::string& commit_message,
       const std::map<std::string, std::string>& resource_id_remap
   );
+  // Saves new text for a live card. When the card has changed since base_revision, both changes
+  // are merged: the title as one value, the content line by line. Throws ConflictError, saving
+  // nothing, when they clash or the repository has no such revision of the card. Reading the card,
+  // merging and saving are one change under the project's lock. False when there is no such card,
+  // or its file is missing.
+  bool save_text(
+      const std::string& project_id,
+      const std::string& card_id,
+      const CardTextChange& change
+  );
+  // save_text without a base revision: replaces whatever is there.
   void update_content(
       const std::string& card_id,
       const std::string& content,

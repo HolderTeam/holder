@@ -1,6 +1,6 @@
 #include "sync/CardMerge.h"
 
-#include <git2.h>
+#include "text/MergeLines.h"
 
 #include <algorithm>
 #include <map>
@@ -104,45 +104,7 @@ std::optional<std::vector<T>> merge_items(
   return out;
 }
 
-// libgit2 keeps a process-wide reference count; take one for good, as GitRepo does.
-void ensure_libgit2_initialized() {
-  static const int once = git_libgit2_init();
-  (void)once;
-}
-
 } // namespace
-
-std::optional<std::string> merge_body_lines(
-    const std::string& base,
-    const std::string& local,
-    const std::string& remote
-) {
-  ensure_libgit2_initialized();
-  const auto input = [](const std::string& text) {
-    git_merge_file_input in{};
-    git_merge_file_input_init(&in, GIT_MERGE_FILE_INPUT_VERSION);
-    in.ptr = text.data();
-    in.size = text.size();
-    return in;
-  };
-  const auto ancestor = input(base);
-  const auto ours = input(local);
-  const auto theirs = input(remote);
-  git_merge_file_options options{};
-  git_merge_file_options_init(&options, GIT_MERGE_FILE_OPTIONS_VERSION);
-  options.flags = GIT_MERGE_FILE_DEFAULT;
-  git_merge_file_result result{};
-  if (git_merge_file(&result, &ancestor, &ours, &theirs, &options) < 0) {
-    // LCOV_EXCL_START - libgit2 fails here only when it cannot allocate.
-    git_merge_file_result_free(&result);
-    return std::nullopt;
-    // LCOV_EXCL_STOP
-  }
-  std::optional<std::string> merged;
-  if (result.automergeable) merged.emplace(result.ptr, result.len);
-  git_merge_file_result_free(&result);
-  return merged;
-}
 
 std::optional<ParsedCardFile> merge_card_versions(
     const ParsedCardFile& base,
@@ -177,7 +139,7 @@ std::optional<ParsedCardFile> merge_card_versions(
   if (const auto* side = pick(base.body, local.body, remote.body, equal<std::string>))
     body = *side;
   else
-    body = merge_body_lines(base.body, local.body, remote.body);
+    body = holder::text::merge_lines(base.body, local.body, remote.body);
   if (!body) return std::nullopt;
 
   auto links =

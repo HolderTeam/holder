@@ -626,7 +626,7 @@ def test_recovery_snapshot_round_trip(daemon, tmp_path):
             (copied,) = workspace.card_operations.list_cards(copy_id)["items"]
             assert copied["card_id"] != source["card_id"]
             changed = workspace.card_operations.update_card(
-                copy_id, copied["card_id"], {"content": "Edited offline"}
+                copy_id, copied["card_id"], {"content": "Edited offline", "overwrite": True}
             )
             assert changed["content"] == "Edited offline"
         assert session.card_operations.get_card(source_id, source["card_id"])["content"] == "Live body"
@@ -665,7 +665,7 @@ def test_copy_large_live_project_uses_captured_snapshot(
                 assert response.headers["cache-control"] == "no-store"
                 changed = raw.patch(
                     f"/projects/{source_id}/cards/{root['card_id']}",
-                    json={"content": "New live body"},
+                    json={"content": "New live body", "overwrite": True},
                 )
                 assert changed.status_code == 200
                 create_card(raw, source_id, "added after capture")
@@ -1023,6 +1023,19 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert child.content == "Fresh fruit"
         content = "Fresh fruit and pears, see #orchard."
         assert child.update(title=None, content=content) is child
+        child.update(content="Milk\n\nFlour\n\nEggs\n")
+        first, second = project.cards.get(child.id), project.cards.get(child.id)
+        listed = next(iter(project.cards.with_content()))
+        assert listed._revision == project.cards.get(listed.id)._revision
+        first.update(content="Milk\n\nFlour\n\nEggs and butter\n")
+        second.update(content="Oat milk\n\nFlour\n\nEggs\n")
+        assert second.content == "Oat milk\n\nFlour\n\nEggs and butter\n"
+        first.refresh().update(content="Rice milk\n\nFlour\n")
+        with pytest.raises(APIError) as clash:
+            second.update(content="Soya milk\n\nFlour\n")
+        assert clash.value.status == 409
+        assert project.cards.get(child.id).content == "Rice milk\n\nFlour\n"
+        child.refresh().update(content=content)
         fetched = project.cards.get(child.id)
         assert (fetched.title, fetched.content, fetched.parent_card_id) == (
             "Findings", content, parent.id,
@@ -1326,7 +1339,7 @@ def test_shared_project_history(shared_card_session):
         cards = session.card_operations
         card_id = cards.create_card(project_id, {"title": "Before edit"})["card_id"]
         session.create_resource(project_id, {"type": "book", "label": "Field guide"})
-        cards.update_card(project_id, card_id, {"title": "After edit"})
+        cards.update_card(project_id, card_id, {"title": "After edit", "overwrite": True})
 
         latest = session.list_project_history(project_id, limit=1)
         (activity,) = latest["activities"]
@@ -1370,7 +1383,7 @@ def test_shared_card_history(shared_card_session):
         assert before_creation is not None
         card = cards.create_card(project_id, {"title": "First title", "content": "Original body"})
         card_id = card["card_id"]
-        cards.update_card(project_id, card_id, {"title": "Second title", "content": "Edited body"})
+        cards.update_card(project_id, card_id, {"title": "Second title", "content": "Edited body", "overwrite": True})
 
         first = cards.list_card_history(project_id, card_id, limit=1)
         (edited,) = first["entries"]
@@ -1740,7 +1753,7 @@ def test_shared_card_operations(shared_card_session):
         assert child["tag_occurrences"][0]["tag"] == "research"
         assert child["removable_tags"] == []
         assert cards.update_card(project_id, child_id, {}) == child
-        edited = cards.update_card(project_id, child_id, {"title": "Edited"})
+        edited = cards.update_card(project_id, child_id, {"title": "Edited", "overwrite": True})
         assert edited["parent_card_id"] == parent_id
         assert edited["content"] == child["content"]
         detached = cards.update_card(project_id, child_id, {"parent_card_id": None})
@@ -1879,7 +1892,7 @@ def test_shared_card_operations(shared_card_session):
         with pytest.raises(NotFoundError):
             cards.add_card_tag(project_id, "missing", "research")
 
-        prose = cards.update_card(project_id, child_id, {"content": "Keep #research in this sentence."})
+        prose = cards.update_card(project_id, child_id, {"content": "Keep #research in this sentence.", "overwrite": True})
         with pytest.raises(APIError) as error:
             cards.remove_card_tag(project_id, child_id, "research")
         assert (error.value.status, error.value.code) == (409, "conflict")
@@ -1901,7 +1914,7 @@ def test_shared_card_operations(shared_card_session):
         assert lookup(child_id, "trashed") == {"status": "not_found"}
         assert lookup("no such title") == {"status": "not_found"}
 
-        cards.update_card(project_id, extra_id, {"title": prose["title"]})
+        cards.update_card(project_id, extra_id, {"title": prose["title"], "overwrite": True})
         ambiguous = lookup(prose["title"])
         assert set(ambiguous) == {"status", "match_kind", "candidates"}
         assert ambiguous["status"] == "ambiguous"
@@ -2142,7 +2155,7 @@ def test_shared_card_operations(shared_card_session):
         )
 
         updated = cards.update_card(
-            project_id, updated["card_id"], {"content": "Revised", "updated_at": last_second}
+            project_id, updated["card_id"], {"content": "Revised", "updated_at": last_second, "overwrite": True}
         )
         assert updated["updated_at"] == last_second
 

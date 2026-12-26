@@ -54,7 +54,7 @@ def test_hidden_tags_and_titles_are_scored_and_put_back(core):
         card = core.call("create_card", project_id=project, card={"title": title, "content": ""})["card_id"]
         for tag in tags:
             core.call("add_card_tag", project_id=project, card_id=card, tag=tag)
-        core.call("update_card", project_id=project, card_id=card, update={"content": content})
+        core.call("update_card", project_id=project, card_id=card, update={"content": content, "overwrite": True})
     before = contents(core, project)
 
     report = evaluate(core.call, project, "en")

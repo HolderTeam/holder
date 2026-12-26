@@ -298,6 +298,13 @@ struct SegmentRequest {
                                        ///< Required: the caller chooses.
 };
 
+/// Two edits of one text, and the text both started from.
+struct MergeTextRequest {
+  std::string base; ///< The text both edits started from.
+  std::string mine; ///< One edit.
+  std::string theirs; ///< The other edit.
+};
+
 /// How the text is written. For markdown, headings, emphasis and link text weigh more; code, HTML,
 /// link targets and markup are left out.
 enum class KeyphraseRequestFormat { Plain, Markdown };
@@ -383,6 +390,11 @@ struct CardUpdate {
   Change<std::string> parent_card_id; ///< The card's new parent; null makes it a root card.
   std::optional<double> sort_key; ///< The card's new place among its siblings.
   std::optional<long long> updated_at; ///< When the card was changed, for imports; omit for now.
+  std::optional<std::string>
+      base_revision; ///< The revision the new title or content was written from. Required to change
+                     ///< either, unless overwrite is true.
+  bool overwrite = false; ///< Replace the title and content whatever they are now, losing any
+                          ///< change made since they were read. Not with base_revision.
 };
 
 /// into makes the card target_card_id's last child; before and after place it beside
@@ -988,6 +1000,12 @@ struct Tokenization {
       sentences; ///< Each sentence, as segment finds them, or null for index.
 };
 
+/// Two edits of one text, merged.
+struct MergedText {
+  std::optional<std::string> text; ///< The text with both edits; null when they clash, changing the
+                                   ///< same lines or lines next to each other.
+};
+
 /// One phrase that says what the text is about.
 struct Keyphrase {
   std::string text; ///< The phrase as written most often, its words joined by single spaces: what
@@ -1074,6 +1092,8 @@ struct CardMetadata {
 /// A card, with its content and tags.
 struct Card : CardMetadata {
   std::string content; ///< The card's body.
+  std::string revision; ///< Which saved state of the card this is. Send it as base_revision when
+                        ///< changing the title or content.
   std::vector<std::string> tags; ///< The card's normalized tags: those Holder keeps with the card,
                                  ///< and those written in its content.
   std::vector<TagOccurrence> tag_occurrences; ///< Each tag written in the content, in order.
@@ -1145,6 +1165,7 @@ struct CardReferenceCandidatePage {
 struct CardListItem : CardMetadata {
   std::optional<std::int32_t> child_count; ///< The card's live children; present when asked for.
   std::optional<std::string> content; ///< The card's body; present when asked for.
+  std::optional<std::string> revision; ///< The revision the content came from; present with it.
 };
 
 /// A tag and how many of a project's live cards carry it.
@@ -2534,6 +2555,12 @@ Tokenization tokenize(const TokenizeRequest& request);
 /// one's kind.
 Segmentation segment(const SegmentRequest& request);
 
+/// Merge two edits of one text line by line, as Git merges a file and as update_card merges a card.
+/// For an editor whose text changed while a save was under way: base is the text it sent, mine the
+/// text it holds now, and theirs the content update_card returned. Text holding a NUL is an
+/// InvalidArgument.
+MergedText merge_text(const MergeTextRequest& request);
+
 /// Find the phrases that best say what a text is about.
 /// Reads the text alone: nothing about other texts or a project. Candidates are runs of up
 /// to max_words words and numbers within a sentence, beginning and ending with a word that
@@ -2682,7 +2709,14 @@ Card create_card(holder_context& context, std::string project_id, const NewCard&
 /// the project's history. A card in the trash or in another project is not found, and neither is a
 /// new parent that does not exist or is in the trash; a parent under the card itself is an
 /// InvalidMove.
-/// @throws NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+///
+/// A new title or content needs base_revision, the revision it was written from. When the card has
+/// changed since, both changes are merged as Git merges a file, so the card returned may hold more
+/// than was sent. Changes to the same lines or lines next to each other, two different new titles,
+/// and a revision Holder can't find are a Conflict, and nothing is saved: read the card again and
+/// redo the change.
+/// @throws NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted,
+/// RepositoryLocked
 Card update_card(
     holder_context& context,
     std::string project_id,

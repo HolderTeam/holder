@@ -735,6 +735,7 @@ bool from_java_holder_span(JNIEnv* env, jobject object, holder_span& out, Keep& 
 jobject to_java_holder_tokenization(JNIEnv* env, const holder_tokenization& value);
 jobject to_java_holder_segmentation(JNIEnv* env, const holder_segmentation& value);
 bool from_java_holder_segmentation(JNIEnv* env, jobject object, holder_segmentation& out, Keep& keep);
+jobject to_java_holder_merged_text(JNIEnv* env, const holder_merged_text& value);
 jobject to_java_holder_keyphrase(JNIEnv* env, const holder_keyphrase& value);
 jobject to_java_holder_keyphrases(JNIEnv* env, const holder_keyphrases& value);
 jobject to_java_holder_project_storage_location(JNIEnv* env, const holder_project_storage_location& value);
@@ -890,6 +891,7 @@ bool from_java_holder_action(JNIEnv* env, jobject object, holder_action& out, Ke
 bool from_java_holder_planning_request(JNIEnv* env, jobject object, holder_planning_request& out, Keep& keep);
 bool from_java_holder_tokenize_request(JNIEnv* env, jobject object, holder_tokenize_request& out, Keep& keep);
 bool from_java_holder_segment_request(JNIEnv* env, jobject object, holder_segment_request& out, Keep& keep);
+bool from_java_holder_merge_text_request(JNIEnv* env, jobject object, holder_merge_text_request& out, Keep& keep);
 bool from_java_holder_keyphrase_request(JNIEnv* env, jobject object, holder_keyphrase_request& out, Keep& keep);
 bool from_java_holder_new_storage_location(JNIEnv* env, jobject object, holder_new_storage_location& out, Keep& keep);
 bool from_java_holder_storage_location_update(JNIEnv* env, jobject object, holder_storage_location_update& out, Keep& keep);
@@ -1124,6 +1126,18 @@ jobject to_java_holder_segmentation(JNIEnv* env, const holder_segmentation& valu
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_merged_text(JNIEnv* env, const holder_merged_text& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MergedText");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_keyphrase(JNIEnv* env, const holder_keyphrase& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Keyphrase");
   if (!type) return nullptr;
@@ -1233,10 +1247,10 @@ jobject to_java_holder_tag_occurrence(JNIEnv* env, const holder_tag_occurrence& 
 jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Card");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[13] = {};
+  jvalue args[14] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1254,11 +1268,13 @@ jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
   if (env->ExceptionCheck()) return nullptr;
   args[9].l = locals.add(string(env, value.content));
   if (env->ExceptionCheck()) return nullptr;
-  args[10].l = locals.add(to_java_list(env, (value.tags).items, (value.tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  args[10].l = locals.add(string(env, value.revision));
   if (env->ExceptionCheck()) return nullptr;
-  args[11].l = locals.add(to_java_list(env, (value.tag_occurrences).items, (value.tag_occurrences).count, [&](const auto& item) -> jobject { return to_java_holder_tag_occurrence(env, item); }));
+  args[11].l = locals.add(to_java_list(env, (value.tags).items, (value.tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[12].l = locals.add(to_java_list(env, (value.removable_tags).items, (value.removable_tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  args[12].l = locals.add(to_java_list(env, (value.tag_occurrences).items, (value.tag_occurrences).count, [&](const auto& item) -> jobject { return to_java_holder_tag_occurrence(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[13].l = locals.add(to_java_list(env, (value.removable_tags).items, (value.removable_tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -1389,10 +1405,10 @@ jobject to_java_holder_card_reference_candidate_page(JNIEnv* env, const holder_c
 jobject to_java_holder_card_list_item(JNIEnv* env, const holder_card_list_item& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardListItem");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[11] = {};
+  jvalue args[12] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1411,6 +1427,8 @@ jobject to_java_holder_card_list_item(JNIEnv* env, const holder_card_list_item& 
   args[9].l = locals.add((value.child_count ? box_int32(env, *value.child_count) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   args[10].l = locals.add(string(env, value.content));
+  if (env->ExceptionCheck()) return nullptr;
+  args[11].l = locals.add(string(env, value.revision));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -4266,6 +4284,34 @@ bool from_java_holder_segment_request(JNIEnv* env, jobject object, holder_segmen
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_merge_text_request(JNIEnv* env, jobject object, holder_merge_text_request& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MergeTextRequest");
+  if (!type) return false;
+  static const jfieldID field_base = env->GetFieldID(type, "base", "Ljava/lang/String;");
+  static const jfieldID field_mine = env->GetFieldID(type, "mine", "Ljava/lang/String;");
+  static const jfieldID field_theirs = env->GetFieldID(type, "theirs", "Ljava/lang/String;");
+  out = holder_merge_text_request{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_base));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.base)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_mine));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.mine)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_theirs));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.theirs)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_keyphrase_request(JNIEnv* env, jobject object, holder_keyphrase_request& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/KeyphraseRequest");
   if (!type) return false;
@@ -4563,6 +4609,8 @@ bool from_java_holder_card_update(JNIEnv* env, jobject object, holder_card_updat
   static const jfieldID field_parent_card_id = env->GetFieldID(type, "parentCardId", "Lteam/holder/android/contract/Change;");
   static const jfieldID field_sort_key = env->GetFieldID(type, "sortKey", "Ljava/lang/Double;");
   static const jfieldID field_updated_at = env->GetFieldID(type, "updatedAt", "Ljava/lang/Long;");
+  static const jfieldID field_base_revision = env->GetFieldID(type, "baseRevision", "Ljava/lang/String;");
+  static const jfieldID field_overwrite = env->GetFieldID(type, "overwrite", "Z");
   out = holder_card_update{};
   {
     Locals locals(env);
@@ -4605,6 +4653,17 @@ bool from_java_holder_card_update(JNIEnv* env, jobject object, holder_card_updat
     } else {
       out.updated_at = nullptr;
     }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_base_revision));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.base_revision)) return false;
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.overwrite)>>>();
+    *held = env->GetBooleanField(object, field_overwrite) == JNI_TRUE;
+    out.overwrite = held;
   }
   return !env->ExceptionCheck();
 }
@@ -6076,6 +6135,23 @@ Java_team_holder_android_contract_Text_segment(JNIEnv* env, jobject, jobject a_r
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_segmentation(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Text_mergeText(JNIEnv* env, jobject, jobject a_request) {
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_merge_text_request>();
+  if (!from_java_holder_merge_text_request(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_merged_text* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_merge_text(
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_merged_text(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL
