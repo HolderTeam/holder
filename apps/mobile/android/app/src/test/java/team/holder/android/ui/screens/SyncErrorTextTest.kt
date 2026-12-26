@@ -86,4 +86,15 @@ class SyncErrorTextTest {
         assertTrue(notJoinedText("bob", JoinOutcome.NotInvited)!!.startsWith("bob hasn't been invited to this project."))
         assertTrue(notJoinedText(null, JoinOutcome.NotInvited)!!.startsWith("This account hasn't been invited"))
     }
+
+    @Test
+    fun `cards that couldn't be fetched say why, and don't promise that waiting helps`() {
+        assertEquals(
+            "The project is open to you, but its cards couldn't be fetched. Holder was told: the SSL certificate is invalid.",
+            cardsNotFetchedText("git_remote_fetch failed (rc=-1): the SSL certificate is invalid"),
+        )
+        assertEquals("The project is open to you, but its cards couldn't be fetched.", cardsNotFetchedText(null))
+        assertTrue(cardsNotFetchedText("failed to resolve address for github.com").contains("back online"))
+        assertTrue(cardsNotFetchedText("remote: Repository not found.").contains("GitHub didn't let Holder"))
+    }
 }

@@ -62,6 +62,23 @@ fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true, onGitH
     SyncErrorKind.OTHER -> "Sync didn't finish."
 }
 
+/** Why a project just opened from its file has no cards yet, and what to do about it. [error] is
+ * the failed pull's own text: when nothing plainer is known, it's shown, as trying again may not
+ * help. */
+fun cardsNotFetchedText(error: String?): String = when (error?.let(::syncErrorKind)) {
+    SyncErrorKind.OFFLINE -> "The project is open to you, but this phone couldn't connect to fetch its cards. Try again when it's back online."
+    SyncErrorKind.AUTH, SyncErrorKind.NOT_FOUND ->
+        "The project is open to you, but GitHub didn't let Holder fetch its cards. Access that was just given can take a moment. Try again shortly."
+    SyncErrorKind.OTHER, null ->
+        "The project is open to you, but its cards couldn't be fetched." +
+            (error?.let { " Holder was told: ${it.replace(Regex("""^git_\w+ failed \(rc=-?\d+\): """), "")}." } ?: "")
+}
+
+/** Whether a project's cards are still only on its Git server: opened here from its file, and
+ * never fetched. It isn't an empty project, however empty it looks. */
+fun cardsNotHereYet(status: GitSyncStatus?): Boolean =
+    status != null && status.lastPullAt == null && status.lastPullStatus == "failed"
+
 /** Whether the remote refused, or can't be seen: signing in, or being let in again, is what helps.
  * Never when the phone is offline. */
 val SyncErrorKind.isRefusal: Boolean
@@ -137,7 +154,7 @@ fun projectActivity(
     fun ago(at: Long) = timeAgo(at, nowSeconds, zone, short = true)
     val edited = when {
         cardCount == null -> null
-        cardCount == 0 && lastCardChangeAt == null -> "No cards yet"
+        cardCount == 0 && lastCardChangeAt == null -> if (cardsNotHereYet(status)) "Cards not here yet" else "No cards yet"
         // A project whose cards are all in the trash has none, but was edited.
         else -> listOfNotNull(
             if (cardCount == 0) "No cards" else if (cardCount == 1) "1 card" else "$cardCount cards",

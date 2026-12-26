@@ -3067,6 +3067,13 @@ TEST_CASE("holderctl new and append capture cards in Home by default", "[holderc
 
   const std::string long_title(96, 'A');
   const auto long_new_out = xdg_root / "long-new.out";
+  // Asking how it works makes no card.
+  const auto help_out = xdg_root / "new-help.out";
+  for (const std::string asked : {"--help", "-h"}) {
+    REQUIRE(run_command(bin + " new " + asked + " > \"" + help_out.string() + "\"") == 0);
+    REQUIRE(read_text(help_out).starts_with("Usage: holderctl new <text>"));
+  }
+
   REQUIRE(run_command(bin + " new " + long_title + " > \"" + long_new_out.string() + "\"") == 0);
   const auto long_card_id = created_card_id_from_output(read_text(long_new_out));
   REQUIRE(long_card_id.size() == 8);

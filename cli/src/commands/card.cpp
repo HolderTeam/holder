@@ -451,6 +451,12 @@ int command_edit(const holder::core::Paths& paths, int argc, char* argv[]) {
 
 int command_new(const holder::core::Paths& paths, int argc, char* argv[]) {
   std::string content = join_args(2, argc, argv);
+  // Alone it can only be a question; within other text it's part of the card.
+  if (content == "--help" || content == "-h") {
+    std::cout << "Usage: holderctl new <text>  OR  <command> | holderctl new\n\n"
+                 "Creates a card in the current project, which 'holderctl use <project>' sets.\n";
+    return 0;
+  }
   if (content.empty()) {
     content = read_stdin_all();
   }
