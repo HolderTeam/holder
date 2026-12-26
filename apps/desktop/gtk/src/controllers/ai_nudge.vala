@@ -60,9 +60,11 @@ public class AiNudgeController : Object {
         }
 
         // Through the editor, so text not saved yet is kept and changes made elsewhere are merged.
-        owner.editor_text_merged(replace_card_title_line(owner.editor_text.get_text(), title));
+        var retitled = replace_card_title_line(owner.editor_text.get_text(), title);
+        owner.editor_text_merged(retitled);
         yield owner.save_before_navigation();
-        if (card.title != title) {
+        // A long title is saved shortened.
+        if (card.title != TextUtils.title_from_content(retitled)) {
             // The save reported why, and is tried again.
             debug_log_requested("TITLE_SUGGESTION_APPLY_ERROR not saved");
             return;

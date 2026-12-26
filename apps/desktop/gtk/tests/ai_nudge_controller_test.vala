@@ -399,6 +399,22 @@ private void test_apply_title_suggestion_keeps_text_not_saved_yet() {
     assert(harness.editor_text.value == "# New title\n\nBody and more");
 }
 
+private void test_apply_title_suggestion_dismisses_a_long_title() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api);
+    select_project_and_card(harness);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1));
+    // Over the 80 bytes a saved title can have.
+    var title = "Сравнение способов хранения заметок на телефоне";
+
+    run_apply_title(new HolderLinux.AiNudgeController(harness.controller), "n1", "c1", title);
+
+    assert(api.update_card_calls == 1);
+    assert(api.last_updated_content.has_prefix("# " + title));
+    assert(harness.controller.get_current_card().title != title);
+    assert(api.dismiss_ai_nudge_calls == 1);
+}
+
 private void test_apply_title_suggestion_reports_update_error() {
     var api = new MainControllerFakeApi();
     api.fail_update_card = true;
@@ -507,6 +523,10 @@ int main(string[] args) {
     Test.add_func(
         "/ai_nudge/apply_title_suggestion_keeps_text_not_saved_yet",
         test_apply_title_suggestion_keeps_text_not_saved_yet
+    );
+    Test.add_func(
+        "/ai_nudge/apply_title_suggestion_dismisses_a_long_title",
+        test_apply_title_suggestion_dismisses_a_long_title
     );
     Test.add_func(
         "/ai_nudge/apply_title_suggestion_reports_update_error",
