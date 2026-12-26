@@ -158,7 +158,7 @@ fun GitSyncScreen(
             GitHubConnection.statusFlow.value.isSignedIn
         ) {
             // Whatever it comes to, the sync says whether the project can be reached.
-            GitHubConnection.joinRepository(context, githubOwnerRepo.first, githubOwnerRepo.second, invitationId = null)
+            GitHubConnection.joinRepository(context, githubOwnerRepo.first, githubOwnerRepo.second)
         }
         return syncNowOutput(HolderNative.gitSyncNow(project.projectId))
     }

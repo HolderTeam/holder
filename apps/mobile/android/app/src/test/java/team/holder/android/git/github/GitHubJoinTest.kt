@@ -28,36 +28,36 @@ class GitHubJoinTest {
         override suspend fun myInvitations(): GitHubResult<List<MyInvitation>> = GitHubResult.Success(listed)
     }
 
-    private fun join(fake: Fake, invitationId: Long? = null) = runBlocking { GitHubJoin.join(fake, "alice/family", invitationId) }
+    private fun join(fake: Fake) = runBlocking { GitHubJoin.join(fake, "alice/family") }
     private fun outcome(outcome: JoinOutcome) = GitHubResult.Success(outcome)
     private fun mine(id: Long, expired: Boolean = false, repository: String = "Alice/Family") = MyInvitation(repository, id, expired)
 
     @Test
-    fun `the invitation the file names is accepted, with nothing to look up`() {
-        val fake = Fake(open = mutableSetOf(7))
-        assertEquals(outcome(JoinOutcome.Joined), join(fake, 7))
-        assertEquals(listOf(7L), fake.accepted)
-    }
-
-    @Test
-    fun `without one in the file, their own for this repository is found, past an old one`() {
+    fun `their own invitation for this repository is accepted, past an old one and another project's`() {
         val fake = Fake(open = mutableSetOf(8, 9), listed = listOf(mine(6, expired = true), mine(9, repository = "alice/other"), mine(8)))
         assertEquals(outcome(JoinOutcome.Joined), join(fake))
         assertEquals(listOf(8L), fake.accepted)
     }
 
     @Test
+    fun `an invitation to another project is left alone, and doesn't count as joining this one`() {
+        val fake = Fake(open = mutableSetOf(9), listed = listOf(mine(9, repository = "alice/other")))
+        assertEquals(outcome(JoinOutcome.NotInvited), join(fake))
+        assertTrue(fake.accepted.isEmpty())
+    }
+
+    @Test
     fun `someone who can already push accepts nothing`() {
-        val fake = Fake(access = RepositoryAccess.Write, open = mutableSetOf(7))
-        assertEquals(outcome(JoinOutcome.AlreadyIn), join(fake, 7))
+        val fake = Fake(access = RepositoryAccess.Write, open = mutableSetOf(7), listed = listOf(mine(7)))
+        assertEquals(outcome(JoinOutcome.AlreadyIn), join(fake))
         assertTrue(fake.accepted.isEmpty())
         // Accepted a moment ago on GitHub, or on another device.
-        assertEquals(outcome(JoinOutcome.AlreadyIn), join(Fake(afterRefusal = RepositoryAccess.Write), 7))
+        assertEquals(outcome(JoinOutcome.AlreadyIn), join(Fake(listed = listOf(mine(7)), afterRefusal = RepositoryAccess.Write)))
     }
 
     @Test
     fun `a file meant for someone else, an old invitation and none are told apart`() {
-        assertEquals(outcome(JoinOutcome.NotInvited), join(Fake(), 7))
+        assertEquals(outcome(JoinOutcome.NotInvited), join(Fake()))
         assertEquals(outcome(JoinOutcome.InvitationExpired), join(Fake(listed = listOf(mine(6, expired = true)))))
         // A repository anyone can read still brings its cards.
         assertEquals(outcome(JoinOutcome.ReadOnly), join(Fake(access = RepositoryAccess.Read)))
@@ -72,8 +72,7 @@ class GitHubJoinTest {
             override suspend fun accept(invitationId: Long) = failure
             override suspend fun myInvitations() = failure
         }
-        assertEquals(failure, runBlocking { GitHubJoin.join(steps, "alice/family", 7) })
-        assertEquals(failure, runBlocking { GitHubJoin.join(steps, "alice/family", null) })
+        assertEquals(failure, runBlocking { GitHubJoin.join(steps, "alice/family") })
     }
 
     private fun answering(code: Int, body: String, seen: MutableList<String> = mutableListOf()) = OkHttpClient.Builder().addInterceptor { chain ->

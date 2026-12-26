@@ -168,10 +168,9 @@ object GitHubConnection {
         return (invited as? GitHubResult.Success)?.value?.firstOrNull { it.login.equals(login, ignoreCase = true) }?.invitationId
     }
 
-    /** Joins [owner]/[repo], a project someone shared, as the account signed in. [invitationId] is
-     * the one the project's file names, if it does. Needs no installation of Holder's app: the
-     * owner's covers the repository. */
-    suspend fun joinRepository(context: Context, owner: String, repo: String, invitationId: Long?): GitHubResult<JoinOutcome> {
+    /** Joins [owner]/[repo], a project someone shared, as the account signed in. Needs no
+     * installation of Holder's app: the owner's covers the repository. */
+    suspend fun joinRepository(context: Context, owner: String, repo: String): GitHubResult<JoinOutcome> {
         val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
         suspend fun <T> ask(request: (accessToken: String) -> GitHubResult<T>) =
             GitHubConnectionCoordinator.withAccessToken(context, authority) { request(it) }
@@ -180,7 +179,7 @@ object GitHubConnection {
             override suspend fun accept(invitationId: Long) = ask { GitHubApi.acceptInvitation(githubApiHttpClient, it, invitationId) }
             override suspend fun myInvitations() = ask { GitHubApi.myInvitations(githubApiHttpClient, it) }
         }
-        return GitHubJoin.join(steps, "$owner/$repo", invitationId)
+        return GitHubJoin.join(steps, "$owner/$repo")
     }
 
     /** The login of the account signed in, as GitHub last gave it; null when signed out. */

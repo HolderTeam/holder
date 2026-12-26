@@ -20,8 +20,9 @@ enum class JoinOutcome {
     val canFetch: Boolean get() = this == Joined || this == AlreadyIn || this == ReadOnly
 }
 
-/** Joins a project someone shared: accepts the signed-in account's invitation to its repository,
- * the one named in the project's file or else its own for that repository. */
+/** Joins a project someone shared: accepts the signed-in account's invitation to its repository.
+ * It's found among the account's own, never taken from the project's file: a file could name an
+ * invitation to another repository, and accepting that one wouldn't open this project. */
 internal object GitHubJoin {
     /** What joining asks of GitHub, one repository's worth; a test stands in its own. */
     interface Steps {
@@ -30,21 +31,17 @@ internal object GitHubJoin {
         suspend fun myInvitations(): GitHubResult<List<MyInvitation>>
     }
 
-    suspend fun join(steps: Steps, repository: String, invitationId: Long?): GitHubResult<JoinOutcome> {
+    suspend fun join(steps: Steps, repository: String): GitHubResult<JoinOutcome> {
         val access = steps.access().orReturn { return it }
         if (access.canPush) return GitHubResult.Success(JoinOutcome.AlreadyIn)
         // Someone who can only read it, such as a public one, may have been invited to do more.
-        if (invitationId != null) {
-            if (steps.accept(invitationId).orReturn { return it }) return GitHubResult.Success(JoinOutcome.Joined)
-            // Accepted meanwhile, on GitHub or on another device.
-            if (steps.access().orReturn { return it }.canPush) return GitHubResult.Success(JoinOutcome.AlreadyIn)
-        }
         // One that can still be accepted, if there's also an old one.
         val mine = steps.myInvitations().orReturn { return it }
             .filter { it.repository.equals(repository, ignoreCase = true) }
             .minByOrNull { it.expired }
         if (mine != null && !mine.expired) {
             if (steps.accept(mine.id).orReturn { return it }) return GitHubResult.Success(JoinOutcome.Joined)
+            // Accepted meanwhile, on GitHub or on another device.
             val now = steps.access().orReturn { return it }
             return GitHubResult.Success(if (now.canPush) JoinOutcome.AlreadyIn else JoinOutcome.NotInvited)
         }

@@ -1,60 +1,47 @@
 package team.holder.android.git.github
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Covers parseGitHubOwnerRepo in isolation -- both remote URL shapes it needs to recognize
- * (see its own doc comment for why there are two: GitHub's own `ssh_url` convention vs.
- * GitSyncScreen's hand-typed `ssh://` placeholder shape), and that everything else stays a
- * clean "not GitHub, use the manual path" null rather than a false match or a crash. */
+/** The same addresses as Core's own test of `github_repository` (GitHubAccount_test.cpp). */
 class GitHubRemoteUrlTest {
     @Test
-    fun parseGitHubOwnerRepo_recognizesScpStyleWithDotGit() {
-        assertEquals("zeth" to "holder-abc123", parseGitHubOwnerRepo("git@github.com:zeth/holder-abc123.git"))
+    fun `a GitHub repository is recognised in a project's remote`() {
+        for (remote in listOf(
+            "git@github.com:alice/notes.git",
+            "git@github.com:alice/notes",
+            "git@github.com:alice/notes.git/",
+            "ssh://git@github.com/alice/notes.git",
+            "ssh://git@github.com/alice/notes",
+            "ssh://git@ssh.github.com:443/alice/notes.git",
+            "https://github.com/alice/notes",
+            "https://alice@github.com/alice/notes.git",
+            "https://alice:token@GitHub.com:443/alice/notes.git",
+            "SSH://git@GitHub.com:22/alice/notes.git",
+            "org-1@github.com:alice/notes.git",
+        )) assertEquals(remote, "alice" to "notes", parseGitHubOwnerRepo(remote))
     }
 
     @Test
-    fun parseGitHubOwnerRepo_recognizesScpStyleWithoutDotGit() {
-        assertEquals("zeth" to "holder-abc123", parseGitHubOwnerRepo("git@github.com:zeth/holder-abc123"))
-    }
-
-    @Test
-    fun parseGitHubOwnerRepo_recognizesFullSshUrlStyle() {
-        assertEquals(
-            "zeth" to "holder-abc123",
-            parseGitHubOwnerRepo("ssh://git@github.com/zeth/holder-abc123.git"),
-        )
-    }
-
-    @Test
-    fun parseGitHubOwnerRepo_recognizesFullSshUrlStyleWithoutDotGit() {
-        assertEquals(
-            "zeth" to "holder-abc123",
-            parseGitHubOwnerRepo("ssh://git@github.com/zeth/holder-abc123"),
-        )
-    }
-
-    @Test
-    fun parseGitHubOwnerRepo_toleratesATrailingSlash() {
-        assertEquals("zeth" to "holder-abc123", parseGitHubOwnerRepo("git@github.com:zeth/holder-abc123.git/"))
-    }
-
-    @Test
-    fun parseGitHubOwnerRepo_returnsNullForANonGitHubHost() {
-        assertNull(parseGitHubOwnerRepo("git@gitlab.com:zeth/holder-abc123.git"))
-        assertNull(parseGitHubOwnerRepo("ssh://git@example.com/zeth/holder-abc123.git"))
-    }
-
-    @Test
-    fun parseGitHubOwnerRepo_returnsNullForAnHttpsRemote() {
-        assertNull(parseGitHubOwnerRepo("https://github.com/zeth/holder-abc123.git"))
-    }
-
-    @Test
-    fun parseGitHubOwnerRepo_returnsNullForGarbage() {
-        assertNull(parseGitHubOwnerRepo(""))
-        assertNull(parseGitHubOwnerRepo("not a url at all"))
-        assertNull(parseGitHubOwnerRepo("git@github.com"))
+    fun `any other host, and anything that isn't an address, is not GitHub`() {
+        for (remote in listOf(
+            "",
+            "not a url at all",
+            "git@github.com",
+            "/srv/git/notes",
+            "git@gitlab.com:alice/notes.git",
+            "ssh://git@example.com/alice/notes.git",
+            "http://github.com/alice/notes",
+            "https://github.com.example/alice/notes",
+            "https://github.com@example.com/alice/notes",
+            "https://github.com:8443/alice/notes",
+            "git@example.com:github.com/notes",
+            "/srv/git@github.com:alice/notes",
+            "file:///github.com/alice/notes",
+            "https://example.com/github.com/alice/notes",
+            "git@github.com:notes",
+            "git@github.com:alice/team/notes",
+            "git@github.com:alice/..",
+        )) assertEquals(remote, null, parseGitHubOwnerRepo(remote))
     }
 }

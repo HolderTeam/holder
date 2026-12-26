@@ -1,17 +1,26 @@
 package team.holder.android.git.github
 
-private val SCP_STYLE = Regex("""^git@github\.com:([^/]+)/(.+?)(\.git)?/?$""")
-private val SSH_URL_STYLE = Regex("""^ssh://git@github\.com/([^/]+)/(.+?)(\.git)?/?$""")
+private val REMOTE = Regex("""^(?:([A-Za-z]+)://)?(?:[^/]*@)?([^/@]+?)$""")
+private val NAME = Regex("""[A-Za-z0-9._-]+""")
 
-/** Recognizes a GitHub SSH remote URL in either shape it might arrive in -- GitHub's own
- * `ssh_url` convention (`git@github.com:owner/repo.git`, scp-like, what
- * [GitHubConnection.ensureProjectRepo] itself produces) or the fully-qualified form
- * `GitSyncScreen`'s own placeholder shows (`ssh://git@github.com/owner/repo.git`, what a
- * hand-typed remote is more likely to use) -- and extracts `owner`/`repo` if it's a
- * github.com host. Returns null for anything else: a non-GitHub host, a malformed URL, an
- * HTTPS remote. Used wherever a project's
- * remote may be on GitHub, to reach it as the account signed in. */
+/** The owner and repository a Git remote on GitHub names; null for any other host, and for
+ * anything that isn't an address. Reads the same forms as Core's `github_repository`, so a project
+ * that one device can sync and share isn't a stranger to another: `git@github.com:owner/repo.git`,
+ * which Holder itself makes, and `ssh://` and `https://` addresses typed by hand. */
 fun parseGitHubOwnerRepo(remoteUrl: String): Pair<String, String>? {
-    val match = SCP_STYLE.matchEntire(remoteUrl) ?: SSH_URL_STYLE.matchEntire(remoteUrl) ?: return null
-    return match.groupValues[1] to match.groupValues[2]
+    val hasScheme = "://" in remoteUrl
+    val hostStart = if (hasScheme) remoteUrl.indexOf("://") + 3 else 0
+    val hostEnd = remoteUrl.indexOf(if (hasScheme) '/' else ':', hostStart)
+    if (hostEnd < 0) return null
+    val (scheme, host) = REMOTE.matchEntire(remoteUrl.substring(0, hostEnd))?.destructured ?: return null
+    val onGitHub = when (scheme.lowercase()) {
+        "" -> host.lowercase() == "github.com"
+        "ssh" -> host.lowercase() in setOf("github.com", "github.com:22", "ssh.github.com:443")
+        "https" -> host.lowercase() in setOf("github.com", "github.com:443")
+        else -> false
+    }
+    if (!onGitHub) return null
+    val parts = remoteUrl.substring(hostEnd + 1).removeSuffix("/").removeSuffix(".git").split('/')
+    if (parts.size != 2 || parts.any { !NAME.matches(it) || it == "." || it == ".." }) return null
+    return parts[0] to parts[1]
 }

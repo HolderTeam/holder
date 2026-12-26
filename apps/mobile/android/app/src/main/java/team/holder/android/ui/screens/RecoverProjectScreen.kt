@@ -130,8 +130,6 @@ fun RecoverProjectScreen(
     // Non-null only while the one-time "sync your existing projects?" offer is showing --
     // see GitHubBackfill.checkAndMarkOfferedOnce, called from joinAndPull below.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
-    // The invitation the imported file named, to accept once signed in.
-    var invitationId by remember { mutableStateOf<Long?>(null) }
     val chooseKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         when (val opened = runCatching { readSmallTextFile(context, uri) }.getOrNull()?.let(OpenedFile::of)) {
@@ -208,7 +206,7 @@ fun RecoverProjectScreen(
             if (status is GitHubStatus.Connected) {
                 GitHubBackfill.checkAndMarkOfferedOnce(context).let { if (it.isNotEmpty()) backfillCandidates = it }
             }
-            when (val joined = GitHubConnection.joinRepository(context, owner, repo, invitationId)) {
+            when (val joined = GitHubConnection.joinRepository(context, owner, repo)) {
                 is GitHubResult.Failure -> if (run == githubRun) githubError = githubErrorMessage(joined.error)
                 is GitHubResult.Success -> {
                     if (run != githubRun) return
@@ -317,7 +315,6 @@ fun RecoverProjectScreen(
                         githubOwnerRepo = null
                         githubStatus = null
                         githubError = null
-                        invitationId = OpenedFile.invitationIn(token)
                         scope.launch {
                             runCatching {
                                 withContext(Dispatchers.IO) {

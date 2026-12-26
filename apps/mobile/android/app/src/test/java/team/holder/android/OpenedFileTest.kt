@@ -1,5 +1,6 @@
 package team.holder.android
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -26,14 +27,11 @@ class OpenedFileTest {
     fun aFileNamesTheInvitationOfWhoeverItsFor_besideItsOwnContents() {
         val file = message("recovery.key", """{"cipher": {"name": "aes-256-gcm"}}""")
         val named = OpenedFile.withInvitation(file, 314159265)
-        assertEquals(314159265L, OpenedFile.invitationIn(named))
+        assertEquals(314159265L, JSONObject(named).getJSONObject("payload").getLong("github_invitation_id"))
         assertTrue(OpenedFile.of(named) is OpenedFile.RecoveryKey)
         assertTrue(named.contains("aes-256-gcm"))
         // Someone who can already push has none to accept.
         assertEquals(file, OpenedFile.withInvitation(file, null))
-        for (none in listOf(file, "not json", message("recovery.key", """{"github_invitation_id": "7"}"""), message("recovery.key", """{"github_invitation_id": 0}"""))) {
-            assertEquals(none, null, OpenedFile.invitationIn(none))
-        }
     }
 
     @Test

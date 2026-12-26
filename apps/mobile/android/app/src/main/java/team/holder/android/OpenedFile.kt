@@ -75,13 +75,6 @@ sealed interface OpenedFile {
             return message.toString()
         }
 
-        /** The invitation [text], a project's file, names; null when it names none. */
-        fun invitationIn(text: String): Long? = try {
-            (JSONObject(text.trim()).optJSONObject("payload")?.opt(INVITATION) as? Number)?.toLong()?.takeIf { it > 0 }
-        } catch (_: JSONException) {
-            null
-        }
-
         /** Whether [text], a recovery key message, is a plain project's file, which needs no password. */
         fun isPlainProjectFile(text: String): Boolean = try {
             JSONObject(text.trim()).optJSONObject("payload")?.has("plain_project") == true
