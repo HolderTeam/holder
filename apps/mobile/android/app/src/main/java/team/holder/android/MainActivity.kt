@@ -1120,6 +1120,7 @@ private fun HolderNavHost(
                 },
                 onAllProjects = { navController.navigate("projects") },
                 onNewProject = { navController.navigate("projects?create=true") },
+                onSyncClick = { navController.navigate("projects/$projectId/git-sync") },
             )
         }
         composable("projects/{projectId}/calendar") { backStackEntry ->

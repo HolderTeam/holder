@@ -173,7 +173,7 @@ fun RecoverProjectScreen(
                 .onFailure { pullError = it.message ?: it::class.java.simpleName }
             if (pullStatus == "succeeded") return
         }
-        githubError = "The project is open to you, but its cards couldn't be fetched. Try again in a moment."
+        githubError = cardsNotFetchedText(pullError)
     }
 
     /** Takes someone from the imported file to its cards: signs in when [connect] is set (a tap on
