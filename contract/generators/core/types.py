@@ -147,7 +147,7 @@ class CoreTypes:
         self.abi = CAbi(contract)
         self.outputs: list[Instance] = []
         self.inputs: list[Instance] = []
-        # Records that appear in lists, in either direction (the C header declares their list
+        # Records and tagged unions that appear in lists, in either direction (the C header declares their list
         # types), and in inputs and in outputs separately, so the glue converts a list only the
         # way it travels: a record can be an input alone and an output in a list.
         self.listed: set[Instance] = set()
@@ -216,9 +216,13 @@ class CoreTypes:
                 raise Unsupported("a map without a name of its own")
             self.maps[alias] = ref
         elif isinstance(ref, ListType):
-            items = self.resolve(ref.items).type
-            if isinstance(items, NamedType | ParameterType):
-                listed = self.instance(items, bindings)
+            items = self.resolve(ref.items)
+            listed = None
+            if isinstance(items.type, NamedType | ParameterType):
+                listed = self.instance(items.type, bindings)
+            elif isinstance(items.type, UnionType) and items.type.discriminator and items.alias:
+                listed = Instance(items.alias)
+            if listed is not None:
                 self.listed.add(listed)
                 (self.listed_inputs if into is self.inputs else self.listed_outputs).add(listed)
             self.collect(ref.items, into, bindings)

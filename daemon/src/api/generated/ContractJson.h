@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, language, links, locations, maintenance, messages, milestones, pagination,
-// planning, projects, recovery, resources, runtime, search, text, titles, trash) by compiler. Do
-// not edit; change the contract, then run make -C contract update.
+// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
+// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
+// compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The JSON codec for the contract's types, for the daemon's generated routes.
 #pragma once
