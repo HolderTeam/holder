@@ -5751,6 +5751,289 @@
       }
     },
     {
+      "name": "keep_both_card_versions",
+      "description": "Save a card's new text and keep the version it replaces as a separate card.\n\nFor an editor whose text clashes with a change made elsewhere: update_card refuses it with Conflict, and this\nsaves it without losing the other version. The version replaced becomes a new card, the last of the card's\nsiblings, titled \"<title> (conflicted copy)\", with that version's text, tags, links and milestones. It is a\nconflict copy like those a sync makes, so compare_conflict_copy and the operations beside it work on it.\n\nBoth cards are written as one change in the project's history. When the card is no longer at replaced_revision\nnothing is written and the error is Conflict: get the card again to see which version would now be replaced.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "card_id": {
+            "$ref": "#/$defs/CardId"
+          },
+          "version": {
+            "$ref": "#/$defs/CardVersionToKeep"
+          }
+        },
+        "required": [
+          "card_id",
+          "version"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardVersionToKeep": {
+            "properties": {
+              "replaced_revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "The revision the new text replaces, which is kept as a separate card."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Title",
+                "description": "The card's new title. Left out, the title stays as it is."
+              },
+              "content": {
+                "type": "string",
+                "title": "Content",
+                "description": "The card's new body, which can be empty."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "replaced_revision",
+              "content"
+            ],
+            "title": "CardVersionToKeep",
+            "description": "New text for a card, and the version of the card it replaces."
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/KeptCardVersions"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "KeptCardVersions": {
+            "properties": {
+              "card": {
+                "$ref": "#/$defs/Card",
+                "description": "The card, with the new text."
+              },
+              "copy_card": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Card"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A new card holding the version that was replaced; null when the new text is what the card already had."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card",
+              "copy_card"
+            ],
+            "title": "KeptCardVersions",
+            "description": "A card's two versions, each now a card."
+          },
+          "Card": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project the card belongs to."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card's title."
+              },
+              "rel_path": {
+                "type": "string",
+                "title": "Rel Path",
+                "description": "The card's file, relative to the project's root."
+              },
+              "parent_card_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CardId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The card's parent; null for a root card."
+              },
+              "sort_key": {
+                "type": "number",
+                "format": "double",
+                "title": "Sort Key",
+                "description": "The card's place among its siblings; lower comes first."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the card was created."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the card was last changed."
+              },
+              "deleted_at": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Deleted At",
+                "description": "When the card was moved to the trash; null when it is not in the trash."
+              },
+              "content": {
+                "type": "string",
+                "title": "Content",
+                "description": "The card's body."
+              },
+              "revision": {
+                "$ref": "#/$defs/CardRevision",
+                "description": "Which saved state of the card this is. Send it as base_revision when changing the title or content."
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "title": "Tags",
+                "description": "The card's normalized tags: those Holder keeps with the card, and those written in its content."
+              },
+              "tag_occurrences": {
+                "items": {
+                  "$ref": "#/$defs/TagOccurrence"
+                },
+                "type": "array",
+                "title": "Tag Occurrences",
+                "description": "Each tag written in the content, in order."
+              },
+              "removable_tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "title": "Removable Tags",
+                "description": "The tags remove_card_tag would take off the card: those not written in its content. A tag written in the\ncontent stays until the content is edited."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "project_id",
+              "title",
+              "rel_path",
+              "parent_card_id",
+              "sort_key",
+              "created_at",
+              "updated_at",
+              "deleted_at",
+              "content",
+              "revision",
+              "tags",
+              "tag_occurrences",
+              "removable_tags"
+            ],
+            "title": "Card",
+            "description": "A card, with its content and tags."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "CardRevision": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 40
+          },
+          "TagOccurrence": {
+            "properties": {
+              "tag": {
+                "type": "string",
+                "title": "Tag",
+                "description": "The normalized tag."
+              },
+              "byte_start": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Byte Start",
+                "description": "Inclusive byte offset of the leading # in the content."
+              },
+              "byte_end": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Byte End",
+                "description": "Exclusive byte offset after the tag's name."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "tag",
+              "byte_start",
+              "byte_end"
+            ],
+            "title": "TagOccurrence",
+            "description": "A tag written in a card's content."
+          }
+        }
+      }
+    },
+    {
       "name": "list_asset_extractions",
       "description": "Read saved extractions for an asset, most recently updated first.\n\nUses the project's saved documents, so the asset bytes need not be available on this device.\nAn asset with no saved results returns an empty list. A project that does not exist is not found.",
       "annotations": {

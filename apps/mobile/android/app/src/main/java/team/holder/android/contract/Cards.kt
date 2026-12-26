@@ -215,6 +215,14 @@ data class CardListItem(
     val revision: String? = null,
 )
 
+/** A card's two versions, each now a card. */
+data class KeptCardVersions(
+    /** The card, with the new text. */
+    val card: Card,
+    /** A new card holding the version that was replaced; null when the new text is what the card already had. */
+    val copyCard: Card? = null,
+)
+
 /** A tag and how many of a project's live cards carry it. */
 data class TagCount(
     /** The tag, normalized: in lower case. */
@@ -279,6 +287,16 @@ data class CardUpdate(
     val baseRevision: String? = null,
     /** Replace the title and content whatever they are now, losing any change made since they were read. Not with base_revision. */
     val overwrite: Boolean = false,
+)
+
+/** New text for a card, and the version of the card it replaces. */
+data class CardVersionToKeep(
+    /** The revision the new text replaces, which is kept as a separate card. */
+    val replacedRevision: String,
+    /** The card's new title. Left out, the title stays as it is. */
+    val title: String? = null,
+    /** The card's new body, which can be empty. */
+    val content: String,
 )
 
 /** Where to move a card, relative to another card or among its siblings. */
@@ -415,6 +433,23 @@ object Cards {
         cardId: String,
         update: CardUpdate,
     ): Card
+
+    /**
+     * Save a card's new text and keep the version it replaces as a separate card.
+     * For an editor whose text clashes with a change made elsewhere: update_card refuses it with Conflict, and this
+     * saves it without losing the other version. The version replaced becomes a new card, the last of the card's
+     * siblings, titled "<title> (conflicted copy)", with that version's text, tags, links and milestones. It is a
+     * conflict copy like those a sync makes, so compare_conflict_copy and the operations beside it work on it.
+     *
+     * Both cards are written as one change in the project's history. When the card is no longer at replaced_revision
+     * nothing is written and the error is Conflict: get the card again to see which version would now be replaced.
+     */
+    external fun keepBothCardVersions(
+        contextHandle: Long,
+        projectId: String,
+        cardId: String,
+        version: CardVersionToKeep,
+    ): KeptCardVersions
 
     /**
      * Move a card to the trash.

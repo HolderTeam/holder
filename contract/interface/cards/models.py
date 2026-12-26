@@ -192,6 +192,26 @@ CardUpdate = Card.update_record(
 )
 
 
+class CardVersionToKeep(Record):
+    """New text for a card, and the version of the card it replaces."""
+
+    replaced_revision: CardRevision
+    """The revision the new text replaces, which is kept as a separate card."""
+    title: Annotated[str, Field(min_length=1)] | MISSING = MISSING
+    """The card's new title. Left out, the title stays as it is."""
+    content: str
+    """The card's new body, which can be empty."""
+
+
+class KeptCardVersions(Record):
+    """A card's two versions, each now a card."""
+
+    card: Card
+    """The card, with the new text."""
+    copy_card: Card | None
+    """A new card holding the version that was replaced; null when the new text is what the card already had."""
+
+
 class CardMove(Record):
     """Where to move a card, relative to another card or among its siblings."""
 

@@ -14,6 +14,7 @@
 #include "card/CardStore.h"
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
+#include "git/RepoLocks.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
 
@@ -23,6 +24,8 @@
 #include <chrono>
 #include <iterator>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <utility>
@@ -217,6 +220,22 @@ Card read_back(holder::card::CardStore& store, const std::string& card_id) {
   return full_card(store, *card);
 }
 
+// Keeps a project's cards as they are from a save until its reply is read back, so the reply can't
+// be a later edit.
+class ProjectHold {
+ public:
+  ProjectHold(holder_context& context, const std::string& project_id) {
+    const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+    if (!project) throw NotFound("project not found: " + project_id);
+    mutex_ = holder::git::repo_mutex_for(project->root_path);
+    lock_ = std::unique_lock(*mutex_);
+  }
+
+ private:
+  std::shared_ptr<std::recursive_mutex> mutex_;
+  std::unique_lock<std::recursive_mutex> lock_;
+};
+
 // A placement core refuses, as the contract's error kinds. A target or parent in another project is
 // one that is not found.
 [[noreturn]] void placement_failed(const holder::card::CardPlacementError& error) {
@@ -251,6 +270,7 @@ Card update(
     const std::string& card_id,
     const CardUpdate& update
 ) {
+  const ProjectHold hold(context, project_id);
   auto store = card_store(context);
   const auto card = live_card(store, project_id, card_id);
   const bool rewrite = update.title || update.content;
@@ -285,6 +305,29 @@ Card update(
     placement_failed(error);
   }
   return read_back(store, card_id);
+}
+
+KeptCardVersions keep_both(
+    holder_context& context,
+    const std::string& project_id,
+    const std::string& card_id,
+    const CardVersionToKeep& version
+) {
+  const ProjectHold hold(context, project_id);
+  auto store = card_store(context);
+  live_card(store, project_id, card_id);
+  const auto kept = store.keep_both(
+      project_id,
+      card_id,
+      version.replaced_revision,
+      version.title,
+      version.content,
+      now_epoch_seconds()
+  );
+  if (!kept.found) throw NotFound("card not found: " + card_id);
+  KeptCardVersions out{read_back(store, card_id), std::nullopt};
+  if (kept.copy_id) out.copy_card = read_back(store, *kept.copy_id);
+  return out;
 }
 
 Card trash(
@@ -499,6 +542,17 @@ Card update_card(
 ) {
   return with_contract_errors([&] {
     return holder::contract::update(context, project_id, card_id, update);
+  });
+}
+
+KeptCardVersions keep_both_card_versions(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id,
+    const CardVersionToKeep& version
+) {
+  return with_contract_errors([&] {
+    return keep_both(context, project_id, card_id, version);
   });
 }
 

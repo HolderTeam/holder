@@ -210,6 +210,7 @@ set(HOLDER_CORE_SOURCES
   src/card/CardReferenceResolver.cpp
   src/card/CardRepo.cpp
   src/card/CardStore.cpp
+  src/card/ConflictCopy.cpp
   src/card/LinkKindCatalog.cpp
   src/card/LinkRepo.cpp
   src/card/LinkMutation.cpp
