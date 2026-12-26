@@ -626,7 +626,7 @@ def test_recovery_snapshot_round_trip(daemon, tmp_path):
             (copied,) = workspace.card_operations.list_cards(copy_id)["items"]
             assert copied["card_id"] != source["card_id"]
             changed = workspace.card_operations.update_card(
-                copy_id, copied["card_id"], {"content": "Edited offline", "base_revision": copied["revision"]}
+                copy_id, copied["card_id"], {"content": "Edited offline", "overwrite": True}
             )
             assert changed["content"] == "Edited offline"
         assert session.card_operations.get_card(source_id, source["card_id"])["content"] == "Live body"
@@ -665,7 +665,7 @@ def test_copy_large_live_project_uses_captured_snapshot(
                 assert response.headers["cache-control"] == "no-store"
                 changed = raw.patch(
                     f"/projects/{source_id}/cards/{root['card_id']}",
-                    json={"content": "New live body"},
+                    json={"content": "New live body", "overwrite": True},
                 )
                 assert changed.status_code == 200
                 create_card(raw, source_id, "added after capture")
@@ -1023,6 +1023,19 @@ def test_project_and_card_objects_work_after_backend_selection(shared_card_sessi
         assert child.content == "Fresh fruit"
         content = "Fresh fruit and pears, see #orchard."
         assert child.update(title=None, content=content) is child
+        child.update(content="Milk\n\nFlour\n\nEggs\n")
+        first, second = project.cards.get(child.id), project.cards.get(child.id)
+        listed = next(iter(project.cards.with_content()))
+        assert listed._revision == project.cards.get(listed.id)._revision
+        first.update(content="Milk\n\nFlour\n\nEggs and butter\n")
+        second.update(content="Oat milk\n\nFlour\n\nEggs\n")
+        assert second.content == "Oat milk\n\nFlour\n\nEggs and butter\n"
+        first.refresh().update(content="Rice milk\n\nFlour\n")
+        with pytest.raises(APIError) as clash:
+            second.update(content="Soya milk\n\nFlour\n")
+        assert clash.value.status == 409
+        assert project.cards.get(child.id).content == "Rice milk\n\nFlour\n"
+        child.refresh().update(content=content)
         fetched = project.cards.get(child.id)
         assert (fetched.title, fetched.content, fetched.parent_card_id) == (
             "Findings", content, parent.id,
