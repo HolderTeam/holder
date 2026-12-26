@@ -344,6 +344,28 @@ std::string reason_cut_short(const std::string& provider_kind, const nlohmann::j
   return {};
 }
 
+// Where a model that declines a request explains why, apart from its reply text.
+std::optional<std::string> parse_refusal(
+    const std::string& provider_kind,
+    const nlohmann::json& parsed
+) {
+  std::string text;
+  if (provider_kind == "generic_chat") {
+    const auto choices = parsed.value("choices", nlohmann::json::array());
+    if (choices.is_array() && !choices.empty()) {
+      text = string_member(choices.front().value("message", nlohmann::json::object()), "refusal");
+    }
+  } else if (provider_kind == "generic_responses") {
+    for (const auto& item : parsed.value("output", nlohmann::json::array())) {
+      if (string_member(item, "type") != "message") continue;
+      for (const auto& part : item.value("content", nlohmann::json::array())) {
+        if (string_member(part, "type") == "refusal") text += string_member(part, "refusal");
+      }
+    }
+  }
+  return text.empty() ? std::nullopt : std::optional<std::string>(text);
+}
+
 std::mutex g_run_cloud_model_override_mu;
 CloudModelRunnerOverride g_run_cloud_model_override;
 std::mutex g_cloud_transport_post_override_mu;
@@ -405,6 +427,11 @@ CloudResponseParse parse_cloud_response(
       text = parse_mechatropic_messages_text(parsed);
     }
     out.cut_short = reason_cut_short(provider_kind, parsed);
+    if (!text.has_value()) {
+      text = parse_refusal(provider_kind, parsed);
+      // Callers must be able to tell it from an answer: it is no summary of a thread, for one.
+      if (text.has_value()) out.cut_short = "filtered";
+    }
     if (text.has_value()) {
       out.text = std::move(text);
       return out;

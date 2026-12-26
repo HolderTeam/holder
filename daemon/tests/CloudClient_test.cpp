@@ -555,3 +555,22 @@ TEST_CASE("CloudClient says when and why a reply was cut short", "[cloud_client]
   CHECK(refused.error_code == "response_incomplete");
   CHECK(refused.cut_short == "filtered");
 }
+
+TEST_CASE("CloudClient shows a model's explanation for declining a request", "[cloud_client]") {
+  const std::pair<const char*, const char*> cases[] = {
+      {"generic_responses",
+       R"({"status":"completed","output":[{"type":"reasoning","summary":[]},
+           {"type":"message","content":[{"type":"refusal","refusal":"I can't help with that."}]}]})"
+      },
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"stop",
+           "message":{"content":null,"refusal":"I can't help with that."}}]})"},
+  };
+  for (const auto& [kind, body] : cases) {
+    CAPTURE(kind);
+    const auto parsed = holder::api::support::parse_cloud_response(kind, 200, body);
+    CHECK(parsed.text == std::optional<std::string>("I can't help with that."));
+    CHECK(parsed.cut_short == "filtered");
+    CHECK(parsed.error_code.empty());
+  }
+}
