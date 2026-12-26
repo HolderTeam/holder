@@ -143,3 +143,64 @@ def test_merge_text_keeps_an_editor_s_typing(transport, card):
     if isinstance(transport, Http):
         body = json.dumps({"base": "a\0", "mine": "a", "theirs": "a"}).encode()
         assert transport.daemon.request("POST", "/text/merge", body)[0] == 400
+
+
+def commits(card):
+    return int(subprocess.run(["git", "-C", str(card.root), "rev-list", "--count", "HEAD"], capture_output=True,
+                              text=True, check=True).stdout)
+
+
+def test_keeping_both_saves_the_new_text_and_a_copy_of_the_old(transport, card):
+    where = {"project_id": card.read()["project_id"], "card_id": card.read()["card_id"]}
+    transport.call("add_card_tag", **where, tag="shopping")
+    transport.call("add_card_milestone", **where, milestone={"kind": "due", "dates": [
+        {"role": "at", "date": "2027-01-02"}]})
+    theirs = card.save(card.start, content="Rice milk\n\nFlour\n\nEggs\n", title="Food")
+    mine = "Oat milk\n\nFlour\n\nEggs\n"
+    assert card.refused(card.start, content=mine) == "Conflict"
+
+    before = commits(card)
+    kept = transport.call("keep_both_card_versions", **where,
+                          version={"replaced_revision": theirs["revision"], "content": mine})
+    assert commits(card) == before + 1
+    assert kept["card"] == card.read()
+    assert (kept["card"]["title"], kept["card"]["content"]) == ("Food", mine)
+    copy = kept["copy_card"]
+    assert copy == transport.call("get_card", project_id=where["project_id"], card_id=copy["card_id"])
+    assert (copy["title"], copy["content"], copy["tags"]) == ("Food (conflicted copy)", theirs["content"], ["shopping"])
+    milestones = transport.call("list_card_milestones", project_id=where["project_id"], card_id=copy["card_id"])
+    assert [milestone["dates"][0]["date"] for milestone in milestones] == ["2027-01-02"]
+
+    # It is settled like a copy a sync made.
+    pair = transport.call("compare_conflict_copy", project_id=where["project_id"], copy_id=copy["card_id"])
+    assert (pair["original"], pair["copy_card"]) == (kept["card"], copy)
+
+
+def test_keeping_both_replaces_only_the_version_it_names(transport, card):
+    where = {"project_id": card.read()["project_id"], "card_id": card.read()["card_id"]}
+
+    def keep(revision, **version):
+        return transport.call("keep_both_card_versions", **where, version={"replaced_revision": revision, **version})
+
+    seen = card.save(card.start, content="Rice milk\n")
+    # The card moves on again, in Holder or outside it, after the editor read it.
+    card.save(seen["revision"], content="Soya milk\n")
+    for revision in (card.start, seen["revision"], "0" * 40):
+        before = card.path.read_bytes(), commits(card)
+        with pytest.raises(OperationError) as error:
+            keep(revision, content="Oat milk\n")
+        assert error.value.kind == "Conflict"
+        assert (card.path.read_bytes(), commits(card)) == before
+
+    card.path.write_text(card.path.read_text(encoding="utf-8").replace("Soya", "Goat"), encoding="utf-8")
+    kept = keep(card.read()["revision"], content="Oat milk\n", title="Mine")
+    assert (kept["card"]["title"], kept["card"]["content"]) == ("Mine", "Oat milk\n")
+    assert (kept["copy_card"]["title"], kept["copy_card"]["content"]) == ("List (conflicted copy)", "Goat milk\n")
+
+
+def test_keeping_both_of_the_same_text_keeps_one(transport, card):
+    before = commits(card)
+    kept = transport.call("keep_both_card_versions", project_id=card.read()["project_id"],
+                          card_id=card.read()["card_id"], version={"replaced_revision": card.start, "content": LIST})
+    assert kept == {"card": card.read(), "copy_card": None}
+    assert commits(card) == before

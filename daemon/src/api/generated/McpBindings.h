@@ -168,9 +168,9 @@ inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
          name == "attach_card_resource" || name == "create_card" || name == "create_resource" ||
          name == "create_translation" || name == "delete_project_trash_item" ||
-         name == "delete_resource" || name == "detach_card_resource" || name == "move_card" ||
-         name == "remove_card_link" || name == "remove_card_milestone" ||
-         name == "remove_card_tag" || name == "restore_card" ||
+         name == "delete_resource" || name == "detach_card_resource" ||
+         name == "keep_both_card_versions" || name == "move_card" || name == "remove_card_link" ||
+         name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
          name == "restore_card_history_snapshot" || name == "restore_resource_history_snapshot" ||
          name == "trash_card" || name == "update_card" || name == "update_card_milestone" ||
          name == "update_resource";
@@ -949,6 +949,41 @@ inline nlohmann::json invoke_tool(
              context,
              std::move(project_id),
              std::move(resource_id)
+         ))}
+    };
+  }
+  if (name == "keep_both_card_versions") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "card_id" && it.key() != "version")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("card_id")) throw std::invalid_argument("card_id is required");
+    auto card_id = check_text(
+        decode_field<std::string>(arguments.at("card_id"), "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("version")) throw std::invalid_argument("version is required");
+    auto version = codec<holder::contract::CardVersionToKeep>::decode(arguments.at("version"));
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::keep_both_card_versions(
+             context,
+             std::move(project_id),
+             std::move(card_id),
+             version
          ))}
     };
   }

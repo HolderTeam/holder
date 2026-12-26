@@ -158,6 +158,7 @@ from .card_reference_resolve_request_scope import CardReferenceResolveRequestSco
 from .card_response import CardResponse
 from .card_summary import CardSummary
 from .card_update import CardUpdate
+from .card_version_to_keep import CardVersionToKeep
 from .caste_info import CasteInfo
 from .caste_info_name import CasteInfoName
 from .caste_recommended_model import CasteRecommendedModel
@@ -284,6 +285,8 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .kept_card_versions import KeptCardVersions
+from .kept_card_versions_response import KeptCardVersionsResponse
 from .keyphrase import Keyphrase
 from .keyphrase_request import KeyphraseRequest
 from .keyphrases import Keyphrases
@@ -628,6 +631,7 @@ __all__ = (
     "CardResponse",
     "CardSummary",
     "CardUpdate",
+    "CardVersionToKeep",
     "CasteInfo",
     "CasteInfoName",
     "CasteRecommendedModel",
@@ -744,6 +748,8 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "KeptCardVersions",
+    "KeptCardVersionsResponse",
     "Keyphrase",
     "KeyphraseRequest",
     "Keyphrases",
