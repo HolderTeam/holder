@@ -170,6 +170,9 @@ std::optional<std::string> classify_error_from_body(
     int status,
     const std::string& response_body
 ) {
+  // OpenRouter answers 403 when moderation, a guardrail or a spending limit blocks a request, which
+  // a new key would not fix.
+  if (status == 403 && provider_kind == "generic_chat") return std::string("request_refused");
   if (status == 401 || status == 403) return std::string("auth_failed");
   if (status == 408 || status == 504) return std::string("provider_timeout");
   if (status >= 500) return std::string("provider_unavailable");
@@ -641,7 +644,8 @@ bool cloud_error_is_for_account(const std::string& error_code) {
 }
 
 bool cloud_error_may_pass(const std::string& error_code) {
-  return !cloud_error_is_for_account(error_code) && error_code != "response_incomplete";
+  return !cloud_error_is_for_account(error_code) && error_code != "response_incomplete" &&
+         error_code != "request_refused";
 }
 
 void set_run_cloud_model_override_for_tests(CloudModelRunnerOverride fn) {
