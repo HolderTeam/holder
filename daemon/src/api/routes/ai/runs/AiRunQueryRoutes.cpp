@@ -19,6 +19,20 @@
 #include <vector>
 
 namespace holder::api::routes::ai::runs {
+namespace {
+
+// A string that the run saved with its result, such as error_code.
+std::optional<std::string> stored_result(const holder::model::AiRun& run, const char* key) {
+  if (!run.policy_trace_json) return std::nullopt;
+  const auto trace = nlohmann::json::parse(*run.policy_trace_json, nullptr, false);
+  const auto path = nlohmann::json::json_pointer("/result") / key;
+  if (!trace.is_object() || !trace.contains(path) || !trace.at(path).is_string()) {
+    return std::nullopt;
+  }
+  return trace.at(path).get<std::string>();
+}
+
+} // namespace
 
 api_runtime::host_value get_ai_runs_run_id_events_stream(
     holder::platform::Db& db,
@@ -47,6 +61,8 @@ api_runtime::host_value get_ai_runs_run_id_events_stream(
   if (!stored && (run->status == "completed" || run->status == "failed")) {
     AiRunEventData terminal{.run_id = run_id};
     if (run->error) terminal.error = *run->error;
+    if (const auto code = stored_result(*run, "error_code")) terminal.error_code = *code;
+    if (const auto cut_short = stored_result(*run, "cut_short")) terminal.cut_short = *cut_short;
     if (run->chosen_model) {
       terminal.model_ref = *run->chosen_model;
       const auto parsed = holder::llm::parse_runner_model_ref(*run->chosen_model);

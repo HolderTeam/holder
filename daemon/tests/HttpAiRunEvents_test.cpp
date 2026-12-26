@@ -314,6 +314,7 @@ TEST_CASE("HTTP ai run events streams terminal status", "[http]") {
   run.prompt = "hello";
   run.status = "completed";
   run.chosen_model = "auto-local::fake-echo";
+  run.policy_trace_json = R"({"result":{"cut_short":"length"}})";
   run.created_at = 1;
   run.updated_at = 2;
   repo.create(run);
@@ -347,6 +348,7 @@ TEST_CASE("HTTP ai run events streams terminal status", "[http]") {
   REQUIRE(res.body.find("\"runner_id\":\"auto-local\"") != std::string::npos);
   REQUIRE(res.body.find("\"model_ref\":\"auto-local::fake-echo\"") != std::string::npos);
   REQUIRE(res.body.find("\"model\":\"fake-echo\"") != std::string::npos);
+  CHECK(res.body.find("\"cut_short\":\"length\"") != std::string::npos);
   CHECK(res.body.find("\"error\"") == std::string::npos);
 
   std::raise(SIGTERM);
@@ -372,6 +374,7 @@ TEST_CASE("HTTP ai run events streams terminal failed status with error", "[http
   run.prompt = "hello";
   run.status = "failed";
   run.error = "boom";
+  run.policy_trace_json = R"({"result":{"error_code":"quota_exceeded"}})";
   run.created_at = 1;
   run.updated_at = 2;
   repo.create(run);
@@ -402,6 +405,7 @@ TEST_CASE("HTTP ai run events streams terminal failed status with error", "[http
   REQUIRE(res.content_type.find("text/event-stream") != std::string::npos);
   REQUIRE(res.body.find("event: failed") != std::string::npos);
   REQUIRE(res.body.find("\"error\":\"boom\"") != std::string::npos);
+  CHECK(res.body.find("\"error_code\":\"quota_exceeded\"") != std::string::npos);
 
   std::raise(SIGTERM);
   server_thread.join();

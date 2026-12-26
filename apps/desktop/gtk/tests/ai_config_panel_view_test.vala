@@ -532,7 +532,8 @@ private void test_provider_fallback_rendering_and_empty_key_validation() {
         true,
         false,
         "",
-        ""
+        "",
+        "Something to know first"
     ));
 
     var view = new HolderLinux.AiConfigPanelView();
@@ -543,6 +544,7 @@ private void test_provider_fallback_rendering_and_empty_key_validation() {
     assert(text.contains("anthropic"));
     assert(text.contains("Configured: no"));
     assert(find_entry_with_placeholder(view.widget, "Paste API key") != null);
+    assert(text.contains("Something to know first"));
 
     string error_details = "";
     view.error_reported.connect((title, details) => {

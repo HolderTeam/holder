@@ -88,6 +88,16 @@ class RunOutput {
       );
     }
     finished_ = event_ == "done";
+    const auto cut_short = json_string(data, "cut_short");
+    if (finished_ && !as_json_ && !cut_short.empty()) {
+      std::cerr << "\nWarning: this reply was cut short: " << cut_short_reason(cut_short) << '\n';
+    }
+  }
+
+  static std::string_view cut_short_reason(std::string_view reason) {
+    if (reason == "length") return "it reached the length limit.";
+    if (reason == "filtered") return "the service's content filter stopped it.";
+    return "the service stopped before finishing it.";
   }
 
   const bool as_json_;

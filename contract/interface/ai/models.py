@@ -153,6 +153,8 @@ class AiRunEventData(OpenRecord):
     """On router_result: the candidate models, best first."""
     partial: bool | None | MISSING = MISSING
     """On a local fallback: whether the failed model had already streamed some output."""
+    cut_short: str | None | MISSING = MISSING
+    """On done: why the service stopped before the reply was finished. length, filtered or other."""
 
 
 class AiRunCreateRequest(OpenRecord):
@@ -232,7 +234,7 @@ class AiMessage(OpenRecord):
     prompt_hash: str | None
     """The prompt hash."""
     meta_json: str | None
-    """The meta json."""
+    """A JSON object of further details. cut_short says why the service stopped before the reply was finished: length, filtered or other."""
 
 
 class AiMessageCreateResponseData(OpenRecord):

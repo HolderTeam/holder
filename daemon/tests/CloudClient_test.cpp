@@ -14,6 +14,25 @@ TEST_CASE("CloudClient parses chocolatefactory response", "[cloud_client]") {
   REQUIRE(parsed.error_code.empty());
 }
 
+TEST_CASE("CloudClient leaves a model's thoughts out of its reply", "[cloud_client]") {
+  const auto answered = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"candidates":[{"finishReason":"STOP","content":{"parts":[
+          {"text":"The user wants a greeting.","thought":true},{"text":"Hello!"}]}}]})"
+  );
+  REQUIRE(answered.text == "Hello!");
+
+  const auto only_thoughts = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[
+          {"text":"A lighthouse. Long story.","thought":true}]}}]})"
+  );
+  CHECK_FALSE(only_thoughts.text.has_value());
+  CHECK(only_thoughts.error_code == "response_incomplete");
+}
+
 TEST_CASE("CloudClient parses generic chat response", "[cloud_client]") {
   const std::string body = R"({"choices":[{"message":{"content":"chat answer"}}]})";
   const auto parsed = holder::api::support::parse_cloud_response("generic_chat", 200, body);
@@ -277,7 +296,7 @@ TEST_CASE(
   const auto out =
       holder::api::support::run_cloud_model(provider, model, "k a+b/c", "prompt", &error);
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("transport_error: invalid https base_url") != std::string::npos);
+  REQUIRE(error == "Could not reach the service. Check the internet connection.");
 }
 
 TEST_CASE("CloudClient run_cloud_model rejects https base with empty host", "[cloud_client]") {
@@ -295,7 +314,7 @@ TEST_CASE("CloudClient run_cloud_model rejects https base with empty host", "[cl
   std::string error;
   const auto out = holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error);
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("transport_error: invalid https base_url") != std::string::npos);
+  REQUIRE(error == "Could not reach the service. Check the internet connection.");
 }
 
 TEST_CASE(
@@ -317,7 +336,7 @@ TEST_CASE(
   std::string error;
   const auto out = holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error);
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("transport_error: invalid https base_url") != std::string::npos);
+  REQUIRE(error == "Could not reach the service. Check the internet connection.");
 }
 
 TEST_CASE(
@@ -338,7 +357,7 @@ TEST_CASE(
   std::string error;
   const auto out = holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error);
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("transport_error:") != std::string::npos);
+  REQUIRE(error == "Could not reach the service. Check the internet connection.");
 }
 
 TEST_CASE("CloudClient run_cloud_model reaches https parse with host only", "[cloud_client]") {
@@ -356,7 +375,7 @@ TEST_CASE("CloudClient run_cloud_model reaches https parse with host only", "[cl
   std::string error;
   const auto out = holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error);
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("transport_error:") != std::string::npos);
+  REQUIRE(error == "Could not reach the service. Check the internet connection.");
 }
 
 TEST_CASE(
@@ -377,7 +396,7 @@ TEST_CASE(
   std::string error;
   const auto out = holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error);
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("transport_error: invalid https base_url") != std::string::npos);
+  REQUIRE(error == "Could not reach the service. Check the internet connection.");
 }
 
 TEST_CASE(
@@ -452,5 +471,209 @@ TEST_CASE(
   holder::api::support::clear_cloud_transport_post_override_for_tests();
 
   REQUIRE_FALSE(out.has_value());
-  REQUIRE(error.find("rate_limited:") != std::string::npos);
+  REQUIRE(
+      error == "The service is limiting requests for this API key. Try again in a minute. "
+               "It said: too many requests"
+  );
+}
+
+TEST_CASE("CloudClient says when and why a reply was cut short", "[cloud_client]") {
+  struct Case {
+    const char* kind;
+    const char* body;
+    const char* cut_short;
+  };
+  const Case cases[] = {
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[
+           {"type":"message","content":[{"type":"output_text","text":"half"}]}]})",
+       "length"},
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output_text":"half"})",
+       "filtered"},
+      {"generic_responses",
+       R"({"status":"incomplete","incomplete_details":null,"output_text":"half"})",
+       "other"},
+      {"generic_responses",
+       R"({"status":"completed","incomplete_details":null,"output_text":"half"})",
+       ""},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"length","message":{"content":"half"}}]})",
+       "length"},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"content_filter","message":{"content":"half"}}]})",
+       "filtered"},
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"error","message":{"content":"half"}}]})",
+       "other"},
+      {"generic_chat", R"({"choices":[{"finish_reason":"stop","message":{"content":"half"}}]})", ""
+      },
+      {"mechatropic_messages",
+       R"({"stop_reason":"max_tokens","content":[{"type":"text","text":"half"}]})",
+       "length"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"model_context_window_exceeded","content":[{"type":"text","text":"half"}]})",
+       "length"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"refusal","content":[{"type":"text","text":"half"}]})",
+       "filtered"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"end_turn","content":[{"type":"text","text":"half"}]})",
+       ""},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"half"}]}}]})",
+       "length"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"SAFETY","content":{"parts":[{"text":"half"}]}}]})",
+       "filtered"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"OTHER","content":{"parts":[{"text":"half"}]}}]})",
+       "other"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"half"}]}}]})",
+       ""},
+  };
+  for (const auto& item : cases) {
+    CAPTURE(item.kind, item.body);
+    const auto parsed = holder::api::support::parse_cloud_response(item.kind, 200, item.body);
+    REQUIRE(parsed.text == "half");
+    CHECK(parsed.cut_short == item.cut_short);
+  }
+
+  // A reasoning model can use its whole allowance before it writes anything.
+  const auto silent = holder::api::support::parse_cloud_response(
+      "generic_responses",
+      200,
+      R"({"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[]})"
+  );
+  CHECK_FALSE(silent.text.has_value());
+  CHECK(silent.error_code == "response_incomplete");
+
+  const auto refused = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}})"
+  );
+  CHECK_FALSE(refused.text.has_value());
+  CHECK(refused.error_code == "response_incomplete");
+  CHECK(refused.cut_short == "filtered");
+}
+
+TEST_CASE("CloudClient shows a model's explanation for declining a request", "[cloud_client]") {
+  const std::pair<const char*, const char*> cases[] = {
+      {"generic_responses",
+       R"({"status":"completed","output":[{"type":"reasoning","summary":[]},
+           {"type":"message","content":[{"type":"refusal","refusal":"I can't help with that."}]}]})"
+      },
+      {"generic_chat",
+       R"({"choices":[{"finish_reason":"stop",
+           "message":{"content":null,"refusal":"I can't help with that."}}]})"},
+  };
+  for (const auto& [kind, body] : cases) {
+    CAPTURE(kind);
+    const auto parsed = holder::api::support::parse_cloud_response(kind, 200, body);
+    CHECK(parsed.text == std::optional<std::string>("I can't help with that."));
+    CHECK(parsed.cut_short == "filtered");
+    CHECK(parsed.error_code.empty());
+  }
+}
+
+TEST_CASE("CloudClient explains a failure in plain words", "[cloud_client]") {
+  struct Case {
+    const char* kind;
+    int status;
+    std::string body;
+    const char* code;
+    std::string error;
+    bool may_pass;
+  };
+  const Case cases[] = {
+      {"generic_responses",
+       429,
+       R"({"error":{"code":"credit_balance_exhausted","type":"insufficient_quota",
+           "message":"You have no credits remaining."}})",
+       "quota_exceeded",
+       "This API key's account has no credit left. It said: You have no credits remaining.",
+       false},
+      {"generic_chat",
+       402,
+       R"({"error":{"code":402,"message":"Insufficient credits."}})",
+       "quota_exceeded",
+       "This API key's account has no credit left. It said: Insufficient credits.",
+       false},
+      {"generic_chat",
+       403,
+       R"({"error":{"code":403,"message":"Your input was flagged by moderation"}})",
+       "request_refused",
+       "The service refused the request. It said: Your input was flagged by moderation",
+       false},
+      {"generic_responses",
+       401,
+       R"({"error":{"message":"Incorrect\nkey."}})",
+       "auth_failed",
+       "The service did not accept this API key. It said: Incorrect key.",
+       false},
+      {"chocolatefactory_generative_language",
+       400,
+       R"({"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}})",
+       "auth_failed",
+       "The service did not accept this API key. It said: API key not valid. Please pass a valid "
+       "API key.",
+       false},
+      {"chocolatefactory_generative_language",
+       503,
+       R"({"error":{"code":503,"message":"This model is experiencing high demand."}})",
+       "provider_unavailable",
+       "The service is busy or unavailable. Try again in a minute.",
+       true},
+      {"chocolatefactory_generative_language",
+       404,
+       "<html>",
+       "model_unavailable",
+       "The service does not offer this model.",
+       true},
+      {"mechatropic_messages",
+       400,
+       R"({"error":{"message":")" + std::string(299, 'x') + "\u00e9\u00e9" + R"("}})",
+       "provider_error",
+       "The service refused the request. It said: " + std::string(299, 'x') + "...",
+       true},
+      {"generic_chat",
+       200,
+       R"({"choices":[{"finish_reason":"length","message":{"content":""}}]})",
+       "response_incomplete",
+       "The reply reached its length limit before any text.",
+       false},
+  };
+  for (const auto& item : cases) {
+    CAPTURE(item.kind, item.body);
+    holder::api::support::CloudProviderConfig provider;
+    provider.kind = item.kind;
+    provider.auth_type = "header_key";
+    provider.base_url = "https://example.com";
+    holder::api::support::CloudModelConfig model;
+    model.endpoint = "/run";
+    holder::api::support::set_cloud_transport_post_override_for_tests(
+        [&](const std::string&,
+            const std::string&,
+            const std::vector<std::pair<std::string, std::string>>&,
+            const std::string&,
+            int* out_status,
+            std::string* out_body,
+            std::string*) {
+          *out_status = item.status;
+          *out_body = item.body;
+          return true;
+        }
+    );
+    std::string error;
+    holder::api::support::CloudCallInfo info;
+    const auto out =
+        holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error, &info);
+    holder::api::support::clear_cloud_transport_post_override_for_tests();
+    CHECK_FALSE(out.has_value());
+    CHECK(info.error_code == item.code);
+    CHECK(error == item.error);
+    CHECK(holder::api::support::cloud_error_may_pass(info.error_code) == item.may_pass);
+  }
 }
