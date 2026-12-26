@@ -637,6 +637,37 @@ def test_update_sends_only_what_changes_and_refreshes_after_write():
             card.update(content=None)
 
 
+def test_title_update_of_a_listed_card_refuses_a_title_changed_elsewhere():
+    writes = []
+    title = "Card 0"
+
+    def respond(request):
+        if "/cards" not in request.url.path:
+            return ok(project_payload())
+        if request.method == "PATCH":
+            writes.append(json.loads(request.content))
+        elif request.url.path.endswith("/cards"):
+            return ok({"items": [card_payload()], "next_cursor": None})
+        return ok({**card_payload(content=True), "title": title})
+
+    with holder_for(respond) as h:
+        card = next(iter(h.projects.get("p-0").cards))
+        title = "Renamed elsewhere"
+        with pytest.raises(APIError) as clash:
+            card.update(title=card.title + "!")
+        assert clash.value.status == 409
+        assert writes == []
+        # Read again, the new title is there to build on.
+        card.refresh().update(title=card.title + "!")
+        assert writes == [
+            {
+                "title": "Renamed elsewhere!",
+                "base_revision": "a" * 40,
+                "overwrite": False,
+            }
+        ]
+
+
 def test_content_only_update_preserves_omitted_title():
     def respond(request):
         if (

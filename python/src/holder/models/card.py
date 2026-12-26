@@ -23,7 +23,7 @@ from .._workspace_adapters import (
     write_card_update,
 )
 from ..collections import Collection
-from ..exceptions import AmbiguousCardReferenceError, ProtocolError
+from ..exceptions import AmbiguousCardReferenceError, APIError, ProtocolError
 from ..generated.api.default import post_card_references_resolve
 from ..generated.models import (
     CardReferenceResolveRequest,
@@ -394,8 +394,17 @@ class Card:
         if not isinstance(content, (str, Unset)):
             raise TypeError("content must be a string")
         # What is left out, or a None title, is kept.
-        # A card whose content was never read has no change of its own to compare from.
-        base = self._revision or self._project.cards.get(self.id)._revision
+        base = self._revision
+        if base is None:
+            # A listing gives the title without a revision, so it is compared here.
+            current = self._project.cards.get(self.id)
+            if isinstance(title, str) and current.title not in (self.title, title):
+                raise APIError(
+                    409,
+                    "conflict",
+                    f"the card's title was also changed elsewhere: {self.id}",
+                )
+            base = current._revision
         body = CardUpdateBody(
             title=UNSET if title is None else title,
             content=content,
