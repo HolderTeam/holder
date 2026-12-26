@@ -453,12 +453,19 @@ int run_daemon(int argc, char* argv[]) {
   );
   const auto bound = server.start();
 
-  holder::sync::ProjectSyncWorker sync_worker(paths.db_path(), {}, [&github_sharing] {
-    return holder::github::sign_in_credentials(
-        github_sharing.sign_in,
-        std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
-    );
-  });
+  holder::sync::ProjectSyncWorker sync_worker(
+      paths.db_path(),
+      {},
+      [&github_sharing] {
+        return holder::github::sign_in_credentials(
+            github_sharing.sign_in,
+            std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
+        );
+      },
+      [&server] {
+        return server.open_stream_count() > 0;
+      }
+  );
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE
     sync_worker.run(signals);
   });

@@ -27,6 +27,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,6 +47,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import java.io.File
@@ -607,6 +609,12 @@ private fun HolderNavHost(
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val shownEntry by navController.currentBackStackEntryAsState()
+    val shownProjectId = shownEntry?.arguments?.getString("projectId")
+    DisposableEffect(shownProjectId) {
+        GitSyncScheduler.shownProjectId = shownProjectId
+        onDispose { GitSyncScheduler.shownProjectId = null }
+    }
     // Read as the app opens, before the effects below handle and clear what's pending.
     val launchedWithRecoveryKey = remember { pendingRecoveryToken != null }
     val launchedWithSomewhereToGo = remember {

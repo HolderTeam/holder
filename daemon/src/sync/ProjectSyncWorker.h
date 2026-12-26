@@ -13,7 +13,14 @@ struct ProjectSyncWorkerIntervals {
   int push_interval_seconds = 1200;
   int pull_interval_seconds = 300;
   int poll_interval_seconds = 30;
+  // With changes waiting to be sent, so that people sharing a project see them soon.
+  int changes_push_interval_seconds = 30;
+  // While somebody has Holder open.
+  int open_pull_interval_seconds = 60;
 };
+
+// Whether an app is open on this daemon.
+using SomebodyHere = std::function<bool()>;
 
 // Makes the credentials for one GitOps. Without it, Git uses its default.
 using MakeCredentials = std::function<std::shared_ptr<holder::git::GitCredentialProvider>()>;
@@ -23,7 +30,8 @@ class ProjectSyncWorker {
   explicit ProjectSyncWorker(
       std::filesystem::path db_path,
       ProjectSyncWorkerIntervals intervals = {},
-      MakeCredentials make_credentials = {}
+      MakeCredentials make_credentials = {},
+      SomebodyHere somebody_here = {}
   );
 
   void run(const holder::core::SignalHandler& signals);
@@ -50,6 +58,9 @@ class ProjectSyncWorker {
   int push_interval_seconds_ = 1200;
   int pull_interval_seconds_ = 300;
   int poll_interval_seconds_ = 30;
+  int changes_push_interval_seconds_ = 30;
+  int open_pull_interval_seconds_ = 60;
+  SomebodyHere somebody_here_;
 };
 
 } // namespace holder::sync
