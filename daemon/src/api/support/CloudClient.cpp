@@ -308,6 +308,11 @@ std::string reason_cut_short(const std::string& provider_kind, const nlohmann::j
   if (!parsed.is_object()) return {};
 
   if (provider_kind == "chocolatefactory_generative_language") {
+    // A refused prompt has no candidates.
+    const auto feedback = parsed.find("promptFeedback");
+    if (feedback != parsed.end() && !string_member(*feedback, "blockReason").empty()) {
+      return "filtered";
+    }
     const auto reason = string_member(first_of("candidates"), "finishReason");
     if (reason.empty() || reason == "STOP" || reason == "FINISH_REASON_UNSPECIFIED") return {};
     if (reason == "MAX_TOKENS") return "length";

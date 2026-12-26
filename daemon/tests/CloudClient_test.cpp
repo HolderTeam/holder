@@ -545,4 +545,13 @@ TEST_CASE("CloudClient says when and why a reply was cut short", "[cloud_client]
   );
   CHECK_FALSE(silent.text.has_value());
   CHECK(silent.error_code == "response_incomplete");
+
+  const auto refused = holder::api::support::parse_cloud_response(
+      "chocolatefactory_generative_language",
+      200,
+      R"({"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}})"
+  );
+  CHECK_FALSE(refused.text.has_value());
+  CHECK(refused.error_code == "response_incomplete");
+  CHECK(refused.cut_short == "filtered");
 }
