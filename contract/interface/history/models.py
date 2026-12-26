@@ -20,6 +20,9 @@ class HistoryAuthor(Record):
     """The author's name."""
     email: str
     """The author's email address."""
+    username: str | None
+    """Their username on the service the project syncs with, when the address is one it gives accounts to stand for
+    them, as GitHub and GitLab do; null otherwise."""
 
 
 class HistoryAffectedPath(Record):

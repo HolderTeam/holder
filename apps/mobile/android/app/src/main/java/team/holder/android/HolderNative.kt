@@ -285,6 +285,10 @@ data class HolderCardHistorySave(
     val message: String,
 )
 
+/** Who to show as an author: the name, and the username when it says something more. */
+internal fun authorLabel(name: String, username: String?): String =
+    if (username == null || username == name) name else "$name (@$username)"
+
 /** One row of card_id's history timeline: either a single structural event (creation, move,
  * trash, restore, merge...) or a burst of ordinary same-author saves grouped into one editing
  * session -- see HISTORY_TOOL_PLAN.md's grouping rules. [saves] is chronological, first grouped
@@ -1131,7 +1135,7 @@ object HolderNative {
                     lastOid = entry.lastOid,
                     parentOids = entry.parentOids,
                     visibleParentOids = entry.visibleParentOids,
-                    authorName = entry.author.name,
+                    authorName = authorLabel(entry.author.name, entry.author.username),
                     authorEmail = entry.author.email,
                     startedAt = entry.startedAt,
                     endedAt = entry.endedAt,

@@ -26,14 +26,33 @@ struct Project {
   git::GitRepo repo;
   int changes = 0;
 
+  // Without the settings of whoever runs the tests.
   Project() {
     git_libgit2_init();
+    for (const auto level :
+         {GIT_CONFIG_LEVEL_GLOBAL, GIT_CONFIG_LEVEL_XDG, GIT_CONFIG_LEVEL_SYSTEM})
+      REQUIRE(git_libgit2_opts(GIT_OPT_SET_SEARCH_PATH, level, (dir / "none").c_str()) == 0);
     repo.open_or_init(dir);
   }
   ~Project() {
+    for (const auto level :
+         {GIT_CONFIG_LEVEL_GLOBAL, GIT_CONFIG_LEVEL_XDG, GIT_CONFIG_LEVEL_SYSTEM})
+      git_libgit2_opts(GIT_OPT_SET_SEARCH_PATH, level, nullptr);
     git_libgit2_shutdown();
     std::error_code ignored;
     std::filesystem::remove_all(dir, ignored);
+  }
+
+  // As `git config user.name` and `user.email` do.
+  void set_own(const char* name, const char* email) {
+    git_repository* raw = nullptr;
+    REQUIRE(git_repository_open(&raw, dir.string().c_str()) == 0);
+    git_config* config = nullptr;
+    REQUIRE(git_repository_config(&config, raw) == 0);
+    CHECK(git_config_set_string(config, "user.name", name) == 0);
+    CHECK(git_config_set_string(config, "user.email", email) == 0);
+    git_config_free(config);
+    git_repository_free(raw);
   }
 
   // Who made a change, as "name <email>".
@@ -98,4 +117,32 @@ TEST_CASE("A change is saved even when its author can't be told", "[git]") {
     return git::CommitAuthor{"", ""};
   });
   CHECK(project.change() == usual);
+}
+
+TEST_CASE("A name set in Git goes with the account's address", "[git]") {
+  Project project;
+  project.set_own("Alice Smith", "alice@example.com");
+  CHECK(project.change() == "Alice Smith <alice@example.com>");
+  const git::CommitAuthorScope scope([](const std::string&) {
+    return git::CommitAuthor{"alice", "2+alice@users.noreply.github.com"};
+  });
+  CHECK(project.change() == "Alice Smith <2+alice@users.noreply.github.com>");
+}
+
+TEST_CASE("Usernames are read from the addresses services give accounts", "[git]") {
+  CHECK(git::username_in("2+bob@users.noreply.github.com") == "bob");
+  CHECK(git::username_in("bob@users.noreply.github.com") == "bob");
+  CHECK(git::username_in("2-bob@users.noreply.github.com") == "2-bob");
+  CHECK(git::username_in("2-bob@users.noreply.gitlab.com") == "bob");
+  CHECK(git::username_in("bob@noreply.codeberg.org") == "bob");
+  for (const auto* other :
+       {"",
+        "bob",
+        "bob@example.com",
+        "holder@localhost",
+        "@noreply.example.com",
+        "2+@users.noreply.github.com"}) {
+    CAPTURE(other);
+    CHECK_FALSE(git::username_in(other));
+  }
 }

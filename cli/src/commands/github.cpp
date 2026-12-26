@@ -288,10 +288,11 @@ int uninvite(const holder::core::Paths& paths, const Options& options, const std
   throw CliError("not_found", "There's no invitation for " + who + ".");
 }
 
-// The account's ID, from the people on the project or the devices they left behind.
+// The account's ID, from the people on the project, the devices they left behind, or what the
+// project still lists as theirs.
 long long account_id_of(const Json& found, const std::string& login) {
   const auto wanted = lower_ascii(login);
-  for (const auto* list : {"members", "devices_still_syncing"})
+  for (const auto* list : {"members", "devices_still_syncing", "still_listed"})
     for (const auto& item : found.at(list))
       if (lower_ascii(json_string(item, "login")) == wanted && !item.at("account_id").is_null())
         return item.at("account_id").get<long long>();

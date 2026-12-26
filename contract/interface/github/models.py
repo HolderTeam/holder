@@ -131,6 +131,9 @@ class GitHubContributors(Record):
     devices_still_syncing: list[DeviceKeyOwner]
     """Devices with keys of their own, which can still sync although their person can't push any more. Removing that
     person stops them."""
+    still_listed: list[GitHubAccount]
+    """People who have no access any more, but whose devices the project itself still lists. Removing them again
+    finishes that."""
 
 
 class GitHubJoinResult(Record):
