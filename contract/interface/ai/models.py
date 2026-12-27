@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from authoring import MISSING, Field, Float64, Int64, JsonValue, OpenRecord
+from authoring import MISSING, Field, Float64, Int64, JsonValue, OpenRecord, Record
 
 
 class RunnerPullProgress(OpenRecord):
@@ -171,7 +171,7 @@ class AiRunCreateRequest(OpenRecord):
     cloud_auth: Literal["api_key", "plan"] | None | MISSING = MISSING
     """Use an API key by default. Plan usage requires explicitly selecting a supported cloud provider."""
     project_id: str | None | MISSING = MISSING
-    """The project id."""
+    """With an explicit cloud provider, the assistant may search and read relevant cards in this project and send results to that provider. Blocking cloud AI for the project prevents the entire cloud run."""
     thread_id: str | None | MISSING = MISSING
     """The thread id."""
     context: dict[str, JsonValue] | None | MISSING = MISSING
@@ -937,6 +937,24 @@ class AiThreadPatchResponse(OpenRecord):
     """The ok."""
     data: AiThreadPatchResponseData
     """The data."""
+
+
+class AiProjectAccessUpdate(Record):
+    """Set cloud AI access for a project on this device."""
+
+    project_id: str
+    """The project to protect or unblock."""
+    cloud_allowed: bool
+    """False blocks all cloud assistant runs in the project. Local access is unchanged."""
+
+
+class AiProjectAccessResponse(Record):
+    """Cloud AI restrictions on this device."""
+
+    ok: bool
+    """Whether the request succeeded."""
+    data: list[str]
+    """Project IDs where cloud AI is prohibited. Other projects allow explicit cloud runs."""
 
 
 class AiProviderSettingResponse(OpenRecord):

@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -47,12 +48,9 @@ std::string fnv1a_hex(const std::string& value) {
   return out.str();
 }
 
-std::string truncate_for_prompt(const std::string& text, std::size_t max_bytes) {
-  if (text.size() <= max_bytes) {
-    return text;
-  } // LCOV_EXCL_LINE
-  return text.substr(0, max_bytes);
-}
+// A nudge is cached for this version of the card. Allow a cold model to load
+// before settling on the built-in wording, as we do for thread titles.
+constexpr auto kNudgeTimeout = std::chrono::seconds(30);
 
 std::string join_titles(const std::vector<std::string>& titles) {
   std::ostringstream out;
@@ -112,7 +110,11 @@ std::vector<std::string> parse_title_suggestions(const std::string& generated) {
   std::istringstream lines(generated);
   std::string line;
   while (std::getline(lines, line) && out.size() < 3) {
-    add_unique_title(out, line);
+    // Some models emit one JSON array per line.
+    if (trim_copy(line).starts_with('['))
+      parse_json_array(line);
+    else
+      add_unique_title(out, line);
   }
   return out;
 }
@@ -130,21 +132,16 @@ std::vector<std::string> generate_card_titles(
   prompt << "- Do not include numbering, markdown, explanations, or quotes outside JSON.\n";
   prompt << "- Do not use Untitled.\n";
   prompt << "Current title: " << current_title << "\n";
-  prompt << "Card body:\n" << truncate_for_prompt(trim_copy(body), 1200) << "\n";
+  prompt << "Card body:\n" << utf8_prefix(trim_copy(body), 1200) << "\n";
 
-  std::string generated;
-  std::string error;
-  const bool ok = target.runner->stream_generate(
-      target.model_name,
+  const std::atomic<bool> stop{false};
+  const auto generated = target.runner->generate_local_suggestion(
       prompt.str(),
-      "{}",
-      [&](const std::string& chunk) {
-        generated += chunk;
-      },
-      &error
+      stop,
+      target.model_name,
+      kNudgeTimeout
   );
-  if (!ok) return {};
-  return parse_title_suggestions(generated);
+  return generated ? parse_title_suggestions(*generated) : std::vector<std::string>{};
 }
 
 std::string first_nonempty_line(const std::string& text) {
@@ -311,7 +308,7 @@ std::string card_excerpt_line(
     return "";
   }
   std::ostringstream out;
-  out << card.title << ": " << truncate_for_prompt(text, 180);
+  out << card.title << ": " << utf8_prefix(text, 180);
   return out.str();
 }
 
@@ -403,7 +400,7 @@ std::optional<std::string> latest_ai_thread_excerpt(
   for (std::size_t i = start; i < messages.size(); ++i) {
     const auto& message = messages[i];
     out << (message.role == "assistant" ? "Assistant" : "User") << ": "
-        << truncate_for_prompt(trim_copy(message.content), 220) << "\n";
+        << utf8_prefix(trim_copy(message.content), 220) << "\n";
   }
   return trim_copy(out.str());
 }
@@ -424,7 +421,7 @@ std::string build_nudge_context_summary(
     const auto body = load_card_body(db, input.project_id, card_id);
     const auto trimmed_body = body.has_value() ? trim_copy(*body) : std::string();
     if (!trimmed_body.empty()) {
-      out << "Current card body:\n" << truncate_for_prompt(trimmed_body, 700) << "\n";
+      out << "Current card body:\n" << utf8_prefix(trimmed_body, 700) << "\n";
     }
 
     const auto siblings = sibling_card_titles(db, input.project_id, card_id);
@@ -440,7 +437,7 @@ std::string build_nudge_context_summary(
         if (parent_body.has_value()) {
           const auto trimmed_parent_body = trim_copy(parent_body.value());
           if (!trimmed_parent_body.empty()) {
-            out << "Parent card excerpt: " << truncate_for_prompt(trimmed_parent_body, 220) << "\n";
+            out << "Parent card excerpt: " << utf8_prefix(trimmed_parent_body, 220) << "\n";
           }
         }
       }
@@ -736,22 +733,14 @@ std::string NudgeService::build_nudge_body_with_runner(const NudgeCandidateInput
   const auto target = pick_local_model_for_nudges();
   if (!target.has_value() || target->runner == nullptr) return deterministic;
 
-  std::string generated;
-  std::string error;
   const auto context_summary = build_nudge_context_summary(db_, input);
   const auto prompt = build_nudge_prompt(input, deterministic, context_summary);
-  const bool ok = target->runner->stream_generate(
-      target->model_name,
-      prompt,
-      "{}",
-      [&](const std::string& chunk) {
-        generated += chunk;
-      },
-      &error
-  );
-  if (!ok) return deterministic;
+  const std::atomic<bool> stop{false};
+  const auto generated =
+      target->runner->generate_local_suggestion(prompt, stop, target->model_name, kNudgeTimeout);
+  if (!generated) return deterministic;
 
-  auto trimmed = trim_copy(generated);
+  auto trimmed = trim_copy(*generated);
   if (trimmed.empty()) return deterministic;
   if (trimmed.size() > 240) return deterministic;
 

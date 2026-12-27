@@ -39,6 +39,11 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
             body.set_member_name("model");
             body.add_string_value(model);
         }
+        // A cloud assistant can fetch the open card if the question needs it.
+        if (AiRunTarget.is_cloud(runner_id ?? "")) {
+            context_card_title = null;
+            context_card_body = null;
+        }
         if (context_card_id != null || context_card_title != null || context_card_body != null) {
             body.set_member_name("context");
             body.begin_object();

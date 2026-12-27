@@ -4,6 +4,7 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "llm/ChatTurn.h"
 #include "llm/LocalModelRunner.h"
 
 #include <boost/asio.hpp>
@@ -113,6 +114,10 @@ class StubHttpServer {
           boost::beast::flat_buffer buffer;
           http::request<http::string_body> req;
           http::read(socket, buffer, req);
+          {
+            std::lock_guard<std::mutex> lock(mu_);
+            requests_.emplace_back(std::string(req.target()), req.body());
+          }
 
           if (spec.delay_ms > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(spec.delay_ms));
@@ -163,6 +168,11 @@ class StubHttpServer {
     });
   }
 
+  std::vector<std::pair<std::string, std::string>> requests() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return requests_;
+  }
+
   ~StubHttpServer() {
     if (thread_.joinable()) {
       thread_.join();
@@ -172,6 +182,7 @@ class StubHttpServer {
  private:
   uint16_t port_;
   std::vector<HttpResponseSpec> responses_;
+  std::vector<std::pair<std::string, std::string>> requests_;
   std::thread thread_;
   std::mutex mu_;
   std::condition_variable cv_;
@@ -385,7 +396,7 @@ TEST_CASE("LocalModelRunner retry non-fake reads version and tags from HTTP", "[
           HttpResponseSpec{200, R"({"version":"test-v1"})"},
           HttpResponseSpec{
               200,
-              R"({"models":[{"name":"m1","digest":"d1","size":42,"modified_at":"now"}]})"
+              R"({"models":[{"name":"m1","digest":"d1","size":42,"modified_at":"now"},{"name":"remote:cloud"},{"name":"alias","remote_model":"remote"}]})"
           },
       }
   );
@@ -404,6 +415,199 @@ TEST_CASE("LocalModelRunner retry non-fake reads version and tags from HTTP", "[
   REQUIRE(status.models[0].name == "m1");
   REQUIRE(status.models[0].digest == "d1");
   REQUIRE(status.models[0].size == 42);
+}
+
+TEST_CASE("Local tool calls survive fragmented chat streams and stay on device", "[llm]") {
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(
+      port,
+      {
+          {200, R"({"capabilities":["tools"],"model_info":{"general.architecture":"local"}})"},
+          {.body =
+               R"({"message":{"thinking":"look","content":"","tool_calls":[{"function":{"name":"search_cards","arguments":{"q":"beacon"}}}]},"done":true})",
+           .late_bytes = 32},
+          // A model with remote metadata must not get the results, even if the name is unchanged.
+          {200, R"({"capabilities":["tools"],"model_info":{},"remote_model":"other"})"},
+      }
+  );
+  server.start();
+  EnvGuard fake_env("HOLDER_MODEL_RUNNER_FAKE", "0");
+  EnvGuard host_env("HOLDER_MODEL_RUNNER_HOST", "127.0.0.1");
+  EnvGuard port_env("HOLDER_MODEL_RUNNER_PORT", std::to_string(port));
+  holder::llm::LocalModelRunner runner;
+  holder::llm::ChatTurn chat;
+  chat.messages = nlohmann::json::array({{{"role", "system"}}, {{"role", "user"}}});
+  std::string output;
+  auto on_chunk = [&](const auto& text) {
+    output += text;
+  };
+  std::string err;
+  REQUIRE(runner.stream_generate("model", "prompt", "", on_chunk, &err, &chat));
+  REQUIRE(output.empty());
+  REQUIRE(chat.thinking == "look");
+  CHECK(nlohmann::json::parse(server.requests().at(1).second).at("options").at("num_ctx") == 4096);
+  REQUIRE(chat.calls.size() == 1);
+  CHECK(chat.calls.at(0).at("function").at("arguments").at("q") == "beacon");
+  chat.messages.push_back({{"role", "tool"}, {"content", "private"}});
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", on_chunk, &err, &chat));
+  CHECK(err.find("no longer available") != std::string::npos);
+}
+
+TEST_CASE(
+    "Only the final local lookup request disables tools and thinking",
+    "[llm][project-lookups]"
+) {
+  using Json = nlohmann::json;
+  const auto port = reserve_loopback_port();
+  int context = 262144;
+  SECTION("Cap the allocation for a large model") {}
+  SECTION("Respect the smaller context of a local model") { context = 8192; }
+  const Json metadata{{"general.architecture", "local"}, {"local.context_length", context}};
+  const HttpResponseSpec installed{
+      200,
+      Json{{"capabilities", {"tools"}}, {"model_info", metadata}}.dump()
+  };
+  StubHttpServer server(
+      port,
+      {installed,
+       {200,
+        R"({"message":{"tool_calls":[{"function":{"name":"list_cards","arguments":{}}}]},"done":true})"
+       },
+       installed,
+       {200, R"({"message":{"content":"A partial answer"},"done":true})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.tools.push_back({{"type", "function"}, {"function", {{"name", "list_cards"}}}});
+  chat.messages.push_back({{"role", "system"}, {"content", "Look up relevant cards."}});
+  chat.messages.push_back({{"role", "user"}, {"content", "List the codes."}});
+  std::string answer;
+  auto collect = [&](const std::string& text) {
+    answer += text;
+  };
+  std::string error;
+  REQUIRE(runner.stream_generate("model", "prompt", "", collect, &error, &chat));
+  chat.messages.push_back({{"role", "assistant"}, {"tool_calls", chat.calls}});
+  chat.messages.push_back({{"role", "tool"}, {"content", "Code 17"}});
+  chat.final_answer = true;
+  REQUIRE(runner.stream_generate("model", "prompt", "", collect, &error, &chat));
+  CHECK(answer == "A partial answer");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 4);
+  const auto first = Json::parse(requests[1].second);
+  CHECK(first.at("tools") == chat.tools);
+  CHECK_FALSE(first.contains("think"));
+  CHECK(first.at("messages").size() == 2);
+  const auto final = Json::parse(requests[3].second);
+  CHECK_FALSE(final.contains("tools"));
+  CHECK(final.at("think") == false);
+  const auto limit = std::min(16384, context);
+  CHECK(chat.input_bytes == static_cast<std::size_t>(limit - 1024) * 3);
+  for (const auto* turn : {&first, &final}) {
+    CHECK(turn->at("options").at("num_ctx") == limit);
+    CHECK(turn->at("truncate") == false);
+    CHECK(turn->at("shift") == false);
+  }
+  const auto& messages = final.at("messages");
+  REQUIRE(messages.size() == 5);
+  CHECK(messages.at(3).at("content") == "Code 17");
+  CHECK(messages.back().at("role") == "system");
+  CHECK(messages.back().at("content").get<std::string>().starts_with(
+      "No more lookups are available. Answer now"
+  ));
+}
+
+TEST_CASE(
+    "Four long results fit and only suggestions on the same model reuse the chat window",
+    "[llm][project-lookups][suggestions]"
+) {
+  using Json = nlohmann::json;
+  const auto port = reserve_loopback_port();
+  const HttpResponseSpec installed{
+      200,
+      R"({"capabilities":["tools"],"model_info":{"general.architecture":"local","local.context_length":32768}})"
+  };
+  const HttpResponseSpec title{200, R"({"response":"Weather"})"};
+  StubHttpServer server(
+      port,
+      {installed,
+       {200, R"({"message":{"content":"Done"},"done":true})"},
+       installed,
+       title,
+       installed,
+       title}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.tools.push_back({{"type", "function"}, {"function", {{"name", "get_card"}}}});
+  chat.messages.push_back({{"role", "user"}, {"content", "List the codes."}});
+  for (int i = 0; i < 4; ++i)
+    chat.messages.push_back(
+        {{"role", "tool"}, {"tool_name", "get_card"}, {"content", std::string(7900, 'x')}}
+    );
+  std::string error;
+  CHECK(runner.stream_generate(
+      "model",
+      "prompt",
+      "",
+      [](const std::string&) {
+      },
+      &error,
+      &chat
+  ));
+  CHECK_FALSE(chat.final_answer);
+  const std::atomic<bool> stop{false};
+  CHECK(runner.generate_local_suggestion("Title", stop, "model") == "Weather");
+  CHECK(runner.generate_local_suggestion("Title", stop, "other") == "Weather");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 6);
+  const auto turn = Json::parse(requests[1].second);
+  CHECK(turn.at("messages") == chat.messages);
+  CHECK(turn.at("tools") == chat.tools);
+  CHECK(turn.at("options").at("num_ctx") == 16384);
+  CHECK(
+      Json::parse(requests[3].second).at("options") == Json{{"num_ctx", 16384}, {"num_predict", 80}}
+  );
+  CHECK(Json::parse(requests[5].second).at("options") == Json{{"num_predict", 80}});
+}
+
+TEST_CASE(
+    "Local tool turns distinguish a context rejection from other errors",
+    "[llm][project-lookups]"
+) {
+  const auto port = reserve_loopback_port();
+  const HttpResponseSpec installed{
+      200,
+      R"({"capabilities":["tools"],"model_info":{"general.architecture":"local"}})"
+  };
+  StubHttpServer server(
+      port,
+      {installed,
+       {400,
+        R"({"error":"request (4400 tokens) exceeds the available context size (4096 tokens), try increasing it"})"
+       },
+       installed,
+       {400,
+        R"({"error":"the prompt is longer than the context length currently available to the model; shorten the prompt, or increase the context length"})"
+       },
+       installed,
+       {400, R"({"error":"invalid arguments"})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.messages.push_back({{"role", "user"}, {"content", "List the codes."}});
+  std::string error;
+  auto ignore = [](const std::string&) {
+  };
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
+  CHECK(chat.context_exceeded);
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
+  CHECK(chat.context_exceeded);
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
+  CHECK_FALSE(chat.context_exceeded);
 }
 
 TEST_CASE("LocalModelRunner stream_generate parses streamed response lines", "[llm]") {
@@ -458,7 +662,8 @@ TEST_CASE(
   const auto port = reserve_loopback_port();
   StubHttpServer server(
       port,
-      {{200, R"({"response":"Library Hours"})", "application/json", 0, expected}}
+      {{200, R"({"model_info":{"general.architecture":"local"}})"},
+       {200, R"({"response":"Library Hours"})", "application/json", 0, expected}}
   );
   server.start();
   holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
@@ -472,7 +677,62 @@ TEST_CASE(
   };
   runner.set_status_override_for_tests(status);
   const std::atomic<bool> stop{false};
-  CHECK(runner.generate_title("Give a title", stop, preferred) == "Library Hours");
+  CHECK(runner.generate_local_suggestion("Give a title", stop, preferred) == "Library Hours");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 2);
+  CHECK(requests[0].first == "/api/show");
+  CHECK(nlohmann::json::parse(requests[0].second) == nlohmann::json{{"model", expected}});
+  CHECK(nlohmann::json::parse(requests[1].second).at("prompt") == "Give a title");
+}
+
+TEST_CASE("Automatic suggestions verify model locality before sharing text", "[llm][suggestions]") {
+  const std::atomic<bool> stop{false};
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(
+      port,
+      {{200, R"({"remote_host":"remote","model_info":{"general.architecture":"chat"}})"},
+       {200, R"({"remote_model":"chat","model_info":{"general.architecture":"chat"}})"},
+       {200, R"({"model_info":{}})"},
+       {200, "not json"},
+       {404, R"({"error":"not found"})"},
+       {200, R"({"model_info":{"general.architecture":"local"}})"},
+       {200, R"({"response":"A local suggestion"})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  CHECK_FALSE(runner.generate_local_suggestion("private", stop, "assistant:cloud"));
+  CHECK_FALSE(runner.generate_local_suggestion("private", stop, "model:4b-cloud"));
+  for (int i = 0; i < 5; ++i)
+    CHECK_FALSE(runner.generate_local_suggestion("private", stop, "alias"));
+  CHECK(runner.generate_local_suggestion("allowed", stop, "alias") == "A local suggestion");
+
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 7);
+  for (int i = 0; i < 6; ++i) {
+    CHECK(requests[i].first == "/api/show");
+    CHECK(nlohmann::json::parse(requests[i].second) == nlohmann::json{{"model", "alias"}});
+  }
+  CHECK(requests.back().first == "/api/generate");
+  CHECK(nlohmann::json::parse(requests.back().second).at("prompt") == "allowed");
+}
+
+TEST_CASE("Invalid text falls back without sending a suggestion prompt", "[llm][suggestions]") {
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(port, {{200, R"({"model_info":{"general.architecture":"local"}})"}});
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  const std::atomic<bool> stop{false};
+  CHECK_FALSE(runner.generate_local_suggestion("bad \xe4\xb8", stop, "local"));
+  REQUIRE(server.requests().size() == 1);
+  CHECK(server.requests().front().first == "/api/show");
+}
+
+TEST_CASE("Background suggestions reject custom hosts before connecting", "[llm][suggestions]") {
+  const std::atomic<bool> stop{false};
+  for (const auto* host : {"192.0.2.42", "runner.example", "127.0.0.1@example.org"}) {
+    holder::llm::LocalModelRunner runner(host, "11434", "", false);
+    CHECK_FALSE(runner.generate_local_suggestion("private", stop, "alias"));
+  }
 }
 
 TEST_CASE("LocalModelRunner start_pull non-fake marks job failed on HTTP error", "[llm]") {

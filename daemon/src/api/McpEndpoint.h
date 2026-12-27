@@ -17,6 +17,7 @@ struct Access {
   bool allow_writes = false;
   std::string agent_name = "local-agent";
   bool full_project_access = false;
+  bool select_project = false; // Default local read-only access with the REST credential.
 };
 
 GeneratedResponse handle(

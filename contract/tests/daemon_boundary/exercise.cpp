@@ -110,6 +110,14 @@ AiLocalModelConfigResponse put_local_model_config(
   return {true, {*request.fast_model, std::nullopt, std::nullopt, *request.updated_at}};
 }
 
+AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
+  return {true, {}};
+}
+
+AiProjectAccessResponse set_ai_project_access(holder::platform::Db&, AiProjectAccessUpdate request) {
+  return {true, {request.project_id}};
+}
+
 AiProviderSettingsResponse list_provider_settings(holder::platform::Db&) {
   return {true, {{{"example", false, 21}, {"other", true, 42}}}};
 }

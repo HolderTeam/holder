@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ai/AssistantTools.h"
+
 #include <atomic>
 #include <functional>
 #include <optional>
@@ -44,7 +46,8 @@ class PlanClient {
       const std::string& model,
       const std::string& prompt,
       const TextDelta& on_delta,
-      const std::atomic<bool>* stopping = nullptr
+      const std::atomic<bool>* stopping = nullptr,
+      const holder::ai::AssistantTools* tools = nullptr
   ) const;
 
  private:

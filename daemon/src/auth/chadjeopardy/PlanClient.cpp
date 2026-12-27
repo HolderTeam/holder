@@ -7,6 +7,7 @@
 #include <chrono>
 #include <exception>
 #include <memory>
+#include <set>
 #include <utility>
 
 namespace holder::auth::chadjeopardy {
@@ -167,6 +168,11 @@ void require_success(long status, const std::string& body) {
   );
 }
 
+struct Turn {
+  std::string text;
+  Json items;
+};
+
 class ResponseStream {
  public:
   explicit ResponseStream(const PlanClient::TextDelta& on_delta)
@@ -216,12 +222,10 @@ class ResponseStream {
     }
   }
 
-  std::string finish() && {
+  Turn finish() && {
     if (!completed_)
       throw PlanError("provider_stream_interrupted", "The provider stream ended early.");
-    if (output_.empty())
-      throw PlanError("provider_response_empty", "The provider returned no text.");
-    return std::move(output_);
+    return {std::move(output_), std::move(items_)};
   }
 
  private:
@@ -246,7 +250,20 @@ class ResponseStream {
       const auto& text = delta.get_ref<const std::string&>();
       append_bounded(output_, text, kMaxOutput);
       flush_if_ready();
+    } else if (type == "response.output_item.done") {
+      const auto item = document.find("item");
+      if (item == document.end() || !item->is_object() || data_.size() > kMaxFrame - item_bytes_)
+        throw PlanError("provider_response_invalid", "Invalid provider output items.");
+      item_bytes_ += data_.size();
+      items_.push_back(*item);
     } else if (type == "response.completed") {
+      // Some streams also send each item separately. Use the final list exactly once.
+      const auto response = document.find("response");
+      if (response != document.end() && response->contains("output")) {
+        items_ = response->at("output");
+        if (!items_.is_array())
+          throw PlanError("provider_response_invalid", "Invalid provider output list.");
+      }
       completed_ = true;
       flush();
     } else if (type == "response.incomplete") {
@@ -265,6 +282,8 @@ class ResponseStream {
   std::string line_;
   std::string data_;
   std::string output_;
+  Json items_ = Json::array();
+  std::size_t item_bytes_ = 0;
   std::size_t emitted_ = 0;
   Clock::time_point last_emitted_{};
   bool completed_ = false;
@@ -313,24 +332,19 @@ std::vector<PlanModel> PlanClient::models(
   }
 }
 
-std::string PlanClient::run(
+namespace {
+
+Turn request_turn(
+    const PlanClient::Transport& request,
     const std::string& access_token,
-    const std::string& model,
-    const std::string& prompt,
-    const TextDelta& on_delta,
+    const Json& body,
+    const PlanClient::TextDelta& on_delta,
     const std::atomic<bool>* stopping
-) const {
-  require_running(stopping);
-  const Json body{
-      {"model", model},
-      {"input", Json::array({{{"role", "user"}, {"content", prompt}}})},
-      {"store", false},
-      {"stream", true}
-  };
+) {
   ResponseStream stream(on_delta);
   std::string error_body;
   try {
-    const auto status = request_(
+    const auto status = request(
         kResponsesUrl,
         access_token,
         body.dump(),
@@ -355,6 +369,95 @@ std::string PlanClient::run(
   }
   stream.flush();
   return std::move(stream).finish();
+}
+
+const std::string& call_field(const Json& item, const char* key, std::size_t limit) {
+  const auto field = item.find(key);
+  if (field == item.end() || !field->is_string() || field->get_ref<const std::string&>().empty() ||
+      field->get_ref<const std::string&>().size() > limit)
+    throw PlanError("provider_response_invalid", "Invalid provider tool call.");
+  return field->get_ref<const std::string&>();
+}
+
+} // namespace
+
+std::string PlanClient::run(
+    const std::string& access_token,
+    const std::string& model,
+    const std::string& prompt,
+    const TextDelta& on_delta,
+    const std::atomic<bool>* stopping,
+    const holder::ai::AssistantTools* tools
+) const {
+  Json body{
+      {"model", model},
+      {"input", Json::array({{{"role", "user"}, {"content", prompt}}})},
+      {"store", false},
+      {"stream", true}
+  };
+  if (tools) {
+    body["tools"] = Json::array(
+        {{{"type", "namespace"},
+          {"name", "holder"},
+          {"description", "Read cards in the current Holder project."},
+          {"tools", tools->functions}}}
+    );
+    body["instructions"] = tools->instructions;
+    body["include"] = Json::array({"reasoning.encrypted_content"});
+    if (body.dump().size() > holder::ai::kLookupTurnBytes) {
+      body.erase("tools");
+      body.erase("instructions");
+      body.erase("include");
+    }
+  }
+  std::set<std::string> called;
+  std::string answer;
+  for (;;) {
+    require_running(stopping);
+    if (tools) tools->check_access();
+    auto turn = request_turn(request_, access_token, body, on_delta, stopping);
+    append_bounded(answer, turn.text, kMaxOutput);
+    const auto is_call = [](const Json& item) {
+      return item.contains("type") && item.at("type") == "function_call";
+    };
+    if (!body.contains("tools") || !std::ranges::any_of(turn.items, is_call)) {
+      if (turn.text.empty())
+        throw PlanError("provider_response_empty", "The provider returned no text.");
+      return answer;
+    }
+    // Stateless plan requests need the complete output, including reasoning, before results.
+    auto& input = body["input"];
+    const auto before_turn = input.size();
+    for (const auto& item : turn.items)
+      input.push_back(item);
+    for (const auto& item : turn.items) {
+      if (!is_call(item)) continue;
+      require_running(stopping);
+      const auto& id = call_field(item, "call_id", 256);
+      const auto& name = call_field(item, "name", 128);
+      if (!called.insert(id).second ||
+          (item.contains("namespace") && item.at("namespace") != "holder") ||
+          (item.contains("status") && item.at("status") != "completed"))
+        throw PlanError("provider_response_invalid", "Invalid provider tool call.");
+      const auto arguments = Json::parse(call_field(item, "arguments", 2048), nullptr, false);
+      if (!arguments.is_object())
+        throw PlanError("provider_response_invalid", "Invalid provider tool arguments.");
+      auto result = tools->call(name, arguments);
+      input.push_back(
+          {{"type", "function_call_output"}, {"call_id", id}, {"output", std::move(result)}}
+      );
+    }
+    // Never send a partial turn, including an orphaned reasoning item or call.
+    const bool fits = body.dump().size() <= holder::ai::kLookupTurnBytes;
+    if (!fits) {
+      input.get_ref<Json::array_t&>().resize(before_turn);
+      tools->report_omitted();
+    }
+    if (!fits || tools->exhausted()) {
+      body.erase("tools");
+      body["instructions"] = tools->instructions + "\n" + holder::ai::kFinishLookups;
+    }
+  }
 }
 
 } // namespace holder::auth::chadjeopardy

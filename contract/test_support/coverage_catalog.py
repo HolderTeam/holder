@@ -356,7 +356,7 @@ get_docs get_docs_file
 """,
     "Exercise configured providers and verify credential redaction, failure and persisted settings as applicable.": """
 list_provider_credentials upsert_provider_credential delete_provider_credential get_local_model_config
-put_local_model_config get_ai_provider_catalog list_provider_settings set_provider_setting delete_provider_setting
+put_local_model_config get_ai_project_access set_ai_project_access get_ai_provider_catalog list_provider_settings set_provider_setting delete_provider_setting
 """,
     "Exercise browser sign-in with a real provider grant and change or disconnect the resulting account.": """
 start_provider_sign_in get_provider_sign_in cancel_provider_sign_in list_provider_accounts

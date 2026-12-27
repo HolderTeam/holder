@@ -4,12 +4,28 @@
 #include "api/support/ProviderUtils.h"
 #include "api/support/Time.h"
 #include "platform/DeviceConfigStore.h"
+#include "project/ProjectRepo.h"
 
 #include <optional>
 #include <stdexcept>
 #include <utility>
 
 namespace holder::api {
+
+AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
+  return {true, holder::core::cloud_blocked_projects()};
+}
+
+AiProjectAccessResponse set_ai_project_access(
+    holder::platform::Db& db,
+    AiProjectAccessUpdate request
+) {
+  const auto project = holder::project::ProjectRepo(db).get(request.project_id);
+  if (!project || project->project_id != request.project_id)
+    throw std::invalid_argument("Unknown project.");
+  holder::core::set_cloud_ai_allowed(db, project->project_id, request.cloud_allowed);
+  return get_ai_project_access(db);
+}
 
 AiProviderSettingsResponse list_provider_settings(holder::platform::Db& db) {
   AiProviderSettingsData data;

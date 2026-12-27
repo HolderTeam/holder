@@ -1,6 +1,8 @@
 namespace HolderLinux {
 
 internal class InternalLinkController : Object {
+    public const string REFERENCE_PATTERN = "\\[\\[([^\\]\\n]+)\\]\\]";
+
     public Gee.ArrayList<string> extract_internal_links(string text) {
         var results = new Gee.ArrayList<string>();
         if (text == null || text.length == 0) {
@@ -9,7 +11,7 @@ internal class InternalLinkController : Object {
 
         var seen = new Gee.HashSet<string>();
         try {
-            var regex = new Regex("\\[\\[([^\\]\\n]+)\\]\\]");
+            var regex = new Regex(REFERENCE_PATTERN);
             MatchInfo match_info;
             if (!regex.match(text, 0, out match_info)) {
                 return results;

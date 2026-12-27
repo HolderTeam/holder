@@ -18,6 +18,7 @@ public class AiConfigPanelView : Object {
     // The providers with a saved API key that is switched on.
     internal signal void usable_keys_changed(Gee.ArrayList<AiRuntimeProvider> providers);
 
+    internal Gtk.CheckButton block_cloud { get; private set; }
     private Gtk.Label status_label;
     private Gtk.ListBox runners_list;
     private Gtk.Entry add_runner_name_entry;
@@ -132,6 +133,11 @@ public class AiConfigPanelView : Object {
         root.set_margin_bottom(8);
         root.set_margin_start(8);
         root.set_margin_end(8);
+
+        block_cloud = new Gtk.CheckButton();
+        block_cloud.set_child(new Gtk.Label("Block cloud AI for this project on this device") { wrap = true });
+        block_cloud.set_visible(false);
+        root.append(block_cloud);
 
         status_label = new Gtk.Label("");
         status_label.set_halign(Gtk.Align.START);

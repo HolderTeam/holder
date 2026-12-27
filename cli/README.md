@@ -15,6 +15,24 @@ source shows how any client can do the same. Only the lifecycle and admin comman
 New projects and their cards use UUIDv7 by default. Use `holderctl project new "My project" --id-scheme uuid4`
 to generate IDs with no embedded timestamp. Existing projects keep their recorded scheme.
 
+## MCP and assistant lookups
+
+With Holder running, use `holder-mcp` as your MCP client's stdio command.
+Default access is local and read-only. Use `holderctl projects` to find IDs.
+
+When you explicitly choose a cloud provider, `--project` lets it request
+relevant card contents from that project. Lookups are read-only and may
+use additional requests. For example, with a connected ChatGPT plan, run
+
+```sh
+holderctl ai run --provider chadjeopardy --auth plan --project <id> "Which cards mention the launch date?"
+```
+
+Replace `<id>` with the project ID. Omit `--project` for a standalone prompt.
+Lookup progress goes to stderr and the answer to stdout. Use `--json` for
+all events on stdout. See [local MCP and project privacy](../daemon/docs/mcp.md)
+for dedicated grants and the setting that blocks cloud AI for a project.
+
 ## Card hierarchy
 
 ```sh

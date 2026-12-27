@@ -226,6 +226,7 @@ public class MainWindow : Adw.ApplicationWindow {
         ai_panel = workspace.ai_panel;
         if (settings != null) {
             var saved = (!) settings;
+            saved.bind(AppSettings.KEY_CLOUD_AI_NOTICE_SEEN, ai_panel, "cloud-notice-seen", SettingsBindFlags.DEFAULT);
             ai_panel.restore_run_target(saved.get_string(AppSettings.KEY_AI_RUNNER),
                                         saved.get_string(AppSettings.KEY_AI_MODEL));
             ai_panel.run_target_chosen.connect((runner_id, model_name) => {
@@ -1217,6 +1218,7 @@ public class MainWindow : Adw.ApplicationWindow {
         apply_sidebar_from_state();
         refresh_current_card_attachments();
         if (workspace.is_ai_panel_visible()) {
+            ai_panel.set_access_project(app_state_store.selection.project_id);
             ai_panel.refresh_nudges(app_state_store.selection.project_id, app_state_store.selection.card_id);
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }

@@ -45,6 +45,7 @@ internal class WindowInternalLinkNavigator : Object {
         this.toolbox = toolbox;
         this.workspace = workspace;
         this.toast_overlay = toast_overlay;
+        workspace.ai_panel.card_requested.connect(open_assistant_reference);
     }
 
     public void refresh_connections_from_editor() {
@@ -110,7 +111,12 @@ internal class WindowInternalLinkNavigator : Object {
             controller.selected_card_id() == source_card_id && editor_view.get_root() != null;
     }
 
-    private async void follow_card_reference(string target, uint serial) {
+    private void open_assistant_reference(string target) {
+        // Resolve locally and only on activation. A generated reference can be wrong.
+        follow_card_reference.begin(target, ++navigation_serial, false);
+    }
+
+    private async void follow_card_reference(string target, uint serial, bool offer_creation = true) {
         var project_id = controller.selected_project_id();
         var source_card_id = controller.selected_card_id();
         var api = controller.get_api_client() as ICardReferenceApi;
@@ -127,6 +133,7 @@ internal class WindowInternalLinkNavigator : Object {
             var candidates = resolution.candidates;
             if (candidates.is_empty) {
                 toast_overlay.add_toast(new Adw.Toast("No card matches [[%s]].".printf(target)) { use_markup = false });
+                if (!offer_creation) return;
                 card_action_dialog_adapter.confirm_create_linked_card(target, () => {
                     if (is_current(serial, (!) project_id, source_card_id)) {
                         controller.create_card_with_title.begin(target);

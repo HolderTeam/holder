@@ -13,9 +13,13 @@ default endpoint of `127.0.0.1:11434`. Set `HOLDER_MODEL_RUNNER_HOST` and
 `HOLDER_MODEL_RUNNER_PORT` to use another endpoint. The card and project APIs
 work without Ollama.
 
-The runner endpoint applies to every project on this daemon, including encrypted
-projects. When the daemon uses a model to title a PDF automatically, it sends up
-to 2,000 bytes of extracted text to that endpoint over HTTP.
+Automatic thread and PDF titles, card title suggestions and reminders use only
+a model running on this device. Holder checks a loopback Ollama endpoint with
+the model name alone before sending any text. If it cannot confirm an installed
+model, or if the model points to a cloud service, Holder falls back to its
+built-in suggestions. A local PDF title request can include up to 2,000 bytes
+of extracted text. These rules apply to all projects, including encrypted ones.
+They do not prevent explicitly sending a prompt to a configured runner.
 
 ## Event streams
 

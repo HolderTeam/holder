@@ -214,6 +214,8 @@ public class AiRunController : Object {
             );
             toast_requested("Created AI thread");
             if (continue_prompt != null && continue_prompt.strip().length > 0) {
+                var selected = main_controller.get_current_project();
+                if (selected == null || selected.project_id != current_project.project_id) return;
                 send_prompt_to_ai.begin(continue_prompt, thread_id, selected_runner_id, selected_model_name);
             }
         } catch (Error e) {

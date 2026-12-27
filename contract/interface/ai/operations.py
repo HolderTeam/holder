@@ -23,6 +23,8 @@ from .models import (
     AiNudgeDismissResponse,
     AiNudgeEvaluateResponse,
     AiNudgeListResponse,
+    AiProjectAccessResponse,
+    AiProjectAccessUpdate,
     AiProviderAccountsResponse,
     AiProviderCatalogResponse,
     AiProviderCredentialDeleteResponse,
@@ -396,6 +398,14 @@ def register(contract: Contract) -> None:
     ) -> AiThreadPatchResponse:
         """Delete an AI thread"""
 
+
+    contract.device_setting(
+        "/ai/project-access",
+        read_name="get_ai_project_access", read_response=AiProjectAccessResponse,
+        read_doc="List projects that prohibit cloud AI on this device",
+        write_name="set_ai_project_access", write_request=AiProjectAccessUpdate,
+        write_response=AiProjectAccessResponse, write_doc="Allow or prohibit cloud AI for a project on this device",
+    )
 
     contract.device_setting(
         "/ai/providers/settings",

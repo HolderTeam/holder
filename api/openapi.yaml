@@ -633,6 +633,60 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/project-access:
+    get:
+      summary: List projects that prohibit cloud AI on this device
+      description: List projects that prohibit cloud AI on this device
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiProjectAccessResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    put:
+      summary: Allow or prohibit cloud AI for a project on this device
+      description: Allow or prohibit cloud AI for a project on this device
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiProjectAccessUpdate'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiProjectAccessResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/providers/catalog:
     get:
       summary: Get provider-agnostic cloud catalog with configured flags
@@ -10175,6 +10229,29 @@ components:
       required: [ok, data]
       title: AiNudgeListResponse
       description: AI NudgeList response.
+    AiProjectAccessResponse:
+      properties:
+        ok: {type: boolean, title: Ok, description: Whether the request succeeded.}
+        data:
+          items: {type: string}
+          type: array
+          title: Data
+          description: Project IDs where cloud AI is prohibited. Other projects allow explicit cloud runs.
+      additionalProperties: false
+      type: object
+      required: [ok, data]
+      title: AiProjectAccessResponse
+      description: Cloud AI restrictions on this device.
+    AiProjectAccessUpdate:
+      properties:
+        project_id: {type: string, title: Project Id, description: The project to protect or unblock.}
+        cloud_allowed: {type: boolean, title: Cloud Allowed, description: False blocks all cloud assistant
+            runs in the project. Local access is unchanged.}
+      additionalProperties: false
+      type: object
+      required: [project_id, cloud_allowed]
+      title: AiProjectAccessUpdate
+      description: Set cloud AI access for a project on this device.
     AiProviderAccount:
       properties:
         id: {type: string, title: Id, description: The opaque account identifier within this provider.}
@@ -10599,7 +10676,9 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Project Id
-          description: The project id.
+          description: With an explicit cloud provider, the assistant may search and read relevant cards
+            in this project and send results to that provider. Blocking cloud AI for the project prevents
+            the entire cloud run.
         thread_id:
           anyOf:
           - {type: string}

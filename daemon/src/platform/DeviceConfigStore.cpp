@@ -12,6 +12,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -41,6 +42,7 @@ std::string unique_temp_suffix() {
 std::mutex config_mutex;
 std::optional<std::filesystem::path> configured_path;
 std::optional<std::string> primary_language;
+std::set<std::string> blocked;
 
 nlohmann::json optional_string_json(const std::optional<std::string>& value) {
   return value.has_value() ? nlohmann::json(*value) : nlohmann::json(nullptr);
@@ -102,9 +104,11 @@ nlohmann::json snapshot(holder::platform::Db& db, const std::optional<std::strin
 void write_snapshot(
     holder::platform::Db& db,
     const std::filesystem::path& path,
-    const std::optional<std::string>& language
+    const std::optional<std::string>& language,
+    const std::set<std::string>& blocked_projects
 ) {
-  const auto body = snapshot(db, language);
+  auto body = snapshot(db, language);
+  if (!blocked_projects.empty()) body["cloud_blocked_projects"] = blocked_projects;
   std::filesystem::create_directories(path.parent_path());
   auto temporary = path;
   temporary += ".tmp" + unique_temp_suffix();
@@ -149,6 +153,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   if (body.contains("primary_translation_language"))
     language = body.at("primary_translation_language").get<std::string>();
 
+  auto projects = body.value("cloud_blocked_projects", std::set<std::string>{});
   holder::platform::Tx tx(db);
   holder::ai::AiLocalModelConfigRepo local(db);
   if (body.contains("local_model") && !body.at("local_model").is_null()) {
@@ -192,6 +197,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   }
   tx.commit();
   primary_language = std::move(language);
+  blocked = std::move(projects);
 }
 
 } // namespace
@@ -201,7 +207,8 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
   if (std::filesystem::exists(path)) {
     restore_unlocked(db, path);
   } else {
-    write_snapshot(db, path, std::nullopt);
+    write_snapshot(db, path, std::nullopt, {});
+    blocked.clear();
     primary_language.reset();
   }
   configured_path = path;
@@ -210,12 +217,33 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
 void persist_device_config(holder::platform::Db& db) {
   std::lock_guard lock(config_mutex);
   if (!configured_path.has_value()) return;
-  write_snapshot(db, *configured_path, primary_language);
+  write_snapshot(db, *configured_path, primary_language, blocked);
 }
 
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path) {
   std::lock_guard lock(config_mutex);
   restore_unlocked(db, path);
+}
+
+std::vector<std::string> cloud_blocked_projects() {
+  std::lock_guard lock(config_mutex);
+  return {blocked.begin(), blocked.end()};
+}
+
+bool cloud_ai_allowed(const std::string& project_id) {
+  std::lock_guard lock(config_mutex);
+  return !blocked.contains(project_id);
+}
+
+void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_id, bool allowed) {
+  std::lock_guard lock(config_mutex);
+  auto next = blocked;
+  if (allowed)
+    next.erase(project_id);
+  else
+    next.insert(project_id);
+  if (configured_path) write_snapshot(db, *configured_path, primary_language, next);
+  blocked = std::move(next);
 }
 
 std::string primary_translation_language() {
@@ -231,7 +259,7 @@ bool set_primary_translation_language(
   std::lock_guard lock(config_mutex);
   if ((seed_if_unset && primary_language) || primary_language == language) return false;
   const bool changed = primary_language.value_or("en") != language;
-  if (configured_path) write_snapshot(db, *configured_path, language);
+  if (configured_path) write_snapshot(db, *configured_path, language, blocked);
   primary_language = std::move(language);
   return changed;
 }

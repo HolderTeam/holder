@@ -541,13 +541,189 @@ CloudResponseParse parse_cloud_response(
   }
 } // LCOV_EXCL_LINE
 
+namespace {
+
+using Json = nlohmann::json;
+
+void offer_lookups(
+    const std::string& kind,
+    Json& request,
+    const holder::ai::AssistantTools& tools
+) {
+  if (kind == "generic_responses") {
+    request["input"] = Json::array({{{"role", "user"}, {"content", request.at("input")}}});
+    request["instructions"] = tools.instructions;
+    request["store"] = false;
+    request["include"] = Json::array({"reasoning.encrypted_content"});
+    request["tools"] = tools.functions;
+    return;
+  }
+  const bool google = kind == "chocolatefactory_generative_language";
+  const bool chat = kind == "generic_chat";
+  auto functions = Json::array();
+  for (auto function : tools.functions) {
+    function.erase("type");
+    function.erase("strict");
+    if (chat) {
+      functions.push_back({{"type", "function"}, {"function", function}});
+    } else {
+      if (google) {
+        function["parameters"].erase("additionalProperties");
+      } else {
+        function["input_schema"] = function.at("parameters");
+        function.erase("parameters");
+      }
+      functions.push_back(std::move(function));
+    }
+  }
+  if (google) {
+    request["systemInstruction"] = {{"parts", Json::array({{{"text", tools.instructions}}})}};
+    request["contents"][0]["role"] = "user";
+    request["tools"] = Json::array({{{"functionDeclarations", functions}}});
+  } else {
+    if (chat) {
+      auto& messages = request["messages"];
+      messages.insert(messages.begin(), Json{{"role", "system"}, {"content", tools.instructions}});
+    } else {
+      request["system"] = tools.instructions;
+    }
+    request["tools"] = std::move(functions);
+  }
+}
+
+void finish_lookups(const std::string& kind, Json& request) {
+  if (kind == "mechatropic_messages") {
+    // Preserve the prefix of any thinking blocks, including system and tool definitions.
+    // Tool results must come first in the user turn, followed by any new text.
+    request["tool_choice"] = {{"type", "none"}};
+    auto& content = request.at("messages").back().at("content");
+    if (content.is_array())
+      content.push_back({{"type", "text"}, {"text", holder::ai::kFinishLookups}});
+    else
+      content.get_ref<std::string&>().append("\n").append(holder::ai::kFinishLookups);
+    return;
+  }
+  request.erase("tools");
+  auto& system = kind == "generic_responses" ? request.at("instructions")
+                 : kind == "generic_chat"
+                     ? request.at("messages").at(0).at("content")
+                     : request.at("systemInstruction").at("parts").at(0).at("text");
+  system.get_ref<std::string&>().append("\n").append(holder::ai::kFinishLookups);
+}
+
+// An invitation to use a tool needs room for both the request and a subsequent
+// answer. Leave 64 tokens for the final instruction and disabling tools.
+bool fits_lookup_budget(
+    const CloudModelConfig& model,
+    const CloudLookupUsage& used,
+    const Json& request,
+    bool offer_tools
+) {
+  const auto body = request.dump();
+  if (body.size() > (offer_tools ? holder::ai::kLookupTurnBytes : holder::ai::kLookupRequestBytes))
+    return false;
+  const long long count = offer_tools ? 2 : 1;
+  const auto cost = count * (estimate_tokens_from_text(body) + kCloudResponseReserve) +
+                    (offer_tools ? 64 : 0);
+  return (model.rpm <= 0 || used.minute_requests + count <= model.rpm) &&
+         (model.rpd <= 0 || used.day_requests + count <= model.rpd) &&
+         (model.tpm <= 0 || used.minute_tokens + cost <= model.tpm);
+}
+
+// Keep each provider's original assistant turn, including any reasoning or thought signatures.
+// Material from a lookup is always a function result, never an instruction or a user prompt.
+bool continue_lookups(
+    const std::string& kind,
+    Json& request,
+    const Json& reply,
+    const holder::ai::AssistantTools& tools
+) {
+  const auto invoke = [&](const Json& function, const Json& args) {
+    const auto& name = function.at("name").get_ref<const std::string&>();
+    auto arguments = args.is_string() ? Json::parse(args.get_ref<const std::string&>()) : args;
+    return tools.call(name, arguments);
+  };
+  auto results = Json::array();
+  if (kind == "generic_responses") {
+    if (!reply.contains("output") || reply.value("status", "completed") != "completed")
+      return false;
+    for (const auto& item : reply.at("output")) {
+      if (item.value("type", "") != "function_call") continue;
+      results.push_back(
+          {{"type", "function_call_output"},
+           {"call_id", item.at("call_id")},
+           {"output", invoke(item, item.at("arguments"))}}
+      );
+    }
+    if (results.empty()) return false;
+    for (const auto& item : reply.at("output"))
+      request["input"].push_back(item);
+    for (const auto& item : results)
+      request["input"].push_back(item);
+  } else if (kind == "generic_chat") {
+    // Leave refusals and provider errors (including partial choices) to the response parser.
+    if (!reported_error(reply).is_null() || !reply.contains("choices") ||
+        !reply.at("choices").is_array() || reply.at("choices").empty() ||
+        !reply.at("choices").front().contains("message"))
+      return false;
+    const auto& message = reply.at("choices").front().at("message");
+    if (!message.contains("tool_calls") || message.at("tool_calls").empty()) return false;
+    request["messages"].push_back(message);
+    for (const auto& item : message.at("tool_calls")) {
+      const auto& fn = item.at("function");
+      request["messages"].push_back(
+          {{"role", "tool"},
+           {"tool_call_id", item.at("id")},
+           {"content", invoke(fn, fn.at("arguments"))}}
+      );
+    }
+  } else if (kind == "mechatropic_messages") {
+    if (reply.value("stop_reason", "") != "tool_use") return false;
+    for (const auto& item : reply.at("content")) {
+      if (item.value("type", "") != "tool_use") continue;
+      results.push_back(
+          {{"type", "tool_result"},
+           {"tool_use_id", item.at("id")},
+           {"content", invoke(item, item.at("input"))}}
+      );
+    }
+    if (results.empty()) return false;
+    request["messages"].push_back({{"role", "assistant"}, {"content", reply.at("content")}});
+    request["messages"].push_back({{"role", "user"}, {"content", results}});
+  } else {
+    if (!reply.contains("candidates") || reply.at("candidates").empty() ||
+        !reply.at("candidates").at(0).contains("content"))
+      return false;
+    const auto& content = reply.at("candidates").at(0).at("content");
+    for (const auto& part : content.at("parts")) {
+      if (!part.contains("functionCall")) continue;
+      const auto& fn = part.at("functionCall");
+      Json response = {
+          {"name", fn.at("name")},
+          {"response", {{"result", Json::parse(invoke(fn, fn.value("args", Json::object())))}}}
+      };
+      if (fn.contains("id")) response["id"] = fn.at("id");
+      results.push_back({{"functionResponse", std::move(response)}});
+    }
+    if (results.empty()) return false;
+    request["contents"].push_back(content);
+    request["contents"].push_back({{"role", "user"}, {"parts", results}});
+  }
+  return true;
+}
+
+} // namespace
+
 std::optional<std::string> run_cloud_model(
     const CloudProviderConfig& provider,
     const CloudModelConfig& model,
     const std::string& api_key,
     const std::string& prompt_with_context,
     std::string* error,
-    CloudCallInfo* info
+    CloudCallInfo* info,
+    const holder::ai::AssistantTools* tools,
+    CloudLookupUsage usage,
+    const RecordLookupUsage& record_usage
 ) {
   if (info) *info = {};
   CloudModelRunnerOverride override_fn;
@@ -614,56 +790,107 @@ std::optional<std::string> run_cloud_model(
     }});
   }
 
-  int status = 0;
-  std::string response_body;
-  std::string transport_error;
-  CloudTransportPostOverride transport_override;
-  {
-    std::lock_guard<std::mutex> lock(g_cloud_transport_post_override_mu);
-    transport_override = g_cloud_transport_post_override;
+  if (tools) {
+    // A prompt that fits the provider on its own need not fit the lookup loop.
+    auto with_tools = req;
+    offer_lookups(provider.kind, with_tools, *tools);
+    if (fits_lookup_budget(model, usage, with_tools, true))
+      req = std::move(with_tools);
+    else if (provider.kind == "generic_responses")
+      req["store"] = false;
   }
-  const bool transport_ok = transport_override ? transport_override(
-                                                     provider.base_url,
-                                                     target,
-                                                     headers,
-                                                     req.dump(),
-                                                     &status,
-                                                     &response_body,
-                                                     &transport_error
-                                                 )
-                                               : https_post_json(
-                                                     provider.base_url,
-                                                     target,
-                                                     headers,
-                                                     req,
-                                                     &status,
-                                                     &response_body,
-                                                     &transport_error
-                                                 );
-  if (!transport_ok) {
-    spdlog::warn("Cloud request to {} failed: {}", provider.id, transport_error);
-    if (error) *error = describe_error("transport_error", {}, {});
-    if (info) info->error_code = "transport_error";
-    return std::nullopt;
-  }
-
-  const auto parsed = parse_cloud_response(provider.kind, status, response_body);
-  if (!parsed.text.has_value()) {
-    spdlog::warn(
-        "Cloud model {} of {} failed with {}: HTTP {}",
-        model.id,
-        provider.id,
-        parsed.error_code,
-        status
-    );
-    if (error) {
-      *error = describe_error(parsed.error_code, parsed.cut_short, provider_message(response_body));
+  bool can_lookup = req.contains("tools");
+  for (;;) {
+    if (tools) tools->check_access();
+    const auto sent = tools ? estimate_tokens_from_text(req.dump()) : 0;
+    int status = 0;
+    std::string response_body;
+    std::string transport_error;
+    CloudTransportPostOverride transport_override;
+    {
+      std::lock_guard<std::mutex> lock(g_cloud_transport_post_override_mu);
+      transport_override = g_cloud_transport_post_override;
     }
-    if (info) info->error_code = parsed.error_code;
-    return std::nullopt;
+    const bool transport_ok = transport_override ? transport_override(
+                                                       provider.base_url,
+                                                       target,
+                                                       headers,
+                                                       req.dump(),
+                                                       &status,
+                                                       &response_body,
+                                                       &transport_error
+                                                   )
+                                                 : https_post_json(
+                                                       provider.base_url,
+                                                       target,
+                                                       headers,
+                                                       req,
+                                                       &status,
+                                                       &response_body,
+                                                       &transport_error
+                                                   );
+    if (!transport_ok) {
+      spdlog::warn("Cloud request to {} failed: {}", provider.id, transport_error);
+      if (error) *error = describe_error("transport_error", {}, {});
+      if (info) info->error_code = "transport_error";
+      return std::nullopt;
+    }
+
+    if (tools && can_lookup && status >= 200 && status < 300) {
+      try {
+        // The calls, reasoning and results must travel together. If this turn
+        // would not fit, finish from the previous complete request instead.
+        auto next = req;
+        if (continue_lookups(provider.kind, next, Json::parse(response_body), *tools)) {
+          const auto received = estimate_tokens_from_text(response_body);
+          if (record_usage) {
+            usage = record_usage(sent, received);
+          } else {
+            ++usage.minute_requests;
+            ++usage.day_requests;
+            usage.minute_tokens += sent + received;
+          }
+          can_lookup = !tools->exhausted() && fits_lookup_budget(model, usage, next, true);
+          if (!can_lookup) {
+            finish_lookups(provider.kind, next);
+            if (!fits_lookup_budget(model, usage, next, false)) {
+              tools->report_omitted();
+              next = std::move(req);
+              finish_lookups(provider.kind, next);
+              // A provider may have used more than its reserved output, or another
+              // run may have consumed the remaining quota in the meantime.
+              if (!fits_lookup_budget(model, usage, next, false))
+                throw holder::ai::LookupError("Project lookups reached this model's request limits."
+                );
+            }
+          }
+          req = std::move(next);
+          continue;
+        }
+      } catch (const Json::exception&) {
+        throw holder::ai::LookupError("The service returned an invalid project lookup.");
+      }
+    }
+    if (tools && info && status >= 200 && status < 300) info->input_tokens = sent;
+    const auto parsed = parse_cloud_response(provider.kind, status, response_body);
+    if (!parsed.text.has_value()) {
+      spdlog::warn(
+          "Cloud model {} of {} failed with {}: HTTP {}",
+          model.id,
+          provider.id,
+          parsed.error_code,
+          status
+      );
+      if (error) {
+        *error =
+            describe_error(parsed.error_code, parsed.cut_short, provider_message(response_body));
+      }
+      if (info) info->error_code = parsed.error_code;
+      return std::nullopt;
+    }
+    if (info) info->cut_short = parsed.cut_short;
+    return parsed.text;
   }
-  if (info) info->cut_short = parsed.cut_short;
-  return parsed.text;
 }
 
 bool cloud_error_is_for_account(const std::string& error_code) {
