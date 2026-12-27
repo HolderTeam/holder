@@ -11,6 +11,7 @@
 #include "git/GitRepo.h"
 
 #include <arpa/inet.h>
+#include <git2.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -32,8 +33,8 @@ constexpr int MSG_NOSIGNAL = 0;
 #endif
 
 struct ShortLimits {
-  ShortLimits() { holder::git::set_git_network_limits({.connect = 5s, .stalled = 300ms}); }
-  ~ShortLimits() { holder::git::set_git_network_limits({}); }
+  ShortLimits() { holder::git::set_git_stall_limit(300ms); }
+  ~ShortLimits() { holder::git::set_git_stall_limit(holder::git::kGitStallLimit); }
 };
 
 // Connections are taken by the system; what happens to them is up to the test.
@@ -72,7 +73,11 @@ TEST_CASE("Git gives up on a server that never answers", "[git][network]") {
   std::string scheme = "http";
   SECTION("over HTTP") {}
   SECTION("in the TLS handshake") { scheme = "https"; }
-  SECTION("over SSH") { scheme = "ssh"; }
+  int major = 0, minor = 0, revision = 0;
+  git_libgit2_version(&major, &minor, &revision);
+  if (major > 1 || minor >= 8) { // Older ones have no limit over SSH.
+    SECTION("over SSH") { scheme = "ssh"; }
+  }
   const auto url = server->url(scheme);
   repo.set_remote("origin", url);
 

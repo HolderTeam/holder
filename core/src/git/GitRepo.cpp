@@ -30,7 +30,6 @@ namespace fs = std::filesystem;
 
 namespace holder::git {
 
-// Always thrown; a locked repository throws its own error from here, so callers can name it.
 // libgit2 words a TLS connection that reached the time limit as some form of "SSL error: Resource
 // temporarily unavailable".
 static std::string readable(const std::string& message) {
@@ -40,6 +39,7 @@ static std::string readable(const std::string& message) {
              : message;
 }
 
+// Always thrown; a locked repository throws its own error from here, so callers can name it.
 static std::runtime_error git_err(const std::string& what, int rc) {
   const git_error* e = git_error_last();
   std::string msg = what + " (rc=" + std::to_string(rc) + ")";
@@ -233,7 +233,7 @@ static RemoteProbeStatus classify_remote_probe_error(const std::string& message)
       contains_icase(message, "failed to resolve address") ||
       contains_icase(message, "connection refused") ||
       contains_icase(message, "failed to connect") || contains_icase(message, "timed out") ||
-      contains_icase(message, "timeout")) {
+      contains_icase(message, "timeout") || contains_icase(message, "failed getting banner")) {
     return RemoteProbeStatus::NetworkError;
   }
   return RemoteProbeStatus::UnknownError;
@@ -257,7 +257,7 @@ static PushStatus classify_push_error(const std::string& message) {
       contains_icase(message, "failed to resolve address") ||
       contains_icase(message, "connection refused") ||
       contains_icase(message, "failed to connect") || contains_icase(message, "timed out") ||
-      contains_icase(message, "timeout")) {
+      contains_icase(message, "timeout") || contains_icase(message, "failed getting banner")) {
     return PushStatus::NetworkError;
   }
   return PushStatus::UnknownError;
@@ -692,11 +692,8 @@ static std::vector<ChangedPath> diff_changed_paths(
 
 namespace {
 
-void apply_network_limits(const GitNetworkLimits& limits) {
-  const auto connect = static_cast<int>(limits.connect.count());
-  const auto stalled = static_cast<int>(limits.stalled.count());
-  if (git_libgit2_opts(GIT_OPT_SET_SERVER_CONNECT_TIMEOUT, connect) != 0 ||
-      git_libgit2_opts(GIT_OPT_SET_SERVER_TIMEOUT, stalled) != 0)
+void apply_stall_limit(std::chrono::milliseconds limit) {
+  if (git_libgit2_opts(GIT_OPT_SET_SERVER_TIMEOUT, static_cast<int>(limit.count())) != 0)
     throw std::runtime_error("cannot limit how long Git waits for a server"); // LCOV_EXCL_LINE
 }
 
@@ -710,7 +707,7 @@ void apply_network_limits(const GitNetworkLimits& limits) {
 void ensure_libgit2_initialized() {
   static const int once = [] {
     const int references = git_libgit2_init();
-    apply_network_limits({});
+    apply_stall_limit(kGitStallLimit);
     return references;
   }();
   (void)once;
@@ -718,9 +715,9 @@ void ensure_libgit2_initialized() {
 
 } // namespace
 
-void set_git_network_limits(const GitNetworkLimits& limits) {
+void set_git_stall_limit(std::chrono::milliseconds limit) {
   ensure_libgit2_initialized();
-  apply_network_limits(limits);
+  apply_stall_limit(limit);
 }
 
 GitRepo::GitRepo()

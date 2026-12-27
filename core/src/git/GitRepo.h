@@ -81,16 +81,16 @@ class UnrelatedHistoriesError : public std::runtime_error {
 
 enum class ChangeOrigin { ThisDevice, AnotherDevice, Unknown };
 
-// How long Git waits for a server: to connect, and then for any data to move. There is no limit on
-// a whole transfer. libgit2 keeps one setting for the process, and on Windows its HTTP transport
-// uses neither.
-struct GitNetworkLimits {
-  std::chrono::milliseconds connect = std::chrono::seconds(30);
-  // The system may hold 4 MB that Git has sent and a slow connection hasn't, and nothing seems to
-  // move while that goes out. Any shorter, and a large push from such a place would never succeed.
-  std::chrono::milliseconds stalled = std::chrono::minutes(5);
-};
-void set_git_network_limits(const GitNetworkLimits& limits);
+// How long Git waits for a server that has stopped sending and taking data. There is no limit on a
+// whole transfer. The system may hold 4 MB that Git has sent and a slow connection hasn't, and
+// nothing seems to move while that goes out: with a shorter limit, a large push from such a place
+// would never succeed.
+//
+// Connecting is left to the system, as libgit2's own limit stops it trying a server's other
+// addresses. libgit2 doesn't apply this one to HTTP on Windows, nor to SSH before version 1.8.
+inline constexpr std::chrono::milliseconds kGitStallLimit = std::chrono::minutes(5);
+// For the whole process.
+void set_git_stall_limit(std::chrono::milliseconds limit);
 
 class GitRepo {
  public:
