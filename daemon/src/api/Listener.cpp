@@ -76,6 +76,8 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // - reserved save workers consume save_queue only, one at a time for each project: its saves run in
 //   the order they came, and a project that is locked holds up no other
 // - general workers consume foreground_queue, then background_queue
+// - background work holds at most background_limit general workers, so the others are always
+//   there for foreground work: a job that has started keeps its worker until it is done
 // - background work never runs on reserved save workers
 // - derived workers consume derived_queue only, at low priority, and derived work in core stops
 //   between pieces while a save is queued or running
@@ -831,6 +833,16 @@ void Listener::run_lane_worker(
   }
 }
 
+bool Listener::can_start_background_work() const {
+  // At least one, or a listener with a single general worker would never do any.
+  const auto free_for_foreground = concurrency_.general_workers > 1 ? 1U : 0U;
+  const auto limit = std::max<std::size_t>(
+      1,
+      std::min(concurrency_.background_limit, concurrency_.general_workers - free_for_foreground)
+  );
+  return !background_queue_.empty() && background_running_ < limit;
+}
+
 void Listener::run_general_worker() {
   auto context = make_worker_context(
       db_,
@@ -848,9 +860,9 @@ void Listener::run_general_worker() {
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
       lane_queue_cv_.wait(lock, [this]() {
-        return stop_requested_.load() || !foreground_queue_.empty() || !background_queue_.empty();
+        return stop_requested_.load() || !foreground_queue_.empty() || can_start_background_work();
       });
-      if (foreground_queue_.empty() && background_queue_.empty()) {
+      if (foreground_queue_.empty() && !can_start_background_work()) {
         if (stop_requested_.load()) {
           return;
         }
@@ -863,8 +875,19 @@ void Listener::run_general_worker() {
       } else {
         prepared = std::move(background_queue_.front());
         background_queue_.pop_front();
+        ++background_running_;
       }
     }
+
+    // Counted under the queue's lock, so another worker sees the place as soon as it is free.
+    const std::shared_ptr<void> background_place(nullptr, [this, lane = prepared.lane](void*) {
+      if (lane != Session::RequestLane::Background) return;
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        --background_running_;
+      }
+      lane_queue_cv_.notify_all();
+    });
 
     // Executing the request (including a streaming AI run) is work.
     const auto activity_scope = holder::core::activity().begin();

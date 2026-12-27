@@ -423,11 +423,12 @@ int run_daemon(int argc, char* argv[]) {
   const auto concurrency = holder::core::concurrency_profile_for_caste(machine_caste.caste);
   spdlog::info("machine caste: {} ({})", caste_name(machine_caste.caste), machine_caste.reason);
   spdlog::info(
-      "listener concurrency: io={}, ingress={}, save={}, general={}, writer={}",
+      "listener concurrency: io={}, ingress={}, save={}, general={} (background up to {}), writer={}",
       concurrency.io_threads,
       concurrency.ingress_workers,
       concurrency.save_workers,
       concurrency.general_workers,
+      concurrency.background_limit,
       concurrency.writer_workers
   );
   auto translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);
