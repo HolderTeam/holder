@@ -116,6 +116,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private InlineResourceImageRenderer inline_resource_image_renderer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private InlineImageRefresh inline_image_refresh; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AttachmentSelection attachment_selection = new AttachmentSelection();
+    private Gee.HashSet<string> missing_project_ids = new Gee.HashSet<string>();
     private AssetImportFlow asset_import_flow; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AiPanelEventOrchestrator ai_panel_event_orchestrator; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private FindReplaceController find_replace_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -642,6 +643,12 @@ public class MainWindow : Adw.ApplicationWindow {
             } else {
                 project_revisions.unset(project_id);
             }
+            var is_new = project_id != "" && !controller.has_project_summary(project_id);
+            if (is_new) refresh_project_list.begin();
+            // Home says which projects there are, and a project that was waited for may have come.
+            if (is_new || is_home_project(project_id) || (project_id in missing_project_ids)) {
+                refresh_missing_projects.begin();
+            }
             if (controller.selected_project_id() == project_id) {
                 check_pull_report.begin(project_id, true);
                 // A nudge is saved at once, and a local model may improve its wording later.
@@ -800,6 +807,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void handle_refresh_action() {
         controller.reload_everything.begin();
+        refresh_missing_projects.begin();
     }
 
     internal void handle_save_action() {
@@ -888,6 +896,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void on_workspace_refresh_requested() {
         controller.reload_everything.begin();
+        refresh_missing_projects.begin();
     }
 
     internal void on_workspace_new_project_requested() {
@@ -2048,6 +2057,7 @@ public class MainWindow : Adw.ApplicationWindow {
             repository_locked_handler = diagnostic_client.repository_locked.connect(offer_lock_removal);
         }
         ai_panel.set_api_client(api_client);
+        refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
             ai_panel.refresh_config(controller.selected_project_id());
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
@@ -2430,6 +2440,63 @@ public class MainWindow : Adw.ApplicationWindow {
         } catch (Error e) {
             log_debug_line("PULL_REPORT could not refresh the name of %s: %s".printf(project_id, e.message));
         }
+    }
+
+    // Another device's project has arrived, with Home. What is selected stays selected.
+    private async void refresh_project_list() {
+        var api = controller.get_api_client();
+        if (api == null) return;
+        try {
+            var projects = yield ((!) api).list_projects();
+            if (controller.get_api_client() != api) return;
+            var selected = controller.selected_project_id();
+            var current = projects.first_match((project) => project.project_id == selected);
+            if (current != null) controller.current_project = current;
+            with_state_apply(() => {
+                controller.replace_projects(projects);
+                if (selected != null) {
+                    selection_request_controller.request_project(project_selection, (!) selected);
+                }
+            });
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not refresh the list: %s".printf(e.message));
+        }
+    }
+
+    private bool is_home_project(string project_id) {
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (project.project_id == project_id) return project.is_home;
+        }
+        return false;
+    }
+
+    // Tells the project list which projects should be here and aren't. Failing is only logged.
+    internal async void refresh_missing_projects() {
+        var api = controller.get_api_client() as IMissingProjectsApi;
+        if (api == null) return;
+        try {
+            var missing = yield ((!) api).list_missing_projects();
+            if (controller.get_api_client() != (Object) api) return;
+            missing_project_ids.clear();
+            foreach (var project in missing) missing_project_ids.add(project.project_id);
+            sidebar.set_missing_projects_summary(MissingProjectsText.summary(missing));
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not list those not on this device: %s".printf(e.message));
+        }
+    }
+
+    internal void show_missing_projects() {
+        var api = controller.get_api_client();
+        var missing_api = api as IMissingProjectsApi;
+        if (api == null || missing_api == null) return;
+        var dialog = new MissingProjectsDialog((!) api, (!) missing_api);
+        dialog.project_arrived.connect((project_id) => {
+            controller.reload_everything_with_selection.begin(project_id, null);
+            refresh_missing_projects.begin();
+        });
+        dialog.refresh.begin();
+        dialog.present(this);
     }
 
     internal async void on_trash_item_restored(string? card_id) {

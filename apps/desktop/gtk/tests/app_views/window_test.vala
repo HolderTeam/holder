@@ -3663,6 +3663,35 @@ private void test_disposing_the_window_stops_intelligence_runs() {
     window_run_dispose(window);
 }
 
+private void test_projects_from_another_device_appear_and_missing_ones_are_mentioned() {
+    var f = new WindowFixture();
+    var api = new FakeMissingProjectsApi();
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+    assert(!f.shows_label("1 project isn't here yet…"));
+
+    // Home's sync brought a project this window doesn't know, and news of one nobody has synced.
+    api.include_home_project = true;
+    api.missing.add(new HolderLinux.MissingProject("p7", "Garden", "never_synced"));
+    f.presence.project_changed("home", null);
+    assert(wait_for_condition(() => f.shows_label("Home")));
+    assert(wait_for_condition(() => f.shows_label("1 project isn't here yet…")));
+    // What was open stays open.
+    assert(f.controller().selected_project_id() == "p1");
+    assert(f.controller().selected_card_id() == "c1");
+
+    f.window.show_missing_projects();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.MissingProjectsDialog));
+    assert(wait_for_condition(() => av_find_label((!) f.window.get_visible_dialog(), "Garden") != null));
+
+    // It arrives.
+    api.missing.clear();
+    f.presence.project_changed("p7", "r1");
+    assert(wait_for_condition(() => !f.shows_label("1 project isn't here yet…")));
+    f.destroy();
+}
+
 private void test_a_background_pull_is_announced_once_with_its_copy_to_compare() {
     Gtk.Settings.get_default().gtk_enable_animations = false;
     var f = new WindowFixture();
@@ -3913,6 +3942,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
+    av_add_test("/app_views/window/missing_projects",
+                test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/dispose", test_disposing_the_window_stops_intelligence_runs);
 }
 

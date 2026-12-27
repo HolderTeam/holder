@@ -4,6 +4,7 @@ public class SidebarPane : Object {
     public Gtk.Widget widget { get; private set; }
     private Gtk.Label threads_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow thread_scroll; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button missing_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     // Someone clicked a thread, even if it was already the selected one.
     public signal void ai_thread_opened();
     public signal void card_move_to_trash_requested(string card_id);
@@ -89,6 +90,13 @@ public class SidebarPane : Object {
         project_scroll.set_vexpand(false);
         project_scroll.set_child(project_list);
         box.append(project_scroll);
+
+        // Shown only when a project should be here and isn't.
+        missing_btn = new Gtk.Button() { visible = false, halign = Gtk.Align.START };
+        missing_btn.add_css_class("flat");
+        missing_btn.add_css_class("caption");
+        missing_btn.set_action_name("win.show-missing-projects");
+        box.append(missing_btn);
 
         threads_title = new Gtk.Label("AI Threads") { xalign = 0.0f };
         threads_title.add_css_class("heading");
@@ -220,6 +228,12 @@ public class SidebarPane : Object {
         card_list.add_controller(card_keys);
 
         return box;
+    }
+
+    // Says that some projects aren't here, or nothing for "".
+    public void set_missing_projects_summary(string summary) {
+        missing_btn.set_label(summary);
+        missing_btn.set_visible(summary != "");
     }
 
     private void update_ai_threads_visibility(Gtk.SelectionModel ai_thread_selection) {

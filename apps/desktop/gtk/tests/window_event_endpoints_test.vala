@@ -150,6 +150,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_save_requested();
     public abstract void on_new_project_requested();
     public abstract void on_open_shared_project_requested();
+    public abstract void on_show_missing_projects_requested();
     public abstract void on_new_card_requested();
     public abstract void on_flowboard_new_child_card_requested();
     public abstract void on_move_selected_card_to_trash_requested();
@@ -744,6 +745,11 @@ public class MainWindow : Object {
         request_save_recovery_key_to_usb_calls++;
         calls++;
         call_log.add("request_save_recovery_key_to_usb");
+    }
+
+    public int show_missing_projects_calls = 0;
+    public void show_missing_projects() {
+        show_missing_projects_calls++;
     }
 
     public void request_import_recovery_key() {
@@ -1533,6 +1539,9 @@ private void test_window_action_sink_forwards_every_action() {
 
     sink.on_new_project_requested();
     assert(mw.handle_new_project_action_calls == 1);
+
+    sink.on_show_missing_projects_requested();
+    assert(mw.show_missing_projects_calls == 1);
 
     sink.on_new_card_requested();
     assert(mw.handle_new_card_action_calls == 1);
