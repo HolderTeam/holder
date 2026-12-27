@@ -23,8 +23,8 @@ void ExecutorRunnerClient::start_background_probe() {
   if (inner_ == nullptr) {
     return;
   }
-  executor_.submit([this]() {
-    inner_->start_background_probe();
+  executor_.submit([owned = owned_inner_, inner = inner_]() {
+    inner->start_background_probe();
   });
 }
 

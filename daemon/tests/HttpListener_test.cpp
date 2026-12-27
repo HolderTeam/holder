@@ -10,11 +10,13 @@
 #include <atomic>
 #include <boost/asio.hpp>
 #include <chrono>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdio>
 #include <functional>
 #include <future>
 #include <latch>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -53,6 +55,44 @@ class HookedSecretStore final : public holder::privacy::SecretStore {
   void remove(const std::string&, const std::string& account) override {
     if (on_remove) on_remove(account);
   }
+};
+
+// Holds requests open until the test lets them go, so that a test can check what else gets through
+// meanwhile without timing it. The limit only ends a test that would otherwise hang.
+class HeldRequests {
+ public:
+  void hold() {
+    std::unique_lock lock(mutex_);
+    ++started_;
+    changed_.notify_all();
+    changed_.wait_for(lock, kLimit, [this] {
+      return released_;
+    });
+    ++finished_;
+  }
+  bool wait_until_started(int count) {
+    std::unique_lock lock(mutex_);
+    return changed_.wait_for(lock, kLimit, [this, count] {
+      return started_ >= count;
+    });
+  }
+  int finished() {
+    std::lock_guard lock(mutex_);
+    return finished_;
+  }
+  void release() {
+    std::lock_guard lock(mutex_);
+    released_ = true;
+    changed_.notify_all();
+  }
+
+ private:
+  static constexpr std::chrono::seconds kLimit{10};
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  int started_ = 0;
+  int finished_ = 0;
+  bool released_ = false;
 };
 
 boost::asio::ip::tcp::socket connect_test_socket(
@@ -249,12 +289,11 @@ TEST_CASE("Slow background route does not block foreground route", "[listener]")
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
   auto db = open_db_with_schema(db_path);
-  std::atomic<bool> slow_started{false};
+  HeldRequests slow_requests;
 
   HookedSecretStore secrets;
-  secrets.on_remove = [&slow_started](const std::string&) {
-    slow_started.store(true);
-    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  secrets.on_remove = [&slow_requests](const std::string&) {
+    slow_requests.hold();
   };
 
   const std::string token = "testtoken";
@@ -292,12 +331,8 @@ TEST_CASE("Slow background route does not block foreground route", "[listener]")
     );
   });
 
-  for (int i = 0; i < 50 && !slow_started.load(); ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  REQUIRE(slow_started.load());
+  REQUIRE(slow_requests.wait_until_started(1));
 
-  const auto fast_started = std::chrono::steady_clock::now();
   const auto fast = holder::test::http_request_raw(
       bound.bind,
       bound.port,
@@ -305,13 +340,9 @@ TEST_CASE("Slow background route does not block foreground route", "[listener]")
       http::verb::get,
       "/locations?project_id=fast"
   );
-  const auto fast_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now() - fast_started
-  )
-                                   .count();
-
   REQUIRE(fast.status == http::status::ok);
-  REQUIRE(fast_elapsed_ms < 200);
+  REQUIRE(slow_requests.finished() == 0);
+  slow_requests.release();
 
   const auto slow = slow_future.get();
   REQUIRE(slow.status == http::status::ok);
@@ -325,12 +356,11 @@ TEST_CASE("Slow background route does not block save lane route", "[listener]") 
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
   auto db = open_db_with_schema(db_path);
-  std::atomic<bool> slow_started{false};
+  HeldRequests slow_requests;
 
   HookedSecretStore secrets;
-  secrets.on_remove = [&slow_started](const std::string&) {
-    slow_started.store(true);
-    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  secrets.on_remove = [&slow_requests](const std::string&) {
+    slow_requests.hold();
   };
 
   const std::string token = "testtoken";
@@ -368,12 +398,8 @@ TEST_CASE("Slow background route does not block save lane route", "[listener]") 
     );
   });
 
-  for (int i = 0; i < 50 && !slow_started.load(); ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  REQUIRE(slow_started.load());
+  REQUIRE(slow_requests.wait_until_started(1));
 
-  const auto save_started = std::chrono::steady_clock::now();
   const auto saved = holder::test::http_json_request(
       bound.bind,
       bound.port,
@@ -384,13 +410,9 @@ TEST_CASE("Slow background route does not block save lane route", "[listener]") 
       nlohmann::json{{"content", "x"}},
       http::status::not_found
   );
-  const auto save_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now() - save_started
-  )
-                                   .count();
-
   REQUIRE(saved["ok"] == false);
-  REQUIRE(save_elapsed_ms < 200);
+  REQUIRE(slow_requests.finished() == 0);
+  slow_requests.release();
 
   const auto slow = slow_future.get();
   REQUIRE(slow.status == http::status::ok);
@@ -1349,12 +1371,11 @@ TEST_CASE(
   holder::card::CardStore card_store(db, &fts);
   holder::test::EnvGuard fake_runner_env("HOLDER_MODEL_RUNNER_FAKE", "1");
   holder::llm::RunnerRegistry runner_registry(&db, nullptr);
-  std::atomic<int> slow_started{0};
+  HeldRequests slow_requests;
 
   HookedSecretStore secrets;
-  secrets.on_remove = [&slow_started](const std::string&) {
-    slow_started.fetch_add(1);
-    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+  secrets.on_remove = [&slow_requests](const std::string&) {
+    slow_requests.hold();
   };
 
   const std::string token = "testtoken";
@@ -1431,12 +1452,8 @@ TEST_CASE(
     );
   });
 
-  for (int i = 0; i < 50 && slow_started.load() < 3; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  REQUIRE(slow_started.load() == 3);
+  REQUIRE(slow_requests.wait_until_started(3));
 
-  const auto save_started = std::chrono::steady_clock::now();
   const auto patched = holder::test::http_json_request(
       bound.bind,
       bound.port,
@@ -1451,12 +1468,9 @@ TEST_CASE(
       },
       http::status::ok
   );
-  const auto save_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now() - save_started
-  )
-                                   .count();
   REQUIRE(patched["ok"] == true);
-  REQUIRE(save_elapsed_ms < 800);
+  REQUIRE(slow_requests.finished() == 0);
+  slow_requests.release();
 
   REQUIRE(slow1.get().status == http::status::ok);
   REQUIRE(slow2.get().status == http::status::ok);
@@ -1474,17 +1488,16 @@ TEST_CASE(
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
   auto db = open_db_with_schema(db_path);
-  std::atomic<int> slow_foreground_started{0};
+  HeldRequests slow_requests;
   // Set the instant this handler actually runs -- proof that the general-worker pool has
   // dispatched it, independent of any wall-clock assumption about how long that takes to
-  // happen. See the REQUIRE_FALSE below for why this replaces a timing-based wait_for check.
+  // happen.
   std::atomic<bool> fast_foreground_started{false};
 
   HookedSecretStore secrets;
   secrets.on_get = [&](const std::string& account) {
     if (account == "slow") {
-      slow_foreground_started.fetch_add(1);
-      std::this_thread::sleep_for(std::chrono::milliseconds(300));
+      slow_requests.hold();
     } else {
       fast_foreground_started.store(true);
     }
@@ -1544,10 +1557,7 @@ TEST_CASE(
     );
   });
 
-  for (int i = 0; i < 50 && slow_foreground_started.load() < 3; ++i) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  }
-  REQUIRE(slow_foreground_started.load() == 3);
+  REQUIRE(slow_requests.wait_until_started(3));
 
   auto queued_foreground = std::async(std::launch::async, [&]() {
     return holder::test::http_request_raw(
@@ -1561,7 +1571,6 @@ TEST_CASE(
 
   std::this_thread::sleep_for(std::chrono::milliseconds(30));
 
-  const auto save_started = std::chrono::steady_clock::now();
   const auto saved = holder::test::http_json_request(
       bound.bind,
       bound.port,
@@ -1572,21 +1581,12 @@ TEST_CASE(
       nlohmann::json{{"content", "x"}},
       http::status::not_found
   );
-  const auto save_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                   std::chrono::steady_clock::now() - save_started
-  )
-                                   .count();
-
   REQUIRE(saved["ok"] == false);
-  REQUIRE(save_elapsed_ms < 200);
-  // Deterministic, not a timing race: the default ConcurrencyProfile has exactly 3
-  // general_workers_, all still occupied by the still-sleeping slow1/slow2/slow3 handlers at
-  // this point (each holds its worker for a fixed 300ms, far longer than this test body takes
-  // to reach here) -- so it is architecturally impossible for the fast foreground request to have
-  // been dispatched yet, regardless of scheduling delays on this thread. A wait_for(...)-based
-  // check here previously inferred that from a fixed wall-clock window instead of observing it
-  // directly, which is what made this assertion flaky under CI scheduling contention.
+  REQUIRE(slow_requests.finished() == 0);
+  // The default ConcurrencyProfile has exactly 3 general workers, and the slow requests hold all of
+  // them, so the fast foreground request cannot have been dispatched yet.
   REQUIRE_FALSE(fast_foreground_started.load());
+  slow_requests.release();
 
   REQUIRE(slow1.get().status == http::status::ok);
   REQUIRE(slow2.get().status == http::status::ok);
