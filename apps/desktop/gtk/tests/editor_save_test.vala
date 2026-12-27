@@ -463,6 +463,27 @@ private void test_a_clashing_save_keeps_both() {
     assert(f.errors.is_empty);
 }
 
+private void test_keeping_both_versions_sends_the_title_the_other_one_changed() {
+    var f = new SaveFixture();
+    f.load_card();
+    f.api.clash_next_update = true;
+    f.api.content_elsewhere = "# New\n\nBody";
+    f.api.kept_title = "New";
+    f.type("# Card 1\n\nBody, mine");
+    assert(f.save_now());
+    assert(f.api.last_title_was_sent);
+    assert(f.controller.get_current_card().title == "Card 1");
+
+    // Renamed without changing its text, which a clash elsewhere in the text doesn't undo.
+    f.api.clash_next_update = true;
+    f.api.content_elsewhere = "# Card 1\n\nBody, theirs";
+    f.api.kept_title = "Renamed";
+    f.type("# Card 1\n\nBody, mine again");
+    assert(f.save_now());
+    assert(!f.api.last_title_was_sent);
+    assert(f.controller.get_current_card().title == "Renamed");
+}
+
 private void test_a_clash_that_cannot_be_settled_is_tried_again() {
     var f = new SaveFixture();
     f.load_card();
@@ -596,6 +617,8 @@ public static int main(string[] args) {
                   test_restore_recovery_draft_for_another_card_is_ignored);
     Test.add_func("/editor_save/saves_from_the_revision_last_saved_or_read",
                   test_saves_from_the_revision_last_saved_or_read);
+    Test.add_func("/editor_save/keeping_both_versions_sends_the_title_the_other_one_changed",
+                  test_keeping_both_versions_sends_the_title_the_other_one_changed);
     Test.add_func("/editor_save/a_title_changed_elsewhere_is_not_undone",
                   test_a_title_changed_elsewhere_is_not_undone);
     Test.add_func("/editor_save/a_merged_save_shows_the_merged_text",

@@ -126,14 +126,46 @@ internal class EditorSaveController : Object {
 
     // Saves text written from the open card's revision. When it clashes with a change made elsewhere, both
     // versions are kept.
-    private async CardDetail save_text(IHolderApi api, CardDetail card, string text) throws Error {
+    private async CardDetail save_text(IHolderApi api,
+                                       CardDetail card,
+                                       string text,
+                                       string? new_title = null) throws Error {
         try {
-            return yield api.update_card(card.project_id, card.card_id, changed_title(card.content, text), text,
+            return yield api.update_card(card.project_id, card.card_id,
+                                         new_title ?? changed_title(card.content, text), text,
                                          owner.now_epoch_seconds(), card.revision);
         } catch (ApiError.CONFLICT e) {
             // Handled below: the other version has to be read first.
         }
-        return yield keep_both(api, card.project_id, card.card_id, changed_title(card.content, text), text, null);
+        return yield keep_both(api, card.project_id, card.card_id, text, null, new_title);
+    }
+
+    // Gives the open card a title its saved text doesn't change, such as the heading it already has.
+    public async void save_title(string title) throws Error {
+        while (save_in_flight) {
+            yield wait_for_save_progress();
+        }
+        if (owner.api == null || owner.current_card == null) {
+            return;
+        }
+        var api = (!) owner.api;
+        var card = (!) owner.current_card;
+        var text = card.content;
+        var previous_title = card.title;
+        bool saved_title = false;
+        save_in_flight = true;
+        try {
+            var saved = yield save_text(api, card, text, title);
+            var merged = saved.content != text;
+            saved = yield take_in_saved_text(api, saved, text);
+            note_confirmed_durable_save(saved, previous_title, text, merged);
+            yield refresh_validated_tag_occurrences(card.card_id, saved.content);
+            saved_title = true;
+        } finally {
+            save_in_flight = false;
+            run_queued_save_if_needed();
+            owner.editor_save_settled(saved_title);
+        }
     }
 
     // The title to save with text written from base_text; null when that didn't change it. Another app can
@@ -143,21 +175,23 @@ internal class EditorSaveController : Object {
         return title == TextUtils.title_from_content(base_text) ? null : title;
     }
 
-    // Saves text and keeps the version it replaces, by default the one there now, as a conflict copy.
+    // Saves text and keeps the version it replaces, by default the one there now, as a conflict copy. The
+    // card has the title of the version being replaced, so that is what the text's title is compared with.
     private async CardDetail keep_both(IHolderApi api,
                                        string project_id,
                                        string card_id,
-                                       string? title,
                                        string text,
-                                       string? replaced_revision) throws Error {
-        var revision = replaced_revision;
+                                       CardDetail? version_to_replace,
+                                       string? new_title = null) throws Error {
+        var replaced = version_to_replace;
         for (int attempts_left = KEEP_BOTH_ATTEMPTS; ; attempts_left--) {
-            if (revision == null) {
-                revision = (yield api.get_card(project_id, card_id)).revision;
+            if (replaced == null) {
+                replaced = yield api.get_card(project_id, card_id);
             }
             try {
                 var kept = yield api.keep_both_card_versions(
-                    project_id, card_id, (!) revision, title, text);
+                    project_id, card_id, ((!) replaced).revision,
+                    new_title ?? changed_title(((!) replaced).content, text), text);
                 if (kept.copy_id != null) {
                     owner.card_versions_kept(project_id, card_id, (!) kept.copy_id);
                 }
@@ -167,7 +201,7 @@ internal class EditorSaveController : Object {
                     throw e;
                 }
                 // It changed again since it was read, so keep the version there now instead.
-                revision = null;
+                replaced = null;
             }
         }
     }
@@ -189,9 +223,8 @@ internal class EditorSaveController : Object {
                 break;
             }
             // What was typed since clashes with what came in.
-            var title = changed_title(sent, typed);
             sent = trim_for_save(typed);
-            latest = yield keep_both(api, latest.project_id, latest.card_id, title, sent, latest.revision);
+            latest = yield keep_both(api, latest.project_id, latest.card_id, sent, latest);
         }
         return latest;
     }

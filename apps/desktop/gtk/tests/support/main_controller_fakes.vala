@@ -620,7 +620,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             card_id,
             "p1",
             reflect_update_in_get_card && update_card_calls > 0 ? last_updated_title : "Card 1",
-            reflect_update_in_get_card && update_card_calls > 0 ? last_updated_content : "# Card 1\n\nBody",
+            reflect_update_in_get_card && update_card_calls > 0 ? last_updated_content : (content_elsewhere ?? "# Card 1\n\nBody"),
             20,
             current_card_tags,
             current_tag_occurrences,
@@ -1208,6 +1208,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     // The title of a card saved without one.
     public string kept_title = "Card 1";
     public bool last_title_was_sent = false;
+    // The text get_card returns, when another app changed it.
+    public string? content_elsewhere = null;
     public bool clash_next_update = false;
     public int keep_both_calls = 0;
     public int keep_both_clashes = 0;
@@ -1240,6 +1242,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             throw new HolderLinux.ApiError.CONFLICT("changed again");
         }
         last_kept_content = content;
+        last_title_was_sent = title != null;
         return new HolderLinux.KeptCardVersions(
             saved_card(project_id, card_id, title, content, 30, "kept-%d".printf(keep_both_calls)), "c-copy");
     }

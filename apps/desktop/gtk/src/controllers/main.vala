@@ -327,6 +327,10 @@ public class MainController : Object, IAiRunContext {
         return editor_save_controller.has_unsaved_editor_changes();
     }
 
+    public async void save_title(string title) throws Error {
+        yield editor_save_controller.save_title(title);
+    }
+
     public async void save_before_navigation() {
         yield editor_save_controller.flush_before_navigation();
     }

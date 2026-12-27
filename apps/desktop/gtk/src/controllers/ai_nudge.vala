@@ -64,12 +64,18 @@ public class AiNudgeController : Object {
         owner.editor_text_merged(retitled);
         yield owner.save_before_navigation();
         // A long title is saved shortened.
-        if (card.title != TextUtils.title_from_content(retitled)) {
-            // The save reported why, and is tried again.
+        var saved_title = TextUtils.title_from_content(retitled);
+        if (card.title != saved_title
+            && (owner.get_current_card() != card || owner.has_unsaved_editor_changes())) {
+            // A failed save reported why, and is tried again.
             debug_log_requested("TITLE_SUGGESTION_APPLY_ERROR not saved");
             return;
         }
         try {
+            if (card.title != saved_title) {
+                // The text had this title already, so saving it left the card's own alone.
+                yield owner.save_title(saved_title);
+            }
             yield api.dismiss_ai_nudge(nudge_id);
             nudges_refresh_requested(owner.selected_project_id(), owner.selected_card_id());
             owner.emit_activity(

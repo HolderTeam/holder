@@ -415,6 +415,27 @@ private void test_apply_title_suggestion_dismisses_a_long_title() {
     assert(api.dismiss_ai_nudge_calls == 1);
 }
 
+private void test_apply_title_suggestion_uses_the_heading_the_text_already_has() {
+    foreach (var fails in new bool[] { false, true }) {
+        var api = new MainControllerFakeApi();
+        api.fail_update_card = fails;
+        var harness = make_harness(api);
+        select_project_and_card(harness);
+        open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Real heading\n\nBody", 1));
+        string? error_title = null;
+        harness.controller.error_reported.connect((title, details) => { error_title = title; });
+
+        run_apply_title(new HolderLinux.AiNudgeController(harness.controller), "n1", "c1", "Real heading");
+
+        var card = harness.controller.get_current_card();
+        assert(card.title == (fails ? "Untitled" : "Real heading"));
+        assert(card.content == "# Real heading\n\nBody");
+        assert(api.dismiss_ai_nudge_calls == (fails ? 0 : 1));
+        assert(error_title == (fails ? "Title suggestion failed" : null));
+        assert(!harness.controller.is_editor_save_in_flight());
+    }
+}
+
 private void test_apply_title_suggestion_reports_update_error() {
     var api = new MainControllerFakeApi();
     api.fail_update_card = true;
@@ -527,6 +548,10 @@ int main(string[] args) {
     Test.add_func(
         "/ai_nudge/apply_title_suggestion_dismisses_a_long_title",
         test_apply_title_suggestion_dismisses_a_long_title
+    );
+    Test.add_func(
+        "/ai_nudge/apply_title_suggestion_uses_the_heading_the_text_already_has",
+        test_apply_title_suggestion_uses_the_heading_the_text_already_has
     );
     Test.add_func(
         "/ai_nudge/apply_title_suggestion_reports_update_error",
