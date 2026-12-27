@@ -17,6 +17,7 @@
 #include <boost/beast/http.hpp>
 #include <memory>
 #include <spdlog/spdlog.h>
+#include <sqlite3.h>
 
 #include <algorithm>
 #include <chrono>
@@ -755,6 +756,9 @@ void Listener::run_lane_worker(
   );
 
   const bool saves = lane == Session::RequestLane::Save;
+  // Saves in other projects write to the same database. Waiting out a very large one is better than
+  // giving up on somebody's work.
+  if (saves) sqlite3_busy_timeout(context.db.handle(), 60'000);
   const auto next = [&]() {
     return saves ? next_save() : queue.begin();
   };
