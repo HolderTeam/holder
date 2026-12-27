@@ -541,6 +541,18 @@ TEST_CASE("CloudClient says when and why a reply was cut short", "[cloud_client]
     CHECK(parsed.cut_short == item.cut_short);
   }
 
+  // An error beside the text means that the reply is unfinished, whatever the finish reason says.
+  for (const auto* body : {
+           R"({"error":{"code":502},"choices":[{"message":{"content":"half"}}]})",
+           R"({"error":{"code":502},"choices":[{"finish_reason":null,"message":{"content":"half"}}]})",
+           R"({"choices":[{"error":{"code":502},"message":{"content":"half"}}]})",
+       }) {
+    CAPTURE(body);
+    const auto parsed = holder::api::support::parse_cloud_response("generic_chat", 200, body);
+    CHECK(parsed.text == std::optional<std::string>("half"));
+    CHECK(parsed.cut_short == "other");
+  }
+
   // A reasoning model can use its whole allowance before it writes anything.
   const auto silent = holder::api::support::parse_cloud_response(
       "generic_responses",

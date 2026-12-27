@@ -508,13 +508,14 @@ CloudResponseParse parse_cloud_response(
       // Callers must be able to tell it from an answer: it is no summary of a thread, for one.
       if (text.has_value()) out.cut_short = "declined";
     }
+    // OpenRouter answers 200 once a model accepts the request, and reports a later failure here.
+    const auto error = provider_kind == "generic_chat" ? reported_error(parsed) : nlohmann::json{};
     if (text.has_value()) {
+      if (!error.is_null() && out.cut_short.empty()) out.cut_short = "other";
       out.text = std::move(text);
       return out;
     }
-    // OpenRouter answers 200 once a model accepts the request, and reports a later failure here.
-    const auto error = reported_error(parsed);
-    if (provider_kind == "generic_chat" && !error.is_null()) {
+    if (!error.is_null()) {
       const auto code = error.is_object() ? error.find("code") : error.end();
       const bool has_status = code != error.end() && code->is_number_integer();
       out.cut_short.clear();
