@@ -29,6 +29,11 @@ private void select_project_and_card(MainControllerTestHarness harness,
     harness.card_selection.set_selected_index(0);
 }
 
+private void open_card(MainControllerTestHarness harness, HolderLinux.CardDetail card) {
+    harness.controller.current_card = card;
+    harness.controller.set_loaded_card_editor_state(card);
+}
+
 private HolderLinux.NudgeCandidate candidate_with_facts() {
     var facts = new Json.Object();
     facts.set_string_member("title", "Untitled");
@@ -285,7 +290,7 @@ private void test_apply_title_suggestion_skips_stale_or_empty_context() {
     var api = new MainControllerFakeApi();
     var harness = make_harness(api);
     select_project_and_card(harness);
-    harness.controller.current_card = new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1));
     var controller = new HolderLinux.AiNudgeController(harness.controller);
     var logs = new Gee.ArrayList<string>();
     controller.debug_log_requested.connect((message) => {
@@ -306,13 +311,13 @@ private void test_apply_title_suggestion_replaces_existing_heading_and_updates_s
     var api = new MainControllerFakeApi();
     var harness = make_harness(api);
     select_project_and_card(harness);
-    harness.controller.current_card = new HolderLinux.CardDetail(
+    open_card(harness, new HolderLinux.CardDetail(
         "c1",
         "p1",
         "Untitled",
         "\n\n# Untitled\n\nOriginal body",
         1
-    );
+    ));
     var controller = new HolderLinux.AiNudgeController(harness.controller);
     string? refresh_project_id = null;
     string? refresh_card_id = null;
@@ -333,7 +338,7 @@ private void test_apply_title_suggestion_replaces_existing_heading_and_updates_s
     harness.controller.editor_save_state_changed.connect((text) => {
         save_state = text;
     });
-    harness.controller.editor_state_changed.connect((text, editable) => {
+    harness.controller.editor_text_merged.connect((text) => {
         editor_text = text;
     });
     harness.controller.activity_requested.connect((kind, message, project_id, card_id, details) => {
@@ -358,7 +363,7 @@ private void test_apply_title_suggestion_replaces_existing_heading_and_updates_s
     assert(((HolderLinux.CardSummary) harness.card_store.get_item(0)).title == "Thread Roles in Holder");
     assert(((HolderLinux.CardSummary) harness.card_store.get_item(0)).updated_at == 4242);
     assert(window_title == "Thread Roles in Holder");
-    assert(save_state == "Saved");
+    assert(save_state == "Autosaved");
     assert(editor_text == "\n\n# Thread Roles in Holder\n\nOriginal body");
     assert(refresh_project_id == "p1");
     assert(refresh_card_id == "c1");
@@ -372,7 +377,7 @@ private void test_apply_title_suggestion_prepends_heading_when_missing() {
     var api = new MainControllerFakeApi();
     var harness = make_harness(api);
     select_project_and_card(harness);
-    harness.controller.current_card = new HolderLinux.CardDetail("c1", "p1", "Untitled", "Original body", 1);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "Original body", 1));
     var controller = new HolderLinux.AiNudgeController(harness.controller);
 
     run_apply_title(controller, "n1", "c1", "New Card Title");
@@ -381,12 +386,62 @@ private void test_apply_title_suggestion_prepends_heading_when_missing() {
     assert(api.last_updated_content == "# New Card Title\n\nOriginal body");
 }
 
+private void test_apply_title_suggestion_keeps_text_not_saved_yet() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api);
+    select_project_and_card(harness);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1));
+    harness.editor_text.value = "# Untitled\n\nBody and more";
+
+    run_apply_title(new HolderLinux.AiNudgeController(harness.controller), "n1", "c1", "New title");
+
+    assert(api.last_updated_content == "# New title\n\nBody and more");
+    assert(harness.editor_text.value == "# New title\n\nBody and more");
+}
+
+private void test_apply_title_suggestion_dismisses_a_long_title() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api);
+    select_project_and_card(harness);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1));
+    // Over the 80 bytes a saved title can have.
+    var title = "Сравнение способов хранения заметок на телефоне";
+
+    run_apply_title(new HolderLinux.AiNudgeController(harness.controller), "n1", "c1", title);
+
+    assert(api.update_card_calls == 1);
+    assert(api.last_updated_content.has_prefix("# " + title));
+    assert(harness.controller.get_current_card().title != title);
+    assert(api.dismiss_ai_nudge_calls == 1);
+}
+
+private void test_apply_title_suggestion_uses_the_heading_the_text_already_has() {
+    foreach (var fails in new bool[] { false, true }) {
+        var api = new MainControllerFakeApi();
+        api.fail_update_card = fails;
+        var harness = make_harness(api);
+        select_project_and_card(harness);
+        open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Real heading\n\nBody", 1));
+        string? error_title = null;
+        harness.controller.error_reported.connect((title, details) => { error_title = title; });
+
+        run_apply_title(new HolderLinux.AiNudgeController(harness.controller), "n1", "c1", "Real heading");
+
+        var card = harness.controller.get_current_card();
+        assert(card.title == (fails ? "Untitled" : "Real heading"));
+        assert(card.content == "# Real heading\n\nBody");
+        assert(api.dismiss_ai_nudge_calls == (fails ? 0 : 1));
+        assert(error_title == (fails ? "Title suggestion failed" : null));
+        assert(!harness.controller.is_editor_save_in_flight());
+    }
+}
+
 private void test_apply_title_suggestion_reports_update_error() {
     var api = new MainControllerFakeApi();
     api.fail_update_card = true;
     var harness = make_harness(api);
     select_project_and_card(harness);
-    harness.controller.current_card = new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1));
     var controller = new HolderLinux.AiNudgeController(harness.controller);
     string? error_title = null;
     string? error_details = null;
@@ -403,9 +458,9 @@ private void test_apply_title_suggestion_reports_update_error() {
 
     assert(api.update_card_calls == 0);
     assert(api.dismiss_ai_nudge_calls == 0);
-    assert(error_title == "Title suggestion failed");
-    assert(error_details == "update failed");
-    assert(last_log == "TITLE_SUGGESTION_APPLY_ERROR update failed");
+    assert(error_title == "Autosave failed");
+    assert(error_details.has_prefix("update failed"));
+    assert(last_log == "TITLE_SUGGESTION_APPLY_ERROR not saved");
 }
 
 private void test_apply_title_suggestion_reports_dismiss_error_after_update() {
@@ -413,7 +468,7 @@ private void test_apply_title_suggestion_reports_dismiss_error_after_update() {
     api.fail_dismiss_ai_nudge = true;
     var harness = make_harness(api);
     select_project_and_card(harness);
-    harness.controller.current_card = new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1);
+    open_card(harness, new HolderLinux.CardDetail("c1", "p1", "Untitled", "# Untitled\n\nBody", 1));
     var controller = new HolderLinux.AiNudgeController(harness.controller);
     string? error_title = null;
     string last_log = "";
@@ -485,6 +540,18 @@ int main(string[] args) {
     Test.add_func(
         "/ai_nudge/apply_title_suggestion_prepends_heading_when_missing",
         test_apply_title_suggestion_prepends_heading_when_missing
+    );
+    Test.add_func(
+        "/ai_nudge/apply_title_suggestion_keeps_text_not_saved_yet",
+        test_apply_title_suggestion_keeps_text_not_saved_yet
+    );
+    Test.add_func(
+        "/ai_nudge/apply_title_suggestion_dismisses_a_long_title",
+        test_apply_title_suggestion_dismisses_a_long_title
+    );
+    Test.add_func(
+        "/ai_nudge/apply_title_suggestion_uses_the_heading_the_text_already_has",
+        test_apply_title_suggestion_uses_the_heading_the_text_already_has
     );
     Test.add_func(
         "/ai_nudge/apply_title_suggestion_reports_update_error",

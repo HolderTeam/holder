@@ -452,6 +452,12 @@ public class MainWindow : Adw.ApplicationWindow {
         controller.recovery_draft_available.connect((draft) => {
             show_recovery_draft(draft);
         });
+        controller.editor_text_merged.connect((text) => {
+            editor_renderer.merge_editor_text(text);
+        });
+        controller.card_versions_kept.connect((project_id, card_id, copy_id) => {
+            show_card_versions_kept(project_id, card_id, copy_id);
+        });
         close_guard = new WindowCloseGuard(new MainControllerCloseHost(controller), new MainLoopScheduler());
         close_guard.close_ready.connect(() => {
             close();
@@ -2315,6 +2321,18 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         log_debug_line("PULL_REPORT %s: %s".printf(project_id, notice.message));
         activity_feedback.enqueue_toast(toast);
+    }
+
+    private void show_card_versions_kept(string project_id, string card_id, string copy_id) {
+        var toast = new Adw.Toast("This card was also changed elsewhere. Both versions were kept.");
+        toast.set_button_label("Compare");
+        // Long enough to reach for the button.
+        toast.set_timeout(10);
+        toast.button_clicked.connect(() => {
+            compare_conflict_cards(project_id, card_id, copy_id);
+        });
+        activity_feedback.enqueue_toast(toast);
+        refresh_cards_after_git_change.begin(project_id, "Could not show the other version in the card list");
     }
 
     private async void refresh_cards_after_git_change(string project_id,

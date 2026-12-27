@@ -105,6 +105,10 @@ public class WorkspacePane : Object {
         }
     }
 
+    public void merge_editor_text(string text) {
+        EditorTextMerger.apply(editor_buffer, text);
+    }
+
     public bool tidy_editor_text(string canonical_text) {
         return EditorWhitespaceCleaner.apply(editor_buffer, canonical_text);
     }

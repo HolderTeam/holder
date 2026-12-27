@@ -305,11 +305,22 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                     string? parent_card_id = null) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
-    public async void update_card(string project_id,
-                                  string card_id,
-                                  string title,
-                                  string content,
-                                  int64 updated_at) throws Error {
+    public async HolderLinux.CardDetail update_card(string project_id,
+                                                    string card_id,
+                                                    string? title,
+                                                    string content,
+                                                    int64 updated_at,
+                                                    string base_revision) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+    public async HolderLinux.KeptCardVersions keep_both_card_versions(string project_id,
+                                                                      string card_id,
+                                                                      string replaced_revision,
+                                                                      string? title,
+                                                                      string content) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+    public async string? merge_text(string base_text, string mine, string theirs) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async void update_card_position(string project_id,

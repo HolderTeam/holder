@@ -1474,7 +1474,7 @@ private void test_git_remote_test_and_push_missing_data_are_protocol_errors() {
 private void test_create_and_update_card_payloads() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card_id\":\"c42\"}}");
-    transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card_id\":\"c42\",\"project_id\":\"proj-1\",\"title\":\"New title\",\"content\":\"New body\"}}");
     var client = make_client(transport);
 
     bool done_create = false;
@@ -1494,7 +1494,7 @@ private void test_create_and_update_card_payloads() {
 
     bool done_update = false;
     bool update_ok = false;
-    client.update_card.begin("proj-1", "c42", "New title", "New body", 99, (obj, res) => {
+    client.update_card.begin("proj-1", "c42", "New title", "New body", 99, "rev-1", (obj, res) => {
         try {
             client.update_card.end(res);
             update_ok = true;
@@ -2616,7 +2616,7 @@ private void test_a_locked_project_is_reported_and_can_be_cleared() {
     client.repository_locked.connect((project_id) => { reported += project_id + ";"; });
 
     bool refused = false;
-    client.update_card.begin("p 1", "c1", "Title", "Text", 5, (obj, res) => {
+    client.update_card.begin("p 1", "c1", "Title", "Text", 5, "rev-1", (obj, res) => {
         try {
             client.update_card.end(res);
             assert_not_reached();

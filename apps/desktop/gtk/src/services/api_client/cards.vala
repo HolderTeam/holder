@@ -557,31 +557,87 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         return data.get_string_member("card_id"); // LCOV_EXCL_BR_LINE: call/return branch artifact
     }
 
-    public static async void update_card(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact
-                                         string project_id,
-                                         string card_id,
-                                         string title,
-                                         string content,
-                                         int64 updated_at) throws Error {
+    public static async CardDetail update_card(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact
+                                               string project_id,
+                                               string card_id,
+                                               string? title,
+                                               string content,
+                                               int64 updated_at,
+                                               string base_revision) throws Error {
         var body = new Json.Builder();
         body.begin_object();
-        body.set_member_name("title");
-        body.add_string_value(title);
+        if (title != null) {
+            body.set_member_name("title");
+            body.add_string_value((!) title);
+        }
         body.set_member_name("content");
         body.add_string_value(content);
         body.set_member_name("updated_at");
         body.add_int_value(updated_at);
-        // TODO(#944): send the revision the text was written from instead.
-        body.set_member_name("overwrite");
-        body.add_boolean_value(true);
+        body.set_member_name("base_revision");
+        body.add_string_value(base_revision);
         body.end_object();
 
-        yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact
+        var root = yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact
             "PATCH",
             card_path(project_id, card_id),
             client.json_string_from_builder(body),
             null
         );
+        return ApiParsersCards.parse_card_detail(root);
+    }
+
+    public static async KeptCardVersions keep_both_card_versions(ApiClient client,
+                                                                 string project_id,
+                                                                 string card_id,
+                                                                 string replaced_revision,
+                                                                 string? title,
+                                                                 string content) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("replaced_revision");
+        body.add_string_value(replaced_revision);
+        if (title != null) {
+            body.set_member_name("title");
+            body.add_string_value((!) title);
+        }
+        body.set_member_name("content");
+        body.add_string_value(content);
+        body.end_object();
+
+        var root = yield client.request_json(
+            "POST", card_path(project_id, card_id) + "/keep-both", client.json_string_from_builder(body), null);
+        if (!root.has_member("data")) {
+            throw new ApiError.PROTOCOL("Missing data for the kept versions");
+        }
+        var data = root.get_object_member("data");
+        string? copy_id = null;
+        if (data.has_member("copy_card") && !data.get_null_member("copy_card")) {
+            copy_id = data.get_object_member("copy_card").get_string_member("card_id");
+        }
+        return new KeptCardVersions(
+            ApiParsersCards.parse_card_detail_data(data.get_object_member("card")), copy_id);
+    }
+
+    public static async string? merge_text(ApiClient client,
+                                           string base_text,
+                                           string mine,
+                                           string theirs) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("base");
+        body.add_string_value(base_text);
+        body.set_member_name("mine");
+        body.add_string_value(mine);
+        body.set_member_name("theirs");
+        body.add_string_value(theirs);
+        body.end_object();
+
+        var root = yield client.request_json("POST", "/text/merge", client.json_string_from_builder(body), null);
+        if (!root.has_member("data")) {
+            throw new ApiError.PROTOCOL("Missing data for the merged text");
+        }
+        return root.get_object_member("data").get_string_member_with_default("text", null);
     }
 
     public static async void update_card_position(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact

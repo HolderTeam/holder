@@ -441,7 +441,7 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 );
             }
         }
-        return new CardDetail( // LCOV_EXCL_BR_LINE: ctor edge branch artifact
+        var card = new CardDetail( // LCOV_EXCL_BR_LINE: ctor edge branch artifact
             data.get_string_member("card_id"),
             data.get_string_member("project_id"),
             data.get_string_member("title"),
@@ -451,6 +451,8 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
             tag_occurrences,
             removable_tags
         );
+        card.revision = data.get_string_member_with_default("revision", "");
+        return card;
     }
 
     private static string[] string_array_member(Json.Object data, string name) {

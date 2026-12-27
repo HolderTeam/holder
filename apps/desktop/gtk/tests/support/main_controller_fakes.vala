@@ -90,6 +90,7 @@ public class FakeEditorRecoveryDraftService : Object, HolderLinux.IEditorRecover
 
 public delegate void ListCardLinksHook(string card_id);
 public delegate void AiConfigCallHook();
+public delegate string? MergeTextHook(string base_text, string mine, string theirs);
 
 public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IMilestoneApi, HolderLinux.ICardReferenceApi {
     public Gee.ArrayList<HolderLinux.CardReferenceCandidate> reference_candidates =
@@ -615,16 +616,18 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         if (get_card_before_complete_hook != null) {
             ((!) get_card_before_complete_hook)(card_id);
         }
-        return new HolderLinux.CardDetail(
+        var card = new HolderLinux.CardDetail(
             card_id,
             "p1",
             reflect_update_in_get_card && update_card_calls > 0 ? last_updated_title : "Card 1",
-            reflect_update_in_get_card && update_card_calls > 0 ? last_updated_content : "# Card 1\n\nBody",
+            reflect_update_in_get_card && update_card_calls > 0 ? last_updated_content : (content_elsewhere ?? "# Card 1\n\nBody"),
             20,
             current_card_tags,
             current_tag_occurrences,
             removable_card_tags
         );
+        card.revision = "read-%d".printf(get_card_calls);
+        return card;
     }
 
     public virtual async Gee.ArrayList<HolderLinux.TagCount> list_project_tags(string project_id) throws Error {
@@ -1199,19 +1202,72 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return "c-created";
     }
 
-    public async void update_card(string project_id,
-                                  string card_id,
-                                  string title,
-                                  string content,
-                                  int64 updated_at) throws Error {
+    // What update_card answers with instead of the text it was sent, as after a merge.
+    public string? returned_content = null;
+    public string last_base_revision = "";
+    // The title of a card saved without one.
+    public string kept_title = "Card 1";
+    public bool last_title_was_sent = false;
+    // The text get_card returns, when another app changed it.
+    public string? content_elsewhere = null;
+    public bool clash_next_update = false;
+    public int keep_both_calls = 0;
+    public int keep_both_clashes = 0;
+    public bool fail_keep_both = false;
+    public string last_replaced_revision = "";
+    public string last_kept_content = "";
+    public int merge_text_calls = 0;
+    // Answers merge_text; without it, every merge clashes.
+    public MergeTextHook? merge_hook = null;
+
+    private HolderLinux.CardDetail saved_card(string project_id, string card_id, string? title, string content,
+                                              int64 updated_at, string revision) {
+        var card = new HolderLinux.CardDetail(card_id, project_id, title ?? kept_title, content, updated_at);
+        card.revision = revision;
+        return card;
+    }
+
+    public async HolderLinux.KeptCardVersions keep_both_card_versions(string project_id,
+                                                                      string card_id,
+                                                                      string replaced_revision,
+                                                                      string? title,
+                                                                      string content) throws Error {
+        keep_both_calls++;
+        last_replaced_revision = replaced_revision;
+        if (fail_keep_both) {
+            throw new IOError.FAILED("keep both failed");
+        }
+        if (keep_both_clashes > 0) {
+            keep_both_clashes--;
+            throw new HolderLinux.ApiError.CONFLICT("changed again");
+        }
+        last_kept_content = content;
+        last_title_was_sent = title != null;
+        return new HolderLinux.KeptCardVersions(
+            saved_card(project_id, card_id, title, content, 30, "kept-%d".printf(keep_both_calls)), "c-copy");
+    }
+
+    public async string? merge_text(string base_text, string mine, string theirs) throws Error {
+        merge_text_calls++;
+        return merge_hook == null ? null : ((!) merge_hook)(base_text, mine, theirs);
+    }
+
+    public async HolderLinux.CardDetail update_card(string project_id,
+                                                    string card_id,
+                                                    string? title,
+                                                    string content,
+                                                    int64 updated_at,
+                                                    string base_revision) throws Error {
         if (fail_update_card) {
             throw new IOError.FAILED("update failed");
         }
         update_card_calls++;
         last_updated_card_id = card_id;
-        last_updated_title = title;
+        last_title_was_sent = title != null;
+        last_updated_title = title ?? kept_title;
         last_updated_content = content;
         last_updated_at = updated_at;
+        last_base_revision = base_revision;
         if (update_card_before_complete_hook != null) {
             ((!) update_card_before_complete_hook)(card_id);
             Idle.add(() => {
@@ -1223,6 +1279,14 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                 throw new IOError.FAILED("update failed");
             }
         }
+        if (clash_next_update) {
+            clash_next_update = false;
+            throw new HolderLinux.ApiError.CONFLICT("changed elsewhere");
+        }
+        var saved = returned_content ?? content;
+        returned_content = null;
+        return saved_card(project_id, card_id, title, saved, updated_at,
+                          "saved-%d".printf(update_card_calls));
     }
 
     public async void update_card_position(string project_id,

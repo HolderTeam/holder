@@ -6,18 +6,22 @@ public class EditorRecoveryDraft : Object {
     public string title { get; construct; }
     public string content { get; construct; }
     public int64 saved_at { get; construct; }
+    // The revision of the card the text was written from.
+    public string base_revision { get; construct; }
 
     public EditorRecoveryDraft(string card_id,
                                string project_id,
                                string title,
                                string content,
-                               int64 saved_at) {
+                               int64 saved_at,
+                               string base_revision = "") {
         Object(
             card_id: card_id,
             project_id: project_id,
             title: title,
             content: content,
-            saved_at: saved_at
+            saved_at: saved_at,
+            base_revision: base_revision
         );
     }
 }
@@ -51,6 +55,8 @@ public class EditorRecoveryDraftService : Object, IEditorRecoveryDraftService {
         builder.add_string_value(draft.content);
         builder.set_member_name("saved_at");
         builder.add_int_value(draft.saved_at);
+        builder.set_member_name("base_revision");
+        builder.add_string_value(draft.base_revision);
         builder.end_object();
 
         var generator = new Json.Generator();
@@ -109,7 +115,8 @@ public class EditorRecoveryDraftService : Object, IEditorRecoveryDraftService {
             obj.get_string_member("project_id"),
             obj.get_string_member("title"),
             obj.get_string_member("content"),
-            obj.get_int_member("saved_at")
+            obj.get_int_member("saved_at"),
+            obj.get_string_member_with_default("base_revision", "")
         );
     }
 

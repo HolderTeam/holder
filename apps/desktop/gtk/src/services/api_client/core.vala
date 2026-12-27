@@ -252,12 +252,26 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, ICardReferen
         return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
-    public async void update_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-                                  string card_id,
-                                  string title,
-                                  string content,
-                                  int64 updated_at) throws Error {
-        yield ApiClientCardsEndpoints.update_card(this, project_id, card_id, title, content, updated_at); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    public async CardDetail update_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+                                        string card_id,
+                                        string? title,
+                                        string content,
+                                        int64 updated_at,
+                                        string base_revision) throws Error {
+        return yield ApiClientCardsEndpoints.update_card(this, project_id, card_id, title, content, updated_at, base_revision); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
+    public async KeptCardVersions keep_both_card_versions(string project_id,
+                                                          string card_id,
+                                                          string replaced_revision,
+                                                          string? title,
+                                                          string content) throws Error {
+        return yield ApiClientCardsEndpoints.keep_both_card_versions(
+            this, project_id, card_id, replaced_revision, title, content);
+    }
+
+    public async string? merge_text(string base_text, string mine, string theirs) throws Error {
+        return yield ApiClientCardsEndpoints.merge_text(this, base_text, mine, theirs);
     }
 
     public async void update_card_position(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
