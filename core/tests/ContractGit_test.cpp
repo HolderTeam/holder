@@ -9,12 +9,16 @@
 #include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/RepoLocks.h"
 
 #include <git2.h>
 #include <holder/holder_api.h>
 #include <memory>
 
 #include <filesystem>
+#include <functional>
+#include <future>
+#include <mutex>
 #include <string>
 
 namespace {
@@ -166,6 +170,7 @@ class RemoteOutcomes final : public holder::git::GitOps {
   holder::git::PushResult push_result;
   holder::git::RemoteProbeResult probe_result;
   std::string probed_url;
+  std::function<void()> while_probing;
   void open_or_init(const std::filesystem::path& path) override { real_.open_or_init(path); }
   void write_file(const std::filesystem::path& path, const std::string& body) override {
     real_.write_file(path, body);
@@ -181,6 +186,7 @@ class RemoteOutcomes final : public holder::git::GitOps {
   holder::git::RemoteProbeResult probe_remote(const std::string&) override { return probe_result; }
   holder::git::RemoteProbeResult probe_remote_url(const std::string& url) override {
     probed_url = url;
+    if (while_probing) while_probing();
     return probe_result;
   }
   holder::git::PushResult push_branch(const std::string&, const std::string&, bool) override {
@@ -192,6 +198,24 @@ class RemoteOutcomes final : public holder::git::GitOps {
   holder::git::RealGitOps& real_;
 };
 } // namespace
+
+TEST_CASE("Testing a remote leaves its project free", "[contract][remote-errors]") {
+  Host host;
+  RemoteOutcomes git(host.git);
+  holder_context context{host.db, host.fts, &git};
+  const auto root = contract::get_project(host.context, host.project_id).root_path;
+  git.while_probing = [&] {
+    CHECK(std::async(std::launch::async, [&] {
+            const auto mutex = holder::git::repo_mutex_for(root);
+            const std::unique_lock<std::recursive_mutex> lock(*mutex, std::try_to_lock);
+            return lock.owns_lock();
+          }).get());
+  };
+  contract::RemoteTest request;
+  request.remote_url = "https://example.invalid/notes.git";
+  contract::test_project_remote(context, host.project_id, request);
+  CHECK(git.probed_url == *request.remote_url);
+}
 
 TEST_CASE(
     "Contract push preserves remote failure reasons and records retry state",
