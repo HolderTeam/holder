@@ -238,7 +238,64 @@ Project remove(holder_context& context, const std::string& project_id) {
   return to_project(project);
 }
 
+holder::home::KeptFolders kept_folders(const holder_context& context) {
+  return [&context](const std::string& project_id) -> std::vector<std::filesystem::path> {
+    if (context.registry_path.empty()) return {};
+    return holder::core::ProjectRegistry(context.registry_path).removed_roots(project_id);
+  };
+}
+
+MissingProjectReason reason_of(holder::home::MissingReason reason) {
+  using holder::home::MissingReason;
+  switch (reason) {
+  case MissingReason::RemovedHere:
+    return MissingProjectReason::RemovedHere;
+  case MissingReason::NeverSynced:
+    return MissingProjectReason::NeverSynced;
+  case MissingReason::NotFetched:
+    return MissingProjectReason::NotFetched;
+  case MissingReason::CannotOpen:
+    break;
+  }
+  return MissingProjectReason::CannotOpen;
+}
+
 } // namespace
+
+std::vector<MissingProject> list_missing_projects(holder_context& context) {
+  return with_contract_errors([&] {
+    std::vector<MissingProject> out;
+    for (auto& project : holder::home::missing_projects(context.db, kept_folders(context)))
+      out.push_back(
+          {std::move(project.project_id),
+           std::move(project.name),
+           reason_of(project.reason),
+           project.can_be_opened,
+           std::move(project.error)}
+      );
+    return out;
+  });
+}
+
+Project open_missing_project(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    std::optional<holder::git::RealGitOps> own_git;
+    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+    const auto opened = holder::home::open_missing_project(
+        context.db,
+        &context.fts,
+        git,
+        project_id,
+        kept_folders(context),
+        now_epoch_seconds()
+    );
+    if (!opened) throw NotFound("project isn't in Home's list: " + project_id);
+    // It is no longer one that was removed.
+    if (!context.registry_path.empty())
+      holder::core::ProjectRegistry(context.registry_path).restore(*opened);
+    return to_project(*opened);
+  });
+}
 
 std::vector<ProjectCardActivity> list_project_activity(holder_context& context) {
   return with_contract_errors([&] {

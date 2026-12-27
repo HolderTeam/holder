@@ -2230,6 +2230,40 @@ typedef struct holder_project_card_activity_list {
   size_t count;
 } holder_project_card_activity_list;
 
+/* Why its cards aren't here. removed_here: it was taken off this device. never_synced: only the
+ * device that made it has its cards, and that device has to sync it first. not_fetched: it is among
+ * this device's projects, but its first sync hasn't worked yet. cannot_open: Home lists it, but
+ * this device couldn't open it. */
+typedef enum holder_missing_project_reason {
+  HOLDER_MISSING_PROJECT_REASON_REMOVED_HERE = 1,
+  HOLDER_MISSING_PROJECT_REASON_NEVER_SYNCED = 2,
+  HOLDER_MISSING_PROJECT_REASON_NOT_FETCHED = 3,
+  HOLDER_MISSING_PROJECT_REASON_CANNOT_OPEN = 4,
+  HOLDER_MISSING_PROJECT_REASON_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_missing_project_reason;
+
+/* One of the person's projects whose cards aren't on this device. */
+typedef struct holder_missing_project {
+  const char* project_id; /* The project's ID. */
+  const char*
+      name; /* The project's name; null when Home's record of it can't be read. May be NULL. */
+  holder_missing_project_reason
+      reason; /* Why its cards aren't here. removed_here: it was taken off this device.
+                 never_synced: only the device that made it has its cards, and that device has to
+                 sync it first. not_fetched: it is among this device's projects, but its first sync
+                 hasn't worked yet. cannot_open: Home lists it, but this device couldn't open it. */
+  bool can_be_opened; /* Whether open_missing_project has what it needs. One that is not_fetched
+                         needs a sync instead. */
+  const char* error; /* What went wrong, for a not_fetched project when it was last synced; null
+                        when nothing did. May be NULL. */
+} holder_missing_project;
+
+typedef struct holder_missing_project_list {
+  const holder_missing_project* items;
+  size_t count;
+} holder_missing_project_list;
+
 /* Whether an encrypted project's card files are safe to push. */
 typedef struct holder_encryption_safety_check {
   bool ok; /* Whether every checked file passed. */
@@ -4759,6 +4793,35 @@ int holder_list_project_activity(
     holder_context* context,
     holder_arena* arena,
     const holder_project_card_activity_list** out_project_card_activity_list,
+    holder_error** out_error
+);
+
+/* List the person's projects whose cards aren't on this device, by name, and why.
+ * Home lists every project its person has. A device that has a Home opens the ones that have synced
+ * by itself, so what is left here needs someone to know about it. On a device without a Home, only
+ * projects waiting for their first sync are listed. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_list_missing_projects(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_missing_project_list** out_missing_project_list,
+    holder_error** out_error
+);
+
+/* Open a project from Home's list on this device, such as one that was taken off it.
+ * A project whose folder is still here comes back with the cards in it, those that never synced
+ * included. Otherwise its cards come with its next sync. A project that isn't in Home's list is
+ * NotFound. One that is here already, that only another device has, or whose record can't be used,
+ * is a Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_open_missing_project(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project** out_project,
     holder_error** out_error
 );
 

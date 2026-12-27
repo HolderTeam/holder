@@ -449,6 +449,12 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
   return out;
 }
 
+std::vector<MissingProject> list_missing_projects(holder_context&) { return {}; }
+
+Project open_missing_project(holder_context& context, std::string project_id) {
+  return get_project(context, std::move(project_id));
+}
+
 HomeProject ensure_home_project(holder_context& context) {
   if (!context.projects.empty()) return {};
   NewProject home;

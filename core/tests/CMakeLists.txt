@@ -148,6 +148,7 @@ add_executable(holder_core_tests
   ContractLinks_test.cpp
   ContractProjectDevices_test.cpp
   ContractPlainProjectFile_test.cpp
+  ContractMissingProjects_test.cpp
   ContractProjects_test.cpp
   ContractRecoverySnapshots_test.cpp
   Planning_test.cpp

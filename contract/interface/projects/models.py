@@ -65,6 +65,25 @@ class ProjectCardActivity(Record):
     """When a card in the project last changed, moving one to the trash included; absent when it has no cards."""
 
 
+class MissingProject(Record):
+    """One of the person's projects whose cards aren't on this device."""
+
+    project_id: ProjectId
+    """The project's ID."""
+    name: ProjectName | None
+    """The project's name; null when Home's record of it can't be read."""
+    reason: Literal["removed_here", "never_synced", "not_fetched", "cannot_open"]
+    """Why its cards aren't here.
+
+    removed_here: it was taken off this device. never_synced: only the device that made it has its cards, and that
+    device has to sync it first. not_fetched: it is among this device's projects, but its first sync hasn't worked yet.
+    cannot_open: Home lists it, but this device couldn't open it."""
+    can_be_opened: bool
+    """Whether open_missing_project has what it needs. One that is not_fetched needs a sync instead."""
+    error: str | None
+    """What went wrong, for a not_fetched project when it was last synced; null when nothing did."""
+
+
 class NewProject(Record):
     """A project to make."""
 

@@ -1,10 +1,16 @@
 #pragma once
 
 #include "git/GitOps.h"
+#include "index/FtsIndexer.h"
+#include "model/Project.h"
 #include "platform/Db.h"
 
 #include <cstddef>
+#include <filesystem>
+#include <functional>
+#include <optional>
 #include <string>
+#include <vector>
 
 // Home's list of its person's projects: one private record each, with the project's name, address
 // and key, so that a device that can open Home can open everything else.
@@ -44,5 +50,44 @@ ProjectListChanges settle_project_list(
 // Call before a project is taken off this device, so that one still waiting for its first sync
 // isn't taken for one that was lost with the database. Never throws.
 void project_is_removed(holder::platform::Db& db, const std::string& project_id);
+
+enum class MissingReason {
+  RemovedHere, // Taken off this device, and still in the list.
+  NeverSynced, // Its cards are only on the device that made it.
+  NotFetched, // A project here whose first sync hasn't worked yet.
+  CannotOpen, // Listed, but this device couldn't make it from its record.
+};
+
+struct MissingProject {
+  std::string project_id;
+  std::optional<std::string> name; // None when its record can't be read.
+  MissingReason reason = MissingReason::CannotOpen;
+  bool can_be_opened = false; // Whether open_missing_project has what it needs.
+  std::optional<std::string> error; // What went wrong the last time, when something did.
+};
+
+// The folders a project had here before it was taken off this device.
+using KeptFolders =
+    std::function<std::vector<std::filesystem::path>(const std::string& project_id)>;
+
+// The person's projects whose cards aren't on this device, by name. Reads only. Throws a
+// PrivacyError when Home's key can't be used: every record would look damaged.
+std::vector<MissingProject> missing_projects(
+    holder::platform::Db& db,
+    const KeptFolders& kept_folders
+);
+
+// Opens a listed project here, also one that was taken off this device. It comes back in the folder
+// it had, with its cards, if that is still there; otherwise it waits for its first sync. None
+// when it isn't listed. Throws ConflictError for one that is here already or that only another
+// device has.
+std::optional<holder::model::Project> open_missing_project(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const KeptFolders& kept_folders,
+    long long now
+);
 
 } // namespace holder::home

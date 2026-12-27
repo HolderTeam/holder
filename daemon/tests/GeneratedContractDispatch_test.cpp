@@ -302,6 +302,14 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
   context.invoke("list_project_activity");
   return {};
 }
+std::vector<MissingProject> list_missing_projects(holder_context& context) {
+  context.invoke("list_missing_projects");
+  return {};
+}
+Project open_missing_project(holder_context& context, std::string) {
+  context.invoke("open_missing_project");
+  return {};
+}
 Project get_project(holder_context& context, std::string) {
   context.invoke("get_project");
   return {};
