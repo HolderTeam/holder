@@ -1,4 +1,5 @@
 #include "llm/LocalModelRunner.h"
+#include "ai/AssistantTools.h"
 #include "core/ActivityTracker.h"
 #include "llm/ChatTurn.h"
 
@@ -552,7 +553,14 @@ bool LocalModelRunner::stream_generate(
     body["model"] = model;
     if (chat) {
       body["messages"] = chat->messages;
-      if (!chat->tools.empty()) body["tools"] = chat->tools;
+      if (chat->final_answer) {
+        // Without an explicit end to the search, a reasoning model can spend
+        // its last turn planning another call and return an empty answer.
+        body["think"] = false;
+        body["messages"].push_back({{"role", "system"}, {"content", holder::ai::kFinishLookups}});
+      } else if (!chat->tools.empty()) {
+        body["tools"] = chat->tools;
+      }
     } else {
       body["prompt"] = prompt;
     }

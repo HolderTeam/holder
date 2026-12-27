@@ -772,6 +772,11 @@ TEST_CASE(
        "functionResponse",
        R"({"candidates":[{"content":{"parts":[{"text":"Answer"}]}}]})"}
   };
+  int overflow_at = 0;
+  SECTION("The lookup count is exhausted") {}
+  SECTION("The first result would exceed the input budget") { overflow_at = 1; }
+  SECTION("An additional result would exceed the input budget") { overflow_at = 2; }
+  const int final_request = overflow_at == 2 ? 3 : 2;
   for (const auto& example : examples) {
     CAPTURE(example.kind);
     CloudProviderConfig provider{};
@@ -794,10 +799,12 @@ TEST_CASE(
           CHECK(name == "list_cards");
           CHECK(arguments == Json::object());
           ++calls;
-          return R"([{"title":"Beacon"}])";
+          if (calls == overflow_at)
+            return Json{{"content", "SKIP-ME" + std::string(8100, 'x')}}.dump();
+          return std::string(R"([{"title":"Beacon"}])");
         },
         [&] {
-          return calls == 1;
+          return overflow_at == 0 && calls == 1;
         }
     };
     struct Cleanup {
@@ -812,10 +819,17 @@ TEST_CASE(
                                                     auto*) {
       ++requests;
       CHECK(body.find("Read only") != body.npos);
-      CHECK(body.find("list_cards") != body.npos);
       const auto request = Json::parse(body);
-      if (requests == 1) {
+      REQUIRE(requests <= final_request);
+      const bool has_result = requests >= 2 && overflow_at != 1;
+      CHECK((body.find("Beacon") != body.npos) == has_result);
+      CHECK((body.find(example.result_field) != body.npos) == has_result);
+      CHECK(body.size() <= 128000);
+      CHECK(body.find("SKIP-ME") == body.npos);
+      CHECK((body.find("No more lookups") != body.npos) == (requests == final_request));
+      if (requests < final_request) {
         definitions = request.at("tools");
+        CHECK(definitions.dump().find("list_cards") != body.npos);
         CHECK_FALSE(request.contains("tool_choice"));
       } else if (example.kind == "mechatropic_messages") {
         CHECK(request.at("tools") == definitions);
@@ -826,16 +840,13 @@ TEST_CASE(
       if (example.kind == "generic_responses") {
         CHECK(request.at("store") == false);
         CHECK(request.at("include") == Json::array({"reasoning.encrypted_content"}));
-        if (requests == 2) CHECK(request.at("input")[1].at("encrypted_content") == "opaque");
+        CHECK(request.at("input").size() == (has_result ? 4 : 1));
+        if (has_result) CHECK(request.at("input")[1].at("encrypted_content") == "opaque");
       }
-      if (requests == 2) {
-        CHECK(body.find(example.result_field) != body.npos);
-        CHECK(body.find("Beacon") != body.npos);
-        if (example.kind == "chocolatefactory_generative_language")
-          CHECK(body.find("thoughtSignature") != body.npos);
-      }
+      if (example.kind == "chocolatefactory_generative_language")
+        CHECK((body.find("thoughtSignature") != body.npos) == has_result);
       *status = 200;
-      *reply = requests == 1 ? example.first : example.last;
+      *reply = requests < final_request ? example.first : example.last;
       return true;
     });
     std::string error;
@@ -843,7 +854,7 @@ TEST_CASE(
         provider,
         model,
         "test",
-        "Question",
+        overflow_at != 0 ? std::string(120000, 'p') : "Question",
         &error,
         nullptr,
         &tools,
@@ -851,13 +862,14 @@ TEST_CASE(
           CHECK(sent > 0);
           CHECK(received > 0);
           CHECK(next > 0);
+          CHECK(next <= 32000);
           ++charged;
         }
     );
     CHECK(answer == "Answer");
-    CHECK(requests == 2);
-    CHECK(calls == 1);
-    CHECK(charged == 1);
+    CHECK(requests == final_request);
+    CHECK(calls == final_request - 1);
+    CHECK(charged == final_request - 1);
   }
 }
 

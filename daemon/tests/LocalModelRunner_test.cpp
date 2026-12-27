@@ -452,6 +452,60 @@ TEST_CASE("Local tool calls survive fragmented chat streams and stay on device",
   CHECK(err.find("no longer available") != std::string::npos);
 }
 
+TEST_CASE(
+    "Only the final local lookup request disables tools and thinking",
+    "[llm][project-lookups]"
+) {
+  using Json = nlohmann::json;
+  const auto port = reserve_loopback_port();
+  const HttpResponseSpec installed{
+      200,
+      R"({"capabilities":["tools"],"model_info":{"general.architecture":"local"}})"
+  };
+  StubHttpServer server(
+      port,
+      {installed,
+       {200,
+        R"({"message":{"tool_calls":[{"function":{"name":"list_cards","arguments":{}}}]},"done":true})"
+       },
+       installed,
+       {200, R"({"message":{"content":"A partial answer"},"done":true})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.tools.push_back({{"type", "function"}, {"function", {{"name", "list_cards"}}}});
+  chat.messages.push_back({{"role", "system"}, {"content", "Look up relevant cards."}});
+  chat.messages.push_back({{"role", "user"}, {"content", "List the codes."}});
+  std::string answer;
+  auto collect = [&](const std::string& text) {
+    answer += text;
+  };
+  std::string error;
+  REQUIRE(runner.stream_generate("model", "prompt", "", collect, &error, &chat));
+  chat.messages.push_back({{"role", "assistant"}, {"tool_calls", chat.calls}});
+  chat.messages.push_back({{"role", "tool"}, {"content", "Code 17"}});
+  chat.final_answer = true;
+  REQUIRE(runner.stream_generate("model", "prompt", "", collect, &error, &chat));
+  CHECK(answer == "A partial answer");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 4);
+  const auto first = Json::parse(requests[1].second);
+  CHECK(first.at("tools") == chat.tools);
+  CHECK_FALSE(first.contains("think"));
+  CHECK(first.at("messages").size() == 2);
+  const auto final = Json::parse(requests[3].second);
+  CHECK_FALSE(final.contains("tools"));
+  CHECK(final.at("think") == false);
+  const auto& messages = final.at("messages");
+  REQUIRE(messages.size() == 5);
+  CHECK(messages.at(3).at("content") == "Code 17");
+  CHECK(messages.back().at("role") == "system");
+  CHECK(messages.back().at("content").get<std::string>().starts_with(
+      "No more lookups are available. Answer now"
+  ));
+}
+
 TEST_CASE("LocalModelRunner stream_generate parses streamed response lines", "[llm]") {
   const uint16_t port = reserve_loopback_port();
   StubHttpServer server(

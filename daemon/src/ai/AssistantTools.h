@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cstddef>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -12,6 +13,13 @@ namespace holder::ai {
 struct LookupError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
+
+// Reserve space in the 128,000-byte request for the final instruction and
+// provider-specific fields that disable tools, even in a long conversation.
+inline constexpr std::size_t kLookupTurnBytes = 128000 - 256;
+inline constexpr char kFinishLookups[] =
+    "No more lookups are available. Answer now using only the results shown. "
+    "Do not request more tools or invent missing details. Mark any missing items as unknown.";
 
 // One invocation of an assistant. Providers translate the same functions into their
 // own wire formats. Only the daemon knows which project the functions operate on.

@@ -1195,6 +1195,7 @@ bool stream_local_answer(
     function.erase("strict");
     chat.tools.push_back({{"type", "function"}, {"function", std::move(function)}});
   }
+  chat.final_answer = chat.messages.dump().size() > holder::ai::kLookupTurnBytes;
   for (;;) {
     chat.calls = json::array();
     chat.thinking.clear();
@@ -1210,8 +1211,9 @@ bool stream_local_answer(
         error,
         &chat
     );
-    if (!ok || chat.calls.empty() || chat.tools.empty()) return ok && !content.empty();
+    if (!ok || chat.calls.empty() || chat.final_answer) return ok && !content.empty();
     // The runner may be on another executor. Resolve lookups here on the database worker.
+    const auto before_turn = chat.messages.size();
     json assistant{{"role", "assistant"}, {"content", content}, {"tool_calls", chat.calls}};
     if (!chat.thinking.empty()) assistant["thinking"] = std::move(chat.thinking);
     chat.messages.push_back(std::move(assistant));
@@ -1221,10 +1223,9 @@ bool stream_local_answer(
       const auto result = tools->call(name, fn.value("arguments", json::object()));
       chat.messages.push_back({{"role", "tool"}, {"tool_name", name}, {"content", result}});
     }
-    if (tools->exhausted()) chat.tools.clear();
-    if (chat.messages.dump().size() > 128 * 1024)
-      throw holder::ai::LookupError("The local conversation is too large. Try a narrower question."
-      );
+    const bool fits = chat.messages.dump().size() <= holder::ai::kLookupTurnBytes;
+    if (!fits) chat.messages.get_ref<json::array_t&>().resize(before_turn);
+    chat.final_answer = !fits || tools->exhausted();
   }
 }
 

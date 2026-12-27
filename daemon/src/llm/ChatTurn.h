@@ -10,6 +10,7 @@ struct ChatTurn {
   nlohmann::json tools = nlohmann::json::array();
   nlohmann::json calls = nlohmann::json::array();
   std::string thinking;
+  bool final_answer = false;
 };
 
 } // namespace holder::llm

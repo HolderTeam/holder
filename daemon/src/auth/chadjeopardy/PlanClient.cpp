@@ -404,7 +404,7 @@ std::string PlanClient::run(
     );
     body["instructions"] = tools->instructions;
     body["include"] = Json::array({"reasoning.encrypted_content"});
-    if (body.dump().size() > 128000) {
+    if (body.dump().size() > holder::ai::kLookupTurnBytes) {
       body.erase("tools");
       body.erase("instructions");
       body.erase("include");
@@ -415,11 +415,6 @@ std::string PlanClient::run(
   for (;;) {
     require_running(stopping);
     if (tools) tools->check_access();
-    if (!called.empty() && body.dump().size() > 128000)
-      throw PlanError(
-          "lookup_limit",
-          "Project lookups reached the plan input limit. Narrow the question and try again."
-      );
     auto turn = request_turn(request_, access_token, body, on_delta, stopping);
     append_bounded(answer, turn.text, kMaxOutput);
     const auto is_call = [](const Json& item) {
@@ -432,6 +427,7 @@ std::string PlanClient::run(
     }
     // Stateless plan requests need the complete output, including reasoning, before results.
     auto& input = body["input"];
+    const auto before_turn = input.size();
     for (const auto& item : turn.items)
       input.push_back(item);
     for (const auto& item : turn.items) {
@@ -451,7 +447,13 @@ std::string PlanClient::run(
           {{"type", "function_call_output"}, {"call_id", id}, {"output", std::move(result)}}
       );
     }
-    if (tools->exhausted()) body.erase("tools");
+    // Never send a partial turn, including an orphaned reasoning item or call.
+    const bool fits = body.dump().size() <= holder::ai::kLookupTurnBytes;
+    if (!fits) input.get_ref<Json::array_t&>().resize(before_turn);
+    if (!fits || tools->exhausted()) {
+      body.erase("tools");
+      body["instructions"] = tools->instructions + "\n" + holder::ai::kFinishLookups;
+    }
   }
 }
 

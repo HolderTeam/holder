@@ -245,3 +245,75 @@ TEST_CASE(
       ) == "ok"
   );
 }
+
+TEST_CASE(
+    "A plan answer keeps the last complete turn when another result will not fit",
+    "[provider-plan][project-lookups]"
+) {
+  using Json = nlohmann::json;
+  int checks = 0;
+  int calls = 0;
+  int requests = 0;
+  const holder::ai::AssistantTools tools{
+      Json::array(),
+      "Read only",
+      [&] {
+        ++checks;
+      },
+      [&](auto, const auto&) {
+        ++calls;
+        return calls == 1 ? std::string("Earlier result") : "Oversized" + std::string(8100, 'x');
+      }
+  };
+  const PlanClient client([&](const auto&,
+                              const auto&,
+                              const auto& body,
+                              const auto& receive,
+                              const auto*,
+                              const auto&) {
+    ++requests;
+    REQUIRE(requests <= 3);
+    CHECK(checks == requests);
+    REQUIRE(body->size() <= 128000);
+    const auto request = Json::parse(*body);
+    if (requests < 3) {
+      CHECK(request.contains("tools"));
+      const Json item{
+          {"type", "function_call"},
+          {"name", "list_cards"},
+          {"arguments", "{}"},
+          {"call_id", std::to_string(requests)}
+      };
+      const Json event{
+          {"type", "response.completed"},
+          {"response", {{"output", Json::array({item})}}}
+      };
+      receive(200, "data: " + event.dump() + "\n\n");
+    } else {
+      CHECK_FALSE(request.contains("tools"));
+      CHECK(body->find("No more lookups") != std::string::npos);
+      CHECK(body->find("Oversized") == std::string::npos);
+      CHECK(request.at("input").size() == 3);
+      CHECK(request.at("input").back().at("output") == "Earlier result");
+      receive(
+          200,
+          "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n"
+          "data: {\"type\":\"response.completed\"}\n\n"
+      );
+    }
+    return 200;
+  });
+  CHECK(
+      client.run(
+          "token",
+          "model",
+          std::string(120000, 'p'),
+          [](auto) {
+          },
+          nullptr,
+          &tools
+      ) == "ok"
+  );
+  CHECK(calls == 2);
+  CHECK(requests == 3);
+}

@@ -591,6 +591,23 @@ void offer_lookups(
   }
 }
 
+Json& lookup_instructions(const std::string& kind, Json& request) {
+  if (kind == "generic_responses") return request.at("instructions");
+  if (kind == "generic_chat") return request.at("messages").at(0).at("content");
+  if (kind == "mechatropic_messages") return request.at("system");
+  return request.at("systemInstruction").at("parts").at(0).at("text");
+}
+
+void finish_lookups(const std::string& kind, Json& request) {
+  auto& system = lookup_instructions(kind, request).get_ref<std::string&>();
+  system.append("\n").append(holder::ai::kFinishLookups);
+  // Claude needs the definitions for tool_use blocks already in the history.
+  if (kind == "mechatropic_messages")
+    request["tool_choice"] = {{"type", "none"}};
+  else
+    request.erase("tools");
+}
+
 // Keep each provider's original assistant turn, including any reasoning or thought signatures.
 // Material from a lookup is always a function result, never an instruction or a user prompt.
 bool continue_lookups(
@@ -754,19 +771,15 @@ std::optional<std::string> run_cloud_model(
     // A prompt that fits the provider on its own need not fit the lookup loop.
     auto with_tools = req;
     offer_lookups(provider.kind, with_tools, *tools);
-    if (estimate_tokens_from_text(with_tools.dump()) <= 32000)
+    if (with_tools.dump().size() <= holder::ai::kLookupTurnBytes)
       req = std::move(with_tools);
     else if (provider.kind == "generic_responses")
       req["store"] = false;
   }
-  const bool lookup_run = req.contains("tools");
+  bool can_lookup = req.contains("tools");
   for (;;) {
     if (tools) tools->check_access();
     const auto sent = tools ? estimate_tokens_from_text(req.dump()) : 0;
-    if (lookup_run && sent > 32000)
-      throw holder::ai::LookupError(
-          "Project lookups reached the input limit. Try a narrower question."
-      );
     int status = 0;
     std::string response_body;
     std::string transport_error;
@@ -800,17 +813,16 @@ std::optional<std::string> run_cloud_model(
       return std::nullopt;
     }
 
-    if (tools && status >= 200 && status < 300) {
+    if (tools && can_lookup && status >= 200 && status < 300) {
       try {
-        if (lookup_run && !tools->exhausted() &&
-            continue_lookups(provider.kind, req, Json::parse(response_body), *tools)) {
-          if (tools->exhausted()) {
-            // Claude needs the definitions for tool_use blocks already in the history.
-            if (provider.kind == "mechatropic_messages")
-              req["tool_choice"] = {{"type", "none"}};
-            else
-              req.erase("tools");
-          }
+        // The calls, reasoning and results must travel together. If this turn
+        // would not fit, finish from the previous complete request instead.
+        auto next = req;
+        if (continue_lookups(provider.kind, next, Json::parse(response_body), *tools)) {
+          const bool fits = next.dump().size() <= holder::ai::kLookupTurnBytes;
+          if (fits) req = std::move(next);
+          can_lookup = fits && !tools->exhausted();
+          if (!can_lookup) finish_lookups(provider.kind, req);
           if (check_continuation)
             check_continuation(
                 sent,
@@ -822,8 +834,8 @@ std::optional<std::string> run_cloud_model(
       } catch (const Json::exception&) {
         throw holder::ai::LookupError("The service returned an invalid project lookup.");
       }
-      if (info) info->input_tokens = sent;
     }
+    if (tools && info && status >= 200 && status < 300) info->input_tokens = sent;
     const auto parsed = parse_cloud_response(provider.kind, status, response_body);
     if (!parsed.text.has_value()) {
       spdlog::warn(
