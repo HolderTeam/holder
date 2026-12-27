@@ -823,7 +823,7 @@ def running_daemon(root, env):
             daemon.wait(timeout=10)
 
 
-def test_daemon(root, *, allow_writes, full=False, owner=False, model=None):
+def test_daemon(root, *, allow_writes, full=False, owner=False):
     root.mkdir()
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
@@ -832,7 +832,7 @@ def test_daemon(root, *, allow_writes, full=False, owner=False, model=None):
                HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
     env.pop("HOLDER_MCP_ALLOW_WRITES", None)
     env.pop("HOLDER_MCP_USE_DAEMON_AUTH", None)
-    if model is not None:
+    if options.ollama is not None:
         # The test client talks directly to its loopback model. Keep the daemon
         # from probing or starting a separately configured runner.
         env["HOLDER_MODEL_RUNNER_FAKE"] = "1"
@@ -865,7 +865,7 @@ def test_daemon(root, *, allow_writes, full=False, owner=False, model=None):
                 return response.read()
 
         rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
-        if model is not None:
+        if options.ollama is not None:
             from mcp_local_model import check_retrieval
 
             with bridge(port, env) as process:
@@ -880,7 +880,7 @@ def test_daemon(root, *, allow_writes, full=False, owner=False, model=None):
                     }, **params)
                     return result(process, request_id)
 
-                check_retrieval(model, PROJECT, VERSION, rest, request)
+                check_retrieval(options.ollama, PROJECT, VERSION, rest, request)
                 shutdown(process)
             return
         if owner:
@@ -931,7 +931,7 @@ def test_daemon(root, *, allow_writes, full=False, owner=False, model=None):
 
 if options.ollama is not None:
     with tempfile.TemporaryDirectory(prefix="holder-mcp-local-") as temp:
-        test_daemon(Path(temp) / "read", allow_writes=False, model=options.ollama)
+        test_daemon(Path(temp) / "read", allow_writes=False)
     sys.exit(0)
 
 
