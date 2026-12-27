@@ -35,8 +35,10 @@ http::request<http::string_body> make_request(
 
 } // namespace
 
+#include "card/CardStore.h"
 #include "git/GitOps.h"
 #include "google_storage_test_helpers.h"
+#include "index/FtsIndexer.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetEnvelope.h"
@@ -559,6 +561,64 @@ TEST_CASE(
   CHECK_FALSE(job["data"]["error"].get<std::string>().empty());
   CHECK(job["data"]["resource_id"].is_null());
   CHECK(job["data"]["link_created"] == false);
+}
+
+TEST_CASE("While stopping, a refused file doesn't stop the others", "[resources][routes]") {
+  using Server = holder::test::StorageHttpTestServer;
+  bool refused = false;
+  Server server([&](const Server::Request& request) {
+    if (request.method() != http::verb::put || refused) return Server::response(200);
+    refused = true;
+    // Until the daemon is stopping, below.
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    return Server::response(413, "too large");
+  });
+  LocationRouteFixture f;
+  holder::git::RealGitOps git;
+  holder::index::FtsIndexer fts(f.db);
+  holder::card::CardStore cards(f.db, &fts);
+  holder::test::create_card_fixture(cards, "card", "project", "Card", "text", 1);
+  f.put(
+      "s3_compatible",
+      {{"endpoint", server.endpoint()},
+       {"region", "us-east-1"},
+       {"bucket", "bucket"},
+       {"addressing_style", "path"},
+       {"allow_insecure_localhost", "true"}},
+      {{"access_key_id", "access"}, {"secret_access_key", "secret"}}
+  );
+  std::vector<std::string> jobs;
+  for (int i = 0; i < 8; ++i) {
+    const auto source = f.root / ("source-" + std::to_string(i) + ".txt");
+    std::ofstream(source) << "asset " << i;
+    const auto started = f.call(
+        http::verb::post,
+        "/imports",
+        {{"project_id", "project"},
+         {"card_id", "card"},
+         {"location_id", "location"},
+         {"source_path", source.string()}},
+        "project",
+        true,
+        {},
+        &git
+    );
+    REQUIRE(started.result() == http::status::accepted);
+    jobs.push_back(nlohmann::json::parse(started.body())["data"]["job_id"]);
+  }
+  holder::api::wait_for_asset_import_jobs();
+  server.stop();
+  server.rethrow_error();
+
+  std::set<std::string> tried;
+  for (const auto& request : server.requests()) {
+    if (request.method() == http::verb::put) tried.insert(std::string(request.target()));
+  }
+  std::size_t completed = 0;
+  for (const auto& job : jobs)
+    completed += nlohmann::json::parse(f.poll_import(job).body())["data"]["status"] == "completed";
+  CHECK(tried.size() == jobs.size());
+  CHECK(completed == jobs.size() - 1);
 }
 
 TEST_CASE("Polling an unknown asset import job is not found", "[resources][routes]") {
