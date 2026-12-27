@@ -317,16 +317,19 @@ RemoteTestResult test_remote(
 ) {
   std::optional<holder::git::RealGitOps> own;
   auto& git = git_for(context, own);
-  auto operation = git.lock_operation(find(context, project_id).root_path);
-  // Read again under the lock, so the remote is the one stored now.
+  // Only the address is needed, so the project isn't locked while a server is slow to answer.
+  const auto project = find(context, project_id);
   const auto remote_url = request.remote_url ? request.remote_url
-                                             : nonempty(find(context, project_id).git_remote_url);
+                                             : nonempty(project.git_remote_url);
   holder::git::RemoteProbeResult probe{
       holder::git::RemoteProbeStatus::RemoteUnset,
       false,
       "The project has no Git remote." // LCOV_EXCL_LINE - GCC cleanup-only counter
   };
-  if (remote_url) probe = git.probe_remote_url(*remote_url);
+  if (remote_url) {
+    const auto adapter = git.lock_adapter();
+    probe = git.probe_remote_url(*remote_url);
+  }
   return {
       project_id,
       probe_status(probe.status),
