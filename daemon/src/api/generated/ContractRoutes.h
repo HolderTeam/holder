@@ -1858,6 +1858,8 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "export_project_recovery_token");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "export_project_recovery_token");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "export_project_recovery_token");
     } catch (const holder::contract::KeyringUnavailable& error) {
       return failure(503, "keyring_unavailable", error.what(), "export_project_recovery_token");
     } catch (const holder::contract::KeyMissing& error) {

@@ -492,7 +492,7 @@ class HolderNativeIntegrationTest {
         initialize()
         val project = HolderNative.createProject("Recovery 🚀", "encrypted_git")
         val pin = "1234-秘密"
-        val exported = HolderNative.exportRecoveryToken(project.projectId, pin)
+        val exported = HolderNative.exportRecoveryToken(project.projectId, pin, team.holder.android.contract.RecoveryTokenExportRequestPurpose.SHARE)
         assertEquals(project.projectId, exported.projectId)
         assertTrue(exported.keyId.isNotEmpty())
 
@@ -510,7 +510,7 @@ class HolderNativeIntegrationTest {
         initialize()
         val project = HolderNative.createProject("New device recovery", "encrypted_git")
         val pin = "9876"
-        val token = HolderNative.exportRecoveryToken(project.projectId, pin).recoveryToken
+        val token = HolderNative.exportRecoveryToken(project.projectId, pin, team.holder.android.contract.RecoveryTokenExportRequestPurpose.SHARE).recoveryToken
         val originalDataDir = dataDir
         HolderNative.close()
         dataDir = context.cacheDir.resolve("holder-jni-recovery-${UUID.randomUUID()}")
@@ -535,7 +535,7 @@ class HolderNativeIntegrationTest {
         val remote = sourceDir.resolve("remote-repo")
         HolderNative.updateProjectGitRemote(project.projectId, remote.absolutePath)
         val pin = "9876"
-        val token = HolderNative.exportRecoveryToken(project.projectId, pin).recoveryToken
+        val token = HolderNative.exportRecoveryToken(project.projectId, pin, team.holder.android.contract.RecoveryTokenExportRequestPurpose.SHARE).recoveryToken
         HolderNative.close()
         dataDir = context.cacheDir.resolve("holder-jni-retry-${UUID.randomUUID()}")
         try {

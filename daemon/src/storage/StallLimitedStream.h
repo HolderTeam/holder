@@ -1,5 +1,7 @@
 #pragma once
 
+#include "resource/StorageProvider.h"
+
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/socket_base.hpp>
@@ -9,6 +11,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <exception>
+#include <string>
 #include <utility>
 
 namespace holder::storage {
@@ -17,6 +21,21 @@ namespace holder::storage {
 inline constexpr std::chrono::milliseconds kStallLimit = std::chrono::minutes(1);
 // How long to wait for each of a server's addresses.
 inline constexpr std::chrono::milliseconds kConnectLimit = std::chrono::seconds(15);
+
+// The store went silent until the time limit, rather than refusing something or hanging up.
+struct StoreNotAnswering : holder::resource::StorageError {
+  explicit StoreNotAnswering(const std::string& message)
+      : StorageError(holder::resource::StorageErrorCode::Unavailable, message) {}
+};
+
+// Reports a request that failed with `error`.
+[[noreturn]] inline void throw_unavailable(const std::exception& error, const std::string& what) {
+  const auto message = what + ": " + error.what();
+  const auto* failed = dynamic_cast<const boost::beast::system_error*>(&error);
+  if (failed != nullptr && failed->code() == boost::beast::error::timeout)
+    throw StoreNotAnswering(message);
+  throw holder::resource::StorageError(holder::resource::StorageErrorCode::Unavailable, message);
+}
 
 // A connection for blocking reads and writes that fails once nothing has moved for a while. There
 // is no limit on the whole transfer, so a large file on a slow connection still finishes. Its

@@ -2,9 +2,12 @@
 #include "api/Contract.h"
 #include "capi/Context.h"
 #include "github/GitHubSharing.h"
+#include "home/Home.h"
 #include "http_test_helpers.h"
+#include "identity/Uuid.h"
 #include "platform/Paths.h"
 #include "platform/ServerInfo.h"
+#include "privacy/ProjectPrivacy.h"
 
 #include <algorithm>
 #include <fstream>
@@ -432,6 +435,40 @@ TEST_CASE("What the daemon can't do with GitHub is said", "[github][http]") {
         "github_offline"
     );
   }
+}
+
+TEST_CASE("Home isn't shared over GitHub", "[github][http][home]") {
+  Fixture f;
+  f.signed_in();
+  holder::project::ProjectRepo projects(f.db);
+  holder::git::RealGitOps git;
+  auto project = projects.get("shared").value();
+  holder::privacy::ensure_encrypted_project_ready(
+      git,
+      projects,
+      project.project_id,
+      project.root_path,
+      project.project_key_id,
+      project.updated_at,
+      holder::identity::uuid_v4
+  );
+  projects.update_privacy_mode(project.project_id, "encrypted_git", project.updated_at);
+  project = projects.get("shared").value();
+  holder::home::make_home(git, project);
+  // As on another device it was synced to, which has only the mark.
+  std::filesystem::remove(
+      std::filesystem::path(project.root_path) / holder::home::kThisDevicesHomePath
+  );
+  const std::string github = "/projects/shared/github";
+  for (const auto& [path, body] :
+       {std::pair{github + "/invitations", json{{"login", "carol"}}},
+        std::pair{github + "/share-file", json{{"pin", "1234"}, {"invitation_id", nullptr}}}}) {
+    const auto refused = f.call(http::verb::post, path, body, http::status::conflict);
+    CHECK(refused["code"] == "home_is_private");
+    CHECK(refused["message"] == std::string(contract::HOME_IS_PRIVATE));
+  }
+  CHECK(f.get(github + "/contributors")["invitations"].empty());
+  CHECK(f.get("/projects/shared")["can_be_shared"] == false);
 }
 
 TEST_CASE("People are invited and removed with their devices", "[github][http]") {

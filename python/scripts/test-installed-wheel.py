@@ -29,6 +29,8 @@ def check_portable_http() -> None:
         "project_key_id": None,
         "created_at": 1,
         "updated_at": 1,
+        "is_home": False,
+        "can_be_shared": True,
     }
     payload = json.dumps({"ok": True, "data": [project]}).encode()
 

@@ -348,10 +348,7 @@ unsigned int S3CompatibleProvider::request(
       return status;
     } catch (const std::exception& ex) {
       if (attempt == 2) {
-        throw holder::resource::StorageError(
-            holder::resource::StorageErrorCode::Unavailable,
-            std::string("S3 endpoint unavailable: ") + ex.what()
-        );
+        throw_unavailable(ex, "S3 endpoint unavailable");
       }
       std::this_thread::sleep_for(
           std::chrono::milliseconds(100 * (1U << static_cast<unsigned int>(attempt)))

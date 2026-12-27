@@ -8,6 +8,7 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "git/GitOps.h"
+#include "home/Home.h"
 #include "identity/Uuid.h"
 #include "platform/Tx.h"
 #include "project/DefaultProject.h"
@@ -48,7 +49,9 @@ Project to_project(const holder::model::Project& project) {
       privacy_mode(project.privacy_mode),
       project.project_key_id,
       project.created_at,
-      project.updated_at
+      project.updated_at,
+      holder::home::is_home(project),
+      !holder::home::is_any_home(project)
   };
 }
 
@@ -65,7 +68,7 @@ std::string lowered(std::string_view text) {
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.
 
-bool is_home(const std::string& name) { return lowered(name) == lowered(HOME_PROJECT_NAME); }
+bool is_called_home(const std::string& name) { return lowered(name) == lowered(HOME_PROJECT_NAME); }
 
 std::vector<ProjectListItem> list(
     holder_context& context,
@@ -103,9 +106,11 @@ std::vector<ProjectListItem> list(
     return a.updated_at > b.updated_at;
   });
   // Without an order, Home comes first.
-  if (!order)
+  // A device that has none, as its "Home" may be shared, still puts that one first.
+  if (!order &&
+      std::ranges::stable_partition(projects, holder::home::is_home).size() == projects.size())
     std::ranges::stable_partition(projects, [](const auto& project) {
-      return is_home(project.name);
+      return is_called_home(project.name);
     });
 
   holder::card::CardRepo cards(context.db);

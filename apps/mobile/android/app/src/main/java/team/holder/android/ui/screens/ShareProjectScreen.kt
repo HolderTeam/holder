@@ -42,6 +42,8 @@ import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.HolderProject
 import team.holder.android.OpenedFile
+import team.holder.android.contract.HOME_IS_PRIVATE
+import team.holder.android.contract.RecoveryTokenExportRequestPurpose
 import team.holder.android.git.github.GitHubNames
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubError
@@ -61,7 +63,9 @@ fun ShareProjectScreen(projectId: String, onBack: () -> Unit, onSetUpSync: () ->
     ProjectPage(projectId, "Share project", onBack) { project, output ->
         Text(project.name, style = MaterialTheme.typography.titleLarge)
         val remote = project.gitRemoteUrl?.takeIf(String::isNotBlank)
-        if (remote == null) {
+        if (!project.canBeShared) {
+            Text(HOME_IS_PRIVATE, modifier = Modifier.padding(top = 8.dp))
+        } else if (remote == null) {
             Text(
                 "This project is only on this phone. Set up sync first: Holder keeps a private copy on your GitHub account, which only the people you invite can open.",
                 modifier = Modifier.padding(top = 8.dp),
@@ -196,7 +200,9 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
                 sent = Sent(login, invited, file = null, invite?.invitationId)
                 val file = try {
                     withContext(Dispatchers.IO) {
-                        OpenedFile.withInvitation(HolderNative.exportRecoveryToken(project.projectId, pin).recoveryToken, invite?.invitationId)
+                        OpenedFile.withInvitation(HolderNative.exportRecoveryToken(
+                            project.projectId, pin, RecoveryTokenExportRequestPurpose.SHARE,
+                        ).recoveryToken, invite?.invitationId)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled

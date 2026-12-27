@@ -107,11 +107,13 @@ def sync_detailed(
     another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN.
+    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
+    is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key.
+        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
+            for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -147,11 +149,13 @@ def sync(
     another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN.
+    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
+    is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key.
+        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
+            for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -182,11 +186,13 @@ async def asyncio_detailed(
     another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN.
+    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
+    is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key.
+        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
+            for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -220,11 +226,13 @@ async def asyncio(
     another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN.
+    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
+    is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key.
+        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
+            for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

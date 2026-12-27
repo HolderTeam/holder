@@ -259,6 +259,7 @@ TEST_CASE("S3 provider maps failures and bounds retries", "[s3]") {
     } catch (const holder::resource::StorageError& error) {
       threw = true;
       CHECK(error.code() == code);
+      CHECK(dynamic_cast<const holder::storage::StoreNotAnswering*>(&error) == nullptr);
     }
     REQUIRE(threw);
     CHECK_FALSE(std::filesystem::exists(destination));
@@ -351,7 +352,7 @@ TEST_CASE("S3 provider gives up on a store that stops answering, not on a slow o
   // Before any check, so that a failure ends the test rather than leaving it waiting.
   acceptor.close();
   CHECK(ended);
-  CHECK_THROWS_AS(upload.get(), holder::resource::StorageError);
+  CHECK_THROWS_AS(upload.get(), holder::storage::StoreNotAnswering);
 }
 
 TEST_CASE("A store is reached though its first address never answers", "[s3]") {

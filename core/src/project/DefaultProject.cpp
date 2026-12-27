@@ -2,6 +2,7 @@
 
 #include "api/Contract.h"
 #include "card/CardStore.h"
+#include "home/Home.h"
 #include "identity/Uuid.h"
 #include "model/Card.h"
 #include "project/ProjectRepo.h"
@@ -43,7 +44,10 @@ std::optional<holder::model::Project> ensure_default_project(
 ) {
   std::lock_guard lock(home_mutex());
   ProjectRepo repo(db);
+  holder::git::RealGitOps own_git;
+  auto& used_git = git != nullptr ? *git : own_git;
   if (!repo.list().empty()) {
+    holder::home::settle_home(db, used_git);
     return std::nullopt;
   }
 
@@ -53,6 +57,7 @@ std::optional<holder::model::Project> ensure_default_project(
 
   ProjectStore store(db, git);
   auto created = store.create(std::move(project), uuid_v4, projects_root);
+  holder::home::make_home(used_git, created);
 
   holder::card::CardStore card_store(db, fts, /*fs=*/nullptr, git);
   holder::model::Card welcome;

@@ -32,8 +32,13 @@ struct InvalidArgument : Error {
   using Error::Error;
 };
 
-/// The name of the project Holder makes on a device that has none. Project lists put it first.
+/// The name of the project Holder makes on a device that has none. It can be renamed: is_home says
+/// which one it is.
 inline constexpr std::string_view HOME_PROJECT_NAME = "Home";
+
+/// What to tell someone who tries to share a Home.
+inline constexpr std::string_view HOME_IS_PRIVATE =
+    "Home is private to you, so it can't be shared. To share cards, make a project for them.";
 
 /// The content of Home's welcome card. Its first line, without the heading's hashes, is the card's
 /// title.
@@ -674,14 +679,25 @@ struct RecoverySnapshotRestore {
   std::string commit_message; ///< The message of the commit that adds the restored cards.
 };
 
-/// PIN used to wrap the project key.
+/// Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its
+/// owner keeps, to open the project again on a device of their own.
+enum class RecoveryTokenExportRequestPurpose { Share, Recover };
+
+/// PIN used to wrap the project key, and who the file is for.
 struct RecoveryTokenExportRequest {
   std::string pin; ///< User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
                    ///< for a plain project, whose file holds no key.
+  RecoveryTokenExportRequestPurpose purpose =
+      RecoveryTokenExportRequestPurpose::Share; ///< Share for a file someone else will open, which
+                                                ///< a Home never has: a Conflict. Recover for one
+                                                ///< its owner keeps, to open the project again on a
+                                                ///< device of their own.
 };
 
 /// PIN and recovery key message to restore.
-struct RecoveryTokenImportRequest : RecoveryTokenExportRequest {
+struct RecoveryTokenImportRequest {
+  std::string pin; ///< PIN the key was wrapped with. Ignored, and may be empty, for a plain
+                   ///< project, whose file holds no key.
   std::string recovery_token; ///< A Holder Message (.holder) of type recovery.key.
 };
 
@@ -1426,6 +1442,10 @@ struct Project {
       project_key_id; ///< The ID of an encrypted project's key; null for a plain project.
   long long created_at{}; ///< When the project was made.
   long long updated_at{}; ///< When the project's settings last changed.
+  bool is_home{}; ///< Whether this is this device's Home: the project that is private to one
+                  ///< person. Its name doesn't decide it. A device may have none.
+  bool can_be_shared{}; ///< False for a Home, this device's or one that another device made: every
+                        ///< way of sharing it is refused.
 };
 
 /// What ensure_home_project did.
@@ -3243,11 +3263,16 @@ OcrProvenance get_extraction_ocr(
     std::string resource_id
 );
 
-/// Make Home, with its welcome card, on a device that has no project; otherwise do nothing.
-/// Home is named HOME_PROJECT_NAME, is encrypted_git, and holds one card with WELCOME_CARD as its
-/// content. The check and the making happen together, so calling this again, or from a second
-/// context, never makes a second Home. Projects that already exist keep their privacy mode. The app
-/// decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
+/// Make Home, with its welcome card, on a device that has no project; otherwise make sure the
+/// device knows its Home. Home is named HOME_PROJECT_NAME, is encrypted_git, and holds one card
+/// with WELCOME_CARD as its content. The check and the making happen together, so calling this
+/// again, or from a second context, never makes a second Home. Projects that already exist keep
+/// their privacy mode. The app decides when to call it: the daemon calls it when it starts, and
+/// does not serve it over HTTP.
+///
+/// On a device from before Homes were marked, the encrypted project called HOME_PROJECT_NAME
+/// becomes Home, unless somebody else could have it: it has synced, has other devices, or was
+/// opened from a file. Then it stays an ordinary project and the device has no Home yet.
 /// @throws KeyringUnavailable, RepositoryLocked
 HomeProject ensure_home_project(holder_context& context);
 
@@ -3273,7 +3298,8 @@ enum class ListProjectsOrder {
 /// @param name Only projects whose name contains this text.
 /// @param updated_after Only projects last changed at or after this instant.
 /// @param updated_before Only projects last changed at or before this instant.
-/// @param order Omit for Home first, then the latest changed.
+/// @param order Omit for Home first, then the latest changed. Without a Home, a project of that
+/// name is first.
 /// @param offset How many of the ordered projects to skip.
 /// @param include_card_counts Include each project's counts of live cards.
 std::vector<ProjectListItem> list_projects(
@@ -3418,8 +3444,8 @@ Project restore_recovery_snapshot_file(
 /// travels without any user or password in it. A plain project's token holds no key and needs no
 /// PIN: it names the project and its Git remote, so another device with access to that remote can
 /// add the project. A plain project without a remote is InvalidArgument, as is an encrypted project
-/// with an empty PIN.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted
+/// with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
 ProjectRecoveryTokenExportResult export_project_recovery_token(
     holder_context& context,
     std::string project_id,

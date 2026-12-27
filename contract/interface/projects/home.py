@@ -10,7 +10,10 @@ from authoring import Record
 from .models import Project
 
 HOME_PROJECT_NAME: Final = "Home"
-"""The name of the project Holder makes on a device that has none. Project lists put it first."""
+"""The name of the project Holder makes on a device that has none. It can be renamed: is_home says which one it is."""
+
+HOME_IS_PRIVATE: Final = "Home is private to you, so it can't be shared. To share cards, make a project for them."
+"""What to tell someone who tries to share a Home."""
 
 WELCOME_CARD: Final = """\
 # Welcome to Holder

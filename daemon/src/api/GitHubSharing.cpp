@@ -4,6 +4,7 @@
 #include "capi/Context.h"
 #include "github/Contributors.h"
 #include "github/GitHubSharing.h"
+#include "home/Home.h"
 #include "index/FtsIndexer.h"
 #include "message/HolderMessage.h"
 #include "platform/Db.h"
@@ -126,6 +127,13 @@ std::string required_repository(holder::platform::Db& db, const std::string& pro
   if (!repository)
     throw GitHubConflict("not_on_github", "This project's remote isn't a GitHub repository.");
   return std::move(*repository);
+}
+
+void require_can_be_shared(holder::platform::Db& db, const std::string& project_id) {
+  const auto project = holder::project::ProjectRepo(db).get(project_id);
+  if (!project) throw GitHubNotFound("not_found", "Project not found.");
+  if (holder::home::is_any_home(*project))
+    throw GitHubConflict("home_is_private", std::string(holder::contract::HOME_IS_PRIVATE));
 }
 
 // What a project's own repository is called: GitHub's names can't hold every project's.
@@ -419,6 +427,7 @@ GitHubInvitationResult invite_github_contributor(
     GitHubInvitationRequest request
 ) {
   return on_github(sharing, [&](GitHubSharing& github) -> GitHubInvitationResult {
+    require_can_be_shared(db, project_id);
     const auto repository = required_repository(db, project_id);
     auto client = client_of(github);
     const auto outcome = github::invite_contributor(client, repository, request.login);
@@ -550,6 +559,7 @@ GitHubShareFile write_github_share_file(
     GitHubShareFileRequest request
 ) {
   return on_github(sharing, [&](GitHubSharing&) -> GitHubShareFile {
+    require_can_be_shared(db, project_id);
     (void)required_repository(db, project_id);
     std::optional<holder::index::FtsIndexer> own_fts;
     holder_context core(db, fts ? *fts : own_fts.emplace(db));

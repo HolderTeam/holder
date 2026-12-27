@@ -65,21 +65,27 @@ std::filesystem::path holderctl_config_path(const holder::core::Paths& paths) {
   return paths.config_dir / "holderctl.json";
 }
 
-bool is_home_project(const nlohmann::json& project) {
-  auto name = json_string(project, "name");
-  for (char& c : name) {
-    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  }
-  return name == "home";
-}
-
 nlohmann::json find_home_project(const nlohmann::json& projects) {
   for (const auto& project : projects) {
-    if (is_home_project(project)) {
-      return project;
+    if (project.value("is_home", false)) return project;
+  }
+  for (const auto& project : projects) {
+    auto name = json_string(project, "name");
+    for (char& c : name) {
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
+    if (name == "home") return project;
   }
   throw std::runtime_error("Default Home project not found.");
+}
+
+bool is_home_project(const nlohmann::json& project, const nlohmann::json& projects) {
+  try {
+    return json_string(find_home_project(projects), "project_id") ==
+           json_string(project, "project_id");
+  } catch (const std::runtime_error&) {
+    return false;
+  }
 }
 
 namespace {

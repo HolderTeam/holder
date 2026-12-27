@@ -4,6 +4,7 @@
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiThreadManifest.h"
 #include "history/ProjectHistory.h"
+#include "home/Home.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -36,8 +37,8 @@ constexpr const char* kRemoteUrlField = "git_remote_url";
 bool is_json_record(const std::string& path) {
   if (!path.ends_with(".json")) return false;
   return path == holder::project::kProjectManifestPath || path.starts_with(".holder/devices/") ||
-         path.starts_with("resources/") || path.starts_with("locations/") ||
-         path.starts_with("ai_threads/");
+         holder::home::is_home_path(path) || path.starts_with("resources/") ||
+         path.starts_with("locations/") || path.starts_with("ai_threads/");
 }
 
 // What Holder works out for itself. Nobody typed it, so a clash isn't news: the newer one is kept.
@@ -174,6 +175,8 @@ class FileMerge {
       std::optional<std::string> dropped = std::nullopt
   ) {
     if (changes_ == nullptr) return;
+    // What Home holds can be a key, and this is shown and stored unencrypted.
+    if (holder::home::is_home_path(path)) dropped.reset();
     changes_->clashes.push_back(
         {holder::history::project_history_object_kind_name(
              holder::history::classify_project_history_path(path)

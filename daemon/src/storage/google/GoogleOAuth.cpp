@@ -31,13 +31,12 @@ using holder::auth::oauth::form_encode;
 // and body serialization than that helper provides anyway.
 // Host, target and body are all strings, named as such at every call.
 // NOLINTBEGIN(bugprone-easily-swappable-parameters)
-bool https_post_form(
+void https_post_form(
     const std::string& host,
     const std::string& target,
     const std::string& form_body,
     int* out_status,
-    std::string* out_body,
-    std::string* error
+    std::string* out_body
 ) {
   // NOLINTEND(bugprone-easily-swappable-parameters)
   namespace http = boost::beast::http;
@@ -57,8 +56,7 @@ bool https_post_form(
             stream.native_handle(),
             host.c_str()
         )) { // LCOV_EXCL_LINE: valid parsed host and live SSL handle.
-      if (error) *error = "failed to set tls host name"; // LCOV_EXCL_LINE
-      return false; // LCOV_EXCL_LINE
+      throw std::runtime_error("failed to set tls host name"); // LCOV_EXCL_LINE
     }
     boost::beast::get_lowest_layer(stream).connect(endpoints);
     stream.set_verify_mode(ssl::verify_peer);
@@ -88,10 +86,8 @@ bool https_post_form(
 
     if (out_status) *out_status = static_cast<int>(res.result_int());
     if (out_body) *out_body = res.body();
-    return true;
   } catch (const std::exception& ex) {
-    if (error) *error = ex.what();
-    return false;
+    throw_unavailable(ex, "Google token endpoint unreachable");
   }
 }
 
@@ -110,20 +106,7 @@ GoogleTokenResponse parse_token_response(const std::string& body) {
 GoogleTokenResponse token_request(const std::vector<std::pair<std::string, std::string>>& fields) {
   int status = 0;
   std::string body;
-  std::string error;
-  if (!https_post_form(
-          "oauth2.googleapis.com",
-          "/token",
-          form_encode(fields),
-          &status,
-          &body,
-          &error
-      )) {
-    throw StorageError(
-        StorageErrorCode::Unavailable,
-        "Google token endpoint unreachable: " + error
-    );
-  }
+  https_post_form("oauth2.googleapis.com", "/token", form_encode(fields), &status, &body);
   if (status == 400 || status == 401) {
     // Google returns 400 for both a malformed request and an invalid/expired/revoked
     // grant (e.g. a revoked refresh token) -- either way, re-authorizing is the fix, not

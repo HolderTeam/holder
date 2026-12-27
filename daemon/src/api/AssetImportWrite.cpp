@@ -9,6 +9,7 @@
 #include "resource/AssetImportService.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
+#include "storage/StallLimitedStream.h"
 
 #include <spdlog/spdlog.h>
 
@@ -38,9 +39,9 @@ void run_import(
     const std::filesystem::path& cache,
     const std::function<std::string()>& uuid_v4
 ) {
-  // Until its turn comes, the job says "queued".
-  const support::UploadTurns::Turn turn(upload_turns, location.location_id);
   try {
+    // Until its turn comes, the job says "queued".
+    support::UploadTurns::Turn turn(upload_turns, location.location_id);
     holder::platform::Db job_db;
     job_db.open(db_path, holder::platform::DbOpen::ExistingOnly);
     auto provider = support::storage_provider(location, binding);
@@ -64,7 +65,15 @@ void run_import(
           }
         }
     );
-    const auto result = importer.import_file(request, *provider);
+    const auto result = [&] {
+      try {
+        return importer.import_file(request, *provider);
+      } catch (const holder::storage::StoreNotAnswering&) {
+        // Before the turn ends, so that the next upload doesn't start.
+        turn.store_not_answering();
+        throw;
+      }
+    }();
     support::complete_import_job(
         job_id,
         result.resource_id,
@@ -87,9 +96,11 @@ void wait_for_asset_import_jobs() {
     std::lock_guard<std::mutex> lock(import_threads_mutex);
     threads.swap(import_threads);
   }
+  upload_turns.set_stopping(true);
   for (auto& thread : threads) {
     if (thread.joinable()) thread.join();
   }
+  upload_turns.set_stopping(false);
 }
 
 AssetImportJob post_imports(
