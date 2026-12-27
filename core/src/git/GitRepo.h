@@ -3,6 +3,7 @@
 #include "git/PushResult.h"
 #include "git/RemoteProbe.h"
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -79,6 +80,17 @@ class UnrelatedHistoriesError : public std::runtime_error {
 };
 
 enum class ChangeOrigin { ThisDevice, AnotherDevice, Unknown };
+
+// How long Git waits for a server: to connect, and then for any data to move. There is no limit on
+// a whole transfer. libgit2 keeps one setting for the process, and on Windows its HTTP transport
+// uses neither.
+struct GitNetworkLimits {
+  std::chrono::milliseconds connect = std::chrono::seconds(30);
+  // The system may hold 4 MB that Git has sent and a slow connection hasn't, and nothing seems to
+  // move while that goes out. Any shorter, and a large push from such a place would never succeed.
+  std::chrono::milliseconds stalled = std::chrono::minutes(5);
+};
+void set_git_network_limits(const GitNetworkLimits& limits);
 
 class GitRepo {
  public:

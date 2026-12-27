@@ -176,6 +176,7 @@ add_executable(holder_core_tests
   CommitAuthor_test.cpp
   GitHubAccount_test.cpp
   GitLocks_test.cpp
+  GitNetworkLimits_test.cpp
   GitOps_test.cpp
   GitRepo_test.cpp
   IdScheme_test.cpp
