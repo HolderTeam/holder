@@ -558,6 +558,17 @@ TEST_CASE("Automatic suggestions verify model locality before sharing text", "[l
   CHECK(nlohmann::json::parse(requests.back().second).at("prompt") == "allowed");
 }
 
+TEST_CASE("Invalid text falls back without sending a suggestion prompt", "[llm][suggestions]") {
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(port, {{200, R"({"model_info":{"general.architecture":"local"}})"}});
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  const std::atomic<bool> stop{false};
+  CHECK_FALSE(runner.generate_local_suggestion("bad \xe4\xb8", stop, "local"));
+  REQUIRE(server.requests().size() == 1);
+  CHECK(server.requests().front().first == "/api/show");
+}
+
 TEST_CASE("Background suggestions reject custom hosts before connecting", "[llm][suggestions]") {
   const std::atomic<bool> stop{false};
   for (const auto* host : {"192.0.2.42", "runner.example", "127.0.0.1@example.org"}) {

@@ -453,7 +453,13 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
     using namespace std::chrono;
     const auto remaining = duration_cast<milliseconds>(deadline - steady_clock::now());
     if (remaining.count() <= 0 || stop.load()) return nlohmann::json{};
-    const auto body = payload.dump();
+    std::string body;
+    try {
+      body = payload.dump();
+    } catch (const nlohmann::json::exception&) {
+      // Malformed text should leave the built-in suggestion in place.
+      return nlohmann::json{};
+    }
     SuggestionResponse response{limit, {}};
     curl_easy_setopt(curl.get(), CURLOPT_URL, (base + path).c_str());
     curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, body.c_str());
