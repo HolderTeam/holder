@@ -266,6 +266,15 @@ private void test_polling_gives_up_after_600_attempts_without_real_waiting() {
     assert(fixture.statuses.size == 2);
 }
 
+private void test_waiting_for_a_turn_is_not_taking_too_long() {
+    var fixture = new ImportFixture();
+    for (int i = 0; i < 2 * HolderLinux.AssetImportFlow.MAX_POLL_ATTEMPTS; i++) {
+        fixture.api.polled_jobs.add(new HolderLinux.AssetImportJob("job-1", "queued"));
+    }
+    fixture.api.polled_jobs.add(new HolderLinux.AssetImportJob("job-1", "completed", "r1", "a1"));
+    assert(fixture.run().outcome == HolderLinux.AssetImportOutcome.COMPLETED);
+}
+
 private void test_is_still_selected_requires_both_ids_to_match() {
     assert(HolderLinux.AssetImportFlow.is_still_selected("p1", "c1", "p1", "c1"));
     assert(!HolderLinux.AssetImportFlow.is_still_selected("p2", "c1", "p1", "c1"));
@@ -287,6 +296,7 @@ public static int main(string[] args) {
     Test.add_func("/asset-import-flow/failed-job", test_failed_job_reports_its_error_or_a_default);
     Test.add_func("/asset-import-flow/api-errors", test_api_errors_are_reported_as_failures);
     Test.add_func("/asset-import-flow/timeout", test_polling_gives_up_after_600_attempts_without_real_waiting);
+    Test.add_func("/asset-import-flow/waiting-for-a-turn", test_waiting_for_a_turn_is_not_taking_too_long);
     Test.add_func("/asset-import-flow/still-selected", test_is_still_selected_requires_both_ids_to_match);
     return Test.run();
 }

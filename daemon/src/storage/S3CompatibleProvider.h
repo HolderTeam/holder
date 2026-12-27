@@ -1,7 +1,9 @@
 #pragma once
 
 #include "resource/StorageProvider.h"
+#include "storage/StallLimitedStream.h"
 
+#include <chrono>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -14,6 +16,8 @@ struct S3CompatibleConfig {
   std::string bucket;
   std::string addressing_style = "path";
   bool allow_insecure_localhost = false;
+  // A request that moves no data for this long fails.
+  std::chrono::milliseconds stall_limit = kStallLimit;
 };
 
 struct S3Credentials {

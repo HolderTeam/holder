@@ -116,6 +116,7 @@ add_executable(holder_daemon_tests
   PathDiscovery_test.cpp
   Session_test.cpp
   CloudQuota_test.cpp
+  UploadTurns_test.cpp
   CloudConfig_test.cpp
   CloudClient_test.cpp
   LocalModelRouting_test.cpp
@@ -239,6 +240,7 @@ add_executable(holder_daemon_tests
   ../src/api/support/ThreadCompaction.cpp
   ../src/api/support/LocalModelRouting.cpp
   ../src/api/support/AssetImportJobs.cpp
+  ../src/api/support/UploadTurns.cpp
   ../src/api/support/StorageErrors.cpp
   ../src/api/support/StorageProviders.cpp
   ../src/api/support/RunEventStore.cpp

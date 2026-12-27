@@ -8,6 +8,7 @@
 #include "resource/AssetEnvelope.h"
 #include "resource/StorageProvider.h"
 #include "storage/S3CompatibleProvider.h"
+#include "storage/StallLimitedStream.h"
 #include "storage_http_test_server.h"
 
 #include <boost/asio.hpp>
@@ -20,8 +21,11 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -290,6 +294,95 @@ TEST_CASE("S3 provider retries transient responses and rejects invisible uploads
   server.stop();
   server.rethrow_error();
   CHECK(server.requests().size() == 5);
+}
+
+TEST_CASE("S3 provider gives up on a store that stops answering, not on a slow one", "[s3]") {
+  using tcp = boost::asio::ip::tcp;
+  boost::asio::io_context context;
+  tcp::acceptor acceptor(context, {boost::asio::ip::make_address("127.0.0.1"), 0});
+  const auto port = std::to_string(acceptor.local_endpoint().port());
+  const auto provider = [&](const std::string& scheme) {
+    return holder::storage::S3CompatibleProvider(
+        {scheme + "://127.0.0.1:" + port,
+         "us-east-1",
+         "bucket",
+         "path",
+         true,
+         std::chrono::milliseconds(300)},
+        {"access", "secret", std::nullopt}
+    );
+  };
+  const auto root = holder::test::make_temp_dir();
+
+  std::string scheme = "http";
+  std::size_t size = 100;
+  SECTION("a small upload is never answered") {}
+  SECTION("a large upload stops part way") { size = 32 * 1024 * 1024; }
+  SECTION("the TLS handshake is never answered") { scheme = "https"; }
+  SECTION("a slow answer keeps coming") {
+    size = 0;
+    // Longer altogether than the limit, though never still for as long.
+    auto server = std::async(std::launch::async, [&] {
+      tcp::socket socket(context);
+      acceptor.accept(socket);
+      boost::asio::write(
+          socket,
+          boost::asio::buffer(std::string("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n"))
+      );
+      for (int i = 0; i < 12; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        boost::asio::write(socket, boost::asio::buffer("x", 1));
+      }
+    });
+    provider(scheme).get("object", root / "slow.bin");
+    server.get();
+    CHECK(std::filesystem::file_size(root / "slow.bin") == 12);
+  }
+  if (size == 0) return;
+
+  // Connections are taken by the system and never read.
+  const auto source = root / "source.bin";
+  std::ofstream(source, std::ios::binary) << std::string(size, 'x');
+  const auto digest = holder::resource::digest_file(source);
+  auto upload = std::async(std::launch::async, [&] {
+    provider(scheme).put("object", source, digest.byte_size, digest.sha256);
+  });
+  const bool ended = upload.wait_for(std::chrono::seconds(20)) == std::future_status::ready;
+  // Before any check, so that a failure ends the test rather than leaving it waiting.
+  acceptor.close();
+  CHECK(ended);
+  CHECK_THROWS_AS(upload.get(), holder::resource::StorageError);
+}
+
+TEST_CASE("A store is reached though its first address never answers", "[s3]") {
+  using tcp = boost::asio::ip::tcp;
+  using namespace std::chrono_literals;
+  boost::asio::io_context context;
+  tcp::acceptor working(context, {boost::asio::ip::make_address("127.0.0.1"), 0});
+  // Never accepts, so once its queue is full the system answers no more connections to it.
+  tcp::acceptor silent(context, tcp::v4());
+  silent.bind({boost::asio::ip::make_address("127.0.0.1"), 0});
+  silent.listen(0);
+  bool full = false;
+  for (int i = 0; i < 16 && !full; ++i) {
+    boost::asio::io_context one;
+    holder::storage::StallLimitedStream stream(one, 200ms);
+    const std::vector<tcp::endpoint> only{silent.local_endpoint()};
+    try {
+      stream.connect(tcp::resolver::results_type::create(only.begin(), only.end(), "store", "80"));
+    } catch (const boost::system::system_error&) {
+      full = true;
+    }
+  }
+  if (!full) SKIP("this system answers however many connections are waiting");
+
+  const std::vector<tcp::endpoint> addresses{silent.local_endpoint(), working.local_endpoint()};
+  boost::asio::io_context own;
+  holder::storage::StallLimitedStream stream(own, 300ms);
+  CHECK_NOTHROW(stream.connect(
+      tcp::resolver::results_type::create(addresses.begin(), addresses.end(), "store", "80")
+  ));
+  CHECK(stream.lowest_layer().remote_endpoint() == working.local_endpoint());
 }
 
 TEST_CASE("S3 provider removes partial downloads after a broken response", "[s3]") {

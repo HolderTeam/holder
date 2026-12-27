@@ -94,7 +94,7 @@ public class AssetImportFlow : Object {
                 (!) source_path
             );
             string? last_status = null;
-            for (int attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt++) {
+            for (int attempt = 0; attempt < MAX_POLL_ATTEMPTS;) {
                 job = yield api.get_asset_import_job(job.job_id);
                 if (job.status == "completed") {
                     if (job.resource_id == null) {
@@ -111,6 +111,10 @@ public class AssetImportFlow : Object {
                 if (job.status != last_status) {
                     last_status = job.status;
                     status_changed("Importing %s · %s".printf(label, job.status));
+                }
+                // Waiting for other files to upload isn't this one taking too long.
+                if (job.status != "queued") {
+                    attempt++;
                 }
                 yield wait_for_poll();
             }

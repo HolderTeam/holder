@@ -1,4 +1,5 @@
 #include "storage/google/DriveApi.h"
+#include "storage/StallLimitedStream.h"
 #include "storage/google/GoogleNetwork.h"
 
 #include "resource/StorageProvider.h"
@@ -94,7 +95,7 @@ void exchange(Request& req, ResponseParser& parser) {
   ctx.set_default_verify_paths();
   tcp::resolver resolver(ioc);
   const auto endpoints = resolve_google_endpoint(resolver, kHost);
-  beast::ssl_stream<beast::tcp_stream> stream(ioc, ctx);
+  beast::ssl_stream<StallLimitedStream> stream(StallLimitedStream(ioc, kStallLimit), ctx);
   if (!SSL_set_tlsext_host_name(
           stream.native_handle(),
           kHost
@@ -111,6 +112,8 @@ void exchange(Request& req, ResponseParser& parser) {
   http::read(stream, buffer, parser);
 
   boost::system::error_code ec;
+  // The answer is here already: don't wait long for a goodbye.
+  beast::get_lowest_layer(stream).set_limit(std::chrono::seconds(5));
   (void)stream.shutdown(ec);
 }
 

@@ -519,6 +519,7 @@ add_executable(holderd
   src/api/support/ThreadCompaction.cpp
   src/api/support/LocalModelRouting.cpp
   src/api/support/AssetImportJobs.cpp
+  src/api/support/UploadTurns.cpp
   src/api/support/StorageErrors.cpp
   src/api/support/StorageProviders.cpp
   src/api/support/VerifiedDownload.cpp

@@ -313,7 +313,10 @@ unsigned int S3CompatibleProvider::request(
       if (endpoint.tls) {
         ssl::context tls(ssl::context::tls_client);
         tls.set_default_verify_paths();
-        beast::ssl_stream<beast::tcp_stream> stream(context, tls);
+        beast::ssl_stream<StallLimitedStream> stream(
+            StallLimitedStream(context, config_.stall_limit),
+            tls
+        );
         if (!SSL_set_tlsext_host_name(
                 stream.native_handle(),
                 host.c_str()
@@ -326,13 +329,15 @@ unsigned int S3CompatibleProvider::request(
         stream.handshake(ssl::stream_base::client);
         status = exchange(stream);
         beast::error_code ignored;
+        // The answer is here already: don't wait long for a goodbye.
+        beast::get_lowest_layer(stream).set_limit(std::chrono::seconds(5));
         (void)stream.shutdown(ignored);
       } else {
-        beast::tcp_stream stream(context);
+        StallLimitedStream stream(context, config_.stall_limit);
         stream.connect(resolved);
         status = exchange(stream);
         beast::error_code ignored;
-        (void)stream.socket().shutdown(tcp::socket::shutdown_both, ignored);
+        (void)stream.lowest_layer().shutdown(tcp::socket::shutdown_both, ignored);
       }
       if ((status == 429 || status >= 500) && attempt < 2) {
         std::this_thread::sleep_for(
