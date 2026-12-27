@@ -17,11 +17,14 @@
 #include <boost/beast/http.hpp>
 #include <memory>
 #include <spdlog/spdlog.h>
+#include <sqlite3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 
@@ -70,8 +73,11 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // Admission rules:
 // - accepted sockets are dropped when the ingress queue is full
 // - prepared requests receive 503 when their target lane queue is full
-// - reserved save workers consume save_queue only
+// - reserved save workers consume save_queue only, one at a time for each project: its saves run in
+//   the order they came, and a project that is locked holds up no other
 // - general workers consume foreground_queue, then background_queue
+// - background work holds at most background_limit general workers, so the others are always
+//   there for foreground work: a job that has started keeps its worker until it is done
 // - background work never runs on reserved save workers
 // - derived workers consume derived_queue only, at low priority, and derived work in core stops
 //   between pieces while a save is queued or running
@@ -137,6 +143,13 @@ void reject_prepared_request(
   http::write(prepared.socket, res, ec); // NOLINT(bugprone-unused-return-value)
   ignore_result(prepared.socket.shutdown(Session::tcp::socket::shutdown_send, ec)
   ); // NOLINT(bugprone-unused-return-value)
+}
+
+// The project a card route is in: "/projects/{project_id}/cards...".
+std::string project_of(std::string_view path) {
+  constexpr std::string_view projects = "/projects/";
+  if (path.starts_with(projects)) path.remove_prefix(projects.size());
+  return std::string(path.substr(0, path.find('/')));
 }
 
 struct WorkerContext {
@@ -716,6 +729,12 @@ std::unique_ptr<holder::git::GitOps> Listener::make_worker_git_ops() const {
   return git_ops;
 }
 
+std::deque<Session::PreparedRequest>::iterator Listener::next_save() {
+  return std::ranges::find_if(save_queue_, [this](const auto& prepared) {
+    return !saving_projects_.contains(project_of(prepared.path));
+  });
+}
+
 void Listener::run_save_worker() { run_lane_worker(save_queue_, Session::RequestLane::Save); }
 
 void Listener::run_derived_worker() {
@@ -738,23 +757,37 @@ void Listener::run_lane_worker(
       ai_runtime_executor_.get()
   );
 
+  const bool saves = lane == Session::RequestLane::Save;
+  // Saves in other projects write to the same database. Waiting out a very large one is better than
+  // giving up on somebody's work.
+  if (saves) sqlite3_busy_timeout(context.db.handle(), 60'000);
+  const auto next = [&]() {
+    return saves ? next_save() : queue.begin();
+  };
+
   while (true) {
     Session::PreparedRequest prepared{tcp::socket(ioc_), {}, {}, "", "", lane};
+    std::string saving_project;
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
-      lane_queue_cv_.wait(lock, [this, &queue]() {
-        return stop_requested_.load() || !queue.empty();
+      lane_queue_cv_.wait(lock, [this, &queue, &next]() {
+        return stop_requested_.load() || next() != queue.end();
       });
-      if (queue.empty()) {
+      const auto chosen = next();
+      if (chosen == queue.end()) {
         if (stop_requested_.load()) {
           return;
         }
         continue; // LCOV_EXCL_LINE
       }
-      prepared = std::move(queue.front());
-      queue.pop_front();
+      prepared = std::move(*chosen);
+      queue.erase(chosen);
       // Counted before the queue lock is released, so a save is never neither queued nor running.
-      if (lane == Session::RequestLane::Save) saves_running_.fetch_add(1);
+      if (saves) {
+        saves_running_.fetch_add(1);
+        saving_project = project_of(prepared.path);
+        saving_projects_.insert(saving_project);
+      }
     }
 
     // Executing the request is work: keep the daemon from going idle until it is done.
@@ -778,7 +811,14 @@ void Listener::run_lane_worker(
         github_sharing_
     );
     auto response = session.execute();
-    if (lane == Session::RequestLane::Save) saves_running_.fetch_sub(1);
+    if (saves) {
+      saves_running_.fetch_sub(1);
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        saving_projects_.erase(saving_project);
+      }
+      lane_queue_cv_.notify_all();
+    }
     if (response.has_value()) {
       if (stop_requested_.load()) {
         close_socket(response->socket); // LCOV_EXCL_LINE
@@ -791,6 +831,16 @@ void Listener::run_lane_worker(
       response_queue_cv_.notify_one();
     }
   }
+}
+
+bool Listener::can_start_background_work() const {
+  // At least one, or a listener with a single general worker would never do any.
+  const auto free_for_foreground = concurrency_.general_workers > 1 ? 1U : 0U;
+  const auto limit = std::max<std::size_t>(
+      1,
+      std::min(concurrency_.background_limit, concurrency_.general_workers - free_for_foreground)
+  );
+  return !background_queue_.empty() && background_running_ < limit;
 }
 
 void Listener::run_general_worker() {
@@ -810,9 +860,9 @@ void Listener::run_general_worker() {
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
       lane_queue_cv_.wait(lock, [this]() {
-        return stop_requested_.load() || !foreground_queue_.empty() || !background_queue_.empty();
+        return stop_requested_.load() || !foreground_queue_.empty() || can_start_background_work();
       });
-      if (foreground_queue_.empty() && background_queue_.empty()) {
+      if (foreground_queue_.empty() && !can_start_background_work()) {
         if (stop_requested_.load()) {
           return;
         }
@@ -825,8 +875,19 @@ void Listener::run_general_worker() {
       } else {
         prepared = std::move(background_queue_.front());
         background_queue_.pop_front();
+        ++background_running_;
       }
     }
+
+    // Counted under the queue's lock, so another worker sees the place as soon as it is free.
+    const std::shared_ptr<void> background_place(nullptr, [this, lane = prepared.lane](void*) {
+      if (lane != Session::RequestLane::Background) return;
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        --background_running_;
+      }
+      lane_queue_cv_.notify_all();
+    });
 
     // Executing the request (including a streaming AI run) is work.
     const auto activity_scope = holder::core::activity().begin();
