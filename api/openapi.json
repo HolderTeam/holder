@@ -26259,6 +26259,14 @@
             "title": "Hidden Cards Repaired",
             "description": "Live cards the pull left under a missing or trashed parent, made reachable again."
           },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/PullClash"
+            },
+            "type": "array",
+            "title": "Clashes",
+            "description": "Project files other than cards that both devices changed in ways that could not all be kept."
+          },
           "pulled_at": {
             "type": "integer",
             "maximum": 9223372036854775807,
@@ -26276,6 +26284,7 @@
           "restored_from_trash_card_ids",
           "conflict_copy_ids",
           "hidden_cards_repaired",
+          "clashes",
           "pulled_at"
         ],
         "title": "LastPullChanges",
@@ -28427,6 +28436,14 @@
             "format": "int32",
             "title": "Hidden Cards Repaired",
             "description": "Live cards the pull left under a missing or trashed parent, made reachable again."
+          },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/PullClash"
+            },
+            "type": "array",
+            "title": "Clashes",
+            "description": "Project files other than cards that both devices changed in ways that could not all be kept."
           }
         },
         "additionalProperties": false,
@@ -28436,10 +28453,83 @@
           "kept_out_of_trash_card_ids",
           "restored_from_trash_card_ids",
           "conflict_copy_ids",
-          "hidden_cards_repaired"
+          "hidden_cards_repaired",
+          "clashes"
         ],
         "title": "PullChanges",
-        "description": "What a pull changed on this device to bring two devices' versions of the same cards together. Each card\nchange is its own commit, so card history can undo it."
+        "description": "What a pull changed on this device to bring two devices' versions of the same project together. Each card\nchange is its own commit, so card history can undo it."
+      },
+      "PullClash": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/HistoryObjectKind",
+            "description": "What the file holds."
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "The file, relative to the project, as project history names it."
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "What the file describes, such as a resource's label; null when it has no name."
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field",
+            "description": "The part both devices changed, such as \"name\"; null when it is the whole file."
+          },
+          "kept": {
+            "$ref": "#/components/schemas/PullClashSide",
+            "description": "Whose version was kept: the other device's, unless one device removed something the other had changed or\nstill used, which stays."
+          },
+          "dropped_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dropped Text",
+            "description": "The text that was not kept, so it can be shown or put back; null when it was not short text."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "path",
+          "label",
+          "field",
+          "kept",
+          "dropped_text"
+        ],
+        "title": "PullClash",
+        "description": "A change to a project file other than a card that could not be combined with another device's change to it.\nThe version that was not kept is in project history."
+      },
+      "PullClashSide": {
+        "type": "string",
+        "enum": [
+          "this_device",
+          "another_device"
+        ]
       },
       "PullPhase": {
         "properties": {

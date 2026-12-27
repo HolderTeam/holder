@@ -58,6 +58,13 @@ These end without a copy: the two machines changed different parts of the card, 
 | `trash-vs-edit` | This machine moved the card to Trash while the other edited it. The edited card stays live and out of Trash, so it can be trashed again. |
 | `edit-vs-trash` | This machine edited the card while the other moved it to Trash. The card comes back out of Trash with this machine's edit. |
 
+These change the project rather than a card:
+
+| Name | What happened |
+| --- | --- |
+| `both-rename` | Both machines renamed the project. It has the other machine's name, and the notice gives this machine's. |
+| `rename-vs-remote` | This machine changed the remote's address; the other renamed the project. It has the new name, and this machine keeps its address. |
+
 Setup flags any scenario whose outcome differs from this and exits nonzero, so it doubles as a
 quick check of the merge rules against a daemon build.
 

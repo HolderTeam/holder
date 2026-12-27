@@ -1,5 +1,6 @@
 #include "sync/ProjectSyncOperation.h"
 
+#include "ai/AiMessageFile.h"
 #include "card/CardStore.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
@@ -276,6 +277,7 @@ ProjectSyncResult run_project_sync(
         git.open_or_init(project.root_path);
         git.set_remote("origin", *project.git_remote_url);
         if (project.privacy_mode == "encrypted_git") {
+          holder::ai::encrypt_plain_ai_messages(git, project);
           holder::privacy::assert_encryption_push_safe(project.root_path);
         }
         return bound_destination(git, *project.git_remote_url);

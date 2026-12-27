@@ -166,7 +166,11 @@ private void test_parse_last_pull_changes() {
             "{\"data\":{\"last_pull_changes\":{\"pulled_at\":1700," +
             "\"merged_card_ids\":[\"m1\",\"m2\"],\"kept_out_of_trash_card_ids\":[\"k1\"]," +
             "\"restored_from_trash_card_ids\":[],\"conflict_copy_ids\":[\"c1\"]," +
-            "\"hidden_cards_repaired\":3}}}"
+            "\"hidden_cards_repaired\":3,\"clashes\":[" +
+            "{\"kind\":\"project_settings\",\"path\":\".holder/project.json\",\"label\":\"Shopping\"," +
+            "\"field\":\"name\",\"kept\":\"another_device\",\"dropped_text\":\"Food\"}," +
+            "{\"kind\":\"location\",\"path\":\"locations/a.json\",\"label\":null,\"field\":null," +
+            "\"kept\":\"this_device\",\"dropped_text\":null}]}}}"
         );
         var state = HolderLinux.ApiParsersProjects.parse_project_sync_status(parser.get_root().get_object());
         assert(state.last_pull_changes != null);
@@ -177,6 +181,12 @@ private void test_parse_last_pull_changes() {
         assert(changes.restored_from_trash_card_ids.is_empty);
         assert(changes.conflict_copy_ids[0] == "c1");
         assert(changes.hidden_cards_repaired == 3);
+        assert(changes.clashes.size == 2);
+        assert(changes.clashes[0].is_project_name() && !changes.clashes[0].kept_this_device);
+        assert(changes.clashes[0].label == "Shopping" && changes.clashes[0].dropped_text == "Food");
+        assert(changes.clashes[1].kept_this_device && changes.clashes[1].label == "");
+        assert(changes.clashes[1].path == "locations/a.json");
+        assert(changes.clashes[1].field == "" && changes.clashes[1].dropped_text == "");
         assert(!changes.is_empty());
 
         // No pull has changed anything yet, or an older daemon that does not report it.

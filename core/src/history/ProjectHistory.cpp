@@ -1,5 +1,6 @@
 #include "history/ProjectHistory.h"
 
+#include "ai/AiMessageFile.h"
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiThreadManifest.h"
 #include "card/CardFrontMatter.h"
@@ -140,9 +141,9 @@ HistoricalDisplayMetadata ai_display_at(
       return metadata;
     }
 
-    const auto decoded = decode_project_blob(project, *raw);
-    if (!decoded.has_value() || decoded->find('\0') != std::string::npos) return metadata;
-    const auto parsed = holder::core::parse_ai_message_file(*decoded);
+    const auto decoded = holder::ai::decode_ai_message_file(project, *raw);
+    if (decoded.find('\0') != std::string::npos) return metadata;
+    const auto parsed = holder::core::parse_ai_message_file(decoded);
     if (!parsed.has_front_matter || parsed.message.message_id.empty()) return metadata;
     const auto thread_path = holder::ai::ai_thread_manifest_rel_path(parsed.message.thread_id);
     const auto thread_raw = repo.read_blob_at(commit_oid, thread_path);

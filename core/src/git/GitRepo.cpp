@@ -8,6 +8,7 @@
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "model/GitLockedError.h"
 
+#include <exception>
 #include <git2.h>
 #if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
@@ -1189,6 +1190,95 @@ std::optional<std::string> GitRepo::effective_remote_url(const std::string& name
   return result;
 }
 
+void GitRepo::visit_head_files(
+    const fs::path& repo_dir,
+    const std::string& folder,
+    const std::function<void(const std::string& path, std::string_view bytes)>& visit
+) {
+  struct Walk {
+    git_repository* repo = nullptr;
+    git_object* tree = nullptr;
+    std::string folder;
+    const std::function<void(const std::string&, std::string_view)>* visit = nullptr;
+    std::exception_ptr error;
+
+    Walk() { git_libgit2_init(); }
+    ~Walk() {
+      git_object_free(tree);
+      git_repository_free(repo);
+      git_libgit2_shutdown();
+    }
+    Walk(const Walk&) = delete;
+    Walk& operator=(const Walk&) = delete;
+  } walk;
+  walk.folder = folder;
+  walk.visit = &visit;
+  int rc = git_repository_open_ext(
+      &walk.repo,
+      repo_dir.string().c_str(),
+      GIT_REPOSITORY_OPEN_NO_SEARCH,
+      nullptr
+  );
+  if (rc == GIT_ENOTFOUND) return;
+  if (rc != 0) throw git_err("git_repository_open failed", rc);
+  rc = git_revparse_single(&walk.tree, walk.repo, ("HEAD:" + folder).c_str());
+  if (rc == GIT_ENOTFOUND) return;
+  if (rc != 0) throw git_err("git_revparse_single failed", rc);
+  if (git_object_type(walk.tree) != GIT_OBJECT_TREE) return;
+  rc = git_tree_walk(
+      reinterpret_cast<git_tree*>(walk.tree),
+      GIT_TREEWALK_PRE,
+      [](const char* parent, const git_tree_entry* entry, void* payload) {
+        auto& found = *static_cast<Walk*>(payload);
+        if (git_tree_entry_type(entry) != GIT_OBJECT_BLOB) return 0;
+        git_blob* blob = nullptr;
+        if (const int failed = git_blob_lookup(&blob, found.repo, git_tree_entry_id(entry)))
+          return failed;
+        try {
+          (*found.visit)(
+              found.folder + "/" + parent + git_tree_entry_name(entry),
+              {static_cast<const char*>(git_blob_rawcontent(blob)), git_blob_rawsize(blob)}
+          );
+        } catch (...) {
+          found.error = std::current_exception();
+        }
+        git_blob_free(blob);
+        return found.error ? -1 : 0;
+      },
+      &walk
+  );
+  if (walk.error) std::rethrow_exception(walk.error);
+  if (rc != 0) throw git_err("git_tree_walk failed", rc);
+}
+
+std::optional<std::string> GitRepo::saved_remote_url(
+    const fs::path& repo_dir,
+    const std::string& name
+) {
+  git_libgit2_init();
+  std::optional<std::string> result;
+  git_repository* repo = nullptr;
+  git_config* config = nullptr;
+  git_config* snapshot = nullptr;
+  const char* url = nullptr;
+  // Never a repository further up: a project folder without its own has no remote.
+  if (git_repository_open_ext(
+          &repo,
+          repo_dir.string().c_str(),
+          GIT_REPOSITORY_OPEN_NO_SEARCH,
+          nullptr
+      ) == 0 &&
+      git_repository_config(&config, repo) == 0 && git_config_snapshot(&snapshot, config) == 0 &&
+      git_config_get_string(&url, snapshot, ("remote." + name + ".url").c_str()) == 0 &&
+      url != nullptr && *url != '\0')
+    result = url;
+  git_config_free(snapshot);
+  git_config_free(config);
+  git_repository_free(repo);
+  git_libgit2_shutdown();
+  return result;
+}
+
 PushResult GitRepo::push_branch(
     const std::string& name,
     const std::string& branch,
@@ -1552,6 +1642,15 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
     }
   }
 
+  std::vector<std::string> removed;
+  const auto add_removed = [&removed](const std::vector<ChangedPath>& changes) {
+    for (const auto& c : changes) {
+      if (c.type == ChangeType::Deleted) removed.push_back(c.path);
+    }
+  };
+  add_removed(local_only);
+  add_removed(remote_changes);
+
   const char* wd = git_repository_workdir(repo);
   if (!wd)
     throw std::runtime_error("Repository has no working directory (bare?)"); // LCOV_EXCL_LINE
@@ -1634,7 +1733,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
     if (rc != 0) throw git_err("git_reference_set_target failed", rc); // LCOV_EXCL_LINE
     git_reference_free(moved);
     spdlog::info("Pulled {} (adopted the remote's unrelated history)", name);
-    return {conflicted, ""};
+    return {conflicted, "", {}};
   }
 
   git_tree* merged_tree = nullptr;
@@ -1680,7 +1779,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
       local_only.size()
   ); // LCOV_EXCL_STOP
 
-  return {conflicted, unrelated ? std::string{} : oid_to_hex(merge_base_oid)};
+  return {conflicted, unrelated ? std::string{} : oid_to_hex(merge_base_oid), removed};
 }
 
 bool GitRepo::path_is_clean(const fs::path& relative_path) {

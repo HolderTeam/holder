@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from authoring import MISSING, Field, Int32, Record, Timestamp
 
 from ..cards.models import Card, CardId, CardSummary
+from ..history.models import HistoryObjectKind
 from ..links.models import Link, LinkKind, LinkTargetId, LinkTargetType
 from ..milestones.models import Milestone, MilestoneId
 from ..projects.ids import ProjectId
@@ -177,8 +178,31 @@ class TrashConflictCopyRequest(Record):
     """Card links from backlinks to point at the original instead of the copy."""
 
 
+type PullClashSide = Literal["this_device", "another_device"]
+"""Whose version of a clash was kept."""
+
+
+class PullClash(Record):
+    """A change to a project file other than a card that could not be combined with another device's change to it.
+    The version that was not kept is in project history."""
+
+    kind: HistoryObjectKind
+    """What the file holds."""
+    path: str
+    """The file, relative to the project, as project history names it."""
+    label: str | None
+    """What the file describes, such as a resource's label; null when it has no name."""
+    field: str | None
+    """The part both devices changed, such as "name"; null when it is the whole file."""
+    kept: PullClashSide
+    """Whose version was kept: the other device's, unless one device removed something the other had changed or
+    still used, which stays."""
+    dropped_text: str | None
+    """The text that was not kept, so it can be shown or put back; null when it was not short text."""
+
+
 class PullChanges(Record):
-    """What a pull changed on this device to bring two devices' versions of the same cards together. Each card
+    """What a pull changed on this device to bring two devices' versions of the same project together. Each card
     change is its own commit, so card history can undo it."""
 
     merged_card_ids: list[str]
@@ -195,6 +219,8 @@ class PullChanges(Record):
     original holds the other device's version."""
     hidden_cards_repaired: Int32
     """Live cards the pull left under a missing or trashed parent, made reachable again."""
+    clashes: list[PullClash]
+    """Project files other than cards that both devices changed in ways that could not all be kept."""
 
 
 class LastPullChanges(PullChanges):

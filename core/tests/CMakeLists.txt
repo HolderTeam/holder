@@ -198,6 +198,8 @@ add_executable(holder_core_tests
   ProjectSyncPolicy_test.cpp
   ProjectSyncRepo_test.cpp
   CardMerge_test.cpp
+  ProjectFileMerge_test.cpp
+  RecordMerge_test.cpp
   PullConflictResolution_test.cpp
   PushResult_test.cpp
   RealFs_test.cpp

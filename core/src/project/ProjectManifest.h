@@ -30,11 +30,14 @@ std::string render_project_manifest(const holder::model::Project& project);
 
 // Writes and stages both files. The caller owns the surrounding Git commit so
 // project metadata can be committed atomically with the operation that changed
-// it.
+// it. The remote's address is not written: every device has its own (SSH on one,
+// HTTPS on another), so it goes in this repository's Git configuration instead.
 void write_project_manifest(holder::git::GitOps& git, const holder::model::Project& project);
 
 // Reads the bootstrap and manifest without consulting SQLite. root_path is
 // supplied by device discovery and is never taken from portable project data.
+// The remote's address comes from the repository's Git configuration, or from a
+// manifest an older version of Holder wrote when that has none.
 holder::model::Project read_project_manifest(const std::filesystem::path& root_path);
 
 bool has_project_manifest(const std::filesystem::path& root_path);

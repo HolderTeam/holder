@@ -4,10 +4,12 @@
 #include "git/RemoteProbe.h"
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace holder::git {
@@ -163,6 +165,20 @@ class GitRepo {
   // Uses a detached remote and the configured credentials; no repository is needed
   // and no configuration, refs, or files are changed.
   RemoteProbeResult probe_remote_url(const std::string& url);
+  // Calls [visit] with the path and bytes of each file below [folder] in the last commit of the
+  // repository at [repo_dir]. Changes nothing; does nothing when there is no such commit or folder.
+  static void visit_head_files(
+      const std::filesystem::path& repo_dir,
+      const std::string& folder,
+      const std::function<void(const std::string& path, std::string_view bytes)>& visit
+  );
+  // The address the repository at [repo_dir] has saved for a remote, as written: Git's insteadOf
+  // rewrites are not applied. Changes nothing; nullopt when there is no repository or no address.
+  static std::optional<std::string> saved_remote_url(
+      const std::filesystem::path& repo_dir,
+      const std::string& name
+  );
+
   // Push local branch to remote. With [expected_url], only to that address, as fetch_remote.
   PushResult push_branch(
       const std::string& name,
@@ -181,6 +197,8 @@ class GitRepo {
     // The last commit both sides share, for reading each conflicted card's common version;
     // empty when they share none.
     std::string merge_base_oid_hex;
+    // Files either side removed that the resulting commit doesn't have.
+    std::vector<std::string> removed_paths;
   };
 
   // Resolves a diverged pull at the file level: remote's version wins for any path touched on

@@ -2418,6 +2418,49 @@ typedef struct holder_device_key_owner_list {
   size_t count;
 } holder_device_key_owner_list;
 
+/* What the file holds. */
+typedef enum holder_pull_clash_kind {
+  HOLDER_PULL_CLASH_KIND_CARD = 1,
+  HOLDER_PULL_CLASH_KIND_RESOURCE = 2,
+  HOLDER_PULL_CLASH_KIND_LOCATION = 3,
+  HOLDER_PULL_CLASH_KIND_AI_DATA = 4,
+  HOLDER_PULL_CLASH_KIND_PROJECT_SETTINGS = 5,
+  HOLDER_PULL_CLASH_KIND_UNKNOWN = 6,
+  HOLDER_PULL_CLASH_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_pull_clash_kind;
+
+/* Whose version was kept: the other device's, unless one device removed something the other had
+ * changed or still used, which stays. */
+typedef enum holder_pull_clash_kept {
+  HOLDER_PULL_CLASH_KEPT_THIS_DEVICE = 1,
+  HOLDER_PULL_CLASH_KEPT_ANOTHER_DEVICE = 2,
+  HOLDER_PULL_CLASH_KEPT_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_pull_clash_kept;
+
+/* A change to a project file other than a card that could not be combined with another device's
+ * change to it. The version that was not kept is in project history.
+ */
+typedef struct holder_pull_clash {
+  holder_pull_clash_kind kind; /* What the file holds. */
+  const char* path; /* The file, relative to the project, as project history names it. */
+  const char* label; /* What the file describes, such as a resource's label; null when it has no
+                        name. May be NULL. */
+  const char* field; /* The part both devices changed, such as "name"; null when it is the whole
+                        file. May be NULL. */
+  holder_pull_clash_kept
+      kept; /* Whose version was kept: the other device's, unless one device removed something the
+               other had changed or still used, which stays. */
+  const char* dropped_text; /* The text that was not kept, so it can be shown or put back; null when
+                               it was not short text. May be NULL. */
+} holder_pull_clash;
+
+typedef struct holder_pull_clash_list {
+  const holder_pull_clash* items;
+  size_t count;
+} holder_pull_clash_list;
+
 /* The most recent pull that changed anything, kept until a later pull changes something. This
  * device only; a rebuilt database starts without it.
  */
@@ -2437,6 +2480,8 @@ typedef struct holder_last_pull_changes {
                                            holds the other device's version. */
   int32_t hidden_cards_repaired; /* Live cards the pull left under a missing or trashed parent, made
                                     reachable again. */
+  holder_pull_clash_list clashes; /* Project files other than cards that both devices changed in
+                                     ways that could not all be kept. */
   int64_t pulled_at; /* When that pull happened. */
 } holder_last_pull_changes;
 
@@ -2560,7 +2605,7 @@ typedef struct holder_conflict_resolution_result {
       cleanup; /* The copy and effects to review before moving it to Trash. */
 } holder_conflict_resolution_result;
 
-/* What a pull changed on this device to bring two devices' versions of the same cards together.
+/* What a pull changed on this device to bring two devices' versions of the same project together.
  * Each card change is its own commit, so card history can undo it.
  */
 typedef struct holder_pull_changes {
@@ -2579,6 +2624,8 @@ typedef struct holder_pull_changes {
                                            holds the other device's version. */
   int32_t hidden_cards_repaired; /* Live cards the pull left under a missing or trashed parent, made
                                     reachable again. */
+  holder_pull_clash_list clashes; /* Project files other than cards that both devices changed in
+                                     ways that could not all be kept. */
 } holder_pull_changes;
 
 /* How the pull ended. */

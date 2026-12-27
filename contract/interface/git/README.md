@@ -13,4 +13,18 @@ A divergent pull can preserve a committed local card version under a new card ID
 
 The C API and HTTP sync-status operations expose live conflict copies with their current titles and original IDs. An original may be in Trash or absent. Pairs survive subsequent pulls and are visible after a desktop refresh, including when the daemon created the copies in the background. Copies made by older versions may lack an association. Holder never infers it from a title.
 
+## Files that aren't cards
+
+Project settings, resources, storage locations, AI threads and device records are JSON records. When two devices change the same one, Holder combines them field by field, and combines a resource's assets and placements by their IDs. A storage location's `configuration` is one value, since its settings only make sense together. It saves the result in a commit of its own, so history can undo it.
+
+- When both devices changed the same field differently, the other device's value is kept. So is the other device's version of a file that isn't such a record, or of the text saved for a document.
+- When one device removed a file and the other edited it, the edited file stays. Text saved for a document is the exception: it stays removed.
+- A storage location or AI thread that one device removed stays when the other started using it.
+
+Each of these is listed in the pull's `clashes`, with the text that was not kept when it is short. The version that was not kept is in project history.
+
+After every successful pull, the project's name, provider and ID scheme are read from its files into the database. The remote's address belongs to each device, so it is kept in the clone's Git configuration and not in `project.json`. An address an older Holder wrote there is used only when the clone has none.
+
+## Counts
+
 Pull results count only new cards written to preserve a local version. Unrelated file conflicts and unreadable local versions do not increase that count. If writing a copy fails, the pull fails and names the card path and the pre-merge commit. Any copies already preserved remain discoverable.
