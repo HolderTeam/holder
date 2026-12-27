@@ -1,7 +1,6 @@
 #pragma once
 
-#include "llm/RunnerModelRef.h"
-#include "llm/RunnerRegistry.h"
+#include "llm/RunnerClient.h"
 #include "model/Card.h"
 #include "platform/Db.h"
 
@@ -53,17 +52,19 @@ struct NudgeDecision {
 
 class NudgeService {
  public:
-  explicit NudgeService(
-      holder::platform::Db& db,
-      holder::llm::RunnerRegistry* runner_registry = nullptr
-  );
+  explicit NudgeService(holder::platform::Db& db);
 
   // Saves the nudge at once, with Holder's own wording. Asks no model.
   NudgeDecision evaluate_and_record(const NudgeCandidateInput& input);
 
   // Gives the nudge saved for this candidate a local model's wording, unless it was dismissed or
-  // what it is about has changed, before or while the model answered. Whether it did.
-  bool improve_wording(const NudgeCandidateInput& input, const std::atomic<bool>& stop);
+  // what it is about has changed, before or while the model answered. Whether it did. The model
+  // is the chosen fast one, or else local_runner's smallest.
+  bool improve_wording(
+      const NudgeCandidateInput& input,
+      holder::llm::RunnerClient* local_runner,
+      const std::atomic<bool>& stop
+  );
 
   std::vector<Nudge> list(
       const std::string& project_id,
@@ -76,7 +77,6 @@ class NudgeService {
   friend struct NudgeServiceTestAccess;
 
   holder::platform::Db& db_;
-  holder::llm::RunnerRegistry* runner_registry_ = nullptr;
 
   static bool is_placeholder_title(const std::string& title);
   static bool is_successful_push_status(const std::string& status);
@@ -86,17 +86,16 @@ class NudgeService {
   static std::string build_nudge_body(const NudgeCandidateInput& input);
   // Empty when the model gives no usable title.
   std::vector<std::string> generate_title_suggestions(
-      const holder::llm::ResolvedRunnerModel& target,
+      holder::llm::RunnerClient* local_runner,
       const NudgeCandidateInput& input,
       const std::atomic<bool>& stop
   ) const;
   // Nothing when the model gives no usable wording.
   std::optional<std::string> generate_nudge_body(
-      const holder::llm::ResolvedRunnerModel& target,
+      holder::llm::RunnerClient* local_runner,
       const NudgeCandidateInput& input,
       const std::atomic<bool>& stop
   ) const;
-  std::optional<holder::llm::ResolvedRunnerModel> pick_local_model_for_nudges() const;
   static std::string build_nudge_prompt(
       const NudgeCandidateInput& input,
       const std::string& deterministic_body,

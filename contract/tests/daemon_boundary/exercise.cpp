@@ -159,7 +159,7 @@ AiProviderCatalogResponse get_ai_provider_catalog(holder::platform::Db&) {
 }
 
 AiNudgeListResponse get_ai_nudges(
-    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string project_id,
+    holder::platform::Db&, std::string project_id,
     std::optional<std::string> card_id
 ) {
   assert(project_id == "project" && card_id == "card+id");
@@ -180,7 +180,7 @@ AiNudgeEvaluateResponse post_ai_nudges_evaluate(
 }
 
 AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
-    holder::platform::Db&, holder::llm::RunnerRegistry*, std::string nudge_id
+    holder::platform::Db&, std::string nudge_id
 ) {
   if (nudge_id == "missing") throw AiNudgeNotFound{};
   return {true, {std::move(nudge_id), true}};

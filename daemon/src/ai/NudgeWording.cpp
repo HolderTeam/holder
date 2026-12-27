@@ -1,7 +1,6 @@
 #include "ai/NudgeWording.h"
 
 #include "core/ActivityTracker.h"
-#include "llm/RunnerRegistry.h"
 #include "platform/Db.h"
 
 #include <spdlog/spdlog.h>
@@ -40,8 +39,7 @@ void NudgeWording::improve(NudgeCandidateInput input) {
     try {
       holder::platform::Db db;
       db.open(database_, holder::platform::DbOpen::ExistingOnly);
-      holder::llm::RunnerRegistry registry(&db, local_runner_.get());
-      NudgeService(db, &registry).improve_wording(input, stop_);
+      NudgeService(db).improve_wording(input, local_runner_.get(), stop_);
     } catch (const std::exception& error) {
       spdlog::warn("Could not improve a nudge's wording: {}", error.what());
     }

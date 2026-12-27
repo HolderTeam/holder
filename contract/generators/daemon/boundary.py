@@ -246,7 +246,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         ),
         "get_ai_nudges": BoundaryBinding(
             handler="holder::api::get_ai_nudges",
-            services=("db", "registry"),
+            services=("db",),
             arguments=("project_id", "card_id"),
             exceptions={},
             preserve_status_error_codes=True,
@@ -262,7 +262,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         "post_ai_nudges_nudge_id_dismiss": BoundaryBinding(
             handler="holder::api::post_ai_nudges_nudge_id_dismiss",
             header="api/AiNudges.h",
-            services=("db", "registry"),
+            services=("db",),
             arguments=("nudge_id",),
             exceptions={"holder::api::AiNudgeNotFound": 404},
             preserve_status_error_codes=True,

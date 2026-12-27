@@ -30,13 +30,12 @@ AiNudge to_api(const holder::ai::Nudge& nudge) {
 
 AiNudgeListResponse get_ai_nudges(
     holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
     std::string project_id,
     std::optional<std::string> card_id
 ) {
   if (card_id.has_value() && card_id->empty()) card_id.reset();
   AiNudgeListResponse response{true, {}};
-  for (const auto& nudge : holder::ai::NudgeService(db, registry).list(project_id, card_id)) {
+  for (const auto& nudge : holder::ai::NudgeService(db).list(project_id, card_id)) {
     response.data.nudges.push_back(to_api(nudge));
   }
   return response;
@@ -44,10 +43,9 @@ AiNudgeListResponse get_ai_nudges(
 
 AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
     holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
     std::string nudge_id
 ) {
-  if (!holder::ai::NudgeService(db, registry).dismiss(nudge_id)) throw AiNudgeNotFound();
+  if (!holder::ai::NudgeService(db).dismiss(nudge_id)) throw AiNudgeNotFound();
   return {true, {std::move(nudge_id), true}};
 }
 
