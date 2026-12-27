@@ -20,7 +20,7 @@ class ExecutorRunnerClient final : public RunnerClient {
   RunnerPullJob start_pull(const std::string& model) override;
   std::optional<RunnerPullJob> get_pull(const std::string& job_id) const override;
   std::vector<RunnerPullJob> list_pulls() const override;
-  std::optional<std::string> generate_title(
+  std::optional<std::string> generate_local_suggestion(
       const std::string& prompt,
       const std::atomic<bool>& stop,
       std::optional<std::string_view> preferred_model,

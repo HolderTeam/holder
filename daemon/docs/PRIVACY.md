@@ -12,6 +12,14 @@ in **Intelligence → Config**. This choice stays on the device and applies
 to Holder's cloud runs. It cannot control what an external MCP client does
 with data you give it. See [local MCP and assistants](mcp.md) for details.
 
+## Automatic suggestions
+
+Holder can suggest titles for cards, PDFs and conversations or word a reminder
+without an explicit prompt. These suggestions use built-in rules or a local
+model. Holder checks the model on the loopback endpoint first, without sharing
+the text. A remote runner or a cloud model behind Ollama cannot be used for
+these automatic requests. See [runner settings](operations.md#starting-a-development-build).
+
 ## Philosophy
 
 Git is a very powerful tool. However, Uncle Ben Parker from *Spider-Man*

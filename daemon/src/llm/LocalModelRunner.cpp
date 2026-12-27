@@ -52,15 +52,25 @@ std::string trim(const std::string& input) {
   return input.substr(start, end - start);
 }
 
-std::size_t read_title_response(char* data, std::size_t size, std::size_t count, void* client) {
-  auto& response = *static_cast<std::string*>(client);
+struct SuggestionResponse {
+  std::size_t limit;
+  std::string body;
+};
+
+std::size_t read_suggestion_response(
+    char* data,
+    std::size_t size,
+    std::size_t count,
+    void* client
+) {
+  auto& response = *static_cast<SuggestionResponse*>(client);
   const auto length = size * count;
-  if (length > 16384 - response.size()) return 0;
-  response.append(data, length);
+  if (length > response.limit - response.body.size()) return 0;
+  response.body.append(data, length);
   return length;
 }
 
-int stop_title_request(void* client, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+int stop_suggestion_request(void* client, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
   return static_cast<const std::atomic<bool>*>(client)->load() ? 1 : 0;
 }
 
@@ -68,7 +78,13 @@ bool cloud_model(std::string_view name) {
   return name.ends_with(":cloud") || name.ends_with("-cloud");
 }
 
-bool can_generate_title(std::string_view name) {
+bool installed_model(const nlohmann::json& info) {
+  return !info.contains("remote_model") && !info.contains("remote_host") &&
+         info.contains("model_info") && info.at("model_info").is_object() &&
+         !info.at("model_info").empty();
+}
+
+bool can_generate_local_suggestion(std::string_view name) {
   if (name.empty() || cloud_model(name)) return false;
   if (const auto slash = name.rfind('/'); slash != std::string_view::npos)
     name.remove_prefix(slash + 1);
@@ -363,7 +379,7 @@ bool LocalModelRunner::http_json(
   }
 }
 
-std::optional<std::string> LocalModelRunner::generate_title(
+std::optional<std::string> LocalModelRunner::generate_local_suggestion(
     const std::string& prompt,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
@@ -372,14 +388,14 @@ std::optional<std::string> LocalModelRunner::generate_title(
   if (stop.load() || timeout.count() <= 0) return std::nullopt;
   std::string model;
   if (preferred_model) {
-    if (!can_generate_title(*preferred_model)) return std::nullopt;
+    if (!can_generate_local_suggestion(*preferred_model)) return std::nullopt;
     model = *preferred_model;
   } else {
     const auto available = status();
     if (!available.available) return std::nullopt;
     const LocalModel* selected = nullptr;
     for (const auto& candidate : available.models) {
-      if (!can_generate_title(candidate.name)) continue;
+      if (!can_generate_local_suggestion(candidate.name)) continue;
       if (!selected ||
           (candidate.size > 0 && (selected->size == 0 || candidate.size < selected->size)))
         selected = &candidate;
@@ -402,6 +418,17 @@ std::optional<std::string> LocalModelRunner::generate_title(
   }
   if (fake_mode_) return std::nullopt;
 
+  // A configured fast model can be on another computer or be a local alias for a
+  // cloud model. Verify both the endpoint and current model before sending any text.
+  boost::system::error_code ec;
+  const auto address =
+      boost::asio::ip::make_address(host_ == "localhost" ? "127.0.0.1" : host_, ec);
+  if (ec || !address.is_loopback() || port_.empty() ||
+      port_.find_first_not_of("0123456789") != std::string::npos)
+    return std::nullopt;
+  const auto host = address.is_v6() ? "[" + address.to_string() + "]" : address.to_string();
+  const auto base = "http://" + host + ":" + port_;
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
   static const auto curl_status = curl_global_init(CURL_GLOBAL_DEFAULT);
   if (curl_status != CURLE_OK) return std::nullopt;
   const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(
@@ -413,34 +440,49 @@ std::optional<std::string> LocalModelRunner::generate_title(
       curl_slist_free_all
   );
   if (!curl || !headers) return std::nullopt;
-  const auto host = host_.find(':') != std::string::npos && !host_.starts_with('[')
-                        ? "[" + host_ + "]"
-                        : host_;
-  const auto url = "http://" + host + ":" + port_ + "/api/generate";
-  const auto body = nlohmann::json{
-      {"model", model},
-      {"prompt", prompt},
-      {"stream", false},
-      // A reasoning model would otherwise spend every token thinking, and answer with nothing.
-      {"think", false},
-      {"options", {{"num_predict", 80}}}
-  }.dump();
-  std::string response;
-  curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
   curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "http");
   curl_easy_setopt(curl.get(), CURLOPT_NOPROXY, "*");
   curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers.get());
-  curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, body.c_str());
   curl_easy_setopt(curl.get(), CURLOPT_FAILONERROR, 1L);
   curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
-  curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, static_cast<long>(timeout.count()));
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, read_title_response);
-  curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+  curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, read_suggestion_response);
   curl_easy_setopt(curl.get(), CURLOPT_NOPROGRESS, 0L);
-  curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, stop_title_request);
+  curl_easy_setopt(curl.get(), CURLOPT_XFERINFOFUNCTION, stop_suggestion_request);
   curl_easy_setopt(curl.get(), CURLOPT_XFERINFODATA, &stop);
-  if (curl_easy_perform(curl.get()) != CURLE_OK || stop.load()) return std::nullopt;
-  auto parsed = nlohmann::json::parse(response, nullptr, false);
+  const auto post = [&](const std::string& path, const nlohmann::json& payload, std::size_t limit) {
+    using namespace std::chrono;
+    const auto remaining = duration_cast<milliseconds>(deadline - steady_clock::now());
+    if (remaining.count() <= 0 || stop.load()) return nlohmann::json{};
+    std::string body;
+    try {
+      body = payload.dump();
+    } catch (const nlohmann::json::exception&) {
+      // Malformed text should leave the built-in suggestion in place.
+      return nlohmann::json{};
+    }
+    SuggestionResponse response{limit, {}};
+    curl_easy_setopt(curl.get(), CURLOPT_URL, (base + path).c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, body.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT_MS, static_cast<long>(remaining.count()));
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+    if (curl_easy_perform(curl.get()) != CURLE_OK || stop.load()) return nlohmann::json{};
+    long status = 0;
+    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
+    if (status != 200) return nlohmann::json{};
+    return nlohmann::json::parse(response.body, nullptr, false);
+  };
+  const auto info = post("/api/show", {{"model", model}}, 2 * 1024 * 1024);
+  if (!installed_model(info)) return std::nullopt;
+  const auto parsed = post(
+      "/api/generate",
+      {{"model", model},
+       {"prompt", prompt},
+       {"stream", false},
+       // A reasoning model would otherwise spend every token thinking, and answer with nothing.
+       {"think", false},
+       {"options", {{"num_predict", 80}}}},
+      16384
+  );
   if (!parsed.is_object() || !parsed.contains("response") || !parsed["response"].is_string())
     return std::nullopt;
   return parsed["response"].get<std::string>();
@@ -457,9 +499,7 @@ bool LocalModelRunner::supports_local_tools(const std::string& model) {
   const auto info = nlohmann::json::parse(details, nullptr, false);
   if (info.contains("remote_model") || info.contains("remote_host"))
     throw std::runtime_error("The local model is no longer available on this device.");
-  if (!info.contains("capabilities") || !info.contains("model_info") ||
-      !info.at("model_info").is_object() || info.at("model_info").empty())
-    return false;
+  if (!installed_model(info) || !info.contains("capabilities")) return false;
   const auto& caps = info.at("capabilities");
   return caps.is_array() && std::find(caps.begin(), caps.end(), "tools") != caps.end();
 }
