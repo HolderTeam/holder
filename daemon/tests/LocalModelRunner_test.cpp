@@ -114,6 +114,10 @@ class StubHttpServer {
           boost::beast::flat_buffer buffer;
           http::request<http::string_body> req;
           http::read(socket, buffer, req);
+          {
+            std::lock_guard<std::mutex> lock(mu_);
+            requests_.emplace_back(std::string(req.target()), req.body());
+          }
 
           if (spec.delay_ms > 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(spec.delay_ms));
@@ -164,6 +168,11 @@ class StubHttpServer {
     });
   }
 
+  std::vector<std::pair<std::string, std::string>> requests() {
+    std::lock_guard<std::mutex> lock(mu_);
+    return requests_;
+  }
+
   ~StubHttpServer() {
     if (thread_.joinable()) {
       thread_.join();
@@ -173,6 +182,7 @@ class StubHttpServer {
  private:
   uint16_t port_;
   std::vector<HttpResponseSpec> responses_;
+  std::vector<std::pair<std::string, std::string>> requests_;
   std::thread thread_;
   std::mutex mu_;
   std::condition_variable cv_;
@@ -494,7 +504,8 @@ TEST_CASE(
   const auto port = reserve_loopback_port();
   StubHttpServer server(
       port,
-      {{200, R"({"response":"Library Hours"})", "application/json", 0, expected}}
+      {{200, R"({"model_info":{"general.architecture":"local"}})"},
+       {200, R"({"response":"Library Hours"})", "application/json", 0, expected}}
   );
   server.start();
   holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
@@ -508,7 +519,51 @@ TEST_CASE(
   };
   runner.set_status_override_for_tests(status);
   const std::atomic<bool> stop{false};
-  CHECK(runner.generate_title("Give a title", stop, preferred) == "Library Hours");
+  CHECK(runner.generate_local_suggestion("Give a title", stop, preferred) == "Library Hours");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 2);
+  CHECK(requests[0].first == "/api/show");
+  CHECK(nlohmann::json::parse(requests[0].second) == nlohmann::json{{"model", expected}});
+  CHECK(nlohmann::json::parse(requests[1].second).at("prompt") == "Give a title");
+}
+
+TEST_CASE("Automatic suggestions verify model locality before sharing text", "[llm][suggestions]") {
+  const std::atomic<bool> stop{false};
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(
+      port,
+      {{200, R"({"remote_host":"remote","model_info":{"general.architecture":"chat"}})"},
+       {200, R"({"remote_model":"chat","model_info":{"general.architecture":"chat"}})"},
+       {200, R"({"model_info":{}})"},
+       {200, "not json"},
+       {404, R"({"error":"not found"})"},
+       {200, R"({"model_info":{"general.architecture":"local"}})"},
+       {200, R"({"response":"A local suggestion"})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  CHECK_FALSE(runner.generate_local_suggestion("private", stop, "assistant:cloud"));
+  CHECK_FALSE(runner.generate_local_suggestion("private", stop, "model:4b-cloud"));
+  for (int i = 0; i < 5; ++i)
+    CHECK_FALSE(runner.generate_local_suggestion("private", stop, "alias"));
+  CHECK(runner.generate_local_suggestion("allowed", stop, "alias") == "A local suggestion");
+
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 7);
+  for (int i = 0; i < 6; ++i) {
+    CHECK(requests[i].first == "/api/show");
+    CHECK(nlohmann::json::parse(requests[i].second) == nlohmann::json{{"model", "alias"}});
+  }
+  CHECK(requests.back().first == "/api/generate");
+  CHECK(nlohmann::json::parse(requests.back().second).at("prompt") == "allowed");
+}
+
+TEST_CASE("Background suggestions reject custom hosts before connecting", "[llm][suggestions]") {
+  const std::atomic<bool> stop{false};
+  for (const auto* host : {"192.0.2.42", "runner.example", "127.0.0.1@example.org"}) {
+    holder::llm::LocalModelRunner runner(host, "11434", "", false);
+    CHECK_FALSE(runner.generate_local_suggestion("private", stop, "alias"));
+  }
 }
 
 TEST_CASE("LocalModelRunner start_pull non-fake marks job failed on HTTP error", "[llm]") {

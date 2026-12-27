@@ -132,19 +132,10 @@ std::vector<std::string> generate_card_titles(
   prompt << "Current title: " << current_title << "\n";
   prompt << "Card body:\n" << truncate_for_prompt(trim_copy(body), 1200) << "\n";
 
-  std::string generated;
-  std::string error;
-  const bool ok = target.runner->stream_generate(
-      target.model_name,
-      prompt.str(),
-      "{}",
-      [&](const std::string& chunk) {
-        generated += chunk;
-      },
-      &error
-  );
-  if (!ok) return {};
-  return parse_title_suggestions(generated);
+  const std::atomic<bool> stop{false};
+  const auto generated =
+      target.runner->generate_local_suggestion(prompt.str(), stop, target.model_name);
+  return generated ? parse_title_suggestions(*generated) : std::vector<std::string>{};
 }
 
 std::string first_nonempty_line(const std::string& text) {
@@ -736,22 +727,14 @@ std::string NudgeService::build_nudge_body_with_runner(const NudgeCandidateInput
   const auto target = pick_local_model_for_nudges();
   if (!target.has_value() || target->runner == nullptr) return deterministic;
 
-  std::string generated;
-  std::string error;
   const auto context_summary = build_nudge_context_summary(db_, input);
   const auto prompt = build_nudge_prompt(input, deterministic, context_summary);
-  const bool ok = target->runner->stream_generate(
-      target->model_name,
-      prompt,
-      "{}",
-      [&](const std::string& chunk) {
-        generated += chunk;
-      },
-      &error
-  );
-  if (!ok) return deterministic;
+  const std::atomic<bool> stop{false};
+  const auto generated =
+      target->runner->generate_local_suggestion(prompt, stop, target->model_name);
+  if (!generated) return deterministic;
 
-  auto trimmed = trim_copy(generated);
+  auto trimmed = trim_copy(*generated);
   if (trimmed.empty()) return deterministic;
   if (trimmed.size() > 240) return deterministic;
 
