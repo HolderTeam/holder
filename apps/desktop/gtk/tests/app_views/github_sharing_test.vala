@@ -878,7 +878,109 @@ private void test_the_sync_tool_says_so_while_its_shown() {
     f.done();
 }
 
+private class KeepSafeFixture : Object {
+    public SharingFixture f = new SharingFixture();
+    public HolderLinux.KeepSafeSection keep;
+    public Gee.ArrayList<string> problems = new Gee.ArrayList<string>();
+    public Gtk.Window window = new Gtk.Window();
+
+    public KeepSafeFixture(uint item = 1) {
+        keep = new HolderLinux.KeepSafeSection(new HolderLinux.GitSyncController(), f.launcher, f.clipboard, null,
+                                               new HolderLinux.GitHubAccountBox(f.launcher, 1), 1, 1);
+        keep.connected.connect((project, pulled, problem) => { problems.add(project.project_id + ":" + problem); });
+        window.set_child(keep.widget);
+        window.set_default_size(900, 700);
+        window.present();
+        keep.set_api_client(f.api);
+        keep.set_project((HolderLinux.Project) f.projects.get_item(item));
+    }
+
+    public void done() {
+        window.destroy();
+        f.done();
+    }
+}
+
+private void test_keeping_a_project_safe_on_github() {
+    var k = new KeepSafeFixture();
+    k.f.api.login = "";
+    k.keep.refresh.begin();
+    k.f.expect(k.keep.widget, "Nobody else is given access");
+    k.f.expect(k.keep.widget, "This project isn't encrypted, so GitHub can read it.");
+    assert(!k.keep.github_btn.get_visible());
+    k.f.api.sign_in_status = "connected";
+    k.f.api.login = "alice";
+    k.f.click(k.keep.widget, "Sign in to GitHub");
+    k.f.api.refused_syncs = 1;
+    k.f.click(k.keep.widget, "Keep it on GitHub");
+    assert(wait_for_condition(() => k.problems.contains("p2:")));
+    var calls = string.joinv(",", k.f.api.calls.to_array());
+    assert(calls.contains("set up p2,refused"));
+    assert(!calls.contains("invite"));
+    k.done();
+}
+
+private void test_keeping_home_safe_is_offered_too() {
+    var k = new KeepSafeFixture();
+    var home = SharingFixture.project("h1", "Home", "encrypted_git", null);
+    home.is_home = true;
+    home.can_be_shared = false;
+    k.keep.set_project(home);
+    k.keep.refresh.begin();
+    k.f.expect(k.keep.widget, "GitHub can see the project's name, but not what's in it.");
+    k.f.click(k.keep.widget, "Keep it on GitHub");
+    assert(wait_for_condition(() => k.problems.contains("h1:")));
+    k.done();
+}
+
+private void test_keeping_safe_waits_for_holder_to_be_allowed() {
+    var k = new KeepSafeFixture();
+    k.f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "", "https://github.com/apps/holder/installations/new");
+    k.keep.refresh.begin();
+    k.f.click(k.keep.widget, "Keep it on GitHub");
+    k.f.expect(k.keep.widget, "allow Holder on your account, once");
+    k.f.click(k.keep.widget, "Open GitHub");
+    assert(k.f.launcher.uri == "https://github.com/apps/holder/installations/new");
+    assert(k.problems.size == 0);
+    k.f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
+    assert(wait_for_condition(() => k.problems.contains("p2:")));
+    k.done();
+
+    // Moving to another project stops the wait: it isn't set up behind their back.
+    k = new KeepSafeFixture();
+    k.f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "", "https://github.com/apps/holder/installations/new");
+    k.keep.refresh.begin();
+    k.f.click(k.keep.widget, "Keep it on GitHub");
+    k.f.click(k.keep.widget, "Open GitHub");
+    k.keep.set_project(SharingFixture.project("p9", "Another", "plain", null));
+    k.f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
+    av_settle();
+    assert(k.problems.size == 0);
+    assert(!k.f.api.calls.contains("set up p9"));
+    k.done();
+}
+
+private void test_what_goes_wrong_keeping_a_project_safe() {
+    var k = new KeepSafeFixture();
+    k.keep.refresh.begin();
+    k.f.expect(k.keep.widget, "Signed in to GitHub as alice.");
+    k.f.api.failure = "GitHub is down";
+    k.f.click(k.keep.widget, "Keep it on GitHub");
+    k.f.expect(k.keep.widget, "Couldn't set it up on GitHub: GitHub is down");
+    assert(k.problems.size == 0);
+    // It has a server, but the cards aren't there yet, and that's said.
+    k.f.api.failure = null;
+    k.f.api.refused_syncs = 100;
+    k.f.click(k.keep.widget, "Keep it on GitHub");
+    assert(wait_for_condition(() => k.problems.contains("p2:access denied")));
+    k.done();
+}
+
 public void register_github_sharing_tests() {
+    av_add_test("/app_views/keep_safe/github", test_keeping_a_project_safe_on_github);
+    av_add_test("/app_views/keep_safe/home", test_keeping_home_safe_is_offered_too);
+    av_add_test("/app_views/keep_safe/allow-holder", test_keeping_safe_waits_for_holder_to_be_allowed);
+    av_add_test("/app_views/keep_safe/problems", test_what_goes_wrong_keeping_a_project_safe);
     av_add_test("/app_views/github_sharing/refused", test_signing_in_lets_a_project_sync);
     av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_a_project);
     av_add_test("/app_views/github_sharing/not-refused", test_access_is_asked_about_only_where_it_helps);

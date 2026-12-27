@@ -28,6 +28,18 @@ class ProjectActivityTest {
     }
 
     @Test
+    fun `a project no server has a copy of says so, and it isn't a problem`() {
+        assertEquals(
+            ProjectActivity("2 cards · Edited just now", "Only on this device", false),
+            projectActivity(2, now, null, now, utc, onlyHere = true),
+        )
+        // One with a server whose status isn't read yet doesn't claim to be only here.
+        assertEquals("2 cards · Edited just now", projectActivity(2, now, null, now, utc).text)
+        // Known before its cards are counted.
+        assertEquals("Only on this device", projectActivity(null, null, null, now, utc, onlyHere = true).text)
+    }
+
+    @Test
     fun `a synced project says how its sync stands, in short`() {
         val edited = now - 3_600
         assertEquals(

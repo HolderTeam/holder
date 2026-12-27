@@ -2,6 +2,7 @@ package team.holder.android.ui.screens
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.GitSyncStatus
 import team.holder.android.git.github.GitHubError
@@ -56,5 +57,12 @@ class GuidedSetUpTest {
     @Test
     fun `sync history not yet read is not known`() {
         assertNull(hasSyncedWithRemote(null))
+    }
+
+    @Test
+    fun `the end of a setup says what losing the phone would mean`() {
+        val encrypted = whatIsSafe(encrypted = true)
+        assertTrue(encrypted.contains("GitHub can't read them") && encrypted.contains("Export recovery key"))
+        assertTrue(whatIsSafe(encrypted = false).contains("isn't encrypted"))
     }
 }

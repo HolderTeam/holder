@@ -281,6 +281,26 @@ private void test_rows_show_project_names_thread_titles_and_card_titles_with_the
     assert(labels.contains("Updated unknown"));
 }
 
+private void test_a_project_without_a_server_says_its_only_here() {
+    var h = new SidebarHarness();
+    var project = new HolderLinux.Project("p1", "Runbook", "encrypted_git", "/tmp/p1", 10, 20);
+    h.projects.append(project);
+    h.show();
+    var note = (!) find_label(h.pane.widget, "Only on this device");
+    assert(note.get_visible());
+    project.git_remote_url = "git@example.com:alice/notes.git";
+    assert(!note.get_visible());
+    project.git_remote_url = null;
+    assert(note.get_visible());
+    // The row can be used for another project, and no longer follows the first.
+    h.projects.splice(0, 1, { new HolderLinux.Project("p2", "Shared", "plain", "/tmp/p2", 1, 1, "git@example.com:a/b.git") });
+    sb_settle();
+    project.git_remote_url = "";
+    foreach (var text in sb_labels(h.pane.widget)) {
+        if (text == "Only on this device") assert(!((!) find_label(h.pane.widget, text)).get_visible());
+    }
+}
+
 private void test_rows_for_items_that_are_not_summaries_are_blank() {
     var h = new SidebarHarness(true);
     h.projects.append(new Object());
@@ -460,6 +480,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/sidebar-pane/ai-threads-shown-immediately",
                   test_a_sidebar_built_over_existing_threads_shows_the_section_immediately);
     Test.add_func("/holder/sidebar-pane/rows", test_rows_show_project_names_thread_titles_and_card_titles_with_their_age);
+    Test.add_func("/holder/sidebar-pane/only-here", test_a_project_without_a_server_says_its_only_here);
     Test.add_func("/holder/sidebar-pane/blank-rows", test_rows_for_items_that_are_not_summaries_are_blank);
     Test.add_func("/holder/sidebar-pane/card-row-tags", test_a_card_row_is_tagged_with_the_card_it_shows_and_retagged_when_reused);
     Test.add_func("/holder/sidebar-pane/context-menu", test_right_clicking_a_card_selects_it_and_offers_create_child_and_trash);

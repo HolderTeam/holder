@@ -29,6 +29,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     private Gtk.Button git_setup_cancel_btn;
     private Gtk.Box git_create_repository_box;
     private Project? displayed_git_project;
+    private bool leaving_edit = false;
     private Gtk.Label git_configured_project_label;
     private Gtk.Label git_configured_repository_label;
     private Gtk.Label git_configured_remote_label;
@@ -89,6 +90,10 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     private ulong project_selection_handler_id = 0;
 
     internal GitHubAccessSection github_access;
+    internal KeepSafeSection keep_safe;
+    private Gtk.ToggleButton more_ways_btn;
+    private Gtk.Label what_is_safe_label;
+    private Gtk.Button save_recovery_btn;
     public Gtk.Widget widget { get; private set; }
     public string tool_id {
         owned get { return "git"; }
@@ -101,6 +106,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     public signal void toast_requested(string message);
     public signal void repository_history_changed(string project_id);
     public signal void project_pulled(string project_id);
+    public signal void save_recovery_file_requested();
     public signal void conflict_card_open_requested(string project_id, string card_id);
     public signal void compare_conflict_requested(string project_id, string original_id, string copy_id);
     public signal void activity_requested(string kind,
@@ -130,6 +136,11 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         github_access = new GitHubAccessSection(this.uri_launcher);
         github_access.toast_requested.connect((message) => { toast_requested(message); });
         github_access.sync_requested.connect(() => { sync_configured_project.begin(); });
+        keep_safe = new KeepSafeSection(controller, this.uri_launcher, this.clipboard, this.home_directory());
+        keep_safe.toast_requested.connect((message) => { toast_requested(message); });
+        keep_safe.connected.connect((project, pulled, problem) => {
+            finish_keeping_safe.begin(project, pulled, problem);
+        });
         widget = build_git_sync_tab();
     }
 
@@ -175,6 +186,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     public void set_api_client(IHolderApi? api) {
         this.api = api;
         github_access.set_api_client(api);
+        keep_safe.set_api_client(api);
         refresh_git_configured_state.begin();
     }
 
@@ -263,6 +275,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             return Source.CONTINUE;
         });
         refresh_visible_git_state.begin();
+        keep_safe.refresh.begin();
     }
 
     internal void stop_conflict_refresh() {
@@ -342,17 +355,14 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     }
 
     private Gtk.Widget build_git_sync_setup_page() {
+        var page = new Gtk.Box(Gtk.Orientation.VERTICAL, 10);
+        page.append(keep_safe.widget);
+        more_ways_btn = new Gtk.ToggleButton.with_label("More ways to set this up") { halign = Gtk.Align.START };
+        more_ways_btn.add_css_class("flat");
+        page.append(more_ways_btn);
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 10);
-
-        var intro = new Gtk.Label(
-            "Syncing your project to a Git provider keeps your cards in sync across devices,\n" +
-            "provides an additional copy in case of computer loss or failure,\n" +
-            "and optionally enables collaboration with others."
-        ) { xalign = 0.0f };
-        intro.set_wrap(true);
-        intro.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
-        intro.add_css_class("dim-label");
-        box.append(intro);
+        more_ways_btn.bind_property("active", box, "visible", BindingFlags.SYNC_CREATE);
+        page.append(box);
 
         git_create_repository_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 10);
         var create_heading = new Gtk.Label("Create a repository") { xalign = 0.0f };
@@ -462,7 +472,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             check_github_cli_state.begin();
         }
 
-        return box;
+        return page;
     }
 
     private Gtk.Widget build_git_sync_configured_page() {
@@ -489,16 +499,16 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         title_row.append(title);
         card.append(title_row);
 
-        var configured_summary = new Gtk.Label(
-            "A remote repository is configured. Check the sync status below to confirm your cards have been uploaded."
-        ) { xalign = 0.0f };
-        configured_summary.set_name("git-configured-summary");
-        configured_summary.set_wrap(true);
-        configured_summary.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
-        configured_summary.add_css_class("dim-label");
-        configured_summary.set_margin_start(12);
-        configured_summary.set_margin_end(12);
-        card.append(configured_summary);
+        what_is_safe_label = new Gtk.Label("") {
+            xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, margin_start = 12, margin_end = 12
+        };
+        what_is_safe_label.set_name("git-what-is-safe");
+        card.append(what_is_safe_label);
+        save_recovery_btn = new Gtk.Button.with_label("Save a recovery file…") {
+            halign = Gtk.Align.START, margin_start = 12, margin_end = 12
+        };
+        save_recovery_btn.clicked.connect(() => { save_recovery_file_requested(); });
+        card.append(save_recovery_btn);
 
         git_configured_project_label = new Gtk.Label("") { xalign = 0.0f };
         git_configured_project_label.set_name("git-configured-project");
@@ -625,6 +635,7 @@ public class GitSyncToolView : Object, IToolShellAdapter {
             if (!project_state.is_current(generation)) {
                 return;
             }
+            note_servers(projects);
             var current = current_project();
             if (current == null || current.project_id != selected.project_id) {
                 return;
@@ -671,6 +682,12 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         github_access.set_project(project);
         var page = project_state.select_page(project);
         git_create_repository_box.set_visible(!project_state.editing_remote);
+        // Changing a remote is for someone who has one, so it goes straight to the address.
+        keep_safe.widget.set_visible(!project_state.editing_remote);
+        more_ways_btn.set_visible(!project_state.editing_remote);
+        more_ways_btn.set_active(project_state.editing_remote || (more_ways_btn.get_active() && !leaving_edit));
+        leaving_edit = project_state.editing_remote;
+        keep_safe.set_project(project);
         if (page.show_setup) {
             git_start_state_stack.set_visible_child_name("setup");
             if (git_setup_cancel_btn != null) {
@@ -695,8 +712,42 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         git_configured_status_label.add_css_class(presentation.status_class);
         git_configured_detail_label.set_text(presentation.detail_text);
         git_configured_open_btn.set_sensitive(git_configured_web_url.length > 0);
+        var encrypted = ((!) project).privacy_mode == "encrypted_git";
+        what_is_safe_label.set_text(KeepSafeText.what_is_safe(encrypted));
+        save_recovery_btn.set_visible(encrypted);
         git_setup_cancel_btn.set_visible(false);
         git_start_state_stack.set_visible_child_name("configured");
+    }
+
+    // The project list shows which projects have a server, so it's told of any change.
+    private void note_servers(Gee.ArrayList<Project> projects) {
+        for (uint i = 0; project_selection != null && i < ((!) project_selection).get_n_items(); i++) {
+            var listed = ((!) project_selection).get_item(i) as Project;
+            var now = projects.first_match((project) => project.project_id == listed?.project_id);
+            if (listed != null && now != null && ((!) listed).git_remote_url != ((!) now).git_remote_url) {
+                ((!) listed).git_remote_url = ((!) now).git_remote_url;
+            }
+        }
+    }
+
+    private async void finish_keeping_safe(Project project, bool pulled, string problem) {
+        if (problem != "") {
+            error_reported("%s has a server, but hasn't synced yet".printf(project.name), problem);
+        } else {
+            toast_requested("%s is on its server now.".printf(project.name));
+        }
+        if (pulled) {
+            project_pulled(project.project_id);
+            repository_history_changed(project.project_id);
+        }
+        if (api == null) return;
+        try {
+            // They may be looking at another project by now, and the list shows this one too.
+            note_servers(yield ((!) api).list_projects());
+        } catch (Error e) {
+            // the next refresh tells the list
+        }
+        yield finish_git_setup((!) api, project);
     }
 
     private async void sync_configured_project() {

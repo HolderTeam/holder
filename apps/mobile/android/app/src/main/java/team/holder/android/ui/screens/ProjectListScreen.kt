@@ -275,6 +275,7 @@ fun ProjectListScreen(
                                         cards?.lastCardChangeAt,
                                         syncStatuses[project.projectId].takeUnless { project.gitRemoteUrl.isNullOrBlank() },
                                         nowSeconds,
+                                        onlyHere = project.gitRemoteUrl.isNullOrBlank(),
                                     )
                                     val titles = recentTitles[project.projectId].orEmpty()
                                     OutlinedCard(

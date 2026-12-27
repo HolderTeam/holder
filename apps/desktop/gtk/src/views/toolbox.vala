@@ -487,6 +487,9 @@ public class ToolboxPane : Object {
         git_sync_tool.compare_conflict_requested.connect((project_id, original_id, copy_id) => {
             git_compare_conflict_requested(project_id, original_id, copy_id);
         });
+        git_sync_tool.save_recovery_file_requested.connect(() => {
+            save_recovery_key_to_usb_requested();
+        });
         git_sync_tool.project_pulled.connect((project_id) => {
             git_project_pulled(project_id);
         });

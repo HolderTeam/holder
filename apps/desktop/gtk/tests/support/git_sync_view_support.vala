@@ -282,6 +282,16 @@ public class GitSyncViewFakeService : HolderLinux.GitSyncService {
         return output;
     }
 
+    // What ssh-keyscan prints, and whether known_hosts has the server.
+    public string scan = "";
+    public bool known = false;
+
+    public override async HolderLinux.GitCommandResult run_command(string[] argv) {
+        calls.add(string.joinv(" ", argv));
+        if (argv[0] == "ssh-keyscan") return new HolderLinux.GitCommandResult(0, scan);
+        return new HolderLinux.GitCommandResult(known ? 0 : 1, known ? "# Host found" : "");
+    }
+
     public override async HolderLinux.GitCommandResult generate_ssh_key(string email, string key_path) {
         calls.add("keygen %s".printf(email));
         if (keygen_writes_key) {
