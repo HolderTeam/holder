@@ -1,4 +1,5 @@
 #include "storage/google/GoogleOAuth.h"
+#include "storage/StallLimitedStream.h"
 #include "storage/google/GoogleNetwork.h"
 
 #include "resource/StorageProvider.h"
@@ -51,7 +52,7 @@ bool https_post_form(
     tcp::resolver resolver(ioc);
     const auto endpoints = resolve_google_endpoint(resolver, host);
 
-    boost::beast::ssl_stream<boost::beast::tcp_stream> stream(ioc, ctx);
+    boost::beast::ssl_stream<StallLimitedStream> stream(StallLimitedStream(ioc, kStallLimit), ctx);
     if (!SSL_set_tlsext_host_name(
             stream.native_handle(),
             host.c_str()
@@ -78,6 +79,8 @@ bool https_post_form(
     http::read(stream, buffer, res);
 
     boost::system::error_code ec;
+    // The answer is here already: don't wait long for a goodbye.
+    boost::beast::get_lowest_layer(stream).set_limit(std::chrono::seconds(5));
     (void)stream.shutdown(ec);
     if (ec == boost::asio::error::eof || ec == boost::asio::ssl::error::stream_truncated) {
       ec = {}; // LCOV_EXCL_LINE: platform TLS shutdown may report either benign condition.
