@@ -11,6 +11,7 @@
 #include "api/support/StreamServer.h"
 #include "api/support/Time.h"
 #include "auth/chadjeopardy/SessionManager.h"
+#include "card/CardRepo.h"
 #include "card/LinkRepo.h"
 #include "http_test_helpers.h"
 #include "llm/LocalModelRunner.h"
@@ -1216,6 +1217,62 @@ TEST_CASE(
   CHECK(local.exhausted());
   CHECK(Json::parse(local.call("list_cards", Json::object())) == limit);
   set_ai_project_access(db, {"here", true});
+}
+
+TEST_CASE(
+    "Assistant card and link lookups accept unique live titles in this project",
+    "[project-lookups]"
+) {
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "here", (root / "here").string());
+  holder::test::create_project(db, "away", (root / "away").string());
+  holder::core::initialize_device_config(db, root / "device.json");
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::test::create_card_fixture(cards, "north", "here", "North Point", "Code 17", 1);
+  holder::test::create_card_fixture(cards, "south", "here", "South Bank", "Code 23", 2);
+  holder::test::create_card_fixture(cards, "collision", "here", "north", "Other text", 3);
+  holder::test::create_card_fixture(cards, "foreign", "away", "North Point", "Secret", 4);
+  holder::test::create_card_fixture(cards, "deleted", "here", "North Point", "Old text", 5);
+  holder::card::CardRepo(db).soft_delete("deleted", 6, 6);
+  holder::card::LinkRepo(db).upsert_links(
+      "here",
+      "north",
+      {{"here", "north", "south", "card", "ref", std::nullopt, 7, std::nullopt}}
+  );
+  const auto destination = GENERATE(LookupDestination::Local, LookupDestination::Cloud);
+  const auto tools = project_lookups(destination, db, &fts, "here", [](std::string) {
+  });
+  const auto lookup = [&](const std::string& name, const std::string& reference) {
+    return Json::parse(tools.call(name, {{"card_id", reference}}));
+  };
+  const auto card = lookup("get_card", "North Point");
+  CHECK(card.at("card_id") == "north");
+  CHECK(card.at("content") == "Code 17");
+  CHECK(lookup("get_card", "north") == card);
+  CHECK(lookup("list_card_links", "North Point") == Json::array({{{"card_id", "south"}}}));
+  CHECK(lookup("list_card_backlinks", "South Bank") == Json::array({{{"card_id", "north"}}}));
+  CHECK_FALSE(tools.exhausted());
+
+  SECTION("Ambiguous titles require a search and do not reveal candidate contents") {
+    holder::test::create_card_fixture(cards, "other", "here", "North Point", "Other code", 8);
+    const auto ambiguous = lookup("get_card", "North Point");
+    REQUIRE(ambiguous.size() == 1);
+    CHECK(ambiguous.at("error").get<std::string>().find("Several cards") != std::string::npos);
+    CHECK(ambiguous.at("error").get<std::string>().find("search_cards") != std::string::npos);
+    CHECK(lookup("list_card_links", "North Point") == ambiguous);
+  }
+  SECTION("Wrong case and titles from another project both return no match") {
+    holder::test::create_card_fixture(cards, "hidden", "away", "Elsewhere", "Hidden code", 9);
+    const auto missing = lookup("get_card", "north point");
+    REQUIRE(missing.size() == 1);
+    CHECK(missing.at("error").get<std::string>().find("search_cards") != std::string::npos);
+    CHECK(lookup("get_card", "Elsewhere") == missing);
+  }
+  CHECK(tools.exhausted());
 }
 
 TEST_CASE("Project search handles everyday punctuation within one lookup", "[project-lookups]") {

@@ -59,9 +59,12 @@ would exceed the input limit, Holder leaves that batch out, reports it in
 the progress list and asks for the answer using the earlier results.
 
 During a run, the assistant can search cards, list recent cards, read a
-card and follow links or backlinks. The daemon fixes the project and
-rejects writes. Each lookup returns at most five matches or one card with
-up to 8 KiB of text. The run allows six lookups and up to 32 KiB of results.
+card and follow links or backlinks. Card and link lookups accept an ID
+or a unique exact title among live cards in this project. IDs take
+precedence. If several cards share a title, the assistant can search
+for their IDs. The daemon fixes the project and rejects writes. Each
+lookup returns at most five matches or one card with up to 8 KiB of
+text. The run allows six lookups and up to 32 KiB of results.
 Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
 

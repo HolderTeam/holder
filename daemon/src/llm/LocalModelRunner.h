@@ -80,6 +80,7 @@ class LocalModelRunner {
 
   mutable std::mutex mu_;
   RunnerStatus status_;
+  std::string last_chat_model_;
   std::optional<RunnerStatus> status_override_for_tests_;
   StreamGenerateOverride stream_generate_override_for_tests_;
   std::thread background_thread_;

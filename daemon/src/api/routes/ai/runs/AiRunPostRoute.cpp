@@ -1214,7 +1214,8 @@ bool stream_local_answer(
       if (chat.final_answer) {
         if (chat.messages.size() == before_turn)
           throw holder::ai::LookupError(
-              "This conversation is too long for the local model. Try a shorter question or a new thread."
+              "The question, conversation and any open card are too long for this local model. "
+              "Try a shorter question, a new thread or closing the open card."
           );
         omit_turn();
       }

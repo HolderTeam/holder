@@ -503,7 +503,7 @@ TEST_CASE(
   CHECK_FALSE(final.contains("tools"));
   CHECK(final.at("think") == false);
   const auto limit = std::min(16384, context);
-  CHECK(chat.input_bytes == static_cast<std::size_t>(limit - 1024) * 2);
+  CHECK(chat.input_bytes == static_cast<std::size_t>(limit - 1024) * 3);
   for (const auto* turn : {&first, &final}) {
     CHECK(turn->at("options").at("num_ctx") == limit);
     CHECK(turn->at("truncate") == false);
@@ -516,6 +516,61 @@ TEST_CASE(
   CHECK(messages.back().at("content").get<std::string>().starts_with(
       "No more lookups are available. Answer now"
   ));
+}
+
+TEST_CASE(
+    "Four long results fit and only suggestions on the same model reuse the chat window",
+    "[llm][project-lookups][suggestions]"
+) {
+  using Json = nlohmann::json;
+  const auto port = reserve_loopback_port();
+  const HttpResponseSpec installed{
+      200,
+      R"({"capabilities":["tools"],"model_info":{"general.architecture":"local","local.context_length":32768}})"
+  };
+  const HttpResponseSpec title{200, R"({"response":"Weather"})"};
+  StubHttpServer server(
+      port,
+      {installed,
+       {200, R"({"message":{"content":"Done"},"done":true})"},
+       installed,
+       title,
+       installed,
+       title}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.tools.push_back({{"type", "function"}, {"function", {{"name", "get_card"}}}});
+  chat.messages.push_back({{"role", "user"}, {"content", "List the codes."}});
+  for (int i = 0; i < 4; ++i)
+    chat.messages.push_back(
+        {{"role", "tool"}, {"tool_name", "get_card"}, {"content", std::string(7900, 'x')}}
+    );
+  std::string error;
+  CHECK(runner.stream_generate(
+      "model",
+      "prompt",
+      "",
+      [](const std::string&) {
+      },
+      &error,
+      &chat
+  ));
+  CHECK_FALSE(chat.final_answer);
+  const std::atomic<bool> stop{false};
+  CHECK(runner.generate_local_suggestion("Title", stop, "model") == "Weather");
+  CHECK(runner.generate_local_suggestion("Title", stop, "other") == "Weather");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 6);
+  const auto turn = Json::parse(requests[1].second);
+  CHECK(turn.at("messages") == chat.messages);
+  CHECK(turn.at("tools") == chat.tools);
+  CHECK(turn.at("options").at("num_ctx") == 16384);
+  CHECK(
+      Json::parse(requests[3].second).at("options") == Json{{"num_ctx", 16384}, {"num_predict", 80}}
+  );
+  CHECK(Json::parse(requests[5].second).at("options") == Json{{"num_predict", 80}});
 }
 
 TEST_CASE(
@@ -534,6 +589,10 @@ TEST_CASE(
         R"({"error":"request (4400 tokens) exceeds the available context size (4096 tokens), try increasing it"})"
        },
        installed,
+       {400,
+        R"({"error":"the prompt is longer than the context length currently available to the model; shorten the prompt, or increase the context length"})"
+       },
+       installed,
        {400, R"({"error":"invalid arguments"})"}}
   );
   server.start();
@@ -543,6 +602,8 @@ TEST_CASE(
   std::string error;
   auto ignore = [](const std::string&) {
   };
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
+  CHECK(chat.context_exceeded);
   CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
   CHECK(chat.context_exceeded);
   CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));

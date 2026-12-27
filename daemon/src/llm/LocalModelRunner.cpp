@@ -85,6 +85,17 @@ bool installed_model(const nlohmann::json& info) {
          !info.at("model_info").empty();
 }
 
+std::size_t chat_context_size(const nlohmann::json& info) {
+  // Limit memory use even when the model advertises a very large training window.
+  const auto& metadata = info.at("model_info");
+  const auto architecture = metadata.find("general.architecture");
+  if (architecture == metadata.end() || !architecture->is_string()) return 4096;
+  const auto key = architecture->get_ref<const std::string&>() + ".context_length";
+  const auto limit = metadata.find(key);
+  if (limit == metadata.end() || !limit->is_number_unsigned() || *limit == 0) return 4096;
+  return std::min<std::size_t>(16384, limit->get<std::size_t>());
+}
+
 bool can_generate_local_suggestion(std::string_view name) {
   if (name.empty() || cloud_model(name)) return false;
   if (const auto slash = name.rfind('/'); slash != std::string_view::npos)
@@ -474,6 +485,13 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
   };
   const auto info = post("/api/show", {{"model", model}}, 2 * 1024 * 1024);
   if (!installed_model(info)) return std::nullopt;
+  nlohmann::json options{{"num_predict", 80}};
+  {
+    // Switching the context size can reload the model just to write a title.
+    // Leave suggestion-only models at their usual allocation.
+    std::lock_guard<std::mutex> lock(mu_);
+    if (model == last_chat_model_) options["num_ctx"] = chat_context_size(info);
+  }
   const auto parsed = post(
       "/api/generate",
       {{"model", model},
@@ -481,7 +499,7 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
        {"stream", false},
        // A reasoning model would otherwise spend every token thinking, and answer with nothing.
        {"think", false},
-       {"options", {{"num_predict", 80}}}},
+       {"options", std::move(options)}},
       16384
   );
   if (!parsed.is_object() || !parsed.contains("response") || !parsed["response"].is_string())
@@ -502,12 +520,7 @@ std::size_t LocalModelRunner::local_tool_context(const std::string& model) {
   if (!installed_model(info) || !info.contains("capabilities")) return 0;
   const auto& caps = info.at("capabilities");
   if (!caps.is_array() || std::find(caps.begin(), caps.end(), "tools") == caps.end()) return 0;
-  // Limit memory use even when the model advertises a very large training window.
-  const auto& metadata = info.at("model_info");
-  const auto key = metadata.value("general.architecture", "") + ".context_length";
-  const auto limit = metadata.find(key);
-  if (limit == metadata.end() || !limit->is_number_unsigned() || *limit == 0) return 4096;
-  return std::min<std::size_t>(16384, limit->get<std::size_t>());
+  return chat_context_size(info);
 }
 
 bool LocalModelRunner::stream_generate(
@@ -560,9 +573,9 @@ bool LocalModelRunner::stream_generate(
     body["model"] = model;
     if (!options_json.empty()) body["options"] = nlohmann::json::parse(options_json);
     if (chat) {
-      // Estimate two bytes per token and reserve room for the chat template and reply.
+      // Estimate three bytes per token and reserve room for the chat template and reply.
       // Tokenization varies. Also prevent Ollama from silently losing earlier messages.
-      chat->input_bytes = context > 1024 ? (context - 1024) * 2 : 0;
+      chat->input_bytes = context > 1024 ? (context - 1024) * 3 : 0;
       body["options"]["num_ctx"] = context;
       body["truncate"] = false;
       body["shift"] = false;
@@ -606,10 +619,13 @@ bool LocalModelRunner::stream_generate(
         // fit our byte estimate. Only retry that specific failure.
         http::read(stream, buffer, parser);
         const auto reply = nlohmann::json::parse(parser.get().body(), nullptr, false);
-        chat->context_exceeded =
-            reply.is_object() &&
-            reply.value("error", "").find("exceeds the available context size") !=
-                std::string::npos;
+        if (reply.is_object()) {
+          const auto reason = reply.value("error", "");
+          chat->context_exceeded = reason.find("exceeds the available context size") !=
+                                       std::string::npos ||
+                                   reason.find("prompt is longer than the context length") !=
+                                       std::string::npos;
+        }
       }
       if (error) *error = "HTTP " + std::to_string(header.result_int());
       return false;
@@ -660,6 +676,10 @@ bool LocalModelRunner::stream_generate(
             if (!text.empty()) on_chunk(text);
           }
           if (payload.contains("done") && payload["done"].get<bool>()) {
+            if (chat) {
+              std::lock_guard<std::mutex> lock(mu_);
+              last_chat_model_ = model;
+            }
             boost::system::error_code shutdown_ec;
             ignore_result(stream.socket().shutdown(tcp::socket::shutdown_both, shutdown_ec)
             ); // NOLINT(bugprone-unused-return-value)
