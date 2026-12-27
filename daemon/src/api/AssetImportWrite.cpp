@@ -34,8 +34,7 @@ void run_import(
     const holder::resource::LocationBinding& binding,
     const std::filesystem::path& db_path,
     const std::filesystem::path& cache,
-    const std::function<std::string()>& uuid_v4,
-    holder::git::GitOps* git_ops
+    const std::function<std::string()>& uuid_v4
 ) {
   try {
     holder::platform::Db job_db;
@@ -46,7 +45,7 @@ void run_import(
         cache,
         uuid_v4,
         nullptr,
-        git_ops,
+        nullptr, // Its own Git adapter: it outlives the request, whose worker is using the other.
         [&job_id](holder::resource::AssetImportStage stage) {
           switch (stage) {
           case holder::resource::AssetImportStage::Staging:
@@ -152,9 +151,8 @@ AssetImportJob queue_asset_import(
                              cache = holder::core::Paths::resolve("holder").cache_dir /
                                      "asset-staging",
                              uuid_v4,
-                             git_ops,
                              activity_scope = holder::core::activity().begin()] {
-    run_import(job_id, request, location, binding, db_path, cache, uuid_v4, git_ops);
+    run_import(job_id, request, location, binding, db_path, cache, uuid_v4);
     if (finished) {
       try {
         if (const auto job = support::find_import_job(job_id)) finished(*job);

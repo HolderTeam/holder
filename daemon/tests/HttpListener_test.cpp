@@ -6,6 +6,7 @@
 #include "llm/RunnerRegistry.h"
 #include "platform/Signal.h"
 #include "privacy/SecretStore.h"
+#include "project/ProjectRepo.h"
 
 #include <atomic>
 #include <boost/asio.hpp>
@@ -16,11 +17,14 @@
 #include <functional>
 #include <future>
 #include <latch>
+#include <map>
 #include <mutex>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <utility>
+#include <vector>
 
 using holder::test::create_project;
 using holder::test::make_temp_dir;
@@ -1705,6 +1709,115 @@ TEST_CASE(
   REQUIRE(canceled_background_runs.load() == 0);
 
   // listener_guard's destructor stops the listener and joins its thread.
+}
+
+// A sync waits for its server without a time limit, so one that never answers must not hold up
+// anything but itself: not saves, in its own project or another, nor opening a card.
+TEST_CASE("A sync whose server never answers holds up no save", "[listener]") {
+  namespace http = boost::beast::http;
+  using tcp = boost::asio::ip::tcp;
+
+  const auto dir = make_temp_dir();
+  auto db = open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore card_store(db, &fts);
+
+  boost::asio::io_context silent_ioc;
+  tcp::acceptor silent_server(silent_ioc, {boost::asio::ip::make_address("127.0.0.1"), 0});
+  const auto remote = "http://127.0.0.1:" + std::to_string(silent_server.local_endpoint().port()) +
+                      "/project.git";
+
+  holder::project::ProjectRepo projects(db);
+  for (const std::string id : {"syncing", "other"}) {
+    holder::model::Project project;
+    project.project_id = id;
+    project.name = id;
+    project.root_path = (dir / id).string();
+    project.created_at = 1;
+    project.updated_at = 1;
+    project.privacy_mode = "plain";
+    if (id == "syncing") project.git_remote_url = remote;
+    projects.create(project);
+  }
+
+  const std::string token = "testtoken";
+  holder::api::Listener
+      listener("127.0.0.1", 0, db, token, std::chrono::steady_clock::now(), &card_store, &fts);
+  holder::api::Listener::BoundInfo bound;
+  try {
+    bound = listener.start();
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket bind not available in test environment: ") + ex.what());
+  }
+  holder::core::SignalHandler signals;
+  std::thread listener_thread([&listener, &signals]() {
+    listener.run(signals);
+  });
+  ListenerRunGuard listener_guard(listener, std::move(listener_thread));
+
+  const auto send = [&](http::verb method, const std::string& path, const nlohmann::json& body) {
+    const bool creating = method == http::verb::post;
+    return holder::test::http_json_request(
+        bound.bind,
+        bound.port,
+        token,
+        method,
+        path,
+        body,
+        creating ? http::status::created : http::status::ok
+    );
+  };
+  std::map<std::string, std::string> card_paths;
+  std::map<std::string, std::string> revisions;
+  for (const std::string id : {"syncing", "other"}) {
+    const auto card = send(
+        http::verb::post,
+        "/projects/" + id + "/cards",
+        {{"title", "Card"}, {"content", "# Card"}}
+    )["data"];
+    card_paths[id] = "/projects/" + id + "/cards/" + card["card_id"].get<std::string>();
+    revisions[id] = send(http::verb::get, card_paths[id], nullptr)["data"]["revision"];
+  }
+
+  auto sync = std::async(std::launch::async, [&]() {
+    return holder::test::http_request_raw(
+        bound.bind,
+        bound.port,
+        token,
+        http::verb::post,
+        "/projects/syncing/git/pull",
+        "{}"
+    );
+  });
+  // Accepted and never answered: the sync is on the network until this closes.
+  tcp::socket unanswered(silent_ioc);
+  silent_server.accept(unanswered);
+
+  std::vector<std::future<void>> requests;
+  for (const std::string id : {"syncing", "other"}) {
+    requests.push_back(std::async(std::launch::async, [&, id]() {
+      const auto saved = send(
+          http::verb::patch,
+          card_paths[id],
+          {{"content", "# Card\n\nMine"}, {"base_revision", revisions[id]}, {"updated_at", 2}}
+      );
+      if (saved["data"]["content"] != "# Card\n\nMine") throw std::runtime_error("not saved");
+      send(http::verb::get, card_paths[id], nullptr);
+    }));
+  }
+  std::size_t finished = 0;
+  for (auto& request : requests)
+    if (request.wait_for(std::chrono::seconds(10)) == std::future_status::ready) ++finished;
+  const bool still_syncing = sync.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+
+  // Before any check, so that a failure ends the test rather than leaving it waiting.
+  unanswered.close();
+  silent_server.close();
+  for (auto& request : requests)
+    request.get();
+  sync.get();
+  CHECK(still_syncing);
+  CHECK(finished == requests.size());
 }
 
 TEST_CASE("Listener joins its workers and reports database initialization failures", "[listener]") {

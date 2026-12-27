@@ -106,8 +106,8 @@ class Listener {
   github::GitHubSharing* github_sharing_;
   std::mutex event_service_mutex_;
   std::shared_ptr<holder::api::support::EventService> events_;
-  holder::git::GitOps* request_git_ops_ = nullptr;
-  std::unique_ptr<holder::git::RealGitOps> owned_git_ops_;
+  // Only when the caller supplied git_ops_; otherwise each worker has its own.
+  holder::git::GitOps* shared_git_ops_ = nullptr;
   std::unique_ptr<holder::core::SerialExecutor> git_executor_;
   std::unique_ptr<holder::git::ExecutorGitOps> executor_git_ops_;
   std::unique_ptr<holder::core::SerialExecutor> ai_runtime_executor_;
@@ -140,6 +140,7 @@ class Listener {
   std::vector<std::thread> io_workers_;
 
   void start_accept_loop();
+  std::unique_ptr<holder::git::GitOps> make_worker_git_ops() const;
   void run_ingress_worker();
   void run_save_worker();
   void run_derived_worker();
