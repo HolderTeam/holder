@@ -264,6 +264,32 @@ void AiNudgeRepo::dismiss_stale_variants(
   backfill_nudge_dismissals(db_);
 }
 
+bool AiNudgeRepo::update_wording(
+    const std::string& nudge_id,
+    const std::string& body,
+    const nlohmann::json& meta_json
+) {
+  static constexpr const char* SQL = "UPDATE ai_nudges SET body = ?, meta_json = ? "
+                                     "WHERE nudge_id = ? AND dismissed_at IS NULL;";
+
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db_.handle(), "prepare ai_nudges wording failed"); // LCOV_EXCL_LINE
+  }
+  const auto meta_text = meta_json.dump();
+  sqlite3_bind_text(stmt, 1, body.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 2, meta_text.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_text(stmt, 3, nudge_id.c_str(), -1, SQLITE_TRANSIENT);
+
+  if (sqlite3_step(stmt) != SQLITE_DONE) {
+    sqlite3_finalize(stmt); // LCOV_EXCL_LINE
+    throw_sqlite(db_.handle(), "update ai_nudge wording failed"); // LCOV_EXCL_LINE
+  }
+  const auto changed = sqlite3_changes(db_.handle());
+  sqlite3_finalize(stmt);
+  return changed > 0;
+}
+
 bool AiNudgeRepo::dismiss(const std::string& nudge_id) {
   static constexpr const char* SQL = "UPDATE ai_nudges "
                                      "SET dismissed_at = CAST(strftime('%s','now') AS INTEGER) "

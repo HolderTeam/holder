@@ -178,6 +178,7 @@ add_executable(holder_daemon_tests
   ../src/ai/AiNudgeDurability.cpp
   ../src/ai/AiThreadStateDurability.cpp
   ../src/ai/NudgeService.cpp
+  ../src/ai/NudgeWording.cpp
   ../src/ai/ThreadTitle.cpp
   ../src/ai/TitleText.cpp
   ../src/ai/AiLocalModelConfigRepo.cpp

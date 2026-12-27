@@ -5,6 +5,7 @@
 #include "model/Card.h"
 #include "platform/Db.h"
 
+#include <atomic>
 #include <cstdint>
 #include <nlohmann/json.hpp>
 
@@ -46,6 +47,8 @@ struct NudgeDecision {
   bool should_nudge{false};
   std::string reason;
   std::optional<Nudge> nudge;
+  // Just saved with Holder's own wording, which a local model might better.
+  bool wants_wording{false};
 };
 
 class NudgeService {
@@ -55,7 +58,12 @@ class NudgeService {
       holder::llm::RunnerRegistry* runner_registry = nullptr
   );
 
+  // Saves the nudge at once, with Holder's own wording. Asks no model.
   NudgeDecision evaluate_and_record(const NudgeCandidateInput& input);
+
+  // Gives the nudge saved for this candidate a local model's wording, unless it was dismissed or
+  // what it is about has changed, before or while the model answered. Whether it did.
+  bool improve_wording(const NudgeCandidateInput& input, const std::atomic<bool>& stop);
 
   std::vector<Nudge> list(
       const std::string& project_id,
@@ -76,8 +84,18 @@ class NudgeService {
   static NudgeDecision evaluate_candidate(const NudgeCandidateInput& input);
   static std::string build_nudge_title(const NudgeCandidateInput& input);
   static std::string build_nudge_body(const NudgeCandidateInput& input);
-  nlohmann::json build_nudge_meta_json(const NudgeCandidateInput& input) const;
-  std::string build_nudge_body_with_runner(const NudgeCandidateInput& input) const;
+  // Empty when the model gives no usable title.
+  std::vector<std::string> generate_title_suggestions(
+      const holder::llm::ResolvedRunnerModel& target,
+      const NudgeCandidateInput& input,
+      const std::atomic<bool>& stop
+  ) const;
+  // Nothing when the model gives no usable wording.
+  std::optional<std::string> generate_nudge_body(
+      const holder::llm::ResolvedRunnerModel& target,
+      const NudgeCandidateInput& input,
+      const std::atomic<bool>& stop
+  ) const;
   std::optional<holder::llm::ResolvedRunnerModel> pick_local_model_for_nudges() const;
   static std::string build_nudge_prompt(
       const NudgeCandidateInput& input,

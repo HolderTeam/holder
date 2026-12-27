@@ -43,7 +43,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `delete_provider_credential` | `DELETE /ai/providers/credentials/{provider}` | `holder::api::delete_provider_credential` | db, secret_store |
 | `get_ai_provider_catalog` | `GET /ai/providers/catalog` | `holder::api::get_ai_provider_catalog` | db |
 | `get_ai_nudges` | `GET /ai/nudges` | `holder::api::get_ai_nudges` | db, registry |
-| `post_ai_nudges_evaluate` | `POST /ai/nudges/evaluate` | `holder::api::post_ai_nudges_evaluate` | db, registry |
+| `post_ai_nudges_evaluate` | `POST /ai/nudges/evaluate` | `holder::api::post_ai_nudges_evaluate` | db, nudge_wording |
 | `post_ai_nudges_nudge_id_dismiss` | `POST /ai/nudges/{nudge_id}/dismiss` | `holder::api::post_ai_nudges_nudge_id_dismiss` | db, registry |
 | `get_pull_status` | `GET /ai/runner/pull/{job_id}` | `holder::api::get_pull_status` | registry |
 | `post_ai_runner_pull` | `POST /ai/runner/pull` | `holder::api::post_ai_runner_pull` | registry |

@@ -16,6 +16,9 @@
 #include <string>
 #include <vector>
 
+namespace holder::ai {
+class NudgeWording;
+}
 namespace holder::git {
 class GitOps;
 }
@@ -1160,7 +1163,7 @@ holder::api::AiNudgeListResponse get_ai_nudges(
 
 holder::api::AiNudgeEvaluateResponse post_ai_nudges_evaluate(
     holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
+    holder::ai::NudgeWording* nudge_wording,
     holder::api::AiNudgeCandidate candidate
 );
 

@@ -82,6 +82,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "#include <string>",
         "#include <vector>",
         "",
+        "namespace holder::ai { class NudgeWording; }",
         "namespace holder::git { class GitOps; }",
         "namespace holder::index { class FtsIndexer; }",
         "namespace holder::llm { class RunnerRegistry; }",

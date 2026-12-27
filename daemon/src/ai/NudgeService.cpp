@@ -5,12 +5,10 @@
 #include "ai/AiNudgeRepo.h"
 #include "ai/AiThreadRepo.h"
 #include "ai/TitleText.h"
-#include "api/Contract.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
 #include "llm/LocalModelRunner.h"
 #include "llm/RunnerModelRef.h"
-#include "planning/Execution.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 
@@ -48,8 +46,7 @@ std::string fnv1a_hex(const std::string& value) {
   return out.str();
 }
 
-// A nudge is cached for this version of the card. Allow a cold model to load
-// before settling on the built-in wording, as we do for thread titles.
+// Long enough for a cold model to load, as for thread titles.
 constexpr auto kNudgeTimeout = std::chrono::seconds(30);
 
 std::string join_titles(const std::vector<std::string>& titles) {
@@ -122,7 +119,8 @@ std::vector<std::string> parse_title_suggestions(const std::string& generated) {
 std::vector<std::string> generate_card_titles(
     const holder::llm::ResolvedRunnerModel& target,
     const std::string& current_title,
-    const std::string& body
+    const std::string& body,
+    const std::atomic<bool>& stop
 ) {
   std::ostringstream prompt;
   prompt << "Suggest exactly three concise human-readable titles for this card.\n";
@@ -134,7 +132,6 @@ std::vector<std::string> generate_card_titles(
   prompt << "Current title: " << current_title << "\n";
   prompt << "Card body:\n" << utf8_prefix(trim_copy(body), 1200) << "\n";
 
-  const std::atomic<bool> stop{false};
   const auto generated = target.runner->generate_local_suggestion(
       prompt.str(),
       stop,
@@ -660,89 +657,35 @@ std::optional<holder::llm::ResolvedRunnerModel> NudgeService::pick_local_model_f
   };
 }
 
-nlohmann::json NudgeService::build_nudge_meta_json(const NudgeCandidateInput& input) const {
-  if (input.kind != "card.title_suggestion" || !input.card_id.has_value()) {
-    return nlohmann::json::object();
-  }
-
-  using namespace holder::contract;
-  using TitleOptions = std::vector<std::string>;
-  using TitleObservation = planning::ObservationWithOutput<TitleOptions>;
+std::vector<std::string> NudgeService::generate_title_suggestions(
+    const holder::llm::ResolvedRunnerModel& target,
+    const NudgeCandidateInput& input,
+    const std::atomic<bool>& stop
+) const {
   const auto body = load_card_body(db_, input.project_id, input.card_id.value()).value_or("");
-  const auto current_title = input.facts.value("title", "");
-  const Effect observes_title{std::nullopt, Observe{ObserveFactKind::TitleUsable}};
-  const Effect observes_model{std::nullopt, Observe{ObserveFactKind::ModelReady}};
-  const Condition needs_source_text{SourceTextAvailable{.value = true}, std::nullopt};
-  const Condition needs_model{std::nullopt, Known{KnownFactKind::ModelReady}};
-  const std::string model_binding = "card_title";
-  std::optional<std::string> bound_model_ref;
-  const auto observe_title = [](TitleOptions titles, std::string detail) -> TitleObservation {
-    return {{UsableTitle{.value = titles.front()}}, std::move(detail), false, std::move(titles)};
-  };
-
-  std::vector<planning::ActionWithOutput<TitleOptions>> actions{
-      {{"read_card_opening_title", {}, {observes_title}, 1},
-       [&](const State&) -> TitleObservation {
-         const auto title = title_from_opening_heading(body, current_title);
-         if (title.empty()) return {{}, "No usable opening heading."};
-         return observe_title({title}, "Found a title in the opening heading.");
-       }},
-      {{"resolve_card_title_model", {needs_source_text}, {observes_model}, 2},
-       [&](const State&) -> TitleObservation {
-         const auto model = pick_local_model_for_nudges();
-         if (!model || model->runner == nullptr) return {{}, "No local title model available."};
-         bound_model_ref = llm::make_runner_model_ref(model->runner_id, model->model_name);
-         return {{ReadyModel{.value = model_binding}}, "Local title model is available."};
-       }},
-      {{"generate_card_title", {needs_model}, {observes_title}, 10},
-       [&](const State& state) -> TitleObservation {
-         const auto& binding = planning::find<ReadyModel>(state)->value;
-         if (binding != model_binding) return {{}, "No local title model for this binding."};
-         const auto model = llm::resolve_configured_runner_model(bound_model_ref, runner_registry_);
-         if (!model) return {{}, "The selected local title runner is no longer available."};
-         auto titles = generate_card_titles(*model, current_title, body);
-         if (titles.empty()) return {{}, "The model returned no usable titles."};
-         if (titles.size() < 3) {
-           for (const auto& fallback : deterministic_title_suggestions(body))
-             add_unique_title(titles, fallback);
-         }
-         return observe_title(std::move(titles), "The model suggested titles.");
-       }},
-      {{"suggest_stock_card_titles", {}, {observes_title}, 20},
-       [&](const State&) -> TitleObservation {
-         return observe_title(deterministic_title_suggestions(body), "Used stock suggestions.");
-       }},
-  };
-
-  const std::atomic<bool> stop{false};
-  const auto result = planning::execute(
-      {{SourceTextAvailable{.value = !trim_copy(body).empty()}}},
-      {{{std::nullopt, Known{KnownFactKind::TitleUsable}}}},
-      std::move(actions),
-      stop
-  );
-  for (const auto& step : result.trace.steps)
-    spdlog::debug("Card title planning action {}: {}", step.action_id, step.outcome);
-  spdlog::debug("Card title planning finished: {}", result.trace.status);
-  return {{"suggestions", result.output.value_or(TitleOptions{})}};
+  if (trim_copy(body).empty()) return {};
+  auto titles = generate_card_titles(target, input.facts.value("title", ""), body, stop);
+  if (!titles.empty() && titles.size() < 3) {
+    for (const auto& fallback : deterministic_title_suggestions(body))
+      add_unique_title(titles, fallback);
+  }
+  return titles;
 }
 
-std::string NudgeService::build_nudge_body_with_runner(const NudgeCandidateInput& input) const {
-  auto deterministic = build_nudge_body(input);
-  if (input.kind == "card.title_suggestion") return deterministic;
-  const auto target = pick_local_model_for_nudges();
-  if (!target.has_value() || target->runner == nullptr) return deterministic;
-
+std::optional<std::string> NudgeService::generate_nudge_body(
+    const holder::llm::ResolvedRunnerModel& target,
+    const NudgeCandidateInput& input,
+    const std::atomic<bool>& stop
+) const {
   const auto context_summary = build_nudge_context_summary(db_, input);
-  const auto prompt = build_nudge_prompt(input, deterministic, context_summary);
-  const std::atomic<bool> stop{false};
+  const auto prompt = build_nudge_prompt(input, build_nudge_body(input), context_summary);
   const auto generated =
-      target->runner->generate_local_suggestion(prompt, stop, target->model_name, kNudgeTimeout);
-  if (!generated) return deterministic;
+      target.runner->generate_local_suggestion(prompt, stop, target.model_name, kNudgeTimeout);
+  if (!generated) return std::nullopt;
 
   auto trimmed = trim_copy(*generated);
-  if (trimmed.empty()) return deterministic;
-  if (trimmed.size() > 240) return deterministic;
+  if (trimmed.empty()) return std::nullopt;
+  if (trimmed.size() > 240) return std::nullopt;
 
   const auto lowered = lower_copy(trimmed);
   if (lowered.find("current card") != std::string::npos ||
@@ -754,11 +697,11 @@ std::string NudgeService::build_nudge_body_with_runner(const NudgeCandidateInput
       lowered.find("candidate kind") != std::string::npos ||
       lowered.find("facts:") != std::string::npos || lowered.find('\n') != std::string::npos ||
       lowered.find('#') != std::string::npos) {
-    return deterministic;
+    return std::nullopt;
   }
 
   if (!trimmed.empty() && trimmed.back() == '"') {
-    return deterministic;
+    return std::nullopt;
   }
   return trimmed;
 }
@@ -944,14 +887,25 @@ NudgeDecision NudgeService::evaluate_and_record(const NudgeCandidateInput& input
       input.basis_commit
   );
 
+  auto meta_json = nlohmann::json::object();
+  bool wants_wording = true;
+  if (input.kind == "card.title_suggestion") {
+    const auto body = load_card_body(db_, input.project_id, input.card_id.value()).value_or("");
+    const auto heading = title_from_opening_heading(body, input.facts.value("title", ""));
+    // The card's own heading is as good a title as any.
+    wants_wording = heading.empty();
+    meta_json["suggestions"] = heading.empty() ? deterministic_title_suggestions(body)
+                                               : std::vector<std::string>{heading};
+  }
+
   Nudge nudge{
       .nudge_id = build_nudge_id(input),
       .kind = input.kind,
       .project_id = input.project_id,
       .card_id = input.card_id,
       .title = build_nudge_title(input),
-      .body = build_nudge_body_with_runner(input),
-      .meta_json = build_nudge_meta_json(input),
+      .body = build_nudge_body(input),
+      .meta_json = std::move(meta_json),
       .basis_fingerprint = input.basis_fingerprint,
       .basis_commit = input.basis_commit,
       .created_at = input.created_at,
@@ -965,7 +919,37 @@ NudgeDecision NudgeService::evaluate_and_record(const NudgeCandidateInput& input
     return decision;
   }
   decision.nudge = stored;
+  decision.wants_wording = wants_wording;
   return decision;
+}
+
+bool NudgeService::improve_wording(
+    const NudgeCandidateInput& input,
+    const std::atomic<bool>& stop
+) {
+  AiNudgeRepo repo(db_);
+  const auto nudge_id = build_nudge_id(input);
+  const auto still_wanted = [&] {
+    if (stop.load()) return false;
+    const auto nudge = repo.find_by_id(nudge_id);
+    return nudge && !nudge->dismissed && !is_stale(db_, *nudge);
+  };
+  if (!still_wanted()) return false;
+  const auto target = pick_local_model_for_nudges();
+  if (!target || target->runner == nullptr) return false;
+
+  auto body = build_nudge_body(input);
+  auto meta_json = nlohmann::json::object();
+  if (input.kind == "card.title_suggestion") {
+    auto titles = generate_title_suggestions(*target, input, stop);
+    if (titles.empty()) return false;
+    meta_json["suggestions"] = std::move(titles);
+  } else {
+    auto generated = generate_nudge_body(*target, input, stop);
+    if (!generated) return false;
+    body = std::move(*generated);
+  }
+  return still_wanted() && repo.update_wording(nudge_id, body, meta_json);
 }
 
 std::vector<Nudge> NudgeService::list(

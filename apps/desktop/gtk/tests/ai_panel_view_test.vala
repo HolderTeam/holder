@@ -619,6 +619,31 @@ private void test_dismiss_nudge_calls_api_and_refreshes() {
     assert(api.last_nudge_card_id == "c1");
 }
 
+private void test_refresh_nudges_leaves_unchanged_ones_and_shows_better_wording() {
+    var api = new MainControllerFakeApi();
+    api.ai_nudges.add(title_nudge());
+
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.refresh_nudges("p1", "c1");
+    assert(wait_for_condition(() => collect_widget_text(panel.widget).contains("Thread Roles in Holder")));
+    var button = find_button_with_label(panel.widget, "Apply");
+    assert(button != null);
+
+    // Nothing new: the same buttons, so one being pressed isn't replaced.
+    panel.refresh_nudges("p1", "c1");
+    assert(wait_for_condition(() => api.list_ai_nudges_calls == 2));
+    while (MainContext.default().iteration(false)) { }
+    assert(find_button_with_label(panel.widget, "Apply") == button);
+
+    var better = title_nudge();
+    better.suggestions.set(0, "How Holder Shares Out Threads");
+    api.ai_nudges.set(0, better);
+    panel.refresh_nudges("p1", "c1");
+    assert(wait_for_condition(() => collect_widget_text(panel.widget).contains("How Holder Shares Out Threads")));
+    assert(!collect_widget_text(panel.widget).contains("Thread Roles in Holder"));
+}
+
 private void test_refresh_nudges_failure_hides_section_and_logs_debug() {
     var api = new MainControllerFakeApi();
     api.ai_nudges.add(title_nudge());
@@ -1538,6 +1563,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/nudges-no-context", test_refresh_nudges_without_context_hides_section);
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
+    Test.add_func("/holder/ai-panel/better-nudge-wording", test_refresh_nudges_leaves_unchanged_ones_and_shows_better_wording);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
     Test.add_func("/holder/ai-panel/card-links", test_only_complete_reply_links_request_cards);
     Test.add_func("/holder/ai-panel/code-links", test_shell_examples_are_not_card_links);

@@ -1094,7 +1094,7 @@
     "/ai/nudges/evaluate": {
       "post": {
         "summary": "Evaluate a nudge candidate and record the nudge it warrants",
-        "description": "Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A candidate the daemon does not know is answered, not rejected.",
+        "description": "Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A candidate the daemon does not know is answered, not rejected. A new nudge has Holder's own wording; a local model, if there is one, may improve its body or suggestions a little later.",
         "requestBody": {
           "content": {
             "application/json": {

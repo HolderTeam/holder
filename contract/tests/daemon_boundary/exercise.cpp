@@ -171,7 +171,7 @@ AiNudgeListResponse get_ai_nudges(
 }
 
 AiNudgeEvaluateResponse post_ai_nudges_evaluate(
-    holder::platform::Db&, holder::llm::RunnerRegistry*, AiNudgeCandidate candidate
+    holder::platform::Db&, holder::ai::NudgeWording*, AiNudgeCandidate candidate
 ) {
   assert(candidate.card_id && !*candidate.card_id);
   assert(!candidate.basis_commit);
@@ -713,6 +713,7 @@ int main() {
     holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
     holder::github::GitHubSharing* github_sharing = nullptr;
+    holder::ai::NudgeWording* nudge_wording = nullptr;
   } context;
   const auto github = [&](const char* method, const char* target, const char* body = "") {
     const auto answered = daemon_http::dispatch(method, target, body, context);

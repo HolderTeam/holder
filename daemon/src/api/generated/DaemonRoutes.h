@@ -1024,7 +1024,7 @@ std::optional<response> dispatch(
       auto arg_candidate = decode_required_ai_body<holder::api::AiNudgeCandidate>(body);
       auto result = holder::api::post_ai_nudges_evaluate(
           context.db,
-          context.registry,
+          context.nudge_wording,
           std::move(arg_candidate)
       );
       return response{200, daemon_json::encode(result)};
