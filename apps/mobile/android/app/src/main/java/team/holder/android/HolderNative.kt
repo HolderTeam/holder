@@ -2109,6 +2109,7 @@ object HolderNative {
         val result = uploadLane.call {
             Resources.importAssetFile(it, AssetImportRequest(projectId, cardId, locationId, sourceFilePath))
         }
+        onLocalChange?.invoke()
         return HolderAssetImportResult(result.resourceId, result.assetId, result.duplicateReused, result.linkCreated)
     }
 

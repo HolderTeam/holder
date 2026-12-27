@@ -10,6 +10,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -312,6 +313,8 @@ class HolderNativeIntegrationTest {
         })
 
         val threads = Executors.newFixedThreadPool(2)
+        val before = HolderNative.onLocalChange
+        val changes = AtomicInteger()
         try {
             val upload = threads.submit<HolderAssetImportResult> {
                 HolderNative.importAsset(project.projectId, card.cardId, locationId, source.absolutePath)
@@ -325,10 +328,14 @@ class HolderNativeIntegrationTest {
             }
             meanwhile.get(20, TimeUnit.SECONDS)
             assertFalse(upload.isDone)
+            HolderNative.onLocalChange = { changes.incrementAndGet() }
             finish.countDown()
             val resourceId = upload.get(20, TimeUnit.SECONDS).resourceId
+            // That sync missed the attachment, so it asks for another.
+            assertEquals(1, changes.get())
             assertEquals(1, HolderNative.getResource(project.projectId, resourceId).assets.size)
         } finally {
+            HolderNative.onLocalChange = before
             finish.countDown()
             threads.shutdownNow()
         }
