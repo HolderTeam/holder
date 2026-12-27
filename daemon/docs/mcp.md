@@ -53,6 +53,12 @@ up to 8 KiB of text. The run allows six lookups and up to 32 KiB of results.
 Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
 
+The assistant is asked to cite cards as `[[Card title]]`. Click an underlined
+reference in a desktop reply or put the cursor in it and press Ctrl+Enter.
+Holder looks for the card in the current project. If several cards match,
+choose one from the list. An incorrect or outdated reference cannot create
+a card or open a browser.
+
 ## Dedicated project grants
 
 Set `HOLDER_MCP_PROJECT` to one project ID and `HOLDER_MCP_TOKEN` to a

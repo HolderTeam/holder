@@ -347,6 +347,92 @@ private Gdk.RGBA pixel_at(Gdk.Texture texture, int x, int y) {
     return { pixels[i] / 255f, pixels[i + 1] / 255f, pixels[i + 2] / 255f, 1 };
 }
 
+private void test_only_complete_reply_links_request_cards() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 520, default_height = 680, child = panel.widget };
+    window.present();
+    var view = (HolderLinux.AiConversationTextView) panel_output_view(panel);
+    var buffer = view.get_buffer();
+    var requests = new Gee.ArrayList<string>();
+    panel.card_requested.connect((target) => requests.add(target));
+    var ctrl = Gdk.ModifierType.CONTROL_MASK;
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "See [[Prompt]]");
+    transcript.add(HolderLinux.AiMessageKind.NOTE, "", "Read [[Note]]");
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant", "# Café **[[Phare à marée]]** then\n- [[Next]]");
+    panel.show_transcript(transcript);
+    assert(wait_for_condition(() => view.get_width() > 0 && view.get_mapped()));
+    settle();
+    Gtk.TextIter start, found;
+    buffer.get_start_iter(out start);
+    foreach (var text in new string[] { "Prompt", "Note", "Assistant", "then" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        buffer.place_cursor(found);
+        assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    }
+    assert(start.forward_search("marée", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    buffer.place_cursor(found);
+    assert(!view.open_with_key(Gdk.Key.Return, 0));
+    assert(view.open_with_key(Gdk.Key.Return, ctrl));
+    assert(requests.size == 1 && requests[0] == "Phare à marée");
+
+    assert(start.forward_search("[[Next", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    Gdk.Rectangle rect;
+    view.get_iter_location(found, out rect);
+    int x, y;
+    view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x + 1, rect.y + rect.height / 2, out x, out y);
+    assert(view.open_at_point(x, y));
+    assert(requests.size == 2 && requests[1] == "Next");
+
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "", "https://example.org [[Part");
+    buffer.get_start_iter(out start);
+    assert(start.forward_search("https", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    buffer.place_cursor(found);
+    assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    assert(start.forward_search("Part", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    buffer.place_cursor(found);
+    assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    panel.append_output_chunk(" two]]");
+    assert(view.open_with_key(Gdk.Key.KP_Enter, ctrl));
+    assert(requests.size == 3 && requests[2] == "Part two");
+    Gtk.TextIter last;
+    buffer.get_end_iter(out last);
+    buffer.place_cursor(last);
+    assert(view.open_with_key(Gdk.Key.Return, ctrl));
+    buffer.get_start_iter(out start);
+    buffer.select_range(start, last);
+    assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    window.destroy();
+}
+
+private void test_shell_examples_are_not_card_links() {
+    var conversation = new HolderLinux.AiConversationView();
+    var view = conversation.widget;
+    var buffer = view.buffer;
+    string? request = null;
+    view.card_requested.connect((target) => request = target);
+    conversation.append(HolderLinux.AiMessageKind.REPLY, "", "Café\n```bash\n");
+    conversation.append_to_reply("if [[ -f notes.txt ]]; then\n  echo ok\nfi\n```\n");
+    conversation.append_to_reply("Use `[[ $a == b ]]`[[Result]]\n    [[Indented]]\n");
+    conversation.append_to_reply("~~~sh\n[[Unclosed]]");
+    conversation.append(HolderLinux.AiMessageKind.REPLY, "", "**[[Next]]**");
+    Gtk.TextIter start, found;
+    buffer.get_start_iter(out start);
+    foreach (var text in new string[] { "notes.txt", "$a", "Indented", "Unclosed" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        assert(!found.has_tag(view.card_link));
+        buffer.place_cursor(found);
+        assert(!view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+    }
+    assert(request == null);
+    foreach (var text in new string[] { "Result", "Next" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        buffer.place_cursor(found);
+        assert(view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+        assert(request == text);
+    }
+}
+
 private void test_prompts_have_a_bubble() {
     var panel = new HolderLinux.AiPanel();
     var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
@@ -1453,6 +1539,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
+    Test.add_func("/holder/ai-panel/card-links", test_only_complete_reply_links_request_cards);
+    Test.add_func("/holder/ai-panel/code-links", test_shell_examples_are_not_card_links);
     Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
     Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
     Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);
