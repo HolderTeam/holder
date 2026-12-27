@@ -254,25 +254,16 @@ private void test_api_errors_are_reported_as_failures() {
     assert(fixture.run().error_details == "poll broke");
 }
 
-private void test_polling_gives_up_after_600_attempts_without_real_waiting() {
+private void test_a_long_upload_is_waited_for() {
     var fixture = new ImportFixture();
-    fixture.queue_jobs({"running"});
-    var result = fixture.run();
-    assert(result.outcome == HolderLinux.AssetImportOutcome.TIMED_OUT);
-    assert(result.error_title == "Failed to import Asset");
-    assert(result.error_details == "Asset import timed out");
-    assert(fixture.api.poll_calls == HolderLinux.AssetImportFlow.MAX_POLL_ATTEMPTS);
-    assert(fixture.api.poll_calls == 600);
-    assert(fixture.statuses.size == 2);
-}
-
-private void test_waiting_for_a_turn_is_not_taking_too_long() {
-    var fixture = new ImportFixture();
-    for (int i = 0; i < 2 * HolderLinux.AssetImportFlow.MAX_POLL_ATTEMPTS; i++) {
-        fixture.api.polled_jobs.add(new HolderLinux.AssetImportJob("job-1", "queued"));
+    for (int i = 0; i < 1000; i++) {
+        fixture.api.polled_jobs.add(new HolderLinux.AssetImportJob("job-1", i < 500 ? "queued" : "storing"));
     }
-    fixture.api.polled_jobs.add(new HolderLinux.AssetImportJob("job-1", "completed", "r1", "a1"));
-    assert(fixture.run().outcome == HolderLinux.AssetImportOutcome.COMPLETED);
+    fixture.queue_jobs({"completed"});
+    var result = fixture.run();
+    assert(result.outcome == HolderLinux.AssetImportOutcome.COMPLETED);
+    assert(result.insert_image_markdown);
+    assert(fixture.api.poll_calls == 1001);
 }
 
 private void test_is_still_selected_requires_both_ids_to_match() {
@@ -295,8 +286,7 @@ public static int main(string[] args) {
     Test.add_func("/asset-import-flow/completed-without-resource", test_completed_job_without_resource_id_is_a_failure);
     Test.add_func("/asset-import-flow/failed-job", test_failed_job_reports_its_error_or_a_default);
     Test.add_func("/asset-import-flow/api-errors", test_api_errors_are_reported_as_failures);
-    Test.add_func("/asset-import-flow/timeout", test_polling_gives_up_after_600_attempts_without_real_waiting);
-    Test.add_func("/asset-import-flow/waiting-for-a-turn", test_waiting_for_a_turn_is_not_taking_too_long);
+    Test.add_func("/asset-import-flow/long-upload", test_a_long_upload_is_waited_for);
     Test.add_func("/asset-import-flow/still-selected", test_is_still_selected_requires_both_ids_to_match);
     return Test.run();
 }
