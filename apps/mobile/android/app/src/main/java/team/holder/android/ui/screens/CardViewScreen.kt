@@ -127,7 +127,8 @@ fun CardViewScreen(
     // Made anew with them: a tick still saving when the page reloads belongs to the text before.
     val tickSaver = remember(projectId, cardId, refreshKey) {
         val shown = object : LiveText {
-            override fun current() = CardText(stored?.text?.title.orEmpty(), (state as? LoadState.Success)?.value.orEmpty())
+            // No title, which keeps the card's own: a tick never renames it.
+            override fun current() = CardText("", (state as? LoadState.Success)?.value.orEmpty())
 
             override suspend fun replace(expected: CardText, merged: CardText): Boolean = withContext(Dispatchers.Main.immediate) {
                 (current() == expected).also { if (it) state = LoadState.Success(merged.content) }
@@ -140,7 +141,7 @@ fun CardViewScreen(
             write = {
                 val from = checkNotNull(stored)
                 CardTextSaver(HolderCardWriter, projectId, cardId, from.revision)
-                    .save(shown.current(), from.text.content, shown)
+                    .save(shown.current(), baseContent = null, shown)
             },
             onResult = { _, result, newerWaiting ->
                 result.onSuccess {

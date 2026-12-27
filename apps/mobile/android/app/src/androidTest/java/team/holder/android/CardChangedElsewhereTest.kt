@@ -114,17 +114,22 @@ class CardChangedElsewhereTest {
     }
 
     @Test
-    fun aTickThatClashesKeepsATitleChangedElsewhere() {
-        val card = card("# Old\n\n- [ ] milk")
+    fun aTickThatClashesKeepsATitleChangedElsewhere() = tickThatClashes("# Old\n\n")
+
+    @Test
+    fun aTickOnTheFirstLineThatClashesKeepsATitleChangedElsewhere() = tickThatClashes("")
+
+    private fun tickThatClashes(above: String) {
+        val card = card("$above- [ ] milk")
         showCard(card)
         composeRule.waitUntil(15_000) { shown("milk") }
-        updateCardText(projectId, card.cardId, "Renamed", "# Old\n\n- [ ] milk and eggs")
+        updateCardText(projectId, card.cardId, "Renamed", "$above- [ ] milk and eggs")
 
         composeRule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
 
         composeRule.waitUntil(15_000) { HolderNative.listConflictCopies(projectId).isNotEmpty() }
         val saved = HolderNative.getStoredCard(projectId, card.cardId).text
-        assertEquals("# Old\n\n- [x] milk", saved.content)
+        assertEquals("$above- [x] milk", saved.content)
         assertEquals("Renamed", saved.title)
     }
 
