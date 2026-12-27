@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -123,6 +124,26 @@ AssetImportService::AssetImportService(
   if (!uuid_v4_) throw std::invalid_argument("uuid generator is required");
 }
 
+AssetImportService::ImportTarget AssetImportService::require_target(
+    const AssetImportRequest& request
+) {
+  auto project = holder::project::ProjectRepo(db_).get(request.project_id);
+  if (!project.has_value()) throw std::runtime_error("project not found: " + request.project_id);
+  auto card = holder::card::CardRepo(db_).get(request.card_id);
+  if (!card.has_value() || card->project_id != request.project_id || card->deleted_at.has_value()) {
+    throw std::runtime_error("live card not found in project");
+  }
+  auto location = holder::resource::LocationRepo(db_).get(request.location_id);
+  if (!location.has_value() || location->project_id != request.project_id) {
+    throw std::runtime_error("storage location not found in project");
+  }
+  if (card->rel_path != holder::core::card_rel_path(card->card_id))
+    throw std::runtime_error("card rel_path does not match card_id");
+  return {std::move(*project), std::move(*card), std::move(*location)};
+}
+
+// Copying and uploading may take minutes, so neither holds the project's lock: saves and reads go
+// on meanwhile. What was checked before them is checked again once the lock is held.
 AssetImportResult AssetImportService::import_file(
     const AssetImportRequest& request,
     StorageProvider& provider
@@ -130,57 +151,139 @@ AssetImportResult AssetImportService::import_file(
   if (!std::filesystem::is_regular_file(request.source_file)) {
     throw std::invalid_argument("asset source must be a readable regular file");
   }
-  const auto filename = utf8_text(request.source_file.filename());
-  holder::project::ProjectRepo projects(db_);
-  const auto project = projects.get(request.project_id);
-  if (!project.has_value()) throw std::runtime_error("project not found: " + request.project_id);
-  holder::card::CardRepo cards(db_);
-  const auto card = cards.get(request.card_id);
-  if (!card.has_value() || card->project_id != request.project_id || card->deleted_at.has_value()) {
-    throw std::runtime_error("live card not found in project");
-  }
-  holder::resource::LocationRepo locations(db_);
-  const auto location = locations.get(request.location_id);
-  if (!location.has_value() || location->project_id != request.project_id) {
-    throw std::runtime_error("storage location not found in project");
+  const auto target = require_target(request);
+  {
+    auto operation = git_->lock_operation(target.project.root_path);
+    git_->open_for_writing(target.project.root_path);
+    // A damaged card stops this before the file is copied.
+    read_card(target);
   }
 
-  auto operation = git_->lock_operation(project->root_path);
-  git_->open_for_writing(project->root_path);
-  if (project->git_remote_url.has_value()) git_->set_remote("origin", *project->git_remote_url);
-  const auto card_path = holder::core::card_rel_path(card->card_id);
-  if (card->rel_path != card_path) throw std::runtime_error("card rel_path does not match card_id");
-  const auto read_card = [&] {
-    return holder::core::parse_card_for_change(
-        decode_project_blob(*project, fs_->read_file(git_->repo_dir() / card_path)),
-        *card
-    );
-  };
-  // A damaged card stops this before the file is copied.
-  read_card();
+  const auto filename = utf8_text(request.source_file.filename());
+  const auto [resource_type, media_type] = classify(request.source_file);
+  holder::model::ResourceBundle bundle;
+  bundle.resource.resource_id = uuid_v4_();
+  bundle.resource.project_id = request.project_id;
+  bundle.resource.type = resource_type;
+  bundle.resource.label = filename;
+  bundle.resource.created_at = request.now;
+  bundle.resource.updated_at = request.now;
+
+  holder::model::Asset asset;
+  asset.asset_id = uuid_v4_();
+  asset.resource_id = bundle.resource.resource_id;
+  asset.original_filename = filename;
+  asset.media_type = media_type;
+  asset.created_at = request.now;
+  asset.updated_at = request.now;
+
+  holder::model::Placement placement;
+  placement.asset_id = asset.asset_id;
+  placement.location_id = request.location_id;
+  placement.object_key = object_key_for(target.location, request.project_id, asset.asset_id);
+  placement.created_at = request.now;
+
   std::filesystem::create_directories(staging_root_);
-  const auto provisional_resource_id = uuid_v4_();
-  const auto provisional_asset_id = uuid_v4_();
-  const auto staging_file = staging_root_ / (provisional_asset_id + ".staged");
-  if (on_stage_) on_stage_(AssetImportStage::Staging);
-  const auto staged = stage_asset_file(
-      request.source_file,
-      staging_file,
-      *project,
-      provisional_resource_id,
-      provisional_asset_id
+  const auto staging_file = staging_root_ / (asset.asset_id + ".staged");
+  bool stored = false;
+  // Not while the lock is held: removing an upload may take as long as making it.
+  const auto remove_upload = [&] {
+    if (!stored) return;
+    try {
+      provider.remove(placement.object_key);
+    } catch (...) {
+    }
+  };
+  bool committed = false;
+  try {
+    if (on_stage_) on_stage_(AssetImportStage::Staging);
+    const auto staged = stage_asset_file(
+        request.source_file,
+        staging_file,
+        target.project,
+        asset.resource_id,
+        asset.asset_id
+    );
+    asset.byte_size = staged.plaintext.byte_size;
+    asset.plaintext_sha256 = staged.plaintext.sha256;
+    placement.placement_id = uuid_v4_();
+    placement.encoding = staged.encoding;
+    placement.stored_byte_size = staged.stored.byte_size;
+    placement.stored_sha256 = staged.stored.sha256;
+    asset.placements.push_back(placement);
+    bundle.assets.push_back(asset);
+
+    auto result = attach(request, target.project, bundle, stored, committed);
+    if (!result) {
+      if (on_stage_) on_stage_(AssetImportStage::Storing);
+      provider
+          .put(placement.object_key, staging_file, staged.stored.byte_size, staged.stored.sha256);
+      if (!provider.exists(placement.object_key)) {
+        throw StorageError(StorageErrorCode::Integrity, "stored object did not become available");
+      }
+      stored = true;
+      result = attach(request, target.project, bundle, stored, committed);
+    }
+    // The same file was attached while this one was on its way.
+    if (result->duplicate_reused) remove_upload();
+    remove_quietly(staging_file);
+    return *result;
+  } catch (...) {
+    remove_quietly(staging_file);
+    if (!committed) remove_upload();
+    throw;
+  }
+}
+
+holder::core::ParsedCardFile AssetImportService::read_card(const ImportTarget& target) {
+  return holder::core::parse_card_for_change(
+      decode_project_blob(target.project, fs_->read_file(git_->repo_dir() / target.card.rel_path)),
+      target.card
   );
+}
+
+std::optional<AssetImportResult> AssetImportService::attach(
+    const AssetImportRequest& request,
+    const holder::model::Project& staged_for,
+    const holder::model::ResourceBundle& bundle,
+    bool stored,
+    bool& committed
+) {
+  auto operation = git_->lock_operation(staged_for.root_path);
+  const auto target = require_target(request);
+  const auto& project = target.project;
+  // The copy was made for the project as it was, with its key.
+  if (project.root_path != staged_for.root_path ||
+      project.privacy_mode != staged_for.privacy_mode ||
+      project.project_key_id != staged_for.project_key_id)
+    throw std::runtime_error("the project changed while the file was being attached");
 
   holder::resource::ResourceRepo resources(db_);
-  const auto duplicate = resources.find_by_asset_hash(request.project_id, staged.plaintext.sha256);
-  const std::string resource_id = duplicate.has_value() ? duplicate->resource.resource_id
-                                                        : provisional_resource_id;
-  const std::string asset_id = duplicate.has_value() ? duplicate->assets.front().asset_id
-                                                     : provisional_asset_id;
+  const auto duplicate =
+      resources.find_by_asset_hash(request.project_id, bundle.assets.front().plaintext_sha256);
+  if (!duplicate.has_value() && !stored) return std::nullopt;
+  const auto& attached = duplicate.has_value() ? *duplicate : bundle;
+  const auto& resource_id = attached.resource.resource_id;
 
   holder::card::LinkRepo link_repo(db_);
   auto links = link_repo.list_outgoing(request.project_id, request.card_id);
   const bool link_exists = has_resource_link(links, resource_id);
+  AssetImportResult result{
+      .resource_id = resource_id,
+      .asset_id = attached.assets.front().asset_id,
+      .duplicate_reused = duplicate.has_value(),
+      .link_created = !link_exists,
+  };
+  if (duplicate.has_value() && link_exists) return result;
+
+  git_->open_for_writing(project.root_path);
+  if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
+
+  auto updated_card = target.card;
+  // The card may have been saved since the import was asked for.
+  updated_card.updated_at = std::max(updated_card.updated_at, request.now);
+  const auto& card_path = target.card.rel_path;
+  std::string updated_card_blob;
   if (!link_exists) {
     holder::model::CardLink link;
     link.project_id = request.project_id;
@@ -188,127 +291,54 @@ AssetImportResult AssetImportService::import_file(
     link.to_card_id = resource_id;
     link.to_type = "resource";
     link.kind = "attachment";
-    link.label = filename;
+    link.label = bundle.resource.label;
     link.created_at = request.now;
     links.push_back(std::move(link));
+    const auto parsed_card = read_card(target);
+    updated_card_blob = encode_project_blob(
+        project,
+        holder::core::render_card_front_matter(
+            updated_card,
+            links,
+            parsed_card.milestones,
+            parsed_card.tags
+        ) + parsed_card.body
+    );
   }
 
-  auto updated_card = *card;
-  updated_card.updated_at = request.now;
+  std::vector<std::string> paths;
+  if (!duplicate.has_value()) {
+    const auto resource_path = holder::resource::resource_rel_path(resource_id);
+    git_->write_file(
+        resource_path,
+        encode_project_blob(project, holder::resource::render_resource_manifest(bundle))
+    );
+    git_->stage_path(resource_path);
+    paths.push_back(resource_path);
+  }
+  if (on_stage_) on_stage_(AssetImportStage::Committing);
+  if (!link_exists) {
+    git_->write_file(card_path, updated_card_blob);
+    git_->stage_path(card_path);
+    paths.push_back(card_path);
+  }
+  if (project.privacy_mode == "encrypted_git")
+    holder::privacy::assert_encryption_index_paths_safe(project.root_path, paths);
+  git_->commit("Attach " + bundle.resource.label);
+  committed = true;
 
-  holder::model::ResourceBundle bundle;
-  std::string object_key;
-  bool stored_new_object = false;
-  bool git_committed = false;
   try {
-    if (!duplicate.has_value()) {
-      const auto [resource_type, media_type] = classify(request.source_file);
-      bundle.resource.resource_id = resource_id;
-      bundle.resource.project_id = request.project_id;
-      bundle.resource.type = resource_type;
-      bundle.resource.label = filename;
-      bundle.resource.created_at = request.now;
-      bundle.resource.updated_at = request.now;
-
-      holder::model::Asset asset;
-      asset.asset_id = asset_id;
-      asset.resource_id = resource_id;
-      asset.original_filename = filename;
-      asset.media_type = media_type;
-      asset.byte_size = staged.plaintext.byte_size;
-      asset.plaintext_sha256 = staged.plaintext.sha256;
-      asset.created_at = request.now;
-      asset.updated_at = request.now;
-
-      holder::model::Placement placement;
-      placement.placement_id = uuid_v4_();
-      placement.asset_id = asset_id;
-      placement.location_id = request.location_id;
-      placement.object_key = object_key_for(*location, request.project_id, asset_id);
-      placement.encoding = staged.encoding;
-      placement.stored_byte_size = staged.stored.byte_size;
-      placement.stored_sha256 = staged.stored.sha256;
-      placement.created_at = request.now;
-      object_key = placement.object_key;
-      asset.placements.push_back(placement);
-      bundle.assets.push_back(asset);
-
-      if (on_stage_) on_stage_(AssetImportStage::Storing);
-      provider.put(object_key, staging_file, staged.stored.byte_size, staged.stored.sha256);
-      if (!provider.exists(object_key)) {
-        throw StorageError(StorageErrorCode::Integrity, "stored object did not become available");
-      }
-      stored_new_object = true;
-    }
-
-    // Copying may take a while, so read the card again: it may have been edited elsewhere.
-    std::string updated_card_blob;
+    holder::platform::Tx tx(db_);
+    if (!duplicate.has_value()) resources.put_bundle(bundle);
     if (!link_exists) {
-      const auto parsed_card = read_card();
-      updated_card_blob = encode_project_blob(
-          *project,
-          holder::core::render_card_front_matter(
-              updated_card,
-              links,
-              parsed_card.milestones,
-              parsed_card.tags
-          ) + parsed_card.body
-      );
+      link_repo.upsert_links(request.project_id, request.card_id, links);
+      holder::card::CardRepo(db_).touch_updated(request.card_id, updated_card.updated_at);
     }
-    if (!duplicate.has_value()) {
-      const auto resource_path = holder::resource::resource_rel_path(resource_id);
-      git_->write_file(
-          resource_path,
-          encode_project_blob(*project, holder::resource::render_resource_manifest(bundle))
-      );
-      git_->stage_path(resource_path);
-    }
-
-    if (on_stage_) on_stage_(AssetImportStage::Committing);
-    if (!link_exists) {
-      git_->write_file(card_path, updated_card_blob);
-      git_->stage_path(card_path);
-    }
-    if (project->privacy_mode == "encrypted_git") {
-      std::vector<std::string> paths;
-      if (!duplicate.has_value()) paths.push_back(holder::resource::resource_rel_path(resource_id));
-      if (!link_exists) paths.push_back(card_path);
-      holder::privacy::assert_encryption_index_paths_safe(project->root_path, paths);
-    }
-    if (!duplicate.has_value() || !link_exists) {
-      git_->commit("Attach " + filename);
-      git_committed = true;
-    }
-
-    try {
-      holder::platform::Tx tx(db_);
-      if (!duplicate.has_value()) resources.put_bundle(bundle);
-      if (!link_exists) {
-        link_repo.upsert_links(request.project_id, request.card_id, links);
-        cards.touch_updated(request.card_id, request.now);
-      }
-      tx.commit();
-    } catch (...) {
-      if (!git_committed) throw;
-      holder::store::Rebuilder(db_, nullptr).rebuild_project(*project);
-    }
+    tx.commit();
   } catch (...) {
-    remove_quietly(staging_file);
-    if (stored_new_object && !git_committed) {
-      try {
-        provider.remove(object_key);
-      } catch (...) {
-      }
-    }
-    throw;
+    holder::store::Rebuilder(db_, nullptr).rebuild_project(project);
   }
-  remove_quietly(staging_file);
-  return {
-      .resource_id = resource_id,
-      .asset_id = asset_id,
-      .duplicate_reused = duplicate.has_value(),
-      .link_created = !link_exists,
-  }; // LCOV_EXCL_LINE - gcov artefact: aggregate closer is executed but never counted.
+  return result;
 }
 
 void AssetImportService::retrieve(

@@ -257,6 +257,7 @@ class Scenario:
     remote: Callable[[Context], None]              # Other machine (wins, stays the original).
     after: Callable[[Context, list], None] | None = None
     copies: int = 1                                # Expected copies; 0 means merged automatically.
+    clashes: int = 0                               # Expected clashes in anything but a card.
 
 
 PARAGRAPHS = "First paragraph.\n\nSecond paragraph.\n\nThird paragraph.\n"
@@ -469,6 +470,23 @@ def hamlet_remote(ctx: Context) -> None:
     ctx.other.push("Edit Hamlet elsewhere")
 
 
+def rename_there(ctx: Context) -> None:
+    path = ctx.other.path / ".holder" / "project.json"
+    settings = json.loads(path.read_text(encoding="utf-8"))
+    settings["name"] += ", renamed there"
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+    ctx.other.push("Update project metadata")
+
+
+def rename_here(ctx: Context) -> None:
+    ctx.project.update(name=f"{ctx.project.name}, renamed here")
+
+
+def new_address_here(ctx: Context) -> None:
+    # The same repository, reached another way, as with SSH on one machine and HTTPS on the other.
+    ctx.project.git.set_remote(Path(ctx.project.git_remote_url).as_uri())
+
+
 SCENARIOS = [
     Scenario("basic", "Both sides edit the same line; the other machine also renames the card.",
              one_card, basic_local, basic_remote),
@@ -504,6 +522,10 @@ SCENARIOS = [
     Scenario("edit-vs-trash", "This machine edits the card; the other moves it to Trash. "
              "The card is restored with the edit.", move_build, edit_local, trashed_remote,
              copies=0),
+    Scenario("both-rename", "Both machines rename the project.",
+             one_card, rename_here, rename_there, copies=0, clashes=1),
+    Scenario("rename-vs-remote", "This machine changes the remote's address; the other renames the project.",
+             one_card, new_address_here, rename_there, copies=0),
 ]
 BY_NAME = {s.name: s for s in SCENARIOS}
 
@@ -551,6 +573,12 @@ def run_scenario(holder, root: Path, scenario: Scenario, pending: bool = False) 
         scenario.after(ctx, copies)
     outcome = "merged automatically" if made == 0 else f"{made} conflict cop{'y' if made == 1 else 'ies'}"
     expected = made == scenario.copies or (scenario.copies > 0 and made > 0)
+    expected = expected and len(result.pull.changes.clashes) == scenario.clashes
+    if scenario.remote is rename_there:
+        now = holder.projects.get(project.id)
+        expected = expected and now.name.endswith(", renamed there")
+        if scenario.local is new_address_here:
+            expected = expected and now.git_remote_url.startswith("file:")
     flag = "" if expected else f"  << UNEXPECTED, wanted {'a merge' if scenario.copies == 0 else 'a copy'}"
     print(f"  {scenario.name:<20} {outcome:<21} {scenario.summary}{flag}")
     return expected

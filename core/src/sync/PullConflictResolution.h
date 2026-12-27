@@ -15,6 +15,9 @@ namespace holder::sync {
 // C ABI or the daemon's own sync worker -- needs to run this too. Throws on failure by design:
 // if pull's git state moved but the index didn't, the pull hasn't actually delivered on its
 // purpose (new content becoming visible), so it should be reported failed, not silently wrong.
+// The project's own name and settings are taken from its files too, in the same transaction. What
+// belongs to this device, such as the remote's address, is left alone, and so is everything when
+// the settings can't be read or describe another project: the cards are still worth having.
 void reconcile_index_after_pull(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -38,7 +41,8 @@ void complete_recovery_manifest(
 
 // Called after GitRepo::merge_remote_taking_theirs_for_conflicts has already resolved a
 // diverged pull at the git level (remote wins for any card touched on both sides since the
-// merge-base). First, Trash moves are settled: a card this device moved to Trash while the other
+// merge-base). First, files that aren't cards are combined (see merge_project_files). Then, Trash
+// moves are settled: a card this device moved to Trash while the other
 // device edited it stays live with the edit, and a card the other device moved to Trash while
 // this device edited it is restored with this device's edit. Then each such card whose two
 // versions changed different fields, or different lines of the body, is merged (see

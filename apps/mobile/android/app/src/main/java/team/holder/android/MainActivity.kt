@@ -68,7 +68,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.diagnostics.ACTION_OPEN_DIAGNOSTICS
+import team.holder.android.editor.CardText
+import team.holder.android.editor.CardTextSaver
 import team.holder.android.editor.EditorRecoveryStore
+import team.holder.android.editor.StoredCard
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.editor.RecoveryReplay
 import team.holder.android.git.backup.RestoreOffer
@@ -554,7 +557,7 @@ private suspend fun saveSharedContent(context: Context, shared: PendingSharedCon
             val card = if (first == null) {
                 null
             } else {
-                runCatching { withContext(Dispatchers.IO) { HolderNative.createCard(projectId, title, "") } }.getOrNull()
+                runCatching { HolderCardWriter.create(projectId, title, "", null) }.getOrNull()
             }
             val problems = mutableListOf<String>()
             if (card != null) {
@@ -567,9 +570,8 @@ private suspend fun saveSharedContent(context: Context, shared: PendingSharedCon
                 }
                 if (references.isNotEmpty()) {
                     runCatching {
-                        withContext(Dispatchers.IO) {
-                            HolderNative.updateCard(projectId, card.cardId, title, references.joinToString("\n"))
-                        }
+                        CardTextSaver(HolderCardWriter, projectId, card.cardId, card.revision)
+                            .save(CardText(title, references.joinToString("\n")), baseContent = null)
                     }
                 }
             }
@@ -624,14 +626,11 @@ private fun HolderNavHost(
 
     // rememberSaveable: these back the app-bar titles on CardListScreen/CardViewScreen, which
     // otherwise fall back to a generic label ("Cards"/"Card") until the next navigation if the
-    // process is recreated. selectedCardContent doesn't need this: it only ever seeds
+    // process is recreated. selectedCardText doesn't need this: it only ever seeds
     // CardEditScreen's initial state, and that screen's own fields already restore themselves.
     var selectedProjectName by rememberSaveable { mutableStateOf("") }
     var selectedCardTitle by rememberSaveable { mutableStateOf("") }
-    var selectedCardContent by remember { mutableStateOf("") }
-    // Which card selectedCardContent belongs to, so the edit route never seeds one card's
-    // editor with another's content.
-    var selectedCardContentId by remember { mutableStateOf<String?>(null) }
+    var selectedCardText by remember { mutableStateOf<StoredCard?>(null) }
     // Set alongside selectedCardTitle/selectedCardContent by the same onEdit callback below,
     // right before navigating from the reader into the edit route. Other entry points clear it.
     var pendingEditCursorOffset by remember { mutableStateOf<Int?>(null) }
@@ -811,9 +810,7 @@ private fun HolderNavHost(
     LaunchedEffect(Unit) {
         if (!coldStart) return@LaunchedEffect
         val outcomes = withContext(Dispatchers.IO) {
-            RecoveryReplay.replay(EditorRecoveryStore.forContext(context), HolderCardWriter) { projectId, cardId ->
-                RecoveryReplay.contentUnlessGone { HolderNative.getCardContent(projectId, cardId) }
-            }
+            RecoveryReplay.replay(EditorRecoveryStore.forContext(context), HolderCardWriter)
         }
         val recovered = outcomes.count { it.saved }
         if (recovered > 0) {
@@ -893,6 +890,20 @@ private fun HolderNavHost(
                 duration = SnackbarDuration.Long,
             )
             if (result == SnackbarResult.ActionPerformed) navController.navigate("conflicts")
+        }
+    }
+    // Text written here clashed with a change made elsewhere to the same card.
+    LaunchedEffect(Unit) {
+        HolderNative.cardVersionsKept.collect { kept ->
+            cardListRefreshKey++
+            val result = snackbarHost.showSnackbar(
+                message = "This card was also changed elsewhere. Holder kept both versions.",
+                actionLabel = "Compare",
+                duration = SnackbarDuration.Long,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                navController.navigate("projects/${kept.projectId}/conflicts/${kept.copyCardId}")
+            }
         }
     }
 
@@ -1211,10 +1222,9 @@ private fun HolderNavHost(
                 projectId = projectId,
                 cardTitle = selectedCardTitle,
                 refreshKey = cardViewRefreshKey,
-                onEdit = { activeCardId, title, content, cursorOffset ->
+                onEdit = { activeCardId, title, text, cursorOffset ->
                     selectedCardTitle = title
-                    selectedCardContent = content
-                    selectedCardContentId = activeCardId
+                    selectedCardText = text
                     pendingEditCursorOffset = cursorOffset
                     navController.navigate("projects/$projectId/cards/$activeCardId/edit")
                 },
@@ -1355,7 +1365,7 @@ private fun HolderNavHost(
                     navController.popBackStack()
                 },
                 onInsertText = { text ->
-                    selectedCardContentId = null
+                    selectedCardText = null
                     pendingEditCursorOffset = null
                     navController.editWithAttachmentText(projectId, cardId, text)
                 },
@@ -1463,24 +1473,20 @@ private fun HolderNavHost(
             // Normally the card view hands over the content it's showing. Reopened after a cold
             // start (or recreated by Android), there's nothing handed over, so load it -- an
             // editor seeded with "" would treat the whole card as new text.
-            val handedOver = selectedCardContent.takeIf { it.isNotEmpty() && selectedCardContentId == cardId }
-            val loaded by produceState<Pair<String, String>?>(
-                initialValue = handedOver?.let { selectedCardTitle to it },
-                cardId,
-            ) {
+            val handedOver = selectedCardText?.takeIf { it.cardId == cardId }
+            val loaded by produceState(initialValue = handedOver, cardId) {
                 if (value == null) {
                     value = runCatching {
-                        withContext(Dispatchers.IO) {
-                            HolderNative.getCard(projectId, cardId).title to HolderNative.getCardContent(projectId, cardId)
-                        }
+                        withContext(Dispatchers.IO) { HolderNative.getStoredCard(projectId, cardId) }
                     }.getOrNull()
                 }
             }
-            val (initialTitle, initialContent) = loaded ?: return@composable
+            val card = loaded ?: return@composable
             CardEditScreen(
                 screenTitle = "Edit card",
-                initialTitle = initialTitle,
-                initialContent = initialContent,
+                initialTitle = card.text.title,
+                initialContent = card.text.content,
+                initialRevision = card.revision,
                 initialCursorOffset = pendingEditCursorOffset,
                 projectId = projectId,
                 cardId = cardId,

@@ -358,6 +358,31 @@ private void test_pull_report_describes_every_change() {
            "brought back 1 card you edited from Trash and made 4 hidden cards reachable again.");
 }
 
+private void test_pull_report_names_what_clashed() {
+    var renamed = new HolderLinux.GitPullChanges();
+    renamed.clashes.add(new HolderLinux.GitPullClash("project_settings", "Shopping", "name", false, "Food"));
+    assert(!renamed.is_empty());
+    assert(HolderLinux.GitPullReportTracker.describe(renamed) ==
+           "Pulled changes from another device: kept its name for this project, “Shopping” instead of “Food”.");
+
+    var one = new HolderLinux.GitPullChanges();
+    one.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "resource.label", false, "Ours", "a"));
+    one.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "resource.metadata.creator", false, "", "a"));
+    one.clashes.add(new HolderLinux.GitPullClash("location", "Photos", "", true, "", "b"));
+    assert(HolderLinux.GitPullReportTracker.describe(one) ==
+           "Pulled changes from another device: kept its version of “Book” and kept “Photos” it had removed.");
+
+    var many = new HolderLinux.GitPullChanges();
+    many.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "", false, "", "a"));
+    many.clashes.add(new HolderLinux.GitPullClash("resource", "Film", "", false, "", "b"));
+    many.clashes.add(new HolderLinux.GitPullClash("unknown", "", "", true, "", "c"));
+    assert(HolderLinux.GitPullReportTracker.describe(many) ==
+           "Pulled changes from another device: kept its version of 2 items and kept 1 item it had removed.");
+    // Two AI messages have no label to tell them apart.
+    many.clashes.add(new HolderLinux.GitPullClash("ai_data", "", "", true, "", "d"));
+    assert(HolderLinux.GitPullReportTracker.describe(many).has_suffix("and kept 2 items it had removed."));
+}
+
 private void test_pull_report_offers_compare_for_one_copy_and_review_for_more() {
     var state = new HolderLinux.ProjectSyncState();
     state.conflict_copies.add(new HolderLinux.GitConflictCopy("c0", "Copy", "o0", "Original", false));
@@ -522,6 +547,7 @@ public static int main(string[] args) {
     Test.add_func("/git-sync-rules/outcomes/pull-changes-left-to-report",
                   test_outcomes_leave_a_pull_that_changed_something_to_its_report);
     Test.add_func("/git-sync-rules/pull-report/describes-every-change", test_pull_report_describes_every_change);
+    Test.add_func("/git-sync-rules/pull-report/names-clashes", test_pull_report_names_what_clashed);
     Test.add_func("/git-sync-rules/pull-report/compare-or-review",
                   test_pull_report_offers_compare_for_one_copy_and_review_for_more);
     Test.add_func("/git-sync-rules/pull-watch/moved-commit",

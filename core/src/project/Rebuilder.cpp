@@ -1,5 +1,6 @@
 #include "project/Rebuilder.h"
 
+#include "ai/AiMessageFile.h"
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiMessagePaths.h"
 #include "ai/AiThreadManifest.h"
@@ -13,6 +14,7 @@
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "git/RepoLocks.h"
+#include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "platform/Fs.h"
 #include "platform/Tx.h"
@@ -166,6 +168,14 @@ Rebuilder::Rebuilder(
       require_ai_thread_manifests_(require_ai_thread_manifests) {}
 
 Rebuilder::RebuildStats Rebuilder::rebuild_project(const holder::model::Project& project) {
+  return rebuild_project(project, [] {
+  });
+}
+
+Rebuilder::RebuildStats Rebuilder::rebuild_project(
+    const holder::model::Project& project,
+    const std::function<void()>& also
+) {
   const auto mutex = holder::git::repo_mutex_for(project.root_path);
   std::lock_guard<std::recursive_mutex> lock(*mutex);
   // Settle an interrupted card change before indexing; the journal is removed only
@@ -173,6 +183,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project(const holder::model::Project&
   holder::card::CardMutation::recover_files(*fs_, project.root_path);
   holder::platform::Tx tx(db_);
   auto stats = rebuild_project_in_transaction(project);
+  also();
   tx.commit();
   holder::card::CardMutation::finish_recovery(*fs_, project.root_path);
   return stats;
@@ -236,6 +247,8 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       "DELETE FROM storage_locations WHERE project_id = ?;",
       project.project_id
   );
+
+  holder::identity::rebuild_identities(db_, fs, project);
 
   holder::card::CardRepo card_repo(db_);
   holder::card::LinkRepo link_repo(db_);
@@ -539,9 +552,9 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   std::unordered_map<std::string, std::pair<long long, long long>> thread_times;
   std::vector<MessageRecord> records;
   auto rebuild_message_file = [&](const std::filesystem::path& path, bool is_trash) {
-    const std::string raw = fs.read_file(path);
-    const auto parsed = holder::core::parse_ai_message_file(decode_blob_for_project(project, raw));
-    if (raw.rfind("---\n", 0) == 0 && !parsed.has_front_matter) {
+    const auto text = holder::ai::decode_ai_message_file(project, fs.read_file(path));
+    const auto parsed = holder::core::parse_ai_message_file(text);
+    if (text.rfind("---\n", 0) == 0 && !parsed.has_front_matter) {
       throw std::runtime_error("invalid ai message front matter");
     }
     holder::model::AiMessage message = parsed.message;

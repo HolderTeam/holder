@@ -424,7 +424,7 @@ TEST_CASE("Session prepare_request classifies links reads as background lane", "
   REQUIRE(prepared->lane == holder::api::Session::RequestLane::Background);
 }
 
-TEST_CASE("Session prepare_request classifies history reads as background lane", "[session]") {
+TEST_CASE("Session prepare_request classifies history reads as foreground lane", "[session]") {
   for (const auto& path :
        {"/projects/project-123/history", "/projects/project-123/history/cards/card-123"}) {
     SocketPair pair;
@@ -438,12 +438,15 @@ TEST_CASE("Session prepare_request classifies history reads as background lane",
     auto prepared = holder::api::Session::prepare_request(std::move(pair.server));
     REQUIRE(prepared.has_value());
     REQUIRE(prepared->path == path);
-    REQUIRE(prepared->lane == holder::api::Session::RequestLane::Background);
+    REQUIRE(prepared->lane == holder::api::Session::RequestLane::Foreground);
   }
 }
 
-TEST_CASE("Session prepare_request classifies forced sync as background lane", "[session]") {
-  for (const auto* action : {"pull", "sync"}) {
+TEST_CASE(
+    "Session prepare_request classifies Git's network calls as background lane",
+    "[session]"
+) {
+  for (const auto* action : {"pull", "push", "sync", "sync-if-due", "test-remote"}) {
     SocketPair pair;
     const std::string req = "POST /projects/project-123/git/" + std::string(action) +
                             " HTTP/1.1\r\n"

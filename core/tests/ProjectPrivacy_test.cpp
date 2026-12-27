@@ -131,6 +131,39 @@ TEST_CASE("Privacy safety check accepts HolderPriv1 envelope blobs", "[privacy]"
   REQUIRE_NOTHROW(holder::privacy::assert_encryption_push_safe(root.string()));
 }
 
+TEST_CASE("Privacy safety check ignores what a file manager leaves", "[privacy]") {
+  const auto root = make_temp_dir_local();
+  for (const auto* name : {".DS_Store", "._a.md", "Thumbs.db", "desktop.ini"})
+    write_file(root / "ai_messages" / "ab" / name, "x");
+  CHECK(holder::privacy::run_encryption_safety_check(root.string()).ok);
+  write_file(root / "ai_messages" / "ab" / "a.md", "x");
+  CHECK_FALSE(holder::privacy::run_encryption_safety_check(root.string()).ok);
+}
+
+TEST_CASE("Both privacy checks cover every folder of private records", "[privacy]") {
+  const std::string folder = GENERATE(
+      "cards",
+      "resources",
+      "locations",
+      "identities",
+      "claims",
+      "ai_messages",
+      "trash/ai_messages"
+  );
+  INFO(folder);
+  const auto root = make_temp_dir_local();
+  const auto path = folder + "/ab/file";
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  repo.write_file(path, "readable");
+  repo.stage_path(path);
+  CHECK_FALSE(holder::privacy::run_encryption_safety_check(root.string()).ok);
+  CHECK_THROWS_AS(
+      holder::privacy::assert_encryption_index_paths_safe(root.string(), {path}),
+      holder::privacy::PrivacyError
+  );
+}
+
 TEST_CASE("Privacy safety check covers Resource and Location manifests", "[privacy]") {
   const auto root = make_temp_dir_local();
   write_file(root / "resources" / "ab" / "resource.json", "{\"resource\":{}}\n");

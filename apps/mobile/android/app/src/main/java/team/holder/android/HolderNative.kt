@@ -20,6 +20,11 @@ import team.holder.android.contract.CardReferenceResolveDataStatus
 import team.holder.android.contract.CardReferenceResolveRequest
 import team.holder.android.contract.CardReferenceResolveRequestScope
 import team.holder.android.contract.CardUpdate
+import team.holder.android.contract.CardVersionToKeep
+import team.holder.android.contract.MergeTextRequest
+import team.holder.android.contract.Text
+import team.holder.android.editor.CardText
+import team.holder.android.editor.StoredCard
 import team.holder.android.contract.Cards
 import team.holder.android.contract.Change
 import team.holder.android.contract.ConflictComparison
@@ -442,6 +447,9 @@ fun conflictCopyBaseTitle(copyTitle: String): String =
 /** See [HolderNative.conflictCopiesArrived]. */
 data class ConflictCopiesArrived(val projectId: String, val count: Int)
 
+/** See [HolderNative.cardVersionsKept]. */
+data class CardVersionsKept(val projectId: String, val copyCardId: String)
+
 data class GitSyncStatus(
     val lastPushAt: Long?,
     val lastPullAt: Long?,
@@ -599,6 +607,15 @@ object HolderNative {
     /** A pull (foreground or background) kept both devices' versions of some cards as
      * conflict copies to review. MainActivity offers to review them while Holder is open. */
     val conflictCopiesArrived: SharedFlow<ConflictCopiesArrived> = conflictCopyArrivals.asSharedFlow()
+
+    private val keptVersions = MutableSharedFlow<CardVersionsKept>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Saving a card clashed with a change made elsewhere, so both versions were kept. MainActivity
+     * offers to compare them. */
+    val cardVersionsKept: SharedFlow<CardVersionsKept> = keptVersions.asSharedFlow()
 
     internal fun notifyConflictCopiesArrived(projectId: String, count: Int) {
         conflictCopyArrivals.tryEmit(ConflictCopiesArrived(projectId, count))
@@ -977,6 +994,10 @@ object HolderNative {
     fun getCardContent(projectId: String, cardId: String): String =
         readLane.call { Cards.getCard(it, projectId, cardId) }.content
 
+    /** One live card's text, and which state of the card it is. */
+    fun getStoredCard(projectId: String, cardId: String): StoredCard =
+        storedCard(readLane.call { Cards.getCard(it, projectId, cardId) })
+
     /** Resolves a [[wikilink]]-style reference (a card id, an unambiguous id prefix, or a
      * case-sensitive exact title) the same way holder-daemon/holderctl do. scope defaults
      * to 0 (live cards only), matching holder::model::CardScope::Live. */
@@ -1045,16 +1066,41 @@ object HolderNative {
     )
 
     fun createCard(projectId: String, title: String, content: String, parentCardId: String? = null): HolderCard =
-        fromContractCard(saveLane.call {
+        fromContractCard(createContractCard(projectId, title, content, parentCardId))
+
+    fun createStoredCard(projectId: String, title: String, content: String, parentCardId: String?): StoredCard =
+        storedCard(createContractCard(projectId, title, content, parentCardId))
+
+    private fun createContractCard(projectId: String, title: String, content: String, parentCardId: String?): Card =
+        saveLane.call {
             Cards.createCard(it, projectId, NewCard(title = title, content = content, parentCardId = parentCardId))
+        }
+
+    /** Saves text written from [baseRevision], merged with any change made to the card since; a
+     * ConflictException if they clash. An empty title keeps the card's current one. */
+    fun updateCard(projectId: String, cardId: String, text: CardText, baseRevision: String): StoredCard =
+        storedCard(saveLane.call {
+            Cards.updateCard(
+                it, projectId, cardId,
+                CardUpdate(title = text.title.ifEmpty { null }, content = text.content, baseRevision = baseRevision),
+            )
         })
 
-    /** Saves the editor's title and content. An empty title keeps the card's current one, as the
-     * editor sends an empty title when the user has not given one. */
-    fun updateCard(projectId: String, cardId: String, title: String, content: String): HolderCard =
-        fromContractCard(saveLane.call {
-            Cards.updateCard(it, projectId, cardId, CardUpdate(title = title.ifEmpty { null }, content = content, overwrite = true))
-        })
+    /** Saves [text] and keeps the version it replaces as a conflict copy, which [cardVersionsKept] reports. */
+    fun keepBothCardVersions(projectId: String, cardId: String, text: CardText, replacedRevision: String): StoredCard {
+        val kept = saveLane.call {
+            Cards.keepBothCardVersions(
+                it, projectId, cardId,
+                CardVersionToKeep(replacedRevision, title = text.title.ifEmpty { null }, content = text.content),
+            )
+        }
+        kept.copyCard?.let { keptVersions.tryEmit(CardVersionsKept(projectId, it.cardId)) }
+        return storedCard(kept.card)
+    }
+
+    /** Two edits of one text, merged line by line; null if they clash. */
+    fun mergeText(base: String, mine: String, theirs: String): String? =
+        Text.mergeText(MergeTextRequest(base, mine, theirs)).text
 
     /** Resolves and applies a placement intent to cardId within
      * projectId, via holder-core's CardPlacementResolver (see that class for the full
@@ -2073,6 +2119,9 @@ object HolderNative {
         card.cardId, card.projectId, card.title, card.parentCardId,
         card.createdAt, card.updatedAt, card.sortKey, card.deletedAt,
     )
+
+    private fun storedCard(card: Card) =
+        StoredCard(card.cardId, CardText(card.title, card.content), card.revision, card.updatedAt)
 
     private fun fromContractCard(card: Card) = HolderCard(
         card.cardId, card.projectId, card.title, card.parentCardId,

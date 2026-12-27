@@ -123,6 +123,7 @@ import team.holder.android.HolderProject
 import team.holder.android.HolderSettings
 import team.holder.android.editor.EditorRecoveryStore
 import team.holder.android.editor.HolderCardWriter
+import team.holder.android.editor.RecoveryReplay
 import team.holder.android.titleFromFirstLine
 import team.holder.android.ui.markdown.CompactWritingBar
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
@@ -274,6 +275,7 @@ fun StartScreen(
                 onDone = ::boxDone,
                 projectId = boxProjectId,
                 cardId = card.cardId,
+                initialRevision = card.revision,
                 onDeleted = { boxDone(null) },
                 onCardCreated = { id ->
                     scope.launch(Dispatchers.Main.immediate) { HolderSettings.setStartCard(context, boxProjectId, id) }
@@ -607,7 +609,13 @@ private fun BoxActions(editor: CardEditor) {
 }
 
 /** What the box opens with: the card being written, or nothing yet ([NEW]). */
-private data class BoxCard(val projectId: String?, val cardId: String?, val title: String, val content: String) {
+private data class BoxCard(
+    val projectId: String?,
+    val cardId: String?,
+    val title: String,
+    val content: String,
+    val revision: String = "",
+) {
     companion object {
         val NEW = BoxCard(null, null, "", "")
     }
@@ -623,7 +631,7 @@ private suspend fun loadBoxCard(context: Context, draftProjectId: String?): BoxC
                 ?: projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME }
                 ?: projects.firstOrNull()
             project?.let {
-                it.projectId to HolderCardWriter.create(it.projectId, titleFromFirstLine(oldDraft).ifBlank { "Untitled" }, oldDraft, null)
+                it.projectId to HolderCardWriter.create(it.projectId, titleFromFirstLine(oldDraft).ifBlank { "Untitled" }, oldDraft, null).cardId
             }
         }.getOrNull()
         if (created != null) {
@@ -637,19 +645,15 @@ private suspend fun loadBoxCard(context: Context, draftProjectId: String?): BoxC
         HolderSettings.setStartCard(context, null, null)
         return BoxCard.NEW
     }
-    var title = card.title
-    var content = runCatching { HolderNative.getCardContent(projectId, cardId) }.getOrElse { return BoxCard.NEW }
+    var stored = runCatching { HolderNative.getStoredCard(projectId, cardId) }.getOrElse { return BoxCard.NEW }
     // Typing the last save didn't get to (the process ended first) goes in now, as the
     // cold-start replay would, so the box never opens on older text and saves over it.
     EditorRecoveryStore.forContext(context).read(EditorRecoveryStore.keyFor(projectId, cardId))?.let { copy ->
-        if (!copy.textSaved && copy.content != content) {
-            runCatching { HolderCardWriter.update(projectId, cardId, copy.title, copy.content) }.onSuccess {
-                title = copy.title
-                content = copy.content
-            }
+        if (!copy.textSaved && copy.content != stored.text.content) {
+            runCatching { RecoveryReplay.saveDraft(HolderCardWriter, copy, stored) }.onSuccess { stored = it }
         }
     }
-    return BoxCard(projectId, cardId, title, content)
+    return BoxCard(projectId, cardId, stored.text.title, stored.text.content, stored.revision)
 }
 
 private const val STRIP_KEY = "start:strip"

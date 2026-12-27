@@ -366,6 +366,8 @@ from .project_storage_location import ProjectStorageLocation
 from .project_storage_location_response import ProjectStorageLocationResponse
 from .project_update import ProjectUpdate
 from .pull_changes import PullChanges
+from .pull_clash import PullClash
+from .pull_clash_side import PullClashSide
 from .pull_phase import PullPhase
 from .pull_phase_status import PullPhaseStatus
 from .push_options import PushOptions
@@ -827,6 +829,8 @@ __all__ = (
     "ProjectStorageLocationResponse",
     "ProjectUpdate",
     "PullChanges",
+    "PullClash",
+    "PullClashSide",
     "PullPhase",
     "PullPhaseStatus",
     "PushOptions",

@@ -568,6 +568,38 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("Database rebuild commits the whole schema before restoring data", "[db][rebuild]") {
+  const auto dir = make_temp_dir();
+  holder::platform::DatabaseRebuildRequest request;
+  request.database_path = dir / "holder.db";
+  request.dry_run = true;
+  // A deferred reference spanning the schema detects an intermediate commit without a timer.
+  request.schema_sql =
+      "CREATE TABLE parent(id INTEGER PRIMARY KEY);"
+      "CREATE TABLE child(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);"
+      "INSERT INTO child VALUES(1);" +
+      schema_sql();
+  bool restored = false;
+  request.hooks.restore_before_projects = [&](holder::platform::Db& rebuilt) {
+    CHECK(sqlite3_get_autocommit(rebuilt.handle()) != 0);
+    restored = true;
+  };
+
+  SECTION("The last statement satisfies the reference") {
+    request.schema_sql += "\nINSERT INTO parent VALUES(1);";
+    holder::platform::rebuild_database_projection(request);
+    CHECK(restored);
+  }
+  SECTION("A failed commit stops before the restore hooks") {
+    REQUIRE_THROWS_WITH(
+        holder::platform::rebuild_database_projection(request),
+        Catch::Matchers::ContainsSubstring("FOREIGN KEY constraint failed")
+    );
+    CHECK_FALSE(restored);
+  }
+  CHECK_FALSE(std::filesystem::exists(dir / "holder.db.rebuild.tmp"));
+}
+
 TEST_CASE("Database rebuild rejects unsafe inputs before replacing the database", "[db][rebuild]") {
   const auto dir = make_temp_dir();
   holder::platform::DatabaseRebuildRequest request;

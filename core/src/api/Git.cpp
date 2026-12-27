@@ -1,5 +1,6 @@
 // The contract's Git sync operations (contract/interface/git.py). The generated glue checks their
 // arguments first; these do the work.
+#include "ai/AiMessageFile.h"
 #include "api/Contract.h"
 
 #include "api/CardAccess.h"
@@ -149,13 +150,34 @@ RemoteTestResultStatus probe_status(holder::git::RemoteProbeStatus status) {
   return RemoteTestResultStatus::UnknownError;
 }
 
+PullClashKind clash_kind(const std::string& name) {
+  if (name == "card") return PullClashKind::Card;
+  if (name == "resource") return PullClashKind::Resource;
+  if (name == "location") return PullClashKind::Location;
+  if (name == "ai_data") return PullClashKind::AiData;
+  if (name == "project_settings") return PullClashKind::ProjectSettings;
+  return PullClashKind::Unknown;
+}
+
 PullChanges convert_pull_changes(const holder::model::PullChanges& changes) {
+  std::vector<PullClash> clashes;
+  for (const auto& clash : changes.clashes) {
+    clashes.push_back(
+        {clash_kind(clash.kind),
+         clash.path,
+         clash.label,
+         clash.field,
+         clash.kept_this_device ? PullClashKept::ThisDevice : PullClashKept::AnotherDevice,
+         clash.dropped_text}
+    );
+  }
   return {
       changes.merged_card_ids,
       changes.kept_out_of_trash_card_ids,
       changes.restored_from_trash_card_ids,
       changes.conflict_copy_ids,
-      changes.hidden_cards_repaired
+      changes.hidden_cards_repaired,
+      std::move(clashes)
   };
 }
 
@@ -243,13 +265,16 @@ SyncResult run(
   const auto project = find(context, project_id);
   // An encrypted project with plaintext in it is refused before any Git work. The sync operation
   // checks again before it pushes, and would only record a failure.
-  if (push && project.privacy_mode == "encrypted_git")
-    holder::privacy::assert_encryption_push_safe(project.root_path);
   std::optional<holder::git::RealGitOps> own;
+  auto& git = git_for(context, own);
+  if (push && project.privacy_mode == "encrypted_git") {
+    holder::ai::encrypt_plain_ai_messages(git, project);
+    holder::privacy::assert_encryption_push_safe(project.root_path);
+  }
   const auto result = holder::sync::run_project_sync(
       context.db,
       &context.fts,
-      git_for(context, own),
+      git,
       project_id,
       {.pull = pull,
        .push = push,
@@ -317,16 +342,19 @@ RemoteTestResult test_remote(
 ) {
   std::optional<holder::git::RealGitOps> own;
   auto& git = git_for(context, own);
-  auto operation = git.lock_operation(find(context, project_id).root_path);
-  // Read again under the lock, so the remote is the one stored now.
+  // Only the address is needed, so the project isn't locked while a server is slow to answer.
+  const auto project = find(context, project_id);
   const auto remote_url = request.remote_url ? request.remote_url
-                                             : nonempty(find(context, project_id).git_remote_url);
+                                             : nonempty(project.git_remote_url);
   holder::git::RemoteProbeResult probe{
       holder::git::RemoteProbeStatus::RemoteUnset,
       false,
       "The project has no Git remote." // LCOV_EXCL_LINE - GCC cleanup-only counter
   };
-  if (remote_url) probe = git.probe_remote_url(*remote_url);
+  if (remote_url) {
+    const auto adapter = git.lock_adapter();
+    probe = git.probe_remote_url(*remote_url);
+  }
   return {
       project_id,
       probe_status(probe.status),

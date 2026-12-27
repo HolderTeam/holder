@@ -11,6 +11,7 @@
 #include "card/LinkRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/RepoLocks.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 #include "privacy/ProjectPrivacy.h"
@@ -29,7 +30,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <future>
 #include <iterator>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -154,6 +159,38 @@ class FileGit final : public holder::git::GitOps {
   std::vector<std::string> staged;
   std::vector<std::string> commits;
   bool fail_writes = false;
+};
+
+// Runs the test's hooks at the slow moments of a real store.
+class WhileStoringProvider final : public holder::resource::StorageProvider {
+ public:
+  explicit WhileStoringProvider(holder::resource::StorageProvider& storage)
+      : storage_(storage) {}
+  void put(
+      const std::string& key,
+      const std::filesystem::path& file,
+      long long size,
+      const std::string& sha256
+  ) override {
+    if (while_storing) while_storing();
+    storage_.put(key, file, size, sha256);
+  }
+  void get(const std::string& key, const std::filesystem::path& file) override {
+    storage_.get(key, file);
+  }
+  bool exists(const std::string& key) override { return storage_.exists(key); }
+  void remove(const std::string& key) override {
+    if (while_removing) while_removing();
+    removed.push_back(key);
+    storage_.remove(key);
+  }
+
+  std::function<void()> while_storing;
+  std::function<void()> while_removing;
+  std::vector<std::string> removed;
+
+ private:
+  holder::resource::StorageProvider& storage_;
 };
 
 class InvisibleAfterPutProvider final : public holder::resource::StorageProvider {
@@ -865,6 +902,153 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
       importer.import_file(request, provider),
       Catch::Matchers::ContainsSubstring("placement refers to unknown location location-")
   );
+}
+
+// What happens in the project while a file is on its way to storage.
+TEST_CASE("Asset import leaves its project free while the file is stored", "[asset]") {
+  const auto dir = temp_dir("import-unlocked");
+  const auto project_root = dir / "project";
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+
+  holder::model::Project project;
+  project.project_id = "project-1234";
+  project.name = "Project";
+  project.root_path = project_root.string();
+  project.privacy_mode = "plain";
+  project.created_at = 1;
+  project.updated_at = 1;
+  holder::project::ProjectRepo(db).create(project);
+
+  holder::model::Card card;
+  card.card_id = "card-1234";
+  card.project_id = project.project_id;
+  card.title = "Boiler";
+  card.rel_path = holder::core::card_rel_path(card.card_id);
+  card.sort_key = 1;
+  card.created_at = 1;
+  card.updated_at = 1;
+  holder::card::CardRepo(db).create(card);
+  const auto card_text = holder::core::render_card_front_matter(card, {}, {}, {}) + "Body\n";
+  std::filesystem::create_directories((project_root / card.rel_path).parent_path());
+  write_binary(project_root / card.rel_path, card_text);
+
+  holder::model::Location location;
+  location.location_id = "location-1234";
+  location.project_id = project.project_id;
+  location.name = "Local Assets";
+  location.provider = "local_directory";
+  location.configuration = {{"prefix", ""}};
+  location.created_at = 1;
+  location.updated_at = 1;
+  holder::resource::LocationRepo(db).put(location);
+
+  FileGit git;
+  git.open_or_init(project_root);
+  int sequence = 0;
+  holder::resource::AssetImportService importer(
+      db,
+      dir / "staging",
+      [&] {
+        return "generated-" + std::to_string(++sequence) + "-1234";
+      },
+      nullptr,
+      &git
+  );
+  const auto free_to_lock = [&] {
+    return std::async(
+               std::launch::async,
+               [&] {
+                 const auto mutex = holder::git::repo_mutex_for(project_root);
+                 const std::unique_lock<std::recursive_mutex> lock(*mutex, std::try_to_lock);
+                 return lock.owns_lock();
+               }
+    ).get();
+  };
+  holder::resource::LocalDirectoryProvider storage(dir / "objects");
+  WhileStoringProvider provider(storage);
+  holder::resource::AssetImportRequest request;
+  request.project_id = project.project_id;
+  request.card_id = card.card_id;
+  request.location_id = location.location_id;
+  request.source_file = dir / "boiler.jpg";
+  request.now = 100;
+  write_pattern(request.source_file, 5000);
+  const auto card_file = [&] {
+    std::ifstream in(project_root / card.rel_path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+
+  SECTION("the lock is free, and a later save keeps its time") {
+    provider.while_storing = [&] {
+      CHECK(free_to_lock());
+      holder::card::CardRepo(db).touch_updated(card.card_id, 200);
+      // Another project's work through the same adapter.
+      git.open_or_init(dir / "other");
+    };
+    const auto result = importer.import_file(request, provider);
+    CHECK(result.link_created);
+    CHECK(holder::card::CardRepo(db).get(card.card_id)->updated_at == 200);
+    CHECK(holder::core::parse_card_file(card_file()).links.size() == 1);
+    CHECK_FALSE(std::filesystem::exists(dir / "other" / card.rel_path));
+  }
+
+  SECTION("the same file attached meanwhile is used, and this upload removed") {
+    std::optional<holder::resource::AssetImportResult> other;
+    provider.while_storing = [&] {
+      other = importer.import_file(request, storage);
+    };
+    provider.while_removing = [&] {
+      CHECK(free_to_lock());
+    };
+    const auto result = importer.import_file(request, provider);
+    REQUIRE(other.has_value());
+    CHECK(result.resource_id == other->resource_id);
+    CHECK(result.asset_id == other->asset_id);
+    CHECK(result.duplicate_reused);
+    CHECK_FALSE(result.link_created);
+    CHECK(git.commits.size() == 1);
+    REQUIRE(provider.removed.size() == 1);
+    CHECK_FALSE(storage.exists(provider.removed.front()));
+  }
+
+  SECTION("nothing is attached when what it was for has gone") {
+    std::string message;
+    SECTION("the card is in Trash") {
+      message = "live card not found in project";
+      provider.while_storing = [&] {
+        db.exec("UPDATE cards SET deleted_at = 50 WHERE card_id = 'card-1234';");
+      };
+    }
+    SECTION("the storage location was removed") {
+      message = "storage location not found in project";
+      provider.while_storing = [&] {
+        db.exec("DELETE FROM storage_locations WHERE location_id = 'location-1234';");
+      };
+    }
+    SECTION("the project was removed") {
+      message = "project not found: project-1234";
+      provider.while_storing = [&] {
+        holder::project::ProjectRepo(db).remove(project.project_id);
+      };
+    }
+    SECTION("the project's key changed") {
+      message = "the project changed while the file was being attached";
+      provider.while_storing = [&] {
+        db.exec("UPDATE projects SET privacy_mode = 'encrypted_git', project_key_id = 'new-key';");
+      };
+    }
+    CHECK_THROWS_WITH(
+        importer.import_file(request, provider),
+        Catch::Matchers::ContainsSubstring(message)
+    );
+    CHECK(git.commits.empty());
+    CHECK(card_file() == card_text);
+    REQUIRE(provider.removed.size() == 1);
+    CHECK_FALSE(storage.exists(provider.removed.front()));
+  }
+  CHECK(std::filesystem::is_empty(dir / "staging"));
 }
 
 TEST_CASE("Asset import encrypts durable manifests and card updates", "[asset][privacy]") {

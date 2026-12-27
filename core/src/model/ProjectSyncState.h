@@ -6,6 +6,16 @@
 
 namespace holder::model {
 
+// A change to a project file other than a card that couldn't be combined with the other device's.
+struct PullClash {
+  std::string kind; // A project history object kind, such as "resource".
+  std::string path; // The project file.
+  std::optional<std::string> label; // What people call it, such as a resource's label.
+  std::optional<std::string> field; // The part that clashed; none for the whole file.
+  bool kept_this_device = false; // Whose version was kept.
+  std::optional<std::string> dropped_text; // The version that wasn't, when it is short text.
+};
+
 // What a pull changed on this device to bring two devices' versions of the same cards together.
 struct PullChanges {
   std::vector<std::string> merged_card_ids;
@@ -13,11 +23,12 @@ struct PullChanges {
   std::vector<std::string> restored_from_trash_card_ids;
   std::vector<std::string> conflict_copy_ids;
   int hidden_cards_repaired = 0;
+  std::vector<PullClash> clashes;
 
   bool empty() const {
     return merged_card_ids.empty() && kept_out_of_trash_card_ids.empty() &&
            restored_from_trash_card_ids.empty() && conflict_copy_ids.empty() &&
-           hidden_cards_repaired == 0;
+           hidden_cards_repaired == 0 && clashes.empty();
   }
 };
 

@@ -105,7 +105,7 @@ class TrashCardDialogTest {
                 refreshKey = Unit,
                 focusMode = false,
                 onExitFocusMode = {},
-                onEditRequested = {},
+                onEditRequested = { _, _ -> },
                 onNavigateToCard = { _, _ -> },
                 onNavigateToTag = {},
                 onCardCreated = { _, _, _ -> },
@@ -135,6 +135,7 @@ class TrashCardDialogTest {
                 initialContent = "Body of Parent",
                 projectId = project.projectId,
                 cardId = parent.cardId,
+                initialRevision = HolderNative.getStoredCard(project.projectId, parent.cardId).revision,
                 onDone = {},
                 recoveryStore = EditorRecoveryStore(dataDir.resolve("editor-recovery")),
             )

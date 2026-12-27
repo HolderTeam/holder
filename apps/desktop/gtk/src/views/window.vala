@@ -2361,6 +2361,11 @@ public class MainWindow : Adw.ApplicationWindow {
                 controller.replace_cards(cards);
                 selection_request_controller.request_card(card_selection, card_removed ? null : card_id);
             });
+            yield refresh_project_name(api, project_id);
+            if (refresh != git_refresh_serial || controller.get_api_client() != api ||
+                controller.selected_project_id() != project_id) {
+                return;
+            }
             flowboard_controller.refresh();
             toolbox.refresh_trash();
             if (card_removed) {
@@ -2401,6 +2406,27 @@ public class MainWindow : Adw.ApplicationWindow {
                 controller.selected_project_id() == project_id) {
                 show_error(error_title, e.message);
             }
+        }
+    }
+
+    // A pull can bring a new name for the project. A failure is only logged: the cards are here.
+    private async void refresh_project_name(IHolderApi api, string project_id) {
+        try {
+            var projects = yield api.list_projects();
+            var current = controller.get_current_project();
+            if (controller.get_api_client() != api || controller.selected_project_id() != project_id ||
+                current == null) {
+                return;
+            }
+            var pulled = projects.first_match((project) => project.project_id == project_id);
+            if (pulled == null || pulled.name == ((!) current).name) return;
+            controller.current_project = pulled;
+            with_state_apply(() => {
+                controller.replace_projects(projects);
+                selection_request_controller.request_project(project_selection, project_id);
+            });
+        } catch (Error e) {
+            log_debug_line("PULL_REPORT could not refresh the name of %s: %s".printf(project_id, e.message));
         }
     }
 

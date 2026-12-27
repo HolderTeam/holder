@@ -2054,6 +2054,17 @@ private class WindowPullReportApi : WindowConflictApi, HolderLinux.IProjectSyncS
     // When the last pull finished, 0 for never.
     public int64 pulled_at = 0;
     public bool fail_sync_status;
+    public string? pulled_name = null;
+    public bool fail_projects;
+
+    public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        if (fail_projects) {
+            throw new HolderLinux.ApiError.HTTP("Projects unavailable");
+        }
+        var projects = yield base.list_projects();
+        if (pulled_name != null) projects[0].name = (!) pulled_name;
+        return projects;
+    }
 
     public WindowPullReportApi() {
         var changes = new HolderLinux.GitPullChanges();
@@ -3766,7 +3777,31 @@ private void test_a_background_pull_with_nothing_to_report_still_refreshes_the_c
     f.destroy();
 }
 
+private void test_a_pulled_project_name_reaches_the_window() {
+    var f = new WindowFixture();
+    var api = new WindowPullReportApi();
+    f.api = api;
+    f.open_loaded();
+    var controller = f.window.controller_for_tests;
+    var name = ((!) controller.get_current_project()).name;
+
+    // Not being able to look is only logged.
+    api.fail_projects = true;
+    f.window.workspace_for_tests.toolbox.git_project_pulled("p1");
+    assert(wait_for_condition(() => f.debug_contains("PULL_REPORT could not refresh the name of p1")));
+    assert(((!) controller.get_current_project()).name == name);
+
+    api.fail_projects = false;
+    api.pulled_name = "Shopping";
+    f.window.workspace_for_tests.toolbox.git_project_pulled("p1");
+    assert(wait_for_condition(() => ((!) controller.get_current_project()).name == "Shopping"));
+    av_settle();
+    assert(controller.selected_project_id() == "p1");
+    f.destroy();
+}
+
 internal void register_window_tests() {
+    av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
     av_add_test("/app_views/window/menu_pages", test_the_window_menu_opens_its_pages_and_dialogs);

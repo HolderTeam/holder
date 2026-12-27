@@ -13,10 +13,13 @@
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "sync/CardMerge.h"
+#include "sync/ProjectFileMerge.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -38,6 +41,36 @@ holder::model::IdScheme recovery_manifest_scheme(const holder::model::Project& p
   return durable.id_scheme;
 }
 
+// Makes the project's row say what its files say.
+void apply_pulled_settings(holder::platform::Db& db, const holder::model::Project& project) {
+  if (!holder::project::has_project_manifest(project.root_path)) return;
+  holder::model::Project pulled;
+  try {
+    pulled = holder::project::read_project_manifest(project.root_path);
+  } catch (const std::exception& error) {
+    spdlog::warn(
+        "Pulled project settings can't be read for {}: {}",
+        project.project_id,
+        error.what()
+    );
+    return;
+  }
+  if (pulled.project_id != project.project_id || pulled.privacy_mode != project.privacy_mode ||
+      pulled.project_key_id != project.project_key_id) {
+    spdlog::warn("Pulled project settings don't match project {}", project.project_id);
+    return;
+  }
+  holder::project::ProjectRepo projects(db);
+  const auto row = projects.get(project.project_id);
+  if (!row) return;
+  const auto changed_at = std::max(row->updated_at, pulled.updated_at);
+  if (pulled.name != row->name) projects.update_name(project.project_id, pulled.name, changed_at);
+  if (pulled.git_provider != row->git_provider)
+    projects.update_git_provider(project.project_id, pulled.git_provider, changed_at);
+  if (pulled.id_scheme != row->id_scheme)
+    projects.update_id_scheme(project.project_id, pulled.id_scheme, changed_at);
+}
+
 } // namespace
 
 void reconcile_index_after_pull(
@@ -50,7 +83,9 @@ void reconcile_index_after_pull(
       std::filesystem::exists(root / holder::project::kProjectManifestPath)) {
     (void)recovery_manifest_scheme(project);
   }
-  holder::store::Rebuilder(db, fts).rebuild_project(project);
+  holder::store::Rebuilder(db, fts).rebuild_project(project, [&] {
+    apply_pulled_settings(db, project);
+  });
 }
 
 void check_recovery_remote(holder::git::GitOps& git, const holder::model::Project& project) {
@@ -95,6 +130,19 @@ void complete_recovery_manifest(
   std::filesystem::remove(pending);
 }
 
+static int resolve_card_conflicts(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const holder::model::Project& project,
+    const holder::model::Project& current_project,
+    holder::git::GitOps& git,
+    const holder::git::NonFastForwardPullError& diverged,
+    const holder::git::GitRepo::DivergedMergeResult& merge_result,
+    long long now,
+    int* preserved_count,
+    holder::model::PullChanges* changes
+);
+
 int resolve_pull_conflicts(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -105,10 +153,6 @@ int resolve_pull_conflicts(
     int* preserved_count,
     holder::model::PullChanges* changes
 ) {
-  const auto note = [&](std::vector<std::string> holder::model::PullChanges::*list,
-                        const std::string& card_id) {
-    if (changes != nullptr) (changes->*list).push_back(card_id);
-  };
   const auto current_project = holder::project::ProjectRepo(db).get(project.project_id);
   if (!current_project.has_value()) {
     throw std::runtime_error("project not found: " + project.project_id);
@@ -132,8 +176,55 @@ int resolve_pull_conflicts(
                                              diverged.remote_oid_hex
                                          );
 
+  // The merge above is committed, so the next pull has nothing left to settle: a failure in one
+  // half must not cost this device its changes in the other.
+  int resolved = 0;
+  std::exception_ptr failure;
+  try {
+    resolved = resolve_card_conflicts(
+        db,
+        fts,
+        project,
+        *current_project,
+        git,
+        diverged,
+        merge_result,
+        now,
+        preserved_count,
+        changes
+    );
+  } catch (...) {
+    failure = std::current_exception();
+  }
+  try {
+    merge_project_files(git, project, diverged, merge_result, recovering, changes);
+  } catch (const std::exception& error) {
+    if (!failure) throw;
+    spdlog::error("Project files weren't merged for {}: {}", project.project_id, error.what());
+  }
+  if (failure) std::rethrow_exception(failure);
+  return resolved;
+}
+
+static int resolve_card_conflicts(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const holder::model::Project& project,
+    const holder::model::Project& current_project,
+    holder::git::GitOps& git,
+    const holder::git::NonFastForwardPullError& diverged,
+    const holder::git::GitRepo::DivergedMergeResult& merge_result,
+    long long now,
+    int* preserved_count,
+    holder::model::PullChanges* changes
+) {
+  const auto note = [&](std::vector<std::string> holder::model::PullChanges::*list,
+                        const std::string& card_id) {
+    if (changes != nullptr) (changes->*list).push_back(card_id);
+  };
   const bool encrypted = project.privacy_mode == "encrypted_git" &&
                          project.project_key_id.has_value();
+
   // A version that cannot be read or decrypted is treated as missing: the card keeps today's
   // behaviour instead of being merged.
   const auto read_version = [&](const std::string& commit, const std::string& path
@@ -394,7 +485,7 @@ int resolve_pull_conflicts(
         parsed.card.project_id != project.project_id)
       continue;
 
-    const auto new_card_id = holder::identity::generate_id(current_project->id_scheme);
+    const auto new_card_id = holder::identity::generate_id(current_project.id_scheme);
     if (!copied_card_ids.emplace(parsed.card.card_id, new_card_id).second)
       throw std::runtime_error("duplicate conflicted card ID: " + parsed.card.card_id);
     if (parsed.card.card_id != id)

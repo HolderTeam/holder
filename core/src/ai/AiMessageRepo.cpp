@@ -1,5 +1,6 @@
 #include "ai/AiMessageRepo.h"
 
+#include "ai/AiMessageFile.h"
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiMessagePaths.h"
 #include "git/GitOps.h"
@@ -123,7 +124,7 @@ void AiMessageRepo::append(const holder::model::AiMessage& message) {
 
   const auto front_matter =
       holder::core::render_ai_message_front_matter(message, project_opt->project_id, {});
-  git_->write_file(rel_path, front_matter + message.content);
+  git_->write_file(rel_path, encode_ai_message_file(*project_opt, front_matter + message.content));
 
   static constexpr const char* SQL =
       "INSERT INTO ai_messages(message_id, thread_id, role, source, provider, model, content, "
@@ -216,6 +217,13 @@ void AiMessageRepo::update(const holder::model::AiMessage& message) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
 
+  const std::string rel_path = holder::core::ai_message_rel_path(message.message_id);
+  const auto links = link_repo_.list_outgoing(project_opt->project_id, message.message_id);
+  const auto front_matter =
+      holder::core::render_ai_message_front_matter(message, project_opt->project_id, links);
+  // Before the row changes: a project whose key is missing keeps the message as it was.
+  const auto encoded = encode_ai_message_file(*project_opt, front_matter + message.content);
+
   static constexpr const char* SQL =
       "UPDATE ai_messages SET role = ?, source = ?, provider = ?, model = ?, content = ?, "
       "created_at = ?, prompt_hash = ?, meta_json = ? WHERE message_id = ?;";
@@ -241,11 +249,7 @@ void AiMessageRepo::update(const holder::model::AiMessage& message) {
     throw_sqlite(db_.handle(), "update ai message failed");
   }
 
-  const std::string rel_path = holder::core::ai_message_rel_path(message.message_id);
-  const auto links = link_repo_.list_outgoing(project_opt->project_id, message.message_id);
-  const auto front_matter =
-      holder::core::render_ai_message_front_matter(message, project_opt->project_id, links);
-  git_->write_file(rel_path, front_matter + message.content);
+  git_->write_file(rel_path, encoded);
   git_->stage_path(rel_path);
   git_->commit("Update ai message " + message.message_id);
 }
@@ -510,7 +514,7 @@ void AiMessageRepo::update_links(const std::string& message_id) {
   const auto links = link_repo_.list_outgoing(project_opt->project_id, message_id);
   const auto front_matter =
       holder::core::render_ai_message_front_matter(msg_opt.value(), project_opt->project_id, links);
-  git_->write_file(rel_path, front_matter + msg_opt->content);
+  git_->write_file(rel_path, encode_ai_message_file(*project_opt, front_matter + msg_opt->content));
   git_->stage_path(rel_path);
   git_->commit("Update ai message links " + message_id);
 }

@@ -553,6 +553,40 @@ UPDATE schema_version SET version = 20 WHERE version = 19;
   tx.commit();
 }
 
+void migrate_v20_to_v21(Db& db) {
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE TABLE IF NOT EXISTS identities (
+  project_id   TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  identity_id  TEXT NOT NULL,
+  record_json  TEXT NOT NULL,
+  PRIMARY KEY(project_id, identity_id)
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS claims (
+  project_id    TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+  claim_id      TEXT NOT NULL,
+  subject_type  TEXT NOT NULL,
+  subject_id    TEXT NOT NULL,
+  property      TEXT NOT NULL,
+  target_type   TEXT,
+  target_id     TEXT,
+  name_key      TEXT,
+  record_json   TEXT NOT NULL,
+  PRIMARY KEY(project_id, claim_id)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_claims_subject
+  ON claims(project_id, subject_type, subject_id, property);
+CREATE INDEX IF NOT EXISTS idx_claims_target
+  ON claims(project_id, target_type, target_id, property) WHERE target_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_claims_name
+  ON claims(project_id, name_key, subject_id) WHERE name_key IS NOT NULL;
+UPDATE schema_version SET version = 21 WHERE version = 20;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -702,6 +736,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 19:
       migrate_v19_to_v20(db);
       version = 20;
+      migrated = true;
+      break;
+    case 20:
+      migrate_v20_to_v21(db);
+      version = 21;
       migrated = true;
       break;
     default:

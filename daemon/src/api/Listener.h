@@ -19,6 +19,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -106,8 +107,8 @@ class Listener {
   github::GitHubSharing* github_sharing_;
   std::mutex event_service_mutex_;
   std::shared_ptr<holder::api::support::EventService> events_;
-  holder::git::GitOps* request_git_ops_ = nullptr;
-  std::unique_ptr<holder::git::RealGitOps> owned_git_ops_;
+  // Only when the caller supplied git_ops_; otherwise each worker has its own.
+  holder::git::GitOps* shared_git_ops_ = nullptr;
   std::unique_ptr<holder::core::SerialExecutor> git_executor_;
   std::unique_ptr<holder::git::ExecutorGitOps> executor_git_ops_;
   std::unique_ptr<holder::core::SerialExecutor> ai_runtime_executor_;
@@ -121,6 +122,8 @@ class Listener {
   std::deque<Session::PreparedRequest> foreground_queue_;
   std::deque<Session::PreparedRequest> background_queue_;
   std::deque<Session::PreparedRequest> derived_queue_;
+  std::set<std::string> saving_projects_; // Guarded by lane_queue_mutex_.
+  std::size_t background_running_ = 0; // Guarded by lane_queue_mutex_.
   // Saves being served: with those queued, what derived work gives way to.
   std::atomic<std::size_t> saves_running_{0};
   mutable std::mutex response_queue_mutex_;
@@ -140,11 +143,16 @@ class Listener {
   std::vector<std::thread> io_workers_;
 
   void start_accept_loop();
+  std::unique_ptr<holder::git::GitOps> make_worker_git_ops() const;
   void run_ingress_worker();
   void run_save_worker();
+  // The first save whose project isn't being saved. With lane_queue_mutex_ held.
+  std::deque<Session::PreparedRequest>::iterator next_save();
   void run_derived_worker();
   void run_lane_worker(std::deque<Session::PreparedRequest>& queue, Session::RequestLane lane);
   void run_general_worker();
+  // With lane_queue_mutex_ held.
+  bool can_start_background_work() const;
   void run_writer_worker();
   void close_socket(tcp::socket& socket);
   void shutdown_queued_work();

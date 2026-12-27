@@ -43,6 +43,7 @@ from .project import (
 from .project_git import (
     ProjectGit,
     PullChanges,
+    PullClash,
     PullPhase,
     PushPhase,
     RemoteCheck,
@@ -90,6 +91,7 @@ __all__ = [
     "ProjectIntelligence",
     "Provider",
     "PullChanges",
+    "PullClash",
     "PullPhase",
     "PushPhase",
     "RecoveryResult",

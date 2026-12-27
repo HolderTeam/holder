@@ -616,6 +616,28 @@ jobject to_java_holder_device_request_verdict_decision(JNIEnv* env, int value) {
   return entry;
 }
 
+// PullClashKind, from its C value, which counts from 1.
+jobject to_java_holder_pull_clash_kind(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/PullClashKind");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/PullClashKind;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// PullClashKept, from its C value, which counts from 1.
+jobject to_java_holder_pull_clash_kept(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/PullClashKept");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/PullClashKept;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // ConflictComparisonOriginalEditedOn, from its C value, which counts from 1.
 jobject to_java_holder_conflict_comparison_original_edited_on(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ConflictComparisonOriginalEditedOn");
@@ -826,6 +848,7 @@ jobject to_java_holder_device_request_verdict(JNIEnv* env, const holder_device_r
 jobject to_java_holder_push_permission(JNIEnv* env, const holder_push_permission& value);
 jobject to_java_holder_device_key_description(JNIEnv* env, const holder_device_key_description& value);
 jobject to_java_holder_device_key_owner(JNIEnv* env, const holder_device_key_owner& value);
+jobject to_java_holder_pull_clash(JNIEnv* env, const holder_pull_clash& value);
 jobject to_java_holder_last_pull_changes(JNIEnv* env, const holder_last_pull_changes& value);
 jobject to_java_holder_conflict_copy(JNIEnv* env, const holder_conflict_copy& value);
 jobject to_java_holder_sync_state(JNIEnv* env, const holder_sync_state& value);
@@ -2586,13 +2609,35 @@ jobject to_java_holder_device_key_owner(JNIEnv* env, const holder_device_key_own
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_last_pull_changes(JNIEnv* env, const holder_last_pull_changes& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/LastPullChanges");
+jobject to_java_holder_pull_clash(JNIEnv* env, const holder_pull_clash& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/PullClash");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;IJ)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/PullClashKind;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/PullClashKept;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
   jvalue args[6] = {};
+  args[0].l = locals.add(to_java_holder_pull_clash_kind(env, static_cast<int>(value.kind)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.path));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.label));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.field));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(to_java_holder_pull_clash_kept(env, static_cast<int>(value.kept)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(string(env, value.dropped_text));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_last_pull_changes(JNIEnv* env, const holder_last_pull_changes& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/LastPullChanges");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/util/List;J)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[7] = {};
   args[0].l = locals.add(to_java_list(env, (value.merged_card_ids).items, (value.merged_card_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.kept_out_of_trash_card_ids).items, (value.kept_out_of_trash_card_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
@@ -2602,7 +2647,9 @@ jobject to_java_holder_last_pull_changes(JNIEnv* env, const holder_last_pull_cha
   args[3].l = locals.add(to_java_list(env, (value.conflict_copy_ids).items, (value.conflict_copy_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[4].i = static_cast<jint>(value.hidden_cards_repaired);
-  args[5].j = static_cast<jlong>(value.pulled_at);
+  args[5].l = locals.add(to_java_list(env, (value.clashes).items, (value.clashes).count, [&](const auto& item) -> jobject { return to_java_holder_pull_clash(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].j = static_cast<jlong>(value.pulled_at);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -2741,10 +2788,10 @@ jobject to_java_holder_conflict_resolution_result(JNIEnv* env, const holder_conf
 jobject to_java_holder_pull_changes(JNIEnv* env, const holder_pull_changes& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/PullChanges");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;I)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].l = locals.add(to_java_list(env, (value.merged_card_ids).items, (value.merged_card_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.kept_out_of_trash_card_ids).items, (value.kept_out_of_trash_card_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
@@ -2754,6 +2801,8 @@ jobject to_java_holder_pull_changes(JNIEnv* env, const holder_pull_changes& valu
   args[3].l = locals.add(to_java_list(env, (value.conflict_copy_ids).items, (value.conflict_copy_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[4].i = static_cast<jint>(value.hidden_cards_repaired);
+  args[5].l = locals.add(to_java_list(env, (value.clashes).items, (value.clashes).count, [&](const auto& item) -> jobject { return to_java_holder_pull_clash(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 

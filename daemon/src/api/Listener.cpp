@@ -17,11 +17,14 @@
 #include <boost/beast/http.hpp>
 #include <memory>
 #include <spdlog/spdlog.h>
+#include <sqlite3.h>
 
+#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 
@@ -70,8 +73,11 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // Admission rules:
 // - accepted sockets are dropped when the ingress queue is full
 // - prepared requests receive 503 when their target lane queue is full
-// - reserved save workers consume save_queue only
+// - reserved save workers consume save_queue only, one at a time for each project: its saves run in
+//   the order they came, and a project that is locked holds up no other
 // - general workers consume foreground_queue, then background_queue
+// - background work holds at most background_limit general workers, so the others are always
+//   there for foreground work: a job that has started keeps its worker until it is done
 // - background work never runs on reserved save workers
 // - derived workers consume derived_queue only, at low priority, and derived work in core stops
 //   between pieces while a save is queued or running
@@ -139,8 +145,19 @@ void reject_prepared_request(
   ); // NOLINT(bugprone-unused-return-value)
 }
 
+// The project a card route is in: "/projects/{project_id}/cards...".
+std::string project_of(std::string_view path) {
+  constexpr std::string_view projects = "/projects/";
+  if (path.starts_with(projects)) path.remove_prefix(projects.size());
+  return std::string(path.substr(0, path.find('/')));
+}
+
 struct WorkerContext {
   holder::platform::Db db;
+  // Each worker has its own, as it has its own database connection: one is locked for as long as
+  // it is on the network, and a shared one would make every save wait for a slow sync.
+  std::unique_ptr<holder::git::GitOps> own_git_ops;
+  holder::git::GitOps* git_ops = nullptr;
   std::unique_ptr<holder::index::FtsIndexer> fts;
   std::unique_ptr<holder::card::CardStore> card_store;
   std::unique_ptr<holder::llm::RunnerRegistry> runner_registry;
@@ -151,18 +168,25 @@ WorkerContext make_worker_context(
     holder::index::FtsIndexer* root_fts,
     holder::card::CardStore* root_card_store,
     holder::llm::RunnerRegistry* root_runner_registry,
-    holder::git::GitOps* git_ops,
+    std::unique_ptr<holder::git::GitOps> own_git_ops,
+    holder::git::GitOps* shared_git_ops,
     const holder::core::SerialExecutor* ai_runtime_executor
 ) {
   WorkerContext context;
+  context.own_git_ops = std::move(own_git_ops);
+  context.git_ops = context.own_git_ops ? context.own_git_ops.get() : shared_git_ops;
   context.db.open(root_db.path(), holder::platform::DbOpen::ExistingOnly);
 
   if (root_fts != nullptr) {
     context.fts = std::make_unique<holder::index::FtsIndexer>(context.db);
   }
   if (root_card_store != nullptr) {
-    context.card_store =
-        std::make_unique<holder::card::CardStore>(context.db, context.fts.get(), nullptr, git_ops);
+    context.card_store = std::make_unique<holder::card::CardStore>(
+        context.db,
+        context.fts.get(),
+        nullptr,
+        context.git_ops
+    );
   }
 
   holder::llm::RunnerClient* auto_local_client = nullptr;
@@ -275,33 +299,23 @@ Listener::BoundInfo Listener::start() {
 void Listener::run(const holder::core::SignalHandler& signals) {
   stop_requested_.store(false);
   ioc_.restart();
-  owned_git_ops_.reset();
   git_executor_.reset();
   executor_git_ops_.reset();
   ai_runtime_executor_.reset();
-  request_git_ops_ = git_ops_;
+  shared_git_ops_ = nullptr;
 
-  if (card_store_ != nullptr || request_git_ops_ != nullptr) {
-    if (request_git_ops_ == nullptr) {
-      owned_git_ops_ = std::make_unique<holder::git::RealGitOps>();
-      if (github_sharing_)
-        owned_git_ops_->set_credential_provider(holder::github::sign_in_credentials(
-            github_sharing_->sign_in,
-            std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
-        ));
-      request_git_ops_ = owned_git_ops_.get();
-    }
+  if (git_ops_ != nullptr) {
+    // An adapter the caller supplied is the only one there is, so the workers take turns with it.
     git_executor_ = std::make_unique<holder::core::SerialExecutor>("request-git", 16);
-    executor_git_ops_ =
-        std::make_unique<holder::git::ExecutorGitOps>(*request_git_ops_, *git_executor_);
-    request_git_ops_ = executor_git_ops_.get();
+    executor_git_ops_ = std::make_unique<holder::git::ExecutorGitOps>(*git_ops_, *git_executor_);
+    shared_git_ops_ = executor_git_ops_.get();
   }
   if (runner_registry_ != nullptr) {
     ai_runtime_executor_ = std::make_unique<holder::core::SerialExecutor>("request-ai-runtime", 16);
   }
 
   std::shared_ptr<holder::extraction::PdfExtractionWorker> pdf_extractions;
-  if (secret_store_ && request_git_ops_) {
+  if (secret_store_ && (card_store_ != nullptr || git_ops_ != nullptr)) {
     try {
       pdf_extractions = std::make_shared<holder::extraction::PdfExtractionWorker>(
           db_.path(),
@@ -458,8 +472,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     }
   }
 
-  // Import jobs outlive their initiating HTTP request but borrow the Listener's serialized Git
-  // adapter. Join them before that adapter can be destroyed.
+  // Import jobs outlive the HTTP request that started them.
   holder::api::wait_for_asset_import_jobs();
 
   if (events_) events_->streams()->poll_workers().join();
@@ -705,6 +718,23 @@ void Listener::run_ingress_worker() {
   }
 }
 
+std::unique_ptr<holder::git::GitOps> Listener::make_worker_git_ops() const {
+  if (git_ops_ != nullptr || card_store_ == nullptr) return nullptr;
+  auto git_ops = std::make_unique<holder::git::RealGitOps>();
+  if (github_sharing_)
+    git_ops->set_credential_provider(holder::github::sign_in_credentials(
+        github_sharing_->sign_in,
+        std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
+    ));
+  return git_ops;
+}
+
+std::deque<Session::PreparedRequest>::iterator Listener::next_save() {
+  return std::ranges::find_if(save_queue_, [this](const auto& prepared) {
+    return !saving_projects_.contains(project_of(prepared.path));
+  });
+}
+
 void Listener::run_save_worker() { run_lane_worker(save_queue_, Session::RequestLane::Save); }
 
 void Listener::run_derived_worker() {
@@ -722,27 +752,42 @@ void Listener::run_lane_worker(
       fts_,
       card_store_,
       runner_registry_,
-      request_git_ops_,
+      make_worker_git_ops(),
+      shared_git_ops_,
       ai_runtime_executor_.get()
   );
 
+  const bool saves = lane == Session::RequestLane::Save;
+  // Saves in other projects write to the same database. Waiting out a very large one is better than
+  // giving up on somebody's work.
+  if (saves) sqlite3_busy_timeout(context.db.handle(), 60'000);
+  const auto next = [&]() {
+    return saves ? next_save() : queue.begin();
+  };
+
   while (true) {
     Session::PreparedRequest prepared{tcp::socket(ioc_), {}, {}, "", "", lane};
+    std::string saving_project;
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
-      lane_queue_cv_.wait(lock, [this, &queue]() {
-        return stop_requested_.load() || !queue.empty();
+      lane_queue_cv_.wait(lock, [this, &queue, &next]() {
+        return stop_requested_.load() || next() != queue.end();
       });
-      if (queue.empty()) {
+      const auto chosen = next();
+      if (chosen == queue.end()) {
         if (stop_requested_.load()) {
           return;
         }
         continue; // LCOV_EXCL_LINE
       }
-      prepared = std::move(queue.front());
-      queue.pop_front();
+      prepared = std::move(*chosen);
+      queue.erase(chosen);
       // Counted before the queue lock is released, so a save is never neither queued nor running.
-      if (lane == Session::RequestLane::Save) saves_running_.fetch_add(1);
+      if (saves) {
+        saves_running_.fetch_add(1);
+        saving_project = project_of(prepared.path);
+        saving_projects_.insert(saving_project);
+      }
     }
 
     // Executing the request is work: keep the daemon from going idle until it is done.
@@ -757,7 +802,7 @@ void Listener::run_lane_worker(
         context.card_store.get(),
         context.fts.get(),
         secret_store_,
-        request_git_ops_,
+        context.git_ops,
         context.runner_registry.get(),
         events_.get(),
         mcp_access_,
@@ -766,7 +811,14 @@ void Listener::run_lane_worker(
         github_sharing_
     );
     auto response = session.execute();
-    if (lane == Session::RequestLane::Save) saves_running_.fetch_sub(1);
+    if (saves) {
+      saves_running_.fetch_sub(1);
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        saving_projects_.erase(saving_project);
+      }
+      lane_queue_cv_.notify_all();
+    }
     if (response.has_value()) {
       if (stop_requested_.load()) {
         close_socket(response->socket); // LCOV_EXCL_LINE
@@ -781,13 +833,24 @@ void Listener::run_lane_worker(
   }
 }
 
+bool Listener::can_start_background_work() const {
+  // At least one, or a listener with a single general worker would never do any.
+  const auto free_for_foreground = concurrency_.general_workers > 1 ? 1U : 0U;
+  const auto limit = std::max<std::size_t>(
+      1,
+      std::min(concurrency_.background_limit, concurrency_.general_workers - free_for_foreground)
+  );
+  return !background_queue_.empty() && background_running_ < limit;
+}
+
 void Listener::run_general_worker() {
   auto context = make_worker_context(
       db_,
       fts_,
       card_store_,
       runner_registry_,
-      request_git_ops_,
+      make_worker_git_ops(),
+      shared_git_ops_,
       ai_runtime_executor_.get()
   );
 
@@ -797,9 +860,9 @@ void Listener::run_general_worker() {
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
       lane_queue_cv_.wait(lock, [this]() {
-        return stop_requested_.load() || !foreground_queue_.empty() || !background_queue_.empty();
+        return stop_requested_.load() || !foreground_queue_.empty() || can_start_background_work();
       });
-      if (foreground_queue_.empty() && background_queue_.empty()) {
+      if (foreground_queue_.empty() && !can_start_background_work()) {
         if (stop_requested_.load()) {
           return;
         }
@@ -812,8 +875,19 @@ void Listener::run_general_worker() {
       } else {
         prepared = std::move(background_queue_.front());
         background_queue_.pop_front();
+        ++background_running_;
       }
     }
+
+    // Counted under the queue's lock, so another worker sees the place as soon as it is free.
+    const std::shared_ptr<void> background_place(nullptr, [this, lane = prepared.lane](void*) {
+      if (lane != Session::RequestLane::Background) return;
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        --background_running_;
+      }
+      lane_queue_cv_.notify_all();
+    });
 
     // Executing the request (including a streaming AI run) is work.
     const auto activity_scope = holder::core::activity().begin();
@@ -840,7 +914,7 @@ void Listener::run_general_worker() {
         context.card_store.get(),
         context.fts.get(),
         secret_store_,
-        request_git_ops_,
+        context.git_ops,
         context.runner_registry.get(),
         events_.get(),
         mcp_access_,

@@ -108,6 +108,18 @@ std::set<std::string> table_columns(sqlite3* db, const std::string& table_name) 
 // Stored as JSON: it is a notice for this device, read and written whole.
 std::string encode_last_pull_changes(const holder::model::LastPullChanges& last) {
   const auto& c = last.changes;
+  auto clashes = nlohmann::json::array();
+  for (const auto& clash : c.clashes) {
+    nlohmann::json item = {
+        {"kind", clash.kind},
+        {"path", clash.path},
+        {"kept_this_device", clash.kept_this_device},
+    };
+    if (clash.label) item["label"] = *clash.label;
+    if (clash.field) item["field"] = *clash.field;
+    if (clash.dropped_text) item["dropped_text"] = *clash.dropped_text;
+    clashes.push_back(std::move(item));
+  }
   return nlohmann::json{
       {"pulled_at", last.pulled_at},
       {"merged_card_ids", c.merged_card_ids},
@@ -115,6 +127,7 @@ std::string encode_last_pull_changes(const holder::model::LastPullChanges& last)
       {"restored_from_trash_card_ids", c.restored_from_trash_card_ids},
       {"conflict_copy_ids", c.conflict_copy_ids},
       {"hidden_cards_repaired", c.hidden_cards_repaired},
+      {"clashes", std::move(clashes)},
   }
       .dump();
 }
@@ -136,6 +149,19 @@ std::optional<holder::model::LastPullChanges> decode_last_pull_changes(
         json.value("restored_from_trash_card_ids", std::vector<std::string>{});
     c.conflict_copy_ids = json.value("conflict_copy_ids", std::vector<std::string>{});
     c.hidden_cards_repaired = json.value("hidden_cards_repaired", 0);
+    const auto optional_text = [](const nlohmann::json& item, const char* key) {
+      return item.contains(key) ? std::optional(item.at(key).get<std::string>()) : std::nullopt;
+    };
+    for (const auto& item : json.value("clashes", nlohmann::json::array())) {
+      c.clashes.push_back(
+          {item.at("kind").get<std::string>(),
+           item.at("path").get<std::string>(),
+           optional_text(item, "label"),
+           optional_text(item, "field"),
+           item.at("kept_this_device").get<bool>(),
+           optional_text(item, "dropped_text")}
+      );
+    }
     return last;
   } catch (const std::exception&) {
     return std::nullopt;

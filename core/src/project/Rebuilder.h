@@ -6,6 +6,7 @@
 #include "platform/Fs.h"
 
 #include <cstddef>
+#include <functional>
 
 namespace holder::store {
 
@@ -33,6 +34,11 @@ class Rebuilder {
   };
 
   RebuildStats rebuild_project(const holder::model::Project& project);
+  // [also] runs in the same transaction, so its changes appear with the rebuilt index.
+  RebuildStats rebuild_project(
+      const holder::model::Project& project,
+      const std::function<void()>& also
+  );
   // Reuse a caller-owned transaction when registration and reconstruction must
   // succeed together. Requires an active transaction; does not commit it.
   RebuildStats rebuild_project_in_transaction(const holder::model::Project& project);

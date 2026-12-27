@@ -74,7 +74,7 @@ class CodeBlockEditTest {
                         refreshKey = Unit,
                         focusMode = false,
                         onExitFocusMode = {},
-                        onEditRequested = { editOffset = it },
+                        onEditRequested = { _, offset -> editOffset = offset },
                         onNavigateToCard = { _, _ -> },
                         onNavigateToTag = {},
                         onCardCreated = { _, _, _ -> },
