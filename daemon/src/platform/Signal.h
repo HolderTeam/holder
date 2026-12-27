@@ -22,6 +22,11 @@ class SignalHandler {
   bool installed_ = false;
 };
 
+// Without this, writing to a connection the other side has closed kills the process: libgit2 does
+// that when a Git server hangs up. The write fails instead. Programs started from here aren't
+// affected.
+void survive_broken_pipes() noexcept;
+
 const char* signal_name(int signum) noexcept;
 
 } // namespace holder::core

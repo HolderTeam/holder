@@ -29,7 +29,7 @@ target_include_directories(holder_generated_dispatch_tests PRIVATE
 )
 target_link_libraries(holder_generated_dispatch_tests PRIVATE nlohmann_json::nlohmann_json)
 if(TARGET Catch2::Catch2)
-  target_sources(holder_generated_dispatch_tests PRIVATE catch_main.cpp)
+  target_sources(holder_generated_dispatch_tests PRIVATE catch_main.cpp ../src/platform/Signal.cpp)
   target_link_libraries(holder_generated_dispatch_tests PRIVATE Catch2::Catch2)
 else()
   target_link_libraries(holder_generated_dispatch_tests PRIVATE Catch2::Catch2WithMain)
