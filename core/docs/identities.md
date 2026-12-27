@@ -85,6 +85,37 @@ same transaction as the rest of the project. References to unavailable objects
 survive reconstruction. A bad record or missing key aborts the rebuild and
 leaves the previous projection and the source files available for recovery.
 
+## Syncing two devices
+
+Suppose a laptop records that Alice was at a conference in Bristol and a phone
+records Birmingham. Each claim has its own file, so a pull keeps both claims,
+their dates and their sources. A correction also has its own ID. If the other
+device withdraws the original, the correction still points at that withdrawn
+claim. People created independently keep distinct IDs even if their names match.
+
+When both devices changed the same file, Core compares the decoded records with
+their common version. Reformatting JSON or encrypting it again makes no change
+to the record. The rules for competing edits are the same in plain and encrypted
+projects.
+
+| Concurrent changes | Result |
+| --- | --- |
+| Different preferred names, including clearing a preference | The remote choice stands. All name claims remain available. The pull reports a clash on `preferred_name_claim_id`. |
+| The same assertion with different withdrawal flags | The claim stays withdrawn. Repeating a withdrawal adds no claim. |
+| Incompatible changes to the contents of one claim by another writer | The remote record stays intact. A whole-file clash points to the path, and the local version remains in Git history. |
+
+For a preference clash, look in `pull.changes.clashes` or the device's
+`last_pull_changes`. The path identifies the person. The `dropped_text` field
+holds the local claim ID, or null if this device cleared the choice. Read the
+person again and use `set_preferred_name` with the current `expected_claim_id`
+to restore the local choice if the claim is still available. The notice contains
+no name or assertion text. The existing history kind for these paths is `unknown`.
+
+If a damaged record prevents indexing, the pull fails and the sync skips its
+push. The checkout may already have advanced. Repair the damaged file and pull
+again to rebuild the index. Device settings and private associations between
+projects stay outside the shared identity and claim records.
+
 ## Working with people from a script
 
 With a local daemon running, use a **disposable project** for this example.

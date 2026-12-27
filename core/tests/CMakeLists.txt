@@ -220,6 +220,7 @@ add_executable(holder_core_tests
   TagExtractor_test.cpp
   TagRepo_test.cpp
   IdentityStore_test.cpp
+  IdentitySync_test.cpp
   Uuid_test.cpp
 )
 
