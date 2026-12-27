@@ -18,6 +18,14 @@ std::array<unsigned char, 32> load_project_key_bytes(
     const std::string& project_key_id
 );
 
+// A project's key as text. Only for Home, which keeps it encrypted.
+std::string export_project_key(const std::string& project_id, const std::string& project_key_id);
+void import_project_key(
+    const std::string& project_id,
+    const std::string& project_key_id,
+    const std::string& key
+);
+
 struct RecoveryTokenMetadata {
   std::string project_id;
   std::string project_key_id;

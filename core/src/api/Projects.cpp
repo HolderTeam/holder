@@ -315,7 +315,9 @@ Project get_project(holder_context& context, std::string project_id) {
 
 Project create_project(holder_context& context, const NewProject& project) {
   return with_contract_errors([&] {
-    return create(context, project);
+    const auto created = create(context, project);
+    holder::capi::settle_project_list(context);
+    return created;
   });
 }
 
@@ -325,7 +327,9 @@ Project update_project(
     const ProjectUpdate& request
 ) {
   return with_contract_errors([&] {
-    return update(context, project_id, request);
+    const auto updated = update(context, project_id, request);
+    holder::capi::settle_project_list(context);
+    return updated;
   });
 }
 

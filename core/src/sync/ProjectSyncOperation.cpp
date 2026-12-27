@@ -5,6 +5,8 @@
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "git/RepoSyncMetrics.h"
+#include "home/Home.h"
+#include "home/ProjectList.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
@@ -268,6 +270,10 @@ ProjectSyncResult run_project_sync(
       refresh_activity_best_effort(db, project, request.now);
     });
   }
+
+  // Home may have brought news of other projects. What this device adds goes with the push below.
+  if (result.pull.status == PullPhaseStatus::Succeeded && holder::home::is_home(project))
+    holder::home::settle_project_list(db, git, request.now);
 
   if (request.push && (!request.pull || result.pull.status == PullPhaseStatus::Succeeded ||
                        allow_push_after_pull_failure)) {

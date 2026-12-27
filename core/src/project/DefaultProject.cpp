@@ -3,6 +3,7 @@
 #include "api/Contract.h"
 #include "card/CardStore.h"
 #include "home/Home.h"
+#include "home/ProjectList.h"
 #include "identity/Uuid.h"
 #include "model/Card.h"
 #include "project/ProjectRepo.h"
@@ -48,6 +49,7 @@ std::optional<holder::model::Project> ensure_default_project(
   auto& used_git = git != nullptr ? *git : own_git;
   if (!repo.list().empty()) {
     holder::home::settle_home(db, used_git);
+    holder::home::settle_project_list(db, used_git, now_epoch_seconds());
     return std::nullopt;
   }
 

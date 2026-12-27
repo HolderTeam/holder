@@ -309,6 +309,21 @@ std::array<unsigned char, 32> load_project_key_bytes(
   return holder::privacy::key_from_base64(load_key_material(project_id, project_key_id));
 }
 
+std::string export_project_key(const std::string& project_id, const std::string& project_key_id) {
+  auto key = load_key_material(project_id, project_key_id);
+  (void)holder::privacy::key_from_base64(key);
+  return key;
+}
+
+void import_project_key(
+    const std::string& project_id,
+    const std::string& project_key_id,
+    const std::string& key
+) {
+  (void)holder::privacy::key_from_base64(key);
+  store_key_material(project_id, project_key_id, key);
+}
+
 void ensure_encrypted_git_setup(
     holder::git::GitOps& git,
     const std::string& root_path,

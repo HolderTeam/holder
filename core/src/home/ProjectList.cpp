@@ -1,0 +1,267 @@
+#include "home/ProjectList.h"
+
+#include "git/RemoteAddress.h"
+#include "home/Home.h"
+#include "platform/Fs.h"
+#include "privacy/ProjectPrivacy.h"
+#include "project/ProjectManifest.h"
+#include "project/ProjectPaths.h"
+#include "project/ProjectRepo.h"
+#include "project/ProjectSyncRepo.h"
+
+#include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
+namespace holder::home {
+namespace {
+
+namespace fs = std::filesystem;
+using holder::model::Project;
+using nlohmann::json;
+
+// One field for each key, so that merging two devices' records never drops one.
+constexpr const char* kKeyField = "key:";
+
+std::optional<std::string> text(const json& body, const std::string& field) {
+  const auto value = body.find(field);
+  if (value == body.end() || !value->is_string()) return std::nullopt;
+  auto found = value->get<std::string>();
+  return found.empty() ? std::nullopt : std::make_optional(std::move(found));
+}
+
+bool encrypted(const Project& project) { return project.privacy_mode == "encrypted_git"; }
+
+std::optional<std::string> address_of(const Project& project) {
+  if (!project.git_remote_url || project.git_remote_url->empty()) return std::nullopt;
+  return holder::git::remote_for_sharing(project.git_remote_url);
+}
+
+bool same_address(const std::optional<std::string>& a, const std::optional<std::string>& b) {
+  if (!a || !b) return a.has_value() == b.has_value();
+  return holder::git::same_repository(*a, *b);
+}
+
+class ProjectList {
+ public:
+  ProjectList(
+      holder::platform::Db& db,
+      holder::git::GitOps& git,
+      const Project& home,
+      long long now
+  )
+      : db_(db),
+        repo_(db),
+        git_(git),
+        home_(home),
+        now_(now),
+        seen_path_(fs::path(home.root_path) / kSeenProjectsPath) {}
+
+  ProjectListChanges settle() {
+    read_seen();
+    auto listed = list_home_records(home_, kProjectRecords);
+    std::map<std::string, json> records;
+    for (auto& record : listed.records)
+      records.emplace(record.id, std::move(record.body));
+
+    for (const auto& project : repo_.list()) {
+      // Never a Home, not even another device's. One that can't be read may hold a key.
+      if (is_any_home(project) || std::ranges::binary_search(listed.unreadable, project.project_id))
+        continue;
+      const auto record = records.find(project.project_id);
+      attempt(project.project_id, [&] {
+        settle_one(project, record == records.end() ? json::object() : record->second);
+      });
+    }
+    for (const auto& [id, body] : records) {
+      // Seen before and gone now: it was taken off this device.
+      if (repo_.get(id) || seen_.contains(id) || id == home_.project_id) continue;
+      attempt(id, [&] {
+        open_here(id, body);
+      });
+    }
+    return changes_;
+  }
+
+ private:
+  template <class Body> void attempt(const std::string& id, const Body& body) {
+    try {
+      body();
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't bring project {} into line with Home yet: {}", id, error.what());
+    }
+  }
+
+  void read_seen() {
+    std::ifstream input(seen_path_, std::ios::binary);
+    if (!input) return;
+    const std::string raw{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    auto body = json::parse(raw, nullptr, false);
+    if (body.is_object()) seen_ = std::move(body);
+  }
+
+  // After the change it describes. Interrupted between the two, the next run finds them the same.
+  // What is here, not what is listed: a name changed on another device arrives with the project.
+  void saw(
+      const std::string& id,
+      const std::string& name,
+      const std::optional<std::string>& address
+  ) {
+    json now = {{"name", name}};
+    if (address) now["git_remote_url"] = *address;
+    if (seen_.value(id, json()) == now) return;
+    seen_[id] = std::move(now);
+    holder::core::RealFs().write_file(seen_path_, seen_.dump(2) + '\n');
+  }
+
+  void settle_one(const Project& project, json record) {
+    const auto before = record;
+    const auto seen = seen_.value(project.project_id, json::object());
+    // Without what was last seen, only what the list lacks is news.
+    const auto listed_name = text(record, "name");
+    if (!listed_name || (seen.contains("name") && json(project.name) != seen["name"]))
+      record["name"] = project.name;
+
+    auto here = address_of(project);
+    const auto listed = text(record, "git_remote_url");
+    const auto last = text(seen, "git_remote_url");
+    bool settled = true;
+    if (here && !same_address(here, listed)) {
+      if (!listed || (seen.contains("name") && !same_address(here, last))) {
+        record["git_remote_url"] = *here;
+      } else if (seen.contains("name")) {
+        follow(project, *listed);
+        here = listed;
+      } else {
+        // This device had the project before it had the list. Either address may be the right one.
+        spdlog::warn("Home lists another address for project {}", project.project_id);
+        settled = false;
+      }
+    }
+
+    record["project_id"] = project.project_id;
+    record["privacy_mode"] = project.privacy_mode;
+    record["id_scheme"] = holder::model::to_string(project.id_scheme);
+    if (project.git_provider && !record.contains("git_provider"))
+      record["git_provider"] = *project.git_provider;
+    if (encrypted(project)) {
+      if (!project.project_key_id || project.project_key_id->empty())
+        throw std::runtime_error("it has no key yet");
+      const auto field = kKeyField + *project.project_key_id;
+      if (!record.contains(field))
+        record[field] =
+            holder::privacy::export_project_key(project.project_id, *project.project_key_id);
+      if (!record.contains("project_key_id")) record["project_key_id"] = *project.project_key_id;
+    }
+    if (record != before) {
+      record["updated_at"] = now_;
+      put_home_record(git_, home_, kProjectRecords, project.project_id, record);
+      ++changes_.recorded;
+    }
+    if (settled) saw(project.project_id, project.name, here);
+  }
+
+  // Another device moved the project to a new address.
+  void follow(const Project& project, const std::string& address) {
+    auto operation = git_.lock_operation(project.root_path);
+    const auto current = repo_.get(project.project_id);
+    if (!current || current->git_remote_url != project.git_remote_url)
+      throw std::runtime_error("its address is being changed");
+    git_.open_for_writing(project.root_path);
+    git_.set_remote("origin", address);
+    repo_.update_git_remote(project.project_id, address, now_);
+    // What was recorded about the old address isn't true of the new one.
+    holder::project::ProjectSyncRepo(db_).forget_remote(project.project_id, now_);
+    ++changes_.moved;
+  }
+
+  void open_here(const std::string& id, const json& record) {
+    const auto address = text(record, "git_remote_url");
+    // It was never synced, so its cards are only on the device that has it.
+    if (!address) return;
+    Project project;
+    project.project_id = id;
+    if (text(record, "project_id") != id) throw std::runtime_error("its record names another one");
+    project.name = text(record, "name").value_or("Recovered Project");
+    project.git_remote_url = address;
+    project.git_provider = text(record, "git_provider");
+    project.privacy_mode = text(record, "privacy_mode").value_or("");
+    if (project.privacy_mode != "encrypted_git" && project.privacy_mode != "plain")
+      throw std::runtime_error("its record has an unknown privacy mode");
+    const auto scheme = holder::model::id_scheme_from_string(text(record, "id_scheme").value_or("")
+    );
+    if (!scheme) throw std::runtime_error("its record has an unknown ID scheme");
+    project.id_scheme = *scheme;
+    project.created_at = project.updated_at = now_;
+    if (encrypted(project)) {
+      project.project_key_id = text(record, "project_key_id");
+      const auto key = project.project_key_id ? text(record, kKeyField + *project.project_key_id)
+                                              : std::nullopt;
+      if (!key) throw std::runtime_error("its record has no key");
+      holder::privacy::import_project_key(id, *project.project_key_id, *key);
+    }
+    // Beside Home, which is where this device keeps its projects.
+    project.root_path = holder::core::unique_project_root(
+        fs::path(home_.root_path).parent_path(),
+        holder::core::slugify(project.name),
+        repo_.list()
+    );
+    auto operation = git_.lock_operation(project.root_path);
+    git_.open_or_init(project.root_path);
+    // The mark comes before the project: without it, a commit made here would start a history
+    // unrelated to the one on the server.
+    std::ofstream marker(
+        fs::path(project.root_path) / holder::project::kPendingRecoveryPath,
+        std::ios::app
+    );
+    marker.close();
+    if (!marker) throw std::runtime_error("can't mark it as waiting for its first sync");
+    git_.set_remote("origin", *address);
+    repo_.create(project);
+    ++changes_.opened;
+    saw(id, project.name, address);
+  }
+
+  holder::platform::Db& db_;
+  holder::project::ProjectRepo repo_;
+  holder::git::GitOps& git_;
+  const Project& home_;
+  long long now_;
+  fs::path seen_path_;
+  json seen_ = json::object();
+  ProjectListChanges changes_;
+};
+
+} // namespace
+
+ProjectListChanges settle_project_list(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    long long now
+) {
+  // Two at once would each open the same project.
+  static std::mutex one_at_a_time;
+  const std::lock_guard lock(one_at_a_time);
+  try {
+    const auto projects = holder::project::ProjectRepo(db).list();
+    const auto home = std::ranges::find_if(projects, is_home);
+    if (home == projects.end() ||
+        fs::exists(fs::path(home->root_path) / holder::project::kPendingRecoveryPath))
+      return {};
+    return ProjectList(db, git, *home, now).settle();
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't read Home's list of projects yet: {}", error.what());
+    return {};
+  }
+}
+
+} // namespace holder::home

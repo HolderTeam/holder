@@ -168,6 +168,7 @@ add_executable(holder_core_tests
   Cascade_test.cpp
   DefaultProject_test.cpp
   Home_test.cpp
+  ProjectList_test.cpp
   Db_test.cpp
   FsAdapterFailure_test.cpp
   FtsIndexer_test.cpp
