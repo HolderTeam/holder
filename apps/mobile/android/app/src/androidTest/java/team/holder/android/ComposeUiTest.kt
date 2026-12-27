@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,6 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import team.holder.android.editor.CardText
+import team.holder.android.editor.StoredCard
 import team.holder.android.contract.TrashCardChildren
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.ui.markdown.HolderMarkdownViewer
@@ -166,6 +169,60 @@ class ComposeUiTest {
     }
 
     @Test
+    fun cardEdit_changesMadeElsewhere_appearAroundTheCursor() {
+        val writer = RecordingWriter().apply { mergedInto = "# Original\n\nTheirs\n\nBody typed" }
+
+        composeRule.setContent {
+            CardEditScreen(
+                screenTitle = "Edit card",
+                initialTitle = "Original",
+                initialContent = "# Original\n\nBody",
+                projectId = "p1",
+                cardId = "c1",
+                initialRevision = "r1",
+                onDone = {},
+                writer = writer,
+                recoveryStore = tempRecoveryStore(),
+            )
+        }
+        val body = hasSetTextAction() and androidx.compose.ui.test.hasText("Body", substring = true)
+        composeRule.onNode(body).performTextInput(" typed")
+
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            composeRule.onAllNodes(hasSetTextAction() and androidx.compose.ui.test.hasText("Theirs\n\nBody typed"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // Writing goes on where it was.
+        composeRule.onNode(body).performTextInput("!")
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
+            writer.calls.lastOrNull() == "update c1: # Original\n\nTheirs\n\nBody typed!"
+        }
+        assertEquals(2, writer.calls.size)
+    }
+
+    @Test
+    fun cardEdit_aTitleChangedOnItsOwn_isSaved() {
+        val writer = RecordingWriter()
+
+        composeRule.setContent {
+            CardEditScreen(
+                screenTitle = "Edit card",
+                initialTitle = "Original",
+                initialContent = "Body",
+                projectId = "p1",
+                cardId = "c1",
+                initialRevision = "r1",
+                onDone = {},
+                writer = writer,
+                recoveryStore = tempRecoveryStore(),
+            )
+        }
+        composeRule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Original"))
+            .performTextReplacement("Renamed")
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { writer.titles.lastOrNull() == "Renamed" }
+    }
+
+    @Test
     fun cardEdit_newCardLeftUntouched_createsNothing() {
         val writer = RecordingWriter()
         var doneWith: String? = "not called"
@@ -234,19 +291,31 @@ class ComposeUiTest {
 
     private class RecordingWriter : team.holder.android.editor.CardWriter {
         val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val titles = java.util.Collections.synchronizedList(mutableListOf<String>())
         @Volatile var locked = false
         override suspend fun clearLocks(projectId: String) {
             calls += "clear locks $projectId"
             locked = false
         }
-        override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String {
+        override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): StoredCard {
             calls += "create: $content"
-            return "created-1"
+            return StoredCard("created-1", CardText(title, content), "r1")
         }
-        override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
+        /** What the next update leaves in the card instead of what it was sent, as after a merge. */
+        @Volatile var mergedInto: String? = null
+        override suspend fun read(projectId: String, cardId: String): StoredCard? = null
+        override suspend fun update(projectId: String, cardId: String, text: CardText, baseRevision: String): StoredCard {
             if (locked) throw team.holder.android.contract.RepositoryLockedException("index.lock exists")
-            calls += "update $cardId: $content"
+            calls += "update $cardId: ${text.content}"
+            titles += text.title
+            // As in the core, an empty title leaves the card's own.
+            val stored = CardText(text.title.ifEmpty { "Original" }, mergedInto ?: text.content)
+            mergedInto = null
+            return StoredCard(cardId, stored, "r2")
         }
+        override suspend fun keepBoth(projectId: String, cardId: String, text: CardText, replacedRevision: String) =
+            throw UnsupportedOperationException()
+        override suspend fun merge(base: String, mine: String, theirs: String): String? = null
         override suspend fun addTag(projectId: String, cardId: String, tag: String) {
             calls += "tag $cardId: $tag"
         }

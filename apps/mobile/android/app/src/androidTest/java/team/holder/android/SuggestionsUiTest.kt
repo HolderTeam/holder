@@ -296,7 +296,7 @@ class SuggestionsUiTest {
         composeRule.onAllNodes(hasText("wasps")).assertCountEquals(0)
 
         // As a sync would: the card changes, and the screen refreshes.
-        HolderNative.updateCard(project.projectId, card.cardId, "Heap", "Feeding the worms and the wasps today.")
+        updateCardText(project.projectId, card.cardId, "Heap", "Feeding the worms and the wasps today.")
         composeRule.runOnIdle { refreshKey++ }
         composeRule.waitUntil(suggestionTimeoutMs) {
             composeRule.onAllNodes(hasText("wasps")).fetchSemanticsNodes().isNotEmpty()

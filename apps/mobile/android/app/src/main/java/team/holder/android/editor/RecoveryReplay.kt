@@ -1,7 +1,5 @@
 package team.holder.android.editor
 
-import team.holder.android.contract.NotFoundException
-
 /**
  * Saves every recovery copy left behind by a previous process (issue #447): text typed into the
  * editor that Android took away before the autosave could put it in the card.
@@ -10,41 +8,35 @@ import team.holder.android.contract.NotFoundException
  * state: there the restored editor still holds the same text and saves it itself, and replaying
  * a not-yet-created card's copy as well would create it twice.
  *
- * The replayed text wins over whatever the card holds now, because it's the user's latest
- * typing. The card's previous version stays in its history.
+ * The text is saved as the editor would have, from the state of the card it was written from, so
+ * changes made to the card since are kept.
  */
 object RecoveryReplay {
 
     /** What happened to one copy. [cardId] is where the text now lives, if anywhere. */
     data class Outcome(val key: String, val projectId: String, val cardId: String?, val saved: Boolean)
 
-    /** What [read] returns, or null if the card no longer exists. Any other error means the card is
-     * still there but can't be read now, so its copy is kept rather than saved as a new card. */
-    inline fun contentUnlessGone(read: () -> String): String? =
-        try { read() } catch (_: NotFoundException) { null }
-
     /**
-     * @param currentContent the card's stored content, or null if it no longer exists (deleted
-     *   or trashed), in which case the text is saved as a new card rather than dropped.
+     * Text of a card that no longer exists (deleted or trashed) is saved as a new card rather than
+     * dropped. A card that's there but can't be read now keeps its copy for the next start.
      */
     suspend fun replay(
         store: EditorRecoveryStore,
         writer: CardWriter,
-        currentContent: suspend (projectId: String, cardId: String) -> String?,
     ): List<Outcome> = store.all().map { draft ->
         var copy = draft
         val result = runCatching {
             val existing = draft.cardId
-            val stored = existing?.let { currentContent(draft.projectId, it) }
+            val stored = existing?.let { writer.read(draft.projectId, it) }
             val cardId = when {
                 // Only the tag is missing: whatever the card says now stays, or it's gone.
                 draft.textSaved -> existing.takeIf { stored != null }
                 existing != null && stored != null -> {
-                    if (stored != draft.content) writer.update(draft.projectId, existing, draft.title, draft.content)
+                    if (stored.text.content != draft.content) saveDraft(writer, draft, stored)
                     existing
                 }
                 draft.content.isBlank() && draft.title.isBlank() -> null
-                else -> writer.create(draft.projectId, draft.title, draft.content, draft.parentCardId)
+                else -> writer.create(draft.projectId, draft.title, draft.content, draft.parentCardId).cardId
             }
             if (cardId != null && draft.tag != null) {
                 if (!draft.textSaved) copy = keepOnlyTag(store, draft, cardId)
@@ -61,6 +53,11 @@ object RecoveryReplay {
             Outcome(draft.key, draft.projectId, copy.cardId, saved = false)
         }
     }
+
+    /** Saves a copy's text into its card, which holds [stored] now. */
+    suspend fun saveDraft(writer: CardWriter, draft: EditorRecoveryStore.Draft, stored: StoredCard): StoredCard =
+        CardTextSaver(writer, draft.projectId, stored.cardId, draft.baseRevision ?: stored.revision)
+            .save(CardText(draft.title, draft.content), stored.text.content)
 
     /** Now that the text is in [cardId], keeps the copy only for its tag, where that card's editor
      * looks for it. The old copy is marked first, in case Android stops the app before it's removed.

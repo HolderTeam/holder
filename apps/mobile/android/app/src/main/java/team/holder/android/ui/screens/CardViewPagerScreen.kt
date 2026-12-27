@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import team.holder.android.editor.StoredCard
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -132,11 +133,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * one shared bar outside the draggable content, there's nothing to mis-tap between. [focusMode]
  * is therefore hoisted here too (CardViewScreen only reads it and reports exiting it via Back)
  * and reset per card -- swiping to a different card exits focus mode rather than carrying it
- * along, which reads as the more expected behavior. The current card's content for the Edit
- * button is fetched independently here rather than threaded up out of CardViewScreen, matching
- * the same "small, cheap, redundant local read" pattern already used elsewhere in this codebase
- * (e.g. ConnectionsSummary re-fetching the card list for itself) rather than inventing new
- * state-reporting plumbing.
+ * along, which reads as the more expected behavior.
  *
  * Every style's actual numbers live on [ResolvedSwipeStyle], not here -- so the "Surprise"
  * setting, which rolls a different pre-tuned variant per gesture, is drawn by the same `when`
@@ -164,7 +161,8 @@ fun CardViewPagerScreen(
     refreshKey: Any,
     // cursorOffset is null for every path except tapping a specific spot in the rendered body
     // (see CardViewScreen's onEditRequested and click_to_edit_position.md).
-    onEdit: (cardId: String, title: String, content: String, cursorOffset: Int?) -> Unit,
+    // The text is null for a card just created, which the editor reads for itself.
+    onEdit: (cardId: String, title: String, text: StoredCard?, cursorOffset: Int?) -> Unit,
     onNavigateToCard: (cardId: String, title: String) -> Unit,
     onNavigateToTag: (tag: String) -> Unit,
     onConnectionsClick: (cardId: String) -> Unit,
@@ -371,16 +369,6 @@ fun CardViewPagerScreen(
 
     // Reset per card rather than carried across a swipe -- see the doc comment above.
     var focusMode by remember(currentCard.cardId) { mutableStateOf(false) }
-
-    // Independent of CardViewScreen's own content fetch: just enough to know whether Edit has
-    // something to hand onEdit yet. See the doc comment above for why this is a second small
-    // fetch rather than plumbing CardViewScreen's own loaded state upward.
-    var currentCardContent by remember(currentCard.cardId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(currentCard.cardId, refreshKey) {
-        currentCardContent = runCatching {
-            withContext(Dispatchers.IO) { HolderNative.getCardContent(projectId, currentCard.cardId) }
-        }.getOrNull()
-    }
 
     // Whether the card on screen changed on two devices: it's either the original or the copy
     // of a pair waiting for review. Holds the copy's ID, which is what Compare opens.
@@ -614,10 +602,8 @@ fun CardViewPagerScreen(
                         // Tap a specific spot in the rendered body to edit right there (a real
                         // offset -- see click_to_edit_position.md); gated to the front page for
                         // the same reason as focus mode.
-                        onEditRequested = { cursorOffset ->
-                            if (isFront) {
-                                currentCardContent?.let { onEdit(currentCard.cardId, currentCard.title, it, cursorOffset) }
-                            }
+                        onEditRequested = { text, cursorOffset ->
+                            if (isFront) onEdit(text.cardId, text.text.title, text, cursorOffset)
                         },
                         onNavigateToCard = onNavigateToCard,
                         onNavigateToTag = onNavigateToTag,
@@ -625,7 +611,7 @@ fun CardViewPagerScreen(
                         // to the editor, same target as long-press/the bar's Edit button, rather
                         // than the viewer showing nothing. No tapped position to speak of for a
                         // card that didn't exist a moment ago, so cursorOffset is always null here.
-                        onCardCreated = { cardId, title, content -> onEdit(cardId, title, content, null) },
+                        onCardCreated = { cardId, title, _ -> onEdit(cardId, title, null, null) },
                         onDeleted = onDeleted,
                         onBack = onBack,
                         // The rest are only real on the front page, as for focus mode.

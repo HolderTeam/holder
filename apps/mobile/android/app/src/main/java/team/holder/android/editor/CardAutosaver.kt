@@ -10,14 +10,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.RepositoryLockedException
 import team.holder.android.contract.TrashCardChildren
 
 /** Where the autosaver writes cards. An interface so tests can stand in for libholder. */
 interface CardWriter {
-    /** Creates the card and returns its id. */
-    suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String
-    suspend fun update(projectId: String, cardId: String, title: String, content: String)
+    suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): StoredCard
+    /** The card as it is now; null if there's no such card any more. */
+    suspend fun read(projectId: String, cardId: String): StoredCard?
+    /** Saves text written from [baseRevision], merged with any change made since. A ConflictException
+     * if they clash: nothing is saved then. */
+    suspend fun update(projectId: String, cardId: String, text: CardText, baseRevision: String): StoredCard
+    /** Saves [text] and keeps the version it replaces as a conflict copy. A ConflictException if the
+     * card is no longer at [replacedRevision]. */
+    suspend fun keepBoth(projectId: String, cardId: String, text: CardText, replacedRevision: String): StoredCard
+    /** Two edits of one text, merged line by line; null if they clash. */
+    suspend fun merge(base: String, mine: String, theirs: String): String?
     suspend fun addTag(projectId: String, cardId: String, tag: String)
     suspend fun countChildren(projectId: String, cardId: String): Int
     suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren)
@@ -25,12 +34,21 @@ interface CardWriter {
 }
 
 object HolderCardWriter : CardWriter {
-    override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): String =
-        withContext(Dispatchers.IO) { HolderNative.createCard(projectId, title, content, parentCardId).cardId }
+    override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): StoredCard =
+        withContext(Dispatchers.IO) { HolderNative.createStoredCard(projectId, title, content, parentCardId) }
 
-    override suspend fun update(projectId: String, cardId: String, title: String, content: String) {
-        withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, title, content) }
+    override suspend fun read(projectId: String, cardId: String): StoredCard? = withContext(Dispatchers.IO) {
+        try { HolderNative.getStoredCard(projectId, cardId) } catch (_: NotFoundException) { null }
     }
+
+    override suspend fun update(projectId: String, cardId: String, text: CardText, baseRevision: String): StoredCard =
+        withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, text, baseRevision) }
+
+    override suspend fun keepBoth(projectId: String, cardId: String, text: CardText, replacedRevision: String): StoredCard =
+        withContext(Dispatchers.IO) { HolderNative.keepBothCardVersions(projectId, cardId, text, replacedRevision) }
+
+    override suspend fun merge(base: String, mine: String, theirs: String): String? =
+        withContext(Dispatchers.IO) { HolderNative.mergeText(base, mine, theirs) }
 
     override suspend fun addTag(projectId: String, cardId: String, tag: String) {
         withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) }
@@ -55,7 +73,18 @@ data class EditorSnapshot(
     /** True when the user has typed nothing at all (no title, no body). */
     val blank: Boolean,
     val cursor: Int,
-)
+) {
+    val text get() = CardText(title, content)
+}
+
+/** The editor's fields, for showing changes made elsewhere in them. */
+interface EditorFields {
+    /** What would be saved now. Can be ahead of the last [CardAutosaver.onEdited]. */
+    fun snapshot(): EditorSnapshot
+
+    /** As [LiveText.replace]. */
+    suspend fun replace(expected: CardText, merged: CardText): Boolean
+}
 
 /**
  * Saves the editor's text without the user asking (issue #447), the same two layers as the
@@ -73,6 +102,8 @@ data class EditorSnapshot(
  * hasn't succeeded, and the recovery copy keeps it.
  * Saves never overlap; a change during a save is picked up by a follow-up save. A failed save
  * keeps the recovery copy and retries with backoff.
+ *
+ * A save never replaces a change made elsewhere unseen: see [CardTextSaver].
  */
 class CardAutosaver(
     private val scope: CoroutineScope,
@@ -86,6 +117,11 @@ class CardAutosaver(
     /** The text as it was when the editor opened; equal snapshots aren't saved. */
     initialSaved: EditorSnapshot?,
     newCardTag: String? = null,
+    /** The state of the card the editor's text was written from. An existing card needs it. */
+    initialRevision: String = "",
+    /** Null when nothing is on screen, and the text only comes from [onEdited]. */
+    private val fields: EditorFields? = null,
+    private val onRevision: (String) -> Unit = {},
     private val onCardCreated: (String) -> Unit = {},
     private val onStatus: (Status) -> Unit = {},
     private val autosaveDelayMs: Long = AUTOSAVE_DELAY_MS,
@@ -102,6 +138,19 @@ class CardAutosaver(
     var cardId: String? = initialCardId
         private set
 
+    private var textSaver: CardTextSaver? =
+        initialCardId?.let { CardTextSaver(writer, projectId, it, initialRevision) }
+    private val liveText = object : LiveText {
+        override fun current() = checkNotNull(currentSnapshot()).text
+
+        override suspend fun replace(expected: CardText, merged: CardText): Boolean {
+            if (fields != null) return fields.replace(expected, merged)
+            val now = latest?.takeIf { it.text == expected } ?: return false
+            latest = now.copy(title = merged.title, content = merged.content)
+            return true
+        }
+    }
+
     private val mutex = Mutex()
     private var latest: EditorSnapshot? = null
     private var lastSaved: EditorSnapshot? = initialSaved
@@ -117,6 +166,8 @@ class CardAutosaver(
     private var retryAttempt = 0
     // Set by discardEmpty: the card is gone, so nothing after that may write it again.
     private var discarded = false
+
+    private fun currentSnapshot() = if (latest == null) null else fields?.snapshot() ?: latest
 
     /** Records [snapshot] as what the card already holds, e.g. the text the editor opened with. */
     fun markSaved(snapshot: EditorSnapshot) {
@@ -219,6 +270,7 @@ class CardAutosaver(
                     updatedAt = now(),
                     tag = pendingTag,
                     textSaved = cardId != null && sameText(snap, lastSaved),
+                    baseRevision = textSaver?.revision,
                 ),
             )
         }
@@ -229,7 +281,8 @@ class CardAutosaver(
     // cardId was recorded would make the next save create a second card.
     private suspend fun saveNow(): Boolean = withContext(NonCancellable) { mutex.withLock {
         if (discarded) return@withLock true
-        val snap = latest ?: return@withLock true
+        val snap = currentSnapshot() ?: return@withLock true
+        latest = snap
         val textSaved = sameText(snap, lastSaved)
         if (textSaved && (cardId == null || pendingTag == null)) {
             runCatching { store.remove(recoveryKey) }
@@ -241,8 +294,11 @@ class CardAutosaver(
         if (existing == null && snap.blank) return@withLock true
         val result = runCatching {
             if (existing == null) {
-                val created = writer.create(projectId, snap.title, snap.content, parentCardId)
+                val card = writer.create(projectId, snap.title, snap.content, parentCardId)
+                val created = card.cardId
                 cardId = created
+                textSaver = CardTextSaver(writer, projectId, created, card.revision)
+                onRevision(card.revision)
                 // The copy so far was keyed as a new card; from now on it's keyed by the card.
                 // The old one first learns which card that is: if Android stops the app before it's
                 // removed, the next start must not create the card again.
@@ -254,8 +310,17 @@ class CardAutosaver(
                 runCatching { store.remove(oldKey) }
                 onCardCreated(created)
             } else if (!textSaved) {
-                writer.update(projectId, existing, snap.title, snap.content)
-                lastSaved = snap
+                val saver = checkNotNull(textSaver)
+                val stored = saver.save(snap.text, lastSaved?.content, liveText)
+                onRevision(saver.revision)
+                val now = checkNotNull(currentSnapshot())
+                latest = now
+                lastSaved = when {
+                    stored.text.sameAs(snap.text) -> snap
+                    // All that's on screen came from the card, even if saving would tidy it a little.
+                    saver.showedStored -> now
+                    else -> EditorSnapshot(stored.text.title, stored.text.content, blank = false, cursor = 0)
+                }
             }
             pendingTag?.let { tag ->
                 runCatching { writer.addTag(projectId, checkNotNull(cardId), tag) }
@@ -265,7 +330,7 @@ class CardAutosaver(
         }
         if (result.isSuccess) {
             retryAttempt = 0
-            if (latest == snap) {
+            if (sameText(checkNotNull(latest), lastSaved)) {
                 runCatching { store.remove(recoveryKey) }
                 onStatus(Status.Saved)
             } else {

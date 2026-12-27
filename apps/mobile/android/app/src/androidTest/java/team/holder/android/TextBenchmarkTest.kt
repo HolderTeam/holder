@@ -68,7 +68,7 @@ class TextBenchmarkTest {
         while (counting.isAlive) {
             val started = System.nanoTime()
             val card = cards[random.nextInt(cards.size)]
-            HolderNative.updateCard(project.projectId, card.cardId, card.title, body(random, 1_500))
+            updateCardText(project.projectId, card.cardId, card.title, body(random, 1_500))
             waits += ms(started)
             val searched = System.nanoTime()
             HolderNative.searchCards(project.projectId, WORDS[random.nextInt(WORDS.size)])
@@ -80,7 +80,7 @@ class TextBenchmarkTest {
         report("search while counting", spread(searches, "searches"))
         val quiet = (0 until 20).map {
             val started = System.nanoTime()
-            HolderNative.updateCard(project.projectId, cards[it].cardId, cards[it].title, body(random, 1_500))
+            updateCardText(project.projectId, cards[it].cardId, cards[it].title, body(random, 1_500))
             ms(started)
         }.sorted()
         report("save alone", "median ${quiet[quiet.size / 2]} ms, max ${quiet.last()} ms")
@@ -91,7 +91,7 @@ class TextBenchmarkTest {
         while (!HolderNative.termStatistics(project.projectId, "de", listOf("garden"), patienceMs = 0).complete) reads++
         report("cold count, quiet", "${ms(coldStarted)} ms in ${reads + 1} reads")
         timed("one read, 2 s budget, 1 card pending") {
-            HolderNative.updateCard(project.projectId, cards[0].cardId, cards[0].title, body(random, 1_500))
+            updateCardText(project.projectId, cards[0].cardId, cards[0].title, body(random, 1_500))
             HolderNative.onContract {
                 Search.getTermStatistics(it, TermStatisticsRequest(project.projectId, "de", listOf("garden")))
             }
@@ -149,7 +149,7 @@ class TextBenchmarkTest {
             readWaits += ms(started)
             started = System.nanoTime()
             val saved = cards[random.nextInt(cards.size)]
-            HolderNative.updateCard(project.projectId, saved.cardId, saved.title, body(random, 1_500))
+            updateCardText(project.projectId, saved.cardId, saved.title, body(random, 1_500))
             saveWaits += ms(started)
             Thread.sleep(50)
         }
