@@ -381,6 +381,17 @@ public class MainController : Object, IAiRunContext {
         );
     }
 
+    public async void refresh_ai_cards(string project_id) {
+        var client = api;
+        if (client == null || selected_project_id() != project_id) return;
+        try {
+            var cards = yield client.list_cards(project_id, "recent");
+            if (client == api && selected_project_id() == project_id) replace_cards(cards);
+        } catch (Error e) {
+            error_reported("Could not refresh the card list", e.message);
+        }
+    }
+
     internal async void reload_cards_for_selected_project() {
         yield main_project_flow_controller.reload_cards_for_selected_project();
     }

@@ -721,6 +721,28 @@ struct CardLinkDeleteRequest {
   std::optional<std::optional<std::string>> kind{};
 };
 
+struct AiCardDraft {
+  std::string title{};
+  std::string content{};
+};
+
+struct AiCardDecision {
+  std::string project_id{};
+  std::string thread_id{};
+  std::string action{};
+  std::vector<holder::api::AiCardDraft> cards{};
+};
+
+struct AiCardOutcome {
+  std::string card_id{};
+  std::string status{};
+};
+
+struct AiCardDecisionResponse {
+  bool ok{};
+  std::vector<holder::api::AiCardOutcome> data{};
+};
+
 struct AiRunItem {
   std::string run_id{};
   std::optional<std::optional<std::string>> project_id{};
@@ -762,6 +784,7 @@ struct AiRunCreateRequest {
   std::optional<std::optional<std::string>> thread_id{};
   std::optional<std::optional<nlohmann::json>> context{};
   std::optional<std::optional<std::string>> runner_id{};
+  std::optional<bool> draft_cards{};
 };
 
 struct AiRunEventData {
@@ -1325,6 +1348,14 @@ holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
     holder::index::FtsIndexer* fts,
     std::string message_id,
     holder::api::CardLinkDeleteRequest request
+);
+
+holder::api::AiCardDecisionResponse decide_ai_cards(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string run_id,
+    holder::api::AiCardDecision request
 );
 
 holder::api::AiRunListResponse get_ai_runs(

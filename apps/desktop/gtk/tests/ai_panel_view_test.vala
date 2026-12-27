@@ -740,7 +740,11 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
 }
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
-                                  HolderLinux.IAiProjectAccessApi {
+                                  HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
+    public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
+        assert_not_reached();
+    }
+
     public string? blocked_project = null;
     public bool fail_access = false;
 
@@ -814,6 +818,11 @@ private void test_cloud_notice_and_project_block() {
     var block = (Gtk.CheckButton) label.get_parent();
     var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
     assert(notice.visible && notice.label.contains("relevant card contents"));
+    assert(notice.label.contains("eight recent messages"));
+    var draft = (!) find_button_with_label(panel.widget, "Draft cards");
+    assert(draft.visible && draft.sensitive);
+    int draft_requests = 0;
+    panel.draft_requested.connect(() => { draft_requests++; });
     assert(!panel.cloud_notice_seen && !block.active && send.sensitive);
     int sends = 0;
     panel.send_requested.connect(() => { sends++; });
@@ -823,7 +832,9 @@ private void test_cloud_notice_and_project_block() {
 
     block.active = true;
     settle();
-    assert(api.blocked_project == "work" && !send.sensitive);
+    assert(api.blocked_project == "work" && !send.sensitive && !draft.sensitive);
+    draft.clicked();
+    assert(draft_requests == 0);
     assert(notice.visible && notice.label.contains("unavailable"));
     send.clicked();
     assert(sends == 1);
@@ -839,6 +850,8 @@ private void test_cloud_notice_and_project_block() {
     block.active = false;
     settle();
     assert(api.blocked_project == null && send.sensitive && !notice.visible);
+    draft.clicked();
+    assert(draft_requests == 1 && sends == 1);
 
     api.fail_access = true;
     block.active = true;
@@ -1085,6 +1098,22 @@ private void test_every_page_fits_the_narrowest_panel() {
     int minimum;
     panel.widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
     assert(minimum <= NARROWEST_CONTENT);
+
+    var project = new HolderLinux.Project("p1", LONG_MODEL, "plain", "/tmp", 1, 1);
+    var proposal = new HolderLinux.AiCardProposal("run", project, "thread", LONG_MODEL);
+    var reply = "## %s\nSome text".printf(LONG_MODEL);
+    assert(proposal.read_reply(reply));
+    panel.show_proposal(proposal);
+    settle();
+    assert(find_button_with_label(panel.widget, "Back to conversation") != null);
+    var editor = WeakRef(find_button_with_label(panel.widget, "Create 1 card"));
+    assert(!((!) find_button_with_label(panel.widget, "Draft cards")).visible);
+    check_pages_fit(panel.widget);
+    panel.widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+    assert(minimum <= NARROWEST_CONTENT);
+    panel.set_access_project("p2");
+    assert(find_button_with_label(panel.widget, "Create 1 card") == null);
+    assert(wait_for_condition(() => editor.get() == null));
     window.destroy();
 }
 
@@ -1520,6 +1549,93 @@ private void test_add_german_only_downloads_translation_when_ocr_is_ready() {
     view.set_active(false);
 }
 
+private void collect_review_fields(Gtk.Widget root, Gee.ArrayList<Gtk.Entry> titles,
+                                   Gee.ArrayList<Gtk.CheckButton> checks, Gee.ArrayList<Gtk.TextView> bodies) {
+    if (root is Gtk.Entry) titles.add((Gtk.Entry) root);
+    if (root is Gtk.CheckButton) checks.add((Gtk.CheckButton) root);
+    if (root is Gtk.TextView) bodies.add((Gtk.TextView) root);
+    for (var child = root.get_first_child(); child != null; child = child.get_next_sibling())
+        collect_review_fields(child, titles, checks, bodies);
+}
+
+private void test_confirmed_results_open_only_in_their_project() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var proposal = new HolderLinux.AiCardProposal("r1", project, "t1", "Local");
+    assert(proposal.read_reply("## Seeds\nCarrots"));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_access_project("home");
+    panel.show_proposal(proposal);
+    string opened = "";
+    panel.card_requested.connect((id) => { opened = id; });
+    bool undo_requested = false;
+    panel.card_decision_requested.connect((p, undo) => {
+        assert(p == proposal);
+        if (undo) {
+            undo_requested = true;
+            return;
+        }
+        try {
+            p.decision_body(false);
+            var results = new Json.Array();
+            var row = new Json.Object();
+            row.set_string_member("card_id", "created-id");
+            row.set_string_member("status", "created");
+            results.add_object_element((owned) row);
+            p.receive(results, false);
+            panel.show_proposal(p);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    ((!) find_button_with_label(panel.widget, "Create 1 card")).clicked();
+    var result = (!) find_label_with_prefix(panel.widget, "Open Seeds");
+    var open = (Gtk.Button) result.get_parent();
+    open.clicked();
+    assert(opened == "created-id");
+    ((!) find_button_with_label(panel.widget, "Undo creation")).clicked();
+    assert(undo_requested);
+    opened = "";
+    panel.set_access_project("elsewhere");
+    open.clicked();
+    assert(opened == "");
+}
+
+private void test_editable_review_and_discard() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var proposal = new HolderLinux.AiCardProposal("r1", project, "t1", "Example assistant");
+    assert(proposal.read_reply("## A\nAlpha\n## B\nBeta\n## C\nGamma"));
+    var view = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(view, "New cards in Garden") != null);
+    assert(find_label_with_prefix(view, "Proposed by Example assistant") != null);
+    var titles = new Gee.ArrayList<Gtk.Entry>();
+    var checks = new Gee.ArrayList<Gtk.CheckButton>();
+    var bodies = new Gee.ArrayList<Gtk.TextView>();
+    collect_review_fields(view, titles, checks, bodies);
+    assert(titles.size == 3 && checks.size == 3 && bodies.size == 3);
+    int decisions = 0;
+    view.decision_requested.connect((p, undo) => {
+        assert(p == proposal && !undo);
+        decisions++;
+    });
+    bool discarded = false;
+    view.dismissed.connect((p) => discarded = p == proposal);
+    var create = (!) find_button_with_label(view, "Create 3 cards");
+    titles[0].text = " ";
+    assert(!create.sensitive);
+    titles[0].text = "First";
+    bodies[0].buffer.text = "Edit";
+    bodies[0].buffer.insert_at_cursor("ed", -1);
+    checks[1].active = false;
+    assert(proposal.cards[0].title == "First" && proposal.cards[0].content == "Edited");
+    assert(!proposal.cards[1].included && !titles[1].sensitive);
+    assert(create.sensitive && create.label == "Create 2 cards");
+    assert(decisions == 0);
+    ((!) find_button_with_label(view, "Discard")).clicked();
+    assert(discarded && decisions == 0);
+    create.clicked();
+    assert(decisions == 1);
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -1533,6 +1649,8 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/ai-panel/draft-results", test_confirmed_results_open_only_in_their_project);
+    Test.add_func("/holder/ai-panel/draft-review", test_editable_review_and_discard);
     Test.add_func("/holder/ai-panel/prompt-output-thread-buttons", test_prompt_output_thread_state_and_buttons);
     Test.add_func("/holder/ai-panel/render-status-runners-models", test_render_status_updates_runner_and_model_selection);
     Test.add_func("/holder/ai-panel/nudges-no-context", test_refresh_nudges_without_context_hides_section);

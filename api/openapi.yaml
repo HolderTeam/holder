@@ -1779,6 +1779,47 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/runs/{run_id}/cards:
+    post:
+      summary: Apply or undo a person's reviewed selection without contacting a provider.
+      description: 'The completed draft run identifies one selection on this device. Retrying with identical
+
+        drafts returns the original IDs. Changing the selection after approval is rejected.
+
+        Undo targets only those IDs and skips cards that have changed. This operation is never
+
+        available as an assistant lookup or external MCP tool.'
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema: {type: string, title: Run Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiCardDecision'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiCardDecisionResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/runs/{run_id}/events:
     get:
       summary: Stream run events (SSE)
@@ -9760,6 +9801,62 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: token}
   schemas:
+    AiCardDecision:
+      properties:
+        project_id: {type: string, title: Project Id, description: 'Current project, which must still
+            own the run and thread.'}
+        thread_id: {type: string, title: Thread Id, description: The conversation being reviewed.}
+        action:
+          type: string
+          enum: [create, undo]
+          title: Action
+          description: Create the selected drafts or move unchanged cards from the same creation to Trash.
+        cards:
+          items: {$ref: '#/components/schemas/AiCardDraft'}
+          type: array
+          title: Cards
+          description: One to eight selected drafts in review order. Repeat this exact selection for retries
+            and undo.
+      additionalProperties: false
+      type: object
+      required: [project_id, thread_id, action, cards]
+      title: AiCardDecision
+      description: A local decision on a completed draft run. Only a person reviewing the drafts can submit
+        it.
+    AiCardDecisionResponse:
+      properties:
+        ok: {type: boolean, title: Ok, description: Whether the decision was processed. Check each individual
+            outcome.}
+        data:
+          items: {$ref: '#/components/schemas/AiCardOutcome'}
+          type: array
+          title: Data
+          description: Outcomes in review order.
+      additionalProperties: false
+      type: object
+      required: [ok, data]
+      title: AiCardDecisionResponse
+      description: The result of applying or undoing a reviewed group of cards.
+    AiCardDraft:
+      properties:
+        title: {type: string, title: Title, description: A nonblank single line of up to 512 UTF-8 bytes.}
+        content: {type: string, title: Content, description: 'The reviewed Markdown body, up to 32 KiB.'}
+      additionalProperties: false
+      type: object
+      required: [title, content]
+      title: AiCardDraft
+      description: The exact title and body reviewed by the person creating a root card.
+    AiCardOutcome:
+      properties:
+        card_id: {type: string, title: Card Id, description: 'The created card ID, empty if creation could
+            not be confirmed.'}
+        status: {type: string, title: Status, description: 'created, undone, changed, missing, uncertain
+            or not_created.'}
+      additionalProperties: false
+      type: object
+      required: [card_id, status]
+      title: AiCardOutcome
+      description: One result in the order of the approved selection.
     AiLocalModelConfigData:
       properties:
         fast_model:
@@ -10698,6 +10795,9 @@ components:
           - {type: 'null'}
           title: Runner Id
           description: The local runner to use; defaults to the automatic local runner.
+        draft_cards: {type: boolean, title: Draft Cards, description: Explicitly ask for editable card
+            drafts using up to eight recent messages from this thread. A cloud run shares these messages
+            with the chosen provider. This never creates a card.}
       type: object
       required: [prompt]
       title: AiRunCreateRequest

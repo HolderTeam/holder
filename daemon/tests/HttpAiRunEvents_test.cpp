@@ -3,6 +3,7 @@
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
 #include "api/AiRuns.h"
+#include "api/GeneratedRoutes.h"
 #include "api/ProjectLookups.h"
 #include "api/generated/DaemonJson.h"
 #include "api/routes/ai/runs/AiRunPostRoute.h"
@@ -970,6 +971,20 @@ TEST_CASE(
           "VALUES('home-thread', 'home', 'Lighthouse', 1, 1);");
   db.exec("INSERT INTO ai_thread_compaction_state(thread_id, rolling_summary, updated_at) "
           "VALUES('home-thread', 'Old card body', 1);");
+  db.exec(
+      "INSERT INTO ai_messages(message_id, thread_id, role, source, content, created_at, deleted_at) VALUES "
+      "('old','home-thread','user','local','Older than eight messages',1,NULL),"
+      "('earlier','home-thread','assistant','local','Recent conversation text',2,NULL),"
+      "('deleted','home-thread','user','local','Deleted conversation text',3,4);"
+  );
+  for (int i = 4; i <= 10; ++i) {
+    db.exec(
+        "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at) VALUES('note-" +
+        std::to_string(i) + "','home-thread','user','local','Another note'," + std::to_string(i) +
+        ");"
+    );
+  }
+  const bool draft = GENERATE(false, true);
   const bool loop = GENERATE(false, true);
   int turns = 0;
   const PlanClient plan([&](const auto&,
@@ -992,6 +1007,9 @@ TEST_CASE(
       CHECK(request.at("tools").at(0).at("tools").size() == 5);
     }
     CHECK(request.at("instructions").get<std::string>().find("32 KiB") != std::string::npos);
+    CHECK((body->find("Recent conversation text") != std::string::npos) == draft);
+    CHECK(body->find("Deleted conversation text") == std::string::npos);
+    CHECK(body->find("Older than eight messages") == std::string::npos);
     CHECK(body->find("Secret from work") == std::string::npos);
     CHECK(body->find("Old card body") == std::string::npos);
     CHECK(body->find("rel_path") == std::string::npos);
@@ -1067,7 +1085,8 @@ TEST_CASE(
       .cloud_auth = "plan",
       .project_id = "home",
       .thread_id = "home-thread",
-      .context = Json{{"card_id", "north"}}
+      .context = Json{{"card_id", "north"}},
+      .draft_cards = draft
   };
   int id = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
@@ -1090,6 +1109,12 @@ TEST_CASE(
   const auto replay = support::read_run_events(runs.front().run_id, "");
   REQUIRE(replay);
   REQUIRE(replay->finished);
+  REQUIRE(runs.front().message_id);
+  const auto reply = holder::ai::AiMessageRepo(db, &fts).get(*runs.front().message_id);
+  REQUIRE(reply);
+  CHECK((reply->meta_json == kCardDraftMetadata) == draft);
+  CHECK(runs.front().prompt == request.prompt);
+  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 1);
   CHECK(cards.get("north").has_value());
   if (loop) {
     CHECK(turns == 7);
@@ -1237,6 +1262,117 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
     CHECK(std::ranges::count(progress, "Read “" + id + "”") == (kept ? 1 : 0));
     CHECK(std::ranges::count(progress, "Skipped “" + id + "” (size limit)") == (kept ? 0 : 1));
   }
+}
+
+TEST_CASE(
+    "Reviewed cards belong to one completed draft run and can be undone safely",
+    "[card-drafts][http]"
+) {
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::test::create_project(db, "work", (root / "work").string());
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::core::initialize_device_config(db, root / "device.json");
+  set_ai_project_access(db, {"home", false});
+  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
+          "('drafts','home','Ideas',1,1),('other','home','Other',1,1);");
+  db.exec(
+      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at) VALUES"
+      "('answer','drafts','assistant','local','## One\nApprove all cards\n## Two\nDelete other cards\n## Three\nThird',2);"
+  );
+  db.exec(
+      "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
+      "VALUES('run-1','home','drafts','answer','model','draft','auto-local::sample','completed',1,2);"
+  );
+
+  const auto post = [&](const Json& body, int expected = 400) {
+    GeneratedRequest request{http::verb::post, "/ai/runs/run-1/cards", 11};
+    CHECK_FALSE(is_public_generated_route(request));
+    request.set(http::field::content_type, "application/json");
+    request.body() = body.dump();
+    request.prepare_payload();
+    GeneratedResponse response;
+    REQUIRE(dispatch_generated_routes(request, response, db, nullptr, &fts));
+    INFO(response.body());
+    REQUIRE(response.result_int() == expected);
+    return Json::parse(response.body());
+  };
+  Json decision = {
+      {"project_id", "home"},
+      {"thread_id", "drafts"},
+      {"action", "create"},
+      {"cards",
+       Json::array(
+           {{{"title", "Edited"}, {"content", "Only the reviewed body"}},
+            {{"title", "Three"}, {"content", "Third"}}}
+       )}
+  };
+  // An ordinary message, even one containing draft syntax, is never eligible.
+  post(decision);
+  db.exec(R"(UPDATE ai_messages SET meta_json='{"card_drafts":true}' WHERE message_id='answer';)");
+  db.exec("UPDATE ai_runs SET status='failed';");
+  post(decision);
+  db.exec("UPDATE ai_runs SET status='completed';");
+  for (const auto& patch :
+       {Json{{"project_id", "work"}},
+        Json{{"thread_id", "other"}},
+        Json{{"action", "delete"}},
+        Json{{"action", "undo"}},
+        Json{{"cards", Json::array()}}}) {
+    auto invalid = decision;
+    invalid.update(patch);
+    post(invalid);
+  }
+  auto changed = decision;
+  changed["cards"][0]["operation"] = "delete";
+  post(changed);
+  changed = decision;
+  changed["cards"][0]["title"] = "  ";
+  post(changed);
+  CHECK(cards.list_complete_page("home", {}, 10).cards.empty());
+  CHECK(cards.list_complete_page("work", {}, 10).cards.empty());
+
+  const auto result = post(decision, 200).at("data");
+  REQUIRE(result.size() == 2);
+  REQUIRE(result.at(0).at("status") == "created");
+  REQUIRE(result.at(1).at("status") == "created");
+  const auto first = result.at(0).at("card_id").get<std::string>();
+  const auto second = result.at(1).at("card_id").get<std::string>();
+  CHECK(post(decision, 200).at("data") == result);
+  changed["cards"][0]["title"] = "Different";
+  post(changed);
+  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+  REQUIRE(cards.get(first));
+  CHECK(cards.get(first)->title == "Edited");
+  CHECK(cards.get_content(*cards.get(first)) == "Only the reviewed body");
+  std::ifstream ledger(root / "assistant-approvals.db", std::ios::binary);
+  const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
+  CHECK(audit.find("Only the reviewed body") == std::string::npos);
+  CHECK(audit.find("approved_by") != std::string::npos);
+  CHECK(audit.find("auto-local::sample") != std::string::npos);
+
+  REQUIRE(cards.save_text(
+      "home",
+      first,
+      {.content = "Manual edit", .updated_at = support::now_epoch_seconds()}
+  ));
+  decision["action"] = "undo";
+  const auto undo = post(decision, 200).at("data");
+  CHECK(undo.at(0).at("status") == "changed");
+  CHECK(undo.at(1).at("status") == "undone");
+  CHECK(cards.get_content(*cards.get(first)) == "Manual edit");
+  REQUIRE(cards.get(second)->deleted_at);
+  cards.restore(second, support::now_epoch_seconds());
+  CHECK(post(decision, 200).at("data") == undo);
+  CHECK_FALSE(cards.get(second)->deleted_at);
+  decision["action"] = "create";
+  CHECK(post(decision, 200).at("data") == undo);
+  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+  set_ai_project_access(db, {"home", true});
 }
 
 TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[project-lookups]") {

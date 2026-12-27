@@ -8,11 +8,16 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
                                                    string? context_card_title,
                                                    string? context_card_body,
                                                    string? runner_id = null,
-                                                   string? model = null) {
+                                                   string? model = null,
+                                                   bool draft_cards = false) {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("prompt");
         body.add_string_value(prompt);
+        if (draft_cards) {
+            body.set_member_name("draft_cards");
+            body.add_boolean_value(true);
+        }
         if (project_id != null && project_id.length > 0) {
             body.set_member_name("project_id");
             body.add_string_value(project_id);
@@ -100,7 +105,8 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
                                  string? context_card_body,
                                  AiRunEventHandler on_event,
                                  string? runner_id = null,
-                                 string? model = null) throws Error {
+                                 string? model = null,
+                                 bool draft_cards = false) throws Error {
         var message = new Soup.Message("POST", base_url + "/ai/runs");
         message.request_headers.append("Authorization", "Bearer %s".printf(auth_token));
         message.request_headers.append("Accept", "text/event-stream");
@@ -112,7 +118,8 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
             context_card_title,
             context_card_body,
             runner_id,
-            model
+            model,
+            draft_cards
         );
         message.set_request_body_from_bytes("application/json", new Bytes((uint8[]) body_text.data)); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: ctor/allocator edge branch artifact
 

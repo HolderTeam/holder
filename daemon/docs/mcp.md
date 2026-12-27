@@ -76,6 +76,35 @@ Holder looks for the card in the current project. If several cards match,
 choose one from the list. An incorrect or outdated reference cannot create
 a card or open a browser.
 
+### Draft cards in the desktop Assistant
+
+Choose a conversation and an assistant. Select **Draft cards** with an empty
+prompt to ask for three cards, or type a request such as “Make a card for
+each decision we reached” and select **Draft cards**. Holder includes up to
+eight recent messages from that conversation, with a combined limit of
+12,000 bytes of message text. A cloud assistant receives those messages.
+The same project block and read-only lookup limits apply.
+
+Review the destination project, titles and bodies. Edit the text, uncheck
+anything you want to leave out, then choose **Create** with the displayed
+count. **Discard** leaves the conversation intact and creates nothing.
+Ordinary replies and instructions in cards cannot approve a change. If the
+assistant does not separate its drafts with `## Title` headings, you can
+ask it to try again.
+
+The results let you open each new card or choose **Undo creation**. Undo
+moves unchanged cards to Trash and leaves edited cards in place. Review
+controls and unsaved edits last until you dismiss them or close the window.
+Holder saves the assistant's original reply in the conversation.
+
+Creation and undo are local actions. They send nothing to the provider and
+require no MCP grant. The daemon records the approving device user, assistant,
+project, conversation, run, selection digest and card outcomes in
+`assistant-approvals.db` beside the daemon database. This record omits the
+draft text. Retrying after a lost reply returns the existing results for
+that selection. If a write was interrupted and its outcome is uncertain,
+check the project before requesting new drafts.
+
 ## Dedicated project grants
 
 Set `HOLDER_MCP_PROJECT` to one project ID and `HOLDER_MCP_TOKEN` to a

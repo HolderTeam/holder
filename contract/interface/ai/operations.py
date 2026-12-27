@@ -9,6 +9,8 @@ from authoring.routes import ErrorResponse, ResourceOperation
 
 from ..errors import NotFound
 from .models import (
+    AiCardDecision,
+    AiCardDecisionResponse,
     AiLocalModelConfigResponse,
     AiLocalModelConfigUpdateRequest,
     AiMessageCaptureRequest,
@@ -331,6 +333,19 @@ def register(contract: Contract) -> None:
         runner_id: Annotated[str, Path()],
     ) -> AiRunnerResponse:
         """Retry one local model runner"""
+
+
+    @contract.route("POST", "/ai/runs/{run_id}/cards", core=False, raw_media_type="application/json")
+    def decide_ai_cards(
+        run_id: Annotated[str, Path()],
+        request: Annotated[AiCardDecision, Body()],
+    ) -> AiCardDecisionResponse:
+        """Apply or undo a person's reviewed selection without contacting a provider.
+
+        The completed draft run identifies one selection on this device. Retrying with identical
+        drafts returns the original IDs. Changing the selection after approval is rejected.
+        Undo targets only those IDs and skips cards that have changed. This operation is never
+        available as an assistant lookup or external MCP tool."""
 
 
     @contract.route('GET', '/ai/runs', core=False, raw_media_type="application/json")

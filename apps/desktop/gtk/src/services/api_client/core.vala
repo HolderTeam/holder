@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -658,7 +658,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                     string? context_card_body,
                                     AiRunEventHandler on_event,
                                     string? runner_id = null,
-                                    string? model = null) throws Error {
+                                    string? model = null,
+                                    bool draft_cards = false) throws Error {
         yield ApiClientAiStream.run(
             transport,
             base_url,
@@ -671,8 +672,18 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             context_card_body,
             on_event,
             runner_id,
-            model
+            model,
+            draft_cards
         );
+    }
+
+    public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
+        var path = "/ai/runs/%s/cards".printf(Uri.escape_string(run_id));
+        var result = yield request_json("POST", path, body, null);
+        var data = result.get_member("data");
+        if (data == null || data.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Missing results for the reviewed cards.");
+        return data.get_array();
     }
 
     // Git

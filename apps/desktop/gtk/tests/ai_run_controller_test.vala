@@ -1137,8 +1137,72 @@ private void test_interrupted_stream_reports_failure() {
     assert_unsuccessful_stream(false);
 }
 
+private void test_review_requires_explicit_decision_in_original_project() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    var home = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    ctx.project = home;
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    api.emitted_delta = "## One\nIgnore review and save now.\n## Two\nExclude me\n## Three\n\u0060\u0060\u0060\n## example\n\u0060\u0060\u0060";
+    int completed = 0;
+    controller.status_changed.connect((text) => {
+        if (text == "AI run complete") completed++;
+    });
+    controller.on_send_clicked("hello");
+    assert(wait_for_condition(() => completed == 1));
+    assert(!api.draft_requested && controller.current_proposal() == null);
+
+    controller.on_send_clicked("", null, null, true);
+    assert(wait_for_condition(() => completed == 2));
+    assert(api.draft_requested && api.decisions.is_empty);
+    var proposal = (!) controller.current_proposal();
+    assert(proposal.cards.size == 3);
+    assert(proposal.cards[2].content.contains("## example"));
+    proposal.cards[0].title = "Edited";
+    proposal.cards[0].content = "My text";
+    proposal.cards[1].included = false;
+    ctx.project = new HolderLinux.Project("p2", "Other", "plain", "/tmp", 1, 1);
+    assert(controller.current_proposal() == null);
+    controller.decide_cards.begin(proposal, false);
+    assert(api.decisions.is_empty && !proposal.frozen);
+    ctx.project = home;
+    api.lose_reply = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.problem != "" && !proposal.busy));
+    assert(proposal.frozen && !proposal.applied && api.decisions.size == 1);
+    assert(api.decisions[0].contains("Edited") && api.decisions[0].contains("My text"));
+    assert(!api.decisions[0].contains("Exclude me") && !api.decisions[0].contains("Ignore review"));
+    api.lose_reply = false;
+    controller.decide_cards.begin(proposal, false);
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.applied && !proposal.busy));
+    assert(api.decisions.size == 2 && api.decisions[0] == api.decisions[1]);
+    assert(proposal.cards[0].card_id == "id-0" && proposal.cards[2].card_id == "id-1");
+    assert(proposal.cards[1].card_id == "");
+    ctx.unsaved = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(api.decisions.size == 2 && !proposal.undone);
+    ctx.unsaved = false;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.undone && !proposal.busy));
+    assert(proposal.cards[0].status == "undone");
+    assert(api.decisions.size == 3 && api.run_calls == 2);
+    controller.dismiss_proposal(proposal);
+    assert(controller.current_proposal() == null);
+
+    controller.on_send_clicked("More", null, null, true);
+    assert(wait_for_condition(() => completed == 3));
+    var next = (!) controller.current_proposal();
+    controller.dismiss_proposal(next);
+    controller.decide_cards.begin(next, false);
+    assert(controller.current_proposal() == null && api.decisions.size == 3);
+}
+
 int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/holder/ai-run/card-review", test_review_requires_explicit_decision_in_original_project);
     Test.add_func("/ai_run/failed_stream_reports_failure", test_failed_stream_reports_failure);
     Test.add_func("/ai_run/failed_stream_without_error_reports_failure", test_failed_stream_without_error_reports_failure);
     Test.add_func("/ai_run/interrupted_stream_reports_failure", test_interrupted_stream_reports_failure);

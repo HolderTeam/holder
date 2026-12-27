@@ -45,6 +45,12 @@ class Statement {
   }
 
   void step(int expected) { check(sqlite3_step(stmt_.get()), expected); }
+  bool found() {
+    const int code = sqlite3_step(stmt_.get());
+    if (code == SQLITE_DONE) return false;
+    check(code, SQLITE_ROW);
+    return true;
+  }
 
   std::optional<std::string> text(int index) const {
     const auto* value = sqlite3_column_text(stmt_.get(), index);
@@ -78,7 +84,8 @@ Creation::Creation(
     std::string_view project,
     std::string_view tool,
     std::string_view key,
-    const json& arguments
+    const json& arguments,
+    Mode mode
 )
     : key_(digest(json::array({agent, project, tool, key}))) {
   const auto request = digest(arguments);
@@ -87,7 +94,7 @@ Creation::Creation(
   db_.exec(
       "CREATE TABLE IF NOT EXISTS creations (key TEXT PRIMARY KEY, request TEXT NOT NULL, receipt TEXT)"
   );
-  {
+  if (mode == Mode::Reserve) {
     Statement insert(db_.handle(), "INSERT OR IGNORE INTO creations (key, request) VALUES (?, ?)");
     insert.bind(1, key_);
     insert.bind(2, request);
@@ -97,7 +104,7 @@ Creation::Creation(
 
   Statement lookup(db_.handle(), "SELECT request, receipt FROM creations WHERE key = ?");
   lookup.bind(1, key_);
-  lookup.step(SQLITE_ROW);
+  if (!lookup.found()) throw std::invalid_argument("No approved creation was found.");
   if (lookup.text(0) != request)
     throw std::invalid_argument("The idempotency key was already used with different arguments.");
   const auto receipt = lookup.text(1);
@@ -113,6 +120,13 @@ Creation::Creation(
   previous_ = found == cache.end() ? json{{"receipt", json::parse(*receipt)}} : found->result;
 }
 
+void Creation::checkpoint(const json& receipt) {
+  Statement update(db_.handle(), "UPDATE creations SET receipt = ? WHERE key = ?");
+  update.bind(1, receipt.dump());
+  update.bind(2, key_);
+  update.step(SQLITE_DONE);
+}
+
 void Creation::complete(
     const json& result,
     std::span<const std::string_view> receipt_fields,
@@ -124,10 +138,7 @@ void Creation::complete(
     const std::string key(field);
     receipt[key] = data.at(key);
   }
-  Statement update(db_.handle(), "UPDATE creations SET receipt = ? WHERE key = ?");
-  update.bind(1, receipt.dump());
-  update.bind(2, key_);
-  update.step(SQLITE_DONE);
+  checkpoint(receipt);
 
   if (result.dump().size() <= result_size_limit) {
     const std::lock_guard lock(cache_mutex);

@@ -750,6 +750,22 @@ template <> struct codec<holder::api::CardLinkDeleteRequest> {
   static json encode(const holder::api::CardLinkDeleteRequest& value);
   static holder::api::CardLinkDeleteRequest decode(const json& value);
 };
+template <> struct codec<holder::api::AiCardDraft> {
+  static json encode(const holder::api::AiCardDraft& value);
+  static holder::api::AiCardDraft decode(const json& value);
+};
+template <> struct codec<holder::api::AiCardDecision> {
+  static json encode(const holder::api::AiCardDecision& value);
+  static holder::api::AiCardDecision decode(const json& value);
+};
+template <> struct codec<holder::api::AiCardOutcome> {
+  static json encode(const holder::api::AiCardOutcome& value);
+  static holder::api::AiCardOutcome decode(const json& value);
+};
+template <> struct codec<holder::api::AiCardDecisionResponse> {
+  static json encode(const holder::api::AiCardDecisionResponse& value);
+  static holder::api::AiCardDecisionResponse decode(const json& value);
+};
 template <> struct codec<holder::api::AiRunItem> {
   static json encode(const holder::api::AiRunItem& value);
   static holder::api::AiRunItem decode(const json& value);
@@ -5055,6 +5071,147 @@ inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteReque
   return result;
 }
 
+inline json codec<holder::api::AiCardDraft>::encode(const holder::api::AiCardDraft& value) {
+  json result = json::object();
+  result["title"] = codec<std::string>::encode(value.title);
+  result["content"] = codec<std::string>::encode(value.content);
+  return result;
+}
+inline holder::api::AiCardDraft codec<holder::api::AiCardDraft>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "title" && it.key() != "content")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCardDraft result{};
+  if (!value.contains("title")) throw std::invalid_argument("title must be a string");
+  if (value.contains("title")) {
+    result.title = check_text(
+        decode_field<std::string>(value.at("title"), "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("content")) throw std::invalid_argument("content must be a string");
+  if (value.contains("content")) {
+    result.content = check_text(
+        decode_field<std::string>(value.at("content"), "content"),
+        "content",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiCardDecision>::encode(const holder::api::AiCardDecision& value) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["thread_id"] = codec<std::string>::encode(value.thread_id);
+  result["action"] = codec<std::string>::encode(value.action);
+  result["cards"] = codec<std::vector<holder::api::AiCardDraft>>::encode(value.cards);
+  return result;
+}
+inline holder::api::AiCardDecision codec<holder::api::AiCardDecision>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "thread_id" && it.key() != "action" &&
+        it.key() != "cards")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCardDecision result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("thread_id")) throw std::invalid_argument("thread_id must be a string");
+  if (value.contains("thread_id")) {
+    result.thread_id = check_text(
+        decode_field<std::string>(value.at("thread_id"), "thread_id"),
+        "thread_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("action")) throw std::invalid_argument("action must be a string");
+  if (value.contains("action")) {
+    result.action = check_literal(
+        decode_field<std::string>(value.at("action"), "action"),
+        "action",
+        {"create", "undo"}
+    );
+  }
+  if (!value.contains("cards")) throw std::invalid_argument("cards must be an array");
+  if (value.contains("cards")) {
+    result.cards = decode_field<std::vector<holder::api::AiCardDraft>>(value.at("cards"), "cards");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiCardOutcome>::encode(const holder::api::AiCardOutcome& value) {
+  json result = json::object();
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["status"] = codec<std::string>::encode(value.status);
+  return result;
+}
+inline holder::api::AiCardOutcome codec<holder::api::AiCardOutcome>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_id" && it.key() != "status")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCardOutcome result{};
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_text(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiCardDecisionResponse>::encode(
+    const holder::api::AiCardDecisionResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::AiCardOutcome>>::encode(value.data);
+  return result;
+}
+inline holder::api::AiCardDecisionResponse codec<holder::api::AiCardDecisionResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCardDecisionResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<holder::api::AiCardOutcome>>(value.at("data"), "data");
+  }
+  return result;
+}
+
 inline json codec<holder::api::AiRunItem>::encode(const holder::api::AiRunItem& value) {
   json result = json::object();
   result["run_id"] = codec<std::string>::encode(value.run_id);
@@ -5314,6 +5471,9 @@ inline json codec<holder::api::AiRunCreateRequest>::encode(
     result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
                                            : json(nullptr);
   }
+  if (value.draft_cards) {
+    result["draft_cards"] = codec<bool>::encode(*value.draft_cards);
+  }
   return result;
 }
 inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::decode(
@@ -5385,6 +5545,9 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
     } else {
       result.runner_id = decode_field<std::string>(value.at("runner_id"), "runner_id");
     }
+  }
+  if (value.contains("draft_cards")) {
+    result.draft_cards = decode_field<bool>(value.at("draft_cards"), "draft_cards");
   }
   return result;
 }

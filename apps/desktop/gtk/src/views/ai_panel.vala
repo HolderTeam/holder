@@ -17,6 +17,11 @@ public class AiPanel : Object {
     private Gtk.Box ai_nudges_section;
     private Gtk.Box ai_nudges_box;
     private Gtk.Button send_btn;
+    private Gtk.Button draft_btn;
+    private Gtk.ToggleButton review_btn;
+    private Gtk.Stack transcript_stack;
+    private AiCardReview? review;
+    private AiCardProposal? proposal;
     private Gtk.Label cloud_notice;
     public bool cloud_notice_seen { get; set; default = false; }
     private string? access_project;
@@ -44,6 +49,9 @@ public class AiPanel : Object {
     public Gtk.Widget widget { get; private set; }
 
     public signal void send_requested();
+    internal signal void draft_requested();
+    internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
+    internal signal void drafts_dismissed(AiCardProposal proposal);
     internal signal void card_requested(string reference);
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
@@ -98,6 +106,7 @@ public class AiPanel : Object {
     public void set_access_project(string? project_id) {
         if (project_id == access_project) return;
         access_project = project_id;
+        if (proposal != null && proposal.project_id != project_id) show_proposal(null);
         access_serial++;
         var available = api_client is IAiProjectAccessApi && project_id != null;
         ai_config_panel.block_cloud.visible = available;
@@ -201,6 +210,38 @@ public class AiPanel : Object {
 
     public void clear_prompt() {
         ai_prompt_view.get_buffer().set_text("", -1);
+    }
+
+    internal void show_proposal(AiCardProposal? next) {
+        if (next != null && next.project_id != access_project) next = null;
+        bool same = proposal == next;
+        proposal = next;
+        if (review != null) {
+            transcript_stack.remove((!) review);
+            review = null;
+        }
+        if (next != null) {
+            var view = new AiCardReview(next);
+            view.decision_requested.connect((item, undo) => card_decision_requested(item, undo));
+            view.dismissed.connect((item) => drafts_dismissed(item));
+            view.open_card.connect((source, id) => {
+                if (proposal == source && access_project == source.project_id) card_requested(id);
+            });
+            review = view;
+            transcript_stack.add_named(view, "review");
+        }
+        review_btn.visible = next != null;
+        if (!same) review_btn.active = next != null && !next.applied;
+        switch_review();
+        apply_render_state();
+    }
+
+    private void switch_review() {
+        bool reviewing = review_btn.active && proposal != null;
+        transcript_stack.visible_child_name = reviewing ? "review" : "conversation";
+        if (proposal == null) return;
+        review_btn.label = reviewing ? "Back to conversation"
+            : proposal.applied ? "View card results" : "Review drafts (%d)".printf(proposal.cards.size);
     }
 
     public void set_send_enabled(bool enabled) {
@@ -311,7 +352,12 @@ public class AiPanel : Object {
         var output_scroll = new Gtk.ScrolledWindow();
         output_scroll.set_vexpand(true);
         output_scroll.set_child(conversation.widget);
-        assistant.append(with_hint(output_scroll, conversation.widget, "Replies appear here"));
+        review_btn = new Gtk.ToggleButton() { visible = false };
+        review_btn.toggled.connect(switch_review);
+        assistant.append(review_btn);
+        transcript_stack = new Gtk.Stack() { vexpand = true };
+        transcript_stack.add_named(with_hint(output_scroll, conversation.widget, "Replies appear here"), "conversation");
+        assistant.append(transcript_stack);
         // Room for a bubble around the first and last lines.
         conversation.widget.set_top_margin(12);
         conversation.widget.set_bottom_margin(12);
@@ -343,7 +389,14 @@ public class AiPanel : Object {
         new_thread_btn.clicked.connect(() => {
             new_thread_requested();
         });
+        draft_btn = new Gtk.Button.with_label("Draft cards");
+        draft_btn.clicked.connect(() => {
+            if (!run_target_ready() || proposal != null || access_project == null) return;
+            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
+            draft_requested();
+        });
         actions.append(send_btn);
+        actions.append(draft_btn);
         actions.append(new_thread_btn);
         assistant.append(actions);
 
@@ -397,9 +450,15 @@ public class AiPanel : Object {
                 ? "Cloud AI is unavailable for this project. Check Config or choose a local model."
                 : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
                    + "The assistant may search this project and send relevant card contents to the provider. "
+                   + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
                    + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
         }
         var ready = run_target_ready();
+        draft_btn.visible = api_client is IAiCardDecisionApi && access_project != null && proposal == null;
+        draft_btn.sensitive = render_state.send_enabled && ready;
+        draft_btn.tooltip_text = ready
+            ? "Send your request and up to eight recent messages to this assistant. With an empty prompt, draft three cards."
+            : unavailable_reason();
         send_btn.set_sensitive(render_state.send_enabled && ready);
         send_btn.set_tooltip_text(ready ? null : unavailable_reason());
     }

@@ -2,7 +2,30 @@ using GLib;
 
 namespace HolderLinuxTests {
 
-public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
+public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardDecisionApi {
+    public bool draft_requested = false;
+    public string emitted_delta = "hello";
+    public bool lose_reply = false;
+    public Gee.ArrayList<string> decisions = new Gee.ArrayList<string>();
+
+    public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
+        assert(run_id == emitted_run_id);
+        decisions.add(body);
+        if (lose_reply) throw new IOError.FAILED("Connection lost");
+        var parser = new Json.Parser();
+        parser.load_from_data(body);
+        var request = parser.get_root().get_object();
+        bool undo = request.get_string_member("action") == "undo";
+        var results = new Json.Array();
+        foreach (var draft in request.get_array_member("cards").get_elements()) {
+            var row = new Json.Object();
+            row.set_string_member("card_id", "id-%u".printf(results.get_length()));
+            row.set_string_member("status", undo ? "undone" : "created");
+            results.add_object_element((owned) row);
+        }
+        return results;
+    }
+
     public int run_calls = 0;
     public string? last_thread_id = null;
     public string? last_run_runner_id = null;
@@ -313,11 +336,13 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
                                     string? context_card_body,
                                     HolderLinux.AiRunEventHandler on_event,
                                     string? runner_id = null,
-                                    string? model = null) throws Error {
+                                    string? model = null,
+                                    bool draft_cards = false) throws Error {
         if (fail_stream) {
             throw new IOError.FAILED("stream failed");
         }
         run_calls++;
+        draft_requested = draft_cards;
         last_thread_id = thread_id;
         last_run_runner_id = runner_id;
         last_run_model = model;
@@ -343,7 +368,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
             chunk_obj.set_string_member("runner_id", runner_id);
         }
         if (!emit_chunk_missing_delta) {
-            chunk_obj.set_string_member("delta", "hello");
+            chunk_obj.set_string_member("delta", emitted_delta);
         }
         on_event("chunk", chunk_obj);
 
@@ -453,6 +478,10 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi {
 }
 
 public class AiRunFakeContext : Object, HolderLinux.IAiRunContext {
+    public bool unsaved = false;
+    public bool has_unsaved_editor_changes() { return unsaved; }
+    public bool is_editor_save_in_flight() { return false; }
+    public async void refresh_ai_cards(string project_id) {}
     public HolderLinux.IHolderApi? api;
     public HolderLinux.Project? project;
     public HolderLinux.CardDetail? card;

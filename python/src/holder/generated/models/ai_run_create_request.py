@@ -39,6 +39,8 @@ class AiRunCreateRequest:
         thread_id (None | str | Unset): The thread id.
         context (AiRunCreateRequestContextType0 | None | Unset): The context.
         runner_id (None | str | Unset): The local runner to use; defaults to the automatic local runner.
+        draft_cards (bool | Unset): Explicitly ask for editable card drafts using up to eight recent messages from this
+            thread. A cloud run shares these messages with the chosen provider. This never creates a card.
     """
 
     prompt: str
@@ -50,6 +52,7 @@ class AiRunCreateRequest:
     thread_id: None | str | Unset = UNSET
     context: AiRunCreateRequestContextType0 | None | Unset = UNSET
     runner_id: None | str | Unset = UNSET
+    draft_cards: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -111,6 +114,8 @@ class AiRunCreateRequest:
         else:
             runner_id = self.runner_id
 
+        draft_cards = self.draft_cards
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -134,6 +139,8 @@ class AiRunCreateRequest:
             field_dict["context"] = context
         if runner_id is not UNSET:
             field_dict["runner_id"] = runner_id
+        if draft_cards is not UNSET:
+            field_dict["draft_cards"] = draft_cards
 
         return field_dict
 
@@ -238,6 +245,8 @@ class AiRunCreateRequest:
 
         runner_id = _parse_runner_id(d.pop("runner_id", UNSET))
 
+        draft_cards = d.pop("draft_cards", UNSET)
+
         ai_run_create_request = cls(
             prompt=prompt,
             mode=mode,
@@ -248,6 +257,7 @@ class AiRunCreateRequest:
             thread_id=thread_id,
             context=context,
             runner_id=runner_id,
+            draft_cards=draft_cards,
         )
 
         ai_run_create_request.additional_properties = d

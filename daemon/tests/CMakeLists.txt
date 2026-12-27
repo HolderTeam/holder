@@ -204,6 +204,7 @@ add_executable(holder_daemon_tests
   ../src/api/RunnerPull.cpp
   ../src/api/AssetImportRead.cpp
   ../src/api/AiRuns.cpp
+  ../src/api/AiCardDecision.cpp
   ../src/api/AiStatus.cpp
   ../src/api/AiThreadRead.cpp
   ../src/api/AiThreadWrite.cpp
