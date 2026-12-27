@@ -805,8 +805,7 @@ RouteDispatchResult execute_cloud_post_path(
           prompt_full += compacted_context;
         }
         const long long prompt_full_tokens = support::estimate_tokens_from_text(prompt_full);
-        const long long reserved_response_tokens = 512;
-        const long long projected_tokens = prompt_full_tokens + reserved_response_tokens;
+        const long long projected_tokens = prompt_full_tokens + support::kCloudResponseReserve;
 
         attempt["quota"] = {
             {"rpm_limit", candidate->rpm},
@@ -904,7 +903,8 @@ RouteDispatchResult execute_cloud_post_path(
                 &cloud_error,
                 &call_info,
                 tools ? &*tools : nullptr,
-                [&](long long sent, long long received, long long next) {
+                {minute_usage.requests, minute_usage.tokens, day_usage.requests},
+                [&](long long sent, long long received) {
                   const auto at = support::now_epoch_seconds();
                   support::record_cloud_usage_event(
                       db,
@@ -927,13 +927,7 @@ RouteDispatchResult execute_cloud_post_path(
                       candidate->id,
                       at - 86400
                   );
-                  if ((candidate->rpm > 0 && minute.requests >= candidate->rpm) ||
-                      (candidate->rpd > 0 && day.requests >= candidate->rpd) ||
-                      (candidate->tpm > 0 &&
-                       minute.tokens + next + reserved_response_tokens > candidate->tpm))
-                    throw holder::ai::LookupError(
-                        "Project lookups reached this model's request limits."
-                    );
+                  return support::CloudLookupUsage{minute.requests, minute.tokens, day.requests};
                 }
             );
           }
@@ -1195,7 +1189,11 @@ bool stream_local_answer(
     function.erase("strict");
     chat.tools.push_back({{"type", "function"}, {"function", std::move(function)}});
   }
-  chat.final_answer = chat.messages.dump().size() > holder::ai::kLookupTurnBytes;
+  auto before_turn = chat.messages.size();
+  const auto omit_turn = [&] {
+    chat.messages.get_ref<json::array_t&>().resize(before_turn);
+    tools->report_omitted();
+  };
   for (;;) {
     chat.calls = json::array();
     chat.thinking.clear();
@@ -1211,9 +1209,21 @@ bool stream_local_answer(
         error,
         &chat
     );
+    if (!ok && chat.context_exceeded) {
+      // Try without tool definitions first, then without the most recent batch.
+      if (chat.final_answer) {
+        if (chat.messages.size() == before_turn)
+          throw holder::ai::LookupError(
+              "This conversation is too long for the local model. Try a shorter question or a new thread."
+          );
+        omit_turn();
+      }
+      chat.final_answer = true;
+      continue;
+    }
     if (!ok || chat.calls.empty() || chat.final_answer) return ok && !content.empty();
     // The runner may be on another executor. Resolve lookups here on the database worker.
-    const auto before_turn = chat.messages.size();
+    before_turn = chat.messages.size();
     json assistant{{"role", "assistant"}, {"content", content}, {"tool_calls", chat.calls}};
     if (!chat.thinking.empty()) assistant["thinking"] = std::move(chat.thinking);
     chat.messages.push_back(std::move(assistant));
@@ -1223,9 +1233,14 @@ bool stream_local_answer(
       const auto result = tools->call(name, fn.value("arguments", json::object()));
       chat.messages.push_back({{"role", "tool"}, {"tool_name", name}, {"content", result}});
     }
-    const bool fits = chat.messages.dump().size() <= holder::ai::kLookupTurnBytes;
-    if (!fits) chat.messages.get_ref<json::array_t&>().resize(before_turn);
-    chat.final_answer = !fits || tools->exhausted();
+    // A final turn can use the space normally occupied by the tool definitions.
+    const auto bytes = chat.messages.dump().size();
+    if (bytes + sizeof(holder::ai::kFinishLookups) > chat.input_bytes) {
+      omit_turn();
+      chat.final_answer = true;
+    } else {
+      chat.final_answer = tools->exhausted();
+    }
   }
 }
 

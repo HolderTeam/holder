@@ -591,21 +591,43 @@ void offer_lookups(
   }
 }
 
-Json& lookup_instructions(const std::string& kind, Json& request) {
-  if (kind == "generic_responses") return request.at("instructions");
-  if (kind == "generic_chat") return request.at("messages").at(0).at("content");
-  if (kind == "mechatropic_messages") return request.at("system");
-  return request.at("systemInstruction").at("parts").at(0).at("text");
+void finish_lookups(const std::string& kind, Json& request) {
+  if (kind == "mechatropic_messages") {
+    // Preserve the prefix of any thinking blocks, including system and tool definitions.
+    // Tool results must come first in the user turn, followed by any new text.
+    request["tool_choice"] = {{"type", "none"}};
+    auto& content = request.at("messages").back().at("content");
+    if (content.is_array())
+      content.push_back({{"type", "text"}, {"text", holder::ai::kFinishLookups}});
+    else
+      content.get_ref<std::string&>().append("\n").append(holder::ai::kFinishLookups);
+    return;
+  }
+  request.erase("tools");
+  auto& system = kind == "generic_responses" ? request.at("instructions")
+                 : kind == "generic_chat"
+                     ? request.at("messages").at(0).at("content")
+                     : request.at("systemInstruction").at("parts").at(0).at("text");
+  system.get_ref<std::string&>().append("\n").append(holder::ai::kFinishLookups);
 }
 
-void finish_lookups(const std::string& kind, Json& request) {
-  auto& system = lookup_instructions(kind, request).get_ref<std::string&>();
-  system.append("\n").append(holder::ai::kFinishLookups);
-  // Claude needs the definitions for tool_use blocks already in the history.
-  if (kind == "mechatropic_messages")
-    request["tool_choice"] = {{"type", "none"}};
-  else
-    request.erase("tools");
+// An invitation to use a tool needs room for both the request and a subsequent
+// answer. Leave 64 tokens for the final instruction and disabling tools.
+bool fits_lookup_budget(
+    const CloudModelConfig& model,
+    const CloudLookupUsage& used,
+    const Json& request,
+    bool offer_tools
+) {
+  const auto body = request.dump();
+  if (body.size() > (offer_tools ? holder::ai::kLookupTurnBytes : holder::ai::kLookupRequestBytes))
+    return false;
+  const long long count = offer_tools ? 2 : 1;
+  const auto cost = count * (estimate_tokens_from_text(body) + kCloudResponseReserve) +
+                    (offer_tools ? 64 : 0);
+  return (model.rpm <= 0 || used.minute_requests + count <= model.rpm) &&
+         (model.rpd <= 0 || used.day_requests + count <= model.rpd) &&
+         (model.tpm <= 0 || used.minute_tokens + cost <= model.tpm);
 }
 
 // Keep each provider's original assistant turn, including any reasoning or thought signatures.
@@ -700,7 +722,8 @@ std::optional<std::string> run_cloud_model(
     std::string* error,
     CloudCallInfo* info,
     const holder::ai::AssistantTools* tools,
-    const std::function<void(long long, long long, long long)>& check_continuation
+    CloudLookupUsage usage,
+    const RecordLookupUsage& record_usage
 ) {
   if (info) *info = {};
   CloudModelRunnerOverride override_fn;
@@ -771,7 +794,7 @@ std::optional<std::string> run_cloud_model(
     // A prompt that fits the provider on its own need not fit the lookup loop.
     auto with_tools = req;
     offer_lookups(provider.kind, with_tools, *tools);
-    if (with_tools.dump().size() <= holder::ai::kLookupTurnBytes)
+    if (fits_lookup_budget(model, usage, with_tools, true))
       req = std::move(with_tools);
     else if (provider.kind == "generic_responses")
       req["store"] = false;
@@ -819,16 +842,29 @@ std::optional<std::string> run_cloud_model(
         // would not fit, finish from the previous complete request instead.
         auto next = req;
         if (continue_lookups(provider.kind, next, Json::parse(response_body), *tools)) {
-          const bool fits = next.dump().size() <= holder::ai::kLookupTurnBytes;
-          if (fits) req = std::move(next);
-          can_lookup = fits && !tools->exhausted();
-          if (!can_lookup) finish_lookups(provider.kind, req);
-          if (check_continuation)
-            check_continuation(
-                sent,
-                estimate_tokens_from_text(response_body),
-                estimate_tokens_from_text(req.dump())
-            );
+          const auto received = estimate_tokens_from_text(response_body);
+          if (record_usage) {
+            usage = record_usage(sent, received);
+          } else {
+            ++usage.minute_requests;
+            ++usage.day_requests;
+            usage.minute_tokens += sent + received;
+          }
+          can_lookup = !tools->exhausted() && fits_lookup_budget(model, usage, next, true);
+          if (!can_lookup) {
+            finish_lookups(provider.kind, next);
+            if (!fits_lookup_budget(model, usage, next, false)) {
+              tools->report_omitted();
+              next = std::move(req);
+              finish_lookups(provider.kind, next);
+              // A provider may have used more than its reserved output, or another
+              // run may have consumed the remaining quota in the meantime.
+              if (!fits_lookup_budget(model, usage, next, false))
+                throw holder::ai::LookupError("Project lookups reached this model's request limits."
+                );
+            }
+          }
+          req = std::move(next);
           continue;
         }
       } catch (const Json::exception&) {

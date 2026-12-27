@@ -489,20 +489,25 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
   return parsed["response"].get<std::string>();
 }
 
-bool LocalModelRunner::supports_local_tools(const std::string& model) {
+std::size_t LocalModelRunner::local_tool_context(const std::string& model) {
   // A manual server or a cloud model behind Ollama must never receive local project lookups.
   boost::system::error_code ec;
   const auto address = boost::asio::ip::make_address(host_, ec);
-  if (ec || !address.is_loopback()) return false;
+  if (ec || !address.is_loopback()) return 0;
   std::string details;
-  if (!http_json("/api/show", &details, nullptr, nlohmann::json{{"model", model}}.dump()))
-    return false;
+  if (!http_json("/api/show", &details, nullptr, nlohmann::json{{"model", model}}.dump())) return 0;
   const auto info = nlohmann::json::parse(details, nullptr, false);
   if (info.contains("remote_model") || info.contains("remote_host"))
     throw std::runtime_error("The local model is no longer available on this device.");
-  if (!installed_model(info) || !info.contains("capabilities")) return false;
+  if (!installed_model(info) || !info.contains("capabilities")) return 0;
   const auto& caps = info.at("capabilities");
-  return caps.is_array() && std::find(caps.begin(), caps.end(), "tools") != caps.end();
+  if (!caps.is_array() || std::find(caps.begin(), caps.end(), "tools") == caps.end()) return 0;
+  // Limit memory use even when the model advertises a very large training window.
+  const auto& metadata = info.at("model_info");
+  const auto key = metadata.value("general.architecture", "") + ".context_length";
+  const auto limit = metadata.find(key);
+  if (limit == metadata.end() || !limit->is_number_unsigned() || *limit == 0) return 4096;
+  return std::min<std::size_t>(16384, limit->get<std::size_t>());
 }
 
 bool LocalModelRunner::stream_generate(
@@ -534,7 +539,9 @@ bool LocalModelRunner::stream_generate(
 
   try {
     if (cloud_model(model)) throw std::runtime_error("Choose an installed local model.");
-    if (chat && !supports_local_tools(model)) {
+    const auto context = chat ? local_tool_context(model) : 0;
+    if (chat) chat->context_exceeded = false;
+    if (chat && context == 0) {
       if (chat->messages.size() > 2) {
         if (error) *error = "The local model is no longer available for project lookups.";
         return false;
@@ -551,7 +558,16 @@ bool LocalModelRunner::stream_generate(
 
     nlohmann::json body;
     body["model"] = model;
+    if (!options_json.empty()) body["options"] = nlohmann::json::parse(options_json);
     if (chat) {
+      // Estimate two bytes per token and reserve room for the chat template and reply.
+      // Tokenization varies. Also prevent Ollama from silently losing earlier messages.
+      chat->input_bytes = context > 1024 ? (context - 1024) * 2 : 0;
+      body["options"]["num_ctx"] = context;
+      body["truncate"] = false;
+      body["shift"] = false;
+      if (chat->messages.dump().size() + chat->tools.dump().size() > chat->input_bytes)
+        chat->final_answer = true;
       body["messages"] = chat->messages;
       if (chat->final_answer) {
         // Without an explicit end to the search, a reasoning model can spend
@@ -565,9 +581,6 @@ bool LocalModelRunner::stream_generate(
       body["prompt"] = prompt;
     }
     body["stream"] = true;
-    if (!options_json.empty()) {
-      body["options"] = nlohmann::json::parse(options_json);
-    }
 
     http::request<http::string_body> req{
         http::verb::post,
@@ -588,9 +601,17 @@ bool LocalModelRunner::stream_generate(
     http::read_header(stream, buffer, parser);
     const auto header = parser.get();
     if (header.result() != http::status::ok) {
-      if (error) {
-        *error = "HTTP " + std::to_string(header.result_int());
+      if (chat && header.result() == http::status::bad_request) {
+        // With truncation disabled, the tokenizer can reject a request that
+        // fit our byte estimate. Only retry that specific failure.
+        http::read(stream, buffer, parser);
+        const auto reply = nlohmann::json::parse(parser.get().body(), nullptr, false);
+        chat->context_exceeded =
+            reply.is_object() &&
+            reply.value("error", "").find("exceeds the available context size") !=
+                std::string::npos;
       }
+      if (error) *error = "HTTP " + std::to_string(header.result_int());
       return false;
     }
 

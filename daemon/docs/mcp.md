@@ -27,8 +27,10 @@ To disable the external endpoint, set `HOLDER_MCP_USE_DAEMON_AUTH=0`, unset
 The built-in assistants use a small set of the same operations directly.
 These work independently of the external endpoint and its grants. A local
 Ollama model with tool support on the automatic loopback runner can look
-up cards without a cloud connection. Other local models can still answer
-using the supplied context.
+up cards without a cloud connection. For these lookups, Holder requests
+up to 16,384 tokens of context, capped at the model's reported limit. It
+uses 4,096 if the model does not report a limit. A larger context can use
+more memory. Other local models can still answer using the supplied context.
 
 To use a cloud assistant, select the provider in Intelligence and send a
 prompt. On first use, Holder explains that the provider receives the prompt
@@ -47,10 +49,14 @@ change one with `PUT /ai/project-access` using
 `{"project_id":"…","cloud_allowed":false}`.
 
 If the prompt leaves no room for lookup tools, the assistant can still
-answer the prompt on its own. Once the lookup budget runs out, Holder asks
-for a final answer from the results so far and disables further calls. If
-the next batch of results would exceed the input limit, Holder leaves that
-batch out and asks for the answer using the earlier results.
+answer the prompt on its own. For API keys, Holder also checks the remaining
+request and token limits before offering tools. It reserves room for an
+answer and stops offering lookups when only one request will fit.
+
+Once the lookup budget runs out, Holder asks for a final answer from the
+results so far and disables further calls. If the next batch of results
+would exceed the input limit, Holder leaves that batch out, reports it in
+the progress list and asks for the answer using the earlier results.
 
 During a run, the assistant can search cards, list recent cards, read a
 card and follow links or backlinks. The daemon fixes the project and

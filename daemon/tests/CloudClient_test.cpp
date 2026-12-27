@@ -834,6 +834,16 @@ TEST_CASE(
       } else if (example.kind == "mechatropic_messages") {
         CHECK(request.at("tools") == definitions);
         CHECK(request.at("tool_choice") == Json{{"type", "none"}});
+        CHECK(request.at("system") == "Read only");
+        const auto& last = request.at("messages").back();
+        CHECK(last.at("role") == "user");
+        if (has_result) {
+          const auto& blocks = last.at("content");
+          REQUIRE(blocks.size() == 2);
+          CHECK(blocks.at(0).at("type") == "tool_result");
+          CHECK(blocks.at(1).at("type") == "text");
+          CHECK(blocks.at(1).at("text") == holder::ai::kFinishLookups);
+        }
       } else {
         CHECK_FALSE(request.contains("tools"));
       }
@@ -858,12 +868,13 @@ TEST_CASE(
         &error,
         nullptr,
         &tools,
-        [&](long long sent, long long received, long long next) {
+        {},
+        [&](long long sent, long long received) {
           CHECK(sent > 0);
           CHECK(received > 0);
-          CHECK(next > 0);
-          CHECK(next <= 32000);
+          CHECK(sent <= 32000);
           ++charged;
+          return CloudLookupUsage{charged, sent + received, charged};
         }
     );
     CHECK(answer == "Answer");

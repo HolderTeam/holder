@@ -445,6 +445,7 @@ TEST_CASE("Local tool calls survive fragmented chat streams and stay on device",
   REQUIRE(runner.stream_generate("model", "prompt", "", on_chunk, &err, &chat));
   REQUIRE(output.empty());
   REQUIRE(chat.thinking == "look");
+  CHECK(nlohmann::json::parse(server.requests().at(1).second).at("options").at("num_ctx") == 4096);
   REQUIRE(chat.calls.size() == 1);
   CHECK(chat.calls.at(0).at("function").at("arguments").at("q") == "beacon");
   chat.messages.push_back({{"role", "tool"}, {"content", "private"}});
@@ -458,9 +459,13 @@ TEST_CASE(
 ) {
   using Json = nlohmann::json;
   const auto port = reserve_loopback_port();
+  int context = 262144;
+  SECTION("Cap the allocation for a large model") {}
+  SECTION("Respect the smaller context of a local model") { context = 8192; }
+  const Json metadata{{"general.architecture", "local"}, {"local.context_length", context}};
   const HttpResponseSpec installed{
       200,
-      R"({"capabilities":["tools"],"model_info":{"general.architecture":"local"}})"
+      Json{{"capabilities", {"tools"}}, {"model_info", metadata}}.dump()
   };
   StubHttpServer server(
       port,
@@ -497,6 +502,13 @@ TEST_CASE(
   const auto final = Json::parse(requests[3].second);
   CHECK_FALSE(final.contains("tools"));
   CHECK(final.at("think") == false);
+  const auto limit = std::min(16384, context);
+  CHECK(chat.input_bytes == static_cast<std::size_t>(limit - 1024) * 2);
+  for (const auto* turn : {&first, &final}) {
+    CHECK(turn->at("options").at("num_ctx") == limit);
+    CHECK(turn->at("truncate") == false);
+    CHECK(turn->at("shift") == false);
+  }
   const auto& messages = final.at("messages");
   REQUIRE(messages.size() == 5);
   CHECK(messages.at(3).at("content") == "Code 17");
@@ -504,6 +516,37 @@ TEST_CASE(
   CHECK(messages.back().at("content").get<std::string>().starts_with(
       "No more lookups are available. Answer now"
   ));
+}
+
+TEST_CASE(
+    "Local tool turns distinguish a context rejection from other errors",
+    "[llm][project-lookups]"
+) {
+  const auto port = reserve_loopback_port();
+  const HttpResponseSpec installed{
+      200,
+      R"({"capabilities":["tools"],"model_info":{"general.architecture":"local"}})"
+  };
+  StubHttpServer server(
+      port,
+      {installed,
+       {400,
+        R"({"error":"request (4400 tokens) exceeds the available context size (4096 tokens), try increasing it"})"
+       },
+       installed,
+       {400, R"({"error":"invalid arguments"})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.messages.push_back({{"role", "user"}, {"content", "List the codes."}});
+  std::string error;
+  auto ignore = [](const std::string&) {
+  };
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
+  CHECK(chat.context_exceeded);
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", ignore, &error, &chat));
+  CHECK_FALSE(chat.context_exceeded);
 }
 
 TEST_CASE("LocalModelRunner stream_generate parses streamed response lines", "[llm]") {

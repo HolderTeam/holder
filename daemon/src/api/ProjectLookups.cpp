@@ -180,7 +180,7 @@ ai::AssistantTools project_lookups(
       "for example [[Lighthouse log]]. Use [[card_id]] with the actual ID for a title containing "
       "a closing bracket or a newline. You cannot edit cards.",
       check,
-      [&db, fts, project_id, check, budget, progress = std::move(progress)](
+      [&db, fts, project_id, check, budget, progress](
           std::string_view name,
           const json& arguments
       ) {
@@ -213,6 +213,9 @@ ai::AssistantTools project_lookups(
       },
       [budget] {
         return budget->exhausted();
+      },
+      [progress = std::move(progress)] {
+        progress("The latest lookup results did not fit. Answering without them.");
       }
   };
 }

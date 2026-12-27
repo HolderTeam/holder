@@ -449,7 +449,10 @@ std::string PlanClient::run(
     }
     // Never send a partial turn, including an orphaned reasoning item or call.
     const bool fits = body.dump().size() <= holder::ai::kLookupTurnBytes;
-    if (!fits) input.get_ref<Json::array_t&>().resize(before_turn);
+    if (!fits) {
+      input.get_ref<Json::array_t&>().resize(before_turn);
+      tools->report_omitted();
+    }
     if (!fits || tools->exhausted()) {
       body.erase("tools");
       body["instructions"] = tools->instructions + "\n" + holder::ai::kFinishLookups;

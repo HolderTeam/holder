@@ -230,6 +230,122 @@ TEST_CASE(
   client.close(ec);
 }
 
+TEST_CASE("Cloud lookups reserve the last request for the answer", "[http][project-lookups]") {
+  namespace support = holder::api::support;
+  namespace http = boost::beast::http;
+  using tcp = boost::asio::ip::tcp;
+  using Json = nlohmann::json;
+  std::size_t prompt_bytes = 100;
+  int rpm = 0;
+  int rpd = 0;
+  int prior_tokens = 0;
+  int expected = 1;
+  SECTION("A 7500 token prompt gets a direct answer at 15000 TPM") { prompt_bytes = 30000; }
+  SECTION("Earlier usage leaves room for only the prompt") { prior_tokens = 14000; }
+  SECTION("One request remains this minute") { rpm = 2; }
+  SECTION("One request remains today") { rpd = 2; }
+  SECTION("One lookup and an answer fit in the token budget") {
+    prompt_bytes = 20000;
+    expected = 2;
+  }
+  SECTION("Finish after two lookups when the minute is almost full") {
+    rpm = 4;
+    expected = 3;
+  }
+  SECTION("Finish after one lookup when the day is almost full") {
+    rpd = 3;
+    expected = 2;
+  }
+
+  const auto dir = make_temp_dir();
+  holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (dir / "keystore").string());
+  auto secrets = holder::privacy::make_default_secret_store(dir / "server");
+  const auto path = dir / "ai_catalog.yaml";
+  std::ofstream(path) << R"(models:
+  Models:
+    Cloud:
+      - provider: Fixture
+        provider_id: fixture
+        credential_key: fixture
+        enabled: true
+        base_url: https://127.0.0.1:1
+        api_kind: chocolatefactory_generative_language
+        auth_type: bearer_header
+        model_id: model
+        endpoint: /fixture
+        limits:
+          tpm: 15000
+          rpm: )" << rpm
+                      << "\n          rpd: " << rpd << "\n";
+  holder::test::EnvGuard catalog("HOLDER_AI_CATALOG_PATH", path.string());
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  const auto repo = dir / "repo";
+  std::filesystem::create_directories(repo);
+  db.exec(
+      "INSERT INTO projects(project_id, name, root_path, privacy_mode, created_at, updated_at) "
+      "VALUES('proj-1', 'Project', '" +
+      repo.string() + "', 'plain', 1, 1);"
+  );
+  seed_provider_credential(db, *secrets, "fixture", "test-key", 1, 1);
+  const auto now = support::now_epoch_seconds();
+  support::record_cloud_usage_event(db, "fixture", "model", prior_tokens, 0, now, "prior");
+
+  int requests = 0;
+  struct Cleanup {
+    ~Cleanup() { support::clear_cloud_transport_post_override_for_tests(); }
+  } cleanup;
+  support::set_cloud_transport_post_override_for_tests([&](const auto&,
+                                                           const auto&,
+                                                           const auto&,
+                                                           const auto& body,
+                                                           int* status,
+                                                           auto* reply,
+                                                           auto*) {
+    ++requests;
+    REQUIRE(requests <= expected);
+    const auto request = Json::parse(body);
+    CHECK(request.contains("tools") == (requests < expected));
+    CHECK((body.find("functionResponse") != body.npos) == (requests > 1));
+    CHECK((body.find("No more lookups") != body.npos) == (requests == expected && expected > 1));
+    *status = 200;
+    *reply =
+        requests < expected
+            ? R"({"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"list_cards","args":{}}}]}}]})"
+            : R"({"candidates":[{"content":{"parts":[{"text":"Answer"}]}}]})";
+    return true;
+  });
+  boost::asio::io_context io;
+  tcp::socket client(io), server(io);
+  try {
+    tcp::acceptor acceptor(io, {boost::asio::ip::make_address("127.0.0.1"), 0});
+    client.connect(acceptor.local_endpoint());
+    acceptor.accept(server);
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket pair unavailable: ") + ex.what());
+  }
+  http::request<http::string_body> req{http::verb::post, "/ai/runs", 11};
+  req.set(http::field::host, "127.0.0.1");
+  req.set(http::field::content_type, "application/json");
+  req.body() = Json{
+      {"prompt", std::string(prompt_bytes, 'q')},
+      {"project_id", "proj-1"},
+      {"provider", "fixture"},
+      {"model", "model"}
+  }.dump();
+  req.prepare_payload();
+  http::response<http::string_body> res;
+  int seq = 0;
+  const auto out = run_post(req, res, server, db, nullptr, secrets.get(), nullptr, [&] {
+    return "run-" + std::to_string(++seq);
+  });
+  INFO(res.body());
+  REQUIRE(out.streamed);
+  CHECK(requests == expected);
+  const auto usage = support::load_cloud_window_usage(db, "fixture", "model", now - 60);
+  CHECK(usage.requests == expected + 1);
+  CHECK(usage.tokens <= 15000);
+}
+
 TEST_CASE(
     "AiRunPostRoute cloud execution persists failure despite unavailable SSE socket",
     "[http]"

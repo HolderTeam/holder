@@ -16,7 +16,8 @@ struct LookupError : std::runtime_error {
 
 // Reserve space in the 128,000-byte request for the final instruction and
 // provider-specific fields that disable tools, even in a long conversation.
-inline constexpr std::size_t kLookupTurnBytes = 128000 - 256;
+inline constexpr std::size_t kLookupRequestBytes = 128000;
+inline constexpr std::size_t kLookupTurnBytes = kLookupRequestBytes - 256;
 inline constexpr char kFinishLookups[] =
     "No more lookups are available. Answer now using only the results shown. "
     "Do not request more tools or invent missing details. Mark any missing items as unknown.";
@@ -31,6 +32,8 @@ struct AssistantTools {
   // Check after a batch of calls. The next request can only finish the answer.
   std::function<bool()> exhausted = [] {
     return false;
+  };
+  std::function<void()> report_omitted = [] {
   };
 };
 

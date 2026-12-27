@@ -27,6 +27,16 @@ struct CloudCallInfo {
   std::string error_code;
 };
 
+// Usage in the rolling quota windows, including any earlier calls in this run.
+struct CloudLookupUsage {
+  long long minute_requests = 0;
+  long long minute_tokens = 0;
+  long long day_requests = 0;
+};
+
+using RecordLookupUsage = std::function<CloudLookupUsage(long long sent, long long received)>;
+inline constexpr long long kCloudResponseReserve = 512;
+
 using CloudModelRunnerOverride = std::function<std::optional<std::string>(
     const CloudProviderConfig& provider,
     const CloudModelConfig& model,
@@ -63,7 +73,8 @@ std::optional<std::string> run_cloud_model(
     std::string* error, // A sentence for the person who sent the prompt.
     CloudCallInfo* info = nullptr,
     const holder::ai::AssistantTools* tools = nullptr,
-    const std::function<void(long long, long long, long long)>& check_continuation = {}
+    CloudLookupUsage usage = {},
+    const RecordLookupUsage& record_usage = {}
 );
 // Whether the service refused the key or its account, so that no model of it would answer.
 bool cloud_error_is_for_account(const std::string& error_code);

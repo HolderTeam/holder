@@ -63,7 +63,7 @@ class LocalModelRunner {
       std::string* error,
       const std::string& post = {}
   );
-  bool supports_local_tools(const std::string& model);
+  std::size_t local_tool_context(const std::string& model);
   bool try_spawn(std::string* error);
   void run_pull(const std::string& job_id, const std::string& model);
   void maybe_complete_fake_pulls_locked() const;
