@@ -121,3 +121,31 @@ class Claim(Record):
     """The earlier claim this one corrects, if any. Both remain independently addressable."""
     withdrawn: bool
     """Whether this assertion has been withdrawn. Its original content remains available for citation."""
+
+
+class NewClaim(Record):
+    """An assertion to record. Holder supplies the project, ID and recording time."""
+
+    subject: ClaimReference
+    """Who or what the assertion concerns."""
+    property: Annotated[str, Field(min_length=1)]
+    """Use known_as with a text value and an Identity subject for a name or alias."""
+    value: ClaimValue
+    """The asserted value or the other end of a relationship."""
+    validity: ClaimValidity | None = None
+    """When the assertion applies. A former name can have an end date and still be an alias."""
+    asserted_by: IdentityId | None = None
+    """Who made this assertion, if known."""
+    source: ClaimReference | None = None
+    """The evidence for this particular assertion, if known."""
+    corrects: ClaimId | None = None
+    """An earlier assertion about this subject and property. It remains available independently."""
+
+
+class PreferredName(Record):
+    """Select a display name only if the previous choice is still current."""
+
+    expected_claim_id: ClaimId | None
+    """The preferred claim ID last read, or null if none was chosen."""
+    claim_id: ClaimId | None
+    """A live known_as claim about this person, or null to clear the choice."""

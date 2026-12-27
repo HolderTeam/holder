@@ -1,7 +1,7 @@
 # Project identities and claims
 
-A person can have several names. Renaming Amélie Strauss to A. Smith adds a
-`known_as` claim and changes the person's preferred claim ID in one save. Both
+A person can have several names. If Amélie Strauss now goes by A. Smith, add
+a `known_as` claim for A. Smith and then select it as the preferred name. Both
 spellings still find the same person. If "A. Smith" was a transcription error,
 a new claim can cite the mistake with `corrects`. Withdrawing the mistake
 removes it from name lookup while keeping it available for citation.
@@ -84,3 +84,41 @@ Project reconstruction indexes the claims first and then the people in the
 same transaction as the rest of the project. References to unavailable objects
 survive reconstruction. A bad record or missing key aborts the rebuild and
 leaves the previous projection and the source files available for recovery.
+
+## Working with people from a script
+
+With a local daemon running, use a **disposable project** for this example.
+Each run adds a person, a conference card and several claims to its Git history.
+It uses Python 3 and the standard library. Run it from the repository root,
+substituting the ID of your test project.
+
+```sh
+python3 api/examples/people.py PROJECT_ID
+```
+
+The [script](../../api/examples/people.py) reads the daemon's local server file.
+Use `--server-file PATH` if it is elsewhere. It introduces Alice Jones, who now
+uses Alice Smith, and corrects a mistake about where you met. Looking up either
+name still finds Alice. The mistaken city stays available for citation.
+
+The [contract](../../contract/interface/identities/operations.py) defines the
+same operations for the C API and HTTP. The C functions take the prefix
+`holder_`. HTTP paths below are relative to `/projects/{project_id}`.
+
+| Operation | HTTP | Use |
+| --- | --- | --- |
+| `create_identity` | POST /identities | Start with an unnamed person. |
+| `list_identities` | GET /identities | Pass an optional exact `name`, a `limit` and the previous page's `next_cursor` as `cursor`. Keep the project and filter unchanged. |
+| `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
+| `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
+| `add_claim` | POST /claims | Record a new claim. Use `corrects` for a correction to the same subject and property. |
+| `get_claim` | GET /claims/{claim_id} | Inspect a particular assertion, including its dates and evidence. |
+| `list_claims` | GET /claims | Supply `object_type` and `object_id`. The default scope is `about`. Use `incoming` for relationships to it or `relationships` for both directions. |
+| `withdraw_claim` | POST /claims/{claim_id}/withdraw | Mark a claim withdrawn, retaining its ID. Repeating this leaves history unchanged. |
+
+New assertions require references in the same project. Existing references
+remain readable if their source is trashed or later disappears. Names are
+retired by withdrawing their claims. A person keeps their ID even if every name
+is withdrawn. Lists of claims include withdrawn records so clients can explain
+corrections. The [change feed](../../api/docs/event-streams.md) identifies which
+records to refresh after a save or a pull.

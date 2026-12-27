@@ -419,7 +419,7 @@ def test_mcp_context_free_tools_take_no_project():
     assert tokenize["inputSchema"]["required"] == ["request"]
     assert "project_id" not in tokenize["inputSchema"]["properties"]
     assert tokenize["annotations"]["readOnlyHint"] is True
-    binding = generate_mcp_bindings(result).split('if (name == "tokenize")')[1].split("if (name ==")[0]
+    binding = generate_mcp_bindings(result).split('if (tool_name == "tokenize")')[1].split("if (tool_name ==")[0]
     assert "authorize_project" not in binding
 
 
@@ -446,7 +446,7 @@ def test_mcp_context_free_tools_may_take_no_arguments(tmp_path):
     ''')
     tool = json.loads(generate_mcp_tools(result))["tools"][0]
     assert tool["inputSchema"]["properties"] == {}
-    binding = generate_mcp_bindings(result).split('if (name == "notice")')[1]
+    binding = generate_mcp_bindings(result).split('if (tool_name == "notice")')[1]
     assert "if ()" not in binding
     assert 'if (!arguments.empty()) throw std::invalid_argument("unknown tool argument");' in binding
 

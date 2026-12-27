@@ -319,6 +319,42 @@ typedef struct holder_fact_list {
   size_t count;
 } holder_fact_list;
 
+typedef enum holder_claim_value_tag {
+  HOLDER_CLAIM_VALUE_CLAIM_TEXT = 1,
+  HOLDER_CLAIM_VALUE_CLAIM_ACCOUNT = 2,
+  HOLDER_CLAIM_VALUE_CLAIM_RELATIONSHIP = 3,
+  HOLDER_CLAIM_VALUE_MAX_ENUM = 0x7FFFFFFF
+} holder_claim_value_tag;
+typedef struct holder_claim_value {
+  holder_claim_value_tag tag;
+  union {
+    const struct holder_claim_text* claim_text;
+    const struct holder_claim_account* claim_account;
+    const struct holder_claim_relationship* claim_relationship;
+  } value;
+} holder_claim_value;
+typedef struct holder_claim_value_list {
+  const holder_claim_value* items;
+  size_t count;
+} holder_claim_value_list;
+
+typedef enum holder_claim_validity_tag {
+  HOLDER_CLAIM_VALIDITY_CLAIM_FROM = 1,
+  HOLDER_CLAIM_VALIDITY_CLAIM_UNTIL = 2,
+  HOLDER_CLAIM_VALIDITY_MAX_ENUM = 0x7FFFFFFF
+} holder_claim_validity_tag;
+typedef struct holder_claim_validity {
+  holder_claim_validity_tag tag;
+  union {
+    const struct holder_claim_from* claim_from;
+    const struct holder_claim_until* claim_until;
+  } value;
+} holder_claim_validity;
+typedef struct holder_claim_validity_list {
+  const holder_claim_validity* items;
+  size_t count;
+} holder_claim_validity_list;
+
 /* Stable fact identity. */
 typedef enum holder_language_sample_kind {
   HOLDER_LANGUAGE_SAMPLE_KIND_DEFAULT = 0, /* document.language_sample */
@@ -1215,6 +1251,125 @@ typedef struct holder_remote_test {
   const char*
       remote_url; /* The Git remote to test; omit for the project's own. NULL when absent. */
 } holder_remote_test;
+
+/* Select a display name only if the previous choice is still current. */
+typedef struct holder_preferred_name {
+  const char* expected_claim_id; /* The preferred claim ID last read, or null if none was chosen.
+                                    May be NULL. */
+  const char* claim_id; /* A live known_as claim about this person, or null to clear the choice. May
+                           be NULL. */
+} holder_preferred_name;
+
+/* The kind of object being referenced. */
+typedef enum holder_claim_reference_object_type {
+  HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_IDENTITY = 1,
+  HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_CARD = 2,
+  HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_RESOURCE = 3,
+  HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_CLAIM = 4,
+  HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_reference_object_type;
+
+/* An object in the enclosing claim's project. Its kind and ID together identify it there. */
+typedef struct holder_claim_reference {
+  holder_claim_reference_object_type object_type; /* The kind of object being referenced. */
+  const char* object_id; /* The object's ID within that kind, preserved even if the object becomes
+                            unavailable. */
+} holder_claim_reference;
+
+/* Selects a text value. */
+typedef enum holder_claim_text_kind {
+  HOLDER_CLAIM_TEXT_KIND_TEXT = 1,
+  HOLDER_CLAIM_TEXT_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_text_kind;
+
+/* A literal spelling, such as a name or email address. */
+typedef struct holder_claim_text {
+  holder_claim_text_kind kind; /* Selects a text value. */
+  const char* text; /* The text as recorded, retaining the original spelling. */
+} holder_claim_text;
+
+/* Selects an account value. */
+typedef enum holder_claim_account_kind {
+  HOLDER_CLAIM_ACCOUNT_KIND_ACCOUNT = 1,
+  HOLDER_CLAIM_ACCOUNT_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_account_kind;
+
+/* Whether the service assigned a stable account ID or only a login is known. */
+typedef enum holder_claim_account_identifier_type {
+  HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_ID = 1,
+  HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_LOGIN = 2,
+  HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_account_identifier_type;
+
+/* An external account identifier scoped to a particular service and installation. */
+typedef struct holder_claim_account {
+  holder_claim_account_kind kind; /* Selects an account value. */
+  const char* service; /* The service, such as github or gitlab. */
+  const char* host; /* The service host, such as github.com or git.example.org. */
+  holder_claim_account_identifier_type identifier_type; /* Whether the service assigned a stable
+                                                           account ID or only a login is known. */
+  const char* identifier; /* The account ID or login as text, scoped to this service and host. */
+} holder_claim_account;
+
+/* Selects a reference value. */
+typedef enum holder_claim_relationship_kind {
+  HOLDER_CLAIM_RELATIONSHIP_KIND_REFERENCE = 1,
+  HOLDER_CLAIM_RELATIONSHIP_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_relationship_kind;
+
+/* A relationship from the subject to another object. */
+typedef struct holder_claim_relationship {
+  holder_claim_relationship_kind kind; /* Selects a reference value. */
+  holder_claim_reference target; /* The other end of the relationship. */
+} holder_claim_relationship;
+
+/* Selects a period with a known start. */
+typedef enum holder_claim_from_kind {
+  HOLDER_CLAIM_FROM_KIND_FROM = 1,
+  HOLDER_CLAIM_FROM_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_from_kind;
+
+/* A period with a known beginning and possibly a known length. */
+typedef struct holder_claim_from {
+  holder_claim_from_kind kind; /* Selects a period with a known start. */
+  int64_t valid_from; /* The first second for which the assertion applies. */
+  const int64_t* duration_seconds; /* The length of the period in seconds, or null if its end is
+                                      unknown. May be NULL. */
+} holder_claim_from;
+
+/* Selects a period with only a known end. */
+typedef enum holder_claim_until_kind {
+  HOLDER_CLAIM_UNTIL_KIND_UNTIL = 1,
+  HOLDER_CLAIM_UNTIL_KIND_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_claim_until_kind;
+
+/* A period whose end alone is known. */
+typedef struct holder_claim_until {
+  holder_claim_until_kind kind; /* Selects a period with only a known end. */
+  int64_t valid_until; /* The first second for which the assertion no longer applies. */
+} holder_claim_until;
+
+/* An assertion to record. Holder supplies the project, ID and recording time. */
+typedef struct holder_new_claim {
+  holder_claim_reference subject; /* Who or what the assertion concerns. */
+  const char*
+      property; /* Use known_as with a text value and an Identity subject for a name or alias. */
+  holder_claim_value value; /* The asserted value or the other end of a relationship. */
+  const holder_claim_validity* validity; /* When the assertion applies. A former name can have an
+                                            end date and still be an alias. May be NULL. */
+  const char* asserted_by; /* Who made this assertion, if known. May be NULL. */
+  const holder_claim_reference*
+      source; /* The evidence for this particular assertion, if known. May be NULL. */
+  const char* corrects; /* An earlier assertion about this subject and property. It remains
+                           available independently. May be NULL. */
+} holder_new_claim;
 
 /* Terms to count across one project's cards, in one language. */
 typedef struct holder_term_statistics_request {
@@ -2981,6 +3136,53 @@ typedef struct holder_resource_history_restore_result {
   const char* restored_from_oid; /* The full commit ID of the selected metadata snapshot. */
   const char* result_oid; /* The full commit ID created by restoring it. */
 } holder_resource_history_restore_result;
+
+/* A person a project refers to, whether or not they use Holder. */
+typedef struct holder_identity {
+  const char* project_id; /* The project that owns this Identity and scopes its references. */
+  const char* identity_id; /* The person's ID, unchanged by a change of name, address or account. */
+  int64_t created_at; /* When the project created this record. */
+  const char* preferred_name_claim_id; /* The chosen known_as claim for this person, or null if none
+                                          is chosen. Other names are aliases. May be NULL. */
+} holder_identity;
+
+typedef struct holder_identity_list {
+  const holder_identity* items;
+  size_t count;
+} holder_identity_list;
+
+/* One page of a listing. */
+typedef struct holder_identity_page {
+  holder_identity_list items; /* The page's items. */
+  const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
+} holder_identity_page;
+
+/* One assertion. Independent assertions keep distinct IDs even when their contents agree. */
+typedef struct holder_claim {
+  const char*
+      project_id; /* The owning project. All Holder references in this record are local to it. */
+  const char* claim_id; /* The stable ID used to cite, correct or challenge this assertion. */
+  holder_claim_reference subject; /* Who or what the assertion concerns. */
+  const char* property; /* What is asserted, such as known_as, email, account, worked_with or
+                           attributed_to. */
+  holder_claim_value value; /* The asserted value or the other end of a relationship. */
+  const holder_claim_validity* validity; /* When this applied in the world, or null if neither
+                                            boundary is known. May be NULL. */
+  int64_t recorded_at; /* When Holder recorded the assertion. */
+  const char* asserted_by; /* Who made the assertion, if known. Project history records who saved
+                              it. May be NULL. */
+  const holder_claim_reference* source; /* The cited evidence, such as a card or a particular
+                                           edition of a work, if known. May be NULL. */
+  const char* corrects; /* The earlier claim this one corrects, if any. Both remain independently
+                           addressable. May be NULL. */
+  bool withdrawn; /* Whether this assertion has been withdrawn. Its original content remains
+                     available for citation. */
+} holder_claim;
+
+typedef struct holder_claim_list {
+  const holder_claim* items;
+  size_t count;
+} holder_claim_list;
 
 /* The kind of item. */
 typedef enum holder_trash_item_type {
@@ -5233,6 +5435,143 @@ int holder_restore_resource_history_snapshot(
     const char* oid,
     holder_arena* arena,
     const holder_resource_history_restore_result** out_resource_history_restore_result,
+    holder_error** out_error
+);
+
+/* Create an unnamed person in this project.
+ * Record names as known_as claims. People can share names and need no account.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
+ */
+int holder_create_identity(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_identity** out_identity,
+    holder_error** out_error
+);
+
+/* List people by ID, optionally matching a whole name.
+ * Each person appears once. Without a name filter this includes unnamed people.
+ * name: Match any live name or alias, ignoring case. May be NULL.
+ * limit: NULL for 100.
+ * cursor: Continue this project's same listing. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identities(
+    holder_context* context,
+    const char* project_id,
+    const char* name,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_identity_page** out_page,
+    holder_error** out_error
+);
+
+/* Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_identity(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_arena* arena,
+    const holder_identity** out_identity,
+    holder_error** out_error
+);
+
+/* Choose or clear a person's display name, keeping all their aliases.
+ * A stale choice is a conflict. The new name must be a live text claim about this person.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
+ */
+int holder_set_preferred_name(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const holder_preferred_name* choice,
+    holder_arena* arena,
+    const holder_identity** out_identity,
+    holder_error** out_error
+);
+
+/* Record a name, fact, relationship or correction with its own ID.
+ * References must be in this project. A correction cites the original without withdrawing it.
+ * Record independent accounts separately, even when they agree.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
+ */
+int holder_add_claim(
+    holder_context* context,
+    const char* project_id,
+    const holder_new_claim* claim,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Read a claim by ID, including a withdrawn claim or one whose evidence is no longer available.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_claim(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+typedef enum holder_list_claims_object_type {
+  HOLDER_LIST_CLAIMS_OBJECT_TYPE_IDENTITY = 1,
+  HOLDER_LIST_CLAIMS_OBJECT_TYPE_CARD = 2,
+  HOLDER_LIST_CLAIMS_OBJECT_TYPE_RESOURCE = 3,
+  HOLDER_LIST_CLAIMS_OBJECT_TYPE_CLAIM = 4,
+  HOLDER_LIST_CLAIMS_OBJECT_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_claims_object_type;
+
+typedef enum holder_list_claims_scope {
+  HOLDER_LIST_CLAIMS_SCOPE_DEFAULT = 0, /* about */
+  HOLDER_LIST_CLAIMS_SCOPE_ABOUT = 1,
+  HOLDER_LIST_CLAIMS_SCOPE_INCOMING = 2,
+  HOLDER_LIST_CLAIMS_SCOPE_RELATIONSHIPS = 3,
+  HOLDER_LIST_CLAIMS_SCOPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_claims_scope;
+
+/* Read claims about an object, incoming relationships or relationships in either direction.
+ * Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
+ * A relationship to the same object appears once.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_claims(
+    holder_context* context,
+    const char* project_id,
+    holder_list_claims_object_type object_type,
+    const char* object_id,
+    holder_list_claims_scope scope,
+    holder_arena* arena,
+    const holder_claim_list** out_claim_list,
+    holder_error** out_error
+);
+
+/* Withdraw one assertion without deleting it or changing any other assertions.
+ * Repeating this operation returns the same record. A withdrawn name stops matching name searches.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
+ */
+int holder_withdraw_claim(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    holder_arena* arena,
+    const holder_claim** out_claim,
     holder_error** out_error
 );
 

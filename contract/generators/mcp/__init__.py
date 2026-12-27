@@ -582,7 +582,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
         "  return {};",
         "}",
         "// Authorization must throw on denial. Domain errors propagate to the protocol adapter.",
-        "inline nlohmann::json invoke_tool(holder_context& context, std::string_view name,",
+        "inline nlohmann::json invoke_tool(holder_context& context, std::string_view tool_name,",
         "    const nlohmann::json& arguments,",
         "    std::string_view default_project,",
         "    const std::function<void(std::string_view)>& authorize_project,",
@@ -598,7 +598,7 @@ def generate_mcp_bindings(contract: ContractView) -> str:
             raise Unsupported(f"{operation.name}: MCP requires a project-scoped or context-free Core operation")
         if not policy.context_free:
             validate_project_scope(types, slots, operation.name, policy)
-        lines.append(f'  if (name == "{operation.name}") {{')
+        lines.append(f'  if (tool_name == "{operation.name}") {{')
         if policy.access == "full":
             lines.append('    if (!full_project_access) throw std::invalid_argument("Full MCP project access is required");')
         if policy.writes:

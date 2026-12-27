@@ -47,6 +47,49 @@ TEST_CASE("Change feed observes committed background writes and same-second edit
   REQUIRE(journal.read(cursor).events[0].data["deleted"] == true);
 }
 
+TEST_CASE("Change feed scopes people and claims to their project across reindexing", "[events]") {
+  const auto path = holder::test::make_temp_dir() / "holder.db";
+  auto writer = holder::test::open_db_with_schema(path);
+  writer.exec("INSERT INTO projects(project_id,name,root_path,created_at,updated_at) VALUES"
+              "('p','P','/missing-p',1,1),('q','Q','/missing-q',1,1);"
+              "INSERT INTO identities VALUES('q','alice','{}');");
+  holder::platform::Db observer;
+  observer.open(path);
+  EventJournal journal;
+  ChangeFeed feed(observer, journal);
+  writer.exec(
+      "BEGIN;"
+      "INSERT INTO identities VALUES('p','alice','{}');"
+      "INSERT INTO claims(project_id,claim_id,subject_type,subject_id,property,record_json) "
+      "VALUES('p','name','identity','alice','known_as','private spelling');"
+  );
+  feed.poll();
+  CHECK(journal.read().events.empty());
+  writer.exec("COMMIT");
+  feed.poll();
+  const auto batch = journal.read();
+  REQUIRE(batch.events.size() == 2);
+  CHECK(batch.events[0].name == "claim.changed");
+  CHECK(batch.events[0].data["entity_id"] == "name");
+  CHECK(batch.events[0].data.dump().find("private spelling") == std::string::npos);
+  CHECK(batch.events[1].name == "identity.changed");
+  CHECK(batch.events[1].data["entity_id"] == "alice");
+  for (const auto& event : batch.events)
+    CHECK(event.data["project_id"] == "p");
+
+  // A pull replaces the index rows. Only a changed record should invalidate a client.
+  writer.exec("BEGIN;"
+              "DELETE FROM identities WHERE project_id='p';"
+              "INSERT INTO identities VALUES('p','alice','{}');"
+              "UPDATE claims SET record_json='withdrawn' WHERE project_id='p';"
+              "COMMIT");
+  feed.poll();
+  const auto changes = journal.read(batch.cursor);
+  REQUIRE(changes.events.size() == 1);
+  CHECK(changes.events.front().name == "claim.changed");
+  CHECK_FALSE(changes.events.front().data["deleted"].get<bool>());
+}
+
 TEST_CASE("Change feed tracks Git-only commits without a database mutation", "[events]") {
   const auto dir = holder::test::make_temp_dir();
   holder::git::GitRepo git;

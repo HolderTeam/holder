@@ -75,6 +75,6 @@ boundaries are unknown.
 ## Validation boundary
 
 The contract checks the shape of individual records, including the alternatives
-for values and time periods. Operations in Core will need the project to check
-references, such as whether a preferred name is a live `known_as` text claim
-about the right person. These declarations add no public operations.
+for values and time periods. Core checks new references in the owning project. For example, a preferred
+name must be a live `known_as` text claim about the right person. See the
+[operations](operations.py) and [runnable example](../../../core/docs/identities.md#working-with-people-from-a-script).

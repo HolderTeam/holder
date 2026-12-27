@@ -1,0 +1,265 @@
+// Generated from contract/interface by compiler. Do not edit; run make -C contract update.
+package team.holder.android.contract
+
+enum class ListClaimsObjectType(val value: String) {
+    IDENTITY("identity"),
+    CARD("card"),
+    RESOURCE("resource"),
+    CLAIM("claim"),
+}
+
+enum class ListClaimsScope(val value: String) {
+    ABOUT("about"),
+    INCOMING("incoming"),
+    RELATIONSHIPS("relationships"),
+}
+
+/** The kind of object being referenced. */
+enum class ClaimReferenceObjectType(val value: String) {
+    IDENTITY("identity"),
+    CARD("card"),
+    RESOURCE("resource"),
+    CLAIM("claim"),
+}
+
+/** Selects a text value. */
+enum class ClaimTextKind(val value: String) {
+    TEXT("text"),
+}
+
+/** Selects an account value. */
+enum class ClaimAccountKind(val value: String) {
+    ACCOUNT("account"),
+}
+
+/** Whether the service assigned a stable account ID or only a login is known. */
+enum class ClaimAccountIdentifierType(val value: String) {
+    ID("id"),
+    LOGIN("login"),
+}
+
+/** Selects a reference value. */
+enum class ClaimRelationshipKind(val value: String) {
+    REFERENCE("reference"),
+}
+
+/** Selects a period with a known start. */
+enum class ClaimFromKind(val value: String) {
+    FROM("from"),
+}
+
+/** Selects a period with only a known end. */
+enum class ClaimUntilKind(val value: String) {
+    UNTIL("until"),
+}
+
+sealed interface ClaimValue
+
+sealed interface ClaimValidity
+
+/** A person a project refers to, whether or not they use Holder. */
+data class Identity(
+    /** The project that owns this Identity and scopes its references. */
+    val projectId: String,
+    /** The person's ID, unchanged by a change of name, address or account. */
+    val identityId: String,
+    /** When the project created this record. */
+    val createdAt: Long,
+    /** The chosen known_as claim for this person, or null if none is chosen. Other names are aliases. */
+    val preferredNameClaimId: String? = null,
+)
+
+/** An object in the enclosing claim's project. Its kind and ID together identify it there. */
+data class ClaimReference(
+    /** The kind of object being referenced. */
+    val objectType: ClaimReferenceObjectType,
+    /** The object's ID within that kind, preserved even if the object becomes unavailable. */
+    val objectId: String,
+)
+
+/** A literal spelling, such as a name or email address. */
+data class ClaimText(
+    /** Selects a text value. */
+    val kind: ClaimTextKind,
+    /** The text as recorded, retaining the original spelling. */
+    val text: String,
+) : ClaimValue
+
+/** An external account identifier scoped to a particular service and installation. */
+data class ClaimAccount(
+    /** Selects an account value. */
+    val kind: ClaimAccountKind,
+    /** The service, such as github or gitlab. */
+    val service: String,
+    /** The service host, such as github.com or git.example.org. */
+    val host: String,
+    /** Whether the service assigned a stable account ID or only a login is known. */
+    val identifierType: ClaimAccountIdentifierType,
+    /** The account ID or login as text, scoped to this service and host. */
+    val identifier: String,
+) : ClaimValue
+
+/** A relationship from the subject to another object. */
+data class ClaimRelationship(
+    /** Selects a reference value. */
+    val kind: ClaimRelationshipKind,
+    /** The other end of the relationship. */
+    val target: ClaimReference,
+) : ClaimValue
+
+/** A period with a known beginning and possibly a known length. */
+data class ClaimFrom(
+    /** Selects a period with a known start. */
+    val kind: ClaimFromKind,
+    /** The first second for which the assertion applies. */
+    val validFrom: Long,
+    /** The length of the period in seconds, or null if its end is unknown. */
+    val durationSeconds: Long? = null,
+) : ClaimValidity
+
+/** A period whose end alone is known. */
+data class ClaimUntil(
+    /** Selects a period with only a known end. */
+    val kind: ClaimUntilKind,
+    /** The first second for which the assertion no longer applies. */
+    val validUntil: Long,
+) : ClaimValidity
+
+/** One assertion. Independent assertions keep distinct IDs even when their contents agree. */
+data class Claim(
+    /** The owning project. All Holder references in this record are local to it. */
+    val projectId: String,
+    /** The stable ID used to cite, correct or challenge this assertion. */
+    val claimId: String,
+    /** Who or what the assertion concerns. */
+    val subject: ClaimReference,
+    /** What is asserted, such as known_as, email, account, worked_with or attributed_to. */
+    val property: String,
+    /** The asserted value or the other end of a relationship. */
+    val value: ClaimValue,
+    /** When this applied in the world, or null if neither boundary is known. */
+    val validity: ClaimValidity? = null,
+    /** When Holder recorded the assertion. */
+    val recordedAt: Long,
+    /** Who made the assertion, if known. Project history records who saved it. */
+    val assertedBy: String? = null,
+    /** The cited evidence, such as a card or a particular edition of a work, if known. */
+    val source: ClaimReference? = null,
+    /** The earlier claim this one corrects, if any. Both remain independently addressable. */
+    val corrects: String? = null,
+    /** Whether this assertion has been withdrawn. Its original content remains available for citation. */
+    val withdrawn: Boolean,
+)
+
+/** Select a display name only if the previous choice is still current. */
+data class PreferredName(
+    /** The preferred claim ID last read, or null if none was chosen. */
+    val expectedClaimId: String? = null,
+    /** A live known_as claim about this person, or null to clear the choice. */
+    val claimId: String? = null,
+)
+
+/** An assertion to record. Holder supplies the project, ID and recording time. */
+data class NewClaim(
+    /** Who or what the assertion concerns. */
+    val subject: ClaimReference,
+    /** Use known_as with a text value and an Identity subject for a name or alias. */
+    val property: String,
+    /** The asserted value or the other end of a relationship. */
+    val value: ClaimValue,
+    /** When the assertion applies. A former name can have an end date and still be an alias. */
+    val validity: ClaimValidity? = null,
+    /** Who made this assertion, if known. */
+    val assertedBy: String? = null,
+    /** The evidence for this particular assertion, if known. */
+    val source: ClaimReference? = null,
+    /** An earlier assertion about this subject and property. It remains available independently. */
+    val corrects: String? = null,
+)
+
+/** The identities operations of core's C API. Each fails with a [ContractException]. */
+object Identities {
+    init {
+        System.loadLibrary("holder_jni")
+    }
+
+    /**
+     * Create an unnamed person in this project.
+     * Record names as known_as claims. People can share names and need no account.
+     */
+    external fun createIdentity(
+        contextHandle: Long,
+        projectId: String,
+    ): Identity
+
+    /**
+     * List people by ID, optionally matching a whole name.
+     * Each person appears once. Without a name filter this includes unnamed people.
+     */
+    external fun listIdentities(
+        contextHandle: Long,
+        projectId: String,
+        name: String? = null,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Identity>
+
+    /** Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name. */
+    external fun getIdentity(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+    ): Identity
+
+    /**
+     * Choose or clear a person's display name, keeping all their aliases.
+     * A stale choice is a conflict. The new name must be a live text claim about this person.
+     */
+    external fun setPreferredName(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        choice: PreferredName,
+    ): Identity
+
+    /**
+     * Record a name, fact, relationship or correction with its own ID.
+     * References must be in this project. A correction cites the original without withdrawing it.
+     * Record independent accounts separately, even when they agree.
+     */
+    external fun addClaim(
+        contextHandle: Long,
+        projectId: String,
+        claim: NewClaim,
+    ): Claim
+
+    /** Read a claim by ID, including a withdrawn claim or one whose evidence is no longer available. */
+    external fun getClaim(
+        contextHandle: Long,
+        projectId: String,
+        claimId: String,
+    ): Claim
+
+    /**
+     * Read claims about an object, incoming relationships or relationships in either direction.
+     * Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
+     * A relationship to the same object appears once.
+     */
+    external fun listClaims(
+        contextHandle: Long,
+        projectId: String,
+        objectType: ListClaimsObjectType,
+        objectId: String,
+        scope: ListClaimsScope = ListClaimsScope.ABOUT,
+    ): List<Claim>
+
+    /**
+     * Withdraw one assertion without deleting it or changing any other assertions.
+     * Repeating this operation returns the same record. A withdrawn name stops matching name searches.
+     */
+    external fun withdrawClaim(
+        contextHandle: Long,
+        projectId: String,
+        claimId: String,
+    ): Claim
+}

@@ -857,6 +857,96 @@ struct RemoteTest {
   std::optional<std::string> remote_url; ///< The Git remote to test; omit for the project's own.
 };
 
+/// Select a display name only if the previous choice is still current.
+struct PreferredName {
+  std::optional<std::string>
+      expected_claim_id; ///< The preferred claim ID last read, or null if none was chosen.
+  std::optional<std::string>
+      claim_id; ///< A live known_as claim about this person, or null to clear the choice.
+};
+
+/// The kind of object being referenced.
+enum class ClaimReferenceObjectType { Identity, Card, Resource, Claim };
+
+/// An object in the enclosing claim's project. Its kind and ID together identify it there.
+struct ClaimReference {
+  ClaimReferenceObjectType object_type; ///< The kind of object being referenced.
+  std::string object_id; ///< The object's ID within that kind, preserved even if the object becomes
+                         ///< unavailable.
+};
+
+/// Selects a text value.
+enum class ClaimTextKind { Text };
+
+/// A literal spelling, such as a name or email address.
+struct ClaimText {
+  ClaimTextKind kind; ///< Selects a text value.
+  std::string text; ///< The text as recorded, retaining the original spelling.
+};
+
+/// Selects an account value.
+enum class ClaimAccountKind { Account };
+
+/// Whether the service assigned a stable account ID or only a login is known.
+enum class ClaimAccountIdentifierType { Id, Login };
+
+/// An external account identifier scoped to a particular service and installation.
+struct ClaimAccount {
+  ClaimAccountKind kind; ///< Selects an account value.
+  std::string service; ///< The service, such as github or gitlab.
+  std::string host; ///< The service host, such as github.com or git.example.org.
+  ClaimAccountIdentifierType identifier_type; ///< Whether the service assigned a stable account ID
+                                              ///< or only a login is known.
+  std::string identifier; ///< The account ID or login as text, scoped to this service and host.
+};
+
+/// Selects a reference value.
+enum class ClaimRelationshipKind { Reference };
+
+/// A relationship from the subject to another object.
+struct ClaimRelationship {
+  ClaimRelationshipKind kind; ///< Selects a reference value.
+  ClaimReference target; ///< The other end of the relationship.
+};
+
+using ClaimValue = std::variant<ClaimText, ClaimAccount, ClaimRelationship>;
+
+/// Selects a period with a known start.
+enum class ClaimFromKind { From };
+
+/// A period with a known beginning and possibly a known length.
+struct ClaimFrom {
+  ClaimFromKind kind; ///< Selects a period with a known start.
+  long long valid_from{}; ///< The first second for which the assertion applies.
+  std::optional<long long>
+      duration_seconds; ///< The length of the period in seconds, or null if its end is unknown.
+};
+
+/// Selects a period with only a known end.
+enum class ClaimUntilKind { Until };
+
+/// A period whose end alone is known.
+struct ClaimUntil {
+  ClaimUntilKind kind; ///< Selects a period with only a known end.
+  long long valid_until{}; ///< The first second for which the assertion no longer applies.
+};
+
+using ClaimValidity = std::variant<ClaimFrom, ClaimUntil>;
+
+/// An assertion to record. Holder supplies the project, ID and recording time.
+struct NewClaim {
+  ClaimReference subject; ///< Who or what the assertion concerns.
+  std::string
+      property; ///< Use known_as with a text value and an Identity subject for a name or alias.
+  ClaimValue value; ///< The asserted value or the other end of a relationship.
+  std::optional<ClaimValidity> validity; ///< When the assertion applies. A former name can have an
+                                         ///< end date and still be an alias.
+  std::optional<std::string> asserted_by; ///< Who made this assertion, if known.
+  std::optional<ClaimReference> source; ///< The evidence for this particular assertion, if known.
+  std::optional<std::string> corrects; ///< An earlier assertion about this subject and property. It
+                                       ///< remains available independently.
+};
+
 /// Terms to count across one project's cards, in one language.
 struct TermStatisticsRequest {
   std::string project_id; ///< The project whose cards to count.
@@ -2154,6 +2244,38 @@ struct ResourceHistoryRestoreResult {
   std::string resource_id; ///< The resource whose metadata was restored.
   std::string restored_from_oid; ///< The full commit ID of the selected metadata snapshot.
   std::string result_oid; ///< The full commit ID created by restoring it.
+};
+
+/// A person a project refers to, whether or not they use Holder.
+struct Identity {
+  std::string project_id; ///< The project that owns this Identity and scopes its references.
+  std::string identity_id; ///< The person's ID, unchanged by a change of name, address or account.
+  long long created_at{}; ///< When the project created this record.
+  std::optional<std::string>
+      preferred_name_claim_id; ///< The chosen known_as claim for this person, or null if none is
+                               ///< chosen. Other names are aliases.
+};
+
+/// One assertion. Independent assertions keep distinct IDs even when their contents agree.
+struct Claim {
+  std::string
+      project_id; ///< The owning project. All Holder references in this record are local to it.
+  std::string claim_id; ///< The stable ID used to cite, correct or challenge this assertion.
+  ClaimReference subject; ///< Who or what the assertion concerns.
+  std::string property; ///< What is asserted, such as known_as, email, account, worked_with or
+                        ///< attributed_to.
+  ClaimValue value; ///< The asserted value or the other end of a relationship.
+  std::optional<ClaimValidity>
+      validity; ///< When this applied in the world, or null if neither boundary is known.
+  long long recorded_at{}; ///< When Holder recorded the assertion.
+  std::optional<std::string>
+      asserted_by; ///< Who made the assertion, if known. Project history records who saved it.
+  std::optional<ClaimReference>
+      source; ///< The cited evidence, such as a card or a particular edition of a work, if known.
+  std::optional<std::string> corrects; ///< The earlier claim this one corrects, if any. Both remain
+                                       ///< independently addressable.
+  bool withdrawn{}; ///< Whether this assertion has been withdrawn. Its original content remains
+                    ///< available for citation.
 };
 
 /// The kind of item.
@@ -3750,6 +3872,68 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(
     std::string resource_id,
     std::string oid
 );
+
+/// Create an unnamed person in this project.
+/// Record names as known_as claims. People can share names and need no account.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Identity create_identity(holder_context& context, std::string project_id);
+
+/// List people by ID, optionally matching a whole name.
+/// Each person appears once. Without a name filter this includes unnamed people.
+/// @param name Match any live name or alias, ignoring case.
+/// @param cursor Continue this project's same listing.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Identity> list_identities(
+    holder_context& context,
+    std::string project_id,
+    std::optional<std::string> name,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Identity get_identity(holder_context& context, std::string project_id, std::string identity_id);
+
+/// Choose or clear a person's display name, keeping all their aliases.
+/// A stale choice is a conflict. The new name must be a live text claim about this person.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Identity set_preferred_name(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    const PreferredName& choice
+);
+
+/// Record a name, fact, relationship or correction with its own ID.
+/// References must be in this project. A correction cites the original without withdrawing it.
+/// Record independent accounts separately, even when they agree.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim add_claim(holder_context& context, std::string project_id, const NewClaim& claim);
+
+/// Read a claim by ID, including a withdrawn claim or one whose evidence is no longer available.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Claim get_claim(holder_context& context, std::string project_id, std::string claim_id);
+
+enum class ListClaimsObjectType { Identity, Card, Resource, Claim };
+enum class ListClaimsScope { About, Incoming, Relationships };
+
+/// Read claims about an object, incoming relationships or relationships in either direction.
+/// Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
+/// A relationship to the same object appears once.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+std::vector<Claim> list_claims(
+    holder_context& context,
+    std::string project_id,
+    ListClaimsObjectType object_type,
+    std::string object_id,
+    ListClaimsScope scope
+);
+
+/// Withdraw one assertion without deleting it or changing any other assertions.
+/// Repeating this operation returns the same record. A withdrawn name stops matching name searches.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim withdraw_claim(holder_context& context, std::string project_id, std::string claim_id);
 
 /// List a project's trashed cards and AI messages.
 /// A project that is not registered has an empty Trash.

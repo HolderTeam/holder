@@ -11,6 +11,7 @@ stream consumption.
 
 `GET /events` reports invalidations for committed database state and observed Git
 HEAD changes. Event names are `project.changed`, `card.changed`,
+`identity.changed`, `claim.changed`,
 `resource.changed`, `location.changed`, `thread.changed`, `message.changed` and
 `run.changed`. Each carries `entity`, `entity_id`, nullable `project_id`,
 `deleted`, and nullable `git_revision`. Reread the affected entity or collection
@@ -18,6 +19,10 @@ through the existing API. Links, nudges and Git sync status invalidate their
 project; resource metadata, assets and placements invalidate their resource.
 `deleted` means the entity disappeared from the database snapshot; soft deletion
 is an ordinary invalidation and must be interpreted by rereading live state.
+
+For a person or claim, use both `project_id` and `entity_id` when fetching the
+record. A withdrawal sends `claim.changed` with `deleted` false. Refresh any
+display name that used that claim. Event data contains no name or assertion text.
 
 The observer owns a dedicated read-only database connection and checks committed
 snapshots every 250 ms. Writes from request workers and background workers use

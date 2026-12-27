@@ -2,6 +2,7 @@
 
 #include "card/CardMutation.h"
 #include "identity/IdentityManifest.h"
+#include "identity/Uuid.h"
 #include "model/ConflictError.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
@@ -34,6 +35,8 @@ class Statement {
   ~Statement() { sqlite3_finalize(statement_); }
   Statement(const Statement&) = delete;
   Statement& operator=(const Statement&) = delete;
+
+  void bind(int index, int value) { check(sqlite3_bind_int(statement_, index, value)); }
 
   void bind(int index, const std::string& value) {
     check(sqlite3_bind_text64(
@@ -139,7 +142,7 @@ std::vector<Claim> matching_claims(
 
 Project require_project(Db& db, const std::string& project_id) {
   const auto project = project::ProjectRepo(db).get(project_id);
-  if (!project) throw std::runtime_error("project not found");
+  if (!project) throw NotFound("project not found");
   return *project;
 }
 
@@ -190,11 +193,34 @@ void check_name(Db& db, const Identity& person, bool selecting) {
   if (!person.preferred_name_claim_id) return;
   const auto name = claim_row(db, person.project_id, *person.preferred_name_claim_id);
   // During reconstruction an unavailable or withdrawn name is retained for the unnamed fallback.
-  if (!name && !selecting) return;
-  if (!name || (selecting && name->withdrawn) ||
+  if (!name) {
+    if (selecting) throw NotFound("preferred name claim not found");
+    return;
+  }
+  if ((selecting && name->withdrawn) ||
       name->subject != ClaimReference{"identity", person.identity_id} ||
       name->property != "known_as" || !std::holds_alternative<ClaimText>(name->value))
     throw std::invalid_argument("invalid preferred name claim");
+}
+
+// Only a new assertion needs its endpoints to exist. Old citations survive trash, purge
+// and withdrawal, and must remain readable even when a source has disappeared.
+void require_reference(Db& db, const std::string& project_id, const ClaimReference& ref) {
+  const char* sql;
+  if (ref.object_type == "identity")
+    sql = "SELECT 1 FROM identities WHERE project_id=? AND identity_id=?";
+  else if (ref.object_type == "claim")
+    sql = "SELECT 1 FROM claims WHERE project_id=? AND claim_id=?";
+  else if (ref.object_type == "card")
+    sql = "SELECT 1 FROM cards WHERE project_id=? AND card_id=? AND deleted_at IS NULL";
+  else if (ref.object_type == "resource")
+    sql = "SELECT 1 FROM resources WHERE project_id=? AND resource_id=?";
+  else
+    throw std::invalid_argument("unknown claim reference type");
+  Statement stmt(db, sql);
+  stmt.bind(1, project_id);
+  stmt.bind(2, ref.object_id);
+  if (!stmt.next()) throw NotFound("claim reference not found in this project");
 }
 
 } // namespace
@@ -255,14 +281,29 @@ std::vector<Identity> IdentityStore::find_by_name(
     const std::string& project_id,
     const std::string& name
 ) {
+  return list(project_id, name, "", -1);
+}
+
+std::vector<Identity> IdentityStore::list(
+    const std::string& project_id,
+    const std::optional<std::string>& name,
+    const std::string& after,
+    int limit
+) {
   Access access(*this, project_id);
   Statement stmt(
       db_,
-      "SELECT record_json FROM identities WHERE project_id=?1 AND identity_id IN "
-      "(SELECT subject_id FROM claims WHERE project_id=?1 AND name_key=?2) ORDER BY identity_id;"
+      name
+          ? "SELECT record_json FROM identities WHERE project_id=?1 AND identity_id>?2 "
+            "AND identity_id IN (SELECT subject_id FROM claims WHERE project_id=?1 AND name_key=?4) "
+            "ORDER BY identity_id LIMIT ?3;"
+          : "SELECT record_json FROM identities WHERE project_id=?1 AND identity_id>?2 "
+            "ORDER BY identity_id LIMIT ?3;"
   );
   stmt.bind(1, project_id);
-  stmt.bind(2, text::caseless_key(name));
+  stmt.bind(2, after);
+  stmt.bind(3, limit);
+  if (name) stmt.bind(4, text::caseless_key(*name));
   std::vector<Identity> people;
   while (stmt.next())
     people.push_back(parse_identity(stmt.record()));
@@ -297,13 +338,93 @@ std::vector<Claim> IdentityStore::claims_to(
   );
 }
 
+std::vector<Claim> IdentityStore::relationships(
+    const std::string& project_id,
+    const ClaimReference& endpoint
+) {
+  Access access(*this, project_id);
+  return matching_claims(
+      db_,
+      "SELECT record_json FROM claims WHERE project_id=?1 AND target_id IS NOT NULL AND "
+      "((subject_type=?2 AND subject_id=?3) OR (target_type=?2 AND target_id=?3)) "
+      "ORDER BY claim_id;",
+      project_id,
+      endpoint
+  );
+}
+
+Identity IdentityStore::create(const std::string& project_id, std::int64_t now) {
+  Access access(*this, project_id);
+  Identity person{project_id, generate_id(access.project.id_scheme), now, std::nullopt};
+  save_locked(access, {person}, {});
+  return person;
+}
+
+Identity IdentityStore::set_preferred_name(
+    const std::string& project_id,
+    const std::string& id,
+    const std::optional<std::string>& expected,
+    const std::optional<std::string>& name
+) {
+  Access access(*this, project_id);
+  auto person = person_row(db_, project_id, id);
+  if (!person) throw NotFound("identity not found");
+  if (person->preferred_name_claim_id != expected)
+    throw ConflictError("the preferred name has changed");
+  // A no-op save skips validation. A reselected name may have been withdrawn since it was chosen.
+  if (name == expected) check_name(db_, *person, true);
+  person->preferred_name_claim_id = name;
+  save_locked(access, {*person}, {});
+  return *person;
+}
+
+Claim IdentityStore::add_claim(Claim claim) {
+  const auto& project = claim.project_id;
+  Access access(*this, project);
+  claim.claim_id = generate_id(access.project.id_scheme);
+  if (claim.property == "known_as" &&
+      (claim.subject.object_type != "identity" || !std::holds_alternative<ClaimText>(claim.value)))
+    throw std::invalid_argument("a name must be text about a person");
+  require_reference(db_, project, claim.subject);
+  if (const auto* link = std::get_if<ClaimRelationship>(&claim.value))
+    require_reference(db_, project, link->target);
+  if (claim.asserted_by) require_reference(db_, project, {"identity", *claim.asserted_by});
+  if (claim.source) require_reference(db_, project, *claim.source);
+  if (claim.corrects) {
+    const auto original = claim_row(db_, project, *claim.corrects);
+    if (!original) throw NotFound("claim to correct not found");
+    if (original->subject != claim.subject || original->property != claim.property)
+      throw std::invalid_argument("a correction must concern the same subject and property");
+  }
+  save_locked(access, {}, {claim});
+  return claim;
+}
+
+Claim IdentityStore::withdraw(const std::string& project_id, const std::string& id) {
+  Access access(*this, project_id);
+  auto claim = claim_row(db_, project_id, id);
+  if (!claim) throw NotFound("claim not found");
+  claim->withdrawn = true;
+  save_locked(access, {}, {*claim});
+  return *claim;
+}
+
 void IdentityStore::save(
     const std::string& project_id,
     const std::vector<Identity>& people,
     const std::vector<Claim>& claims
 ) {
   Access access(*this, project_id);
+  save_locked(access, people, claims);
+}
+
+void IdentityStore::save_locked(
+    const Access& access,
+    const std::vector<Identity>& people,
+    const std::vector<Claim>& claims
+) {
   const auto& project = access.project;
+  const auto& project_id = project.project_id;
   git_.open_for_writing(project.root_path);
   platform::Tx tx(db_);
   std::vector<std::pair<std::string, std::string>> writes;
