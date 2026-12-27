@@ -48,6 +48,8 @@ class Session {
   enum class RequestLane : std::uint8_t {
     Save,
     Foreground,
+    Sync,
+    Model,
     Background,
     Derived,
   };

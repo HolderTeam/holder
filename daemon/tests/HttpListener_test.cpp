@@ -4,6 +4,8 @@
 #include "card/CardStore.h"
 #include "git/RepoLocks.h"
 #include "index/FtsIndexer.h"
+#include "llm/LocalModelRunner.h"
+#include "llm/LocalRunnerClient.h"
 #include "llm/RunnerRegistry.h"
 #include "platform/Signal.h"
 #include "privacy/SecretStore.h"
@@ -1715,7 +1717,7 @@ TEST_CASE(
 
 // A sync waits for its server without a time limit, so one that never answers must not hold up
 // anything but itself: not saves, in its own project or another, nor opening a card.
-TEST_CASE("A sync whose server never answers holds up no save", "[listener]") {
+TEST_CASE("A sync whose server never answers holds up no save or other sync", "[listener]") {
   namespace http = boost::beast::http;
   using tcp = boost::asio::ip::tcp;
 
@@ -1781,19 +1783,30 @@ TEST_CASE("A sync whose server never answers holds up no save", "[listener]") {
     revisions[id] = send(http::verb::get, card_paths[id], nullptr)["data"]["revision"];
   }
 
-  auto sync = std::async(std::launch::async, [&]() {
-    return holder::test::http_request_raw(
-        bound.bind,
-        bound.port,
-        token,
-        http::verb::post,
-        "/projects/syncing/git/pull",
-        "{}"
-    );
-  });
+  const auto pull = [&](const std::string& project) {
+    return std::async(std::launch::async, [&, project]() {
+      return holder::test::http_request_raw(
+          bound.bind,
+          bound.port,
+          token,
+          http::verb::post,
+          "/projects/" + project + "/git/pull",
+          "{}"
+      );
+    });
+  };
+  auto sync = pull("syncing");
   // Accepted and never answered: the sync is on the network until this closes.
   tcp::socket unanswered(silent_ioc);
   silent_server.accept(unanswered);
+  // Waits for the first, and leaves the other worker to the other project.
+  auto same_project = pull("syncing");
+  for (int i = 0; i < 500 && listener.sync_queue_count() == 0; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  const auto syncs_waiting = listener.sync_queue_count();
+  auto other_project = pull("other");
+  const bool other_synced = other_project.wait_for(std::chrono::seconds(10)) ==
+                            std::future_status::ready;
 
   std::vector<std::future<void>> requests;
   for (const std::string id : {"syncing", "other"}) {
@@ -1818,7 +1831,11 @@ TEST_CASE("A sync whose server never answers holds up no save", "[listener]") {
   for (auto& request : requests)
     request.get();
   sync.get();
+  same_project.get();
+  other_project.get();
   CHECK(still_syncing);
+  CHECK(syncs_waiting == 1);
+  CHECK(other_synced);
   CHECK(finished == requests.size());
 }
 
@@ -1981,6 +1998,106 @@ TEST_CASE("Stuck background work leaves workers free for the person at the scree
   CHECK(started_while_stuck == expected);
   CHECK(queued_while_stuck == 1);
   CHECK(started.load() == expected + 1);
+}
+
+TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
+  namespace http = boost::beast::http;
+
+  const auto dir = make_temp_dir();
+  auto db = open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore card_store(db, &fts);
+  create_project(db, "proj-1", (dir / "proj-1").string());
+  holder::test::create_card_fixture(card_store, "card-1", "proj-1", "Frog", "# Frog", 1);
+
+  HeldRequests nudges;
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "small", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  runner.set_stream_generate_override_for_tests([&](const auto&...) {
+    nudges.hold();
+    return false;
+  });
+  holder::llm::LocalRunnerClient client(&runner);
+  holder::llm::RunnerRegistry registry(&db, &client);
+
+  const std::string token = "testtoken";
+  holder::api::Listener listener(
+      "127.0.0.1",
+      0,
+      db,
+      token,
+      std::chrono::steady_clock::now(),
+      &card_store,
+      &fts,
+      nullptr,
+      nullptr,
+      &registry
+  );
+  holder::api::Listener::BoundInfo bound;
+  try {
+    bound = listener.start();
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket bind not available in test environment: ") + ex.what());
+  }
+  holder::core::SignalHandler signals;
+  std::thread listener_thread([&listener, &signals]() {
+    listener.run(signals);
+  });
+  ListenerRunGuard listener_guard(listener, std::move(listener_thread));
+
+  const auto send = [&](http::verb method, const std::string& path, const nlohmann::json& body) {
+    return std::async(std::launch::async, [&, method, path, body]() {
+      return holder::test::http_request_raw(bound.bind, bound.port, token, method, path, body);
+    });
+  };
+  std::vector<std::future<holder::test::HttpResult>> pending;
+  for (int i = 0; i < 3; ++i) {
+    pending.push_back(send(
+        http::verb::post,
+        "/ai/nudges/evaluate",
+        {{"kind", "card.title_only"},
+         {"project_id", "proj-1"},
+         {"card_id", "card-1"},
+         {"created_at", 123},
+         {"basis_fingerprint", "fp-" + std::to_string(i)},
+         {"facts", {{"title", "Frog"}, {"body_empty", true}, {"doc_chars", 12}, {"body_chars", 0}}}}
+    ));
+  }
+  const bool nudging = nudges.wait_until_started(1);
+  for (int i = 0; i < 500 && listener.model_queue_count() < 2; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  const auto nudges_waiting = listener.model_queue_count();
+
+  // It names no model, so it is answered at once; it only has to get past the nudges.
+  auto question = send(http::verb::post, "/ai/runs", nlohmann::json::object());
+  const auto asked = question.get();
+  const auto threads = send(http::verb::get, "/ai/threads?project_id=proj-1", nullptr).get();
+  // No key is saved for it, so it gets no real answer, but nor does it wait for the local model.
+  auto cloud_question = send(
+      http::verb::post,
+      "/ai/runs",
+      {{"project_id", "proj-1"}, {"prompt", "Why?"}, {"provider", "chadjeopardy"}}
+  );
+  const bool cloud_answered = cloud_question.wait_for(std::chrono::seconds(5)) ==
+                              std::future_status::ready;
+  const int nudges_finished = nudges.finished();
+
+  // Before any check, so that a failure ends the test rather than leaving it waiting.
+  nudges.release();
+  for (auto& nudge : pending)
+    CHECK(nudge.get().status == http::status::ok);
+  CHECK(nudging);
+  CHECK(nudges_waiting == 2);
+  CHECK(asked.status == http::status::bad_request);
+  CHECK(cloud_answered);
+  const auto cloud = cloud_question.get();
+  INFO(cloud.body);
+  CHECK(cloud.status != http::status::ok);
+  CHECK(threads.status == http::status::ok);
+  CHECK(nudges_finished == 0);
 }
 
 TEST_CASE("Listener joins its workers and reports database initialization failures", "[listener]") {

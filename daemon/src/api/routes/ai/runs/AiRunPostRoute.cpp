@@ -1713,7 +1713,8 @@ RouteDispatchResult execute_ai_run(
 
     holder::llm::RunnerStatus runner_status;
     const bool has_runner = (runner != nullptr);
-    if (has_runner) {
+    // The local runner may be busy for a while, and a cloud question has no use for it.
+    if (has_runner && !cloud_provider_requested) {
       runner_status = runner->status();
     }
     const bool local_runner_ready = has_runner && runner_status.available &&

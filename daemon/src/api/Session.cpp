@@ -583,10 +583,12 @@ void Session::write_prepared_response(
 Session::RequestLane Session::classify_request_lane(const Request& req, const std::string& path) {
   // Initial route-to-lane mapping:
   // - save: card writes except link graph mutations
-  // - background: AI and GitHub routes, links/backlinks refresh work, and Git's network calls
+  // - sync: pulls, pushes and syncs, which other people on the project wait for
+  // - model: AI runs and nudges
+  // - background: other AI and GitHub routes, links/backlinks refresh work, and remote tests
   // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
   //   count a project's terms
-  // - foreground: everything else
+  // - foreground: everything else, AI conversations and the state of a run included
   const auto method = req.method();
   const bool is_get_like = method == http::verb::get || method == http::verb::head;
   const bool is_card_route = is_card_path(path);
@@ -597,17 +599,22 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                                  path.find("/github/") != std::string::npos));
   const bool is_link_route = path.find("/links") != std::string::npos ||
                              path.find("/backlinks") != std::string::npos;
-  // Each waits for the project's Git server, which may never answer.
-  static constexpr std::array<std::string_view, 5> git_network{
+  static constexpr std::array<std::string_view, 4> sync{
       "/git/pull",
       "/git/push",
       "/git/sync",
       "/git/sync-if-due",
-      "/git/test-remote",
   };
-  const bool is_git_network_route = std::ranges::any_of(git_network, [&](const auto suffix) {
+  const bool is_sync_route = std::ranges::any_of(sync, [&](const auto suffix) {
     return path.ends_with(suffix);
   });
+  // Waits for a server too, one that may not be the project's own.
+  const bool is_remote_test_route = path.ends_with("/git/test-remote");
+  const bool is_run_read = is_get_like && (path == "/ai/runs" || path.starts_with("/ai/runs/")) &&
+                           !path.ends_with("/events");
+  const bool is_conversation_route = path.starts_with("/ai/threads") ||
+                                     path.starts_with("/ai/messages") || is_run_read;
+  const bool is_model_route = (path == "/ai/runs" && !is_get_like) || path == "/ai/nudges/evaluate";
   const bool is_extraction_preview = path.ends_with("/extractions/preview");
   const bool is_ocr_pack_route = path == "/ocr-packs" ||
                                  (path.starts_with("/ocr-packs/") && path.ends_with("/install"));
@@ -628,7 +635,10 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;
   }
-  if (is_ai_route || is_github_route || is_link_route || is_git_network_route ||
+  if (is_sync_route) return RequestLane::Sync;
+  if (is_model_route) return RequestLane::Model;
+  if (is_conversation_route) return RequestLane::Foreground;
+  if (is_ai_route || is_github_route || is_link_route || is_remote_test_route ||
       is_extraction_preview || is_ocr_pack_route) {
     return RequestLane::Background;
   }
@@ -641,6 +651,10 @@ const char* Session::lane_name(RequestLane lane) {
     return "save";
   case RequestLane::Foreground:
     return "foreground";
+  case RequestLane::Sync:
+    return "sync";
+  case RequestLane::Model:
+    return "model";
   case RequestLane::Background:
     return "background";
   case RequestLane::Derived:
