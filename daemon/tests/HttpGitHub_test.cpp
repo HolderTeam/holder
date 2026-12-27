@@ -4,8 +4,10 @@
 #include "github/GitHubSharing.h"
 #include "home/Home.h"
 #include "http_test_helpers.h"
+#include "identity/Uuid.h"
 #include "platform/Paths.h"
 #include "platform/ServerInfo.h"
+#include "privacy/ProjectPrivacy.h"
 
 #include <algorithm>
 #include <fstream>
@@ -438,10 +440,25 @@ TEST_CASE("What the daemon can't do with GitHub is said", "[github][http]") {
 TEST_CASE("Home isn't shared over GitHub", "[github][http][home]") {
   Fixture f;
   f.signed_in();
-  const auto project = holder::project::ProjectRepo(f.db).get("shared").value();
-  const auto mark = std::filesystem::path(project.root_path) / holder::home::kHomeMarkPath;
-  std::filesystem::create_directories(mark.parent_path());
-  std::ofstream(mark) << "mark";
+  holder::project::ProjectRepo projects(f.db);
+  holder::git::RealGitOps git;
+  auto project = projects.get("shared").value();
+  holder::privacy::ensure_encrypted_project_ready(
+      git,
+      projects,
+      project.project_id,
+      project.root_path,
+      project.project_key_id,
+      project.updated_at,
+      holder::identity::uuid_v4
+  );
+  projects.update_privacy_mode(project.project_id, "encrypted_git", project.updated_at);
+  project = projects.get("shared").value();
+  holder::home::make_home(git, project);
+  // As on another device it was synced to, which has only the mark.
+  std::filesystem::remove(
+      std::filesystem::path(project.root_path) / holder::home::kThisDevicesHomePath
+  );
   const std::string github = "/projects/shared/github";
   for (const auto& [path, body] :
        {std::pair{github + "/invitations", json{{"login", "carol"}}},

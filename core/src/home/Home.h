@@ -13,7 +13,8 @@
 //
 // - The mark, .holder/home/home.json, is part of the project, so it syncs and outlasts renames and
 //   database rebuilds. It is encrypted, like everything in Home. A project that has it is never
-//   shared.
+//   shared. It only counts if the project's own key opens it and it names the project, so nobody
+//   can stop an ordinary project being shared by adding a file.
 // - This device's own note, .git/holder-home, never leaves the device. Only a project with it is
 //   this device's Home, and only that one may be given anything private. The mark isn't enough:
 //   anyone who shares a project could put one in it, to be given what Home holds.

@@ -21,6 +21,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -199,6 +200,39 @@ TEST_CASE("A project that says it is Home isn't believed", "[home]") {
   CHECK_FALSE(home::is_home(opened));
   CHECK(home::is_home(mine));
   CHECK_THROWS(home::put_home_record(world.phone.git, opened, "projects", "a", {{"key", "k"}}));
+}
+
+TEST_CASE("A mark somebody planted changes nothing", "[home]") {
+  World world;
+  auto& device = world.laptop;
+  const auto mine = device.start().value();
+  std::ifstream real(std::filesystem::path(mine.root_path) / home::kHomeMarkPath);
+  const std::string another_projects{std::istreambuf_iterator<char>(real), {}};
+  REQUIRE_FALSE(another_projects.empty());
+
+  for (const bool encrypted : {false, true}) {
+    auto project = device.make("Ordinary", 1, encrypted);
+    const auto mark = std::filesystem::path(project.root_path) / home::kHomeMarkPath;
+    std::filesystem::create_directories(mark.parent_path());
+    for (const auto& planted : {std::string("hello"), std::string("{}"), another_projects}) {
+      std::ofstream(mark, std::ios::trunc) << planted;
+      CHECK_FALSE(home::is_any_home(project));
+      project.name = "Renamed " + std::to_string(planted.size());
+      CHECK_NOTHROW(holder::project::write_project_manifest(device.git, project));
+    }
+  }
+}
+
+TEST_CASE("The device's note of its Home is written once", "[home]") {
+  World world;
+  auto& device = world.laptop;
+  const auto mine = device.start().value();
+  const auto note = std::filesystem::path(mine.root_path) / home::kThisDevicesHomePath;
+  const auto long_ago = std::filesystem::last_write_time(note) - std::chrono::hours(1);
+  std::filesystem::last_write_time(note, long_ago);
+  device.start();
+  CHECK(std::filesystem::last_write_time(note) == long_ago);
+  CHECK(home::is_home(mine));
 }
 
 TEST_CASE("Only one project is this device's Home", "[home]") {

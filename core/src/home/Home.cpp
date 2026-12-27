@@ -63,6 +63,32 @@ std::optional<json> decode(const Project& project, const std::string& raw) {
   return std::nullopt;
 }
 
+// The mark, if it's this project's own. One that this project's key doesn't open, or that names
+// another project, was put there by somebody: it would only stop the project being shared.
+bool marked(const Project& project) {
+  const auto path = fs::path(project.root_path) / kHomeMarkPath;
+  std::error_code ignored;
+  if (fs::symlink_status(path, ignored).type() != fs::file_type::regular) return false;
+  if (!project.project_key_id || project.project_key_id->empty()) return false;
+  try {
+    static_cast<void>(
+        holder::privacy::load_project_key_bytes(project.project_id, *project.project_key_id)
+    );
+  } catch (const std::exception&) {
+    // It can't be checked without the key, so it may well be a Home.
+    return encrypted(project);
+  }
+  const auto raw = read(path);
+  const auto body = raw ? decode(project, *raw) : std::nullopt;
+  return body && body->value("project_id", json()) == project.project_id;
+}
+
+// Whether this device's note, which never leaves it, names the project.
+bool noted(const Project& project) {
+  const auto note = fs::path(project.root_path) / kThisDevicesHomePath;
+  return present(note) && read(note) == project.project_id;
+}
+
 void write_mark(holder::git::GitOps& git, const Project& project) {
   auto operation = git.lock_operation(project.root_path);
   // Encrypted first: without the key, nothing is touched.
@@ -135,23 +161,19 @@ bool is_home_path(const std::string& relative_path) {
   return relative_path.starts_with(std::string(kHomeDir) + "/");
 }
 
-bool is_home(const Project& project) {
-  if (!encrypted(project)) return false;
-  const auto note = fs::path(project.root_path) / kThisDevicesHomePath;
-  return present(note) && read(note) == project.project_id;
-}
+bool is_home(const Project& project) { return encrypted(project) && noted(project); }
 
-bool is_any_home(const Project& project) {
-  return present(fs::path(project.root_path) / kHomeMarkPath) || is_home(project);
-}
+bool is_any_home(const Project& project) { return noted(project) || marked(project); }
 
 void make_home(holder::git::GitOps& git, const Project& project) {
   if (!encrypted(project)) throw std::invalid_argument("Home has to be encrypted");
-  if (!present(fs::path(project.root_path) / kHomeMarkPath)) write_mark(git, project);
-  std::ofstream note(fs::path(project.root_path) / kThisDevicesHomePath, std::ios::binary);
-  note << project.project_id;
-  note.close();
-  if (!note) throw std::runtime_error("cannot note which project is Home");
+  if (!marked(project)) write_mark(git, project);
+  // Written once, and whole or not at all: without it a Home that syncs is never Home here again.
+  if (!noted(project))
+    holder::core::RealFs().write_file(
+        fs::path(project.root_path) / kThisDevicesHomePath,
+        project.project_id
+    );
 }
 
 void settle_home(holder::platform::Db& db, holder::git::GitOps& git) {
