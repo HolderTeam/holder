@@ -1,21 +1,29 @@
 """Exercise the stdio bridge as a subprocess against a real daemon."""
 
+import argparse
 import base64
 import contextlib
-from datetime import datetime
 import json
 import os
-from pathlib import Path
 import secrets
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-DAEMON, BRIDGE = (Path(value).resolve() for value in sys.argv[1:])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("daemon", type=Path)
+parser.add_argument("bridge", type=Path)
+parser.add_argument("--ollama", metavar="MODEL", help="run only the live local model check")
+options = parser.parse_args()
+if options.ollama is not None and not __debug__:
+    parser.error("The model check needs Python assertions. Run without -O.")
+DAEMON, BRIDGE = options.daemon.resolve(), options.bridge.resolve()
 PROJECT = "019786ae-cc34-7e4a-944b-dc318abc8298"
 VERSION = "2026-07-28"
 LEGACY = "2025-11-25"
@@ -815,7 +823,7 @@ def running_daemon(root, env):
             daemon.wait(timeout=10)
 
 
-def test_daemon(root, *, allow_writes, full=False, owner=False):
+def test_daemon(root, *, allow_writes, full=False, owner=False, model=None):
     root.mkdir()
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
                XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
@@ -824,6 +832,10 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
                HOLDER_MCP_AGENT_NAME="mcp-smoke-agent")
     env.pop("HOLDER_MCP_ALLOW_WRITES", None)
     env.pop("HOLDER_MCP_USE_DAEMON_AUTH", None)
+    if model is not None:
+        # The test client talks directly to its loopback model. Keep the daemon
+        # from probing or starting a separately configured runner.
+        env["HOLDER_MODEL_RUNNER_FAKE"] = "1"
     if owner:
         env.pop("HOLDER_MCP_TOKEN")
         env["HOLDER_MCP_USE_DAEMON_AUTH"] = "1"
@@ -853,6 +865,24 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
                 return response.read()
 
         rest("/projects", {"name": "MCP test", "project_id": PROJECT, "privacy_mode": "plain"})
+        if model is not None:
+            from mcp_local_model import check_retrieval
+
+            with bridge(port, env) as process:
+                request_id = 0
+
+                def request(method, **params):
+                    nonlocal request_id
+                    request_id += 1
+                    send(process, method, request_id, _meta={
+                        "io.modelcontextprotocol/protocolVersion": VERSION,
+                        "io.modelcontextprotocol/clientCapabilities": {},
+                    }, **params)
+                    return result(process, request_id)
+
+                check_retrieval(model, PROJECT, VERSION, rest, request)
+                shutdown(process)
+            return
         if owner:
             client_env = dict(env, HOLDER_MCP_TOKEN=info["auth_token"])
             test_full_project_grant(port, client_env, rest)
@@ -897,6 +927,12 @@ def test_daemon(root, *, allow_writes, full=False, owner=False):
             test_creation_after_restart(info["port"], env, *replay_args)
     if not allow_writes:
         test_cancellation(env)
+
+
+if options.ollama is not None:
+    with tempfile.TemporaryDirectory(prefix="holder-mcp-local-") as temp:
+        test_daemon(Path(temp) / "read", allow_writes=False, model=options.ollama)
+    sys.exit(0)
 
 
 with tempfile.TemporaryDirectory(prefix="holder-mcp-test-") as temp:

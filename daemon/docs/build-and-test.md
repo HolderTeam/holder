@@ -46,6 +46,10 @@ HOLDER_SAN_DETECT_LEAKS=1 ./make.sh san  # ASan + LSan build + tests
 ./make.sh san thread      # TSan build + tests
 ```
 
+To test card retrieval through the stdio bridge with an installed Ollama model,
+see [MCP with a local model](mcp-local-model.md). The regular bridge tests run
+without Ollama.
+
 The opt-in local MinIO and hosted S3-compatible storage test is documented in
 [S3-compatible smoke test](s3-compatible-smoke-test.md).
 
