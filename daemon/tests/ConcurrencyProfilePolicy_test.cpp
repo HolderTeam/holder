@@ -15,7 +15,7 @@ TEST_CASE(
     REQUIRE(profile.io_threads == 1);
     REQUIRE(profile.general_workers == 2);
     REQUIRE(profile.ingress_workers == 1);
-    REQUIRE(profile.save_workers == 1);
+    REQUIRE(profile.save_workers == 4);
     REQUIRE(profile.writer_workers == 1);
   }
 
@@ -24,7 +24,7 @@ TEST_CASE(
     REQUIRE(profile.io_threads == 1);
     REQUIRE(profile.general_workers == 3);
     REQUIRE(profile.ingress_workers == 1);
-    REQUIRE(profile.save_workers == 1);
+    REQUIRE(profile.save_workers == 4);
     REQUIRE(profile.writer_workers == 1);
   }
 
@@ -34,7 +34,7 @@ TEST_CASE(
       REQUIRE(profile.io_threads == 2);
       REQUIRE(profile.general_workers == 4);
       REQUIRE(profile.ingress_workers == 1);
-      REQUIRE(profile.save_workers == 1);
+      REQUIRE(profile.save_workers == 4);
       REQUIRE(profile.writer_workers == 1);
     }
   }

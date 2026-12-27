@@ -2,6 +2,7 @@
 
 #include "api/Listener.h"
 #include "card/CardStore.h"
+#include "git/RepoLocks.h"
 #include "index/FtsIndexer.h"
 #include "llm/RunnerRegistry.h"
 #include "platform/Signal.h"
@@ -1818,6 +1819,82 @@ TEST_CASE("A sync whose server never answers holds up no save", "[listener]") {
   sync.get();
   CHECK(still_syncing);
   CHECK(finished == requests.size());
+}
+
+// Attaching a file locks its project until the upload is done.
+TEST_CASE("Saves in a locked project wait in order and hold up no other project", "[listener]") {
+  namespace http = boost::beast::http;
+
+  const auto dir = make_temp_dir();
+  auto db = open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore card_store(db, &fts);
+  for (const std::string id : {"locked", "other"}) {
+    create_project(db, id, (dir / id).string());
+    holder::test::create_card_fixture(card_store, "card-" + id, id, "Card", "start", 1);
+  }
+
+  const std::string token = "testtoken";
+  holder::api::Listener
+      listener("127.0.0.1", 0, db, token, std::chrono::steady_clock::now(), &card_store, &fts);
+  holder::api::Listener::BoundInfo bound;
+  try {
+    bound = listener.start();
+  } catch (const std::exception& ex) {
+    SKIP(std::string("Socket bind not available in test environment: ") + ex.what());
+  }
+  holder::core::SignalHandler signals;
+  std::thread listener_thread([&listener, &signals]() {
+    listener.run(signals);
+  });
+  ListenerRunGuard listener_guard(listener, std::move(listener_thread));
+  REQUIRE(wait_for_http_listener(bound.bind, bound.port));
+
+  const auto save = [&](const std::string& project, const std::string& content) {
+    return std::async(std::launch::async, [&, project, content]() {
+      return holder::test::http_request_raw(
+          bound.bind,
+          bound.port,
+          token,
+          http::verb::patch,
+          "/projects/" + project + "/cards/card-" + project,
+          {{"content", content}, {"overwrite", true}, {"updated_at", 2}}
+      );
+    });
+  };
+
+  const auto project_mutex = holder::git::repo_mutex_for(dir / "locked");
+  std::unique_lock<std::recursive_mutex> upload(*project_mutex);
+  // The first takes a worker and waits for the lock; the second must wait behind it.
+  auto first = save("locked", "first");
+  for (int i = 0; i < 500 && !(listener.user_work_waiting() && listener.save_queue_count() == 0);
+       ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  auto second = save("locked", "second");
+  for (int i = 0; i < 500 && listener.save_queue_count() == 0; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+  auto other = save("other", "saved");
+  const bool other_saved = other.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
+  const auto queued = listener.save_queue_count();
+
+  // Before any check, so that a failure ends the test rather than leaving it waiting.
+  upload.unlock();
+  CHECK(first.get().status == http::status::ok);
+  CHECK(second.get().status == http::status::ok);
+  CHECK(other.get().status == http::status::ok);
+  CHECK(other_saved);
+  CHECK(queued == 1);
+  const auto card = holder::test::http_json_request(
+      bound.bind,
+      bound.port,
+      token,
+      http::verb::get,
+      "/projects/locked/cards/card-locked",
+      nullptr,
+      http::status::ok
+  );
+  CHECK(card["data"]["content"] == "second");
 }
 
 TEST_CASE("Listener joins its workers and reports database initialization failures", "[listener]") {

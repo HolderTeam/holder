@@ -19,6 +19,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <unordered_set>
@@ -121,6 +122,7 @@ class Listener {
   std::deque<Session::PreparedRequest> foreground_queue_;
   std::deque<Session::PreparedRequest> background_queue_;
   std::deque<Session::PreparedRequest> derived_queue_;
+  std::set<std::string> saving_projects_; // Guarded by lane_queue_mutex_.
   // Saves being served: with those queued, what derived work gives way to.
   std::atomic<std::size_t> saves_running_{0};
   mutable std::mutex response_queue_mutex_;
@@ -143,6 +145,8 @@ class Listener {
   std::unique_ptr<holder::git::GitOps> make_worker_git_ops() const;
   void run_ingress_worker();
   void run_save_worker();
+  // The first save whose project isn't being saved. With lane_queue_mutex_ held.
+  std::deque<Session::PreparedRequest>::iterator next_save();
   void run_derived_worker();
   void run_lane_worker(std::deque<Session::PreparedRequest>& queue, Session::RequestLane lane);
   void run_general_worker();

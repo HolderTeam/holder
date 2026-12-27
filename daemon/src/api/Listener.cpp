@@ -18,10 +18,12 @@
 #include <memory>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 
@@ -70,7 +72,8 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // Admission rules:
 // - accepted sockets are dropped when the ingress queue is full
 // - prepared requests receive 503 when their target lane queue is full
-// - reserved save workers consume save_queue only
+// - reserved save workers consume save_queue only, one at a time for each project: its saves run in
+//   the order they came, and a project that is locked holds up no other
 // - general workers consume foreground_queue, then background_queue
 // - background work never runs on reserved save workers
 // - derived workers consume derived_queue only, at low priority, and derived work in core stops
@@ -137,6 +140,13 @@ void reject_prepared_request(
   http::write(prepared.socket, res, ec); // NOLINT(bugprone-unused-return-value)
   ignore_result(prepared.socket.shutdown(Session::tcp::socket::shutdown_send, ec)
   ); // NOLINT(bugprone-unused-return-value)
+}
+
+// The project a card route is in: "/projects/{project_id}/cards...".
+std::string project_of(std::string_view path) {
+  constexpr std::string_view projects = "/projects/";
+  if (path.starts_with(projects)) path.remove_prefix(projects.size());
+  return std::string(path.substr(0, path.find('/')));
 }
 
 struct WorkerContext {
@@ -716,6 +726,12 @@ std::unique_ptr<holder::git::GitOps> Listener::make_worker_git_ops() const {
   return git_ops;
 }
 
+std::deque<Session::PreparedRequest>::iterator Listener::next_save() {
+  return std::ranges::find_if(save_queue_, [this](const auto& prepared) {
+    return !saving_projects_.contains(project_of(prepared.path));
+  });
+}
+
 void Listener::run_save_worker() { run_lane_worker(save_queue_, Session::RequestLane::Save); }
 
 void Listener::run_derived_worker() {
@@ -738,23 +754,34 @@ void Listener::run_lane_worker(
       ai_runtime_executor_.get()
   );
 
+  const bool saves = lane == Session::RequestLane::Save;
+  const auto next = [&]() {
+    return saves ? next_save() : queue.begin();
+  };
+
   while (true) {
     Session::PreparedRequest prepared{tcp::socket(ioc_), {}, {}, "", "", lane};
+    std::string saving_project;
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
-      lane_queue_cv_.wait(lock, [this, &queue]() {
-        return stop_requested_.load() || !queue.empty();
+      lane_queue_cv_.wait(lock, [this, &queue, &next]() {
+        return stop_requested_.load() || next() != queue.end();
       });
-      if (queue.empty()) {
+      const auto chosen = next();
+      if (chosen == queue.end()) {
         if (stop_requested_.load()) {
           return;
         }
         continue; // LCOV_EXCL_LINE
       }
-      prepared = std::move(queue.front());
-      queue.pop_front();
+      prepared = std::move(*chosen);
+      queue.erase(chosen);
       // Counted before the queue lock is released, so a save is never neither queued nor running.
-      if (lane == Session::RequestLane::Save) saves_running_.fetch_add(1);
+      if (saves) {
+        saves_running_.fetch_add(1);
+        saving_project = project_of(prepared.path);
+        saving_projects_.insert(saving_project);
+      }
     }
 
     // Executing the request is work: keep the daemon from going idle until it is done.
@@ -778,7 +805,14 @@ void Listener::run_lane_worker(
         github_sharing_
     );
     auto response = session.execute();
-    if (lane == Session::RequestLane::Save) saves_running_.fetch_sub(1);
+    if (saves) {
+      saves_running_.fetch_sub(1);
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        saving_projects_.erase(saving_project);
+      }
+      lane_queue_cv_.notify_all();
+    }
     if (response.has_value()) {
       if (stop_requested_.load()) {
         close_socket(response->socket); // LCOV_EXCL_LINE
