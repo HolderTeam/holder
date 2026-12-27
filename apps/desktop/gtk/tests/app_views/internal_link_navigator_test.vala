@@ -216,6 +216,21 @@ private void test_a_lookup_error_is_not_a_missing_card() {
     f.destroy();
 }
 
+private void test_assistant_links_only_open_existing_project_cards() {
+    var f = new NavigatorFixture();
+    f.workspace.ai_panel.card_requested("Elsewhere");
+    assert(wait_for_condition(() => f.has_toast("No card matches [[Elsewhere]].")));
+    assert(f.api.reference_project_id == "p1" && f.api.last_reference == "Elsewhere");
+    assert(f.window.get_visible_dialog() == null && f.api.create_card_calls == 0);
+    assert(f.launcher.launched.is_empty && f.requested_cards.is_empty);
+
+    f.api.reference_candidates.add(new HolderLinux.CardReferenceCandidate("c2", "Card 2"));
+    f.workspace.ai_panel.card_requested("Card 2");
+    assert(wait_for_condition(() => f.requested_cards.contains("c2")));
+    assert(f.api.reference_project_id == "p1");
+    f.destroy();
+}
+
 private void test_a_link_to_a_missing_card_offers_to_create_it() {
     var f = new NavigatorFixture();
     f.type_with_cursor_in("See [[Elsewhere]] here", "[[Else");
@@ -315,6 +330,7 @@ internal void register_internal_link_navigator_tests() {
     av_add_test("/app_views/internal_link_navigator/chooses_ambiguous_card", test_an_ambiguous_link_opens_a_candidate_from_the_next_page);
     av_add_test("/app_views/internal_link_navigator/ignores_superseded_lookup", test_a_superseded_lookup_does_not_open_a_create_dialog);
     av_add_test("/app_views/internal_link_navigator/lookup_error", test_a_lookup_error_is_not_a_missing_card);
+    av_add_test("/app_views/internal_link_navigator/assistant_links", test_assistant_links_only_open_existing_project_cards);
     av_add_test("/app_views/internal_link_navigator/offers_to_create", test_a_link_to_a_missing_card_offers_to_create_it);
     av_add_test("/app_views/internal_link_navigator/resource_preview", test_a_resource_image_asks_for_its_preview);
     av_add_test("/app_views/internal_link_navigator/shows_tag", test_a_saved_tag_shows_the_tags_tool);

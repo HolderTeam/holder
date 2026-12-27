@@ -44,6 +44,7 @@ public class AiPanel : Object {
     public Gtk.Widget widget { get; private set; }
 
     public signal void send_requested();
+    internal signal void card_requested(string reference);
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
     public signal void run_target_chosen(string runner_id, string model_name);
@@ -67,6 +68,7 @@ public class AiPanel : Object {
         ai_config_panel.plan_models_changed.connect(update_plan_target);
         ai_config_panel.usable_keys_changed.connect(update_key_targets);
         widget = build_ui();
+        conversation.widget.card_requested.connect((reference) => card_requested(reference));
         notify["cloud-notice-seen"].connect(apply_render_state);
         ai_config_panel.block_cloud.toggled.connect(() => {
             if (updating_access || access_project == null) return;

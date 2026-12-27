@@ -10,6 +10,9 @@ internal class AiConversationTextView : GtkSource.View {
     private const float RADIUS = 12;
     public Gtk.TextTag prompt { get; private set; }
     public Gtk.TextTag detail { get; private set; }
+    public Gtk.TextTag card_link { get; private set; }
+    public signal void card_requested(string reference);
+    private InternalLinkController links = new InternalLinkController();
 
     public AiConversationTextView(GtkSource.Buffer conversation) {
         Object(buffer: conversation);
@@ -24,9 +27,52 @@ internal class AiConversationTextView : GtkSource.View {
             right_margin = EDGE + PADDING_X
         };
         detail = new Gtk.TextTag("holder-message-detail") { scale = 0.85 };
+        card_link = new Gtk.TextTag("holder-assistant-card") { underline = Pango.Underline.SINGLE };
+
+        var click = new Gtk.GestureClick() { button = Gdk.BUTTON_PRIMARY };
+        click.released.connect((count, x, y) => {
+            if (count == 1 && !buffer.has_selection) open_at_point(x, y);
+        });
+        add_controller(click);
+        var keys = new Gtk.EventControllerKey();
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
+        keys.key_pressed.connect((key, code, state) => open_with_key(key, state));
+        add_controller(keys);
         set_editable(false);
         set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
         set_vexpand(true);
+    }
+
+    internal bool open_at_point(double x, double y) {
+        int bx, by;
+        window_to_buffer_coords(Gtk.TextWindowType.WIDGET, (int) x, (int) y, out bx, out by);
+        Gtk.TextIter at;
+        return get_iter_at_location(out at, bx, by) && activate_card(at);
+    }
+
+    internal bool open_with_key(uint key, Gdk.ModifierType state) {
+        if (key != Gdk.Key.Return && key != Gdk.Key.KP_Enter) return false;
+        if ((state & Gdk.ModifierType.CONTROL_MASK) == 0 || buffer.has_selection) return false;
+        Gtk.TextIter at;
+        buffer.get_iter_at_mark(out at, buffer.get_insert());
+        if (at.ends_tag(card_link)) at.backward_char();
+        return activate_card(at);
+    }
+
+    private bool activate_card(Gtk.TextIter at) {
+        if (!at.has_tag(card_link)) return false;
+        var start = at;
+        start.set_line_offset(0);
+        var end = at;
+        end.forward_to_line_end();
+        var line = buffer.get_text(start, end, false);
+        var offset = at.get_line_index();
+        // The editor resolver expects the cursor after the opening brackets.
+        if (line[offset] == '[') offset += line[offset + 1] == '[' ? 2 : 1;
+        var target = links.extract_target_from_line(line, offset);
+        if (target == null) return false;
+        card_requested(target);
+        return true;
     }
 
     public override void css_changed(Gtk.CssStyleChange change) {
@@ -100,6 +146,7 @@ internal class AiConversationView : Object {
         widget = new AiConversationTextView(shown);
         styles.add(widget.prompt);
         styles.add(widget.detail);
+        styles.add(widget.card_link);
     }
 
     // Uses the card editor's colour scheme, in its light or dark variant to match the panel around it.
@@ -186,13 +233,40 @@ internal class AiConversationView : Object {
         while (!start.is_end()) {
             var next = start;
             next.forward_to_tag_toggle(null);
+            shown.get_iter_at_offset(out shown_start, reply_offset + start.get_offset());
+            shown.get_iter_at_offset(out shown_end, reply_offset + next.get_offset());
             foreach (var tag in start.get_tags()) {
                 if (tag.name != null && tag.name.has_prefix(CONTEXT_CLASS_PREFIX)) continue; // Carries no style.
-                shown.get_iter_at_offset(out shown_start, reply_offset + start.get_offset());
-                shown.get_iter_at_offset(out shown_end, reply_offset + next.get_offset());
                 shown.apply_tag(tag, shown_start, shown_end);
             }
             start = next;
+        }
+        mark_card_links(reply_offset + from);
+    }
+
+    // Bold text and headings can hide the Markdown highlighter's wikilink context.
+    // Scan only the changed lines of the reply, never prompts or progress notes.
+    private void mark_card_links(int offset) {
+        Gtk.TextIter start, end;
+        shown.get_iter_at_offset(out start, offset);
+        shown.get_end_iter(out end);
+        var text = shown.get_text(start, end, false);
+        if (!text.contains("[[")) return;
+        try {
+            var pattern = new Regex(InternalLinkController.REFERENCE_PATTERN);
+            MatchInfo match;
+            if (!pattern.match(text, 0, out match)) return;
+            do {
+                if (match.fetch(1).strip().length == 0) continue;
+                int a, b;
+                match.fetch_pos(0, out a, out b);
+                // Regex offsets are bytes, but the Gtk buffer counts characters.
+                shown.get_iter_at_offset(out start, offset + text.char_count(a));
+                shown.get_iter_at_offset(out end, offset + text.char_count(b));
+                shown.apply_tag(widget.card_link, start, end);
+            } while (match.next());
+        } catch (RegexError e) {
+            warning("Cannot highlight card links: %s", e.message);
         }
     }
 }
