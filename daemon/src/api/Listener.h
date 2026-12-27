@@ -74,6 +74,8 @@ class Listener {
   std::size_t open_stream_count();
   std::size_t save_queue_count() const;
   std::size_t response_queue_count() const;
+  std::size_t sync_queue_count() const;
+  std::size_t model_queue_count() const;
   std::size_t background_queue_count() const;
   std::size_t derived_queue_count() const;
   // Whether a save is queued or running, so derived work gives way.
@@ -120,9 +122,11 @@ class Listener {
   std::condition_variable lane_queue_cv_;
   std::deque<Session::PreparedRequest> save_queue_;
   std::deque<Session::PreparedRequest> foreground_queue_;
+  std::deque<Session::PreparedRequest> sync_queue_;
+  std::deque<Session::PreparedRequest> model_queue_;
   std::deque<Session::PreparedRequest> background_queue_;
   std::deque<Session::PreparedRequest> derived_queue_;
-  std::set<std::string> saving_projects_; // Guarded by lane_queue_mutex_.
+  std::set<std::string> turns_taken_; // Guarded by lane_queue_mutex_.
   std::size_t background_running_ = 0; // Guarded by lane_queue_mutex_.
   // Saves being served: with those queued, what derived work gives way to.
   std::atomic<std::size_t> saves_running_{0};
@@ -138,6 +142,8 @@ class Listener {
   std::vector<std::thread> ingress_workers_;
   std::vector<std::thread> save_workers_;
   std::vector<std::thread> general_workers_;
+  std::vector<std::thread> sync_workers_;
+  std::vector<std::thread> model_workers_;
   std::vector<std::thread> derived_workers_;
   std::vector<std::thread> writer_workers_;
   std::vector<std::thread> io_workers_;
@@ -146,8 +152,11 @@ class Listener {
   std::unique_ptr<holder::git::GitOps> make_worker_git_ops() const;
   void run_ingress_worker();
   void run_save_worker();
-  // The first save whose project isn't being saved. With lane_queue_mutex_ held.
-  std::deque<Session::PreparedRequest>::iterator next_save();
+  // The first request that needn't wait for its turn, nudges last. With lane_queue_mutex_ held.
+  std::deque<Session::PreparedRequest>::iterator next_in(std::deque<Session::PreparedRequest>& queue
+  );
+  void run_sync_worker();
+  void run_model_worker();
   void run_derived_worker();
   void run_lane_worker(std::deque<Session::PreparedRequest>& queue, Session::RequestLane lane);
   void run_general_worker();
