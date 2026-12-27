@@ -4,8 +4,7 @@ public enum AssetImportOutcome {
     COMPLETED,
     NEEDS_LOCATION,
     NOT_READY,
-    FAILED,
-    TIMED_OUT
+    FAILED
 }
 
 public class AssetImportResult : Object {
@@ -45,8 +44,10 @@ public delegate void ImportSelectionReader(out string? project_id, out string? c
 // the daemon's import job. The view applies the result to widgets (toasts, editor markdown,
 // Resources tool, attachment refresh).
 public class AssetImportFlow : Object {
-    public const int MAX_POLL_ATTEMPTS = 600;
     public const uint POLL_INTERVAL_MS = 100;
+    // Most uploads are done in seconds. After this many polls it asks less often.
+    public const int QUICK_POLLS = 50;
+    public const uint SLOW_POLL_INTERVAL_MS = 1000;
     public const string NOT_READY_MESSAGE = "Select a Card before dropping local files.";
     public const string NEEDS_LOCATION_MESSAGE = "Add and choose a preferred Storage Location first.";
     public const string FAILED_TITLE = "Failed to import Asset";
@@ -94,7 +95,8 @@ public class AssetImportFlow : Object {
                 (!) source_path
             );
             string? last_status = null;
-            for (int attempt = 0; attempt < MAX_POLL_ATTEMPTS;) {
+            // However long it takes: the daemon ends an upload that stops moving.
+            for (int polls = 1;; polls++) {
                 job = yield api.get_asset_import_job(job.job_id);
                 if (job.status == "completed") {
                     if (job.resource_id == null) {
@@ -112,15 +114,8 @@ public class AssetImportFlow : Object {
                     last_status = job.status;
                     status_changed("Importing %s · %s".printf(label, job.status));
                 }
-                // Waiting for other files to upload isn't this one taking too long.
-                if (job.status != "queued") {
-                    attempt++;
-                }
-                yield wait_for_poll();
+                yield wait_for_poll(polls <= QUICK_POLLS ? POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS);
             }
-            return new AssetImportResult(
-                AssetImportOutcome.TIMED_OUT, "", FAILED_TITLE, "Asset import timed out"
-            );
         } catch (Error e) {
             return new AssetImportResult(AssetImportOutcome.FAILED, "", FAILED_TITLE, e.message);
         }
@@ -149,8 +144,8 @@ public class AssetImportFlow : Object {
         );
     }
 
-    private async void wait_for_poll() {
-        scheduler.schedule_once(POLL_INTERVAL_MS, () => {
+    private async void wait_for_poll(uint interval_ms) {
+        scheduler.schedule_once(interval_ms, () => {
             wait_for_poll.callback();
             return Source.REMOVE;
         });
