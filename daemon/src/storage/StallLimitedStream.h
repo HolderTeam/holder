@@ -6,13 +6,17 @@
 #include <boost/beast/core/error.hpp>
 #include <boost/beast/core/tcp_stream.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <utility>
 
 namespace holder::storage {
 
 // How long a transfer may go without moving any data.
 inline constexpr std::chrono::milliseconds kStallLimit = std::chrono::minutes(1);
+// How long to wait for each of a server's addresses.
+inline constexpr std::chrono::milliseconds kConnectLimit = std::chrono::seconds(15);
 
 // A connection for blocking reads and writes that fails once nothing has moved for a while. There
 // is no limit on the whole transfer, so a large file on a slow connection still finishes. Its
@@ -33,19 +37,23 @@ class StallLimitedStream {
   const lowest_layer_type& lowest_layer() const { return stream_.socket().lowest_layer(); }
   void set_limit(std::chrono::milliseconds limit) { limit_ = limit; }
 
+  // Tries each address in turn. One that never answers must not use up the time of the others.
   void connect(const tcp::resolver::results_type& endpoints) {
-    boost::beast::error_code error;
-    run(
-        [&](auto done) {
-          stream_.async_connect(
-              endpoints,
-              [done](boost::beast::error_code ec, const tcp::endpoint&) {
-                done(ec, 0);
-              }
-          );
-        },
-        error
-    );
+    boost::beast::error_code error = boost::asio::error::host_not_found;
+    const auto limit = std::min(limit_, kConnectLimit);
+    for (const auto& entry : endpoints) {
+      run(
+          [&](auto done) {
+            stream_.async_connect(entry.endpoint(), [done](boost::beast::error_code ec) {
+              done(ec, 0);
+            });
+          },
+          error,
+          limit
+      );
+      if (!error) break;
+      stream_.close();
+    }
     if (error) throw boost::beast::system_error(error);
     // What the system has buffered counts as sent, so a large buffer on a slow connection would
     // look like a stall while it empties.
@@ -89,10 +97,14 @@ class StallLimitedStream {
 
  private:
   template <class Start> std::size_t run(Start start, boost::beast::error_code& error) {
+    return run(std::move(start), error, limit_);
+  }
+  template <class Start>
+  std::size_t run(Start start, boost::beast::error_code& error, std::chrono::milliseconds limit) {
     std::size_t count = 0;
     error = boost::asio::error::operation_aborted;
     context_.restart();
-    stream_.expires_after(limit_);
+    stream_.expires_after(limit);
     start([&error, &count](boost::beast::error_code ec, std::size_t moved) {
       error = ec;
       count = moved;
