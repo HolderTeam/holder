@@ -396,6 +396,25 @@ TEST_CASE(
   REQUIRE(service.list("proj-1", std::optional<std::string>("card-1")).empty());
 }
 
+TEST_CASE("Nudge prompt excerpts end at UTF-8 boundaries", "[ai][nudges]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo = dir / "repo";
+  std::filesystem::create_directories(repo / "cards");
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  const bool title = GENERATE(true, false);
+  const auto prefix = std::string((title ? 1200 : 700) - 1, 'a');
+  const auto body = prefix + (title ? "中文" : "Язык");
+  write_text(repo / "cards/card-1.md", body);
+  const auto prompt = capture_nudge_prompt(
+      db,
+      title ? title_suggestion_candidate("fp-title") : title_only_candidate("fp-reminder")
+  );
+  REQUIRE(prompt.find(prefix + "\n") != std::string::npos);
+  CHECK_NOTHROW(nlohmann::json(prompt).dump());
+}
+
 TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nudges]") {
   const auto dir = holder::test::make_temp_dir();
   const auto repo_dir = dir / "repo";
@@ -405,6 +424,10 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
   insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
   std::string opening;
   bool model_fails = false;
+  bool cloud = false;
+  bool separate_lists = false;
+  SECTION("One JSON list on each line supplies three title suggestions") { separate_lists = true; }
+  SECTION("A cloud model from a stale listing gets no card text") { cloud = true; }
   SECTION("Fenced JSON supplies suggestions for prose without a heading") {}
   SECTION("Greeting before prose") { opening = "Dear Sam,\n\n"; }
   SECTION("Model failure falls back to stock suggestions") { model_fails = true; }
@@ -419,7 +442,9 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
   holder::llm::LocalModelRunner runner;
   holder::llm::RunnerStatus status;
   status.available = true;
-  status.models.push_back({.name = "fake-title", .digest = "", .size = 1, .modified_at = ""});
+  status.models.push_back(
+      {.name = cloud ? "fake:cloud" : "fake-title", .digest = "", .size = 1, .modified_at = ""}
+  );
   runner.set_status_override_for_tests(status);
   bool called = false;
   runner.set_stream_generate_override_for_tests([&](const std::string&,
@@ -430,6 +455,12 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
                                                     std::string*) {
     called = true;
     if (model_fails) return false;
+    if (separate_lists) {
+      on_chunk(
+          "[\"Understanding Threads in Holder\"]\n[\"Request Pipeline Stages\"]\n[\"Async Worker Roles\"]"
+      );
+      return true;
+    }
     on_chunk(
         "```json\n[\n  \"Understanding Threads in Holder\",\n  \"Request Pipeline Stages\",\n  \"Async Worker Roles\"\n]\n```"
     );
@@ -442,10 +473,10 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
   const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-json"));
 
   REQUIRE(decision.nudge.has_value());
-  REQUIRE(called);
+  REQUIRE(called == !cloud);
   const auto suggestions = decision.nudge->meta_json["suggestions"];
   REQUIRE(suggestions.size() == 3);
-  if (model_fails) {
+  if (model_fails || cloud) {
     REQUIRE(suggestions[1] == "Card Summary");
     REQUIRE(suggestions[2] == "Key Ideas");
     return;
@@ -844,6 +875,26 @@ TEST_CASE("NudgeService can use local runner wording with deterministic fallback
     auto decision = service.evaluate_and_record(title_only_candidate("fp-1"));
     REQUIRE(decision.nudge.has_value());
     REQUIRE(decision.nudge->body == "Try drafting the first two sentences next.");
+  }
+
+  SECTION("A cloud model from a stale listing gets no reminder context") {
+    holder::llm::LocalModelRunner runner;
+    holder::llm::RunnerStatus status;
+    status.available = true;
+    status.models.push_back({.name = "chat:cloud", .digest = "", .size = 1, .modified_at = ""});
+    runner.set_status_override_for_tests(status);
+    bool called = false;
+    runner.set_stream_generate_override_for_tests([&](const auto&...) {
+      called = true;
+      return false;
+    });
+    holder::llm::LocalRunnerClient client(&runner);
+    holder::llm::RunnerRegistry registry(&db, &client);
+    holder::ai::NudgeService service(db, &registry);
+    const auto decision = service.evaluate_and_record(title_only_candidate("fp-cloud"));
+    REQUIRE(decision.nudge);
+    CHECK(decision.nudge->body.find("Frog") != std::string::npos);
+    CHECK_FALSE(called);
   }
 
   SECTION("runner failure falls back to deterministic wording") {

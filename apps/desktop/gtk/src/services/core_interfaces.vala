@@ -451,6 +451,11 @@ public interface IHolderApi : Object {
                                                    string? parent_card_id = null) throws Error;
 }
 
+public interface IAiProjectAccessApi : Object {
+    public abstract async bool cloud_ai_allowed(string project_id) throws Error;
+    public abstract async void set_cloud_ai_allowed(string project_id, bool allowed) throws Error;
+}
+
 // Kept separate so controller fakes need not implement browser sign-in.
 public interface IAiProviderSessionApi : Object {
     public abstract async Gee.ArrayList<AiProviderAccount> list_provider_accounts(string provider) throws Error;

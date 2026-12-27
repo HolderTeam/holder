@@ -7,9 +7,25 @@ endif()
 set(upstream "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/65727574dfcd264acbb0c3e07860e4e9e9b22185")
 file(MAKE_DIRECTORY "${DESTINATION}")
 
+# One bad answer from the server must not fail a whole build.
 function(stage name sha256)
-  file(DOWNLOAD "${upstream}/${name}" "${DESTINATION}/${name}"
-    EXPECTED_HASH "SHA256=${sha256}" TLS_VERIFY ON TIMEOUT 60)
+  foreach(pause 5 15 30 0)
+    file(DOWNLOAD "${upstream}/${name}" "${DESTINATION}/${name}"
+      STATUS status TLS_VERIFY ON TIMEOUT 60)
+    list(GET status 0 code)
+    if(code EQUAL 0)
+      break()
+    endif()
+    message(STATUS "Downloading ${name} failed: ${status}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep ${pause})
+  endforeach()
+  if(NOT code EQUAL 0)
+    message(FATAL_ERROR "Could not download ${name}: ${status}")
+  endif()
+  file(SHA256 "${DESTINATION}/${name}" actual)
+  if(NOT actual STREQUAL sha256)
+    message(FATAL_ERROR "${name} has SHA-256 ${actual}, not ${sha256}.")
+  endif()
 endfunction()
 
 stage(eng.traineddata 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2)

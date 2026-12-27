@@ -201,6 +201,16 @@ struct AiLocalModelConfigUpdateRequest {
   std::optional<std::optional<long long>> updated_at{};
 };
 
+struct AiProjectAccessResponse {
+  bool ok{};
+  std::vector<std::string> data{};
+};
+
+struct AiProjectAccessUpdate {
+  std::string project_id{};
+  bool cloud_allowed{};
+};
+
 struct AiProviderSetting {
   std::string provider{};
   bool enabled{};
@@ -1104,6 +1114,13 @@ holder::api::AiLocalModelConfigResponse get_local_model_config(holder::platform:
 holder::api::AiLocalModelConfigResponse put_local_model_config(
     holder::platform::Db& db,
     holder::api::AiLocalModelConfigUpdateRequest request
+);
+
+holder::api::AiProjectAccessResponse get_ai_project_access(holder::platform::Db& db);
+
+holder::api::AiProjectAccessResponse set_ai_project_access(
+    holder::platform::Db& db,
+    holder::api::AiProjectAccessUpdate request
 );
 
 holder::api::AiProviderSettingsResponse list_provider_settings(holder::platform::Db& db);

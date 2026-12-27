@@ -5391,6 +5391,8 @@ ai_panel_view_test_exe = executable(
     'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
     'src/views/components/markdown_highlighting.vala',
+    'src/controllers/internal_link.vala',
+    'src/controllers/markdown_links.vala',
     'src/views/ai_panel/conversation_view.vala',
     'src/views/ai_panel.vala',
     'src/views/ai_panel/languages.vala',

@@ -190,6 +190,7 @@ add_executable(holder_daemon_tests
   ../src/api/McpAssets.cpp
   ../src/api/McpCreation.cpp
   ../src/api/McpEndpoint.cpp
+  ../src/api/ProjectLookups.cpp
   ../src/api/GeneratedRoutes.cpp
   ../src/api/Health.cpp
   ../src/api/LocationRead.cpp

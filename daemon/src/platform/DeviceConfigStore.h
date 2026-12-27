@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace holder::core {
 
@@ -15,6 +16,9 @@ namespace holder::core {
 void initialize_device_config(holder::platform::Db& db, const std::filesystem::path& path);
 void persist_device_config(holder::platform::Db& db);
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path);
+std::vector<std::string> cloud_blocked_projects();
+bool cloud_ai_allowed(const std::string& project_id);
+void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_id, bool allowed);
 std::string primary_translation_language();
 bool set_primary_translation_language(
     holder::platform::Db& db,

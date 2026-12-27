@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -29,13 +30,22 @@ namespace fs = std::filesystem;
 
 namespace holder::git {
 
+// libgit2 words a TLS connection that reached the time limit as some form of "SSL error: Resource
+// temporarily unavailable".
+static std::string readable(const std::string& message) {
+  static const std::string would_block = std::generic_category().message(EAGAIN);
+  return message.starts_with("SSL error:") && message.ends_with(would_block)
+             ? "The server stopped answering: timed out"
+             : message;
+}
+
 // Always thrown; a locked repository throws its own error from here, so callers can name it.
 static std::runtime_error git_err(const std::string& what, int rc) {
   const git_error* e = git_error_last();
   std::string msg = what + " (rc=" + std::to_string(rc) + ")";
   if (e && e->message) {
     msg += ": ";
-    msg += e->message;
+    msg += readable(e->message);
   }
   if (rc == GIT_ELOCKED) throw holder::model::GitLockedError(msg);
   return std::runtime_error(msg);
@@ -179,7 +189,7 @@ static GitHistoryCommit history_commit_from(
 
 static std::string git_error_message_or_default(const std::string& fallback) {
   const git_error* e = git_error_last();
-  if (e && e->message) return std::string(e->message);
+  if (e && e->message) return readable(e->message);
   return fallback; // LCOV_EXCL_LINE
 }
 
@@ -223,7 +233,7 @@ static RemoteProbeStatus classify_remote_probe_error(const std::string& message)
       contains_icase(message, "failed to resolve address") ||
       contains_icase(message, "connection refused") ||
       contains_icase(message, "failed to connect") || contains_icase(message, "timed out") ||
-      contains_icase(message, "timeout")) {
+      contains_icase(message, "timeout") || contains_icase(message, "failed getting banner")) {
     return RemoteProbeStatus::NetworkError;
   }
   return RemoteProbeStatus::UnknownError;
@@ -247,7 +257,7 @@ static PushStatus classify_push_error(const std::string& message) {
       contains_icase(message, "failed to resolve address") ||
       contains_icase(message, "connection refused") ||
       contains_icase(message, "failed to connect") || contains_icase(message, "timed out") ||
-      contains_icase(message, "timeout")) {
+      contains_icase(message, "timeout") || contains_icase(message, "failed getting banner")) {
     return PushStatus::NetworkError;
   }
   return PushStatus::UnknownError;
@@ -682,6 +692,11 @@ static std::vector<ChangedPath> diff_changed_paths(
 
 namespace {
 
+void apply_stall_limit(std::chrono::milliseconds limit) {
+  if (git_libgit2_opts(GIT_OPT_SET_SERVER_TIMEOUT, static_cast<int>(limit.count())) != 0)
+    throw std::runtime_error("cannot limit how long Git waits for a server"); // LCOV_EXCL_LINE
+}
+
 // libgit2's global init is refcounted, and the 0->1 / 1->0 transitions run and
 // tear down real subsystem setup (default homedir, TLS, Windows sockets). With
 // one GitRepo per Git operation, a balanced init/shutdown per instance drives
@@ -690,11 +705,20 @@ namespace {
 // process and never shut down; this matches configure_git_home's own
 // permanent reference and the requirement noted there.
 void ensure_libgit2_initialized() {
-  static const int once = git_libgit2_init();
+  static const int once = [] {
+    const int references = git_libgit2_init();
+    apply_stall_limit(kGitStallLimit);
+    return references;
+  }();
   (void)once;
 }
 
 } // namespace
+
+void set_git_stall_limit(std::chrono::milliseconds limit) {
+  ensure_libgit2_initialized();
+  apply_stall_limit(limit);
+}
 
 GitRepo::GitRepo()
     : credential_provider_(std::make_shared<SshAgentAndFileCredentialProvider>()) {

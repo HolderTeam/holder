@@ -59,7 +59,7 @@ def shutdown(process):
 @contextlib.contextmanager
 def bridge(port, env):
     with subprocess.Popen(
-        [str(BRIDGE), "--port", str(port)],
+        [str(BRIDGE)] if port is None else [str(BRIDGE), "--port", str(port)],
         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     ) as process:
         try:
@@ -823,6 +823,65 @@ def running_daemon(root, env):
             daemon.wait(timeout=10)
 
 
+def test_default_daemon(root):
+    root.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HOLDER_MCP_")}
+    env.update(XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
+               XDG_CACHE_HOME=str(root / "cache"), HOLDER_PROJECTS_ROOT=str(root / "projects"),
+               HOLDER_TEST_KEYSTORE_DIR=str(root / "keystore"))
+    meta = {"io.modelcontextprotocol/protocolVersion": VERSION, "io.modelcontextprotocol/clientCapabilities": {}}
+    with running_daemon(root, env) as info:
+        assert info["mcp_read_only"]
+        def rest(path, body=None, method=None):
+            payload = None if body is None else json.dumps(body).encode()
+            request = Request(f"http://127.0.0.1:{info['port']}{path}", payload, method=method, headers={
+                "Authorization": f"Bearer {info['auth_token']}", "Content-Type": "application/json",
+            })
+            with urlopen(request, timeout=5) as response:
+                return json.load(response)["data"]
+
+        with bridge(None, env) as process:
+            send(process, "tools/list", 1, _meta=meta)
+            tools = result(process, 1)["tools"]
+            assert tools and all(t["annotations"]["readOnlyHint"] for t in tools)
+            send(process, "tools/call", 2, _meta=meta, name="list_cards", arguments={})
+            assert result(process, 2)["structuredContent"]["data"]["items"]
+            rest("/projects", {"name": "Private", "project_id": PROJECT, "privacy_mode": "plain"})
+            card = rest(f"/projects/{PROJECT}/cards", {"title": "My beacon", "content": "Private", "created_at": 1})
+            assert rest("/ai/project-access") == []
+            assert rest("/ai/project-access", {"project_id": PROJECT, "cloud_allowed": False}, "PUT") == [PROJECT]
+            for auth in ("plan", "api_key"):
+                try:
+                    rest("/ai/runs", {"prompt": "test", "provider": "chadjeopardy",
+                                      "cloud_auth": auth, "project_id": PROJECT})
+                except HTTPError as error:
+                    assert error.code == 503 and json.load(error)["error"]["code"] == "cloud_ai_blocked"
+                else:
+                    raise AssertionError("A restricted project allowed a cloud run")
+            send(process, "tools/call", 3, _meta=meta, name="list_cards", arguments={})
+            assert result(process, 3)["isError"]
+            send(process, "tools/call", 4, _meta=meta, name="get_card",
+                 arguments={"project_id": PROJECT, "card_id": card["card_id"]})
+            assert result(process, 4)["structuredContent"]["data"]["content"] == "Private"
+            send(process, "tools/call", 5, _meta=meta, name="resolve_card_reference",
+                 arguments={"request": {"project_id": PROJECT, "reference": "My beacon", "scope": "live"}})
+            assert result(process, 5)["structuredContent"]["data"]["card"]["card_id"] == card["card_id"]
+            send(process, "tools/call", 6, _meta=meta, name="trash_card",
+                 arguments={"project_id": PROJECT, "card_id": card["card_id"]})
+            assert receive(process)["error"]["code"] == -32602
+            shutdown(process)
+        with bridge(info["port"], dict(env, HOLDER_MCP_TOKEN=secrets.token_urlsafe(32))) as process:
+            send(process, "tools/list", 1, _meta=meta)
+            assert receive(process)["error"]["code"] == -32000
+            shutdown(process)
+    with running_daemon(root, dict(env, HOLDER_MCP_USE_DAEMON_AUTH="0")) as disabled:
+        assert "mcp_read_only" not in disabled
+        with bridge(disabled["port"], dict(env, HOLDER_MCP_TOKEN=disabled["auth_token"])) as process:
+            send(process, "tools/list", 1, _meta=meta)
+            assert receive(process)["error"]["code"] == -32000
+            shutdown(process)
+
+
 def test_daemon(root, *, allow_writes, full=False, owner=False):
     root.mkdir()
     env = dict(os.environ, XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
@@ -936,6 +995,7 @@ if options.ollama is not None:
 
 
 with tempfile.TemporaryDirectory(prefix="holder-mcp-test-") as temp:
+    test_default_daemon(Path(temp) / "default")
     test_daemon(Path(temp) / "read", allow_writes=False)
     test_daemon(Path(temp) / "write", allow_writes=True)
     test_daemon(Path(temp) / "full", allow_writes=True, full=True)

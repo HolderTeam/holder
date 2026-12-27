@@ -434,6 +434,14 @@ template <> struct codec<holder::api::AiLocalModelConfigUpdateRequest> {
   static json encode(const holder::api::AiLocalModelConfigUpdateRequest& value);
   static holder::api::AiLocalModelConfigUpdateRequest decode(const json& value);
 };
+template <> struct codec<holder::api::AiProjectAccessResponse> {
+  static json encode(const holder::api::AiProjectAccessResponse& value);
+  static holder::api::AiProjectAccessResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiProjectAccessUpdate> {
+  static json encode(const holder::api::AiProjectAccessUpdate& value);
+  static holder::api::AiProjectAccessUpdate decode(const json& value);
+};
 template <> struct codec<holder::api::AiProviderSetting> {
   static json encode(const holder::api::AiProviderSetting& value);
   static holder::api::AiProviderSetting decode(const json& value);
@@ -1985,6 +1993,66 @@ inline holder::api::AiLocalModelConfigUpdateRequest codec<
     } else {
       result.updated_at = decode_field<long long>(value.at("updated_at"), "updated_at");
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProjectAccessResponse>::encode(
+    const holder::api::AiProjectAccessResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<std::string>>::encode(value.data);
+  return result;
+}
+inline holder::api::AiProjectAccessResponse codec<holder::api::AiProjectAccessResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiProjectAccessResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<std::string>>(value.at("data"), "data");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiProjectAccessUpdate>::encode(
+    const holder::api::AiProjectAccessUpdate& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["cloud_allowed"] = codec<bool>::encode(value.cloud_allowed);
+  return result;
+}
+inline holder::api::AiProjectAccessUpdate codec<holder::api::AiProjectAccessUpdate>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "cloud_allowed")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiProjectAccessUpdate result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("cloud_allowed"))
+    throw std::invalid_argument("cloud_allowed must be a boolean");
+  if (value.contains("cloud_allowed")) {
+    result.cloud_allowed = decode_field<bool>(value.at("cloud_allowed"), "cloud_allowed");
   }
   return result;
 }

@@ -14,7 +14,7 @@ namespace holder::llm {
 
 class RunnerClient {
  public:
-  static constexpr std::chrono::milliseconds kTitleTimeout = std::chrono::seconds(5);
+  static constexpr std::chrono::milliseconds kSuggestionTimeout = std::chrono::seconds(5);
 
   virtual ~RunnerClient() = default; // LCOV_EXCL_LINE
 
@@ -24,12 +24,12 @@ class RunnerClient {
   virtual RunnerPullJob start_pull(const std::string& model) = 0;
   virtual std::optional<RunnerPullJob> get_pull(const std::string& job_id) const = 0;
   virtual std::vector<RunnerPullJob> list_pulls() const = 0;
-  // A short, optional request: it does not queue behind chat streams, and gives up at [timeout].
-  virtual std::optional<std::string> generate_title(
+  // Automatic suggestions must stay on the device, skip the chat queue and respect the deadline.
+  virtual std::optional<std::string> generate_local_suggestion(
       const std::string&,
       const std::atomic<bool>&,
       std::optional<std::string_view> = std::nullopt,
-      std::chrono::milliseconds = kTitleTimeout
+      std::chrono::milliseconds = kSuggestionTimeout
   ) {
     return std::nullopt;
   }
@@ -38,7 +38,8 @@ class RunnerClient {
       const std::string& prompt,
       const std::string& options_json,
       const std::function<void(const std::string&)>& on_chunk,
-      std::string* error
+      std::string* error,
+      ChatTurn* chat = nullptr
   ) = 0;
 };
 

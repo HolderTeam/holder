@@ -1,12 +1,85 @@
 # Local MCP
 
-Set `HOLDER_MCP_PROJECT` to the ID of the project you want to share and
-`HOLDER_MCP_TOKEN` to a dedicated random bearer token (32 to 128 base64url
-characters) before starting `holderd`. The daemon serves `/mcp` on its normal
-loopback listener. Configure a native Streamable HTTP client that speaks
-protocol revision `2026-07-28` with that URL and token. Disable the endpoint
-by unsetting `HOLDER_MCP_PROJECT`, `HOLDER_MCP_TOKEN`, and
-`HOLDER_MCP_USE_DAEMON_AUTH` and restarting the daemon.
+Holder serves a read-only `/mcp` endpoint by default on its loopback listener.
+Start Holder, then configure your MCP client to run `holder-mcp` with no
+arguments or token. The bridge reads the running daemon's private connection
+file. No cloud account is required. Starting the daemon or bridge sends no
+card data to any AI provider.
+
+Run `holderctl projects` to find project IDs. If you have more than one
+project, supply `project_id` for each project tool, inside `request` when
+the tool schema puts it there. With a single project you can omit the ID.
+The default bridge allows local reads across your projects. Only connect
+clients you trust with that access. An external client controls what it does
+with the results, including whether it forwards them to its own provider.
+
+For a native Streamable HTTP client using protocol revision `2026-07-28`,
+connect to the daemon's loopback URL at `/mcp`. The default endpoint uses
+the daemon's bearer token, which also grants full REST access. Prefer the
+stdio bridge to avoid giving this token to a client. Use a dedicated grant
+below to restrict a client to one project.
+
+To disable the external endpoint, set `HOLDER_MCP_USE_DAEMON_AUTH=0`, unset
+`HOLDER_MCP_PROJECT` and `HOLDER_MCP_TOKEN`, and restart the daemon.
+
+## Assistants in Holder
+
+The built-in assistants use a small set of the same operations directly.
+These work independently of the external endpoint and its grants. A local
+Ollama model with tool support on the automatic loopback runner can look
+up cards without a cloud connection. For these lookups, Holder requests
+up to 16,384 tokens of context, capped at the model's reported limit. It
+uses 4,096 if the model does not report a limit. A larger context can use
+more memory. Other local models can still answer using the supplied context.
+
+To use a cloud assistant, select the provider in Intelligence and send a
+prompt. On first use, Holder explains that the provider receives the prompt
+and the open card’s ID, and may receive relevant card contents from the
+current project. Lookups can use additional requests. There are no per-card
+prompts or project approvals. Holder does not run cloud lookups in the
+background.
+
+For a sensitive project, open **Intelligence → Config** and select
+**Block cloud AI for this project on this device**. The daemon rejects cloud
+runs for that project, including ones from the CLI and requests that only
+name a thread. This setting persists on this device and is independent of
+local MCP and local assistants. Set it separately on other devices.
+Clients can read the blocked project IDs with `GET /ai/project-access` and
+change one with `PUT /ai/project-access` using
+`{"project_id":"…","cloud_allowed":false}`.
+
+If the prompt leaves no room for lookup tools, the assistant can still
+answer the prompt on its own. For API keys, Holder also checks the remaining
+request and token limits before offering tools. It reserves room for an
+answer and stops offering lookups when only one request will fit.
+
+Once the lookup budget runs out, Holder asks for a final answer from the
+results so far and disables further calls. If the next batch of results
+would exceed the input limit, Holder leaves that batch out, reports it in
+the progress list and asks for the answer using the earlier results.
+
+During a run, the assistant can search cards, list recent cards, read a
+card and follow links or backlinks. Card and link lookups accept an ID
+or a unique exact title among live cards in this project. IDs take
+precedence. If several cards share a title, the assistant can search
+for their IDs. The daemon fixes the project and rejects writes. Each
+lookup returns at most five matches or one card with up to 8 KiB of
+text. The run allows six lookups and up to 32 KiB of results.
+Progress appears during the run. Raw lookup results are not added to the
+conversation, though the saved answer may include information from cards.
+
+The assistant is asked to cite cards as `[[Card title]]`. Click an underlined
+reference in a desktop reply or put the cursor in it and press Ctrl+Enter.
+Holder looks for the card in the current project. If several cards match,
+choose one from the list. An incorrect or outdated reference cannot create
+a card or open a browser.
+
+## Dedicated project grants
+
+Set `HOLDER_MCP_PROJECT` to one project ID and `HOLDER_MCP_TOKEN` to a
+dedicated random bearer token (32 to 128 base64url characters) before
+starting `holderd`. This replaces default access with a read-only grant for
+the selected project. Leave `HOLDER_MCP_USE_DAEMON_AUTH` unset.
 
 The selected project can be browsed with `list_cards` and searched with
 `search_cards`. Use `get_card` for a card body, `get_card_metadata` for
@@ -48,8 +121,8 @@ order unchanged when passing the next cursor. Listing and search accept up
 to 100 results per call. Each tool call has a 256 KiB structured result limit.
 The endpoint serves finite JSON responses.
 
-Set `HOLDER_MCP_ALLOW_WRITES=1` before starting the daemon to let that
-token also create, edit, move and tag cards, manage milestones, and add or
+Set `HOLDER_MCP_ALLOW_WRITES=1` before starting the daemon to let the
+dedicated token also create, edit, move and tag cards, manage milestones, and add or
 remove links within the selected project. The token can also create and edit
 resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
@@ -90,7 +163,9 @@ It requires write access and returns a job ID. Poll `get_attachment_import`
 for the outcome. `download_attachment` returns up to 128 KiB of verified file
 bytes as standard base64, with the filename, media type and byte count.
 
-For clients configured with a command, launch the installed `holder-mcp`
+## Connecting with explicit credentials
+
+For a dedicated grant or owner access, launch the installed `holder-mcp`
 executable with arguments `--port 11499` (use the running daemon's actual port)
 and set `HOLDER_MCP_TOKEN` in that command's environment to the dedicated
 token or, in owner mode, to the running daemon's REST bearer token. Supply

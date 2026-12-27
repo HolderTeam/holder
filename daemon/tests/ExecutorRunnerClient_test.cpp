@@ -54,13 +54,9 @@ class RecordingRunnerClient : public holder::llm::RunnerClient {
     const_cast<RecordingRunnerClient*>(this)->list_pulls_calls.fetch_add(1);
     return list_pulls_result;
   }
-  bool stream_generate(
-      const std::string&,
-      const std::string&,
-      const std::string&,
-      const std::function<void(const std::string&)>& on_chunk,
-      std::string* error
-  ) override {
+  bool
+  stream_generate(const std::string&, const std::string&, const std::string&, const std::function<void(const std::string&)>& on_chunk, std::string* error, holder::llm::ChatTurn*)
+      override {
     stream_generate_calls.fetch_add(1);
     on_chunk("chunk");
     if (error != nullptr) {

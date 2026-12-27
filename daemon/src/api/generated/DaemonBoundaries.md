@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-101 complete daemon-only HTTP boundaries.
+103 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -33,6 +33,8 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `disconnect_provider_account` | `DELETE /ai/providers/{provider}/accounts/{account}` | `holder::api::disconnect_provider_account` | provider_sessions |
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |
 | `put_local_model_config` | `PUT /ai/local-models/config` | `holder::api::put_local_model_config` | db |
+| `get_ai_project_access` | `GET /ai/project-access` | `holder::api::get_ai_project_access` | db |
+| `set_ai_project_access` | `PUT /ai/project-access` | `holder::api::set_ai_project_access` | db |
 | `list_provider_settings` | `GET /ai/providers/settings` | `holder::api::list_provider_settings` | db |
 | `set_provider_setting` | `PUT /ai/providers/settings` | `holder::api::set_provider_setting` | db |
 | `delete_provider_setting` | `DELETE /ai/providers/settings/{provider}` | `holder::api::delete_provider_setting` | db |

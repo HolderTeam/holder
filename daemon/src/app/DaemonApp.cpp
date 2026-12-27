@@ -44,6 +44,7 @@
 #include "text/IcuTextSegmenter.h"
 #include "translation/NativeTranslationPacks.h"
 
+#include <boost/asio/ip/address.hpp>
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
@@ -80,7 +81,9 @@ void print_usage(std::ostream& out) {
          "\n"
          "  --idle-exit <seconds>  Exit after this many seconds with no requests, open event\n"
          "                         streams or background work. Off by default.\n"
-         "  Set HOLDER_MCP_PROJECT and HOLDER_MCP_TOKEN to enable local read-only MCP.\n"
+         "  Local MCP defaults to read-only with daemon authentication on loopback.\n"
+         "  Set HOLDER_MCP_USE_DAEMON_AUTH=0 to disable it, or configure a project grant\n"
+         "  with HOLDER_MCP_PROJECT and HOLDER_MCP_TOKEN.\n"
          "  Set HOLDER_MCP_USE_DAEMON_AUTH=1 with HOLDER_MCP_PROJECT for owner access.\n";
 } // LCOV_EXCL_LINE: function cleanup after the covered startup validation throw.
 
@@ -396,6 +399,15 @@ int run_daemon(int argc, char* argv[]) {
   info.auth_token = holder::core::generate_auth_token();
   if (use_daemon_auth) {
     mcp_access->token = info.auth_token;
+  } else if (!mcp_access && !mcp_owner && boost::asio::ip::make_address(bind).is_loopback()) {
+    info.mcp_read_only = true;
+    // Only the local REST credential can select a project. Delegated grants stay fixed.
+    mcp_access = holder::api::mcp::Access{
+        .token = info.auth_token,
+        .project_id = {},
+        .server_version = CARD_SERVER_VERSION,
+        .select_project = true
+    };
   }
   info.idle_exit_seconds = idle_exit_seconds;
 
@@ -423,12 +435,15 @@ int run_daemon(int argc, char* argv[]) {
   const auto concurrency = holder::core::concurrency_profile_for_caste(machine_caste.caste);
   spdlog::info("machine caste: {} ({})", caste_name(machine_caste.caste), machine_caste.reason);
   spdlog::info(
-      "listener concurrency: io={}, ingress={}, save={}, general={} (background up to {}), writer={}",
+      "listener concurrency: io={}, ingress={}, save={}, general={} (background up to {}), "
+      "sync={}, model={}, writer={}",
       concurrency.io_threads,
       concurrency.ingress_workers,
       concurrency.save_workers,
       concurrency.general_workers,
       concurrency.background_limit,
+      concurrency.sync_workers,
+      concurrency.model_workers,
       concurrency.writer_workers
   );
   auto translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);

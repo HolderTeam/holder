@@ -5,6 +5,8 @@
 
 namespace holder::llm {
 
+struct ChatTurn;
+
 struct LocalModel {
   std::string name;
   std::string digest;

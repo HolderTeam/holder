@@ -347,6 +347,92 @@ private Gdk.RGBA pixel_at(Gdk.Texture texture, int x, int y) {
     return { pixels[i] / 255f, pixels[i + 1] / 255f, pixels[i + 2] / 255f, 1 };
 }
 
+private void test_only_complete_reply_links_request_cards() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 520, default_height = 680, child = panel.widget };
+    window.present();
+    var view = (HolderLinux.AiConversationTextView) panel_output_view(panel);
+    var buffer = view.get_buffer();
+    var requests = new Gee.ArrayList<string>();
+    panel.card_requested.connect((target) => requests.add(target));
+    var ctrl = Gdk.ModifierType.CONTROL_MASK;
+    var transcript = new HolderLinux.AiTranscript();
+    transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "See [[Prompt]]");
+    transcript.add(HolderLinux.AiMessageKind.NOTE, "", "Read [[Note]]");
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant", "# Café **[[Phare à marée]]** then\n- [[Next]]");
+    panel.show_transcript(transcript);
+    assert(wait_for_condition(() => view.get_width() > 0 && view.get_mapped()));
+    settle();
+    Gtk.TextIter start, found;
+    buffer.get_start_iter(out start);
+    foreach (var text in new string[] { "Prompt", "Note", "Assistant", "then" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        buffer.place_cursor(found);
+        assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    }
+    assert(start.forward_search("marée", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    buffer.place_cursor(found);
+    assert(!view.open_with_key(Gdk.Key.Return, 0));
+    assert(view.open_with_key(Gdk.Key.Return, ctrl));
+    assert(requests.size == 1 && requests[0] == "Phare à marée");
+
+    assert(start.forward_search("[[Next", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    Gdk.Rectangle rect;
+    view.get_iter_location(found, out rect);
+    int x, y;
+    view.buffer_to_window_coords(Gtk.TextWindowType.WIDGET, rect.x + 1, rect.y + rect.height / 2, out x, out y);
+    assert(view.open_at_point(x, y));
+    assert(requests.size == 2 && requests[1] == "Next");
+
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "", "https://example.org [[Part");
+    buffer.get_start_iter(out start);
+    assert(start.forward_search("https", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    buffer.place_cursor(found);
+    assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    assert(start.forward_search("Part", Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+    buffer.place_cursor(found);
+    assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    panel.append_output_chunk(" two]]");
+    assert(view.open_with_key(Gdk.Key.KP_Enter, ctrl));
+    assert(requests.size == 3 && requests[2] == "Part two");
+    Gtk.TextIter last;
+    buffer.get_end_iter(out last);
+    buffer.place_cursor(last);
+    assert(view.open_with_key(Gdk.Key.Return, ctrl));
+    buffer.get_start_iter(out start);
+    buffer.select_range(start, last);
+    assert(!view.open_with_key(Gdk.Key.Return, ctrl));
+    window.destroy();
+}
+
+private void test_shell_examples_are_not_card_links() {
+    var conversation = new HolderLinux.AiConversationView();
+    var view = conversation.widget;
+    var buffer = view.buffer;
+    string? request = null;
+    view.card_requested.connect((target) => request = target);
+    conversation.append(HolderLinux.AiMessageKind.REPLY, "", "Café\n```bash\n");
+    conversation.append_to_reply("if [[ -f notes.txt ]]; then\n  echo ok\nfi\n```\n");
+    conversation.append_to_reply("Use `[[ $a == b ]]`[[Result]]\n    [[Indented]]\n");
+    conversation.append_to_reply("~~~sh\n[[Unclosed]]");
+    conversation.append(HolderLinux.AiMessageKind.REPLY, "", "**[[Next]]**");
+    Gtk.TextIter start, found;
+    buffer.get_start_iter(out start);
+    foreach (var text in new string[] { "notes.txt", "$a", "Indented", "Unclosed" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        assert(!found.has_tag(view.card_link));
+        buffer.place_cursor(found);
+        assert(!view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+    }
+    assert(request == null);
+    foreach (var text in new string[] { "Result", "Next" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        buffer.place_cursor(found);
+        assert(view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+        assert(request == text);
+    }
+}
+
 private void test_prompts_have_a_bubble() {
     var panel = new HolderLinux.AiPanel();
     var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
@@ -653,7 +739,20 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
     assert(panel.get_selected_model_name() == null);
 }
 
-private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi {
+private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
+                                  HolderLinux.IAiProjectAccessApi {
+    public string? blocked_project = null;
+    public bool fail_access = false;
+
+    public async bool cloud_ai_allowed(string project_id) throws Error {
+        return project_id != blocked_project;
+    }
+
+    public async void set_cloud_ai_allowed(string project_id, bool allowed) throws Error {
+        if (fail_access) throw new IOError.FAILED("offline");
+        blocked_project = allowed ? null : project_id;
+    }
+
     public bool connected = true;
     public bool fail_models = false;
 
@@ -692,6 +791,63 @@ private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProvider
                                                                               string account) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
+}
+
+private void test_cloud_notice_and_project_block() {
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "", ""
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.refresh_config("work");
+    panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
+    settle();
+    var send = (!) find_button_with_label(panel.widget, "Send");
+    var runner = panel_dropdown(panel, 0);
+    assert(panel.get_selected_runner_id() == null && !send.sensitive);
+    runner.set_selected(1);
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN && send.sensitive);
+    panel.render_status(capabilities(), status(), two_runners());
+    var label = (!) find_label_with_prefix(panel.widget, "Block cloud AI for this project");
+    var block = (Gtk.CheckButton) label.get_parent();
+    var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
+    assert(notice.visible && notice.label.contains("relevant card contents"));
+    assert(!panel.cloud_notice_seen && !block.active && send.sensitive);
+    int sends = 0;
+    panel.send_requested.connect(() => { sends++; });
+    panel_prompt_view(panel).buffer.text = "Find my notes";
+    send.clicked();
+    assert(panel.cloud_notice_seen && !notice.visible && sends == 1);
+
+    block.active = true;
+    settle();
+    assert(api.blocked_project == "work" && !send.sensitive);
+    assert(notice.visible && notice.label.contains("unavailable"));
+    send.clicked();
+    assert(sends == 1);
+    runner.set_selected(0);
+    assert(send.sensitive && !notice.visible);
+    runner.set_selected(2);
+    panel.set_access_project("home");
+    settle();
+    assert(!block.active && send.sensitive && !notice.visible);
+    panel.set_access_project("work");
+    settle();
+    assert(block.active && !send.sensitive);
+    block.active = false;
+    settle();
+    assert(api.blocked_project == null && send.sensitive && !notice.visible);
+
+    api.fail_access = true;
+    block.active = true;
+    settle();
+    assert(block.inconsistent && !block.sensitive && !send.sensitive);
+    api.fail_access = false;
+    panel.refresh_config("work");
+    settle();
+    assert(!block.inconsistent && !block.active && block.sensitive && send.sensitive);
 }
 
 private void test_a_connected_chatgpt_plan_is_a_run_target() {
@@ -1383,6 +1539,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/title-suggestion-apply", test_title_suggestion_nudge_renders_and_applies);
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
+    Test.add_func("/holder/ai-panel/card-links", test_only_complete_reply_links_request_cards);
+    Test.add_func("/holder/ai-panel/code-links", test_shell_examples_are_not_card_links);
     Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
     Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
     Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);
@@ -1410,6 +1568,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
+    Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);

@@ -202,8 +202,9 @@ void improve_thread_title(
     const auto ask = [&](llm::RunnerClient* client, std::optional<std::string_view> model) {
       // Long enough to load a model over the one that has just answered.
       constexpr auto timeout = std::chrono::seconds(30);
-      const auto answer = client != nullptr ? client->generate_title(request, stop, model, timeout)
-                                            : std::nullopt;
+      const auto answer = client != nullptr
+                              ? client->generate_local_suggestion(request, stop, model, timeout)
+                              : std::nullopt;
       return observe_title(
           title_from_model(answer.value_or("")),
           "The model suggested a title.",

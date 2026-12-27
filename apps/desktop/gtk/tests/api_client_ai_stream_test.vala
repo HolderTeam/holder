@@ -223,6 +223,19 @@ private void test_run_ai_stream_serializes_runner_and_model_fields() {
     assert(body.contains("\"model\":\"qwen3:4b\""));
 }
 
+private void test_cloud_runs_send_only_the_open_card_reference() {
+    foreach (var runner in new string[] {
+        HolderLinux.AiRunTarget.CHATGPT_PLAN, HolderLinux.AiRunTarget.for_api_key("mechatropic"), "auto-local"
+    }) {
+        var body = HolderLinux.ApiClientAiStream.build_request_body_text(
+            "hello", "project", "thread", "card-1", "Private title", "Private body", runner
+        );
+        assert(body.contains("\"card_id\":\"card-1\""));
+        assert(body.contains("Private title") == (runner == "auto-local"));
+        assert(body.contains("Private body") == (runner == "auto-local"));
+    }
+}
+
 private void test_run_ai_stream_asks_for_the_chatgpt_plan() {
     var body = HolderLinux.ApiClientAiStream.build_request_body_text(
         "hello", null, null, null, null, null, HolderLinux.AiRunTarget.CHATGPT_PLAN, "gpt-example"
@@ -298,6 +311,7 @@ private void test_sse_preserves_field_whitespace() {
 
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/api_client_ai_stream/cloud_card_reference", test_cloud_runs_send_only_the_open_card_reference);
     Test.add_func("/api_client_ai_stream/chatgpt_plan_request", test_run_ai_stream_asks_for_the_chatgpt_plan);
     Test.add_func("/api_client_ai_stream/api_key_request", test_run_ai_stream_asks_for_an_api_key);
     Test.add_func("/api_client_ai_stream/refused_run_message", test_run_ai_stream_reports_why_a_run_was_refused);

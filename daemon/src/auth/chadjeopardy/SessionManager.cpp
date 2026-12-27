@@ -440,9 +440,10 @@ std::string SessionManager::run_plan(
     const std::string& access_token,
     const std::string& model,
     const std::string& prompt,
-    const PlanClient::TextDelta& on_delta
+    const PlanClient::TextDelta& on_delta,
+    const holder::ai::AssistantTools* tools
 ) {
-  return plan_.run(access_token, model, prompt, on_delta, &stopping_);
+  return plan_.run(access_token, model, prompt, on_delta, &stopping_, tools);
 }
 
 } // namespace holder::auth::chadjeopardy

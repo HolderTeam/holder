@@ -714,10 +714,217 @@ TEST_CASE("CloudClient explains a failure in plain words", "[cloud_client]") {
     holder::api::support::CloudCallInfo info;
     const auto out =
         holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error, &info);
+    if (provider.kind == "generic_chat" && item.status == 200) {
+      const holder::ai::AssistantTools tools{
+          nlohmann::json::array(),
+          "Read only",
+          [] {
+          },
+          [](auto, const auto&) -> std::string {
+            throw std::logic_error("A failed response must never execute a lookup");
+          }
+      };
+      CHECK_FALSE(holder::api::support::run_cloud_model(
+          provider,
+          model,
+          "k",
+          "prompt",
+          &error,
+          &info,
+          &tools
+      ));
+    }
     holder::api::support::clear_cloud_transport_post_override_for_tests();
     CHECK_FALSE(out.has_value());
     CHECK(info.error_code == item.code);
     CHECK(error == item.error);
     CHECK(holder::api::support::cloud_error_may_pass(info.error_code) == item.may_pass);
   }
+}
+
+TEST_CASE(
+    "API key providers return project tool results to the selected service",
+    "[cloud_client][project-lookups]"
+) {
+  using namespace holder::api::support;
+  using Json = nlohmann::json;
+  struct Exchange {
+    std::string kind;
+    std::string first;
+    std::string result_field;
+    std::string last;
+  };
+  const Exchange examples[] = {
+      {"generic_responses",
+       R"({"output":[{"type":"reasoning","id":"rs_1","encrypted_content":"opaque"},{"type":"function_call","name":"list_cards","arguments":"{}","call_id":"call"}]})",
+       "function_call_output",
+       R"({"output_text":"Answer"})"},
+      {"generic_chat",
+       R"({"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call","function":{"name":"list_cards","arguments":"{}"}}]}}]})",
+       "tool_call_id",
+       R"({"choices":[{"message":{"content":"Answer"}}]})"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"tool_use","content":[{"type":"tool_use","id":"call","name":"list_cards","input":{}}]})",
+       "tool_result",
+       R"({"content":[{"type":"text","text":"Answer"}]})"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"list_cards","args":{},"id":"call"},"thoughtSignature":"sig"}]}}]})",
+       "functionResponse",
+       R"({"candidates":[{"content":{"parts":[{"text":"Answer"}]}}]})"}
+  };
+  int overflow_at = 0;
+  SECTION("The lookup count is exhausted") {}
+  SECTION("The first result would exceed the input budget") { overflow_at = 1; }
+  SECTION("An additional result would exceed the input budget") { overflow_at = 2; }
+  const int final_request = overflow_at == 2 ? 3 : 2;
+  for (const auto& example : examples) {
+    CAPTURE(example.kind);
+    CloudProviderConfig provider{};
+    provider.kind = example.kind;
+    provider.auth_type = "bearer_header";
+    CloudModelConfig model{};
+    model.endpoint = "/fixture";
+    int requests = 0;
+    int calls = 0;
+    int charged = 0;
+    Json definitions;
+    const holder::ai::AssistantTools tools{
+        Json::array(
+            {{{"type", "function"}, {"name", "list_cards"}, {"parameters", {{"type", "object"}}}}}
+        ),
+        "Read only",
+        [] {
+        },
+        [&](std::string_view name, const Json& arguments) {
+          CHECK(name == "list_cards");
+          CHECK(arguments == Json::object());
+          ++calls;
+          if (calls == overflow_at)
+            return Json{{"content", "SKIP-ME" + std::string(8100, 'x')}}.dump();
+          return std::string(R"([{"title":"Beacon"}])");
+        },
+        [&] {
+          return overflow_at == 0 && calls == 1;
+        }
+    };
+    struct Cleanup {
+      ~Cleanup() { clear_cloud_transport_post_override_for_tests(); }
+    } cleanup;
+    set_cloud_transport_post_override_for_tests([&](const auto&,
+                                                    const auto&,
+                                                    const auto&,
+                                                    const std::string& body,
+                                                    int* status,
+                                                    std::string* reply,
+                                                    auto*) {
+      ++requests;
+      CHECK(body.find("Read only") != body.npos);
+      const auto request = Json::parse(body);
+      REQUIRE(requests <= final_request);
+      const bool has_result = requests >= 2 && overflow_at != 1;
+      CHECK((body.find("Beacon") != body.npos) == has_result);
+      CHECK((body.find(example.result_field) != body.npos) == has_result);
+      CHECK(body.size() <= 128000);
+      CHECK(body.find("SKIP-ME") == body.npos);
+      CHECK((body.find("No more lookups") != body.npos) == (requests == final_request));
+      if (requests < final_request) {
+        definitions = request.at("tools");
+        CHECK(definitions.dump().find("list_cards") != body.npos);
+        CHECK_FALSE(request.contains("tool_choice"));
+      } else if (example.kind == "mechatropic_messages") {
+        CHECK(request.at("tools") == definitions);
+        CHECK(request.at("tool_choice") == Json{{"type", "none"}});
+        CHECK(request.at("system") == "Read only");
+        const auto& last = request.at("messages").back();
+        CHECK(last.at("role") == "user");
+        if (has_result) {
+          const auto& blocks = last.at("content");
+          REQUIRE(blocks.size() == 2);
+          CHECK(blocks.at(0).at("type") == "tool_result");
+          CHECK(blocks.at(1).at("type") == "text");
+          CHECK(blocks.at(1).at("text") == holder::ai::kFinishLookups);
+        }
+      } else {
+        CHECK_FALSE(request.contains("tools"));
+      }
+      if (example.kind == "generic_responses") {
+        CHECK(request.at("store") == false);
+        CHECK(request.at("include") == Json::array({"reasoning.encrypted_content"}));
+        CHECK(request.at("input").size() == (has_result ? 4 : 1));
+        if (has_result) CHECK(request.at("input")[1].at("encrypted_content") == "opaque");
+      }
+      if (example.kind == "chocolatefactory_generative_language")
+        CHECK((body.find("thoughtSignature") != body.npos) == has_result);
+      *status = 200;
+      *reply = requests < final_request ? example.first : example.last;
+      return true;
+    });
+    std::string error;
+    const auto answer = run_cloud_model(
+        provider,
+        model,
+        "test",
+        overflow_at != 0 ? std::string(120000, 'p') : "Question",
+        &error,
+        nullptr,
+        &tools,
+        {},
+        [&](long long sent, long long received) {
+          CHECK(sent > 0);
+          CHECK(received > 0);
+          CHECK(sent <= 32000);
+          ++charged;
+          return CloudLookupUsage{charged, sent + received, charged};
+        }
+    );
+    CHECK(answer == "Answer");
+    CHECK(requests == final_request);
+    CHECK(calls == final_request - 1);
+    CHECK(charged == final_request - 1);
+  }
+}
+
+TEST_CASE(
+    "An oversized lookup prompt can still run without tools",
+    "[cloud_client][project-lookups]"
+) {
+  using namespace holder::api::support;
+  using Json = nlohmann::json;
+  CloudProviderConfig provider{};
+  provider.kind = "generic_responses";
+  provider.auth_type = "bearer_header";
+  CloudModelConfig model{};
+  model.endpoint = "/fixture";
+  const std::string prompt(130000, 'p');
+  int checks = 0;
+  const holder::ai::AssistantTools tools{
+      Json::array(),
+      "Read only",
+      [&] {
+        ++checks;
+      },
+      [](auto, const auto&) -> std::string {
+        throw std::logic_error("unexpected lookup");
+      }
+  };
+  struct Cleanup {
+    ~Cleanup() { clear_cloud_transport_post_override_for_tests(); }
+  } cleanup;
+  set_cloud_transport_post_override_for_tests([&](const auto&,
+                                                  const auto&,
+                                                  const auto&,
+                                                  const std::string& body,
+                                                  int* status,
+                                                  std::string* reply,
+                                                  auto*) {
+    const auto request = Json::parse(body);
+    CHECK_FALSE(request.contains("tools"));
+    CHECK(request.at("store") == false);
+    CHECK(request.at("input") == prompt);
+    *status = 200;
+    *reply = R"({"output_text":"Answer"})";
+    return true;
+  });
+  CHECK(run_cloud_model(provider, model, "key", prompt, nullptr, nullptr, &tools) == "Answer");
+  CHECK(checks == 1);
 }

@@ -3,6 +3,7 @@
 #include "git/PushResult.h"
 #include "git/RemoteProbe.h"
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -79,6 +80,17 @@ class UnrelatedHistoriesError : public std::runtime_error {
 };
 
 enum class ChangeOrigin { ThisDevice, AnotherDevice, Unknown };
+
+// How long Git waits for a server that has stopped sending and taking data. There is no limit on a
+// whole transfer. The system may hold 4 MB that Git has sent and a slow connection hasn't, and
+// nothing seems to move while that goes out: with a shorter limit, a large push from such a place
+// would never succeed.
+//
+// Connecting is left to the system, as libgit2's own limit stops it trying a server's other
+// addresses. libgit2 doesn't apply this one to HTTP on Windows, nor to SSH before version 1.9.3.
+inline constexpr std::chrono::milliseconds kGitStallLimit = std::chrono::minutes(5);
+// For the whole process.
+void set_git_stall_limit(std::chrono::milliseconds limit);
 
 class GitRepo {
  public:

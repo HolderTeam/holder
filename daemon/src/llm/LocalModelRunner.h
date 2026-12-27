@@ -36,7 +36,7 @@ class LocalModelRunner {
   PullJob start_pull(const std::string& model);
   std::optional<PullJob> get_pull(const std::string& job_id) const;
   std::vector<PullJob> list_pulls() const;
-  std::optional<std::string> generate_title(
+  std::optional<std::string> generate_local_suggestion(
       const std::string& prompt,
       const std::atomic<bool>& stop,
       std::optional<std::string_view> preferred_model = std::nullopt,
@@ -47,7 +47,8 @@ class LocalModelRunner {
       const std::string& prompt,
       const std::string& options_json,
       const std::function<void(const std::string&)>& on_chunk,
-      std::string* error
+      std::string* error,
+      ChatTurn* chat = nullptr
   );
   void set_fake_mode(bool enabled);
   void set_status_override_for_tests(const std::optional<RunnerStatus>& status);
@@ -56,7 +57,13 @@ class LocalModelRunner {
 
  private:
   void probe(bool allow_spawn);
-  bool http_get_json(const std::string& target, std::string* out, std::string* error);
+  bool http_json(
+      const std::string& target,
+      std::string* out,
+      std::string* error,
+      const std::string& post = {}
+  );
+  std::size_t local_tool_context(const std::string& model);
   bool try_spawn(std::string* error);
   void run_pull(const std::string& job_id, const std::string& model);
   void maybe_complete_fake_pulls_locked() const;
@@ -73,6 +80,7 @@ class LocalModelRunner {
 
   mutable std::mutex mu_;
   RunnerStatus status_;
+  std::string last_chat_model_;
   std::optional<RunnerStatus> status_override_for_tests_;
   StreamGenerateOverride stream_generate_override_for_tests_;
   std::thread background_thread_;

@@ -68,21 +68,23 @@ bool ExecutorRunnerClient::stream_generate(
     const std::string& prompt,
     const std::string& options_json,
     const std::function<void(const std::string&)>& on_chunk,
-    std::string* error
+    std::string* error,
+    ChatTurn* chat
 ) {
   return inner_ != nullptr && executor_.call([&]() {
-    return inner_->stream_generate(model, prompt, options_json, on_chunk, error);
+    return inner_->stream_generate(model, prompt, options_json, on_chunk, error, chat);
   });
 }
 
-std::optional<std::string> ExecutorRunnerClient::generate_title(
+std::optional<std::string> ExecutorRunnerClient::generate_local_suggestion(
     const std::string& prompt,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
     std::chrono::milliseconds timeout
 ) {
-  // An optional title request has its own deadline and must not queue behind a chat stream.
-  return inner_ ? inner_->generate_title(prompt, stop, preferred_model, timeout) : std::nullopt;
+  // An optional suggestion has its own deadline and must not queue behind a chat stream.
+  return inner_ ? inner_->generate_local_suggestion(prompt, stop, preferred_model, timeout)
+                : std::nullopt;
 }
 
 } // namespace holder::llm

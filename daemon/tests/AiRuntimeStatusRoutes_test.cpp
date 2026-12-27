@@ -31,7 +31,7 @@ class FakeRunnerClient final : public holder::llm::RunnerClient {
   }
   std::vector<holder::llm::RunnerPullJob> list_pulls() const override { return pulls_result; }
   bool
-  stream_generate(const std::string&, const std::string&, const std::string&, const std::function<void(const std::string&)>&, std::string*)
+  stream_generate(const std::string&, const std::string&, const std::string&, const std::function<void(const std::string&)>&, std::string*, holder::llm::ChatTurn*)
       override {
     return true;
   }

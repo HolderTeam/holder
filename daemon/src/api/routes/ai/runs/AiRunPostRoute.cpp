@@ -10,6 +10,7 @@
 #include "ai/ThreadTitle.h"
 #include "ai/TitleText.h"
 #include "api/AiRuns.h"
+#include "api/ProjectLookups.h"
 #include "api/generated/DaemonJson.h"
 #include "api/support/CloudClient.h"
 #include "api/support/CloudConfig.h"
@@ -21,9 +22,13 @@
 #include "api/support/ThreadCompaction.h"
 #include "api/support/Time.h"
 #include "auth/chadjeopardy/SessionManager.h"
+#include "card/CardRepo.h"
+#include "llm/ChatTurn.h"
 #include "llm/RunnerClient.h"
 #include "llm/RunnerModelRef.h"
 #include "model/GitLockedError.h"
+#include "platform/DeviceConfigStore.h"
+#include "project/ProjectRepo.h"
 
 #include <boost/asio/write.hpp>
 #include <boost/beast/http.hpp>
@@ -134,6 +139,7 @@ struct AiRunPostInput {
   std::optional<std::string> thread_id;
   std::string context_json{};
   std::optional<std::string> context_card_id{};
+  bool card_reference_only = false;
 };
 
 AiRunPostInput prepare_ai_run_post_input(const AiRunCreateRequest& request) {
@@ -148,8 +154,33 @@ AiRunPostInput prepare_ai_run_post_input(const AiRunCreateRequest& request) {
     if (const auto card_id = context->find("card_id");
         card_id != context->end() && !card_id->is_null())
       input.context_card_id = card_id->get<std::string>();
+    input.card_reference_only = input.context_card_id && context->size() == 1;
   }
   return input;
+}
+
+// Resolve every supplied reference before contacting a provider, including model discovery.
+// A thread-only request may not bypass the project's cloud restriction.
+void check_run_project(AiRunPostInput& input, holder::platform::Db& db, bool cloud) {
+  auto& project = input.project_id;
+  if (input.thread_id) {
+    const auto thread = holder::ai::AiThreadRepo(db).get(*input.thread_id);
+    if (!thread || (project && *project != thread->project_id))
+      throw std::invalid_argument("The thread does not belong to the current project.");
+    project = thread->project_id;
+  }
+  if (!cloud) return;
+  if (input.context_card_id) {
+    const auto card = holder::card::CardRepo(db).get(*input.context_card_id);
+    if (!card || !project || *project != card->project_id)
+      throw std::invalid_argument("The card does not belong to the current project.");
+  }
+  if (project) {
+    const auto stored = holder::project::ProjectRepo(db).get(*project);
+    if (!stored || stored->project_id != *project) throw std::invalid_argument("Unknown project.");
+    if (!holder::core::cloud_ai_allowed(*project))
+      throw AiRunUnavailable("cloud_ai_blocked", "Cloud AI is blocked for this project.");
+  }
 }
 
 void ensure_ai_run_thread(
@@ -259,11 +290,7 @@ PlanRun prepare_plan_run(
 RouteDispatchResult execute_cloud_post_path(
     const std::string& requested_provider,
     const std::optional<std::string>& model,
-    const std::string& prompt,
-    std::string& mode,
-    const std::optional<std::string>& project_id,
-    const std::optional<std::string>& thread_id,
-    const std::string& context_json,
+    AiRunPostInput& input,
     holder::privacy::SecretStore* secret_store,
     holder::llm::RunnerRegistry* runner_registry,
     holder::llm::RunnerClient* runner,
@@ -278,6 +305,14 @@ RouteDispatchResult execute_cloud_post_path(
   RouteDispatchResult out{};
   out.handled = true;
 
+  const auto& prompt = input.prompt;
+  auto& mode = input.mode;
+  const auto& project_id = input.project_id;
+  const auto& thread_id = input.thread_id;
+  const auto& context_json = input.context_json;
+  // A card ID is a pointer for a possible lookup. Do not expand it into prior
+  // card bodies from the thread summary, or save it as conversation history.
+  const bool compact_context = thread_id && !context_json.empty() && !input.card_reference_only;
   const auto cloud_cfg = plan ? std::optional(support::CloudProvidersConfig{})
                               : support::load_cloudproviders_config();
   if (!cloud_cfg.has_value()) {
@@ -442,6 +477,20 @@ RouteDispatchResult execute_cloud_post_path(
       std::optional<std::string> final_error_code;
       std::string cut_short;
       bool plan_output_started = false;
+      bool lookup_started = false;
+      std::optional<holder::ai::AssistantTools> tools;
+      if (project_id) {
+        tools = project_lookups(
+            LookupDestination::Cloud,
+            db,
+            fts,
+            *project_id,
+            [&](std::string message) {
+              lookup_started = true;
+              send_event(daemon_events::make_progress, {.message = std::move(message)});
+            }
+        );
+      }
       std::optional<support::ThreadCompactionState> compaction_state;
       bool summary_refreshed = false;
       const long long refresh_threshold_tokens =
@@ -458,10 +507,10 @@ RouteDispatchResult execute_cloud_post_path(
           std::max(0LL, cloud_cfg->summary_refresh.min_delta_tokens);
       const long long force_refresh_tokens =
           std::max(refresh_threshold_tokens, cloud_cfg->summary_refresh.force_refresh_tokens);
-      if (thread_id.has_value()) {
+      if (compact_context) {
         compaction_state = support::load_thread_compaction_state(db, thread_id.value());
       }
-      if (!plan && thread_id.has_value() && !context_json.empty()) {
+      if (!plan && compact_context) {
         nlohmann::json compaction_trace;
         compaction_trace["strategy"] = "summary_plus_pinned_plus_tail";
         compaction_trace["summary_refresh"] = {{"status", "skipped"}};
@@ -736,7 +785,9 @@ RouteDispatchResult execute_cloud_post_path(
                                                    ? std::max(256LL, (candidate->tpm * 7) / 10)
                                                    : 6000LL;
         const long long model_input_budget = plan ? kPlanInputBudget : api_key_input_budget;
-        const long long context_budget = std::max(0LL, model_input_budget - prompt_tokens - 64LL);
+        const auto tool_reserve = tools ? (plan ? 10000LL : 600LL) : 0LL;
+        const long long context_budget =
+            std::max(0LL, model_input_budget - prompt_tokens - tool_reserve - 64LL);
         bool compacted = false;
         bool used_summary = false;
         int pinned_fact_count = 0;
@@ -754,8 +805,7 @@ RouteDispatchResult execute_cloud_post_path(
           prompt_full += compacted_context;
         }
         const long long prompt_full_tokens = support::estimate_tokens_from_text(prompt_full);
-        const long long reserved_response_tokens = 512;
-        const long long projected_tokens = prompt_full_tokens + reserved_response_tokens;
+        const long long projected_tokens = prompt_full_tokens + support::kCloudResponseReserve;
 
         attempt["quota"] = {
             {"rpm_limit", candidate->rpm},
@@ -806,51 +856,92 @@ RouteDispatchResult execute_cloud_post_path(
         std::string cloud_error;
         support::CloudCallInfo call_info;
         std::optional<std::string> candidate_output;
-        if (plan) {
-          const auto run_plan = [&](const std::string& token) {
-            return plan->sessions
-                .run_plan(token, candidate->id, prompt_full, [&](std::string_view delta) {
-                  plan_output_started = true;
-                  send_event(
-                      daemon_events::make_chunk,
-                      {.delta = std::string(delta),
-                       .model = candidate->id,
-                       .provider = selected_provider->id}
-                  );
-                });
-          };
-          try {
+        try {
+          if (plan) {
+            const auto run_plan = [&](const std::string& token) {
+              return plan->sessions.run_plan(
+                  token,
+                  candidate->id,
+                  prompt_full,
+                  [&](std::string_view delta) {
+                    plan_output_started = true;
+                    send_event(
+                        daemon_events::make_chunk,
+                        {.delta = std::string(delta),
+                         .model = candidate->id,
+                         .provider = selected_provider->id}
+                    );
+                  },
+                  tools ? &*tools : nullptr
+              );
+            };
             try {
-              candidate_output = run_plan(plan->authorization.access_token);
+              try {
+                candidate_output = run_plan(plan->authorization.access_token);
+              } catch (const auth::chadjeopardy::PlanError& error) {
+                if (error.code != "provider_authentication_failed" || plan_output_started ||
+                    lookup_started)
+                  throw;
+                const auto refreshed = plan->sessions.authorization(&plan->authorization);
+                candidate_output = run_plan(refreshed.access_token);
+              }
             } catch (const auth::chadjeopardy::PlanError& error) {
-              if (error.code != "provider_authentication_failed" || plan_output_started) throw;
-              const auto refreshed = plan->sessions.authorization(&plan->authorization);
-              candidate_output = run_plan(refreshed.access_token);
+              final_error = error.what();
+              final_error_code = error.code;
+              break;
+            } catch (const auth::chadjeopardy::OAuthError& error) {
+              final_error = error.what();
+              final_error_code = auth::chadjeopardy::plan_authorization_error_code(error.code());
+              break;
             }
-          } catch (const auth::chadjeopardy::PlanError& error) {
-            final_error = error.what();
-            final_error_code = error.code;
-            break;
-          } catch (const auth::chadjeopardy::OAuthError& error) {
-            final_error = error.what();
-            final_error_code = auth::chadjeopardy::plan_authorization_error_code(error.code());
-            break;
+          } else {
+            candidate_output = support::run_cloud_model(
+                *selected_provider,
+                *candidate,
+                provider_api_key,
+                prompt_full,
+                &cloud_error,
+                &call_info,
+                tools ? &*tools : nullptr,
+                {minute_usage.requests, minute_usage.tokens, day_usage.requests},
+                [&](long long sent, long long received) {
+                  const auto at = support::now_epoch_seconds();
+                  support::record_cloud_usage_event(
+                      db,
+                      selected_provider->id,
+                      candidate->id,
+                      sent,
+                      received,
+                      at,
+                      run.run_id
+                  );
+                  const auto minute = support::load_cloud_window_usage(
+                      db,
+                      selected_provider->id,
+                      candidate->id,
+                      at - 60
+                  );
+                  const auto day = support::load_cloud_window_usage(
+                      db,
+                      selected_provider->id,
+                      candidate->id,
+                      at - 86400
+                  );
+                  return support::CloudLookupUsage{minute.requests, minute.tokens, day.requests};
+                }
+            );
           }
-        } else {
-          candidate_output = support::run_cloud_model(
-              *selected_provider,
-              *candidate,
-              provider_api_key,
-              prompt_full,
-              &cloud_error,
-              &call_info
-          );
+        } catch (const holder::ai::LookupError& error) {
+          final_error = error.what();
+          final_error_code = "project_lookup_failed";
+          break;
         }
         if (candidate_output.has_value()) {
           chosen_model_id = candidate->id;
           output = candidate_output.value();
           cut_short = call_info.cut_short;
-          output_prompt_tokens = prompt_full_tokens;
+          output_prompt_tokens = call_info.input_tokens > 0 ? call_info.input_tokens
+                                                            : prompt_full_tokens;
           if (!plan) {
             support::clear_cloud_model_cooldown(
                 db,
@@ -864,6 +955,7 @@ RouteDispatchResult execute_cloud_post_path(
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
         final_error_code.reset();
         if (!call_info.error_code.empty()) final_error_code = call_info.error_code;
+        if (lookup_started) break;
         if (support::cloud_error_is_for_model(call_info.error_code)) {
           // The next model may take it. This one does not wait: a shorter prompt should work at
           // once.
@@ -929,7 +1021,7 @@ RouteDispatchResult execute_cloud_post_path(
 
       const long long updated_at = support::now_epoch_seconds();
       if (!output.has_value() || !chosen_model_id.has_value()) {
-        if (thread_id.has_value() && !context_json.empty() && !summary_refreshed) {
+        if (compact_context && !summary_refreshed) {
           support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
         }
         policy_trace["result"] = {
@@ -953,7 +1045,7 @@ RouteDispatchResult execute_cloud_post_path(
         send_event(daemon_events::make_failed, std::move(failure));
       } else {
         const long long response_tokens = support::estimate_tokens_from_text(output.value());
-        if (thread_id.has_value() && !context_json.empty() && !summary_refreshed) {
+        if (compact_context && !summary_refreshed) {
           support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
         }
         if (!plan)
@@ -1074,6 +1166,83 @@ AiRunEventData with_local_runner_fields(
   data.model = model_name;
   data.model_ref = local_model_ref(runner_id, model_name);
   return data;
+}
+
+bool stream_local_answer(
+    holder::llm::RunnerClient& runner,
+    const std::string& model,
+    const std::string& prompt,
+    const holder::ai::AssistantTools* tools,
+    const std::function<void(const std::string&)>& on_chunk,
+    std::string* error
+) {
+  if (!tools) return runner.stream_generate(model, prompt, {}, on_chunk, error);
+
+  using nlohmann::json;
+  holder::llm::ChatTurn chat;
+  chat.messages = json::array(
+      {{{"role", "system"}, {"content", tools->instructions}},
+       {{"role", "user"}, {"content", prompt}}}
+  );
+  for (auto function : tools->functions) {
+    function.erase("type");
+    function.erase("strict");
+    chat.tools.push_back({{"type", "function"}, {"function", std::move(function)}});
+  }
+  auto before_turn = chat.messages.size();
+  const auto omit_turn = [&] {
+    chat.messages.get_ref<json::array_t&>().resize(before_turn);
+    tools->report_omitted();
+  };
+  for (;;) {
+    chat.calls = json::array();
+    chat.thinking.clear();
+    std::string content;
+    const bool ok = runner.stream_generate(
+        model,
+        prompt,
+        {},
+        [&](const std::string& text) {
+          content += text;
+          on_chunk(text);
+        },
+        error,
+        &chat
+    );
+    if (!ok && chat.context_exceeded) {
+      // Try without tool definitions first, then without the most recent batch.
+      if (chat.final_answer) {
+        if (chat.messages.size() == before_turn)
+          throw holder::ai::LookupError(
+              "The question, conversation and any open card are too long for this local model. "
+              "Try a shorter question, a new thread or closing the open card."
+          );
+        omit_turn();
+      }
+      chat.final_answer = true;
+      continue;
+    }
+    if (!ok || chat.calls.empty() || chat.final_answer) return ok && !content.empty();
+    // The runner may be on another executor. Resolve lookups here on the database worker.
+    before_turn = chat.messages.size();
+    json assistant{{"role", "assistant"}, {"content", content}, {"tool_calls", chat.calls}};
+    if (!chat.thinking.empty()) assistant["thinking"] = std::move(chat.thinking);
+    chat.messages.push_back(std::move(assistant));
+    for (const auto& call : chat.calls) {
+      const auto& fn = call.at("function");
+      const auto name = fn.at("name").get<std::string>();
+      const auto result = tools->call(name, fn.value("arguments", json::object()));
+      chat.messages.push_back({{"role", "tool"}, {"tool_name", name}, {"content", result}});
+    }
+    // A final turn can use the space normally occupied by the tool definitions.
+    const auto bytes = chat.messages.dump().size();
+    if (bytes + sizeof(holder::ai::kFinishLookups) > chat.input_bytes) {
+      omit_turn();
+      chat.final_answer = true;
+    } else {
+      chat.final_answer = tools->exhausted();
+    }
+  }
 }
 
 RouteDispatchResult execute_local_post_path(
@@ -1345,6 +1514,14 @@ RouteDispatchResult execute_local_post_path(
     candidates = ranked;
   }
 
+  std::optional<holder::ai::AssistantTools> tools;
+  if (project_id && runner_id == holder::llm::RunnerRegistry::kAutoLocalRunnerId) {
+    tools =
+        project_lookups(LookupDestination::Local, db, fts, *project_id, [&](std::string message) {
+          send_event(daemon_events::make_progress, {.message = std::move(message)});
+        });
+  }
+  std::optional<std::string> lookup_error;
   std::string model_error;
   bool any_output = false;
   for (const auto& model : candidates) {
@@ -1359,21 +1536,31 @@ RouteDispatchResult execute_local_post_path(
     }
     bool got_output = false;
     model_error.clear();
-    const bool ok = runner->stream_generate(
-        model,
-        prompt_full,
-        std::string(),
-        [&](const std::string& chunk) {
-          got_output = true;
-          any_output = true;
-          assistant_text += chunk;
-          send_event(
-              daemon_events::make_chunk,
-              with_local_runner_fields({.delta = chunk}, runner_id, model)
-          );
-        },
-        &model_error
-    );
+    bool ok = false;
+    try {
+      ok = stream_local_answer(
+          *runner,
+          model,
+          prompt_full,
+          tools ? &*tools : nullptr,
+          [&](const std::string& chunk) {
+            got_output = true;
+            any_output = true;
+            assistant_text += chunk;
+            send_event(
+                daemon_events::make_chunk,
+                with_local_runner_fields({.delta = chunk}, runner_id, model)
+            );
+          },
+          &model_error
+      );
+    } catch (const holder::ai::LookupError& ex) {
+      lookup_error = ex.what();
+      break;
+    } catch (const nlohmann::json::exception&) {
+      lookup_error = "The local model sent an invalid lookup request.";
+      break;
+    }
 
     if (ok && got_output) {
       chosen_model = local_model_ref(runner_id, model);
@@ -1443,14 +1630,17 @@ RouteDispatchResult execute_local_post_path(
     run_repo.update_status(
         run.run_id,
         "failed",
-        std::optional<std::string>(any_output ? "partial failure" : "no output"),
+        lookup_error.value_or(any_output ? "partial failure" : "no output"),
         std::nullopt,
         std::nullopt,
         ranked_json.empty() ? std::nullopt : std::optional<std::string>(ranked_json),
         std::nullopt,
         updated_at
     );
-    send_event(daemon_events::make_failed, {.error = "All models failed.", .runner_id = runner_id});
+    send_event(
+        daemon_events::make_failed,
+        {.error = lookup_error.value_or("All models failed."), .runner_id = runner_id}
+    );
   }
 
   return out;
@@ -1504,6 +1694,7 @@ RouteDispatchResult execute_ai_run(
     if (cloud_auth != "plan" && cloud_auth != "api_key") {
       throw std::invalid_argument("Unknown cloud authentication mode.");
     }
+    check_run_project(input, db, !requested_provider.empty());
     std::optional<PlanRun> plan;
     if (cloud_auth == "plan") {
       if (requested_provider != "chadjeopardy" || request.runner_id.value_or(std::nullopt)) {
@@ -1522,7 +1713,8 @@ RouteDispatchResult execute_ai_run(
 
     holder::llm::RunnerStatus runner_status;
     const bool has_runner = (runner != nullptr);
-    if (has_runner) {
+    // The local runner may be busy for a while, and a cloud question has no use for it.
+    if (has_runner && !cloud_provider_requested) {
       runner_status = runner->status();
     }
     const bool local_runner_ready = has_runner && runner_status.available &&
@@ -1543,11 +1735,7 @@ RouteDispatchResult execute_ai_run(
       return execute_cloud_post_path(
           requested_provider,
           model,
-          prompt,
-          mode,
-          project_id,
-          thread_id,
-          context_json,
+          input,
           secret_store,
           runner_registry,
           runner,

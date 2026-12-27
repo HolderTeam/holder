@@ -13,10 +13,14 @@ holder::api::ConcurrencyProfile concurrency_profile_for_caste(Caste caste) {
     profile.io_threads = 1;
     profile.general_workers = 6;
     profile.background_limit = 3;
+    profile.sync_workers = 3;
+    profile.model_workers = 3;
   } else if (dev_or_above.contains(caste)) {
     profile.io_threads = 2;
     profile.general_workers = 8;
     profile.background_limit = 4;
+    profile.sync_workers = 4;
+    profile.model_workers = 4;
   }
   return profile;
 }

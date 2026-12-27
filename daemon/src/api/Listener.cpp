@@ -67,7 +67,9 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // - accepted sockets wait here for request read/parse/classification
 // - save_queue: highest priority card-write work only
 // - foreground_queue: user-visible non-save work
-// - background_queue: AI, nudges, links/backlinks, and other best-effort work
+// - sync_queue: pulls, pushes and syncs, which other people on the project wait for
+// - model_queue: AI runs and nudges
+// - background_queue: links/backlinks, and other best-effort work
 // - response_queue: completed non-streaming responses waiting for socket write
 //
 // Admission rules:
@@ -78,6 +80,9 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // - general workers consume foreground_queue, then background_queue
 // - background work holds at most background_limit general workers, so the others are always
 //   there for foreground work: a job that has started keeps its worker until it is done
+// - sync workers consume sync_queue only, one at a time for each project
+// - model workers consume model_queue only: a question someone asked goes before nudges, and one
+//   nudge runs at a time
 // - background work never runs on reserved save workers
 // - derived workers consume derived_queue only, at low priority, and derived work in core stops
 //   between pieces while a save is queued or running
@@ -126,10 +131,23 @@ bool client_disconnected(Session::tcp::socket& socket) {
 } // LCOV_EXCL_LINE
 
 bool should_drop_stale_background_request(Session::PreparedRequest& prepared) {
-  if (prepared.lane != Session::RequestLane::Background) {
+  if (prepared.lane != Session::RequestLane::Background &&
+      prepared.lane != Session::RequestLane::Sync && prepared.lane != Session::RequestLane::Model) {
     return false;
   }
   return client_disconnected(prepared.socket);
+}
+
+void drop_stale_request(Session::PreparedRequest& prepared) {
+  spdlog::info( // LCOV_EXCL_LINE: spdlog macro expansion retains an unexecuted duplicate.
+      "dropping stale background request before execution: lane={} target={}",
+      Session::lane_name(prepared.lane),
+      std::string(prepared.req.target())
+  );
+  boost::system::error_code close_ec;
+  ignore_result(prepared.socket.shutdown(Session::tcp::socket::shutdown_both, close_ec)
+  ); // NOLINT(bugprone-unused-return-value)
+  ignore_result(prepared.socket.close(close_ec)); // NOLINT(bugprone-unused-return-value)
 }
 
 void reject_prepared_request(
@@ -150,6 +168,17 @@ std::string project_of(std::string_view path) {
   constexpr std::string_view projects = "/projects/";
   if (path.starts_with(projects)) path.remove_prefix(projects.size());
   return std::string(path.substr(0, path.find('/')));
+}
+
+bool is_nudge(const Session::PreparedRequest& prepared) {
+  return prepared.path == "/ai/nudges/evaluate";
+}
+
+// What only one request may be doing at a time, or nothing.
+std::string turn_of(const Session::PreparedRequest& prepared) {
+  if (prepared.lane == Session::RequestLane::Save) return "save " + project_of(prepared.path);
+  if (prepared.lane == Session::RequestLane::Sync) return "sync " + project_of(prepared.path);
+  return is_nudge(prepared) ? "nudge" : "";
 }
 
 struct WorkerContext {
@@ -376,6 +405,8 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   ingress_workers_.clear();
   save_workers_.clear();
   general_workers_.clear();
+  sync_workers_.clear();
+  model_workers_.clear();
   derived_workers_.clear();
   writer_workers_.clear();
   io_workers_.clear();
@@ -415,6 +446,14 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   general_workers_.reserve(concurrency_.general_workers);
   for (std::size_t i = 0; i < concurrency_.general_workers; ++i) {
     general_workers_.emplace_back(database_worker(&Listener::run_general_worker));
+  }
+
+  for (std::size_t i = 0; i < concurrency_.sync_workers; ++i) {
+    sync_workers_.emplace_back(database_worker(&Listener::run_sync_worker));
+  }
+
+  for (std::size_t i = 0; i < concurrency_.model_workers; ++i) {
+    model_workers_.emplace_back(database_worker(&Listener::run_model_worker));
   }
 
   derived_workers_.reserve(concurrency_.derived_workers);
@@ -460,6 +499,11 @@ void Listener::run(const holder::core::SignalHandler& signals) {
       worker.join();
     }
   }
+  for (auto* workers : {&sync_workers_, &model_workers_}) {
+    for (auto& worker : *workers) {
+      if (worker.joinable()) worker.join();
+    }
+  }
   for (auto& worker : derived_workers_) {
     if (worker.joinable()) {
       worker.join();
@@ -486,6 +530,8 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   ingress_workers_.clear();
   save_workers_.clear();
   general_workers_.clear();
+  sync_workers_.clear();
+  model_workers_.clear();
   derived_workers_.clear();
   writer_workers_.clear();
   io_workers_.clear();
@@ -547,6 +593,16 @@ std::size_t Listener::save_queue_count() const {
 std::size_t Listener::response_queue_count() const {
   std::lock_guard<std::mutex> lock(response_queue_mutex_);
   return response_queue_.size();
+}
+
+std::size_t Listener::sync_queue_count() const {
+  std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+  return sync_queue_.size();
+}
+
+std::size_t Listener::model_queue_count() const {
+  std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+  return model_queue_.size();
 }
 
 std::size_t Listener::background_queue_count() const {
@@ -682,6 +738,10 @@ void Listener::run_ingress_worker() {
       auto* target_queue = &foreground_queue_;
       if (prepared->lane == Session::RequestLane::Save) {
         target_queue = &save_queue_;
+      } else if (prepared->lane == Session::RequestLane::Sync) {
+        target_queue = &sync_queue_;
+      } else if (prepared->lane == Session::RequestLane::Model) {
+        target_queue = &model_queue_;
       } else if (prepared->lane == Session::RequestLane::Background) {
         target_queue = &background_queue_;
       } else if (prepared->lane == Session::RequestLane::Derived) {
@@ -729,13 +789,23 @@ std::unique_ptr<holder::git::GitOps> Listener::make_worker_git_ops() const {
   return git_ops;
 }
 
-std::deque<Session::PreparedRequest>::iterator Listener::next_save() {
-  return std::ranges::find_if(save_queue_, [this](const auto& prepared) {
-    return !saving_projects_.contains(project_of(prepared.path));
+std::deque<Session::PreparedRequest>::iterator Listener::next_in(
+    std::deque<Session::PreparedRequest>& queue
+) {
+  const auto asked = std::ranges::find_if(queue, [this](const auto& prepared) {
+    return !is_nudge(prepared) && !turns_taken_.contains(turn_of(prepared));
+  });
+  if (asked != queue.end()) return asked;
+  return std::ranges::find_if(queue, [this](const auto& prepared) {
+    return !turns_taken_.contains(turn_of(prepared));
   });
 }
 
 void Listener::run_save_worker() { run_lane_worker(save_queue_, Session::RequestLane::Save); }
+
+void Listener::run_sync_worker() { run_lane_worker(sync_queue_, Session::RequestLane::Sync); }
+
+void Listener::run_model_worker() { run_lane_worker(model_queue_, Session::RequestLane::Model); }
 
 void Listener::run_derived_worker() {
   // Derived work is never waited on, so it runs below the threads that serve people.
@@ -761,19 +831,16 @@ void Listener::run_lane_worker(
   // Saves in other projects write to the same database. Waiting out a very large one is better than
   // giving up on somebody's work.
   if (saves) sqlite3_busy_timeout(context.db.handle(), 60'000);
-  const auto next = [&]() {
-    return saves ? next_save() : queue.begin();
-  };
 
   while (true) {
     Session::PreparedRequest prepared{tcp::socket(ioc_), {}, {}, "", "", lane};
-    std::string saving_project;
+    std::string turn;
     {
       std::unique_lock<std::mutex> lock(lane_queue_mutex_);
-      lane_queue_cv_.wait(lock, [this, &queue, &next]() {
-        return stop_requested_.load() || next() != queue.end();
+      lane_queue_cv_.wait(lock, [this, &queue]() {
+        return stop_requested_.load() || next_in(queue) != queue.end();
       });
-      const auto chosen = next();
+      const auto chosen = next_in(queue);
       if (chosen == queue.end()) {
         if (stop_requested_.load()) {
           return;
@@ -783,11 +850,24 @@ void Listener::run_lane_worker(
       prepared = std::move(*chosen);
       queue.erase(chosen);
       // Counted before the queue lock is released, so a save is never neither queued nor running.
-      if (saves) {
-        saves_running_.fetch_add(1);
-        saving_project = project_of(prepared.path);
-        saving_projects_.insert(saving_project);
+      if (saves) saves_running_.fetch_add(1);
+      turn = turn_of(prepared);
+      if (!turn.empty()) turns_taken_.insert(turn);
+    }
+
+    const auto end_turn = [&] {
+      if (saves) saves_running_.fetch_sub(1);
+      if (turn.empty()) return;
+      {
+        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
+        turns_taken_.erase(turn);
       }
+      lane_queue_cv_.notify_all();
+    };
+    if (should_drop_stale_background_request(prepared)) {
+      drop_stale_request(prepared);
+      end_turn();
+      continue;
     }
 
     // Executing the request is work: keep the daemon from going idle until it is done.
@@ -811,14 +891,7 @@ void Listener::run_lane_worker(
         github_sharing_
     );
     auto response = session.execute();
-    if (saves) {
-      saves_running_.fetch_sub(1);
-      {
-        std::lock_guard<std::mutex> lock(lane_queue_mutex_);
-        saving_projects_.erase(saving_project);
-      }
-      lane_queue_cv_.notify_all();
-    }
+    end_turn();
     if (response.has_value()) {
       if (stop_requested_.load()) {
         close_socket(response->socket); // LCOV_EXCL_LINE
@@ -894,15 +967,7 @@ void Listener::run_general_worker() {
     holder::core::activity().request_started(prepared.path);
 
     if (should_drop_stale_background_request(prepared)) {
-      spdlog::info( // LCOV_EXCL_LINE: spdlog macro expansion retains an unexecuted duplicate.
-          "dropping stale background request before execution: lane={} target={}",
-          Session::lane_name(prepared.lane),
-          std::string(prepared.req.target())
-      );
-      boost::system::error_code close_ec;
-      ignore_result(prepared.socket.shutdown(tcp::socket::shutdown_both, close_ec)
-      ); // NOLINT(bugprone-unused-return-value)
-      ignore_result(prepared.socket.close(close_ec)); // NOLINT(bugprone-unused-return-value)
+      drop_stale_request(prepared);
       continue;
     }
 
@@ -991,6 +1056,12 @@ void Listener::shutdown_queued_work() {
     }
     for (auto& prepared : foreground_queue_) {
       close_socket(prepared.socket); // LCOV_EXCL_LINE
+    }
+    for (auto* queue : {&sync_queue_, &model_queue_}) {
+      for (auto& prepared : *queue) {
+        close_socket(prepared.socket);
+      }
+      queue->clear();
     }
     for (auto& prepared : background_queue_) {
       close_socket(prepared.socket);
