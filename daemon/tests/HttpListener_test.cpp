@@ -2075,6 +2075,14 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
   auto question = send(http::verb::post, "/ai/runs", nlohmann::json::object());
   const auto asked = question.get();
   const auto threads = send(http::verb::get, "/ai/threads?project_id=proj-1", nullptr).get();
+  // No key is saved for it, so it gets no real answer, but nor does it wait for the local model.
+  auto cloud_question = send(
+      http::verb::post,
+      "/ai/runs",
+      {{"project_id", "proj-1"}, {"prompt", "Why?"}, {"provider", "chadjeopardy"}}
+  );
+  const bool cloud_answered = cloud_question.wait_for(std::chrono::seconds(5)) ==
+                              std::future_status::ready;
   const int nudges_finished = nudges.finished();
 
   // Before any check, so that a failure ends the test rather than leaving it waiting.
@@ -2084,6 +2092,10 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
   CHECK(nudging);
   CHECK(nudges_waiting == 2);
   CHECK(asked.status == http::status::bad_request);
+  CHECK(cloud_answered);
+  const auto cloud = cloud_question.get();
+  INFO(cloud.body);
+  CHECK(cloud.status != http::status::ok);
   CHECK(threads.status == http::status::ok);
   CHECK(nudges_finished == 0);
 }
