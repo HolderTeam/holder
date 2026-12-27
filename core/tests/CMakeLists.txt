@@ -215,6 +215,7 @@ add_executable(holder_core_tests
   StorageProviderLifetime_test.cpp
   TagExtractor_test.cpp
   TagRepo_test.cpp
+  IdentityStore_test.cpp
   Uuid_test.cpp
 )
 

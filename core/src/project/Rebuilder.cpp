@@ -13,6 +13,7 @@
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "git/RepoLocks.h"
+#include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "platform/Fs.h"
 #include "platform/Tx.h"
@@ -236,6 +237,8 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       "DELETE FROM storage_locations WHERE project_id = ?;",
       project.project_id
   );
+
+  holder::identity::rebuild_identities(db_, fs, project);
 
   holder::card::CardRepo card_repo(db_);
   holder::card::LinkRepo link_repo(db_);

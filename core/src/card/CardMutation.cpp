@@ -3,6 +3,7 @@
 
 #include "git/GitLocks.h"
 #include "git/GitOps.h"
+#include "identity/IdentityManifest.h"
 #include "model/GitLockedError.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
@@ -107,7 +108,8 @@ std::filesystem::path journal_file_path(const std::string& key) {
                         holder::resource::resource_rel_path(id) == key;
   if (path.is_absolute() || path.lexically_normal() != path ||
       key.find("..") != std::string::npos ||
-      (!key.starts_with("cards/") && !key.starts_with("trash/cards/") && !resource)) {
+      (!key.starts_with("cards/") && !key.starts_with("trash/cards/") && !resource &&
+       !holder::identity::is_identity_record_path(key))) {
     throw std::runtime_error("invalid card mutation recovery path");
   }
   return path;
