@@ -265,7 +265,9 @@ class Bridge {
     beast::flat_buffer buffer;
     http::response_parser<http::string_body> response;
     response.body_limit(2 * 1024 * 1024);
-    stream.expires_after(5s);
+    // History and search can take longer on a busy disk. Cancellation still
+    // closes the socket immediately.
+    stream.expires_after(method == "tools/call" ? 30s : 5s);
     co_await http::async_read(stream, buffer, response, asio::use_awaitable);
     const auto status = response.get().result();
     if (status == http::status::unauthorized || status == http::status::forbidden) {
