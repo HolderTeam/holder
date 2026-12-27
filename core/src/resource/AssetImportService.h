@@ -1,6 +1,10 @@
 #pragma once
 
+#include "card/CardFrontMatter.h"
 #include "git/GitOps.h"
+#include "model/Card.h"
+#include "model/Location.h"
+#include "model/Project.h"
 #include "model/Resource.h"
 #include "platform/Db.h"
 #include "platform/Fs.h"
@@ -9,6 +13,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace holder::resource {
@@ -66,6 +71,26 @@ class AssetImportService {
   );
 
  private:
+  struct ImportTarget {
+    holder::model::Project project;
+    holder::model::Card card;
+    holder::model::Location location;
+  };
+
+  // Throws unless the project, the live card and the storage location are all there.
+  ImportTarget require_target(const AssetImportRequest& request);
+  // With the project's repository open.
+  holder::core::ParsedCardFile read_card(const ImportTarget& target);
+  // Attaches an asset the project already has, or the one just stored. Nothing if it is new and
+  // has yet to be stored. Sets committed once the project holds it, whatever fails after that.
+  std::optional<AssetImportResult> attach(
+      const AssetImportRequest& request,
+      const holder::model::Project& staged_for,
+      const holder::model::ResourceBundle& bundle,
+      bool stored,
+      bool& committed
+  );
+
   holder::platform::Db& db_;
   std::filesystem::path staging_root_;
   std::function<std::string()> uuid_v4_;
