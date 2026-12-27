@@ -720,7 +720,7 @@ TEST_CASE("CloudClient explains a failure in plain words", "[cloud_client]") {
           "Read only",
           [] {
           },
-          [](auto, const auto&) -> std::string {
+          [](auto, const auto&) -> holder::ai::LookupResult {
             throw std::logic_error("A failed response must never execute a lookup");
           }
       };
@@ -774,7 +774,7 @@ TEST_CASE(
   };
   int overflow_at = 0;
   SECTION("The lookup count is exhausted") {}
-  SECTION("The first result would exceed the input budget") { overflow_at = 1; }
+  SECTION("A smaller result fits after an oversized one") { overflow_at = 1; }
   SECTION("An additional result would exceed the input budget") { overflow_at = 2; }
   const int final_request = overflow_at == 2 ? 3 : 2;
   for (const auto& example : examples) {
@@ -800,8 +800,9 @@ TEST_CASE(
           CHECK(arguments == Json::object());
           ++calls;
           if (calls == overflow_at)
-            return Json{{"content", "SKIP-ME" + std::string(8100, 'x')}}.dump();
-          return std::string(R"([{"title":"Beacon"}])");
+            return holder::ai::LookupResult{Json{{"content", "SKIP-ME" + std::string(8100, 'x')}
+            }.dump()};
+          return holder::ai::LookupResult{R"([{"title":"Beacon"}])"};
         },
         [&] {
           return overflow_at == 0 && calls == 1;
@@ -821,7 +822,10 @@ TEST_CASE(
       CHECK(body.find("Read only") != body.npos);
       const auto request = Json::parse(body);
       REQUIRE(requests <= final_request);
-      const bool has_result = requests >= 2 && overflow_at != 1;
+      const bool has_result = requests >= 2;
+      const bool partial = overflow_at != 0 && requests == final_request;
+      CHECK((body.find("size limit") != body.npos) == partial);
+      CHECK((body.find("call-small") != body.npos) == (partial && overflow_at == 1));
       CHECK((body.find("Beacon") != body.npos) == has_result);
       CHECK((body.find(example.result_field) != body.npos) == has_result);
       CHECK(body.size() <= 128000);
@@ -839,10 +843,10 @@ TEST_CASE(
         CHECK(last.at("role") == "user");
         if (has_result) {
           const auto& blocks = last.at("content");
-          REQUIRE(blocks.size() == 2);
+          REQUIRE(blocks.size() == (overflow_at == 1 ? 3 : 2));
           CHECK(blocks.at(0).at("type") == "tool_result");
-          CHECK(blocks.at(1).at("type") == "text");
-          CHECK(blocks.at(1).at("text") == holder::ai::kFinishLookups);
+          CHECK(blocks.back().at("type") == "text");
+          CHECK(blocks.back().at("text") == holder::ai::kFinishLookups);
         }
       } else {
         CHECK_FALSE(request.contains("tools"));
@@ -850,13 +854,33 @@ TEST_CASE(
       if (example.kind == "generic_responses") {
         CHECK(request.at("store") == false);
         CHECK(request.at("include") == Json::array({"reasoning.encrypted_content"}));
-        CHECK(request.at("input").size() == (has_result ? 4 : 1));
+        const auto turns = requests - 1;
+        const auto extra = partial && overflow_at == 1 ? 2 : 0;
+        REQUIRE(request.at("input").size() == static_cast<std::size_t>(1 + 3 * turns + extra));
         if (has_result) CHECK(request.at("input")[1].at("encrypted_content") == "opaque");
       }
       if (example.kind == "chocolatefactory_generative_language")
         CHECK((body.find("thoughtSignature") != body.npos) == has_result);
       *status = 200;
       *reply = requests < final_request ? example.first : example.last;
+      if (requests == 1 && overflow_at == 1) {
+        auto response = Json::parse(example.first);
+        auto& calls = example.kind == "generic_responses" ? response.at("output")
+                      : example.kind == "generic_chat"
+                          ? response.at("choices")[0].at("message").at("tool_calls")
+                      : example.kind == "mechatropic_messages"
+                          ? response.at("content")
+                          : response.at("candidates")[0].at("content").at("parts");
+        auto small = calls.back();
+        if (example.kind == "generic_responses")
+          small["call_id"] = "call-small";
+        else if (small.contains("functionCall"))
+          small["functionCall"]["id"] = "call-small";
+        else
+          small["id"] = "call-small";
+        calls.push_back(small);
+        *reply = response.dump();
+      }
       return true;
     });
     std::string error;
@@ -879,7 +903,7 @@ TEST_CASE(
     );
     CHECK(answer == "Answer");
     CHECK(requests == final_request);
-    CHECK(calls == final_request - 1);
+    CHECK(calls == (overflow_at == 1 ? 2 : final_request - 1));
     CHECK(charged == final_request - 1);
   }
 }
@@ -903,7 +927,7 @@ TEST_CASE(
       [&] {
         ++checks;
       },
-      [](auto, const auto&) -> std::string {
+      [](auto, const auto&) -> holder::ai::LookupResult {
         throw std::logic_error("unexpected lookup");
       }
   };

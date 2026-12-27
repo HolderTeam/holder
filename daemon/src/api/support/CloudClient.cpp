@@ -1,5 +1,7 @@
 #include "api/support/CloudClient.h"
 
+#include "ai/LookupBatch.h"
+
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/beast/core.hpp>
@@ -630,18 +632,41 @@ bool fits_lookup_budget(
          (model.tpm <= 0 || used.minute_tokens + cost <= model.tpm);
 }
 
+// The last turn is complete, including the instruction to finish. Only its
+// result payloads are replaceable, never tool IDs, signatures or reasoning.
+Json& lookup_payload(const std::string& kind, Json& request, std::size_t count, std::size_t i) {
+  if (kind == "generic_responses") {
+    auto& input = request.at("input");
+    return input.at(input.size() - count + i).at("output");
+  }
+  if (kind == "generic_chat") {
+    auto& messages = request.at("messages");
+    return messages.at(messages.size() - count + i).at("content");
+  }
+  if (kind == "mechatropic_messages")
+    return request.at("messages").back().at("content").at(i).at("content");
+  return request.at("contents")
+      .back()
+      .at("parts")
+      .at(i)
+      .at("functionResponse")
+      .at("response")
+      .at("result");
+}
+
 // Keep each provider's original assistant turn, including any reasoning or thought signatures.
 // Material from a lookup is always a function result, never an instruction or a user prompt.
 bool continue_lookups(
     const std::string& kind,
     Json& request,
     const Json& reply,
-    const holder::ai::AssistantTools& tools
+    const holder::ai::AssistantTools& tools,
+    holder::ai::LookupBatch& batch
 ) {
   const auto invoke = [&](const Json& function, const Json& args) {
     const auto& name = function.at("name").get_ref<const std::string&>();
     auto arguments = args.is_string() ? Json::parse(args.get_ref<const std::string&>()) : args;
-    return tools.call(name, arguments);
+    return batch.call(tools, name, arguments);
   };
   auto results = Json::array();
   if (kind == "generic_responses") {
@@ -838,10 +863,9 @@ std::optional<std::string> run_cloud_model(
 
     if (tools && can_lookup && status >= 200 && status < 300) {
       try {
-        // The calls, reasoning and results must travel together. If this turn
-        // would not fit, finish from the previous complete request instead.
         auto next = req;
-        if (continue_lookups(provider.kind, next, Json::parse(response_body), *tools)) {
+        holder::ai::LookupBatch batch;
+        if (continue_lookups(provider.kind, next, Json::parse(response_body), *tools, batch)) {
           const auto received = estimate_tokens_from_text(response_body);
           if (record_usage) {
             usage = record_usage(sent, received);
@@ -853,8 +877,12 @@ std::optional<std::string> run_cloud_model(
           can_lookup = !tools->exhausted() && fits_lookup_budget(model, usage, next, true);
           if (!can_lookup) {
             finish_lookups(provider.kind, next);
-            if (!fits_lookup_budget(model, usage, next, false)) {
-              tools->report_omitted();
+            const auto payload = [&](std::size_t i) -> Json& {
+              return lookup_payload(provider.kind, next, batch.size(), i);
+            };
+            while (!fits_lookup_budget(model, usage, next, false)) {
+              if (batch.omit_largest(payload)) continue;
+              batch.report(*tools, true);
               next = std::move(req);
               finish_lookups(provider.kind, next);
               // A provider may have used more than its reserved output, or another
@@ -862,8 +890,10 @@ std::optional<std::string> run_cloud_model(
               if (!fits_lookup_budget(model, usage, next, false))
                 throw holder::ai::LookupError("Project lookups reached this model's request limits."
                 );
+              break;
             }
           }
+          batch.report(*tools);
           req = std::move(next);
           continue;
         }

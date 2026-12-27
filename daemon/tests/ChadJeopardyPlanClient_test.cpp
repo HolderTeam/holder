@@ -212,7 +212,7 @@ TEST_CASE(
       [&] {
         checked = true;
       },
-      [](auto, const auto&) -> std::string {
+      [](auto, const auto&) -> holder::ai::LookupResult {
         throw std::logic_error("unexpected lookup");
       }
   };
@@ -247,13 +247,16 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "A plan answer keeps the last complete turn when another result will not fit",
+    "A plan answer keeps earlier turns and smaller results after an oversized lookup",
     "[provider-plan][project-lookups]"
 ) {
   using Json = nlohmann::json;
   int checks = 0;
   int calls = 0;
   int requests = 0;
+  std::string reasoning = "opaque";
+  SECTION("Only the larger result must be omitted") {}
+  SECTION("Even the reasoning alone will not fit") { reasoning.resize(8100, 'r'); }
   const holder::ai::AssistantTools tools{
       Json::array(),
       "Read only",
@@ -262,7 +265,8 @@ TEST_CASE(
       },
       [&](auto, const auto&) {
         ++calls;
-        return calls == 1 ? std::string("Earlier result") : "Oversized" + std::string(8100, 'x');
+        if (calls == 2) return holder::ai::LookupResult{"Oversized" + std::string(8100, 'x')};
+        return holder::ai::LookupResult{calls == 1 ? "Earlier result" : "Small result"};
       }
   };
   const PlanClient client([&](const auto&,
@@ -284,17 +288,33 @@ TEST_CASE(
           {"arguments", "{}"},
           {"call_id", std::to_string(requests)}
       };
-      const Json event{
-          {"type", "response.completed"},
-          {"response", {{"output", Json::array({item})}}}
-      };
+      auto output = Json::array({item});
+      if (requests == 2) {
+        output.insert(
+            output.begin(),
+            Json{{"type", "reasoning"}, {"encrypted_content", reasoning}}
+        );
+        output.push_back(item);
+        output.back()["call_id"] = "3";
+      }
+      const Json event{{"type", "response.completed"}, {"response", {{"output", output}}}};
       receive(200, "data: " + event.dump() + "\n\n");
     } else {
       CHECK_FALSE(request.contains("tools"));
       CHECK(body->find("No more lookups") != std::string::npos);
       CHECK(body->find("Oversized") == std::string::npos);
-      CHECK(request.at("input").size() == 3);
-      CHECK(request.at("input").back().at("output") == "Earlier result");
+      const Json& input = request.at("input");
+      CHECK(input.at(2).at("output") == "Earlier result");
+      if (reasoning == "opaque") {
+        REQUIRE(input.size() == 8);
+        CHECK(input.at(3).at("encrypted_content") == reasoning);
+        CHECK(input.at(6).at("call_id") == "2");
+        CHECK(Json::parse(input.at(6).at("output").get<std::string>()).contains("error"));
+        CHECK(input.at(7).at("call_id") == "3");
+        CHECK(input.at(7).at("output") == "Small result");
+      } else {
+        CHECK(input.size() == 3);
+      }
       receive(
           200,
           "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n"
@@ -314,6 +334,6 @@ TEST_CASE(
           &tools
       ) == "ok"
   );
-  CHECK(calls == 2);
+  CHECK(calls == 3);
   CHECK(requests == 3);
 }

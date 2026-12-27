@@ -1,5 +1,7 @@
 #include "auth/chadjeopardy/PlanClient.h"
 
+#include "ai/LookupBatch.h"
+
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
@@ -428,6 +430,7 @@ std::string PlanClient::run(
     // Stateless plan requests need the complete output, including reasoning, before results.
     auto& input = body["input"];
     const auto before_turn = input.size();
+    holder::ai::LookupBatch batch;
     for (const auto& item : turn.items)
       input.push_back(item);
     for (const auto& item : turn.items) {
@@ -442,21 +445,25 @@ std::string PlanClient::run(
       const auto arguments = Json::parse(call_field(item, "arguments", 2048), nullptr, false);
       if (!arguments.is_object())
         throw PlanError("provider_response_invalid", "Invalid provider tool arguments.");
-      auto result = tools->call(name, arguments);
+      auto result = batch.call(*tools, name, arguments);
       input.push_back(
           {{"type", "function_call_output"}, {"call_id", id}, {"output", std::move(result)}}
       );
     }
-    // Never send a partial turn, including an orphaned reasoning item or call.
-    const bool fits = body.dump().size() <= holder::ai::kLookupTurnBytes;
-    if (!fits) {
-      input.get_ref<Json::array_t&>().resize(before_turn);
-      tools->report_omitted();
-    }
-    if (!fits || tools->exhausted()) {
+    if (tools->exhausted() || body.dump().size() > holder::ai::kLookupTurnBytes) {
       body.erase("tools");
       body["instructions"] = tools->instructions + "\n" + holder::ai::kFinishLookups;
+      const auto payload = [&](std::size_t i) -> Json& {
+        return input.at(input.size() - batch.size() + i).at("output");
+      };
+      while (body.dump().size() > holder::ai::kLookupRequestBytes) {
+        if (batch.omit_largest(payload)) continue;
+        // The calls and reasoning alone exceed the budget. Keep earlier turns.
+        input.get_ref<Json::array_t&>().resize(before_turn);
+        break;
+      }
     }
+    batch.report(*tools, input.size() == before_turn);
   }
 }
 

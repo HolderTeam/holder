@@ -7,6 +7,7 @@
 #include "ai/AiRunRepo.h"
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
+#include "ai/LookupBatch.h"
 #include "ai/ThreadTitle.h"
 #include "ai/TitleText.h"
 #include "api/AiRuns.h"
@@ -1190,9 +1191,15 @@ bool stream_local_answer(
     chat.tools.push_back({{"type", "function"}, {"function", std::move(function)}});
   }
   auto before_turn = chat.messages.size();
-  const auto omit_turn = [&] {
+  holder::ai::LookupBatch batch;
+  const auto shrink_turn = [&] {
+    if (batch.omit_largest([&](std::size_t i) -> json& {
+          return chat.messages.at(before_turn + 1 + i).at("content");
+        }))
+      return;
+    // Even the calls, thinking and compact errors do not fit together.
     chat.messages.get_ref<json::array_t&>().resize(before_turn);
-    tools->report_omitted();
+    batch.report(*tools, true);
   };
   for (;;) {
     chat.calls = json::array();
@@ -1203,6 +1210,7 @@ bool stream_local_answer(
         prompt,
         {},
         [&](const std::string& text) {
+          if (content.empty()) batch.report(*tools);
           content += text;
           on_chunk(text);
         },
@@ -1210,18 +1218,20 @@ bool stream_local_answer(
         &chat
     );
     if (!ok && chat.context_exceeded) {
-      // Try without tool definitions first, then without the most recent batch.
+      // First remove tool definitions. Each further retry removes one of at
+      // most six results, then the call envelope. Never re-run a lookup.
       if (chat.final_answer) {
         if (chat.messages.size() == before_turn)
           throw holder::ai::LookupError(
               "The question, conversation and any open card are too long for this local model. "
               "Try a shorter question, a new thread or closing the open card."
           );
-        omit_turn();
+        shrink_turn();
       }
       chat.final_answer = true;
       continue;
     }
+    if (ok) batch.report(*tools);
     if (!ok || chat.calls.empty() || chat.final_answer) return ok && !content.empty();
     // The runner may be on another executor. Resolve lookups here on the database worker.
     before_turn = chat.messages.size();
@@ -1231,16 +1241,16 @@ bool stream_local_answer(
     for (const auto& call : chat.calls) {
       const auto& fn = call.at("function");
       const auto name = fn.at("name").get<std::string>();
-      const auto result = tools->call(name, fn.value("arguments", json::object()));
+      const auto result = batch.call(*tools, name, fn.value("arguments", json::object()));
       chat.messages.push_back({{"role", "tool"}, {"tool_name", name}, {"content", result}});
     }
     // A final turn can use the space normally occupied by the tool definitions.
-    const auto bytes = chat.messages.dump().size();
-    if (bytes + sizeof(holder::ai::kFinishLookups) > chat.input_bytes) {
-      omit_turn();
+    chat.final_answer = tools->exhausted();
+    const json finish{{"role", "system"}, {"content", holder::ai::kFinishLookups}};
+    const auto reserve = finish.dump().size() + 1;
+    while (batch.size() && chat.messages.dump().size() + reserve > chat.input_bytes) {
+      shrink_turn();
       chat.final_answer = true;
-    } else {
-      chat.final_answer = tools->exhausted();
     }
   }
 }
