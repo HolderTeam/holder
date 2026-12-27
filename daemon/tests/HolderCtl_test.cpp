@@ -4917,6 +4917,10 @@ TEST_CASE("holderctl ai run streams explicit cloud runs", "[holderctl][ai-run]")
     terminal = "event: done\ndata: {\"run_id\":\"run\",\"cut_short\":\"length\"}\n\n";
     expected_error = "Warning: this reply was cut short: it reached the length limit.";
   }
+  SECTION("A model that declines is reported as such") {
+    terminal = "event: done\ndata: {\"run_id\":\"run\",\"cut_short\":\"declined\"}\n\n";
+    expected_error = "Note: the model declined this request.";
+  }
   SECTION("A stream without a terminal event fails") {
     terminal.clear();
     expected_error = "ended before the run finished";

@@ -639,6 +639,15 @@ RouteDispatchResult execute_cloud_post_path(
                       {"forced", forced_refresh},
                       {"error", summary_error},
                   };
+                } else if (!summary_info.cut_short.empty() ||
+                           !support::cloud_error_may_pass(summary_info.error_code)) {
+                  // Waiting would not help, and would hold back prompts to this model.
+                  compaction_trace["summary_refresh"] = {
+                      {"status", "failed"},
+                      {"model", compact_model->id},
+                      {"forced", forced_refresh},
+                      {"error", summary_error},
+                  };
                 } else {
                   const std::string fail_error = summary_error.empty() ? "summary refresh failed"
                                                                        : summary_error;
@@ -855,6 +864,15 @@ RouteDispatchResult execute_cloud_post_path(
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
         final_error_code.reset();
         if (!call_info.error_code.empty()) final_error_code = call_info.error_code;
+        if (support::cloud_error_is_for_model(call_info.error_code)) {
+          // The next model may take it. This one does not wait: a shorter prompt should work at
+          // once.
+          send_event(
+              daemon_events::make_fallback,
+              {.error = final_error, .model = candidate->id, .provider = selected_provider->id}
+          );
+          continue;
+        }
         // Another model of the same account would be refused too, and a fixed key or added credit
         // should work at once.
         if (!support::cloud_error_may_pass(call_info.error_code)) break;

@@ -358,10 +358,11 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
 }
 
 private void test_a_finished_run_says_why_its_reply_was_cut_short() {
-    string[] reasons = { "length", "filtered", "something new", "" };
+    string[] reasons = { "length", "filtered", "declined", "something new", "" };
     string[] notes = {
         "This reply was cut short: it reached the length limit.",
         "This reply was cut short: the service's content filter stopped it.",
+        "The model declined this request.",
         "This reply was cut short: the service stopped before finishing it.",
         ""
     };

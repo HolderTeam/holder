@@ -508,6 +508,8 @@ public class AiRunController : Object {
         switch (reason) {
             case "length":
                 return "This reply was cut short: it reached the length limit.";
+            case "declined":
+                return "The model declined this request.";
             case "filtered":
                 return "This reply was cut short: the service's content filter stopped it.";
             default:
