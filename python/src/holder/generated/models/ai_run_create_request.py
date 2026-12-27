@@ -33,7 +33,9 @@ class AiRunCreateRequest:
             never chooses a cloud provider itself.
         cloud_auth (AiRunCreateRequestCloudAuthType0 | None | Unset): Use an API key by default. Plan usage requires
             explicitly selecting a supported cloud provider.
-        project_id (None | str | Unset): The project id.
+        project_id (None | str | Unset): With an explicit cloud provider, the assistant may search and read relevant
+            cards in this project and send results to that provider. Blocking cloud AI for the project prevents the entire
+            cloud run.
         thread_id (None | str | Unset): The thread id.
         context (AiRunCreateRequestContextType0 | None | Unset): The context.
         runner_id (None | str | Unset): The local runner to use; defaults to the automatic local runner.
