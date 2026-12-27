@@ -98,22 +98,7 @@ class CardChangedElsewhereTest {
     fun aTickKeepsChangesMadeElsewhereAndTheEditorStartsFromBoth() {
         val card = card("- [ ] First\n\nMiddle\n\nLast")
         var handedOver: StoredCard? = null
-        composeRule.setContent {
-            CardViewScreen(
-                cardId = card.cardId,
-                projectId = projectId,
-                cardTitle = "Card",
-                refreshKey = Unit,
-                focusMode = false,
-                onExitFocusMode = {},
-                onEditRequested = { text, _ -> handedOver = text },
-                onNavigateToCard = { _, _ -> },
-                onNavigateToTag = {},
-                onCardCreated = { _, _, _ -> },
-                onDeleted = {},
-                onBack = {},
-            )
-        }
+        showCard(card) { handedOver = it }
         composeRule.waitUntil(15_000) { shown("Last") }
         updateCardText(projectId, card.cardId, "", "- [ ] First\n\nMiddle\n\nLast, from elsewhere")
 
@@ -126,6 +111,40 @@ class CardChangedElsewhereTest {
         assertEquals(HolderNative.getStoredCard(projectId, card.cardId), handedOver)
         composeRule.waitUntil(15_000) { shown("Last, from elsewhere") }
         assertTrue(HolderNative.listConflictCopies(projectId).isEmpty())
+    }
+
+    @Test
+    fun aTickThatClashesKeepsATitleChangedElsewhere() {
+        val card = card("# Old\n\n- [ ] milk")
+        showCard(card)
+        composeRule.waitUntil(15_000) { shown("milk") }
+        updateCardText(projectId, card.cardId, "Renamed", "# Old\n\n- [ ] milk and eggs")
+
+        composeRule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
+
+        composeRule.waitUntil(15_000) { HolderNative.listConflictCopies(projectId).isNotEmpty() }
+        val saved = HolderNative.getStoredCard(projectId, card.cardId).text
+        assertEquals("# Old\n\n- [x] milk", saved.content)
+        assertEquals("Renamed", saved.title)
+    }
+
+    private fun showCard(card: StoredCard, onEdit: (StoredCard) -> Unit = {}) {
+        composeRule.setContent {
+            CardViewScreen(
+                cardId = card.cardId,
+                projectId = projectId,
+                cardTitle = "Card",
+                refreshKey = Unit,
+                focusMode = false,
+                onExitFocusMode = {},
+                onEditRequested = { text, _ -> onEdit(text) },
+                onNavigateToCard = { _, _ -> },
+                onNavigateToTag = {},
+                onCardCreated = { _, _, _ -> },
+                onDeleted = {},
+                onBack = {},
+            )
+        }
     }
 
     private fun shown(text: String) =

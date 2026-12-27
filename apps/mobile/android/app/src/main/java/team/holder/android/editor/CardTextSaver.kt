@@ -121,9 +121,11 @@ class CardTextSaver(
     }
 
     private suspend fun merge(base: CardText, mine: CardText, theirs: CardText): CardText? {
+        // A card's title can differ from its first line, so that alone is no sign of a change elsewhere.
+        val sameLineElsewhere = titleFromFirstLine(theirs.content) == titleFromFirstLine(base.content)
         val title = when {
             mine.title == base.title -> theirs.title
-            theirs.title == base.title || theirs.title == mine.title -> mine.title
+            sameLineElsewhere || theirs.title == base.title || theirs.title == mine.title -> mine.title
             else -> return null
         }
         return writer.merge(base.content, mine.content, theirs.content)?.let { CardText(title, it) }

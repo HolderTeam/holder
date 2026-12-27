@@ -128,6 +128,17 @@ class CardTextSaverTest {
     }
 
     @Test
+    fun aHeadingTypedDuringASaveIsNoClashWhenTheTitleAlreadyDiffered() = runBlocking {
+        writer.text = CardText("New", "Old\nbody")
+        writer.merges = { _, mine, _ -> mine }
+        val live = Live(CardText("Old", "Old\nbody, more"))
+        writer.duringSave = { live.now = CardText("Old x", "Old x\nbody, more") }
+        saver.save(live.now, "Old\nbody", live)
+        assertEquals(listOf("update c: Old\nbody, more"), writer.calls)
+        assertEquals("Old x", live.now.title)
+    }
+
+    @Test
     fun aTitleIsOnlySentWhenItsLineChanged() = runBlocking {
         writer.text = CardText("Renamed", "Old")
         assertEquals("Renamed", saver.save(CardText("Old", "Old\nmore"), "Old").text.title)

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderCard
@@ -139,7 +140,7 @@ fun CardViewScreen(
             write = {
                 val from = checkNotNull(stored)
                 CardTextSaver(HolderCardWriter, projectId, cardId, from.revision)
-                    .save(shown.current(), baseContent = null, shown)
+                    .save(shown.current(), from.text.content, shown)
             },
             onResult = { _, result, newerWaiting ->
                 result.onSuccess {
@@ -157,10 +158,16 @@ fun CardViewScreen(
     val scope = rememberCoroutineScope()
     // Once ticks are saved, so the editor starts from the card as it is: a line both ticked and
     // edited would otherwise clash with itself.
+    // The latest one: the pager's page may no longer be in front by then.
+    val latestOnEditRequested by rememberUpdatedState(onEditRequested)
+    var editRequest by remember { mutableStateOf<Job?>(null) }
     val requestEdit: (Int?) -> Unit = { cursorOffset ->
-        scope.launch(Dispatchers.Main.immediate) {
-            tickSaver.awaitIdle()
-            stored?.let { onEditRequested(it, cursorOffset) }
+        // One tap is enough, however long the save takes.
+        if (editRequest?.isActive != true) {
+            editRequest = scope.launch(Dispatchers.Main.immediate) {
+                tickSaver.awaitIdle()
+                stored?.let { latestOnEditRequested(it, cursorOffset) }
+            }
         }
     }
     LaunchedEffect(cardId, projectId, refreshKey) {
