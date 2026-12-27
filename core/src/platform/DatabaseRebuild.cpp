@@ -751,7 +751,12 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     // the atomic rename. In particular, Apple SQLite may persist empty WAL/SHM
     // sidecars after the final connection closes.
     use_delete_journal_for_rebuild(rebuilt);
-    rebuilt.exec(request.schema_sql);
+    {
+      // Avoid a separate disk flush for each schema statement in rollback journal mode.
+      Tx schema(rebuilt);
+      rebuilt.exec(request.schema_sql);
+      schema.commit();
+    }
     if (request.hooks.restore_before_projects) request.hooks.restore_before_projects(rebuilt);
     holder::index::FtsIndexer fts(rebuilt);
     holder::project::ProjectRepo registry(rebuilt);
