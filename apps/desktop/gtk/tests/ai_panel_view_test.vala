@@ -405,6 +405,34 @@ private void test_only_complete_reply_links_request_cards() {
     window.destroy();
 }
 
+private void test_shell_examples_are_not_card_links() {
+    var conversation = new HolderLinux.AiConversationView();
+    var view = conversation.widget;
+    var buffer = view.buffer;
+    string? request = null;
+    view.card_requested.connect((target) => request = target);
+    conversation.append(HolderLinux.AiMessageKind.REPLY, "", "Café\n```bash\n");
+    conversation.append_to_reply("if [[ -f notes.txt ]]; then\n  echo ok\nfi\n```\n");
+    conversation.append_to_reply("Use `[[ $a == b ]]`[[Result]]\n    [[Indented]]\n");
+    conversation.append_to_reply("~~~sh\n[[Unclosed]]");
+    conversation.append(HolderLinux.AiMessageKind.REPLY, "", "**[[Next]]**");
+    Gtk.TextIter start, found;
+    buffer.get_start_iter(out start);
+    foreach (var text in new string[] { "notes.txt", "$a", "Indented", "Unclosed" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        assert(!found.has_tag(view.card_link));
+        buffer.place_cursor(found);
+        assert(!view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+    }
+    assert(request == null);
+    foreach (var text in new string[] { "Result", "Next" }) {
+        assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
+        buffer.place_cursor(found);
+        assert(view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+        assert(request == text);
+    }
+}
+
 private void test_prompts_have_a_bubble() {
     var panel = new HolderLinux.AiPanel();
     var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
@@ -1512,6 +1540,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-nudge", test_dismiss_nudge_calls_api_and_refreshes);
     Test.add_func("/holder/ai-panel/nudge-refresh-failure", test_refresh_nudges_failure_hides_section_and_logs_debug);
     Test.add_func("/holder/ai-panel/card-links", test_only_complete_reply_links_request_cards);
+    Test.add_func("/holder/ai-panel/code-links", test_shell_examples_are_not_card_links);
     Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
     Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
     Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);

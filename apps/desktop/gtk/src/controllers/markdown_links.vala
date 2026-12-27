@@ -133,7 +133,7 @@ internal class MarkdownLinkController : Object {
         return count;
     }
 
-    private bool is_code_at_byte_offset(string text, int byte_offset) {
+    public bool is_code_at_byte_offset(string text, int byte_offset) {
         var prefix = text.substring(0, byte_offset);
         var line_start = prefix.last_index_of("\n") + 1;
         var line_end = text.index_of("\n", line_start);
@@ -222,7 +222,7 @@ internal class MarkdownLinkController : Object {
                 int start;
                 int end;
                 if (match_info.fetch_pos(0, out start, out end) &&
-                    line_offset >= start && line_offset <= end) {
+                    line_offset >= start && line_offset < end) {
                     return true;
                 }
             } while (match_info.next());

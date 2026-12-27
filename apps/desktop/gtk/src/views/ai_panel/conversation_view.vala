@@ -131,6 +131,7 @@ internal class AiConversationView : Object {
     private GtkSource.Buffer reply;
     private GtkSource.Buffer? cards = null;
     private int reply_offset = 0;
+    private MarkdownLinkController markdown = new MarkdownLinkController();
     private bool ends_with_note = false;
 
     public AiConversationTextView widget { get; private set; }
@@ -256,10 +257,15 @@ internal class AiConversationView : Object {
             var pattern = new Regex(InternalLinkController.REFERENCE_PATTERN);
             MatchInfo match;
             if (!pattern.match(text, 0, out match)) return;
+            // A fence can start in a previous chunk. Use the whole reply for code
+            // detection, without inheriting an unclosed fence from an older message.
+            var source = reply.text;
+            var changed_byte = source.length - text.length;
             do {
                 if (match.fetch(1).strip().length == 0) continue;
                 int a, b;
                 match.fetch_pos(0, out a, out b);
+                if (markdown.is_code_at_byte_offset(source, changed_byte + a)) continue;
                 // Regex offsets are bytes, but the Gtk buffer counts characters.
                 shown.get_iter_at_offset(out start, offset + text.char_count(a));
                 shown.get_iter_at_offset(out end, offset + text.char_count(b));
