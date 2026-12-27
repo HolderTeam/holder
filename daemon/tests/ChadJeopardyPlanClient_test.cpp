@@ -199,3 +199,49 @@ TEST_CASE("Plan streaming flushes buffered text on idle and failure", "[provider
   );
   CHECK(text == "first second third final");
 }
+
+TEST_CASE(
+    "Plan requests can drop tools when only the prompt fits",
+    "[provider-plan][project-lookups]"
+) {
+  const std::string prompt(127800, 'p');
+  bool checked = false;
+  const holder::ai::AssistantTools tools{
+      nlohmann::json::array(),
+      std::string(500, 'i'),
+      [&] {
+        checked = true;
+      },
+      [](auto, const auto&) -> std::string {
+        throw std::logic_error("unexpected lookup");
+      }
+  };
+  const PlanClient client([&](const auto&,
+                              const auto&,
+                              const auto& body,
+                              const auto& receive,
+                              const auto*,
+                              const auto&) {
+    CHECK(checked);
+    const auto request = nlohmann::json::parse(*body);
+    CHECK_FALSE(request.contains("tools"));
+    CHECK(request.at("input")[0].at("content") == prompt);
+    receive(
+        200,
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n"
+        "data: {\"type\":\"response.completed\"}\n\n"
+    );
+    return 200;
+  });
+  CHECK(
+      client.run(
+          "token",
+          "model",
+          prompt,
+          [](auto) {
+          },
+          nullptr,
+          &tools
+      ) == "ok"
+  );
+}

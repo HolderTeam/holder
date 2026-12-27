@@ -46,6 +46,10 @@ Clients can read the blocked project IDs with `GET /ai/project-access` and
 change one with `PUT /ai/project-access` using
 `{"project_id":"…","cloud_allowed":false}`.
 
+If the prompt leaves no room for lookup tools, the assistant can still
+answer the prompt on its own. Once the lookup budget runs out, Holder asks
+for a final answer from the results so far, with no further tools available.
+
 During a run, the assistant can search cards, list recent cards, read a
 card and follow links or backlinks. The daemon fixes the project and
 rejects writes. Each lookup returns at most five matches or one card with

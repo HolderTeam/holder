@@ -554,6 +554,7 @@ void offer_lookups(
     request["input"] = Json::array({{{"role", "user"}, {"content", request.at("input")}}});
     request["instructions"] = tools.instructions;
     request["store"] = false;
+    request["include"] = Json::array({"reasoning.encrypted_content"});
     request["tools"] = tools.functions;
     return;
   }
@@ -749,11 +750,20 @@ std::optional<std::string> run_cloud_model(
     }});
   }
 
-  if (tools) offer_lookups(provider.kind, req, *tools);
+  if (tools) {
+    // A prompt that fits the provider on its own need not fit the lookup loop.
+    auto with_tools = req;
+    offer_lookups(provider.kind, with_tools, *tools);
+    if (estimate_tokens_from_text(with_tools.dump()) <= 32000)
+      req = std::move(with_tools);
+    else if (provider.kind == "generic_responses")
+      req["store"] = false;
+  }
+  const bool lookup_run = req.contains("tools");
   for (;;) {
     if (tools) tools->check_access();
     const auto sent = tools ? estimate_tokens_from_text(req.dump()) : 0;
-    if (sent > 32000)
+    if (lookup_run && sent > 32000)
       throw holder::ai::LookupError(
           "Project lookups reached the input limit. Try a narrower question."
       );
@@ -792,7 +802,9 @@ std::optional<std::string> run_cloud_model(
 
     if (tools && status >= 200 && status < 300) {
       try {
-        if (continue_lookups(provider.kind, req, Json::parse(response_body), *tools)) {
+        if (req.contains("tools") &&
+            continue_lookups(provider.kind, req, Json::parse(response_body), *tools)) {
+          if (tools->exhausted()) req.erase("tools");
           if (check_continuation)
             check_continuation(
                 sent,

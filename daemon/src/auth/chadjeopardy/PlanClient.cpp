@@ -403,13 +403,19 @@ std::string PlanClient::run(
           {"tools", tools->functions}}}
     );
     body["instructions"] = tools->instructions;
+    body["include"] = Json::array({"reasoning.encrypted_content"});
+    if (body.dump().size() > 128000) {
+      body.erase("tools");
+      body.erase("instructions");
+      body.erase("include");
+    }
   }
   std::set<std::string> called;
   std::string answer;
   for (;;) {
     require_running(stopping);
     if (tools) tools->check_access();
-    if (tools && body.dump().size() > 128000)
+    if (!called.empty() && body.dump().size() > 128000)
       throw PlanError(
           "lookup_limit",
           "Project lookups reached the plan input limit. Narrow the question and try again."
@@ -419,7 +425,7 @@ std::string PlanClient::run(
     const auto is_call = [](const Json& item) {
       return item.contains("type") && item.at("type") == "function_call";
     };
-    if (!tools || !std::ranges::any_of(turn.items, is_call)) {
+    if (!body.contains("tools") || !std::ranges::any_of(turn.items, is_call)) {
       if (turn.text.empty())
         throw PlanError("provider_response_empty", "The provider returned no text.");
       return answer;
@@ -445,6 +451,7 @@ std::string PlanClient::run(
           {{"type", "function_call_output"}, {"call_id", id}, {"output", std::move(result)}}
       );
     }
+    if (tools->exhausted()) body.erase("tools");
   }
 }
 

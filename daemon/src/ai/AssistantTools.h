@@ -20,6 +20,10 @@ struct AssistantTools {
   std::string instructions;
   std::function<void()> check_access;
   std::function<std::string(std::string_view, const nlohmann::json&)> call;
+  // Check after a batch of calls. The next request can only finish the answer.
+  std::function<bool()> exhausted = [] {
+    return false;
+  };
 };
 
 } // namespace holder::ai

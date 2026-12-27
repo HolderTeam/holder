@@ -756,7 +756,7 @@ TEST_CASE(
   };
   const Exchange examples[] = {
       {"generic_responses",
-       R"({"output":[{"type":"function_call","name":"list_cards","arguments":"{}","call_id":"call"}]})",
+       R"({"output":[{"type":"reasoning","id":"rs_1","encrypted_content":"opaque"},{"type":"function_call","name":"list_cards","arguments":"{}","call_id":"call"}]})",
        "function_call_output",
        R"({"output_text":"Answer"})"},
       {"generic_chat",
@@ -794,6 +794,9 @@ TEST_CASE(
           CHECK(arguments == Json::object());
           ++calls;
           return R"([{"title":"Beacon"}])";
+        },
+        [&] {
+          return calls == 1;
         }
     };
     struct Cleanup {
@@ -809,6 +812,13 @@ TEST_CASE(
       ++requests;
       CHECK(body.find("Read only") != body.npos);
       CHECK(body.find("list_cards") != body.npos);
+      const auto request = Json::parse(body);
+      CHECK(request.contains("tools") == (requests == 1));
+      if (example.kind == "generic_responses") {
+        CHECK(request.at("store") == false);
+        CHECK(request.at("include") == Json::array({"reasoning.encrypted_content"}));
+        if (requests == 2) CHECK(request.at("input")[1].at("encrypted_content") == "opaque");
+      }
       if (requests == 2) {
         CHECK(body.find(example.result_field) != body.npos);
         CHECK(body.find("Beacon") != body.npos);
@@ -831,7 +841,7 @@ TEST_CASE(
         [&](long long sent, long long received, long long next) {
           CHECK(sent > 0);
           CHECK(received > 0);
-          CHECK(next > sent);
+          CHECK(next > 0);
           ++charged;
         }
     );
@@ -840,4 +850,49 @@ TEST_CASE(
     CHECK(calls == 1);
     CHECK(charged == 1);
   }
+}
+
+TEST_CASE(
+    "An oversized lookup prompt can still run without tools",
+    "[cloud_client][project-lookups]"
+) {
+  using namespace holder::api::support;
+  using Json = nlohmann::json;
+  CloudProviderConfig provider{};
+  provider.kind = "generic_responses";
+  provider.auth_type = "bearer_header";
+  CloudModelConfig model{};
+  model.endpoint = "/fixture";
+  const std::string prompt(130000, 'p');
+  int checks = 0;
+  const holder::ai::AssistantTools tools{
+      Json::array(),
+      "Read only",
+      [&] {
+        ++checks;
+      },
+      [](auto, const auto&) -> std::string {
+        throw std::logic_error("unexpected lookup");
+      }
+  };
+  struct Cleanup {
+    ~Cleanup() { clear_cloud_transport_post_override_for_tests(); }
+  } cleanup;
+  set_cloud_transport_post_override_for_tests([&](const auto&,
+                                                  const auto&,
+                                                  const auto&,
+                                                  const std::string& body,
+                                                  int* status,
+                                                  std::string* reply,
+                                                  auto*) {
+    const auto request = Json::parse(body);
+    CHECK_FALSE(request.contains("tools"));
+    CHECK(request.at("store") == false);
+    CHECK(request.at("input") == prompt);
+    *status = 200;
+    *reply = R"({"output_text":"Answer"})";
+    return true;
+  });
+  CHECK(run_cloud_model(provider, model, "key", prompt, nullptr, nullptr, &tools) == "Answer");
+  CHECK(checks == 1);
 }

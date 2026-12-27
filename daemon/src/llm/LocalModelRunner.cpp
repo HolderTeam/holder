@@ -552,7 +552,7 @@ bool LocalModelRunner::stream_generate(
     body["model"] = model;
     if (chat) {
       body["messages"] = chat->messages;
-      body["tools"] = chat->tools;
+      if (!chat->tools.empty()) body["tools"] = chat->tools;
     } else {
       body["prompt"] = prompt;
     }
