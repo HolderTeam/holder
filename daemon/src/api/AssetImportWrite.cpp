@@ -3,6 +3,7 @@
 #include "api/support/AssetImportJobs.h"
 #include "api/support/StorageProviders.h"
 #include "api/support/Time.h"
+#include "api/support/UploadTurns.h"
 #include "core/ActivityTracker.h"
 #include "platform/Paths.h"
 #include "resource/AssetImportService.h"
@@ -25,6 +26,7 @@ using support::update_import_job;
 
 std::mutex import_threads_mutex;
 std::vector<std::thread> import_threads;
+support::UploadTurns upload_turns;
 
 // Runs one queued import to completion on its own database connection, recording each stage.
 void run_import(
@@ -36,6 +38,8 @@ void run_import(
     const std::filesystem::path& cache,
     const std::function<std::string()>& uuid_v4
 ) {
+  // Until its turn comes, the job says "queued".
+  const support::UploadTurns::Turn turn(upload_turns, location.location_id);
   try {
     holder::platform::Db job_db;
     job_db.open(db_path, holder::platform::DbOpen::ExistingOnly);
