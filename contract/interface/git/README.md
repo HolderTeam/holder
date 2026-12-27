@@ -15,7 +15,7 @@ The C API and HTTP sync-status operations expose live conflict copies with their
 
 ## Files that aren't cards
 
-Project settings, resources, storage locations, AI threads and device records are JSON records. When two devices change the same one, Holder combines them field by field, and combines a resource's assets and placements by their IDs. It saves the result in a commit of its own, so history can undo it.
+Project settings, resources, storage locations, AI threads and device records are JSON records. When two devices change the same one, Holder combines them field by field, and combines a resource's assets and placements by their IDs. A storage location's `configuration` is one value, since its settings only make sense together. It saves the result in a commit of its own, so history can undo it.
 
 - When both devices changed the same field differently, the other device's value is kept. So is the other device's version of a file that isn't such a record, or of the text saved for a document.
 - When one device removed a file and the other edited it, the edited file stays. Text saved for a document is the exception: it stays removed.

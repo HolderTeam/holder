@@ -19,7 +19,8 @@ std::string encode_ai_message_file(const holder::model::Project& project, const 
 std::string decode_ai_message_file(const holder::model::Project& project, const std::string& raw);
 
 // Encrypts the messages an older version of Holder saved unencrypted in an encrypted project, in a
-// commit of its own, and returns how many there were. Call it before a push. Earlier commits still
+// commit of its own, and returns how many there were. That includes any whose encryption was
+// interrupted before it was committed. Call it before a push. Earlier commits still
 // hold the unencrypted text. Does nothing while a recovered project waits for its first pull.
 std::size_t encrypt_plain_ai_messages(
     holder::git::GitOps& git,

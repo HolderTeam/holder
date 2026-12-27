@@ -1,5 +1,6 @@
 #include "ai/AiMessageFile.h"
 
+#include "git/GitRepo.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -9,9 +10,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 namespace holder::ai {
@@ -21,6 +23,18 @@ constexpr const char* kFolders[] = {"ai_messages", "trash/ai_messages"};
 
 bool is_encrypted(std::string_view raw) {
   return raw.starts_with("HolderPriv1\n") || raw.starts_with("HolderPriv1\r\n");
+}
+
+std::optional<std::string> read_file(const std::filesystem::path& path) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) return std::nullopt;
+  return std::string{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+std::string without_carriage_returns(std::string_view text) {
+  std::string out(text);
+  std::erase(out, '\r');
+  return out;
 }
 
 const std::string& key_id(const holder::model::Project& project) {
@@ -55,38 +69,57 @@ std::size_t encrypt_plain_ai_messages(
   auto operation = git.lock_operation(root);
   if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath)) return 0;
 
-  // Everything is read, checked and encrypted before anything is changed.
-  std::vector<std::pair<std::string, std::string>> writes;
+  // Both the last commit, which is what a push sends, and the files are looked at: they differ
+  // when Holder was stopped before it committed. Everything is read, checked and encrypted before
+  // anything is changed. A path with no bytes only has its file staged as it is, or its removal.
+  std::map<std::string, std::optional<std::string>> changes;
   for (const auto* folder : kFolders) {
+    holder::git::GitRepo::visit_head_files(
+        root,
+        folder,
+        [&](const std::string& path, std::string_view committed) {
+          if (!path.ends_with(".md") || is_encrypted(committed)) return;
+          holder::core::require_no_link_below(root, path);
+          const auto file = read_file(root / path);
+          if (!file || is_encrypted(*file)) {
+            changes[path] = std::nullopt;
+            return;
+          }
+          // Git may have checked it out with other line endings, which nobody typed.
+          const bool same = without_carriage_returns(*file) == without_carriage_returns(committed);
+          changes[path] = encode_ai_message_file(project, same ? std::string(committed) : *file);
+        }
+    );
     if (!std::filesystem::exists(root / folder)) continue;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root / folder)) {
       if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".md")
         continue;
-      std::ifstream input(entry.path(), std::ios::binary);
-      if (!input) throw std::runtime_error("failed to read AI message: " + entry.path().string());
-      const std::string raw{
-          std::istreambuf_iterator<char>(input),
-          std::istreambuf_iterator<char>()
-      };
-      if (is_encrypted(raw)) continue;
-      auto path = entry.path().lexically_relative(root).generic_string();
+      const auto path = entry.path().lexically_relative(root).generic_string();
+      if (changes.contains(path)) continue;
+      const auto file = read_file(entry.path());
+      if (!file) throw std::runtime_error("failed to read AI message: " + entry.path().string());
+      if (is_encrypted(*file)) continue;
       holder::core::require_no_link_below(root, path);
-      writes.emplace_back(std::move(path), encode_ai_message_file(project, raw));
+      changes[path] = encode_ai_message_file(project, *file);
     }
   }
-  if (writes.empty()) return 0;
+  if (changes.empty()) return 0;
 
   git.open_for_writing(root);
   std::vector<std::string> paths;
-  for (const auto& [path, bytes] : writes) {
-    git.write_file(path, bytes);
-    git.stage_path(path);
-    paths.push_back(path);
+  for (const auto& [path, bytes] : changes) {
+    if (bytes) git.write_file(path, *bytes);
+    if (std::filesystem::exists(root / path)) {
+      git.stage_path(path);
+      paths.push_back(path);
+    } else {
+      git.remove_path(path);
+    }
   }
   holder::privacy::assert_encryption_index_paths_safe(project.root_path, paths);
   git.commit("Encrypt AI messages");
-  spdlog::info("Encrypted {} AI messages in project {}", writes.size(), project.project_id);
-  return writes.size();
+  spdlog::info("Encrypted {} AI messages in project {}", changes.size(), project.project_id);
+  return changes.size();
 }
 
 } // namespace holder::ai

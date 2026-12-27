@@ -284,6 +284,12 @@ class FileMerge {
     const bool in_trash = path.starts_with("ai_messages/") &&
                           std::filesystem::exists(git_.repo_dir() / trash_path);
     if (remote.exists) {
+      // The other device only encrypted it again, which edits nothing.
+      if (remote.text && remote.text == base.text) {
+        removals_.push_back(path);
+        unedited_removals_.push_back(path);
+        return;
+      }
       // Removed here, edited there: the merge already kept the edit. The copy this device moved
       // to Trash would be the same message twice.
       if (in_trash) removals_.push_back(trash_path);
@@ -292,7 +298,10 @@ class FileMerge {
       return;
     }
     // Edited here, removed there.
-    if (local.text && local.text == base.text) return;
+    if (local.text && local.text == base.text) {
+      unedited_removals_.push_back(path);
+      return;
+    }
     const auto ours = parse_object(local.text);
     if (is_document_text(ours)) {
       report(path, label_of(ours), std::nullopt, false);
@@ -346,8 +355,10 @@ class FileMerge {
   }
 
   void keep_what_is_still_used() {
+    auto removed = merged_.removed_paths;
+    removed.insert(removed.end(), unedited_removals_.begin(), unedited_removals_.end());
     std::set<std::string> locations, threads;
-    for (const auto& path : merged_.removed_paths) {
+    for (const auto& path : removed) {
       if (written(path)) continue;
       const auto id = std::filesystem::path(path).stem().string();
       if (path.starts_with("locations/")) locations.insert(id);
@@ -373,7 +384,7 @@ class FileMerge {
         });
       }
     }
-    for (const auto& path : merged_.removed_paths) {
+    for (const auto& path : removed) {
       if (written(path) || !used.contains(std::filesystem::path(path).stem().string())) continue;
       // The device that still uses it still has it.
       const bool here = git_.read_blob_at(local_, path).has_value();
@@ -381,6 +392,7 @@ class FileMerge {
       const auto blob = git_.read_blob_at(commit, path);
       if (!blob) continue; // LCOV_EXCL_LINE - a removed path is still on the other side.
       write(path, *blob);
+      std::erase(removals_, path);
       report(path, label_of(parse_object(decode(path, *blob))), std::nullopt, here);
     }
   }
@@ -423,6 +435,8 @@ class FileMerge {
   holder::model::PullChanges* changes_;
   std::vector<std::pair<std::string, std::string>> writes_;
   std::vector<std::string> removals_;
+  // Removed on one device, and not really changed on the other.
+  std::vector<std::string> unedited_removals_;
 };
 
 } // namespace

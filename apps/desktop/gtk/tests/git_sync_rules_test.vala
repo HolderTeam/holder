@@ -366,18 +366,21 @@ private void test_pull_report_names_what_clashed() {
            "Pulled changes from another device: kept its name for this project, “Shopping” instead of “Food”.");
 
     var one = new HolderLinux.GitPullChanges();
-    one.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "resource.label", false, "Ours"));
-    one.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "resource.metadata.creator", false, ""));
-    one.clashes.add(new HolderLinux.GitPullClash("location", "Photos", "", true, ""));
+    one.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "resource.label", false, "Ours", "a"));
+    one.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "resource.metadata.creator", false, "", "a"));
+    one.clashes.add(new HolderLinux.GitPullClash("location", "Photos", "", true, "", "b"));
     assert(HolderLinux.GitPullReportTracker.describe(one) ==
            "Pulled changes from another device: kept its version of “Book” and kept “Photos” it had removed.");
 
     var many = new HolderLinux.GitPullChanges();
-    many.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "", false, ""));
-    many.clashes.add(new HolderLinux.GitPullClash("resource", "Film", "", false, ""));
-    many.clashes.add(new HolderLinux.GitPullClash("unknown", "", "", true, ""));
+    many.clashes.add(new HolderLinux.GitPullClash("resource", "Book", "", false, "", "a"));
+    many.clashes.add(new HolderLinux.GitPullClash("resource", "Film", "", false, "", "b"));
+    many.clashes.add(new HolderLinux.GitPullClash("unknown", "", "", true, "", "c"));
     assert(HolderLinux.GitPullReportTracker.describe(many) ==
            "Pulled changes from another device: kept its version of 2 items and kept 1 item it had removed.");
+    // Two AI messages have no label to tell them apart.
+    many.clashes.add(new HolderLinux.GitPullClash("ai_data", "", "", true, "", "d"));
+    assert(HolderLinux.GitPullReportTracker.describe(many).has_suffix("and kept 2 items it had removed."));
 }
 
 private void test_pull_report_offers_compare_for_one_copy_and_review_for_more() {

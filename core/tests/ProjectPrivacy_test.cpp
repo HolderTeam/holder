@@ -131,6 +131,15 @@ TEST_CASE("Privacy safety check accepts HolderPriv1 envelope blobs", "[privacy]"
   REQUIRE_NOTHROW(holder::privacy::assert_encryption_push_safe(root.string()));
 }
 
+TEST_CASE("Privacy safety check ignores what a file manager leaves", "[privacy]") {
+  const auto root = make_temp_dir_local();
+  for (const auto* name : {".DS_Store", "._a.md", "Thumbs.db", "desktop.ini"})
+    write_file(root / "ai_messages" / "ab" / name, "x");
+  CHECK(holder::privacy::run_encryption_safety_check(root.string()).ok);
+  write_file(root / "ai_messages" / "ab" / "a.md", "x");
+  CHECK_FALSE(holder::privacy::run_encryption_safety_check(root.string()).ok);
+}
+
 TEST_CASE("Privacy safety check covers Resource and Location manifests", "[privacy]") {
   const auto root = make_temp_dir_local();
   write_file(root / "resources" / "ab" / "resource.json", "{\"resource\":{}}\n");

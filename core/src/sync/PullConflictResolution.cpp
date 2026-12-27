@@ -19,6 +19,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -129,6 +130,19 @@ void complete_recovery_manifest(
   std::filesystem::remove(pending);
 }
 
+static int resolve_card_conflicts(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const holder::model::Project& project,
+    const holder::model::Project& current_project,
+    holder::git::GitOps& git,
+    const holder::git::NonFastForwardPullError& diverged,
+    const holder::git::GitRepo::DivergedMergeResult& merge_result,
+    long long now,
+    int* preserved_count,
+    holder::model::PullChanges* changes
+);
+
 int resolve_pull_conflicts(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -139,10 +153,6 @@ int resolve_pull_conflicts(
     int* preserved_count,
     holder::model::PullChanges* changes
 ) {
-  const auto note = [&](std::vector<std::string> holder::model::PullChanges::*list,
-                        const std::string& card_id) {
-    if (changes != nullptr) (changes->*list).push_back(card_id);
-  };
   const auto current_project = holder::project::ProjectRepo(db).get(project.project_id);
   if (!current_project.has_value()) {
     throw std::runtime_error("project not found: " + project.project_id);
@@ -166,9 +176,54 @@ int resolve_pull_conflicts(
                                              diverged.remote_oid_hex
                                          );
 
+  // The merge above is committed, so the next pull has nothing left to settle: a failure in one
+  // half must not cost this device its changes in the other.
+  int resolved = 0;
+  std::exception_ptr failure;
+  try {
+    resolved = resolve_card_conflicts(
+        db,
+        fts,
+        project,
+        *current_project,
+        git,
+        diverged,
+        merge_result,
+        now,
+        preserved_count,
+        changes
+    );
+  } catch (...) {
+    failure = std::current_exception();
+  }
+  try {
+    merge_project_files(git, project, diverged, merge_result, recovering, changes);
+  } catch (const std::exception& error) {
+    if (!failure) throw;
+    spdlog::error("Project files weren't merged for {}: {}", project.project_id, error.what());
+  }
+  if (failure) std::rethrow_exception(failure);
+  return resolved;
+}
+
+static int resolve_card_conflicts(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const holder::model::Project& project,
+    const holder::model::Project& current_project,
+    holder::git::GitOps& git,
+    const holder::git::NonFastForwardPullError& diverged,
+    const holder::git::GitRepo::DivergedMergeResult& merge_result,
+    long long now,
+    int* preserved_count,
+    holder::model::PullChanges* changes
+) {
+  const auto note = [&](std::vector<std::string> holder::model::PullChanges::*list,
+                        const std::string& card_id) {
+    if (changes != nullptr) (changes->*list).push_back(card_id);
+  };
   const bool encrypted = project.privacy_mode == "encrypted_git" &&
                          project.project_key_id.has_value();
-  merge_project_files(git, project, diverged, merge_result, recovering, changes);
 
   // A version that cannot be read or decrypted is treated as missing: the card keeps today's
   // behaviour instead of being merged.
@@ -430,7 +485,7 @@ int resolve_pull_conflicts(
         parsed.card.project_id != project.project_id)
       continue;
 
-    const auto new_card_id = holder::identity::generate_id(current_project->id_scheme);
+    const auto new_card_id = holder::identity::generate_id(current_project.id_scheme);
     if (!copied_card_ids.emplace(parsed.card.card_id, new_card_id).second)
       throw std::runtime_error("duplicate conflicted card ID: " + parsed.card.card_id);
     if (parsed.card.card_id != id)

@@ -10,6 +10,7 @@
 #include "ai/AiMessageRepo.h"
 #include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
+#include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
@@ -32,6 +33,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -119,6 +121,28 @@ struct Device {
     if (!threads.get(kThreadId)) threads.create(thread);
     holder::ai::write_ai_thread_manifest(git, project(), thread);
     git.commit("Save AI thread");
+  }
+
+  std::string read(const std::string& path) const {
+    std::ifstream input(root / path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  }
+
+  // As Holder did before it encrypted AI messages.
+  void save_unencrypted(const std::string& path, const std::string& change = "") {
+    git.write_file(path, holder::ai::decode_ai_message_file(project(), read(path)) + change);
+    git.stage_path(path);
+    git.commit("Save as an older Holder did");
+  }
+
+  void set_autocrlf() {
+    git_repository* repo = nullptr;
+    git_config* config = nullptr;
+    REQUIRE(git_repository_open(&repo, root.string().c_str()) == 0);
+    REQUIRE(git_repository_config(&config, repo) == 0);
+    REQUIRE(git_config_set_bool(config, "core.autocrlf", true) == 0);
+    git_config_free(config);
+    git_repository_free(repo);
   }
 
   void remove_file(const std::string& path) {
@@ -473,6 +497,142 @@ TEST_CASE("AI messages in an encrypted project are encrypted in Git", "[ai][priv
   CHECK(devices.here.messages().get(kMessageId)->content == "secret two");
 }
 
+TEST_CASE("An interrupted encryption never pushes the unencrypted message", "[ai][privacy]") {
+  TwoDevices devices(true);
+  auto& device = devices.there;
+  device.put_thread("Chat", 2);
+  device.messages().append(Device::message(kMessageId, "secret words"));
+  const auto path = holder::core::ai_message_rel_path(kMessageId);
+  const auto encrypted = device.read(path);
+  device.save_unencrypted(path);
+  const auto in_head = [&] {
+    std::string found;
+    holder::git::GitRepo::visit_head_files(
+        device.root,
+        "ai_messages",
+        [&](const std::string&, std::string_view bytes) {
+          found += bytes;
+        }
+    );
+    return found;
+  };
+  REQUIRE(in_head().find("secret words") != std::string::npos);
+
+  SECTION("before it was staged") { device.git.write_file(path, encrypted); }
+  SECTION("before it was committed") {
+    device.git.write_file(path, encrypted);
+    device.git.stage_path(path);
+  }
+  SECTION("while the message went to Trash") {
+    const auto trash = holder::core::ai_message_trash_rel_path(kMessageId);
+    device.git.write_file(trash, encrypted);
+    std::filesystem::remove(device.root / path);
+  }
+  CHECK(holder::ai::encrypt_plain_ai_messages(device.git, device.project()) == 1);
+  CHECK(in_head().find("secret words") == std::string::npos);
+  CHECK(holder::ai::encrypt_plain_ai_messages(device.git, device.project()) == 0);
+}
+
+TEST_CASE("Encrypting a message again isn't an edit", "[ai][privacy][sync]") {
+  const bool autocrlf = GENERATE(false, true);
+  const bool trashed_here = GENERATE(false, true);
+  INFO("core.autocrlf=" << autocrlf << ", trashed here=" << trashed_here);
+  TwoDevices devices(true);
+  auto& there = devices.there;
+  auto& here = devices.here;
+  there.put_thread("Chat", 2);
+  auto message = Device::message(kMessageId, "first line\nsecond line");
+  there.messages().append(message);
+  const auto path = holder::core::ai_message_rel_path(kMessageId);
+  there.save_unencrypted(path);
+  // Git for Windows checks files out with other line endings.
+  if (autocrlf) {
+    here.git.open_or_init(here.root);
+    here.set_autocrlf();
+  }
+  devices.share();
+
+  auto& trashes = trashed_here ? here : there;
+  auto& encrypts = trashed_here ? there : here;
+  trashes.messages().trash(kMessageId, 4);
+  CHECK(holder::ai::encrypt_plain_ai_messages(encrypts.git, encrypts.project()) > 0);
+  const auto result = here.pull(5);
+  INFO(result.pull.error_message.value_or(""));
+  REQUIRE(result.succeeded());
+  CHECK(result.pull.changes.clashes.empty());
+  CHECK_FALSE(std::filesystem::exists(here.root / path));
+  REQUIRE(here.messages().get(kMessageId));
+  CHECK(here.messages().get(kMessageId)->deleted_at);
+}
+
+TEST_CASE(
+    "A location removed here and only saved again there stays if used",
+    "[sync][project-files]"
+) {
+  TwoDevices devices(true);
+  devices.there.put_location("Photos", 2);
+  devices.share();
+  const auto path = "locations/22/22/" + std::string(kLocationId) + ".json";
+  REQUIRE(std::filesystem::exists(devices.here.root / path));
+  // Saving it again encrypts it anew, and the other device starts using it.
+  const auto again = holder::privacy::encrypt_project_blob(
+      devices.there.project().project_id,
+      *devices.there.project().project_key_id,
+      holder::privacy::decrypt_project_blob(
+          devices.there.project().project_id,
+          *devices.there.project().project_key_id,
+          devices.there.read(path)
+      )
+  );
+  devices.there.git.write_file(path, again);
+  devices.there.git.stage_path(path);
+  devices.there.git.commit("Save it again");
+  const bool used = GENERATE(false, true);
+  if (used) devices.there.use_location();
+  devices.here.remove_file(path);
+  const auto result = devices.here.pull(5);
+  INFO(result.pull.error_message.value_or(""));
+  REQUIRE(result.succeeded());
+  CHECK(std::filesystem::exists(devices.here.root / path) == used);
+  CHECK(result.pull.changes.clashes.size() == (used ? 1 : 0));
+}
+
+TEST_CASE("Cards are settled before other files", "[sync][project-files]") {
+  TwoDevices devices;
+  auto& there = devices.there;
+  auto& here = devices.here;
+  const auto save_card = [](Device& device, const std::string& body, bool create) {
+    holder::card::CardStore cards(device.db, &device.fts, nullptr, &device.git);
+    holder::model::Card card;
+    card.card_id = kMessageId;
+    card.project_id = device.project().project_id;
+    card.title = "Card";
+    card.created_at = card.updated_at = 1;
+    if (create) {
+      cards.create(card, body);
+    } else {
+      cards.update_content(kMessageId, body, std::nullopt, 3);
+    }
+  };
+  save_card(there, "text\n", true);
+  there.put_resource("Book", "A", 2);
+  devices.share();
+  save_card(there, "their text\n", false);
+  save_card(here, "my text\n", false);
+  there.put_resource("Book", "Theirs", 3);
+  here.put_resource("Mine", "A", 3);
+  const auto result = here.pull(5);
+  INFO(result.pull.error_message.value_or(""));
+  REQUIRE(result.succeeded());
+  CHECK(result.pull.changes.conflict_copy_ids.size() == 1);
+  CHECK(here.resource()->resource.label == "Mine");
+  // So that a failure in one never costs this device its card edits.
+  holder::git::GitRepo repo;
+  repo.open_or_init(here.root);
+  const auto last = repo.history_all(1, std::nullopt, 1).commits.at(0);
+  CHECK(last.message.starts_with("Merge project files changed on two devices"));
+}
+
 TEST_CASE("AI messages an older Holder saved unencrypted still sync", "[ai][privacy]") {
   TwoDevices devices(true);
   auto& there = devices.there;
@@ -482,16 +642,8 @@ TEST_CASE("AI messages an older Holder saved unencrypted still sync", "[ai][priv
   there.messages().append(Device::message(kMessageId, "old words"));
   there.messages().append(Device::message(kSecondMessageId, "old trash"));
   there.messages().trash(kSecondMessageId, 4);
-  const auto save_unencrypted = [&](const std::string& file, const std::string& change = "") {
-    std::ifstream input(there.root / file, std::ios::binary);
-    const std::string raw{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-    input.close();
-    there.git.write_file(file, holder::ai::decode_ai_message_file(there.project(), raw) + change);
-    there.git.stage_path(file);
-    there.git.commit("Save as an older Holder did");
-  };
-  save_unencrypted(path);
-  save_unencrypted(trash_path);
+  there.save_unencrypted(path);
+  there.save_unencrypted(trash_path);
   // The push check stops them now.
   CHECK_FALSE(holder::privacy::run_encryption_safety_check(there.root.string()).ok);
 
@@ -520,7 +672,7 @@ TEST_CASE("AI messages an older Holder saved unencrypted still sync", "[ai][priv
   CHECK(holder::ai::encrypt_plain_ai_messages(here.git, here.project()) == 0);
 
   // Meanwhile the older Holder edits one, still unencrypted: its edit is kept.
-  save_unencrypted(path, "and more");
+  there.save_unencrypted(path, "and more");
   holder::project::ProjectRepo(here.db)
       .update_git_remote(here.project().project_id, there.root.string(), 7);
   const auto pulled = here.pull(8);

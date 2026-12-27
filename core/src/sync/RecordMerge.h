@@ -20,7 +20,8 @@ struct RecordClash {
 // - A field only one side changed takes that side's value, and objects are combined field by field.
 // - "assets" and "placements" are combined item by item, by their IDs. An item's own fields
 //   describe one file, so they are taken together.
-// - Any other list is one value.
+// - Any other list is one value, and so is a storage location's "configuration": half of one
+//   device's and half of the other's would point somewhere neither chose.
 // - "updated_at" becomes the later of the two.
 // - A field or item one side removed and the other edited is kept, edited.
 // - Anything else both sides changed differently is a clash: the remote value is kept, and the

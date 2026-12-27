@@ -104,7 +104,8 @@ public class ApiParsersCommon { // LCOV_EXCL_LINE: declaration-only coverage art
                     text_or_empty(clash, "label"),
                     text_or_empty(clash, "field"),
                     text_or_empty(clash, "kept") == "this_device",
-                    text_or_empty(clash, "dropped_text")));
+                    text_or_empty(clash, "dropped_text"),
+                    text_or_empty(clash, "path")));
             });
         }
         return changes;

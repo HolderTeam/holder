@@ -93,10 +93,13 @@ public class GitPullClash : Object {
     public bool kept_this_device { get; construct; }
     // The text that was not kept; empty when there is none short enough to show.
     public string dropped_text { get; construct; }
+    // The project file, which tells apart things that have no label.
+    public string path { get; construct; }
 
-    public GitPullClash(string kind, string label, string field, bool kept_this_device, string dropped_text) {
+    public GitPullClash(string kind, string label, string field, bool kept_this_device, string dropped_text,
+                        string path = "") {
         Object(kind: kind, label: label, field: field, kept_this_device: kept_this_device,
-               dropped_text: dropped_text);
+               dropped_text: dropped_text, path: path);
     }
 
     public bool is_project_name() {

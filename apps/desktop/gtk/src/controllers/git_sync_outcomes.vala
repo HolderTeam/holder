@@ -187,7 +187,7 @@ public class GitPullReportTracker : Object {
     // Several parts of one thing can clash; it is still one thing.
     private static string things(Gee.ArrayList<GitPullClash> clashes) {
         var names = new Gee.HashSet<string>();
-        foreach (var clash in clashes) names.add(clash.kind + "/" + clash.label);
+        foreach (var clash in clashes) names.add(clash.path);
         if (names.size > 1) return "%d items".printf(names.size);
         var label = clashes[0].label;
         return label.length > 0 ? "“%s”".printf(label) : "1 item";

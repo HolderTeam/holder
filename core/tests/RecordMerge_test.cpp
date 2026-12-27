@@ -8,6 +8,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <string>
+#include <vector>
+
 using holder::sync::merge_records;
 using holder::sync::RecordClash;
 using nlohmann::json;
@@ -68,7 +71,9 @@ TEST_CASE("Records with no common version are combined", "[sync][record-merge]")
 }
 
 TEST_CASE("Files and their copies are combined one by one", "[sync][record-merge]") {
-  const auto asset = [](const std::string& id, const std::string& hash, json placements) {
+  // Lists as vectors: compilers disagree on whether a json made from {one} is a list.
+  const auto asset = [](const std::string& id, const std::string& hash, std::vector<json> placements
+                     ) {
     return json{
         {"asset_id", id},
         {"plaintext_sha256", hash},
@@ -80,34 +85,31 @@ TEST_CASE("Files and their copies are combined one by one", "[sync][record-merge
   const auto placement = [](const std::string& id, const std::string& key) {
     return json{{"placement_id", id}, {"object_key", key}};
   };
-  const auto record = [](json assets) {
+  const auto record = [](std::vector<json> assets) {
     return json{{"assets", std::move(assets)}};
   };
-  const auto base = record(
-      {asset("a", "1", {placement("p", "k")}), asset("gone", "1", json::array())}
-  );
+  const auto base = record({asset("a", "1", {placement("p", "k")}), asset("gone", "1", {})});
   std::vector<RecordClash> clashes;
 
   SECTION("each device adds something") {
     const auto local = record(
         {asset("a", "1", {placement("p", "k"), placement("here", "k")}),
-         asset("gone", "1", json::array()),
-         asset("mine", "1", json::array())}
+         asset("gone", "1", {}),
+         asset("mine", "1", {})}
     );
     const auto remote = record(
-        {asset("theirs", "1", json::array()),
-         asset("a", "1", {placement("there", "k"), placement("p", "k")})}
+        {asset("theirs", "1", {}), asset("a", "1", {placement("there", "k"), placement("p", "k")})}
     );
     CHECK(
         merge_records(&base, local, remote, clashes) ==
         record(
-            {asset("theirs", "1", json::array()),
+            {asset("theirs", "1", {}),
              asset(
                  "a",
                  "1",
                  {placement("there", "k"), placement("p", "k"), placement("here", "k")}
              ),
-             asset("mine", "1", json::array())}
+             asset("mine", "1", {})}
         )
     );
     CHECK(clashes.empty());
@@ -129,10 +131,27 @@ TEST_CASE("Files and their copies are combined one by one", "[sync][record-merge
     CHECK(clashes[0].field == "assets.a");
   }
   SECTION("a list whose items can't be told apart is one value") {
-    auto local = record({asset("a", "22", json::array()), asset("a", "22", json::array())});
-    auto remote = record({asset("a", "333", json::array())});
+    auto local = record({asset("a", "22", {}), asset("a", "22", {})});
+    auto remote = record({asset("a", "333", {})});
     CHECK(merge_records(&base, local, remote, clashes) == remote);
     REQUIRE(clashes.size() == 1);
     CHECK(clashes[0].field == "assets");
   }
+}
+
+TEST_CASE("A storage location's settings are taken together", "[sync][record-merge]") {
+  const json base = {{"configuration", {{"endpoint", "one"}, {"bucket", "a"}}}, {"name", "S"}};
+  auto local = base, remote = base;
+  local["configuration"]["bucket"] = "b";
+  local["name"] = "Mine";
+  std::vector<RecordClash> clashes;
+  CHECK(merge_records(&base, local, remote, clashes) == local);
+  CHECK(clashes.empty());
+
+  remote["configuration"]["endpoint"] = "two";
+  const auto merged = merge_records(&base, local, remote, clashes);
+  CHECK(merged.at("configuration") == remote.at("configuration"));
+  CHECK(merged.at("name") == "Mine");
+  REQUIRE(clashes.size() == 1);
+  CHECK(clashes[0].field == "configuration");
 }

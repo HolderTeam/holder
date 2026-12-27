@@ -19,6 +19,9 @@ const char* item_key(const std::string& field) {
   return nullptr;
 }
 
+// An object whose fields only make sense together, such as a storage address and its bucket.
+bool is_one_value(const std::string& field) { return field == "configuration"; }
+
 // No value at all, which is not the same as a null one.
 json missing() { return json(json::value_t::discarded); }
 
@@ -67,7 +70,8 @@ class Merge {
     }
     if (name == "updated_at" && local->is_number() && remote->is_number())
       return std::max(*local, *remote);
-    if (local->is_object() && remote->is_object()) return object(base, *local, *remote, path);
+    if (local->is_object() && remote->is_object() && !is_one_value(name))
+      return object(base, *local, *remote, path);
     if (const auto* key = item_key(name)) {
       if (auto merged = items(base, *local, *remote, path, key); !merged.is_discarded())
         return merged;

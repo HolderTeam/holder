@@ -185,6 +185,7 @@ private void test_parse_last_pull_changes() {
         assert(changes.clashes[0].is_project_name() && !changes.clashes[0].kept_this_device);
         assert(changes.clashes[0].label == "Shopping" && changes.clashes[0].dropped_text == "Food");
         assert(changes.clashes[1].kept_this_device && changes.clashes[1].label == "");
+        assert(changes.clashes[1].path == "locations/a.json");
         assert(changes.clashes[1].field == "" && changes.clashes[1].dropped_text == "");
         assert(!changes.is_empty());
 
