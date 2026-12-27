@@ -8,6 +8,7 @@
 #include "resource/AssetEnvelope.h"
 #include "resource/StorageProvider.h"
 #include "storage/S3CompatibleProvider.h"
+#include "storage/StallLimitedStream.h"
 #include "storage_http_test_server.h"
 
 #include <boost/asio.hpp>
@@ -21,8 +22,10 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <memory>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -349,6 +352,37 @@ TEST_CASE("S3 provider gives up on a store that stops answering, not on a slow o
   acceptor.close();
   CHECK(ended);
   CHECK_THROWS_AS(upload.get(), holder::resource::StorageError);
+}
+
+TEST_CASE("A store is reached though its first address never answers", "[s3]") {
+  using tcp = boost::asio::ip::tcp;
+  using namespace std::chrono_literals;
+  boost::asio::io_context context;
+  tcp::acceptor working(context, {boost::asio::ip::make_address("127.0.0.1"), 0});
+  // Never accepts, so once its queue is full the system answers no more connections to it.
+  tcp::acceptor silent(context, tcp::v4());
+  silent.bind({boost::asio::ip::make_address("127.0.0.1"), 0});
+  silent.listen(0);
+  bool full = false;
+  for (int i = 0; i < 16 && !full; ++i) {
+    boost::asio::io_context one;
+    holder::storage::StallLimitedStream stream(one, 200ms);
+    const std::vector<tcp::endpoint> only{silent.local_endpoint()};
+    try {
+      stream.connect(tcp::resolver::results_type::create(only.begin(), only.end(), "store", "80"));
+    } catch (const boost::system::system_error&) {
+      full = true;
+    }
+  }
+  if (!full) SKIP("this system answers however many connections are waiting");
+
+  const std::vector<tcp::endpoint> addresses{silent.local_endpoint(), working.local_endpoint()};
+  boost::asio::io_context own;
+  holder::storage::StallLimitedStream stream(own, 300ms);
+  CHECK_NOTHROW(stream.connect(
+      tcp::resolver::results_type::create(addresses.begin(), addresses.end(), "store", "80")
+  ));
+  CHECK(stream.lowest_layer().remote_endpoint() == working.local_endpoint());
 }
 
 TEST_CASE("S3 provider removes partial downloads after a broken response", "[s3]") {
