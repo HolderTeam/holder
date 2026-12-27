@@ -68,10 +68,11 @@ bool ExecutorRunnerClient::stream_generate(
     const std::string& prompt,
     const std::string& options_json,
     const std::function<void(const std::string&)>& on_chunk,
-    std::string* error
+    std::string* error,
+    ChatTurn* chat
 ) {
   return inner_ != nullptr && executor_.call([&]() {
-    return inner_->stream_generate(model, prompt, options_json, on_chunk, error);
+    return inner_->stream_generate(model, prompt, options_json, on_chunk, error, chat);
   });
 }
 

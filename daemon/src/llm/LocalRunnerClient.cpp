@@ -44,10 +44,11 @@ bool LocalRunnerClient::stream_generate(
     const std::string& prompt,
     const std::string& options_json,
     const std::function<void(const std::string&)>& on_chunk,
-    std::string* error
+    std::string* error,
+    ChatTurn* chat
 ) {
   return runner_ != nullptr &&
-         runner_->stream_generate(model, prompt, options_json, on_chunk, error);
+         runner_->stream_generate(model, prompt, options_json, on_chunk, error, chat);
 }
 
 std::optional<std::string> LocalRunnerClient::generate_title(

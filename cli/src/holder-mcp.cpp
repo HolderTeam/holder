@@ -1,3 +1,5 @@
+#include "commands/Common.h"
+
 #include <utility>
 
 #include <boost/asio.hpp>
@@ -344,14 +346,15 @@ int run(tcp::endpoint endpoint, std::string token) {
 } // namespace
 
 int main(int argc, char** argv) {
-  constexpr auto usage = "Usage: holder-mcp --port <port> [--bind <loopback-address>]\n"
-                         "Set HOLDER_MCP_TOKEN to the selected daemon's MCP token.\n";
+  constexpr auto usage = "Usage: holder-mcp [--port <port> [--bind <loopback-address>]]\n"
+                         "With no options, connect to the local read-only daemon.\n"
+                         "For an explicit port, set HOLDER_MCP_TOKEN.\n";
   if (argc == 2 && std::string_view(argv[1]) == "--help") {
     std::cerr << usage;
     return 0;
   }
   unsigned short port = 0;
-  std::string_view address = "127.0.0.1";
+  std::string address = "127.0.0.1";
   for (int index = 1; index < argc; ++index) {
     const std::string_view flag = argv[index];
     if (flag == "--port" && index + 1 < argc) {
@@ -365,10 +368,29 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
+  const auto* token = std::getenv("HOLDER_MCP_TOKEN");
+  std::string credential = token ? token : "";
+  // Never send the daemon credential to a caller-supplied address or port, or silently
+  // exchange a delegated token for owner access.
+  if (argc == 1 && !token) {
+    try {
+      const auto local = holder::cli::read_secure_daemon_connection(
+          holder::core::Paths::resolve("holder")
+      );
+      if (!local.info.json.value("mcp_read_only", false) || local.port < 1 || local.port > 65535) {
+        std::cerr << "holder-mcp: default read-only MCP is unavailable.\n";
+        return 2;
+      }
+      address = local.bind;
+      port = static_cast<unsigned short>(local.port);
+      credential = local.token;
+    } catch (const std::exception&) {
+      std::cerr << "holder-mcp: could not read the running daemon's local connection details.\n";
+      return 2;
+    }
+  }
   boost::system::error_code ec;
   const auto bind = asio::ip::make_address(address, ec);
-  const auto* token = std::getenv("HOLDER_MCP_TOKEN");
-  const std::string_view credential = token ? token : "";
   constexpr auto safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
   if (port == 0 || ec || !bind.is_loopback() || credential.size() < 32 || credential.size() > 128 ||
       credential.find_first_not_of(safe) != std::string_view::npos) {
@@ -379,5 +401,5 @@ int main(int argc, char** argv) {
   _setmode(_fileno(stdin), _O_BINARY);
   _setmode(_fileno(stdout), _O_BINARY);
 #endif
-  return run({bind, port}, std::string(credential));
+  return run({bind, port}, std::move(credential));
 }

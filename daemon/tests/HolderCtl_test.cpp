@@ -4899,6 +4899,13 @@ TEST_CASE("holderctl ai run streams explicit cloud runs", "[holderctl][ai-run]")
   int status = 0;
 
   SECTION("Plan output spans HTTP chunks and SSE lines") {}
+  SECTION("A project run reports lookups separately from answer text") {
+    option = " --project lighthouse";
+    terminal =
+        "event: progress\ndata: {\"run_id\":\"run\",\"message\":\"Listed recent cards\"}\n\n" +
+        terminal;
+    expected_error = "Listed recent cards";
+  }
   SECTION("An explicit API-key run needs only the streaming request") { auth = "api_key"; }
   SECTION("JSON mode emits run events with opaque IDs") {
     option = " --json";
@@ -5006,5 +5013,9 @@ TEST_CASE("holderctl ai run streams explicit cloud runs", "[holderctl][ai-run]")
     CHECK(body.at("cloud_auth") == auth);
     CHECK(body.at("model") == "sample");
     CHECK(body.at("prompt") == "Say hello");
+    if (option == " --project lighthouse")
+      CHECK(body.at("project_id") == "lighthouse");
+    else
+      CHECK_FALSE(body.contains("project_id"));
   }
 }

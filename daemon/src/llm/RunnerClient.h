@@ -38,7 +38,8 @@ class RunnerClient {
       const std::string& prompt,
       const std::string& options_json,
       const std::function<void(const std::string&)>& on_chunk,
-      std::string* error
+      std::string* error,
+      ChatTurn* chat = nullptr
   ) = 0;
 };
 

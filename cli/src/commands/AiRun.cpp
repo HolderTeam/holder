@@ -14,7 +14,7 @@ using Json = nlohmann::json;
 using namespace std::chrono_literals;
 
 constexpr auto usage = "Usage: holderctl ai run --provider <provider> --auth <plan|api_key> "
-                       "[--model <model>] [--json] [--] <prompt>";
+                       "[--model <model>] [--project <id>] [--json] [--] <prompt>";
 constexpr std::size_t max_event_bytes = 8 * 1024 * 1024;
 
 void append_bounded(std::string& target, std::string_view text) {
@@ -76,6 +76,9 @@ class RunOutput {
       Json frame = {{"event", event_.empty() ? "message" : event_}, {"data", data}};
       if (!id_.empty()) frame["id"] = id_;
       std::cout << frame.dump() << '\n' << std::flush;
+    } else if (event_ == "progress" && !data.contains("provider") && !data.contains("model")) {
+      const auto message = json_string(data, "message");
+      if (!message.empty()) std::cerr << message << '\n';
     } else if (event_ == "chunk") {
       std::cout << json_string(data, "delta") << std::flush;
     }
@@ -153,7 +156,9 @@ void require_plan_support(const DaemonConnection& connection, const std::string&
 int command_ai_run(const holder::core::Paths& paths, int argc, char* argv[]) {
   if (argc == 4 && std::string_view(argv[3]) == "--help") {
     std::cout << usage
-              << "\nStream answer text to stdout. --json emits one JSON object per event.\n";
+              << "\nStream answer text to stdout. --json emits one JSON object per event.\n"
+                 "With --project the selected provider can receive relevant card contents from "
+                 "that project. Lookups are read-only and may use additional requests.\n";
     return 0;
   }
   Json input = Json::object();
@@ -170,9 +175,12 @@ int command_ai_run(const holder::core::Paths& paths, int argc, char* argv[]) {
       continue;
     }
     if (!positional_only && argument.starts_with('-')) {
-      if (argument != "--provider" && argument != "--auth" && argument != "--model")
+      if (argument != "--provider" && argument != "--auth" && argument != "--model" &&
+          argument != "--project")
         invalid_usage();
-      const auto key = argument == "--auth" ? std::string_view("cloud_auth") : argument.substr(2);
+      const auto key = argument == "--auth"      ? std::string_view("cloud_auth")
+                       : argument == "--project" ? std::string_view("project_id")
+                                                 : argument.substr(2);
       if (input.contains(key) || ++index >= argc) invalid_usage();
       const std::string_view value = argv[index];
       if (value.empty() || value.starts_with("--")) invalid_usage();

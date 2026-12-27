@@ -11,6 +11,7 @@
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "platform/Paths.h"
+#include "project/ProjectRepo.h"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -180,6 +181,35 @@ void add_audit_ids(json& ids, const json& source) {
   }
 }
 
+// The generated catalog puts project_id either on the arguments or on a request record.
+// The two attachment reads normally take their project only from the configured grant.
+std::string selected_project(holder::platform::Db& db, const json& tool, json& arguments) {
+  if (!arguments.is_object()) throw std::invalid_argument("Tool arguments must be an object.");
+  const auto& properties = tool.at("inputSchema").at("properties");
+  const auto asset = is_asset_tool(tool.at("name").get_ref<const std::string&>());
+  const json* fields = &arguments;
+  if (!asset && !properties.contains("project_id")) {
+    const auto request = properties.find("request");
+    if (request == properties.end() || !request->contains("properties") ||
+        !request->at("properties").contains("project_id"))
+      return {}; // A context-free tool.
+    if (!arguments.contains("request")) throw std::invalid_argument("request is required.");
+    fields = &arguments.at("request");
+  }
+  if (const auto id = fields->find("project_id"); id != fields->end()) {
+    if (!id->is_string() || id->get_ref<const std::string&>().empty() ||
+        id->get_ref<const std::string&>().find('\0') != std::string::npos)
+      throw std::invalid_argument("Invalid project_id.");
+    auto project = id->get<std::string>();
+    if (asset) arguments.erase("project_id");
+    return project;
+  }
+  const auto projects = holder::project::ProjectRepo(db).list();
+  if (projects.size() != 1)
+    throw std::invalid_argument("Specify project_id when more than one project is available.");
+  return projects.front().project_id;
+}
+
 json call_tool(
     const json& params,
     const json& tool,
@@ -218,6 +248,8 @@ json call_tool(
     core.projects_root = holder::core::default_projects_root();
     core.registry_path = paths.project_registry_path();
     auto arguments = params.value("arguments", json::object());
+    const auto project = access.select_project ? selected_project(db, tool, arguments)
+                                               : access.project_id;
     std::optional<Creation> creation;
     const auto receipt_fields = creation_receipt_fields(name);
     if (!receipt_fields.empty() && arguments.is_object() && arguments.contains("idempotency_key")) {
@@ -261,7 +293,7 @@ json call_tool(
                                           name,
                                           arguments,
                                           tool.at("inputSchema"),
-                                          access.project_id,
+                                          project,
                                           db,
                                           secret_store,
                                           git_ops,
@@ -271,10 +303,9 @@ json call_tool(
                                           core,
                                           name,
                                           arguments,
-                                          access.project_id,
-                                          [&access](std::string_view project_id) {
-                                            if (project_id != access.project_id)
-                                              throw ProjectDenied{};
+                                          project,
+                                          [&project](std::string_view project_id) {
+                                            if (project_id != project) throw ProjectDenied{};
                                           },
                                           access.allow_writes,
                                           access.full_project_access
@@ -422,6 +453,16 @@ GeneratedResponse handle(
       const auto& name = tool.at("name").get_ref<const std::string&>();
       if (permits_tool(access, name)) {
         auto entry = tool;
+        if (access.select_project) {
+          auto& properties = entry.at("inputSchema").at("properties");
+          if (is_asset_tool(name)) properties["project_id"] = {{"type", "string"}};
+          auto& fields = properties.contains("request") &&
+                                 properties["request"].contains("properties")
+                             ? properties["request"]["properties"]
+                             : properties;
+          if (fields.contains("project_id"))
+            fields["project_id"]["description"] = "Required unless there is only one project.";
+        }
         if (!access.full_project_access) {
           for (const auto field : full_project_arguments(name)) {
             entry.at("inputSchema").at("properties").erase(std::string(field));

@@ -16,6 +16,7 @@ struct ServerInfo {
   // Seconds of quiet after which the daemon stops itself (--idle-exit); 0 when it runs until it
   // is stopped. Lets a client tell a daemon meant to stay from one that will go.
   int idle_exit_seconds = 0;
+  bool mcp_read_only = false; // The stdio bridge may discover the default authenticated endpoint.
 };
 
 int current_pid();

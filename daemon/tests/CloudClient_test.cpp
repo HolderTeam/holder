@@ -721,3 +721,103 @@ TEST_CASE("CloudClient explains a failure in plain words", "[cloud_client]") {
     CHECK(holder::api::support::cloud_error_may_pass(info.error_code) == item.may_pass);
   }
 }
+
+TEST_CASE(
+    "API key providers return project tool results to the selected service",
+    "[cloud_client][project-lookups]"
+) {
+  using namespace holder::api::support;
+  using Json = nlohmann::json;
+  struct Exchange {
+    std::string kind;
+    std::string first;
+    std::string result_field;
+    std::string last;
+  };
+  const Exchange examples[] = {
+      {"generic_responses",
+       R"({"output":[{"type":"function_call","name":"list_cards","arguments":"{}","call_id":"call"}]})",
+       "function_call_output",
+       R"({"output_text":"Answer"})"},
+      {"generic_chat",
+       R"({"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call","function":{"name":"list_cards","arguments":"{}"}}]}}]})",
+       "tool_call_id",
+       R"({"choices":[{"message":{"content":"Answer"}}]})"},
+      {"mechatropic_messages",
+       R"({"stop_reason":"tool_use","content":[{"type":"tool_use","id":"call","name":"list_cards","input":{}}]})",
+       "tool_result",
+       R"({"content":[{"type":"text","text":"Answer"}]})"},
+      {"chocolatefactory_generative_language",
+       R"({"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"list_cards","args":{},"id":"call"},"thoughtSignature":"sig"}]}}]})",
+       "functionResponse",
+       R"({"candidates":[{"content":{"parts":[{"text":"Answer"}]}}]})"}
+  };
+  for (const auto& example : examples) {
+    CAPTURE(example.kind);
+    CloudProviderConfig provider{};
+    provider.kind = example.kind;
+    provider.auth_type = "bearer_header";
+    CloudModelConfig model{};
+    model.endpoint = "/fixture";
+    int requests = 0;
+    int calls = 0;
+    int charged = 0;
+    const holder::ai::AssistantTools tools{
+        Json::array(
+            {{{"type", "function"}, {"name", "list_cards"}, {"parameters", {{"type", "object"}}}}}
+        ),
+        "Read only",
+        [] {
+        },
+        [&](std::string_view name, const Json& arguments) {
+          CHECK(name == "list_cards");
+          CHECK(arguments == Json::object());
+          ++calls;
+          return R"([{"title":"Beacon"}])";
+        }
+    };
+    struct Cleanup {
+      ~Cleanup() { clear_cloud_transport_post_override_for_tests(); }
+    } cleanup;
+    set_cloud_transport_post_override_for_tests([&](const auto&,
+                                                    const auto&,
+                                                    const auto&,
+                                                    const std::string& body,
+                                                    int* status,
+                                                    std::string* reply,
+                                                    auto*) {
+      ++requests;
+      CHECK(body.find("Read only") != body.npos);
+      CHECK(body.find("list_cards") != body.npos);
+      if (requests == 2) {
+        CHECK(body.find(example.result_field) != body.npos);
+        CHECK(body.find("Beacon") != body.npos);
+        if (example.kind == "chocolatefactory_generative_language")
+          CHECK(body.find("thoughtSignature") != body.npos);
+      }
+      *status = 200;
+      *reply = requests == 1 ? example.first : example.last;
+      return true;
+    });
+    std::string error;
+    const auto answer = run_cloud_model(
+        provider,
+        model,
+        "test",
+        "Question",
+        &error,
+        nullptr,
+        &tools,
+        [&](long long sent, long long received, long long next) {
+          CHECK(sent > 0);
+          CHECK(received > 0);
+          CHECK(next > sent);
+          ++charged;
+        }
+    );
+    CHECK(answer == "Answer");
+    CHECK(requests == 2);
+    CHECK(calls == 1);
+    CHECK(charged == 1);
+  }
+}

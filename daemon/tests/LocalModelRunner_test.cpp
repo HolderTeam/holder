@@ -4,6 +4,7 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "llm/ChatTurn.h"
 #include "llm/LocalModelRunner.h"
 
 #include <boost/asio.hpp>
@@ -385,7 +386,7 @@ TEST_CASE("LocalModelRunner retry non-fake reads version and tags from HTTP", "[
           HttpResponseSpec{200, R"({"version":"test-v1"})"},
           HttpResponseSpec{
               200,
-              R"({"models":[{"name":"m1","digest":"d1","size":42,"modified_at":"now"}]})"
+              R"({"models":[{"name":"m1","digest":"d1","size":42,"modified_at":"now"},{"name":"remote:cloud"},{"name":"alias","remote_model":"remote"}]})"
           },
       }
   );
@@ -404,6 +405,41 @@ TEST_CASE("LocalModelRunner retry non-fake reads version and tags from HTTP", "[
   REQUIRE(status.models[0].name == "m1");
   REQUIRE(status.models[0].digest == "d1");
   REQUIRE(status.models[0].size == 42);
+}
+
+TEST_CASE("Local tool calls survive fragmented chat streams and stay on device", "[llm]") {
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(
+      port,
+      {
+          {200, R"({"capabilities":["tools"],"model_info":{"general.architecture":"local"}})"},
+          {.body =
+               R"({"message":{"thinking":"look","content":"","tool_calls":[{"function":{"name":"search_cards","arguments":{"q":"beacon"}}}]},"done":true})",
+           .late_bytes = 32},
+          // A model with remote metadata must not get the results, even if the name is unchanged.
+          {200, R"({"capabilities":["tools"],"model_info":{},"remote_model":"other"})"},
+      }
+  );
+  server.start();
+  EnvGuard fake_env("HOLDER_MODEL_RUNNER_FAKE", "0");
+  EnvGuard host_env("HOLDER_MODEL_RUNNER_HOST", "127.0.0.1");
+  EnvGuard port_env("HOLDER_MODEL_RUNNER_PORT", std::to_string(port));
+  holder::llm::LocalModelRunner runner;
+  holder::llm::ChatTurn chat;
+  chat.messages = nlohmann::json::array({{{"role", "system"}}, {{"role", "user"}}});
+  std::string output;
+  auto on_chunk = [&](const auto& text) {
+    output += text;
+  };
+  std::string err;
+  REQUIRE(runner.stream_generate("model", "prompt", "", on_chunk, &err, &chat));
+  REQUIRE(output.empty());
+  REQUIRE(chat.thinking == "look");
+  REQUIRE(chat.calls.size() == 1);
+  CHECK(chat.calls.at(0).at("function").at("arguments").at("q") == "beacon");
+  chat.messages.push_back({{"role", "tool"}, {"content", "private"}});
+  CHECK_FALSE(runner.stream_generate("model", "prompt", "", on_chunk, &err, &chat));
+  CHECK(err.find("no longer available") != std::string::npos);
 }
 
 TEST_CASE("LocalModelRunner stream_generate parses streamed response lines", "[llm]") {

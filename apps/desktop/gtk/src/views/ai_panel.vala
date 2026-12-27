@@ -17,6 +17,12 @@ public class AiPanel : Object {
     private Gtk.Box ai_nudges_section;
     private Gtk.Box ai_nudges_box;
     private Gtk.Button send_btn;
+    private Gtk.Label cloud_notice;
+    public bool cloud_notice_seen { get; set; default = false; }
+    private string? access_project;
+    private uint access_serial;
+    private bool cloud_allowed = true;
+    private bool updating_access;
     private AiConfigPanelView ai_config_panel;
     internal IntelligenceLanguagesView languages { get; private set; default = new IntelligenceLanguagesView(); }
     private Gtk.Stack page_stack;
@@ -33,7 +39,7 @@ public class AiPanel : Object {
     private string wanted_runner_id = "";
     private string wanted_model_name = "";
     private bool filling_run_targets = false;
-    private Gee.ArrayList<AiRunnerInfo> run_target_runners = new Gee.ArrayList<AiRunnerInfo>();
+    private Gee.ArrayList<AiRunnerInfo?> run_target_runners = new Gee.ArrayList<AiRunnerInfo?>();
 
     public Gtk.Widget widget { get; private set; }
 
@@ -61,6 +67,11 @@ public class AiPanel : Object {
         ai_config_panel.plan_models_changed.connect(update_plan_target);
         ai_config_panel.usable_keys_changed.connect(update_key_targets);
         widget = build_ui();
+        notify["cloud-notice-seen"].connect(apply_render_state);
+        ai_config_panel.block_cloud.toggled.connect(() => {
+            if (updating_access || access_project == null) return;
+            update_access.begin((!) access_project, !ai_config_panel.block_cloud.active);
+        });
         apply_render_state();
     }
 
@@ -77,11 +88,55 @@ public class AiPanel : Object {
         if (changed) {
             local_runners = null;
             key_targets.clear();
+            set_access_project(null);
         }
         languages.set_api_client(api as ILanguagePackApi);
     }
 
+    public void set_access_project(string? project_id) {
+        if (project_id == access_project) return;
+        access_project = project_id;
+        access_serial++;
+        var available = api_client is IAiProjectAccessApi && project_id != null;
+        ai_config_panel.block_cloud.visible = available;
+        cloud_allowed = !available;
+        if (available) update_access.begin((!) project_id, null);
+        apply_render_state();
+    }
+
+    private async void update_access(string project_id, bool? allow) {
+        var api = api_client as IAiProjectAccessApi;
+        if (api == null) return;
+        var serial = ++access_serial;
+        var block = ai_config_panel.block_cloud;
+        block.sensitive = false;
+        block.inconsistent = true;
+        cloud_allowed = false;
+        apply_render_state();
+        try {
+            if (allow != null) yield api.set_cloud_ai_allowed(project_id, (!) allow);
+            var allowed = yield api.cloud_ai_allowed(project_id);
+            if (serial != access_serial) return;
+            cloud_allowed = allowed;
+            updating_access = true;
+            block.active = !allowed;
+            block.inconsistent = false;
+            updating_access = false;
+            block.sensitive = true;
+        } catch (Error e) {
+            if (serial != access_serial) return;
+            error_reported(allow == null ? "Could not check cloud AI access"
+                                         : "Could not confirm the cloud AI setting",
+                           e.message + " Reopen Intelligence to check again.");
+        }
+        apply_render_state();
+    }
+
     public void refresh_config(string? project_id = null) {
+        if (project_id != null && project_id == access_project && ai_config_panel.block_cloud.visible)
+            update_access.begin((!) project_id, null);
+        else
+            set_access_project(project_id);
         ai_config_panel.refresh.begin(project_id);
     }
 
@@ -130,14 +185,8 @@ public class AiPanel : Object {
     }
 
     public string? get_selected_runner_id() {
-        if (run_target_runners.size == 0) {
-            return null;
-        }
-        var selected = ai_runner_dropdown.get_selected();
-        if (selected == Gtk.INVALID_LIST_POSITION || selected >= run_target_runners.size) {
-            return run_target_runners[0].runner_id; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: a GtkDropDown cannot be unselected while it has items
-        }
-        return run_target_runners[(int) selected].runner_id;
+        var runner = selected_run_target_runner();
+        return runner == null ? null : runner.runner_id;
     }
 
     public string? get_selected_model_name() {
@@ -276,9 +325,16 @@ public class AiPanel : Object {
         prompt_scroll.set_child(ai_prompt_view);
         assistant.append(with_hint(prompt_scroll, ai_prompt_view, "Ask something…"));
 
+        cloud_notice = new Gtk.Label("") { wrap = true, xalign = 0.0f };
+        cloud_notice.add_css_class("dim-label");
+        assistant.append(cloud_notice);
+
         var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         send_btn = new Gtk.Button.with_label("Send");
         send_btn.clicked.connect(() => {
+            if (!run_target_ready()) return;
+            if (AiRunTarget.is_cloud(wanted_runner_id) && get_prompt_text().strip() != "")
+                cloud_notice_seen = true;
             send_requested();
         });
         var new_thread_btn = new Gtk.Button.with_label("New Thread");
@@ -331,6 +387,16 @@ public class AiPanel : Object {
     private void apply_render_state() {
         ai_assistant_thread_label.set_text(render_state.thread_title);
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
+        var selected = selected_run_target_runner();
+        var cloud = selected != null && AiRunTarget.is_cloud(selected.runner_id);
+        cloud_notice.visible = cloud && (!cloud_allowed || !cloud_notice_seen);
+        if (cloud_notice.visible && selected != null) {
+            cloud_notice.label = !cloud_allowed
+                ? "Cloud AI is unavailable for this project. Check Config or choose a local model."
+                : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
+                   + "The assistant may search this project and send relevant card contents to the provider. "
+                   + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
+        }
         var ready = run_target_ready();
         send_btn.set_sensitive(render_state.send_enabled && ready);
         send_btn.set_tooltip_text(ready ? null : unavailable_reason());
@@ -341,12 +407,15 @@ public class AiPanel : Object {
     private bool run_target_ready() {
         var selected = selected_run_target_runner();
         if (AiRunTarget.is_cloud(wanted_runner_id)) {
-            return selected != null && selected.runner_id == wanted_runner_id && selected.runtime.available;
+            return cloud_allowed && selected != null && selected.runner_id == wanted_runner_id && selected.runtime.available;
         }
-        return selected == null || AiRunTarget.api_key_provider(selected.runner_id) == null;
+        if (selected == null) return run_target_runners.is_empty;
+        return !AiRunTarget.is_cloud(selected.runner_id);
     }
 
     private string unavailable_reason() {
+        if (selected_run_target_runner() == null) return "Choose an assistant before sending.";
+        if (!cloud_allowed) return "Check cloud AI access for this project in Config.";
         if (wanted_runner_id == AiRunTarget.CHATGPT_PLAN) {
             return "Your ChatGPT subscription is not available. Check it in Config, or choose another runner.";
         }
@@ -400,6 +469,11 @@ public class AiPanel : Object {
             ai_runner_options.remove(ai_runner_options.get_n_items() - 1);
         }
 
+        // Gtk.DropDown automatically selects its first item, even when there is just one.
+        if (runners.size > 0 && AiRunTarget.is_cloud(runners[0].runner_id)) {
+            run_target_runners.add(null);
+            ai_runner_options.append("Choose an assistant…");
+        }
         foreach (var runner in runners) {
             run_target_runners.add(runner);
             var label = runner.name;
@@ -411,7 +485,7 @@ public class AiPanel : Object {
 
         uint selected_runner_index = 0;
         for (int i = 0; i < run_target_runners.size; i++) {
-            if (run_target_runners[i].runner_id == wanted_runner_id) {
+            if (run_target_runners[i] != null && run_target_runners[i].runner_id == wanted_runner_id) {
                 selected_runner_index = (uint) i;
                 break;
             }
@@ -456,7 +530,7 @@ public class AiPanel : Object {
         }
         var selected = ai_runner_dropdown.get_selected();
         if (selected == Gtk.INVALID_LIST_POSITION || selected >= run_target_runners.size) {
-            return run_target_runners[0]; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: a GtkDropDown cannot be unselected while it has items
+            return null;
         }
         return run_target_runners[(int) selected];
     }

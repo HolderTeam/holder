@@ -653,7 +653,20 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
     assert(panel.get_selected_model_name() == null);
 }
 
-private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi {
+private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
+                                  HolderLinux.IAiProjectAccessApi {
+    public string? blocked_project = null;
+    public bool fail_access = false;
+
+    public async bool cloud_ai_allowed(string project_id) throws Error {
+        return project_id != blocked_project;
+    }
+
+    public async void set_cloud_ai_allowed(string project_id, bool allowed) throws Error {
+        if (fail_access) throw new IOError.FAILED("offline");
+        blocked_project = allowed ? null : project_id;
+    }
+
     public bool connected = true;
     public bool fail_models = false;
 
@@ -692,6 +705,63 @@ private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProvider
                                                                               string account) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
+}
+
+private void test_cloud_notice_and_project_block() {
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "", ""
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.refresh_config("work");
+    panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
+    settle();
+    var send = (!) find_button_with_label(panel.widget, "Send");
+    var runner = panel_dropdown(panel, 0);
+    assert(panel.get_selected_runner_id() == null && !send.sensitive);
+    runner.set_selected(1);
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN && send.sensitive);
+    panel.render_status(capabilities(), status(), two_runners());
+    var label = (!) find_label_with_prefix(panel.widget, "Block cloud AI for this project");
+    var block = (Gtk.CheckButton) label.get_parent();
+    var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
+    assert(notice.visible && notice.label.contains("relevant card contents"));
+    assert(!panel.cloud_notice_seen && !block.active && send.sensitive);
+    int sends = 0;
+    panel.send_requested.connect(() => { sends++; });
+    panel_prompt_view(panel).buffer.text = "Find my notes";
+    send.clicked();
+    assert(panel.cloud_notice_seen && !notice.visible && sends == 1);
+
+    block.active = true;
+    settle();
+    assert(api.blocked_project == "work" && !send.sensitive);
+    assert(notice.visible && notice.label.contains("unavailable"));
+    send.clicked();
+    assert(sends == 1);
+    runner.set_selected(0);
+    assert(send.sensitive && !notice.visible);
+    runner.set_selected(2);
+    panel.set_access_project("home");
+    settle();
+    assert(!block.active && send.sensitive && !notice.visible);
+    panel.set_access_project("work");
+    settle();
+    assert(block.active && !send.sensitive);
+    block.active = false;
+    settle();
+    assert(api.blocked_project == null && send.sensitive && !notice.visible);
+
+    api.fail_access = true;
+    block.active = true;
+    settle();
+    assert(block.inconsistent && !block.sensitive && !send.sensitive);
+    api.fail_access = false;
+    panel.refresh_config("work");
+    settle();
+    assert(!block.inconsistent && !block.active && block.sensitive && send.sensitive);
 }
 
 private void test_a_connected_chatgpt_plan_is_a_run_target() {
@@ -1410,6 +1480,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
     Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
     Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
+    Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);

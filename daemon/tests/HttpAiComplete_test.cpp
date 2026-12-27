@@ -79,6 +79,11 @@ class ServerThreadGuard {
 
 namespace {
 
+void seed_context_card(holder::platform::Db& db) {
+  db.exec("INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at) "
+          "VALUES('card-1', 'proj-1', 'Card', 'cards/ca/rd/card-1.md', 1, 1);");
+}
+
 void seed_provider_credential(
     holder::platform::Db& db,
     holder::privacy::SecretStore& secret_store,
@@ -159,6 +164,7 @@ TEST_CASE(
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
 
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;
@@ -265,6 +271,7 @@ TEST_CASE(
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;
@@ -1486,6 +1493,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records below_threshold reason", "[ht
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;
@@ -1865,6 +1873,7 @@ TEST_CASE("AiRunPostRoute cloud path records attempt rejection reasons on failed
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   const long long now = holder::api::support::now_epoch_seconds();
@@ -2042,6 +2051,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records min_interval_not_elapsed reas
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
   holder::api::support::ThreadCompactionState state;
   state.thread_id = "thread-1";
@@ -2171,6 +2181,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records min_delta_not_met reason", "[
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   holder::api::support::ThreadCompactionState state;
@@ -2300,6 +2311,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records cooldown_active reason", "[ht
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   db.exec("INSERT INTO ai_cloud_model_cooldowns(provider, model_id, failure_count, cooldown_until, "
@@ -2439,6 +2451,7 @@ TEST_CASE(
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
   holder::api::support::ThreadCompactionState prior_state;
   prior_state.thread_id = "thread-1";
@@ -2574,6 +2587,7 @@ TEST_CASE("AiRunPostRoute cloud compaction summary refresh rejects rpm limit", "
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
   const auto now = holder::api::support::now_epoch_seconds();
   holder::api::support::record_cloud_usage_event(
@@ -3326,6 +3340,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records quality_guard_failed reason",
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;
@@ -3457,6 +3472,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records failed summary refresh cooldo
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;
@@ -3603,6 +3619,7 @@ TEST_CASE("AiRunPostRoute keeps a reply that was cut short and says so", "[http]
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;
@@ -3758,6 +3775,7 @@ TEST_CASE("AiRunPostRoute ends a run whose summary finds the account empty", "[h
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ai/AssistantTools.h"
 #include "api/support/CloudConfig.h"
 
 #include <functional>
@@ -21,6 +22,7 @@ struct CloudResponseParse {
 
 // What a cloud call reports besides its text.
 struct CloudCallInfo {
+  long long input_tokens = 0;
   std::string cut_short; // As in CloudResponseParse.
   std::string error_code;
 };
@@ -59,7 +61,9 @@ std::optional<std::string> run_cloud_model(
     const std::string& api_key,
     const std::string& prompt_with_context,
     std::string* error, // A sentence for the person who sent the prompt.
-    CloudCallInfo* info = nullptr
+    CloudCallInfo* info = nullptr,
+    const holder::ai::AssistantTools* tools = nullptr,
+    const std::function<void(long long, long long, long long)>& check_continuation = {}
 );
 // Whether the service refused the key or its account, so that no model of it would answer.
 bool cloud_error_is_for_account(const std::string& error_code);

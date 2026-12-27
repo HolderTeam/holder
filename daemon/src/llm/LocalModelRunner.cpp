@@ -1,5 +1,6 @@
 #include "llm/LocalModelRunner.h"
 #include "core/ActivityTracker.h"
+#include "llm/ChatTurn.h"
 
 #include <curl/curl.h>
 #include <spdlog/spdlog.h>
@@ -63,8 +64,12 @@ int stop_title_request(void* client, curl_off_t, curl_off_t, curl_off_t, curl_of
   return static_cast<const std::atomic<bool>*>(client)->load() ? 1 : 0;
 }
 
+bool cloud_model(std::string_view name) {
+  return name.ends_with(":cloud") || name.ends_with("-cloud");
+}
+
 bool can_generate_title(std::string_view name) {
-  if (name.empty()) return false;
+  if (name.empty() || cloud_model(name)) return false;
   if (const auto slash = name.rfind('/'); slash != std::string_view::npos)
     name.remove_prefix(slash + 1);
   auto family = std::string(name.substr(0, name.find(':')));
@@ -298,10 +303,11 @@ void LocalModelRunner::maybe_complete_fake_pulls_locked() const {
   }
 }
 
-bool LocalModelRunner::http_get_json(
+bool LocalModelRunner::http_json(
     const std::string& target,
     std::string* out,
-    std::string* error
+    std::string* error,
+    const std::string& post
 ) {
   namespace http = boost::beast::http;
   using tcp = boost::asio::ip::tcp;
@@ -315,7 +321,16 @@ bool LocalModelRunner::http_get_json(
     stream.expires_after(std::chrono::seconds(2));
     stream.connect(endpoints);
 
-    http::request<http::empty_body> req{http::verb::get, target, 11};
+    http::request<http::string_body> req{
+        post.empty() ? http::verb::get : http::verb::post,
+        target,
+        11
+    };
+    if (!post.empty()) {
+      req.set(http::field::content_type, "application/json");
+      req.body() = post;
+      req.prepare_payload();
+    }
     req.set(http::field::host, host_);
     req.set(http::field::user_agent, "holder/model-runner");
 
@@ -431,12 +446,31 @@ std::optional<std::string> LocalModelRunner::generate_title(
   return parsed["response"].get<std::string>();
 }
 
+bool LocalModelRunner::supports_local_tools(const std::string& model) {
+  // A manual server or a cloud model behind Ollama must never receive local project lookups.
+  boost::system::error_code ec;
+  const auto address = boost::asio::ip::make_address(host_, ec);
+  if (ec || !address.is_loopback()) return false;
+  std::string details;
+  if (!http_json("/api/show", &details, nullptr, nlohmann::json{{"model", model}}.dump()))
+    return false;
+  const auto info = nlohmann::json::parse(details, nullptr, false);
+  if (info.contains("remote_model") || info.contains("remote_host"))
+    throw std::runtime_error("The local model is no longer available on this device.");
+  if (!info.contains("capabilities") || !info.contains("model_info") ||
+      !info.at("model_info").is_object() || info.at("model_info").empty())
+    return false;
+  const auto& caps = info.at("capabilities");
+  return caps.is_array() && std::find(caps.begin(), caps.end(), "tools") != caps.end();
+}
+
 bool LocalModelRunner::stream_generate(
     const std::string& model,
     const std::string& prompt,
     const std::string& options_json,
     const std::function<void(const std::string&)>& on_chunk,
-    std::string* error
+    std::string* error,
+    ChatTurn* chat
 ) {
   StreamGenerateOverride override_fn;
   {
@@ -458,6 +492,14 @@ bool LocalModelRunner::stream_generate(
   using tcp = boost::asio::ip::tcp;
 
   try {
+    if (cloud_model(model)) throw std::runtime_error("Choose an installed local model.");
+    if (chat && !supports_local_tools(model)) {
+      if (chat->messages.size() > 2) {
+        if (error) *error = "The local model is no longer available for project lookups.";
+        return false;
+      }
+      chat = nullptr;
+    }
     boost::asio::io_context ioc;
     tcp::resolver resolver(ioc);
     auto endpoints = resolver.resolve(host_, port_);
@@ -468,13 +510,22 @@ bool LocalModelRunner::stream_generate(
 
     nlohmann::json body;
     body["model"] = model;
-    body["prompt"] = prompt;
+    if (chat) {
+      body["messages"] = chat->messages;
+      body["tools"] = chat->tools;
+    } else {
+      body["prompt"] = prompt;
+    }
     body["stream"] = true;
     if (!options_json.empty()) {
       body["options"] = nlohmann::json::parse(options_json);
     }
 
-    http::request<http::string_body> req{http::verb::post, "/api/generate", 11};
+    http::request<http::string_body> req{
+        http::verb::post,
+        chat ? "/api/chat" : "/api/generate",
+        11
+    };
     req.set(http::field::host, host_);
     req.set(http::field::user_agent, "holder/model-runner");
     req.set(http::field::content_type, "application/json");
@@ -485,7 +536,7 @@ bool LocalModelRunner::stream_generate(
 
     boost::beast::flat_buffer buffer;
     http::response_parser<http::string_body> parser;
-    parser.body_limit((std::numeric_limits<std::uint64_t>::max)());
+    parser.body_limit(chat ? 32 * 1024 * 1024 : (std::numeric_limits<std::uint64_t>::max)());
     http::read_header(stream, buffer, parser);
     const auto header = parser.get();
     if (header.result() != http::status::ok) {
@@ -497,6 +548,7 @@ bool LocalModelRunner::stream_generate(
 
     parser.get().body().clear();
     boost::system::error_code ec;
+    std::string chunk;
     // Non-deterministic transport parser edge states; exercised in integration/system tests.
     // LCOV_EXCL_START
     while (!parser.is_done()) {
@@ -511,11 +563,12 @@ bool LocalModelRunner::stream_generate(
         throw boost::system::system_error(ec);
       }
 
-      std::string chunk = parser.get().body();
+      chunk += parser.get().body();
       parser.get().body().clear();
       size_t start = 0;
       while (start < chunk.size()) {
         const auto end = chunk.find('\n', start);
+        if (end == std::string::npos && !parser.is_done()) break;
         const auto line = (end == std::string::npos) ? chunk.substr(start)
                                                      : chunk.substr(start, end - start);
         start = (end == std::string::npos) ? chunk.size() : end + 1;
@@ -523,7 +576,17 @@ bool LocalModelRunner::stream_generate(
         if (trimmed.empty()) continue;
         try {
           const auto payload = nlohmann::json::parse(trimmed);
-          if (payload.contains("response")) {
+          if (chat) {
+            if (payload.contains("error")) throw std::runtime_error("The local model failed.");
+            const auto& message = payload.at("message");
+            const auto text = message.value("content", "");
+            if (!text.empty()) on_chunk(text);
+            chat->thinking += message.value("thinking", "");
+            if (message.contains("tool_calls")) {
+              for (const auto& call : message.at("tool_calls"))
+                chat->calls.push_back(call);
+            }
+          } else if (payload.contains("response")) {
             const auto text = payload["response"].get<std::string>();
             if (!text.empty()) on_chunk(text);
           }
@@ -534,11 +597,14 @@ bool LocalModelRunner::stream_generate(
             return true;
           }
         } catch (const std::exception& ex) {
+          if (chat) throw;
           (void)ex;
           // ignore malformed lines
         }
       }
+      chunk.erase(0, start);
     }
+    if (chat) throw std::runtime_error("The local assistant stream ended early.");
     // LCOV_EXCL_STOP
 
     boost::system::error_code shutdown_ec;
@@ -602,13 +668,13 @@ void LocalModelRunner::probe(bool allow_spawn) {
   std::string version_body;
   bool spawned = false;
 
-  if (!http_get_json("/api/version", &version_body, &err)) {
+  if (!http_json("/api/version", &version_body, &err)) {
     if (allow_spawn && allow_spawn_ && try_spawn(&err)) {
       spawned = true;
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
       version_body.clear();
       err.clear();
-      if (!http_get_json("/api/version", &version_body, &err)) {
+      if (!http_json("/api/version", &version_body, &err)) {
         next.available = false;
         next.error = err.empty() ? "model runner not reachable" : err;
       }
@@ -630,13 +696,18 @@ void LocalModelRunner::probe(bool allow_spawn) {
   }
 
   std::string tags_body;
-  if (http_get_json("/api/tags", &tags_body, &err)) {
+  if (http_json("/api/tags", &tags_body, &err)) {
     try {
       auto json = nlohmann::json::parse(tags_body);
       if (json.contains("models") && json["models"].is_array()) {
         for (const auto& model : json["models"]) {
           LocalModel item;
           if (model.contains("name")) item.name = model["name"].get<std::string>();
+          // A cloud model can be listed by a loopback Ollama server. Never route a
+          // prompt or an automatic title to it as if it ran on this device.
+          if (cloud_model(item.name) || model.contains("remote_model") ||
+              model.contains("remote_host"))
+            continue;
           if (model.contains("digest")) item.digest = model["digest"].get<std::string>();
           if (model.contains("size")) item.size = model["size"].get<long long>();
           if (model.contains("modified_at"))

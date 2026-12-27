@@ -472,6 +472,7 @@ add_executable(holderd
   src/api/McpAssets.cpp
   src/api/McpCreation.cpp
   src/api/McpEndpoint.cpp
+  src/api/ProjectLookups.cpp
   src/api/GeneratedRoutes.cpp
   src/api/Health.cpp
   src/api/LocationRead.cpp
@@ -817,7 +818,13 @@ if(WIN32)
   target_link_libraries(holderctl PRIVATE Shell32)
 endif()
 
-add_executable(holder-mcp ${HOLDER_CLI_DIR}/src/holder-mcp.cpp)
+add_executable(holder-mcp
+  ${HOLDER_CLI_DIR}/src/holder-mcp.cpp
+  ${HOLDER_CLI_DIR}/src/commands/Common.cpp
+  ${HOLDER_COMMON_DIR}/src/platform/BaseDir.cpp
+  ${HOLDER_COMMON_DIR}/src/platform/Paths.cpp
+)
+target_include_directories(holder-mcp PRIVATE ${HOLDER_CLI_DIR}/src ${HOLDER_COMMON_DIR}/src)
 target_link_libraries(holder-mcp PRIVATE Boost::headers Threads::Threads nlohmann_json::nlohmann_json)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(holder-mcp PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
@@ -826,7 +833,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   endif()
 endif()
 if(WIN32)
-  target_link_libraries(holder-mcp PRIVATE ws2_32)
+  target_link_libraries(holder-mcp PRIVATE ws2_32 Shell32)
 endif()
 
 # ----------------------------

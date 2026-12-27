@@ -72,7 +72,8 @@ class SessionManager {
       const std::string& access_token,
       const std::string& model,
       const std::string& prompt,
-      const PlanClient::TextDelta& on_delta
+      const PlanClient::TextDelta& on_delta,
+      const holder::ai::AssistantTools* tools = nullptr
   );
   void stop_plan_requests() { stopping_.store(true); }
 
