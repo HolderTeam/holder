@@ -75,7 +75,8 @@ TEST_CASE("Git gives up on a server that never answers", "[git][network]") {
   SECTION("in the TLS handshake") { scheme = "https"; }
   int major = 0, minor = 0, revision = 0;
   git_libgit2_version(&major, &minor, &revision);
-  if (major > 1 || minor >= 8) { // Older ones have no limit over SSH.
+  // Older ones wait without end over SSH.
+  if (std::tuple(major, minor, revision) >= std::tuple(1, 9, 3)) {
     SECTION("over SSH") { scheme = "ssh"; }
   }
   const auto url = server->url(scheme);
