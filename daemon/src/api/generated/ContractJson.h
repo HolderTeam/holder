@@ -1388,6 +1388,25 @@ template <> struct codec<holder::contract::RecoverySnapshotRestorePrivacyMode> {
   }
 };
 
+template <> struct codec<holder::contract::RecoveryTokenExportRequestPurpose> {
+  static json encode(holder::contract::RecoveryTokenExportRequestPurpose value) {
+    switch (value) {
+    case holder::contract::RecoveryTokenExportRequestPurpose::Share:
+      return "share";
+    case holder::contract::RecoveryTokenExportRequestPurpose::Recover:
+      return "recover";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::RecoveryTokenExportRequestPurpose decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "share") return holder::contract::RecoveryTokenExportRequestPurpose::Share;
+    if (text == "recover") return holder::contract::RecoveryTokenExportRequestPurpose::Recover;
+    throw std::invalid_argument("must be one of share, recover");
+  }
+};
+
 template <> struct codec<holder::contract::ConflictCopyLinkTargetTargetType> {
   static json encode(holder::contract::ConflictCopyLinkTargetTargetType value) {
     switch (value) {
@@ -5833,6 +5852,8 @@ inline json codec<holder::contract::Project>::encode(const holder::contract::Pro
                                  : json(nullptr);
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["updated_at"] = codec<long long>::encode(value.updated_at);
+  result["is_home"] = codec<bool>::encode(value.is_home);
+  result["can_be_shared"] = codec<bool>::encode(value.can_be_shared);
   return result;
 }
 inline holder::contract::Project codec<holder::contract::Project>::decode(const json& value) {
@@ -5840,7 +5861,8 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "project_id" && it.key() != "name" && it.key() != "root_path" &&
         it.key() != "git_remote_url" && it.key() != "git_provider" && it.key() != "privacy_mode" &&
-        it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at")
+        it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at" &&
+        it.key() != "is_home" && it.key() != "can_be_shared")
       throw std::invalid_argument("Project has no field " + it.key());
   holder::contract::Project out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -5927,6 +5949,18 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
   }
+  if (value.contains("is_home") && !value.at("is_home").is_null()) {
+    const auto& item = value.at("is_home");
+    out.is_home = decode_field<bool>(item, "is_home");
+  } else {
+    throw std::invalid_argument("is_home is required and must not be null");
+  }
+  if (value.contains("can_be_shared") && !value.at("can_be_shared").is_null()) {
+    const auto& item = value.at("can_be_shared");
+    out.can_be_shared = decode_field<bool>(item, "can_be_shared");
+  } else {
+    throw std::invalid_argument("can_be_shared is required and must not be null");
+  }
   return out;
 }
 
@@ -5970,6 +6004,8 @@ inline json codec<holder::contract::ProjectListItem>::encode(
                                  : json(nullptr);
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["updated_at"] = codec<long long>::encode(value.updated_at);
+  result["is_home"] = codec<bool>::encode(value.is_home);
+  result["can_be_shared"] = codec<bool>::encode(value.can_be_shared);
   if (value.card_count) result["card_count"] = codec<std::int32_t>::encode(*value.card_count);
   if (value.root_card_count)
     result["root_card_count"] = codec<std::int32_t>::encode(*value.root_card_count);
@@ -5983,7 +6019,8 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     if (it.key() != "project_id" && it.key() != "name" && it.key() != "root_path" &&
         it.key() != "git_remote_url" && it.key() != "git_provider" && it.key() != "privacy_mode" &&
         it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at" &&
-        it.key() != "card_count" && it.key() != "root_card_count")
+        it.key() != "is_home" && it.key() != "can_be_shared" && it.key() != "card_count" &&
+        it.key() != "root_card_count")
       throw std::invalid_argument("ProjectListItem has no field " + it.key());
   holder::contract::ProjectListItem out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -6069,6 +6106,18 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  if (value.contains("is_home") && !value.at("is_home").is_null()) {
+    const auto& item = value.at("is_home");
+    out.is_home = decode_field<bool>(item, "is_home");
+  } else {
+    throw std::invalid_argument("is_home is required and must not be null");
+  }
+  if (value.contains("can_be_shared") && !value.at("can_be_shared").is_null()) {
+    const auto& item = value.at("can_be_shared");
+    out.can_be_shared = decode_field<bool>(item, "can_be_shared");
+  } else {
+    throw std::invalid_argument("can_be_shared is required and must not be null");
   }
   if (value.contains("card_count") && !value.at("card_count").is_null()) {
     const auto& item = value.at("card_count");
@@ -13455,6 +13504,9 @@ inline json codec<holder::contract::RecoveryTokenExportRequest>::encode(
 ) {
   json result = json::object();
   result["pin"] = codec<std::string>::encode(value.pin);
+  result["purpose"] = codec<holder::contract::RecoveryTokenExportRequestPurpose>::encode(
+      value.purpose
+  );
   return result;
 }
 inline holder::contract::RecoveryTokenExportRequest codec<
@@ -13462,7 +13514,7 @@ inline holder::contract::RecoveryTokenExportRequest codec<
   if (!value.is_object())
     throw std::invalid_argument("expected a RecoveryTokenExportRequest object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "pin")
+    if (it.key() != "pin" && it.key() != "purpose")
       throw std::invalid_argument("RecoveryTokenExportRequest has no field " + it.key());
   holder::contract::RecoveryTokenExportRequest out;
   if (value.contains("pin") && !value.at("pin").is_null()) {
@@ -13475,6 +13527,13 @@ inline holder::contract::RecoveryTokenExportRequest codec<
     );
   } else {
     throw std::invalid_argument("pin is required and must not be null");
+  }
+  if (value.contains("purpose") && !value.at("purpose").is_null()) {
+    const auto& item = value.at("purpose");
+    out.purpose =
+        decode_field<holder::contract::RecoveryTokenExportRequestPurpose>(item, "purpose");
+  } else if (value.contains("purpose")) {
+    throw std::invalid_argument("purpose must not be null");
   }
   return out;
 }

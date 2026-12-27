@@ -12,7 +12,7 @@ public class ApiParsersProjects { // LCOV_EXCL_LINE: declaration-only coverage a
             var item = data.get_object_element(i); // LCOV_EXCL_BR_LINE: invalid-type branch aborts in json-glib
             // A project's sync state is read on its own; see parse_project_sync_status.
             var sync = new ProjectSyncState();
-            out_list.add(new Project( // LCOV_EXCL_BR_LINE: allocator/ctor edge branch artifact
+            var project = new Project( // LCOV_EXCL_BR_LINE: allocator/ctor edge branch artifact
                 item.get_string_member("project_id"),
                 item.get_string_member("name"),
                 item.has_member("privacy_mode") ? item.get_string_member("privacy_mode") : "encrypted_git",
@@ -23,7 +23,10 @@ public class ApiParsersProjects { // LCOV_EXCL_LINE: declaration-only coverage a
                 sync,
                 item.has_member("card_count") ? (int) item.get_int_member("card_count") : 0,
                 item.has_member("root_card_count") ? (int) item.get_int_member("root_card_count") : 0
-            ));
+            );
+            project.is_home = item.has_member("is_home") && item.get_boolean_member("is_home");
+            project.can_be_shared = !item.has_member("can_be_shared") || item.get_boolean_member("can_be_shared");
+            out_list.add(project);
         }
         return out_list; // LCOV_EXCL_BR_LINE: return edge branch artifact
     }

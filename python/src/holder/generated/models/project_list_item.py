@@ -26,6 +26,11 @@ class ProjectListItem:
         project_key_id (None | str): The ID of an encrypted project's key; null for a plain project.
         created_at (int): When the project was made.
         updated_at (int): When the project's settings last changed.
+        is_home (bool): Whether this is this device's Home: the project that is private to one person. Its name doesn't
+            decide it. A
+            device may have none.
+        can_be_shared (bool): False for a Home, this device's or one that another device made: every way of sharing it
+            is refused.
         card_count (int | Unset): The project's live cards; present when asked for.
         root_card_count (int | Unset): The project's live root cards; present when asked for.
     """
@@ -39,6 +44,8 @@ class ProjectListItem:
     project_key_id: None | str
     created_at: int
     updated_at: int
+    is_home: bool
+    can_be_shared: bool
     card_count: int | Unset = UNSET
     root_card_count: int | Unset = UNSET
 
@@ -64,6 +71,10 @@ class ProjectListItem:
 
         updated_at = self.updated_at
 
+        is_home = self.is_home
+
+        can_be_shared = self.can_be_shared
+
         card_count = self.card_count
 
         root_card_count = self.root_card_count
@@ -81,6 +92,8 @@ class ProjectListItem:
                 "project_key_id": project_key_id,
                 "created_at": created_at,
                 "updated_at": updated_at,
+                "is_home": is_home,
+                "can_be_shared": can_be_shared,
             }
         )
         if card_count is not UNSET:
@@ -126,6 +139,10 @@ class ProjectListItem:
 
         updated_at = d.pop("updated_at")
 
+        is_home = d.pop("is_home")
+
+        can_be_shared = d.pop("can_be_shared")
+
         card_count = d.pop("card_count", UNSET)
 
         root_card_count = d.pop("root_card_count", UNSET)
@@ -140,6 +157,8 @@ class ProjectListItem:
             project_key_id=project_key_id,
             created_at=created_at,
             updated_at=updated_at,
+            is_home=is_home,
+            can_be_shared=can_be_shared,
             card_count=card_count,
             root_card_count=root_card_count,
         )

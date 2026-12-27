@@ -984,16 +984,30 @@ typedef struct holder_recovery_snapshot_restore {
   const char* commit_message; /* The message of the commit that adds the restored cards. */
 } holder_recovery_snapshot_restore;
 
-/* PIN used to wrap the project key. */
+/* Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its
+ * owner keeps, to open the project again on a device of their own. */
+typedef enum holder_recovery_token_export_request_purpose {
+  HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_DEFAULT = 0, /* share */
+  HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_SHARE = 1,
+  HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_RECOVER = 2,
+  HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_recovery_token_export_request_purpose;
+
+/* PIN used to wrap the project key, and who the file is for. */
 typedef struct holder_recovery_token_export_request {
   const char* pin; /* User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
                       for a plain project, whose file holds no key. */
+  holder_recovery_token_export_request_purpose
+      purpose; /* Share for a file someone else will open, which a Home never has: a Conflict.
+                  Recover for one its owner keeps, to open the project again on a device of their
+                  own. Zero for the default, share. */
 } holder_recovery_token_export_request;
 
 /* PIN and recovery key message to restore. */
 typedef struct holder_recovery_token_import_request {
-  const char* pin; /* User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
-                      for a plain project, whose file holds no key. */
+  const char* pin; /* PIN the key was wrapped with. Ignored, and may be empty, for a plain project,
+                      whose file holds no key. */
   const char* recovery_token; /* A Holder Message (.holder) of type recovery.key. */
 } holder_recovery_token_import_request;
 
@@ -2003,6 +2017,10 @@ typedef struct holder_project {
                                  be NULL. */
   int64_t created_at; /* When the project was made. */
   int64_t updated_at; /* When the project's settings last changed. */
+  bool is_home; /* Whether this is this device's Home: the project that is private to one person.
+                   Its name doesn't decide it. A device may have none. */
+  bool can_be_shared; /* False for a Home, this device's or one that another device made: every way
+                         of sharing it is refused. */
 } holder_project;
 
 /* What ensure_home_project did. */
@@ -2025,6 +2043,10 @@ typedef struct holder_project_list_item {
                                  be NULL. */
   int64_t created_at; /* When the project was made. */
   int64_t updated_at; /* When the project's settings last changed. */
+  bool is_home; /* Whether this is this device's Home: the project that is private to one person.
+                   Its name doesn't decide it. A device may have none. */
+  bool can_be_shared; /* False for a Home, this device's or one that another device made: every way
+                         of sharing it is refused. */
   const int32_t*
       card_count; /* The project's live cards; present when asked for. NULL when absent. */
   const int32_t* root_card_count; /* The project's live root cards; present when asked for. NULL
@@ -4443,12 +4465,17 @@ int holder_get_extraction_ocr(
     holder_error** out_error
 );
 
-/* Make Home, with its welcome card, on a device that has no project; otherwise do nothing.
- * Home is named HOME_PROJECT_NAME, is encrypted_git, and holds one card with WELCOME_CARD as its
- * content. The check and the making happen together, so calling this again, or from a second
- * context, never makes a second Home. Projects that already exist keep their privacy mode. The app
- * decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
- * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_REPOSITORY_LOCKED.
+/* Make Home, with its welcome card, on a device that has no project; otherwise make sure the device
+ * knows its Home. Home is named HOME_PROJECT_NAME, is encrypted_git, and holds one card with
+ * WELCOME_CARD as its content. The check and the making happen together, so calling this again, or
+ * from a second context, never makes a second Home. Projects that already exist keep their privacy
+ * mode. The app decides when to call it: the daemon calls it when it starts, and does not serve it
+ * over HTTP.
+ *
+ * On a device from before Homes were marked, the encrypted project called HOME_PROJECT_NAME becomes
+ * Home, unless somebody else could have it: it has synced, has other devices, or was opened from a
+ * file. Then it stays an ordinary project and the device has no Home yet. Errors:
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_ensure_home_project(
     holder_context* context,
@@ -4489,10 +4516,9 @@ typedef enum holder_list_projects_order {
  * name: Only projects whose name contains this text. May be NULL.
  * updated_after: Only projects last changed at or after this instant. May be NULL.
  * updated_before: Only projects last changed at or before this instant. May be NULL.
- * order: Omit for Home first, then the latest changed. The zero value is null.
- * limit: NULL for 100.
- * offset: How many of the ordered projects to skip.
- * include_card_counts: Include each project's counts of live cards.
+ * order: Omit for Home first, then the latest changed. Without a Home, a project of that name is
+ * first. The zero value is null. limit: NULL for 100. offset: How many of the ordered projects to
+ * skip. include_card_counts: Include each project's counts of live cards.
  */
 int holder_list_projects(
     holder_context* context,
@@ -4729,7 +4755,8 @@ int holder_restore_recovery_snapshot_file(
  * without any user or password in it. A plain project's token holds no key and needs no PIN: it
  * names the project and its Git remote, so another device with access to that remote can add the
  * project. A plain project without a remote is InvalidArgument, as is an encrypted project with an
- * empty PIN. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
  * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_export_project_recovery_token(

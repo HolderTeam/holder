@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.R
+import team.holder.android.contract.RecoveryTokenExportRequestPurpose
 import team.holder.android.shareFile
 import team.holder.android.ui.Output
 
@@ -79,7 +80,7 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
             exportedToken = null
             scope.launch {
                 try {
-                    exportedToken = withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(projectId, pin) }.recoveryToken
+                    exportedToken = withContext(Dispatchers.IO) { HolderNative.exportRecoveryToken(projectId, pin, RecoveryTokenExportRequestPurpose.RECOVER) }.recoveryToken
                     keyboard?.hide()
                 } catch (cancelled: CancellationException) {
                     throw cancelled

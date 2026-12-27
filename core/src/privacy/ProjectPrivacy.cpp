@@ -594,7 +594,8 @@ EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path) 
         "identities",
         "claims",
         "ai_messages",
-        "trash/ai_messages"}) {
+        "trash/ai_messages",
+        ".holder/home"}) {
     const auto protected_root = project_root / directory;
     if (!std::filesystem::exists(protected_root)) {
       continue;
@@ -662,7 +663,7 @@ void assert_encryption_index_paths_safe(
     if (!starts_with(rel_path, "cards/") && !starts_with(rel_path, "resources/") &&
         !starts_with(rel_path, "locations/") && !starts_with(rel_path, "identities/") &&
         !starts_with(rel_path, "claims/") && !starts_with(rel_path, "ai_messages/") &&
-        !starts_with(rel_path, "trash/ai_messages/")) {
+        !starts_with(rel_path, "trash/ai_messages/") && !starts_with(rel_path, ".holder/home/")) {
       continue;
     }
 

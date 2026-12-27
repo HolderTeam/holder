@@ -75,7 +75,7 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
             outcome, HolderLinux.GitHubSharingText.has_to_accept(outcome) ? invitation_id : 0);
     }
     public async string write_github_share_file(string project_id, string pin, int64 invitation_id) throws Error {
-        var exported = yield export_project_recovery_token(project_id, pin);
+        var exported = yield export_project_recovery_token(project_id, pin, "share");
         return exported.recovery_token + invitation_id.to_string();
     }
     public string join_outcome = "joined";
@@ -261,6 +261,30 @@ private void test_inviting_makes_a_file_to_send() {
     assert(f.says(f.share.widget, "Invited carol."));
     f.selection.set_selected(2);
     assert(!f.says(f.share.widget, "Invited carol."));
+    f.done();
+}
+
+private void test_home_is_not_shared() {
+    var f = new SharingFixture();
+    var home = SharingFixture.project("p1", "My things", "encrypted_git", "git@github.com:alice/notes.git");
+    home.can_be_shared = false;
+    f.projects.splice(0, 1, { home });
+    f.selection.set_selected(0);
+    f.share.set_tool_visible(true);
+    f.people.set_tool_visible(true);
+    f.expect(f.share.widget, "Home is private to you");
+    f.expect(f.people.widget, "Home is private to you");
+    assert(f.button(f.share.widget, "Share") == null);
+    assert(f.button(f.share.widget, "Save project file") == null);
+    assert(!f.share_offered());
+    f.share.share_project.send.begin();
+    av_settle();
+    foreach (var call in f.api.calls) assert(!call.has_prefix("invite"));
+    assert(f.api.last_export_pin == null || f.api.last_export_pin == "");
+
+    // Another project can be.
+    f.selection.set_selected(2);
+    assert(wait_for_condition(() => f.button(f.share.widget, "Share") != null));
     f.done();
 }
 
@@ -863,6 +887,7 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/join", test_opening_a_shared_project_only_asks_to_sign_in);
     av_add_test("/app_views/github_sharing/join-stopped", test_what_stops_someone_joining);
     av_add_test("/app_views/github_sharing/join-closed", test_closing_the_window_stops_joining);
+    av_add_test("/app_views/github_sharing/home", test_home_is_not_shared);
     av_add_test("/app_views/github_sharing/first-time", test_a_project_only_here_is_shared_in_one_go);
     av_add_test("/app_views/github_sharing/allow-holder", test_sharing_waits_for_holder_to_be_allowed);
     av_add_test("/app_views/github_sharing/never-empty", test_nobody_is_invited_to_an_empty_project);

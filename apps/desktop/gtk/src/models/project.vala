@@ -16,6 +16,9 @@ public class Project : Object {
     public int root_card_count { get; set; }
     public int64 created_at { get; construct; }
     public int64 updated_at { get; set; }
+    // This device's Home, whatever it is called. A Home, this one or another device's, is never shared.
+    public bool is_home { get; set; default = false; }
+    public bool can_be_shared { get; set; default = true; }
 
     public Project(string project_id,
                    string name,

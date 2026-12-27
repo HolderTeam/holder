@@ -16,12 +16,16 @@ from .models import NewProject, Project, ProjectCardActivity, ProjectListItem, P
 def register(contract: Contract) -> None:
     @contract.core_operation(errors=[KeyringUnavailable, RepositoryLocked])
     def ensure_home_project() -> HomeProject:
-        """Make Home, with its welcome card, on a device that has no project; otherwise do nothing.
+        """Make Home, with its welcome card, on a device that has no project; otherwise make sure the device knows its Home.
 
         Home is named HOME_PROJECT_NAME, is encrypted_git, and holds one card with WELCOME_CARD as its
         content. The check and the making happen together, so calling this again, or from a second
         context, never makes a second Home. Projects that already exist keep their privacy mode. The app
         decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
+
+        On a device from before Homes were marked, the encrypted project called HOME_PROJECT_NAME becomes Home, unless
+        somebody else could have it: it has synced, has other devices, or was opened from a file. Then it stays an
+        ordinary project and the device has no Home yet.
         """
 
     @contract.core_operation(errors=[RepositoryLocked])
@@ -44,7 +48,7 @@ def register(contract: Contract) -> None:
             description="Only projects last changed at or before this instant.")] = None,
         order: Annotated[Literal["updated_at_desc", "updated_at_asc", "created_at_desc", "created_at_asc", "name_desc",
                                  "name_asc"] | None, Query(
-            description="Omit for Home first, then the latest changed.")] = None,
+            description="Omit for Home first, then the latest changed. Without a Home, a project of that name is first.")] = None,
         limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
         offset: Annotated[Int32, Query(ge=0, description="How many of the ordered projects to skip.")] = 0,
         include_card_counts: Annotated[bool, Query(description="Include each project's counts of live cards.")] = False,

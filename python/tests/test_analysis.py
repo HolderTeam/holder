@@ -18,6 +18,8 @@ def records() -> ProjectRecords:
             "project_key_id": None,
             "created_at": 1,
             "updated_at": 2,
+            "is_home": False,
+            "can_be_shared": True,
         },
         "cards": [],
         "links": [],

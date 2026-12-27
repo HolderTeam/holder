@@ -3675,9 +3675,11 @@ paths:
           - enum: [updated_at_desc, updated_at_asc, created_at_desc, created_at_asc, name_desc, name_asc]
             type: string
           - {type: 'null'}
-          description: Omit for Home first, then the latest changed.
+          description: Omit for Home first, then the latest changed. Without a Home, a project of that
+            name is first.
           title: Order
-        description: Omit for Home first, then the latest changed.
+        description: Omit for Home first, then the latest changed. Without a Home, a project of that name
+          is first.
       - name: limit
         in: query
         required: false
@@ -6814,7 +6816,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: Not signed in to GitHub, or the project isn't on GitHub
+          description: Not signed in to GitHub, or the project isn't on GitHub, or it is a Home
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7060,7 +7062,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: Not signed in to GitHub, or the project isn't on GitHub
+          description: Not signed in to GitHub, or the project isn't on GitHub, or it is a Home
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -7845,7 +7847,8 @@ paths:
         device with access to that remote can add the project. A plain project without a remote is InvalidArgument,
         as
 
-        is an encrypted project with an empty PIN.'
+        is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise
+        it is a Conflict.'
       parameters:
       - name: project_id
         in: path
@@ -7878,8 +7881,11 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: An encrypted project's key is not on this device; the project's recovery token
-            restores it.
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose. An encrypted project''s key is not on this device; the project''s
+            recovery token restores it.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -14444,10 +14450,16 @@ components:
           title: Created At, description: When the project was made.}
         updated_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Updated At, description: When the project's settings last changed.}
+        is_home: {type: boolean, title: Is Home, description: 'Whether this is this device''s Home: the
+            project that is private to one person. Its name doesn''t decide it. A
+
+            device may have none.'}
+        can_be_shared: {type: boolean, title: Can Be Shared, description: 'False for a Home, this device''s
+            or one that another device made: every way of sharing it is refused.'}
       additionalProperties: false
       type: object
       required: [project_id, name, root_path, git_remote_url, git_provider, privacy_mode, project_key_id,
-        created_at, updated_at]
+        created_at, updated_at, is_home, can_be_shared]
       title: Project
       description: A project on this device.
     ProjectActivity:
@@ -14579,6 +14591,12 @@ components:
           title: Created At, description: When the project was made.}
         updated_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Updated At, description: When the project's settings last changed.}
+        is_home: {type: boolean, title: Is Home, description: 'Whether this is this device''s Home: the
+            project that is private to one person. Its name doesn''t decide it. A
+
+            device may have none.'}
+        can_be_shared: {type: boolean, title: Can Be Shared, description: 'False for a Home, this device''s
+            or one that another device made: every way of sharing it is refused.'}
         card_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Card
             Count, description: The project's live cards; present when asked for.}
         root_card_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Root
@@ -14586,7 +14604,7 @@ components:
       additionalProperties: false
       type: object
       required: [project_id, name, root_path, git_remote_url, git_provider, privacy_mode, project_key_id,
-        created_at, updated_at]
+        created_at, updated_at, is_home, can_be_shared]
       title: ProjectListItem
       description: A project in a listing.
     ProjectListItemListResponse:
@@ -14887,11 +14905,20 @@ components:
             Ignored, and may be empty, for a plain project, whose file holds
 
             no key.'}
+        purpose:
+          type: string
+          enum: [share, recover]
+          title: Purpose
+          description: 'Share for a file someone else will open, which a Home never has: a Conflict. Recover
+            for one its owner keeps, to
+
+            open the project again on a device of their own.'
+          default: share
       additionalProperties: false
       type: object
       required: [pin]
       title: RecoveryTokenExportRequest
-      description: PIN used to wrap the project key.
+      description: PIN used to wrap the project key, and who the file is for.
     RecoveryTokenGlobalImportResult:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project whose key was restored.}
@@ -14933,10 +14960,8 @@ components:
       title: RecoveryTokenGlobalImportResultResponse
     RecoveryTokenImportRequest:
       properties:
-        pin: {type: string, title: Pin, description: 'User-provided PIN used to wrap or unwrap the key.
-            Ignored, and may be empty, for a plain project, whose file holds
-
-            no key.'}
+        pin: {type: string, title: Pin, description: 'PIN the key was wrapped with. Ignored, and may be
+            empty, for a plain project, whose file holds no key.'}
         recovery_token: {type: string, minLength: 1, title: Recovery Token, description: A Holder Message
             (.holder) of type recovery.key.}
       additionalProperties: false

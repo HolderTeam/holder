@@ -93,7 +93,7 @@ def register(contract: Contract) -> None:
     @contract.route("POST", "/projects/{project_id}/github/invitations", core=False, responses={
         403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
         404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
-        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub, or it is a Home"},
         502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
         503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
     })
@@ -152,7 +152,7 @@ def register(contract: Contract) -> None:
     @contract.route("POST", "/projects/{project_id}/github/share-file", core=False, responses={
         403: {"model": ErrorResponse, "description": "GitHub doesn't let the account do this"},
         404: {"model": ErrorResponse, "description": "No such project, or GitHub doesn't show the account what was asked for"},
-        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub"},
+        409: {"model": ErrorResponse, "description": "Not signed in to GitHub, or the project isn't on GitHub, or it is a Home"},
         502: {"model": ErrorResponse, "description": "GitHub gave an unexpected answer"},
         503: {"model": ErrorResponse, "description": "GitHub or the device's keyring can't be used now"},
     })

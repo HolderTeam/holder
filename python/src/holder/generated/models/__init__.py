@@ -377,6 +377,7 @@ from .rebuild_request import RebuildRequest
 from .rebuild_result import RebuildResult
 from .rebuild_result_response import RebuildResultResponse
 from .recovery_token_export_request import RecoveryTokenExportRequest
+from .recovery_token_export_request_purpose import RecoveryTokenExportRequestPurpose
 from .recovery_token_global_import_result import RecoveryTokenGlobalImportResult
 from .recovery_token_global_import_result_pull_status import (
     RecoveryTokenGlobalImportResultPullStatus,
@@ -840,6 +841,7 @@ __all__ = (
     "RebuildResult",
     "RebuildResultResponse",
     "RecoveryTokenExportRequest",
+    "RecoveryTokenExportRequestPurpose",
     "RecoveryTokenGlobalImportResult",
     "RecoveryTokenGlobalImportResultPullStatus",
     "RecoveryTokenGlobalImportResultResponse",

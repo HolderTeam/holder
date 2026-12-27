@@ -22,8 +22,10 @@ std::string api_error_message(const HttpJsonResponse& response, const std::strin
 nlohmann::json list_projects_payload(const holder::core::Paths& paths, bool include_count);
 
 std::filesystem::path holderctl_config_path(const holder::core::Paths& paths);
-bool is_home_project(const nlohmann::json& project);
+// The project commands use when none is chosen: this device's Home, or, when it has none, one
+// called that. Throws when there is neither.
 nlohmann::json find_home_project(const nlohmann::json& projects);
+bool is_home_project(const nlohmann::json& project, const nlohmann::json& projects);
 void write_holderctl_config(const holder::core::Paths& paths, const std::string& project_id);
 void reset_holderctl_config(const holder::core::Paths& paths);
 std::optional<std::string> read_configured_project_id(const holder::core::Paths& paths);

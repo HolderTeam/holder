@@ -38,6 +38,11 @@ class Project(Record):
     """When the project was made."""
     updated_at: Timestamp
     """When the project's settings last changed."""
+    is_home: bool
+    """Whether this is this device's Home: the project that is private to one person. Its name doesn't decide it. A
+    device may have none."""
+    can_be_shared: bool
+    """False for a Home, this device's or one that another device made: every way of sharing it is refused."""
 
 
 class ProjectListItem(Project):
