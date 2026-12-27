@@ -571,7 +571,7 @@ private suspend fun saveSharedContent(context: Context, shared: PendingSharedCon
                 if (references.isNotEmpty()) {
                     runCatching {
                         CardTextSaver(HolderCardWriter, projectId, card.cardId, card.revision)
-                            .save(CardText(title, references.joinToString("\n")), card.text.content)
+                            .save(CardText(title, references.joinToString("\n")), baseContent = null)
                     }
                 }
             }

@@ -59,15 +59,16 @@ class CardTextSaver(
         private set
 
     /**
-     * Saves [sent], whose body was [baseContent] before it was changed; null if that isn't known.
+     * Saves [sent]. [baseContent] is the body it was changed from, whose first line shows whether the
+     * title changed too; null sends the title as it is.
      * Returns the card as stored, which can hold more than was sent.
      */
     suspend fun save(sent: CardText, baseContent: String?, live: LiveText = FixedText(sent)): StoredCard {
-        val toSend = withChangedTitle(sent, baseContent)
+        val onlyChangedTitle = baseContent != null
         var stored = try {
-            writer.update(projectId, cardId, toSend, revision)
+            writer.update(projectId, cardId, withChangedTitle(sent, baseContent), revision)
         } catch (_: ConflictException) {
-            keepBoth(toSend, null)
+            keepBoth(sent, null, onlyChangedTitle)
         }
         // The text the live text was typed on top of.
         var followed = sent
@@ -82,7 +83,7 @@ class CardTextSaver(
                 }
             } else if (live.current() == typed) {
                 // What was typed since clashes with what came in.
-                stored = keepBoth(withChangedTitle(typed, followed.content), stored.revision)
+                stored = keepBoth(typed, stored, onlyChangedTitle)
                 followed = typed
             }
         }
@@ -100,15 +101,17 @@ class CardTextSaver(
             text
         }
 
-    /** Saves [text] and keeps the version it replaces, by default the one there now. */
-    private suspend fun keepBoth(text: CardText, replacedRevision: String?): StoredCard {
-        var replaced = replacedRevision
+    /** Saves [text] and keeps the version it replaces, by default the one there now. The card has that
+     * version's title, so that is what the title is compared with. */
+    private suspend fun keepBoth(text: CardText, versionToReplace: StoredCard?, onlyChangedTitle: Boolean): StoredCard {
+        var replaced = versionToReplace
         var attemptsLeft = KEEP_BOTH_ATTEMPTS
         while (true) {
             val replacing = replaced
-                ?: (writer.read(projectId, cardId) ?: throw NotFoundException("the card is no longer there")).revision
+                ?: (writer.read(projectId, cardId) ?: throw NotFoundException("the card is no longer there"))
             try {
-                return writer.keepBoth(projectId, cardId, text, replacing)
+                val toSend = withChangedTitle(text, replacing.text.content.takeIf { onlyChangedTitle })
+                return writer.keepBoth(projectId, cardId, toSend, replacing.revision)
             } catch (error: ConflictException) {
                 if (--attemptsLeft == 0) throw error
                 // It changed again since it was read, so keep the version there now instead.

@@ -110,6 +110,24 @@ class CardTextSaverTest {
     }
 
     @Test
+    fun withoutABaseTheTitleIsSentAsItIs() = runBlocking {
+        writer.text = CardText("Old", "Body")
+        assertEquals("New", saver.save(CardText("New", "Body"), null).text.title)
+    }
+
+    @Test
+    fun keepingBothComparesTheTitleWithTheVersionReplaced() = runBlocking {
+        writer.text = CardText("New", "New\ntheirs")
+        writer.clashes = 1
+        assertEquals("Old", saver.save(CardText("Old", "Old\nmine"), "Old").text.title)
+
+        // Renamed without changing its body.
+        writer.text = CardText("Renamed", "Old\ntheirs")
+        writer.clashes = 1
+        assertEquals("Renamed", saver.save(CardText("Old", "Old\nmine"), "Old").text.title)
+    }
+
+    @Test
     fun aTitleIsOnlySentWhenItsLineChanged() = runBlocking {
         writer.text = CardText("Renamed", "Old")
         assertEquals("Renamed", saver.save(CardText("Old", "Old\nmore"), "Old").text.title)

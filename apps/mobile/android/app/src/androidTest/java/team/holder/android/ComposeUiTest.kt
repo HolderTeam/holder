@@ -201,6 +201,28 @@ class ComposeUiTest {
     }
 
     @Test
+    fun cardEdit_aTitleChangedOnItsOwn_isSaved() {
+        val writer = RecordingWriter()
+
+        composeRule.setContent {
+            CardEditScreen(
+                screenTitle = "Edit card",
+                initialTitle = "Original",
+                initialContent = "Body",
+                projectId = "p1",
+                cardId = "c1",
+                initialRevision = "r1",
+                onDone = {},
+                writer = writer,
+                recoveryStore = tempRecoveryStore(),
+            )
+        }
+        composeRule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Original"))
+            .performTextReplacement("Renamed")
+        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { writer.titles.lastOrNull() == "Renamed" }
+    }
+
+    @Test
     fun cardEdit_newCardLeftUntouched_createsNothing() {
         val writer = RecordingWriter()
         var doneWith: String? = "not called"
@@ -269,6 +291,7 @@ class ComposeUiTest {
 
     private class RecordingWriter : team.holder.android.editor.CardWriter {
         val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val titles = java.util.Collections.synchronizedList(mutableListOf<String>())
         @Volatile var locked = false
         override suspend fun clearLocks(projectId: String) {
             calls += "clear locks $projectId"
@@ -284,6 +307,7 @@ class ComposeUiTest {
         override suspend fun update(projectId: String, cardId: String, text: CardText, baseRevision: String): StoredCard {
             if (locked) throw team.holder.android.contract.RepositoryLockedException("index.lock exists")
             calls += "update $cardId: ${text.content}"
+            titles += text.title
             val stored = text.copy(content = mergedInto ?: text.content)
             mergedInto = null
             return StoredCard(cardId, stored, "r2")

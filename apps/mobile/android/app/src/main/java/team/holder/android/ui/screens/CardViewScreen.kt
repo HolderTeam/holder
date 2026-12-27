@@ -139,7 +139,7 @@ fun CardViewScreen(
             write = {
                 val from = checkNotNull(stored)
                 CardTextSaver(HolderCardWriter, projectId, cardId, from.revision)
-                    .save(shown.current(), from.text.content, shown)
+                    .save(shown.current(), baseContent = null, shown)
             },
             onResult = { _, result, newerWaiting ->
                 result.onSuccess {
