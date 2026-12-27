@@ -308,7 +308,8 @@ class ComposeUiTest {
             if (locked) throw team.holder.android.contract.RepositoryLockedException("index.lock exists")
             calls += "update $cardId: ${text.content}"
             titles += text.title
-            val stored = text.copy(content = mergedInto ?: text.content)
+            // As in the core, an empty title leaves the card's own.
+            val stored = CardText(text.title.ifEmpty { "Original" }, mergedInto ?: text.content)
             mergedInto = null
             return StoredCard(cardId, stored, "r2")
         }
