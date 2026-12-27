@@ -11,11 +11,11 @@ UploadTurns::Turn::Turn(UploadTurns& turns, std::string location)
   std::unique_lock lock(turns_.mutex_);
   turns_.changed_.wait(lock, [this] {
     const auto found = turns_.running_.find(location_);
-    return turns_.failed_.contains(location_) || found == turns_.running_.end() ||
+    return turns_.silent_.contains(location_) || found == turns_.running_.end() ||
            found->second < kAtOnce;
   });
-  if (turns_.failed_.contains(location_))
-    throw std::runtime_error("Holder is stopping, and the storage location can't be reached.");
+  if (turns_.silent_.contains(location_))
+    throw std::runtime_error("Holder is stopping, and the storage location isn't answering.");
   ++turns_.running_[location_];
 }
 
@@ -28,11 +28,11 @@ UploadTurns::Turn::~Turn() {
   turns_.changed_.notify_all();
 }
 
-void UploadTurns::Turn::store_failed() {
+void UploadTurns::Turn::store_not_answering() {
   {
     const std::lock_guard lock(turns_.mutex_);
     if (!turns_.stopping_) return;
-    turns_.failed_.insert(location_);
+    turns_.silent_.insert(location_);
   }
   turns_.changed_.notify_all();
 }
@@ -40,7 +40,7 @@ void UploadTurns::Turn::store_failed() {
 void UploadTurns::set_stopping(bool stopping) {
   const std::lock_guard lock(mutex_);
   stopping_ = stopping;
-  failed_.clear();
+  silent_.clear();
 }
 
 std::size_t UploadTurns::running(const std::string& location) const {

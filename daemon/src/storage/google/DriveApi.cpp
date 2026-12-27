@@ -139,10 +139,7 @@ DriveResponse json_request(
     exchange(req, parser);
     return {parser.get().result_int(), parser.get().body()};
   } catch (const std::exception& ex) {
-    throw StorageError(
-        StorageErrorCode::Unavailable,
-        std::string("Drive request failed: ") + ex.what()
-    );
+    throw_unavailable(ex, "Drive request failed");
   }
 }
 
@@ -287,10 +284,7 @@ std::string upload_file(
   } catch (const StorageError&) {
     throw;
   } catch (const std::exception& ex) {
-    throw StorageError(
-        StorageErrorCode::Unavailable,
-        std::string("Drive upload failed: ") + ex.what()
-    );
+    throw_unavailable(ex, "Drive upload failed");
   }
 }
 
@@ -320,10 +314,7 @@ void replace_file_content(
   } catch (const StorageError&) {
     throw;
   } catch (const std::exception& ex) {
-    throw StorageError(
-        StorageErrorCode::Unavailable,
-        std::string("Drive update failed: ") + ex.what()
-    );
+    throw_unavailable(ex, "Drive update failed");
   }
 }
 
@@ -375,10 +366,7 @@ void download_file(
   } catch (const std::exception& ex) {
     std::error_code ignored;
     std::filesystem::remove(destination_file, ignored);
-    throw StorageError(
-        StorageErrorCode::Unavailable,
-        std::string("Drive download failed: ") + ex.what()
-    );
+    throw_unavailable(ex, "Drive download failed");
   }
 }
 

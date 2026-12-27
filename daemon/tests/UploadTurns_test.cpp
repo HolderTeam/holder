@@ -42,7 +42,7 @@ TEST_CASE("A few uploads at a time go to each storage location", "[resources]") 
   CHECK(turns.running("stuck") == 0);
 }
 
-TEST_CASE("While stopping, uploads don't wait for a store that failed", "[resources]") {
+TEST_CASE("While stopping, uploads don't wait for a silent store", "[resources]") {
   using holder::api::support::UploadTurns;
   UploadTurns turns;
   std::vector<std::unique_ptr<UploadTurns::Turn>> dead;
@@ -60,13 +60,13 @@ TEST_CASE("While stopping, uploads don't wait for a store that failed", "[resour
   auto slow_waiting = wait_for("slow");
 
   // The daemon isn't stopping yet: the store may be back by the next upload's turn.
-  dead.front()->store_failed();
+  dead.front()->store_not_answering();
   const bool kept_waiting = dead_waiting.wait_for(std::chrono::milliseconds(100)) ==
                             std::future_status::timeout;
   turns.set_stopping(true);
   const bool no_failure_yet = dead_waiting.wait_for(std::chrono::milliseconds(100)) ==
                               std::future_status::timeout;
-  dead.front()->store_failed();
+  dead.front()->store_not_answering();
   const bool gave_up = dead_waiting.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
   const bool slow_kept_waiting = slow_waiting.wait_for(std::chrono::milliseconds(100)) ==
                                  std::future_status::timeout;

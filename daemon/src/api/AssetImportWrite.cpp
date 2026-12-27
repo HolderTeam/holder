@@ -9,7 +9,7 @@
 #include "resource/AssetImportService.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
-#include "resource/StorageProvider.h"
+#include "storage/StallLimitedStream.h"
 
 #include <spdlog/spdlog.h>
 
@@ -68,9 +68,9 @@ void run_import(
     const auto result = [&] {
       try {
         return importer.import_file(request, *provider);
-      } catch (const holder::resource::StorageError& error) {
+      } catch (const holder::storage::StoreNotAnswering&) {
         // Before the turn ends, so that the next upload doesn't start.
-        if (error.code() == holder::resource::StorageErrorCode::Unavailable) turn.store_failed();
+        turn.store_not_answering();
         throw;
       }
     }();
