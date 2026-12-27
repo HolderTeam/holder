@@ -382,7 +382,12 @@ bool LocalModelRunner::http_json(
       });
     });
     while (!ioc.stopped()) {
-      if (closing_.load()) throw std::runtime_error("The model runner is closing.");
+      if (closing_.load()) {
+        // Let the calls finish before what they write to is gone.
+        stream.close();
+        ioc.run();
+        throw std::runtime_error("The model runner is closing.");
+      }
       ioc.run_for(kClosingCheck);
     }
     if (failure) throw boost::system::system_error(failure);

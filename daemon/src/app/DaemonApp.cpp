@@ -319,7 +319,6 @@ int run_daemon(int argc, char* argv[]) {
     const auto report =
         holder::core::rebuild_database(paths, schema_path, *secret_store, rebuild_dry_run);
     std::cout << report.to_json() << '\n';
-    spdlog::shutdown();
     return 0;
   }
   if (rebuild_dry_run) {
@@ -424,7 +423,6 @@ int run_daemon(int argc, char* argv[]) {
     holder::index::Reindexer reindexer(db);
     reindexer.run();
     spdlog::info("Reindex complete.");
-    spdlog::shutdown();
     return 0;
   }
   holder::llm::LocalModelRunner runner;
@@ -603,7 +601,6 @@ int run_daemon(int argc, char* argv[]) {
     spdlog::info("shutdown signal received: {}", holder::core::signal_name(signals.last_signal()));
   }
   spdlog::info("holder shutdown complete."); // LCOV_EXCL_LINE
-  spdlog::shutdown(); // LCOV_EXCL_LINE
   return database_health_failure.load() ? 3 : 0; // LCOV_EXCL_LINE
 }
 
