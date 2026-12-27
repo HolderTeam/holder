@@ -76,6 +76,7 @@ class LocalModelRunner {
 
   std::atomic<bool> spawn_attempted_{false};
   std::atomic<bool> background_started_{false};
+  std::atomic<bool> closing_{false}; // gives up a probe that is waiting for its server
   bool fake_mode_ = false;
 
   mutable std::mutex mu_;

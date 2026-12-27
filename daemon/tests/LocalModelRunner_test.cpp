@@ -1243,3 +1243,26 @@ TEST_CASE("LocalModelRunner start_pull marks failed on transport exception", "[l
   }
   REQUIRE(failed);
 }
+
+TEST_CASE("LocalModelRunner gives up on a server that never answers", "[llm]") {
+  // It accepts connections and says nothing.
+  boost::asio::io_context ioc;
+  boost::asio::ip::tcp::acceptor silent(ioc, {boost::asio::ip::make_address("127.0.0.1"), 0});
+  const auto port = std::to_string(silent.local_endpoint().port());
+  boost::asio::ip::tcp::socket connection(ioc);
+  auto runner = std::make_unique<holder::llm::LocalModelRunner>("127.0.0.1", port, "", false);
+  const auto started = std::chrono::steady_clock::now();
+
+  SECTION("At once when the runner is closed") {
+    runner->start_background_probe();
+    silent.accept(connection);
+    runner.reset();
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(5));
+  }
+  SECTION("After a while when someone is waiting for it") {
+    const auto status = runner->retry();
+    CHECK_FALSE(status.available);
+    CHECK_FALSE(status.error.empty());
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(40));
+  }
+}
