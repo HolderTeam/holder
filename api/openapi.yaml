@@ -5629,7 +5629,7 @@ paths:
   /projects/{project_id}/claims:
     get:
       summary: Read claims about an object, incoming relationships or relationships in either direction.
-      description: 'Ordered by claim ID, including withdrawn assertions and references to unavailable
+      description: 'Pages are ordered by claim ID, including withdrawn assertions and references to unavailable
         objects.
 
         A relationship to the same object appears once.'
@@ -5657,12 +5657,26 @@ paths:
           type: string
           default: about
           title: Scope
+      - name: limit
+        in: query
+        required: false
+        schema: {type: integer, maximum: 1000, minimum: 1, format: int32, default: 100, title: Limit}
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          description: Continue for the same project, object and scope.
+          title: Cursor
+        description: Continue for the same project, object and scope.
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/ClaimListResponse'}
+              schema: {$ref: '#/components/schemas/ClaimPageResponse'}
         '400':
           description: Invalid argument.
           content:
@@ -5703,8 +5717,9 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
     post:
       summary: Record a name, fact, relationship or correction with its own ID.
-      description: 'References must be in this project. A correction cites the original without withdrawing
-        it.
+      description: 'Names must contain a non-whitespace character. Holder keeps the original spelling.
+
+        References must be in this project. A correction cites the original without withdrawing it.
 
         Record independent accounts separately, even when they agree.'
       parameters:
@@ -7927,7 +7942,8 @@ paths:
   /projects/{project_id}/identities:
     get:
       summary: List people by ID, optionally matching a whole name.
-      description: Each person appears once. Without a name filter this includes unnamed people.
+      description: Each person appears once. Omit the filter to include unnamed people. A blank filter
+        is invalid.
       parameters:
       - name: project_id
         in: path
@@ -7940,9 +7956,9 @@ paths:
           anyOf:
           - {type: string, minLength: 1}
           - {type: 'null'}
-          description: Match any live name or alias, ignoring case.
+          description: Match a name or alias, ignoring case and surrounding whitespace.
           title: Name
-        description: Match any live name or alias, ignoring case.
+        description: Match a name or alias, ignoring case and surrounding whitespace.
       - name: limit
         in: query
         required: false
@@ -13094,16 +13110,30 @@ components:
       title: ClaimFrom
       description: A period with a known beginning and possibly a known length.
     ClaimId: {type: string, minLength: 1}
-    ClaimListResponse:
+    ClaimPage:
       properties:
-        ok: {type: boolean, const: true, title: Ok}
-        data:
+        items:
           items: {$ref: '#/components/schemas/Claim'}
           type: array
-          title: Data
+          title: Items
+          description: The page's items.
+        next_cursor:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Next Cursor
+          description: Pass back to get the next page; null on the last page.
+      additionalProperties: false
+      type: object
+      required: [items, next_cursor]
+      title: ClaimPage
+    ClaimPageResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ClaimPage'}
       type: object
       required: [ok, data]
-      title: ClaimListResponse
+      title: ClaimPageResponse
     ClaimReference:
       properties:
         object_type:

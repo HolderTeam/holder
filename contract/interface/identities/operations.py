@@ -27,13 +27,13 @@ def register(contract: Contract) -> None:
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def list_identities(
         project_id: Annotated[ProjectId, Path()],
-        name: Annotated[str | None, Query(min_length=1, description="Match any live name or alias, ignoring case.")] = None,
+        name: Annotated[str | None, Query(min_length=1, description="Match a name or alias, ignoring case and surrounding whitespace.")] = None,
         limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
         cursor: Annotated[str | None, Query(min_length=1, description="Continue this project's same listing.")] = None,
     ) -> Page[Identity]:
         """List people by ID, optionally matching a whole name.
 
-        Each person appears once. Without a name filter this includes unnamed people.
+        Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.
         """
 
     @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),
@@ -64,6 +64,7 @@ def register(contract: Contract) -> None:
     def add_claim(project_id: Annotated[ProjectId, Path()], claim: Annotated[NewClaim, Body()]) -> Claim:
         """Record a name, fact, relationship or correction with its own ID.
 
+        Names must contain a non-whitespace character. Holder keeps the original spelling.
         References must be in this project. A correction cites the original without withdrawing it.
         Record independent accounts separately, even when they agree.
         """
@@ -74,16 +75,19 @@ def register(contract: Contract) -> None:
         """Read a claim by ID, including a withdrawn claim or one whose evidence is no longer available."""
 
     @contract.route("GET", "/projects/{project_id}/claims", authority=ProjectAuthority("read"),
+                    mcp=McpTool(page_limit=100),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def list_claims(
         project_id: Annotated[ProjectId, Path()],
         object_type: Annotated[Literal["identity", "card", "resource", "claim"], Query()],
         object_id: Annotated[str, Query(min_length=1)],
         scope: Annotated[Literal["about", "incoming", "relationships"], Query()] = "about",
-    ) -> list[Claim]:
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same project, object and scope.")] = None,
+    ) -> Page[Claim]:
         """Read claims about an object, incoming relationships or relationships in either direction.
 
-        Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
+        Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
         A relationship to the same object appears once.
         """
 

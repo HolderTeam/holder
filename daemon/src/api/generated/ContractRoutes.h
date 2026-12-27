@@ -1871,9 +1871,11 @@ inline std::optional<response> dispatch(
     holder::contract::ListClaimsObjectType object_type{};
     std::string object_id{};
     holder::contract::ListClaimsScope scope{};
+    std::int32_t limit{};
+    std::optional<std::string> cursor{};
     try {
       const auto query_values = decode_query(query_string);
-      check_query_names(query_values, {"object_type", "object_id", "scope"});
+      check_query_names(query_values, {"object_type", "object_id", "scope", "limit", "cursor"});
       project_id = contract_json::check_text(
           decode_uri_component(match[1].str(), false),
           "project_id",
@@ -1922,6 +1924,24 @@ inline std::optional<response> dispatch(
       } else {
         scope = holder::contract::ListClaimsScope::About;
       }
+      const auto query_limit = query_values.find("limit");
+      if (query_limit != query_values.end()) {
+        const auto& text = query_limit->second;
+        limit = contract_json::check_range<std::int32_t>(
+            decode_integer<std::int32_t>(text, "limit"),
+            "limit",
+            1,
+            1000
+        );
+      } else {
+        limit = 100;
+      }
+      const auto query_cursor = query_values.find("cursor");
+      if (query_cursor != query_values.end()) {
+        const auto& text = query_cursor->second;
+        cursor =
+            contract_json::check_text(text, "cursor", 0, std::numeric_limits<std::size_t>::max());
+      }
     } catch (const std::invalid_argument& error) {
       return failure(400, "invalid_argument", error.what(), "list_claims");
     }
@@ -1931,7 +1951,9 @@ inline std::optional<response> dispatch(
           std::move(project_id),
           object_type,
           std::move(object_id),
-          scope
+          scope,
+          limit,
+          std::move(cursor)
       );
       return success(200, contract_json::encode(result), "list_claims");
     } catch (const holder::contract::NotFound& error) {

@@ -10372,7 +10372,7 @@
     "/projects/{project_id}/claims": {
       "get": {
         "summary": "Read claims about an object, incoming relationships or relationships in either direction.",
-        "description": "Ordered by claim ID, including withdrawn assertions and references to unavailable objects.\nA relationship to the same object appears once.",
+        "description": "Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.\nA relationship to the same object appears once.",
         "parameters": [
           {
             "name": "project_id",
@@ -10421,6 +10421,38 @@
               "default": "about",
               "title": "Scope"
             }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue for the same project, object and scope.",
+              "title": "Cursor"
+            },
+            "description": "Continue for the same project, object and scope."
           }
         ],
         "responses": {
@@ -10429,7 +10461,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ClaimListResponse"
+                  "$ref": "#/components/schemas/ClaimPageResponse"
                 }
               }
             }
@@ -10498,7 +10530,7 @@
       },
       "post": {
         "summary": "Record a name, fact, relationship or correction with its own ID.",
-        "description": "References must be in this project. A correction cites the original without withdrawing it.\nRecord independent accounts separately, even when they agree.",
+        "description": "Names must contain a non-whitespace character. Holder keeps the original spelling.\nReferences must be in this project. A correction cites the original without withdrawing it.\nRecord independent accounts separately, even when they agree.",
         "parameters": [
           {
             "name": "project_id",
@@ -14401,7 +14433,7 @@
     "/projects/{project_id}/identities": {
       "get": {
         "summary": "List people by ID, optionally matching a whole name.",
-        "description": "Each person appears once. Without a name filter this includes unnamed people.",
+        "description": "Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.",
         "parameters": [
           {
             "name": "project_id",
@@ -14425,10 +14457,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Match any live name or alias, ignoring case.",
+              "description": "Match a name or alias, ignoring case and surrounding whitespace.",
               "title": "Name"
             },
-            "description": "Match any live name or alias, ignoring case."
+            "description": "Match a name or alias, ignoring case and surrounding whitespace."
           },
           {
             "name": "limit",
@@ -24776,7 +24808,38 @@
         "type": "string",
         "minLength": 1
       },
-      "ClaimListResponse": {
+      "ClaimPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The page's items."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass back to get the next page; null on the last page."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "ClaimPage"
+      },
+      "ClaimPageResponse": {
         "properties": {
           "ok": {
             "type": "boolean",
@@ -24784,11 +24847,7 @@
             "title": "Ok"
           },
           "data": {
-            "items": {
-              "$ref": "#/components/schemas/Claim"
-            },
-            "type": "array",
-            "title": "Data"
+            "$ref": "#/components/schemas/ClaimPage"
           }
         },
         "type": "object",
@@ -24796,7 +24855,7 @@
           "ok",
           "data"
         ],
-        "title": "ClaimListResponse"
+        "title": "ClaimPageResponse"
       },
       "ClaimReference": {
         "properties": {

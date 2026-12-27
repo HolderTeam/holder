@@ -267,6 +267,10 @@ TEST_CASE("Invalid identity changes leave the index, files and history intact", 
   auto other = f.name;
   other.claim_id = uuid_v4();
 
+  SECTION("A batch cannot add a blank alias") {
+    other.value = ClaimText{" \t\u00a0\u2003"};
+    CHECK_THROWS_AS(f.records.save(f.id, {}, {other}), std::invalid_argument);
+  }
   SECTION("A correction has its own ID") {
     auto changed = f.name;
     changed.value = ClaimText{"Another name"};
@@ -573,6 +577,51 @@ TEST_CASE(
   f.db.open(request.database_path);
   CHECK(f.records.get(f.id, f.alice.identity_id) == f.alice);
 }
+
+TEST_CASE("Damaged identity index rows are reported as stored data errors", "[identities][capi]") {
+  People f;
+  f.name.value = ClaimText{"  Amélie Strauss\t"};
+  f.records.save(f.id, {f.alice}, {f.name});
+  f.rebuild();
+  REQUIRE(f.records.find_by_name(f.id, "AMÉLIE STRAUSS") == std::vector<Identity>{f.alice});
+  REQUIRE(f.records.get_claim(f.id, f.name.claim_id) == f.name);
+  const auto head = f.head();
+  index::FtsIndexer fts(f.db);
+  holder_context context(f.db, fts);
+  std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena(
+      holder_arena_new(),
+      holder_arena_free
+  );
+  REQUIRE(arena);
+  f.db.exec("UPDATE claims SET record_json = '{'; UPDATE identities SET record_json = '{}';");
+  const holder_identity* person = nullptr;
+  const holder_claim* claim = nullptr;
+  CHECK(
+      holder_get_identity(
+          &context,
+          f.id.c_str(),
+          f.alice.identity_id.c_str(),
+          arena.get(),
+          &person,
+          nullptr
+      ) == HOLDER_ERROR_DATA_CORRUPTED
+  );
+  CHECK(
+      holder_get_claim(
+          &context,
+          f.id.c_str(),
+          f.name.claim_id.c_str(),
+          arena.get(),
+          &claim,
+          nullptr
+      ) == HOLDER_ERROR_DATA_CORRUPTED
+  );
+  CHECK(f.head() == head);
+  f.rebuild();
+  CHECK(f.records.get(f.id, f.alice.identity_id) == f.alice);
+  CHECK(f.records.get_claim(f.id, f.name.claim_id) == f.name);
+}
+
 TEST_CASE("The C API keeps names and citations through project rebuilds", "[identities][capi]") {
   People f("encrypted_git");
   index::FtsIndexer fts(f.db);
@@ -630,7 +679,7 @@ TEST_CASE("The C API keeps names and citations through project rebuilds", "[iden
   CHECK(claim->withdrawn);
   REQUIRE(claim->value.tag == HOLDER_CLAIM_VALUE_CLAIM_TEXT);
   CHECK(std::string(claim->value.value.claim_text->text) == "Alice");
-  const holder_claim_list* claims = nullptr;
+  const holder_claim_page* claims = nullptr;
   REQUIRE(
       holder_list_claims(
           &context,
@@ -638,13 +687,16 @@ TEST_CASE("The C API keeps names and citations through project rebuilds", "[iden
           HOLDER_LIST_CLAIMS_OBJECT_TYPE_IDENTITY,
           id,
           HOLDER_LIST_CLAIMS_SCOPE_ABOUT,
+          nullptr,
+          nullptr,
           arena,
           &claims,
           nullptr
       ) == HOLDER_OK
   );
-  REQUIRE(claims->count == 1);
-  CHECK(claims->items[0].withdrawn);
+  REQUIRE(claims->items.count == 1);
+  CHECK(claims->items.items[0].withdrawn);
+  CHECK(claims->next_cursor == nullptr);
   REQUIRE(
       holder_list_identities(&context, project, "Alice", nullptr, nullptr, arena, &page, nullptr) ==
       HOLDER_OK

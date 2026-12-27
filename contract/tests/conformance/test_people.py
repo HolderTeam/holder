@@ -1,5 +1,6 @@
 """The same project people and evidence through the C API and daemon HTTP."""
 
+import json
 import os
 from pathlib import Path
 
@@ -94,6 +95,76 @@ def test_names_and_paging(call):
             choice={"expected_claim_id": None, "claim_id": new["claim_id"]})
 
 
+def test_name_whitespace(call):
+    person = call("create_identity")
+    spelling = "\u00a0Alice  Jones\t"
+    saved = call("add_claim", claim=name(person, spelling))
+    assert call("get_claim", claim_id=saved["claim_id"])["value"]["text"] == spelling
+    assert call("list_identities", name="Alice  Jones")["items"] == [person]
+    assert call("list_identities", name="  ALICE  JONES\u2003")["items"] == [person]
+    assert call("list_identities", name="Alice Jones")["items"] == []
+    for blank in ("  ", "\t\n", "\u2003\u00a0"):
+        refused("InvalidArgument", call, "add_claim", claim=name(person, blank))
+        refused("InvalidArgument", call, "list_identities", name=blank)
+    assert call("list_claims", **ref(person)) == {"items": [saved], "next_cursor": None}
+
+
+def test_claim_pages_are_scoped_to_the_query(transport, call):
+    alice, bob = call("create_identity"), call("create_identity")
+    statement = {"subject": ref(alice), "property": "worked_with", "value": {"kind": "reference", "target": ref(bob)}}
+    claims = [call("add_claim", claim=statement) for _ in range(3)]
+    claims[1] = call("withdraw_claim", claim_id=claims[1]["claim_id"])
+    expected = sorted(claims, key=lambda claim: claim["claim_id"])
+    for endpoint, scope in ((alice, "about"), (bob, "incoming"), (alice, "relationships"), (bob, "relationships")):
+        first = call("list_claims", **ref(endpoint), scope=scope, limit=2)
+        assert first["items"] == expected[:2]
+        cursor = first["next_cursor"]
+        assert cursor
+        last = call("list_claims", **ref(endpoint), scope=scope, cursor=cursor, limit=1)
+        assert last == {"items": expected[2:], "next_cursor": None}
+
+    incoming = call("list_claims", **ref(bob), scope="incoming", limit=1)["next_cursor"]
+    refused("InvalidArgument", call, "list_claims", **ref(bob), cursor=incoming)
+    refused("InvalidArgument", call, "list_claims", **ref(alice), scope="incoming", cursor=incoming)
+    refused("InvalidArgument", call, "list_claims", object_type="card", object_id=bob["identity_id"],
+            scope="incoming", cursor=incoming)
+    refused("InvalidArgument", transport.call, "list_claims", project_id=transport.create_project("Other"),
+            **ref(bob), scope="incoming", cursor=incoming)
+    refused("InvalidArgument", call, "list_claims", **ref(bob), cursor="bad")
+    for limit in (0, 1001):
+        refused("InvalidArgument", call, "list_claims", **ref(bob), limit=limit)
+
+
+def test_damaged_claim_is_not_an_argument_error(call):
+    person = call("create_identity")
+    saved = call("add_claim", claim=name(person, "Alice"))
+    cid = saved["claim_id"]
+    path = Path(call("get_project")["root_path"]) / "claims" / cid[:2] / cid[2:4] / f"{cid}.json"
+    original = path.read_bytes()
+    try:
+        for damage in (original[:10], json.dumps({**json.loads(original), "version": 999}).encode()):
+            path.write_bytes(damage)
+            refused("DataCorrupted", call, "withdraw_claim", claim_id=cid)
+            assert path.read_bytes() == damage
+            assert call("get_claim", claim_id=cid) == saved
+    finally:
+        path.write_bytes(original)
+    assert call("withdraw_claim", claim_id=cid)["withdrawn"]
+
+
+def test_damaged_record_during_first_index(call):
+    cid = "abcd0251-d601-49e8-809e-e3ff5a1df101"
+    path = Path(call("get_project")["root_path"]) / "claims" / "ab" / "cd" / f"{cid}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"{")
+    try:
+        refused("DataCorrupted", call, "list_identities")
+        assert path.read_bytes() == b"{"
+    finally:
+        path.unlink()
+    assert call("list_identities")["items"] == []
+
+
 def test_independent_claims_and_corrections(call):
     alice, bob = call("create_identity"), call("create_identity")
     card = call("create_card", card={"title": "Conference", "content": "Birmingham"})
@@ -107,11 +178,11 @@ def test_independent_claims_and_corrections(call):
     assert statement.items() <= one.items()
     assert call("get_claim", claim_id=one["claim_id"]) == one
     expected = sorted([one, two], key=lambda claim: claim["claim_id"])
-    assert call("list_claims", **ref(alice)) == expected
-    assert call("list_claims", **ref(bob), scope="incoming") == expected
-    assert call("list_claims", **ref(bob), scope="relationships") == expected
-    assert call("list_claims", **ref(alice), scope="relationships") == expected
-    assert call("list_claims", **ref(bob)) == []
+    assert call("list_claims", **ref(alice))["items"] == expected
+    assert call("list_claims", **ref(bob), scope="incoming")["items"] == expected
+    assert call("list_claims", **ref(bob), scope="relationships")["items"] == expected
+    assert call("list_claims", **ref(alice), scope="relationships")["items"] == expected
+    assert call("list_claims", **ref(bob))["items"] == []
 
     corrected = call("add_claim", claim={**statement, "corrects": one["claim_id"], "validity": None})
     assert corrected["corrects"] == one["claim_id"]
@@ -150,7 +221,7 @@ def test_project_scope_and_invalid_edits(transport, call):
                                                  "value": {"kind": "reference", "target": ref(foreign)}})
     refused("InvalidArgument", call, "add_claim", claim=name(local, "A", validity={
         "kind": "from", "valid_from": 2**63 - 1, "duration_seconds": 1}))
-    assert call("list_claims", **ref(local)) == []
+    assert call("list_claims", **ref(local))["items"] == []
 
 
 def test_cited_objects_and_git_lock(call):
@@ -163,16 +234,16 @@ def test_cited_objects_and_git_lock(call):
     lock.touch()
     try:
         refused("RepositoryLocked", call, "add_claim", claim=statement)
-        assert call("list_claims", **book_ref) == []
+        assert call("list_claims", **book_ref)["items"] == []
     finally:
         lock.unlink()
     saved = call("add_claim", claim=statement)
-    assert call("list_claims", **book_ref) == [saved]
-    assert call("list_claims", **ref(alice), scope="incoming") == [saved]
+    assert call("list_claims", **book_ref)["items"] == [saved]
+    assert call("list_claims", **ref(alice), scope="incoming")["items"] == [saved]
     refused("InvalidArgument", call, "add_claim", claim=name(alice, "A", corrects=saved["claim_id"]))
     refused("InvalidArgument", call, "add_claim", claim={**statement, "property": "known_as"})
     both = call("add_claim", claim={**statement, "subject": ref(alice), "property": "cites", "source": book_ref})
-    assert call("list_claims", **ref(alice), scope="relationships") == sorted(
+    assert call("list_claims", **ref(alice), scope="relationships")["items"] == sorted(
         [saved, both], key=lambda claim: claim["claim_id"])
 
 

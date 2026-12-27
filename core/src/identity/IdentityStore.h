@@ -55,15 +55,21 @@ class IdentityStore {
   std::vector<model::Identity> find_by_name(const std::string& project_id, const std::string& name);
   std::vector<model::Claim> claims_about(
       const std::string& project_id,
-      const model::ClaimReference& subject
+      const model::ClaimReference& subject,
+      const std::string& after = {},
+      int limit = -1
   );
   std::vector<model::Claim> claims_to(
       const std::string& project_id,
-      const model::ClaimReference& target
+      const model::ClaimReference& target,
+      const std::string& after = {},
+      int limit = -1
   );
   std::vector<model::Claim> relationships(
       const std::string& project_id,
-      const model::ClaimReference& endpoint
+      const model::ClaimReference& endpoint,
+      const std::string& after,
+      int limit
   );
 
  private:

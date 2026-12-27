@@ -3879,8 +3879,8 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(
 Identity create_identity(holder_context& context, std::string project_id);
 
 /// List people by ID, optionally matching a whole name.
-/// Each person appears once. Without a name filter this includes unnamed people.
-/// @param name Match any live name or alias, ignoring case.
+/// Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.
+/// @param name Match a name or alias, ignoring case and surrounding whitespace.
 /// @param cursor Continue this project's same listing.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<Identity> list_identities(
@@ -3906,6 +3906,7 @@ Identity set_preferred_name(
 );
 
 /// Record a name, fact, relationship or correction with its own ID.
+/// Names must contain a non-whitespace character. Holder keeps the original spelling.
 /// References must be in this project. A correction cites the original without withdrawing it.
 /// Record independent accounts separately, even when they agree.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
@@ -3919,15 +3920,18 @@ enum class ListClaimsObjectType { Identity, Card, Resource, Claim };
 enum class ListClaimsScope { About, Incoming, Relationships };
 
 /// Read claims about an object, incoming relationships or relationships in either direction.
-/// Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
-/// A relationship to the same object appears once.
+/// Pages are ordered by claim ID, including withdrawn assertions and references to unavailable
+/// objects. A relationship to the same object appears once.
+/// @param cursor Continue for the same project, object and scope.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
-std::vector<Claim> list_claims(
+Page<Claim> list_claims(
     holder_context& context,
     std::string project_id,
     ListClaimsObjectType object_type,
     std::string object_id,
-    ListClaimsScope scope
+    ListClaimsScope scope,
+    std::int32_t limit,
+    std::optional<std::string> cursor
 );
 
 /// Withdraw one assertion without deleting it or changing any other assertions.

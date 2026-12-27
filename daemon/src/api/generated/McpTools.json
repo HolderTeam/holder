@@ -748,7 +748,7 @@
     },
     {
       "name": "add_claim",
-      "description": "Record a name, fact, relationship or correction with its own ID.\n\nReferences must be in this project. A correction cites the original without withdrawing it.\nRecord independent accounts separately, even when they agree.",
+      "description": "Record a name, fact, relationship or correction with its own ID.\n\nNames must contain a non-whitespace character. Holder keeps the original spelling.\nReferences must be in this project. A correction cites the original without withdrawing it.\nRecord independent accounts separately, even when they agree.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -9266,7 +9266,7 @@
     },
     {
       "name": "list_claims",
-      "description": "Read claims about an object, incoming relationships or relationships in either direction.\n\nOrdered by claim ID, including withdrawn assertions and references to unavailable objects.\nA relationship to the same object appears once.",
+      "description": "Read claims about an object, incoming relationships or relationships in either direction.\n\nPages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.\nA relationship to the same object appears once.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -9304,6 +9304,27 @@
             "type": "string",
             "default": "about",
             "title": "Scope"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "default": 100,
+            "title": "Limit"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continue for the same project, object and scope.",
+            "title": "Cursor"
           }
         },
         "required": [
@@ -9322,11 +9343,7 @@
         "type": "object",
         "properties": {
           "data": {
-            "items": {
-              "$ref": "#/$defs/Claim"
-            },
-            "type": "array",
-            "title": "Data"
+            "$ref": "#/$defs/ClaimPage"
           }
         },
         "required": [
@@ -9334,6 +9351,37 @@
         ],
         "additionalProperties": false,
         "$defs": {
+          "ClaimPage": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Claim"
+                },
+                "type": "array",
+                "title": "Items",
+                "description": "The page's items."
+              },
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Next Cursor",
+                "description": "Pass back to get the next page; null on the last page."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "items",
+              "next_cursor"
+            ],
+            "title": "ClaimPage"
+          },
           "Claim": {
             "properties": {
               "project_id": {
@@ -9777,7 +9825,7 @@
     },
     {
       "name": "list_identities",
-      "description": "List people by ID, optionally matching a whole name.\n\nEach person appears once. Without a name filter this includes unnamed people.",
+      "description": "List people by ID, optionally matching a whole name.\n\nEach person appears once. Omit the filter to include unnamed people. A blank filter is invalid.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -9801,7 +9849,7 @@
                 "type": "null"
               }
             ],
-            "description": "Match any live name or alias, ignoring case.",
+            "description": "Match a name or alias, ignoring case and surrounding whitespace.",
             "title": "Name"
           },
           "limit": {

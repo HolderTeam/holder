@@ -596,13 +596,8 @@ Claim withdraw_claim(holder_context& context, std::string, std::string) {
   context.invoke("withdraw_claim");
   return {};
 }
-std::vector<Claim> list_claims(
-    holder_context& context,
-    std::string,
-    ListClaimsObjectType,
-    std::string,
-    ListClaimsScope
-) {
+Page<Claim>
+list_claims(holder_context& context, std::string, ListClaimsObjectType, std::string, ListClaimsScope, std::int32_t, std::optional<std::string>) {
   context.invoke("list_claims");
   return {};
 }

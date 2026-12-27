@@ -1400,6 +1400,7 @@ holder_claim_from to_c(holder_arena* arena, const contract::ClaimFrom& value);
 holder_claim_until to_c(holder_arena* arena, const contract::ClaimUntil& value);
 holder_claim to_c(holder_arena* arena, const contract::Claim& value);
 holder_claim_list to_c_list(holder_arena* arena, const std::vector<contract::Claim>& values);
+holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim>& value);
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value);
 holder_trash_item_list to_c_list(
     holder_arena* arena,
@@ -3379,6 +3380,13 @@ holder_claim_list to_c_list(holder_arena* arena, const std::vector<contract::Cla
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
+}
+
+holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim>& value) {
+  holder_claim_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
 }
 
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value) {
@@ -8257,14 +8265,16 @@ int holder_list_claims(
     holder_list_claims_object_type object_type,
     const char* object_id,
     holder_list_claims_scope scope,
+    const int32_t* limit,
+    const char* cursor,
     holder_arena* arena,
-    const holder_claim_list** out_claim_list,
+    const holder_claim_page** out_page,
     holder_error** out_error
 ) {
   return guarded(arena, out_error, [&] {
     require(context != nullptr, "context must not be null");
-    require(out_claim_list != nullptr, "out_claim_list must not be null");
-    *out_claim_list = nullptr;
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
     const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
     contract::ListClaimsObjectType object_type_value;
     switch (object_type) {
@@ -8301,18 +8311,23 @@ int holder_list_claims(
     default:
       throw ArgumentError("scope is not a holder_list_claims_scope value");
     }
-    auto* out = make<holder_claim_list>(arena);
-    *out = to_c_list(
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
         arena,
         contract::list_claims(
             *context,
             project_id_value,
             object_type_value,
             object_id_value,
-            scope_value
+            scope_value,
+            limit_value,
+            cursor_value
         )
     );
-    *out_claim_list = out;
+    *out_page = out;
   });
 }
 

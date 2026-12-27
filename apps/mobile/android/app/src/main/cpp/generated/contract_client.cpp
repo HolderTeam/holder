@@ -973,6 +973,7 @@ bool from_java_holder_claim_from(JNIEnv* env, jobject object, holder_claim_from&
 jobject to_java_holder_claim_until(JNIEnv* env, const holder_claim_until& value);
 bool from_java_holder_claim_until(JNIEnv* env, jobject object, holder_claim_until& out, Keep& keep);
 jobject to_java_holder_claim(JNIEnv* env, const holder_claim& value);
+jobject to_java_holder_claim_page(JNIEnv* env, const holder_claim_page& value);
 jobject to_java_holder_trash_item(JNIEnv* env, const holder_trash_item& value);
 jobject to_java_holder_trash_empty_result(JNIEnv* env, const holder_trash_empty_result& value);
 jobject to_java_holder_trash_delete_result(JNIEnv* env, const holder_trash_delete_result& value);
@@ -3576,6 +3577,20 @@ jobject to_java_holder_claim(JNIEnv* env, const holder_claim& value) {
   args[9].l = locals.add(string(env, value.corrects));
   if (env->ExceptionCheck()) return nullptr;
   args[10].z = static_cast<jboolean>(value.withdrawn ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_page(JNIEnv* env, const holder_claim_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Page");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_list(env, (value.items).items, (value.items).count, [&](const auto& item) -> jobject { return to_java_holder_claim(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -9218,7 +9233,7 @@ Java_team_holder_android_contract_Identities_getClaim(JNIEnv* env, jobject, jlon
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_team_holder_android_contract_Identities_listClaims(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_object_type, jstring a_object_id, jobject a_scope) {
+Java_team_holder_android_contract_Identities_listClaims(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_object_type, jstring a_object_id, jobject a_scope, jint a_limit, jstring a_cursor) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
   const char* p_project_id = nullptr;
@@ -9227,18 +9242,24 @@ Java_team_holder_android_contract_Identities_listClaims(JNIEnv* env, jobject, jl
   const char* p_object_id = nullptr;
   if (!c_text(env, a_object_id, keep, p_object_id)) return nullptr;
   const holder_list_claims_scope p_scope = a_scope ? static_cast<holder_list_claims_scope>(ordinal(env, a_scope) + 1) : static_cast<holder_list_claims_scope>(0);
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
   Arena arena;
   if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
-  const holder_claim_list* out = nullptr;
+  const holder_claim_page* out = nullptr;
   holder_error* error = nullptr;
   const int status = holder_list_claims(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
       p_project_id,
       p_object_type,
       p_object_id,
       p_scope,
+      p_limit,
+      p_cursor,
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
-  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_claim(env, item); });
+  return to_java_holder_claim_page(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

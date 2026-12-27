@@ -194,7 +194,7 @@ object Identities {
 
     /**
      * List people by ID, optionally matching a whole name.
-     * Each person appears once. Without a name filter this includes unnamed people.
+     * Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.
      */
     external fun listIdentities(
         contextHandle: Long,
@@ -224,6 +224,7 @@ object Identities {
 
     /**
      * Record a name, fact, relationship or correction with its own ID.
+     * Names must contain a non-whitespace character. Holder keeps the original spelling.
      * References must be in this project. A correction cites the original without withdrawing it.
      * Record independent accounts separately, even when they agree.
      */
@@ -242,7 +243,7 @@ object Identities {
 
     /**
      * Read claims about an object, incoming relationships or relationships in either direction.
-     * Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
+     * Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
      * A relationship to the same object appears once.
      */
     external fun listClaims(
@@ -251,7 +252,9 @@ object Identities {
         objectType: ListClaimsObjectType,
         objectId: String,
         scope: ListClaimsScope = ListClaimsScope.ABOUT,
-    ): List<Claim>
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Claim>
 
     /**
      * Withdraw one assertion without deleting it or changing any other assertions.

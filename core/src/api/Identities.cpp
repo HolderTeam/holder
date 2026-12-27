@@ -119,6 +119,21 @@ Claim claim_result(const model::Claim& record) {
   return out;
 }
 
+std::string page_after(
+    const std::optional<std::string>& cursor,
+    const nlohmann::json& query,
+    const char* field
+) {
+  if (!cursor) return {};
+  const auto decoded = nlohmann::json::parse(cursor_detail::from_hex(*cursor), nullptr, false);
+  if (!decoded.is_object() || !decoded.contains("query") || decoded.at("query") != query ||
+      !decoded.contains(field) || !decoded.at(field).is_string())
+    throw InvalidArgument("invalid cursor for this query");
+  const auto after = decoded.at(field).get<std::string>();
+  if (!identity::is_valid_uuid(after)) throw InvalidArgument("invalid cursor");
+  return after;
+}
+
 } // namespace
 
 Identity create_identity(holder_context& context, std::string project_id) {
@@ -143,15 +158,7 @@ Page<Identity> list_identities(
     std::optional<std::string> cursor
 ) {
   const nlohmann::json query = {{"project_id", project_id}, {"name", name.value_or("")}};
-  std::string after;
-  if (cursor) {
-    const auto decoded = nlohmann::json::parse(cursor_detail::from_hex(*cursor), nullptr, false);
-    if (!decoded.is_object() || !decoded.contains("query") || decoded.at("query") != query ||
-        !decoded.contains("identity_id") || !decoded.at("identity_id").is_string())
-      throw InvalidArgument("invalid identity cursor for this query");
-    after = decoded.at("identity_id").get<std::string>();
-    if (!identity::is_valid_uuid(after)) throw InvalidArgument("invalid identity cursor");
-  }
+  const auto after = page_after(cursor, query, "identity_id");
   return with_people(context, [&](auto& store) {
     Page<Identity> page;
     for (const auto& record : store.list(project_id, name, after, limit + 1)) {
@@ -194,32 +201,45 @@ Claim get_claim(holder_context& context, std::string project_id, std::string cla
   });
 }
 
-std::vector<Claim> list_claims(
+Page<Claim> list_claims(
     holder_context& context,
     std::string project_id,
     ListClaimsObjectType object_type,
     std::string object_id,
-    ListClaimsScope scope
+    ListClaimsScope scope,
+    std::int32_t limit,
+    std::optional<std::string> cursor
 ) {
+  const auto ref = reference(object_type, object_id);
+  const nlohmann::json query = {
+      {"project_id", project_id},
+      {"object_type", ref.object_type},
+      {"object_id", object_id},
+      {"scope", scope}
+  };
+  const auto after = page_after(cursor, query, "claim_id");
   return with_people(context, [&](auto& store) {
-    const auto ref = reference(object_type, object_id);
     std::vector<model::Claim> records;
     switch (scope) {
     case ListClaimsScope::About:
-      records = store.claims_about(project_id, ref);
+      records = store.claims_about(project_id, ref, after, limit + 1);
       break;
     case ListClaimsScope::Incoming:
-      records = store.claims_to(project_id, ref);
+      records = store.claims_to(project_id, ref, after, limit + 1);
       break;
     case ListClaimsScope::Relationships:
-      records = store.relationships(project_id, ref);
+      records = store.relationships(project_id, ref, after, limit + 1);
       break;
     }
-    std::vector<Claim> claims;
-    claims.reserve(records.size());
+    Page<Claim> page;
+    if (records.size() > static_cast<std::size_t>(limit)) {
+      records.pop_back();
+      page.next_cursor = encode_cursor({{"query", query}, {"claim_id", records.back().claim_id}});
+    }
+    page.items.reserve(records.size());
     for (const auto& record : records)
-      claims.push_back(claim_result(record));
-    return claims;
+      page.items.push_back(claim_result(record));
+    return page;
   });
 }
 

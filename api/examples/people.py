@@ -51,10 +51,15 @@ def main():
 
     # Another Alice might share this name. Follow the stable ID we created.
     print("Created", person["identity_id"])
-    claims = request("GET", "/claims?" + urlencode(subject))
-    for claim in claims:
-        if not claim["withdrawn"]:
-            print(claim["property"], claim["value"]["text"], claim["source"] or "")
+    query = dict(subject)
+    while True:
+        page = request("GET", "/claims?" + urlencode(query))
+        for claim in page["items"]:
+            if not claim["withdrawn"]:
+                print(claim["property"], claim["value"]["text"], claim["source"] or "")
+        if page["next_cursor"] is None:
+            break
+        query["cursor"] = page["next_cursor"]
 
 
 if __name__ == "__main__":

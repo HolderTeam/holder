@@ -798,8 +798,8 @@ Identity set_preferred_name(holder_context&, std::string, std::string, const Pre
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
-std::vector<Claim> list_claims(holder_context&, std::string, ListClaimsObjectType, std::string,
-                               ListClaimsScope) { return {}; }
+Page<Claim> list_claims(holder_context&, std::string, ListClaimsObjectType, std::string,
+                        ListClaimsScope, std::int32_t, std::optional<std::string>) { return {}; }
 
 std::vector<TrashItem> list_trash(holder_context& context, std::string project_id,
                                   std::optional<std::string> type) {

@@ -3184,6 +3184,12 @@ typedef struct holder_claim_list {
   size_t count;
 } holder_claim_list;
 
+/* One page of a listing. */
+typedef struct holder_claim_page {
+  holder_claim_list items; /* The page's items. */
+  const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
+} holder_claim_page;
+
 /* The kind of item. */
 typedef enum holder_trash_item_type {
   HOLDER_TRASH_ITEM_TYPE_CARD = 1,
@@ -5452,8 +5458,8 @@ int holder_create_identity(
 );
 
 /* List people by ID, optionally matching a whole name.
- * Each person appears once. Without a name filter this includes unnamed people.
- * name: Match any live name or alias, ignoring case. May be NULL.
+ * Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.
+ * name: Match a name or alias, ignoring case and surrounding whitespace. May be NULL.
  * limit: NULL for 100.
  * cursor: Continue this project's same listing. May be NULL.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
@@ -5499,6 +5505,7 @@ int holder_set_preferred_name(
 );
 
 /* Record a name, fact, relationship or correction with its own ID.
+ * Names must contain a non-whitespace character. Holder keeps the original spelling.
  * References must be in this project. A correction cites the original without withdrawing it.
  * Record independent accounts separately, even when they agree.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
@@ -5545,10 +5552,11 @@ typedef enum holder_list_claims_scope {
 } holder_list_claims_scope;
 
 /* Read claims about an object, incoming relationships or relationships in either direction.
- * Ordered by claim ID, including withdrawn assertions and references to unavailable objects.
- * A relationship to the same object appears once.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * Pages are ordered by claim ID, including withdrawn assertions and references to unavailable
+ * objects. A relationship to the same object appears once. limit: NULL for 100. cursor: Continue
+ * for the same project, object and scope. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_claims(
     holder_context* context,
@@ -5556,8 +5564,10 @@ int holder_list_claims(
     holder_list_claims_object_type object_type,
     const char* object_id,
     holder_list_claims_scope scope,
+    const int32_t* limit,
+    const char* cursor,
     holder_arena* arena,
-    const holder_claim_list** out_claim_list,
+    const holder_claim_page** out_page,
     holder_error** out_error
 );
 

@@ -9,6 +9,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
+#include "text/Segment.h"
 #include "text/Unicode.h"
 
 #include <sqlite3.h>
@@ -58,8 +59,11 @@ class Statement {
 
   std::string record() const {
     const auto* bytes = sqlite3_column_text(statement_, 0);
-    if (!bytes) throw std::runtime_error("missing identity or claim data");
-    return reinterpret_cast<const char*>(bytes);
+    if (!bytes) throw IdentityRecordError("missing identity or claim data");
+    return {
+        reinterpret_cast<const char*>(bytes),
+        static_cast<std::size_t>(sqlite3_column_bytes(statement_, 0))
+    };
   }
 
  private:
@@ -101,11 +105,27 @@ void index_claim(Db& db, const Claim& claim, const std::string& json) {
     stmt.bind(7, link->target.object_id);
   }
   if (!claim.withdrawn && claim.subject.object_type == "identity" && claim.property == "known_as") {
-    if (const auto* name = std::get_if<ClaimText>(&claim.value))
-      stmt.bind(8, text::caseless_key(name->text));
+    if (const auto* name = std::get_if<ClaimText>(&claim.value)) {
+      const auto spelling = text::trim_whitespace(name->text);
+      if (!spelling.empty()) stmt.bind(8, text::caseless_key(spelling));
+    }
   }
   stmt.bind(9, json);
   stmt.next();
+}
+
+// A parser failure here concerns a stored file or index row, never the caller's new input.
+template <typename T>
+T stored_record(
+    T (*parse)(const std::string&),
+    const std::string& bytes,
+    const std::string& source
+) {
+  try {
+    return parse(bytes);
+  } catch (const std::invalid_argument& error) {
+    throw IdentityRecordError(source + ": " + error.what());
+  }
 }
 
 std::optional<Identity> person_row(Db& db, const std::string& project_id, const std::string& id) {
@@ -113,7 +133,7 @@ std::optional<Identity> person_row(Db& db, const std::string& project_id, const 
   stmt.bind(1, project_id);
   stmt.bind(2, id);
   if (!stmt.next()) return std::nullopt;
-  return parse_identity(stmt.record());
+  return stored_record(parse_identity, stmt.record(), "identity index");
 }
 
 std::optional<Claim> claim_row(Db& db, const std::string& project_id, const std::string& id) {
@@ -121,22 +141,26 @@ std::optional<Claim> claim_row(Db& db, const std::string& project_id, const std:
   stmt.bind(1, project_id);
   stmt.bind(2, id);
   if (!stmt.next()) return std::nullopt;
-  return parse_claim(stmt.record());
+  return stored_record(parse_claim, stmt.record(), "claim index");
 }
 
 std::vector<Claim> matching_claims(
     Db& db,
     const char* sql,
     const std::string& project_id,
-    const ClaimReference& ref
+    const ClaimReference& ref,
+    const std::string& after,
+    int limit
 ) {
   Statement stmt(db, sql);
   stmt.bind(1, project_id);
   stmt.bind(2, ref.object_type);
   stmt.bind(3, ref.object_id);
+  stmt.bind(4, after);
+  stmt.bind(5, limit);
   std::vector<Claim> claims;
   while (stmt.next())
-    claims.push_back(parse_claim(stmt.record()));
+    claims.push_back(stored_record(parse_claim, stmt.record(), "claim index"));
   return claims;
 }
 
@@ -185,7 +209,7 @@ void check_original(
   const auto absolute = fs::path(project.root_path) / path;
   if (files.exists(absolute) != indexed.has_value() ||
       (indexed && (!fs::is_regular_file(absolute) || fs::hard_link_count(absolute) != 1 ||
-                   parse(read_record(files, project, path)) != *indexed)))
+                   stored_record(parse, read_record(files, project, path), path) != *indexed)))
     throw ConflictError("identity record differs from the index: " + path);
 }
 
@@ -197,9 +221,10 @@ void check_name(Db& db, const Identity& person, bool selecting) {
     if (selecting) throw NotFound("preferred name claim not found");
     return;
   }
-  if ((selecting && name->withdrawn) ||
-      name->subject != ClaimReference{"identity", person.identity_id} ||
-      name->property != "known_as" || !std::holds_alternative<ClaimText>(name->value))
+  const auto* spelling = std::get_if<ClaimText>(&name->value);
+  if (name->subject != ClaimReference{"identity", person.identity_id} ||
+      name->property != "known_as" || !spelling ||
+      (selecting && (name->withdrawn || text::trim_whitespace(spelling->text).empty())))
     throw std::invalid_argument("invalid preferred name claim");
 }
 
@@ -303,53 +328,69 @@ std::vector<Identity> IdentityStore::list(
   stmt.bind(1, project_id);
   stmt.bind(2, after);
   stmt.bind(3, limit);
-  if (name) stmt.bind(4, text::caseless_key(*name));
+  if (name) {
+    const auto spelling = text::trim_whitespace(*name);
+    if (spelling.empty()) throw std::invalid_argument("name must not be blank");
+    stmt.bind(4, text::caseless_key(spelling));
+  }
   std::vector<Identity> people;
   while (stmt.next())
-    people.push_back(parse_identity(stmt.record()));
+    people.push_back(stored_record(parse_identity, stmt.record(), "identity index"));
   return people;
 }
 
 std::vector<Claim> IdentityStore::claims_about(
     const std::string& project_id,
-    const ClaimReference& subject
+    const ClaimReference& subject,
+    const std::string& after,
+    int limit
 ) {
   Access access(*this, project_id);
   return matching_claims(
       db_,
       "SELECT record_json FROM claims WHERE project_id=? AND subject_type=? "
-      "AND subject_id=? ORDER BY claim_id;",
+      "AND subject_id=? AND claim_id>? ORDER BY claim_id LIMIT ?;",
       project_id,
-      subject
+      subject,
+      after,
+      limit
   );
 }
 
 std::vector<Claim> IdentityStore::claims_to(
     const std::string& project_id,
-    const ClaimReference& target
+    const ClaimReference& target,
+    const std::string& after,
+    int limit
 ) {
   Access access(*this, project_id);
   return matching_claims(
       db_,
       "SELECT record_json FROM claims WHERE project_id=? AND target_type=? "
-      "AND target_id=? ORDER BY claim_id;",
+      "AND target_id=? AND claim_id>? ORDER BY claim_id LIMIT ?;",
       project_id,
-      target
+      target,
+      after,
+      limit
   );
 }
 
 std::vector<Claim> IdentityStore::relationships(
     const std::string& project_id,
-    const ClaimReference& endpoint
+    const ClaimReference& endpoint,
+    const std::string& after,
+    int limit
 ) {
   Access access(*this, project_id);
   return matching_claims(
       db_,
       "SELECT record_json FROM claims WHERE project_id=?1 AND target_id IS NOT NULL AND "
       "((subject_type=?2 AND subject_id=?3) OR (target_type=?2 AND target_id=?3)) "
-      "ORDER BY claim_id;",
+      "AND claim_id>?4 ORDER BY claim_id LIMIT ?5;",
       project_id,
-      endpoint
+      endpoint,
+      after,
+      limit
   );
 }
 
@@ -382,9 +423,6 @@ Claim IdentityStore::add_claim(Claim claim) {
   const auto& project = claim.project_id;
   Access access(*this, project);
   claim.claim_id = generate_id(access.project.id_scheme);
-  if (claim.property == "known_as" &&
-      (claim.subject.object_type != "identity" || !std::holds_alternative<ClaimText>(claim.value)))
-    throw std::invalid_argument("a name must be text about a person");
   require_reference(db_, project, claim.subject);
   if (const auto* link = std::get_if<ClaimRelationship>(&claim.value))
     require_reference(db_, project, link->target);
@@ -450,8 +488,17 @@ void IdentityStore::save_locked(
       if (*prior == claim) continue;
       prior->withdrawn = true;
       if (*prior != claim) throw ConflictError("correct an assertion with a new claim");
-    } else if (claim.corrects && !claim_row(db_, project_id, *claim.corrects)) {
-      throw std::invalid_argument("missing claim to correct");
+    } else {
+      // Check new names on both the individual and batch save paths. A legacy blank
+      // spelling must still be readable and withdrawable.
+      if (claim.property == "known_as") {
+        const auto* name = std::get_if<ClaimText>(&claim.value);
+        if (claim.subject.object_type != "identity" || !name ||
+            text::trim_whitespace(name->text).empty())
+          throw std::invalid_argument("a name must be nonblank text about a person");
+      }
+      if (claim.corrects && !claim_row(db_, project_id, *claim.corrects))
+        throw std::invalid_argument("missing claim to correct");
     }
     const auto json = render_claim(claim);
     index_claim(db_, claim, json);
@@ -522,7 +569,7 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
       if (!is_record_file(entry)) continue;
       const auto path = entry.path().lexically_relative(root).generic_string();
       if (!is_identity_record_path(path))
-        throw std::runtime_error("unexpected file in " + directory);
+        throw IdentityRecordError("unexpected file in " + directory);
       const auto json = read_record(files, project, path);
       try {
         if (directory == "claims") {
@@ -539,7 +586,7 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
           index_person(db, person, json);
         }
       } catch (const std::invalid_argument& error) {
-        throw std::runtime_error(path + ": " + error.what());
+        throw IdentityRecordError(path + ": " + error.what());
       }
     }
   }

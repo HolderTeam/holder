@@ -2072,6 +2072,10 @@ template <> struct codec<holder::contract::Claim> {
   static json encode(const holder::contract::Claim& value);
   static holder::contract::Claim decode(const json& value);
 };
+template <> struct codec<holder::contract::Page<holder::contract::Claim>> {
+  static json encode(const holder::contract::Page<holder::contract::Claim>& value);
+  static holder::contract::Page<holder::contract::Claim> decode(const json& value);
+};
 template <> struct codec<holder::contract::TrashItem> {
   static json encode(const holder::contract::TrashItem& value);
   static holder::contract::TrashItem decode(const json& value);
@@ -10829,6 +10833,42 @@ inline holder::contract::Claim codec<holder::contract::Claim>::decode(const json
     out.withdrawn = decode_field<bool>(item, "withdrawn");
   } else {
     throw std::invalid_argument("withdrawn is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Page<holder::contract::Claim>>::encode(
+    const holder::contract::Page<holder::contract::Claim>& value
+) {
+  json result = json::object();
+  result["items"] = codec<std::vector<holder::contract::Claim>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Page<holder::contract::Claim> codec<
+    holder::contract::Page<holder::contract::Claim>>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Page object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("Page has no field " + it.key());
+  holder::contract::Page<holder::contract::Claim> out;
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::Claim>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   return out;
 }

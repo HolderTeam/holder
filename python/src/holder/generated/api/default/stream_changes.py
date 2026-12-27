@@ -110,10 +110,10 @@ def sync_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Subscribe to committed daemon state changes.
 
-     The stream begins with ready or resync_required, then sends project, card, resource, location,
-    thread,
-    message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls
-    for a
+     The stream begins with ready or resync_required, then sends project, card, identity, claim,
+    resource,
+    location, thread, message and run invalidations. Its opaque event ID supports bounded replay;
+    resync_required calls for a
     fresh snapshot. Disconnecting does not cancel running work.
 
     Args:
@@ -151,10 +151,10 @@ def sync(
 ) -> Any | ErrorResponse | None:
     """Subscribe to committed daemon state changes.
 
-     The stream begins with ready or resync_required, then sends project, card, resource, location,
-    thread,
-    message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls
-    for a
+     The stream begins with ready or resync_required, then sends project, card, identity, claim,
+    resource,
+    location, thread, message and run invalidations. Its opaque event ID supports bounded replay;
+    resync_required calls for a
     fresh snapshot. Disconnecting does not cancel running work.
 
     Args:
@@ -187,10 +187,10 @@ async def asyncio_detailed(
 ) -> Response[Any | ErrorResponse]:
     """Subscribe to committed daemon state changes.
 
-     The stream begins with ready or resync_required, then sends project, card, resource, location,
-    thread,
-    message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls
-    for a
+     The stream begins with ready or resync_required, then sends project, card, identity, claim,
+    resource,
+    location, thread, message and run invalidations. Its opaque event ID supports bounded replay;
+    resync_required calls for a
     fresh snapshot. Disconnecting does not cancel running work.
 
     Args:
@@ -226,10 +226,10 @@ async def asyncio(
 ) -> Any | ErrorResponse | None:
     """Subscribe to committed daemon state changes.
 
-     The stream begins with ready or resync_required, then sends project, card, resource, location,
-    thread,
-    message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls
-    for a
+     The stream begins with ready or resync_required, then sends project, card, identity, claim,
+    resource,
+    location, thread, message and run invalidations. Its opaque event ID supports bounded replay;
+    resync_required calls for a
     fresh snapshot. Disconnecting does not cancel running work.
 
     Args:
@@ -280,6 +280,25 @@ def _decode_event(
 
         return ServerSentEvent(
             event=event.event, data=card_changed_data, id=event.id, retry=event.retry
+        )
+
+    if event.event == "identity.changed":
+        data = json.loads(event.data)
+        identity_changed_data = ChangeEventData.from_dict(data)
+
+        return ServerSentEvent(
+            event=event.event,
+            data=identity_changed_data,
+            id=event.id,
+            retry=event.retry,
+        )
+
+    if event.event == "claim.changed":
+        data = json.loads(event.data)
+        claim_changed_data = ChangeEventData.from_dict(data)
+
+        return ServerSentEvent(
+            event=event.event, data=claim_changed_data, id=event.id, retry=event.retry
         )
 
     if event.event == "resource.changed":
@@ -351,10 +370,10 @@ def stream(
 ) -> EventStream[ChangeEventData | EventCheckpoint | EventResyncData | str]:
     """Subscribe to committed daemon state changes.
 
-     The stream begins with ready or resync_required, then sends project, card, resource, location,
-    thread,
-    message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls
-    for a
+     The stream begins with ready or resync_required, then sends project, card, identity, claim,
+    resource,
+    location, thread, message and run invalidations. Its opaque event ID supports bounded replay;
+    resync_required calls for a
     fresh snapshot. Disconnecting does not cancel running work.
 
     Args:
@@ -393,10 +412,10 @@ def astream(
 ) -> AsyncEventStream[ChangeEventData | EventCheckpoint | EventResyncData | str]:
     """Subscribe to committed daemon state changes.
 
-     The stream begins with ready or resync_required, then sends project, card, resource, location,
-    thread,
-    message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls
-    for a
+     The stream begins with ready or resync_required, then sends project, card, identity, claim,
+    resource,
+    location, thread, message and run invalidations. Its opaque event ID supports bounded replay;
+    resync_required calls for a
     fresh snapshot. Disconnecting does not cancel running work.
 
     Args:

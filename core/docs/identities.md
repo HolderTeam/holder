@@ -108,13 +108,23 @@ same operations for the C API and HTTP. The C functions take the prefix
 | Operation | HTTP | Use |
 | --- | --- | --- |
 | `create_identity` | POST /identities | Start with an unnamed person. |
-| `list_identities` | GET /identities | Pass an optional exact `name`, a `limit` and the previous page's `next_cursor` as `cursor`. Keep the project and filter unchanged. |
+| `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
 | `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
 | `add_claim` | POST /claims | Record a new claim. Use `corrects` for a correction to the same subject and property. |
 | `get_claim` | GET /claims/{claim_id} | Inspect a particular assertion, including its dates and evidence. |
 | `list_claims` | GET /claims | Supply `object_type` and `object_id`. The default scope is `about`. Use `incoming` for relationships to it or `relationships` for both directions. |
 | `withdraw_claim` | POST /claims/{claim_id}/withdraw | Mark a claim withdrawn, retaining its ID. Repeating this leaves history unchanged. |
+
+Both lists return `items` and `next_cursor` in ID order. The default page size is
+100. Set `limit` to a value from 1 to 1,000. Pass `next_cursor` as `cursor` until
+it is null. Keep the project and name filter or the project, object kind, object
+ID and scope unchanged between pages.
+
+Name lookup ignores case and surrounding Unicode whitespace. The stored spelling
+and internal spaces are preserved. Blank names and blank filters are invalid.
+If a stored record cannot be decoded, the operation reports `DataCorrupted` and
+leaves the file intact.
 
 New assertions require references in the same project. Existing references
 remain readable if their source is trashed or later disappears. Names are

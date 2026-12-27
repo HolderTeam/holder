@@ -1460,7 +1460,7 @@ inline nlohmann::json invoke_tool(
   if (tool_name == "list_claims") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "object_type" && it.key() != "object_id" &&
-          it.key() != "scope")
+          it.key() != "scope" && it.key() != "limit" && it.key() != "cursor")
         throw std::invalid_argument("unknown tool argument");
     }
     auto project_id = check_text(
@@ -1488,6 +1488,20 @@ inline nlohmann::json invoke_tool(
         arguments.value("scope", json("about")),
         "scope"
     );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(100)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
     authorize_project(project_id);
     return json{
         {"data",
@@ -1496,7 +1510,9 @@ inline nlohmann::json invoke_tool(
              std::move(project_id),
              object_type,
              std::move(object_id),
-             scope
+             scope,
+             limit,
+             std::move(cursor)
          ))}
     };
   }

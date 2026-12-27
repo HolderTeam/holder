@@ -308,6 +308,11 @@ def test_write_tools(port, env, rest, fetch):
         }})
         claim = result(process, "alias")["structuredContent"]["data"]
         assert claim["value"] == {"kind": "text", "text": "Alice"}
+        assert tools["list_claims"]["inputSchema"]["properties"]["limit"]["maximum"] == 100
+        send(process, "tools/call", "claims", _meta=metadata, name="list_claims",
+             arguments={"object_type": "identity", "object_id": person["identity_id"], "limit": 1})
+        page = result(process, "claims")["structuredContent"]["data"]
+        assert page == {"items": [claim], "next_cursor": None}
 
         send(process, "tools/call", 2, _meta=metadata, name="create_card",
              arguments={"project_id": "other", "card": {"title": "Denied"}})
