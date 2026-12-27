@@ -48,7 +48,7 @@ change one with `PUT /ai/project-access` using
 
 If the prompt leaves no room for lookup tools, the assistant can still
 answer the prompt on its own. Once the lookup budget runs out, Holder asks
-for a final answer from the results so far, with no further tools available.
+for a final answer from the results so far and disables further calls.
 
 During a run, the assistant can search cards, list recent cards, read a
 card and follow links or backlinks. The daemon fixes the project and

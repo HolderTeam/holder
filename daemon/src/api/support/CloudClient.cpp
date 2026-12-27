@@ -802,9 +802,15 @@ std::optional<std::string> run_cloud_model(
 
     if (tools && status >= 200 && status < 300) {
       try {
-        if (req.contains("tools") &&
+        if (lookup_run && !tools->exhausted() &&
             continue_lookups(provider.kind, req, Json::parse(response_body), *tools)) {
-          if (tools->exhausted()) req.erase("tools");
+          if (tools->exhausted()) {
+            // Claude needs the definitions for tool_use blocks already in the history.
+            if (provider.kind == "mechatropic_messages")
+              req["tool_choice"] = {{"type", "none"}};
+            else
+              req.erase("tools");
+          }
           if (check_continuation)
             check_continuation(
                 sent,

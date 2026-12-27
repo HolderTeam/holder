@@ -782,6 +782,7 @@ TEST_CASE(
     int requests = 0;
     int calls = 0;
     int charged = 0;
+    Json definitions;
     const holder::ai::AssistantTools tools{
         Json::array(
             {{{"type", "function"}, {"name", "list_cards"}, {"parameters", {{"type", "object"}}}}}
@@ -813,7 +814,15 @@ TEST_CASE(
       CHECK(body.find("Read only") != body.npos);
       CHECK(body.find("list_cards") != body.npos);
       const auto request = Json::parse(body);
-      CHECK(request.contains("tools") == (requests == 1));
+      if (requests == 1) {
+        definitions = request.at("tools");
+        CHECK_FALSE(request.contains("tool_choice"));
+      } else if (example.kind == "mechatropic_messages") {
+        CHECK(request.at("tools") == definitions);
+        CHECK(request.at("tool_choice") == Json{{"type", "none"}});
+      } else {
+        CHECK_FALSE(request.contains("tools"));
+      }
       if (example.kind == "generic_responses") {
         CHECK(request.at("store") == false);
         CHECK(request.at("include") == Json::array({"reasoning.encrypted_content"}));
