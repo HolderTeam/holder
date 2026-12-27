@@ -458,6 +458,63 @@ TEST_CASE("Startup skips a locked project and finishes it next time", "[durabili
   CHECK(holder::ai::backfill_nudge_dismissals(f.db) == 1);
 }
 
+TEST_CASE("One damaged project doesn't stop startup for the others", "[durability]") {
+  DurabilityFixture f;
+  const auto add_ai_rows = [&](const std::string& project_id, const std::string& name) {
+    f.db.exec(("INSERT INTO ai_thread_compaction_state VALUES('thread-" + name +
+               "','summary','[]','message-last',12)")
+                  .c_str());
+    f.db.exec(("INSERT INTO ai_nudges(nudge_id,kind,project_id,title,body,meta_json,created_at,"
+               "dismissed_at) VALUES('nudge-" +
+               name + "','test','" + project_id + "','Title','Body','{}',1,2)")
+                  .c_str());
+  };
+  add_ai_rows("project", "one");
+  // One on each side of the healthy project, whichever order they're visited in.
+  for (const std::string name : {"aaa", "zzz"}) {
+    holder::model::Project input;
+    input.project_id = name;
+    input.name = name;
+    input.privacy_mode = "plain";
+    input.created_at = input.updated_at = name == "aaa" ? 1 : 20;
+    const auto damaged = holder::project::ProjectStore(f.db).create(
+        input,
+        [] {
+          return "unused";
+        },
+        f.root / "projects"
+    );
+    holder::model::AiThread thread;
+    thread.thread_id = "thread-" + name;
+    thread.project_id = name;
+    thread.title = "Conversation";
+    thread.created_at = thread.updated_at = 11;
+    holder::ai::AiThreadRepo(f.db).create(thread);
+    add_ai_rows(name, name);
+    std::filesystem::remove_all(damaged.root_path);
+    std::ofstream(damaged.root_path) << "not a folder";
+  }
+  const auto manifest = std::filesystem::path(f.project.root_path) / ".holder" / "project.json";
+  std::filesystem::remove(manifest);
+
+  REQUIRE_NOTHROW(holder::app::backfill_project_manifests(f.db));
+  CHECK(std::filesystem::exists(manifest));
+  CHECK(holder::ai::backfill_ai_thread_manifests(f.db) == 1);
+  CHECK(holder::ai::backfill_thread_compaction_states(f.db) == 1);
+  CHECK(holder::ai::backfill_nudge_dismissals(f.db) == 1);
+}
+
+TEST_CASE("A planted Home mark doesn't stop startup", "[durability][home]") {
+  DurabilityFixture f;
+  const auto root = std::filesystem::path(f.project.root_path);
+  std::filesystem::create_directories(root / ".holder" / "home");
+  std::ofstream(root / ".holder" / "home" / "home.json") << "hello";
+  std::filesystem::remove(root / ".holder" / "project.json");
+
+  REQUIRE_NOTHROW(holder::app::backfill_project_manifests(f.db));
+  CHECK(std::filesystem::exists(root / ".holder" / "project.json"));
+}
+
 TEST_CASE("AI thread manifest backfill only writes missing manifests", "[durability]") {
   DurabilityFixture f;
   CHECK(holder::ai::backfill_ai_thread_manifests(f.db) == 1);
