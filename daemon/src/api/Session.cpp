@@ -583,8 +583,7 @@ void Session::write_prepared_response(
 Session::RequestLane Session::classify_request_lane(const Request& req, const std::string& path) {
   // Initial route-to-lane mapping:
   // - save: card writes except link graph mutations
-  // - background: AI and GitHub routes, history reads, links/backlinks refresh work, and forced
-  //   Git sync
+  // - background: AI and GitHub routes, links/backlinks refresh work, and Git's network calls
   // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
   //   count a project's terms
   // - foreground: everything else
@@ -596,11 +595,19 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                                (path.starts_with("/projects/") &&
                                 (path.ends_with("/github") ||
                                  path.find("/github/") != std::string::npos));
-  const bool is_history_route = path.ends_with("/history") ||
-                                path.find("/history/") != std::string::npos;
   const bool is_link_route = path.find("/links") != std::string::npos ||
                              path.find("/backlinks") != std::string::npos;
-  const bool is_forced_sync_route = path.ends_with("/git/pull") || path.ends_with("/git/sync");
+  // Each waits for the project's Git server, which may never answer.
+  static constexpr std::array<std::string_view, 5> git_network{
+      "/git/pull",
+      "/git/push",
+      "/git/sync",
+      "/git/sync-if-due",
+      "/git/test-remote",
+  };
+  const bool is_git_network_route = std::ranges::any_of(git_network, [&](const auto suffix) {
+    return path.ends_with(suffix);
+  });
   const bool is_extraction_preview = path.ends_with("/extractions/preview");
   const bool is_ocr_pack_route = path == "/ocr-packs" ||
                                  (path.starts_with("/ocr-packs/") && path.ends_with("/install"));
@@ -621,7 +628,7 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;
   }
-  if (is_ai_route || is_github_route || is_history_route || is_link_route || is_forced_sync_route ||
+  if (is_ai_route || is_github_route || is_link_route || is_git_network_route ||
       is_extraction_preview || is_ocr_pack_route) {
     return RequestLane::Background;
   }

@@ -11,6 +11,9 @@ struct ConcurrencyProfile {
   // the others wait.
   std::size_t save_workers = 4;
   std::size_t general_workers = 3;
+  // How many of the general workers background work may hold at once. The rest stay free for the
+  // person at the screen, however slow a network or a model is.
+  std::size_t background_limit = 2;
   // Derived data, such as term statistics: one low-priority worker that gives way to saves.
   std::size_t derived_workers = 1;
   std::size_t writer_workers = 1;
