@@ -141,6 +141,10 @@ void reject_prepared_request(
 
 struct WorkerContext {
   holder::platform::Db db;
+  // Each worker has its own, as it has its own database connection: one is locked for as long as
+  // it is on the network, and a shared one would make every save wait for a slow sync.
+  std::unique_ptr<holder::git::GitOps> own_git_ops;
+  holder::git::GitOps* git_ops = nullptr;
   std::unique_ptr<holder::index::FtsIndexer> fts;
   std::unique_ptr<holder::card::CardStore> card_store;
   std::unique_ptr<holder::llm::RunnerRegistry> runner_registry;
@@ -151,18 +155,25 @@ WorkerContext make_worker_context(
     holder::index::FtsIndexer* root_fts,
     holder::card::CardStore* root_card_store,
     holder::llm::RunnerRegistry* root_runner_registry,
-    holder::git::GitOps* git_ops,
+    std::unique_ptr<holder::git::GitOps> own_git_ops,
+    holder::git::GitOps* shared_git_ops,
     const holder::core::SerialExecutor* ai_runtime_executor
 ) {
   WorkerContext context;
+  context.own_git_ops = std::move(own_git_ops);
+  context.git_ops = context.own_git_ops ? context.own_git_ops.get() : shared_git_ops;
   context.db.open(root_db.path(), holder::platform::DbOpen::ExistingOnly);
 
   if (root_fts != nullptr) {
     context.fts = std::make_unique<holder::index::FtsIndexer>(context.db);
   }
   if (root_card_store != nullptr) {
-    context.card_store =
-        std::make_unique<holder::card::CardStore>(context.db, context.fts.get(), nullptr, git_ops);
+    context.card_store = std::make_unique<holder::card::CardStore>(
+        context.db,
+        context.fts.get(),
+        nullptr,
+        context.git_ops
+    );
   }
 
   holder::llm::RunnerClient* auto_local_client = nullptr;
@@ -275,33 +286,23 @@ Listener::BoundInfo Listener::start() {
 void Listener::run(const holder::core::SignalHandler& signals) {
   stop_requested_.store(false);
   ioc_.restart();
-  owned_git_ops_.reset();
   git_executor_.reset();
   executor_git_ops_.reset();
   ai_runtime_executor_.reset();
-  request_git_ops_ = git_ops_;
+  shared_git_ops_ = nullptr;
 
-  if (card_store_ != nullptr || request_git_ops_ != nullptr) {
-    if (request_git_ops_ == nullptr) {
-      owned_git_ops_ = std::make_unique<holder::git::RealGitOps>();
-      if (github_sharing_)
-        owned_git_ops_->set_credential_provider(holder::github::sign_in_credentials(
-            github_sharing_->sign_in,
-            std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
-        ));
-      request_git_ops_ = owned_git_ops_.get();
-    }
+  if (git_ops_ != nullptr) {
+    // An adapter the caller supplied is the only one there is, so the workers take turns with it.
     git_executor_ = std::make_unique<holder::core::SerialExecutor>("request-git", 16);
-    executor_git_ops_ =
-        std::make_unique<holder::git::ExecutorGitOps>(*request_git_ops_, *git_executor_);
-    request_git_ops_ = executor_git_ops_.get();
+    executor_git_ops_ = std::make_unique<holder::git::ExecutorGitOps>(*git_ops_, *git_executor_);
+    shared_git_ops_ = executor_git_ops_.get();
   }
   if (runner_registry_ != nullptr) {
     ai_runtime_executor_ = std::make_unique<holder::core::SerialExecutor>("request-ai-runtime", 16);
   }
 
   std::shared_ptr<holder::extraction::PdfExtractionWorker> pdf_extractions;
-  if (secret_store_ && request_git_ops_) {
+  if (secret_store_ && (card_store_ != nullptr || git_ops_ != nullptr)) {
     try {
       pdf_extractions = std::make_shared<holder::extraction::PdfExtractionWorker>(
           db_.path(),
@@ -458,8 +459,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
     }
   }
 
-  // Import jobs outlive their initiating HTTP request but borrow the Listener's serialized Git
-  // adapter. Join them before that adapter can be destroyed.
+  // Import jobs outlive the HTTP request that started them.
   holder::api::wait_for_asset_import_jobs();
 
   if (events_) events_->streams()->poll_workers().join();
@@ -705,6 +705,17 @@ void Listener::run_ingress_worker() {
   }
 }
 
+std::unique_ptr<holder::git::GitOps> Listener::make_worker_git_ops() const {
+  if (git_ops_ != nullptr || card_store_ == nullptr) return nullptr;
+  auto git_ops = std::make_unique<holder::git::RealGitOps>();
+  if (github_sharing_)
+    git_ops->set_credential_provider(holder::github::sign_in_credentials(
+        github_sharing_->sign_in,
+        std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
+    ));
+  return git_ops;
+}
+
 void Listener::run_save_worker() { run_lane_worker(save_queue_, Session::RequestLane::Save); }
 
 void Listener::run_derived_worker() {
@@ -722,7 +733,8 @@ void Listener::run_lane_worker(
       fts_,
       card_store_,
       runner_registry_,
-      request_git_ops_,
+      make_worker_git_ops(),
+      shared_git_ops_,
       ai_runtime_executor_.get()
   );
 
@@ -757,7 +769,7 @@ void Listener::run_lane_worker(
         context.card_store.get(),
         context.fts.get(),
         secret_store_,
-        request_git_ops_,
+        context.git_ops,
         context.runner_registry.get(),
         events_.get(),
         mcp_access_,
@@ -787,7 +799,8 @@ void Listener::run_general_worker() {
       fts_,
       card_store_,
       runner_registry_,
-      request_git_ops_,
+      make_worker_git_ops(),
+      shared_git_ops_,
       ai_runtime_executor_.get()
   );
 
@@ -840,7 +853,7 @@ void Listener::run_general_worker() {
         context.card_store.get(),
         context.fts.get(),
         secret_store_,
-        request_git_ops_,
+        context.git_ops,
         context.runner_registry.get(),
         events_.get(),
         mcp_access_,
