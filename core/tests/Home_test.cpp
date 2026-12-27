@@ -231,7 +231,9 @@ TEST_CASE("The device's note of its Home is written once", "[home]") {
   const auto long_ago = std::filesystem::last_write_time(note) - std::chrono::hours(1);
   std::filesystem::last_write_time(note, long_ago);
   device.start();
-  CHECK(std::filesystem::last_write_time(note) == long_ago);
+  // Compared first: Catch2 can't print a file time on macOS.
+  const bool untouched = std::filesystem::last_write_time(note) == long_ago;
+  CHECK(untouched);
   CHECK(home::is_home(mine));
 }
 
