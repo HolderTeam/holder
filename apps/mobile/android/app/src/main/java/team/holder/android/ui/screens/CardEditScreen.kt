@@ -81,7 +81,7 @@ fun CardEditScreen(
     // under once there's something in it.
     parentCardId: String? = null,
     cardId: String? = null,
-    // The state of the card initialTitle and initialContent were read from.
+    // The state of the card initialTitle and initialContent were read from. An existing card needs it.
     initialRevision: String = "",
     // Leaving with everything saved. The id is the card's (a new card's, once created), or null
     // for a new card that ended up with nothing in it and so was never kept.

@@ -133,7 +133,7 @@ fun rememberCardEditor(
     projectId: String = "",
     parentCardId: String? = null,
     cardId: String? = null,
-    // The state of the card initialTitle and initialContent were read from.
+    // The state of the card initialTitle and initialContent were read from. An existing card needs it.
     initialRevision: String = "",
     onDeleted: () -> Unit = {},
     // Given to a new card once it's created; kept out of its text.

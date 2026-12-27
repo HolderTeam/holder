@@ -57,7 +57,7 @@ object RecoveryReplay {
     /** Saves a copy's text into its card, which holds [stored] now. */
     suspend fun saveDraft(writer: CardWriter, draft: EditorRecoveryStore.Draft, stored: StoredCard): StoredCard =
         CardTextSaver(writer, draft.projectId, stored.cardId, draft.baseRevision ?: stored.revision)
-            .save(CardText(draft.title, draft.content))
+            .save(CardText(draft.title, draft.content), stored.text.content)
 
     /** Now that the text is in [cardId], keeps the copy only for its tag, where that card's editor
      * looks for it. The old copy is marked first, in case Android stops the app before it's removed.

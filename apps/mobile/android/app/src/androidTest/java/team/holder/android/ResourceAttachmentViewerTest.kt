@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -327,6 +328,7 @@ class ResourceAttachmentViewerTest {
                                     initialContent = original,
                                     projectId = card.projectId,
                                     cardId = card.cardId,
+                                    initialRevision = remember { HolderNative.getStoredCard(card.projectId, card.cardId).revision },
                                     onDone = {},
                                 )
                             }

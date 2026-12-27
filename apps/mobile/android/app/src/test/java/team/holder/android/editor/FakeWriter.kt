@@ -42,8 +42,8 @@ internal class FakeWriter : CardWriter {
     val bases = mutableListOf<String>()
 
     private fun store(cardId: String, newText: CardText): StoredCard {
-        text = newText
-        return StoredCard(cardId, newText, "r${++revision}")
+        text = newText.copy(title = newText.title.ifEmpty { text.title })
+        return StoredCard(cardId, text, "r${++revision}")
     }
 
     override suspend fun read(projectId: String, cardId: String): StoredCard? =

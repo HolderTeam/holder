@@ -30,7 +30,7 @@ class CardTextSaverTest {
     fun anOrdinarySaveLeavesTheTextAloneAndMovesOn() = runBlocking {
         val live = Live(text("mine"))
         writer.duringSave = { live.now = text("mine, typed") }
-        saver.save(text("mine"), live)
+        saver.save(text("mine"), null, live)
         assertEquals("mine, typed", live.now.content)
         assertEquals("r2", saver.revision)
         assertEquals(listOf("update c: mine"), writer.calls)
@@ -41,7 +41,7 @@ class CardTextSaverTest {
         writer.clashes = 1
         writer.revision = 7
         val live = Live(text("mine"))
-        assertEquals("mine", saver.save(text("mine"), live).text.content)
+        assertEquals("mine", saver.save(text("mine"), null, live).text.content)
         assertEquals(listOf("keep both c, replacing r7: mine"), writer.calls)
         assertEquals("mine", live.now.content)
         assertEquals("r8", saver.revision)
@@ -51,7 +51,7 @@ class CardTextSaverTest {
     fun aCardThatMovesOnAgainIsReadAgain() = runBlocking {
         writer.clashes = 1
         writer.keepBothClashes = 2
-        saver.save(text("mine"))
+        saver.save(text("mine"), null)
         assertEquals(listOf("keep both c, replacing r3: mine"), writer.calls)
     }
 
@@ -59,7 +59,7 @@ class CardTextSaverTest {
     fun aClashThatCannotBeSettledIsLeftForTheNextTry() {
         writer.clashes = 1
         writer.keepBothClashes = 3
-        assertThrows(ConflictException::class.java) { runBlocking { saver.save(text("mine")) } }
+        assertThrows(ConflictException::class.java) { runBlocking { saver.save(text("mine"), null) } }
         assertEquals("r1", saver.revision)
     }
 
@@ -70,7 +70,7 @@ class CardTextSaverTest {
         writer.duringSave = { live.now = text("sent, a") }
         live.beforeReplace = { live.now = text("sent, ab") }
         writer.merges = { _, mine, _ -> "$mine, theirs" }
-        saver.save(text("sent"), live)
+        saver.save(text("sent"), null, live)
         assertEquals("sent, ab, theirs", live.now.content)
         assertEquals("r2", saver.revision)
     }
@@ -80,7 +80,7 @@ class CardTextSaverTest {
         val live = Live(text("sent"))
         writer.mergedInto = "sent, theirs"
         writer.duringSave = { live.now = text("sent, typed") }
-        saver.save(text("sent"), live)
+        saver.save(text("sent"), null, live)
         // The version replaced is the one just returned, not whatever is there by now.
         assertEquals(listOf("update c: sent", "keep both c, replacing r2: sent, typed"), writer.calls)
         assertEquals("sent, typed", live.now.content)
@@ -93,7 +93,7 @@ class CardTextSaverTest {
         writer.mergedInto = "sent, theirs"
         writer.duringSave = { live.now = text("sent, typed") }
         writer.failMerge = true
-        assertThrows(IllegalStateException::class.java) { runBlocking { saver.save(text("sent"), live) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { saver.save(text("sent"), null, live) } }
         assertEquals("sent, typed", live.now.content)
         // Not the returned one: the text never took those changes in.
         assertEquals("r1", saver.revision)
@@ -105,7 +105,15 @@ class CardTextSaverTest {
         writer.mergedInto = "theirs"
         writer.duringSave = { live.now = text("sent", title = "New") }
         writer.merges = { _, _, theirs -> theirs }
-        saver.save(text("sent"), live)
+        saver.save(text("sent"), null, live)
         assertEquals(text("theirs", title = "New"), live.now)
+    }
+
+    @Test
+    fun aTitleIsOnlySentWhenItsLineChanged() = runBlocking {
+        writer.text = CardText("Renamed", "Old")
+        assertEquals("Renamed", saver.save(CardText("Old", "Old\nmore"), "Old").text.title)
+        assertEquals("Renamed", saver.save(CardText("Old", "Old\nmore still"), "Old\nmore").text.title)
+        assertEquals("New", saver.save(CardText("New", "New\nmore still"), "Old\nmore still").text.title)
     }
 }

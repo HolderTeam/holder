@@ -2,6 +2,7 @@ package team.holder.android.editor
 
 import team.holder.android.contract.ConflictException
 import team.holder.android.contract.NotFoundException
+import team.holder.android.titleFromFirstLine
 
 /** A card's text: its title and its body. */
 data class CardText(val title: String, val content: String) {
@@ -57,12 +58,16 @@ class CardTextSaver(
     var showedStored = false
         private set
 
-    /** Saves [sent]. Returns the card as stored, which can hold more than was sent. */
-    suspend fun save(sent: CardText, live: LiveText = FixedText(sent)): StoredCard {
+    /**
+     * Saves [sent], whose body was [baseContent] before it was changed; null if that isn't known.
+     * Returns the card as stored, which can hold more than was sent.
+     */
+    suspend fun save(sent: CardText, baseContent: String?, live: LiveText = FixedText(sent)): StoredCard {
+        val toSend = withChangedTitle(sent, baseContent)
         var stored = try {
-            writer.update(projectId, cardId, sent, revision)
+            writer.update(projectId, cardId, toSend, revision)
         } catch (_: ConflictException) {
-            keepBoth(sent, null)
+            keepBoth(toSend, null)
         }
         // The text the live text was typed on top of.
         var followed = sent
@@ -77,13 +82,23 @@ class CardTextSaver(
                 }
             } else if (live.current() == typed) {
                 // What was typed since clashes with what came in.
-                stored = keepBoth(typed, stored.revision)
+                stored = keepBoth(withChangedTitle(typed, followed.content), stored.revision)
                 followed = typed
             }
         }
         revision = stored.revision
         return stored
     }
+
+    /** [text], with an empty title, which keeps the card's own, unless the line its title comes from
+     * changed. Another app can rename a card without changing its body, and sending the title in the
+     * body then would undo that. */
+    private fun withChangedTitle(text: CardText, baseContent: String?) =
+        if (baseContent != null && titleFromFirstLine(text.content) == titleFromFirstLine(baseContent)) {
+            text.copy(title = "")
+        } else {
+            text
+        }
 
     /** Saves [text] and keeps the version it replaces, by default the one there now. */
     private suspend fun keepBoth(text: CardText, replacedRevision: String?): StoredCard {

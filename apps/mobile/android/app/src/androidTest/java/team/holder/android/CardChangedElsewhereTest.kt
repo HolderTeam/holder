@@ -60,7 +60,7 @@ class CardChangedElsewhereTest {
     private fun contentOf(cardId: String) = HolderNative.getCardContent(projectId, cardId)
 
     private fun save(card: StoredCard, content: String) = runBlocking {
-        CardTextSaver(HolderCardWriter, projectId, card.cardId, card.revision).save(CardText("Card", content))
+        CardTextSaver(HolderCardWriter, projectId, card.cardId, card.revision).save(CardText("Card", content), card.text.content)
     }
 
     @Test
@@ -80,6 +80,18 @@ class CardChangedElsewhereTest {
         assertEquals("mine", contentOf(card.cardId))
         assertEquals("theirs", contentOf(kept.await().copyCardId))
         assertEquals(card.cardId, HolderNative.listConflictCopies(projectId).single().originalCardId)
+    }
+
+    @Test
+    fun aTitleChangedElsewhereIsNotUndone() = runBlocking {
+        val card = card("Heading\n\nBody")
+        updateCardText(projectId, card.cardId, "Renamed", card.text.content)
+        val saver = CardTextSaver(HolderCardWriter, projectId, card.cardId, card.revision)
+        saver.save(CardText("Heading", "Heading\n\nBody, more"), card.text.content)
+        val second = saver.save(CardText("Heading", "Heading\n\nBody, more still"), "Heading\n\nBody, more")
+        assertEquals("Renamed", second.text.title)
+        val third = saver.save(CardText("New", "New\n\nBody, more still"), second.text.content)
+        assertEquals("New", third.text.title)
     }
 
     @Test

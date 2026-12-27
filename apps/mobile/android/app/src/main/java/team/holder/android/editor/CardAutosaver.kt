@@ -117,7 +117,7 @@ class CardAutosaver(
     /** The text as it was when the editor opened; equal snapshots aren't saved. */
     initialSaved: EditorSnapshot?,
     newCardTag: String? = null,
-    /** The state of the card the editor's text was written from; one Holder doesn't know keeps both versions. */
+    /** The state of the card the editor's text was written from. An existing card needs it. */
     initialRevision: String = "",
     /** Null when nothing is on screen, and the text only comes from [onEdited]. */
     private val fields: EditorFields? = null,
@@ -311,7 +311,7 @@ class CardAutosaver(
                 onCardCreated(created)
             } else if (!textSaved) {
                 val saver = checkNotNull(textSaver)
-                val stored = saver.save(snap.text, liveText)
+                val stored = saver.save(snap.text, lastSaved?.content, liveText)
                 onRevision(saver.revision)
                 val now = checkNotNull(currentSnapshot())
                 latest = now
