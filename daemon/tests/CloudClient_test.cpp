@@ -714,6 +714,26 @@ TEST_CASE("CloudClient explains a failure in plain words", "[cloud_client]") {
     holder::api::support::CloudCallInfo info;
     const auto out =
         holder::api::support::run_cloud_model(provider, model, "k", "prompt", &error, &info);
+    if (provider.kind == "generic_chat" && item.status == 200) {
+      const holder::ai::AssistantTools tools{
+          nlohmann::json::array(),
+          "Read only",
+          [] {
+          },
+          [](auto, const auto&) -> std::string {
+            throw std::logic_error("A failed response must never execute a lookup");
+          }
+      };
+      CHECK_FALSE(holder::api::support::run_cloud_model(
+          provider,
+          model,
+          "k",
+          "prompt",
+          &error,
+          &info,
+          &tools
+      ));
+    }
     holder::api::support::clear_cloud_transport_post_override_for_tests();
     CHECK_FALSE(out.has_value());
     CHECK(info.error_code == item.code);

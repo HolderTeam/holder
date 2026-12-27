@@ -961,6 +961,7 @@ RouteDispatchResult execute_cloud_post_path(
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
         final_error_code.reset();
         if (!call_info.error_code.empty()) final_error_code = call_info.error_code;
+        if (lookup_started) break;
         if (support::cloud_error_is_for_model(call_info.error_code)) {
           // The next model may take it. This one does not wait: a shorter prompt should work at
           // once.
@@ -972,7 +973,7 @@ RouteDispatchResult execute_cloud_post_path(
         }
         // Another model of the same account would be refused too, and a fixed key or added credit
         // should work at once.
-        if (lookup_started || !support::cloud_error_may_pass(call_info.error_code)) break;
+        if (!support::cloud_error_may_pass(call_info.error_code)) break;
         const auto [cooldown_base, cooldown_cap] =
             effective_cooldown_policy(*cloud_cfg, *selected_provider, *candidate);
         const auto cooldown = support::record_cloud_model_failure(

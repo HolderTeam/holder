@@ -3926,6 +3926,7 @@ TEST_CASE("AiRunPostRoute makes no model wait after a prompt that is too long", 
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
   namespace http = boost::beast::http;

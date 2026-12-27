@@ -621,7 +621,12 @@ bool continue_lookups(
     for (const auto& item : results)
       request["input"].push_back(item);
   } else if (kind == "generic_chat") {
-    const auto& message = reply.at("choices").at(0).at("message");
+    // Leave refusals and provider errors (including partial choices) to the response parser.
+    if (!reported_error(reply).is_null() || !reply.contains("choices") ||
+        !reply.at("choices").is_array() || reply.at("choices").empty() ||
+        !reply.at("choices").front().contains("message"))
+      return false;
+    const auto& message = reply.at("choices").front().at("message");
     if (!message.contains("tool_calls") || message.at("tool_calls").empty()) return false;
     request["messages"].push_back(message);
     for (const auto& item : message.at("tool_calls")) {
