@@ -3515,6 +3515,18 @@ std::vector<MissingProject> list_missing_projects(holder_context& context);
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project open_missing_project(holder_context& context, std::string project_id);
 
+/// Make the Home a person already has, from another device, this device's Home too.
+/// Open its recovery file and let its cards arrive first. Only for someone who says it is theirs:
+/// this Home is then given every project on this device, with its key. The person's other projects
+/// follow from its list.
+///
+/// The Home this device made when it first started goes, if nobody has used it. If it holds
+/// anything of the person's own, that is a Conflict and nothing changes. So is a Home that hasn't
+/// been fetched yet. A project that isn't a Home is InvalidArgument. Doing it again changes
+/// nothing.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Project use_project_as_home(holder_context& context, std::string project_id);
+
 /// Fetch a project.
 /// @throws NotFound
 Project get_project(holder_context& context, std::string project_id);

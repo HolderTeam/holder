@@ -273,6 +273,7 @@ set(HOLDER_CORE_SOURCES
   src/project/DefaultProject.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
+  src/home/UseHome.cpp
   src/git/RemoteAddress.cpp
   src/project/ProjectPaths.cpp
   src/project/ProjectManifest.cpp

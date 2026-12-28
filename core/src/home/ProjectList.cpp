@@ -110,6 +110,26 @@ class ProjectList {
     return changes_;
   }
 
+  void take_over(ProjectList other) {
+    read_seen();
+    other.read_seen();
+    const auto listed = list_home_records(home_, kProjectRecords);
+    const auto theirs = list_home_records(other.home_, kProjectRecords);
+    if (!theirs.unreadable.empty())
+      throw holder::model::ConflictError("this device's Home has records that can't be read");
+    for (const auto& record : theirs.records) {
+      if (record.id == home_.project_id || repo_.get(record.id)) continue;
+      const bool known = std::ranges::find(listed.records, record.id, &HomeRecord::id) !=
+                             listed.records.end() ||
+                         std::ranges::binary_search(listed.unreadable, record.id);
+      if (!known) put_home_record(git_, home_, kProjectRecords, record.id, record.body);
+      if (const auto seen = other.seen_.find(record.id);
+          seen != other.seen_.end() && !seen_.contains(record.id))
+        seen_[record.id] = *seen;
+    }
+    write_seen();
+  }
+
   void is_removed(const Project& project) {
     read_seen();
     auto& entry = seen_[project.project_id];
@@ -552,6 +572,20 @@ std::unique_lock<std::mutex> project_is_removed(
     spdlog::warn("Can't note that project {} was removed: {}", project_id, error.what());
   }
   return lock;
+}
+
+std::unique_lock<std::mutex> hold_project_list() {
+  return std::unique_lock<std::mutex>(one_at_a_time());
+}
+
+void carry_over_project_list(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const Project& from,
+    const Project& to,
+    long long now
+) {
+  ProjectList(db, git, to, now).take_over(ProjectList(db, git, from, now));
 }
 
 std::vector<MissingProject> missing_projects(

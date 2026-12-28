@@ -89,6 +89,20 @@ def register(contract: Contract) -> None:
         """
 
 
+    @contract.route("POST", "/projects/{project_id}/use-as-home",
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def use_project_as_home(project_id: Annotated[ProjectId, Path()]) -> Project:
+        """Make the Home a person already has, from another device, this device's Home too.
+
+        Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then
+        given every project on this device, with its key. The person's other projects follow from its list.
+
+        The Home this device made when it first started goes, if nobody has used it. If it holds anything of the person's
+        own, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a
+        Home is InvalidArgument. Doing it again changes nothing.
+        """
+
+
     @contract.route("GET", "/projects/{project_id}", errors=[NotFound])
     def get_project(project_id: Annotated[ProjectId, Path()]) -> Project:
         """Fetch a project."""

@@ -310,6 +310,10 @@ Project open_missing_project(holder_context& context, std::string) {
   context.invoke("open_missing_project");
   return {};
 }
+Project use_project_as_home(holder_context& context, std::string) {
+  context.invoke("use_project_as_home");
+  return {};
+}
 Project get_project(holder_context& context, std::string) {
   context.invoke("get_project");
   return {};

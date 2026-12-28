@@ -57,6 +57,19 @@ ProjectListChanges settle_project_list(
     const std::string& project_id
 );
 
+// For a Home that takes another's place. The list stays as it is until this is let go.
+[[nodiscard]] std::unique_lock<std::mutex> hold_project_list();
+// Gives [to] what the list of [from] says about projects that aren't on this device, and which of
+// them were taken off it. Those that are here need nothing: settling lists them. Both belong to
+// this device's person, and hold_project_list is held.
+void carry_over_project_list(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::model::Project& from,
+    const holder::model::Project& to,
+    long long now
+);
+
 enum class MissingReason {
   RemovedHere, // Taken off this device, and still in the list.
   NeverSynced, // Its cards are only on the device that made it.

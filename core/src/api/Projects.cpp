@@ -10,6 +10,7 @@
 #include "git/GitOps.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
+#include "home/UseHome.h"
 #include "identity/Uuid.h"
 #include "platform/Tx.h"
 #include "project/DefaultProject.h"
@@ -294,6 +295,32 @@ Project open_missing_project(holder_context& context, std::string project_id) {
     if (!context.registry_path.empty())
       holder::core::ProjectRegistry(context.registry_path).restore(*opened);
     return to_project(*opened);
+  });
+}
+
+Project use_project_as_home(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    find(context, project_id);
+    std::optional<holder::git::RealGitOps> own_git;
+    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+    try {
+      holder::home::use_home(
+          context.db,
+          &context.fts,
+          git,
+          project_id,
+          [&](const holder::model::Project& replaced) {
+            // First, so that a rebuild never looks for the folder that is about to go.
+            if (!context.registry_path.empty())
+              holder::core::ProjectRegistry(context.registry_path).forget(replaced);
+          },
+          now_epoch_seconds()
+      );
+    } catch (const std::invalid_argument& error) {
+      throw InvalidArgument(error.what());
+    }
+    holder::capi::settle_project_list(context);
+    return to_project(find(context, project_id));
   });
 }
 

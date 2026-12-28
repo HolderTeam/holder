@@ -33,6 +33,10 @@ bool is_home(const holder::model::Project& project);
 // Whether this is a Home: this device's, or one another device made.
 bool is_any_home(const holder::model::Project& project);
 
+// Whether a project here is a Home that some device made: its own key opens the mark. Never true
+// without its key.
+bool is_marked_home(const holder::model::Project& project);
+
 // Makes an encrypted project this device's Home: commits the mark, then leaves the device's note.
 void make_home(holder::git::GitOps& git, const holder::model::Project& project);
 
