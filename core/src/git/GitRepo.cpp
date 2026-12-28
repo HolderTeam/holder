@@ -783,7 +783,12 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
 
 void GitRepo::open_for_writing(const fs::path& repo_dir) {
   open_or_init(repo_dir);
-  require_unlocked(reinterpret_cast<git_repository*>(repo_));
+  require_unlocked();
+}
+
+void GitRepo::require_unlocked() {
+  ensure_open();
+  holder::git::require_unlocked(reinterpret_cast<git_repository*>(repo_));
 }
 
 // A project's files come from every device that syncs it: a committed symlink is checked out as a

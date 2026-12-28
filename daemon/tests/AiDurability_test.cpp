@@ -11,6 +11,7 @@
 #include "git/GitRepo.h"
 #include "http_test_helpers.h"
 #include "index/FtsIndexer.h"
+#include "model/GitLockedError.h"
 #include "platform/Fs.h"
 #include "platform/ProjectFileRemoval.h"
 #include "project/ProjectRepo.h"
@@ -244,6 +245,42 @@ TEST_CASE("Deleting an AI thread takes all its files and history entries with it
   const auto stats = holder::store::Rebuilder(f.db, nullptr).rebuild_project(f.project);
   CHECK(stats.ai_threads == 0);
   CHECK(stats.ai_messages == 0);
+}
+
+TEST_CASE("Deleting an AI thread is committed even after Git refused it", "[durability]") {
+  namespace fs = std::filesystem;
+  DurabilityFixture f;
+  const auto thread = holder::ai::AiThreadRepo(f.db).get("thread-one");
+  REQUIRE(thread);
+  holder::ai::persist_ai_thread(f.db, *thread);
+  const fs::path root = f.project.root_path;
+  const auto relative = holder::ai::ai_thread_manifest_rel_path("thread-one");
+  const auto committed = [&] {
+    holder::git::GitRepo git;
+    git.open_existing_without_config_changes(root);
+    return git.read_blob_at(git.head_oid().value(), relative).has_value();
+  };
+  REQUIRE(committed());
+
+  SECTION("a locked project keeps its files") {
+    const auto lock = root / ".git/index.lock";
+    std::ofstream(lock) << "busy";
+    CHECK_THROWS_AS(
+        holder::api::delete_ai_threads_thread_id(f.db, "thread-one"),
+        holder::model::GitLockedError
+    );
+    CHECK(fs::is_regular_file(root / relative));
+    CHECK(holder::ai::AiThreadRepo(f.db).get("thread-one").has_value());
+    fs::remove(lock);
+  }
+  SECTION("an earlier attempt removed the files but not from Git") {
+    REQUIRE(fs::remove(root / relative));
+  }
+
+  holder::api::delete_ai_threads_thread_id(f.db, "thread-one");
+  CHECK_FALSE(fs::exists(root / relative));
+  CHECK_FALSE(holder::ai::AiThreadRepo(f.db).get("thread-one"));
+  CHECK_FALSE(committed());
 }
 
 TEST_CASE("The saved state of a deleted AI thread does not stop a rebuild", "[durability]") {

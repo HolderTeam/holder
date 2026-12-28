@@ -110,18 +110,20 @@ void remove_ai_thread_files(holder::platform::Db& db, const holder::model::AiThr
   for (const auto& path : paths) {
     if (holder::platform::ProjectFileRemoval(root, path).found()) found.push_back(path);
   }
-  if (found.empty()) return;
+  if (found.empty() && !std::filesystem::exists(root / ".git")) return;
   holder::git::GitRepo git;
   git.open_existing_without_config_changes(root);
   const auto workdir = git.working_directory();
   if (!workdir) throw std::runtime_error("AI thread deletion requires a Git working directory.");
+  // Otherwise the files would go without a commit, which stops the project syncing.
+  git.require_unlocked();
   for (const auto& path : found) {
     holder::platform::ProjectFileRemoval removal(root, path);
     if (!removal.found()) continue;
     removal.require_root(*workdir);
     removal.remove();
   }
-  // Include files that an earlier attempt removed without committing.
+  // Include files that an earlier attempt removed without committing, even if none are left now.
   git.remove_paths(paths);
   git.commit("Remove AI thread");
 }
