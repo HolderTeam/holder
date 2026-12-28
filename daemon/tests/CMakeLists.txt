@@ -45,6 +45,7 @@ else()
 endif()
 
 add_executable(holder_daemon_tests
+  CertificateFile_test.cpp
   ChadJeopardyIdToken_test.cpp
   ChadJeopardyOAuthClient_test.cpp
   ChadJeopardyPlanClient_test.cpp
@@ -166,6 +167,7 @@ add_executable(holder_daemon_tests
   ../src/app/FatalError.cpp
   ${HOLDER_COMMON_DIR}/src/platform/BaseDir.cpp
   ${HOLDER_COMMON_DIR}/src/platform/Paths.cpp
+  ../src/platform/CertificateFile.cpp
   ../src/platform/DatabaseRecovery.cpp
   ../src/platform/ProjectFileRemoval.cpp
   ../src/platform/DeviceConfigStore.cpp

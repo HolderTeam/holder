@@ -1,6 +1,7 @@
 #include "auth/chadjeopardy/OAuthClient.h"
 
 #include "auth/OAuthRequest.h"
+#include "platform/CurlCertificates.h"
 
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
@@ -50,6 +51,7 @@ OAuthHttpResponse https_request(const std::string& url, const std::optional<std:
   OAuthHttpResponse response{};
   curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_PROTOCOLS_STR, "https");
+  holder::platform::use_certificate_file(handle.get());
   curl_easy_setopt(handle.get(), CURLOPT_FOLLOWLOCATION, 0L);
   curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYPEER, 1L);
   curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYHOST, 2L);
