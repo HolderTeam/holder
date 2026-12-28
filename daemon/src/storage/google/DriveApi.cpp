@@ -1,4 +1,5 @@
 #include "storage/google/DriveApi.h"
+#include "platform/TrustedCertificates.h"
 #include "storage/StallLimitedStream.h"
 #include "storage/google/GoogleNetwork.h"
 
@@ -92,7 +93,7 @@ template <typename Request, typename ResponseParser>
 void exchange(Request& req, ResponseParser& parser) {
   asio::io_context ioc;
   ssl::context ctx(ssl::context::tls_client);
-  ctx.set_default_verify_paths();
+  holder::platform::trust_system_certificates(ctx);
   tcp::resolver resolver(ioc);
   const auto endpoints = resolve_google_endpoint(resolver, kHost);
   beast::ssl_stream<StallLimitedStream> stream(StallLimitedStream(ioc, kStallLimit), ctx);

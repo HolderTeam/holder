@@ -56,6 +56,7 @@ add_executable(holder_daemon_tests
   LockFile_test.cpp
   ServerInfo_test.cpp
   Signal_test.cpp
+  TrustedCertificates_test.cpp
   SerialExecutor_test.cpp
   ConcurrencyProfilePolicy_test.cpp
   ExecutorGitOps_test.cpp
@@ -171,6 +172,7 @@ add_executable(holder_daemon_tests
   ../src/platform/ServerInfo.cpp
   ../src/platform/Signal.cpp
   ../src/platform/ThreadPriority.cpp
+  ../src/platform/TrustedCertificates.cpp
   ../src/core/SerialExecutor.cpp
   ../src/core/ConcurrencyProfilePolicy.cpp
   ../src/ai/AiNudgeRepo.cpp
@@ -355,6 +357,9 @@ target_link_libraries(holder_daemon_tests PRIVATE
   ${HOLDER_CASTE_TARGET}
 )
 target_include_directories(holder_daemon_tests SYSTEM PRIVATE "${HOLDER_JWT_CPP_SOURCE}/include")
+if(WIN32)
+  target_link_libraries(holder_daemon_tests PRIVATE Crypt32)
+endif()
 if(TARGET Boost::system)
   target_link_libraries(holder_daemon_tests PRIVATE Boost::system)
 endif()

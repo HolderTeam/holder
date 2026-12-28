@@ -453,6 +453,7 @@ add_executable(holderd
   src/platform/ServerInfo.cpp
   src/platform/Signal.cpp
   src/platform/ThreadPriority.cpp
+  src/platform/TrustedCertificates.cpp
   src/core/SerialExecutor.cpp
   src/core/ConcurrencyProfilePolicy.cpp
   src/ai/AiNudgeRepo.cpp
@@ -738,6 +739,9 @@ if(HOLDER_HAVE_MACOS_KEYCHAIN)
 endif()
 if(HOLDER_HAVE_WINDOWS_CREDENTIAL_MANAGER)
   target_link_libraries(holderd PRIVATE Advapi32)
+endif()
+if(WIN32)
+  target_link_libraries(holderd PRIVATE Crypt32)
 endif()
 
 if(WIN32)

@@ -1,5 +1,7 @@
 #include "github/GitHubTransport.h"
 
+#include "platform/TrustedCertificates.h"
+
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/beast/core.hpp>
@@ -73,7 +75,7 @@ HttpResponse send_request(
 
   asio::io_context ioc;
   asio::ssl::context tls(asio::ssl::context::tls_client);
-  tls.set_default_verify_paths();
+  holder::platform::trust_system_certificates(tls);
   tcp::resolver resolver(ioc);
   const auto endpoints =
       options.endpoint ? tcp::resolver::results_type::create(*options.endpoint, host, "443")

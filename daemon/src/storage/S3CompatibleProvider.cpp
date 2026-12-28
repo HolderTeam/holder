@@ -1,5 +1,6 @@
 #include "storage/S3CompatibleProvider.h"
 
+#include "platform/TrustedCertificates.h"
 #include "storage/S3SigV4.h"
 
 #include <boost/asio/connect.hpp>
@@ -312,7 +313,7 @@ unsigned int S3CompatibleProvider::request(
       unsigned int status = 0;
       if (endpoint.tls) {
         ssl::context tls(ssl::context::tls_client);
-        tls.set_default_verify_paths();
+        holder::platform::trust_system_certificates(tls);
         beast::ssl_stream<StallLimitedStream> stream(
             StallLimitedStream(context, config_.stall_limit),
             tls
