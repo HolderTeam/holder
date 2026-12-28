@@ -77,11 +77,25 @@ internal class AiCardProposal : Object {
         this.assistant = assistant;
     }
 
+    // Some models present the entire replacement as a Markdown code sample.
+    // Unwrap it once before review. Keep code cards and mixed replies intact.
+    private static string proposed_body(string original, string reply) {
+        const string start = "```markdown\n";
+        const string end = "\n```";
+        var text = reply.strip();
+        if (!text.has_prefix(start) || !text.has_suffix(end) || text.length < start.length + end.length
+            || "```" in original || "~~~" in original) return reply;
+        var body = text.substring(start.length, text.length - start.length - end.length);
+        if ("```" in body || "~~~" in body) return reply;
+        return body;
+    }
+
     // A level-two Markdown heading separates drafts. Keep code examples intact.
     public bool read_reply(string text) {
         if (edit != null) {
-            if (text.strip() == "") return false;
-            var draft = new AiDraftCard(edit.title, text);
+            var replacement = proposed_body(edit.before, text);
+            if (replacement.strip() == "") return false;
+            var draft = new AiDraftCard(edit.title, replacement);
             draft.card_id = edit.card_id;
             cards.add(draft);
             return true;
