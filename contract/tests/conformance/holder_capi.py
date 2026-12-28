@@ -178,6 +178,26 @@ class Core:
 
     def field(self, slot, value, keep):
         kind = slot.type.kind
+        if kind == "named" or slot.alias in self.model.tagged:
+            if value is ... or value is None:
+                if slot.optional or slot.nullable:
+                    return self.ffi.NULL
+                raise Unrepresentable(f"no value for {slot.name}")
+            if kind == "named":
+                result = self.record(self.model.instance(slot.type, {}), value, keep)
+            else:
+                result = self.ffi.new(f"holder_{snake(slot.alias)}*")
+                keep.append(result)
+                discriminator = slot.type.discriminator
+                for index, variant in enumerate(self.model.tagged[slot.alias], 1):
+                    tag = self.model.records[variant.record].field(discriminator).type.values[0]
+                    if value.get(discriminator) == tag:
+                        result.tag = index
+                        setattr(result.value, snake(variant.record), self.record(variant, value, keep))
+                        break
+                else:
+                    result.tag = BAD_ENUM
+            return result if slot.optional or slot.nullable else result[0]
         if slot.change:
             change = self.ffi.new("holder_string_change*")
             if value is ...:
@@ -256,7 +276,8 @@ class Core:
         for slot in self.model.slots(instance):
             value = getattr(struct, slot.name)
             kind = slot.type.kind
-            if kind in {"list", "map", "named"} and (slot.optional or slot.nullable) and value == self.ffi.NULL:
+            if (kind in {"list", "map", "named"} or slot.alias in self.model.tagged) and (
+                    slot.optional or slot.nullable) and value == self.ffi.NULL:
                 if slot.nullable:
                     out[slot.name] = None
                 continue
@@ -279,6 +300,11 @@ class Core:
                          for i in range(value.count)}
             elif kind == "named":
                 value = self.from_c(self.model.instance(slot.type, {}), value)
+            elif slot.alias in self.model.tagged:
+                variants = self.model.tagged[slot.alias]
+                assert 1 <= value.tag <= len(variants)
+                variant = variants[value.tag - 1]
+                value = self.from_c(variant, getattr(value.value, snake(variant.record)))
             out[slot.name] = bool(value) if kind == "bool" else value
         return out
 

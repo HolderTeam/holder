@@ -3672,15 +3672,20 @@ private void test_a_background_pull_is_announced_once_with_its_copy_to_compare()
     f.open_loaded();
     f.open_card("c1");
     var cards_before = api.list_cards_calls;
+    av_settle();
+    var nudge_lists = api.list_ai_nudges_calls;
 
     // Another project's change is not this window's news.
     f.presence.project_changed("p9", "r1");
     av_settle();
     assert(api.sync_status_calls == 0);
+    assert(api.list_ai_nudges_calls == nudge_lists);
 
     f.presence.project_changed("p1", "r1");
     assert(wait_for_condition(() => f.has_toast(PULL_REPORT_MESSAGE)));
     assert(api.sync_status_projects[0] == "p1");
+    // A nudge may have better wording now.
+    assert(wait_for_condition(() => api.list_ai_nudges_calls > nudge_lists));
     // The pulled cards are shown.
     assert(wait_for_condition(() => api.list_cards_calls > cards_before));
 

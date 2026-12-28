@@ -14,9 +14,8 @@ class RecoveryTokenImportRequest:
     """PIN and recovery key message to restore.
 
     Attributes:
-        pin (str): User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project,
-            whose file holds
-            no key.
+        pin (str): PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no
+            key.
         recovery_token (str): A Holder Message (.holder) of type recovery.key.
     """
 

@@ -148,7 +148,8 @@ TEST_CASE("Both privacy checks cover every folder of private records", "[privacy
       "identities",
       "claims",
       "ai_messages",
-      "trash/ai_messages"
+      "trash/ai_messages",
+      ".holder/home"
   );
   INFO(folder);
   const auto root = make_temp_dir_local();

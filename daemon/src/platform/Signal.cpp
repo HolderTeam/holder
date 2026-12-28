@@ -120,6 +120,18 @@ void SignalHandler::handle(int signum) {
   }
 }
 
+void survive_broken_pipes() noexcept {
+#if defined(SIGPIPE)
+  // A handler, not SIG_IGN, which the programs started from here would inherit.
+  struct sigaction action {};
+  action.sa_handler = [](int) {
+  };
+  action.sa_flags = SA_RESTART;
+  sigemptyset(&action.sa_mask);
+  sigaction(SIGPIPE, &action, nullptr);
+#endif
+}
+
 const char* signal_name(int signum) noexcept {
 #if defined(SIGINT)
   if (signum == SIGINT) {

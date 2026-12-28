@@ -172,6 +172,18 @@ from .caste_recommended_model import CasteRecommendedModel
 from .caste_recommended_model_required_caste import CasteRecommendedModelRequiredCaste
 from .change_event_data import ChangeEventData
 from .change_event_data_entity import ChangeEventDataEntity
+from .claim import Claim
+from .claim_account import ClaimAccount
+from .claim_account_identifier_type import ClaimAccountIdentifierType
+from .claim_from import ClaimFrom
+from .claim_page import ClaimPage
+from .claim_page_response import ClaimPageResponse
+from .claim_reference import ClaimReference
+from .claim_reference_object_type import ClaimReferenceObjectType
+from .claim_relationship import ClaimRelationship
+from .claim_response import ClaimResponse
+from .claim_text import ClaimText
+from .claim_until import ClaimUntil
 from .cleared_git_locks import ClearedGitLocks
 from .cleared_git_locks_response import ClearedGitLocksResponse
 from .conflict_changed_line import ConflictChangedLine
@@ -234,6 +246,10 @@ from .get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope,
 )
 from .get_projects_project_id_cards_order import GetProjectsProjectIdCardsOrder
+from .get_projects_project_id_claims_object_type import (
+    GetProjectsProjectIdClaimsObjectType,
+)
+from .get_projects_project_id_claims_scope import GetProjectsProjectIdClaimsScope
 from .get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
@@ -292,6 +308,10 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .identity import Identity
+from .identity_page import IdentityPage
+from .identity_page_response import IdentityPageResponse
+from .identity_response import IdentityResponse
 from .kept_card_versions import KeptCardVersions
 from .kept_card_versions_response import KeptCardVersionsResponse
 from .keyphrase import Keyphrase
@@ -326,6 +346,7 @@ from .milestone_list_response import MilestoneListResponse
 from .milestone_response import MilestoneResponse
 from .milestone_update import MilestoneUpdate
 from .new_card import NewCard
+from .new_claim import NewClaim
 from .new_link import NewLink
 from .new_milestone import NewMilestone
 from .new_project import NewProject
@@ -345,6 +366,7 @@ from .planning_step import PlanningStep
 from .planning_trace import PlanningTrace
 from .post_ai_runner_pull_request import PostAiRunnerPullRequest
 from .preferred_location_request import PreferredLocationRequest
+from .preferred_name import PreferredName
 from .primary_translation_language import PrimaryTranslationLanguage
 from .primary_translation_settings import PrimaryTranslationSettings
 from .privacy_mode import PrivacyMode
@@ -382,6 +404,7 @@ from .rebuild_request import RebuildRequest
 from .rebuild_result import RebuildResult
 from .rebuild_result_response import RebuildResultResponse
 from .recovery_token_export_request import RecoveryTokenExportRequest
+from .recovery_token_export_request_purpose import RecoveryTokenExportRequestPurpose
 from .recovery_token_global_import_result import RecoveryTokenGlobalImportResult
 from .recovery_token_global_import_result_pull_status import (
     RecoveryTokenGlobalImportResultPullStatus,
@@ -654,6 +677,18 @@ __all__ = (
     "CasteRecommendedModelRequiredCaste",
     "ChangeEventData",
     "ChangeEventDataEntity",
+    "Claim",
+    "ClaimAccount",
+    "ClaimAccountIdentifierType",
+    "ClaimFrom",
+    "ClaimPage",
+    "ClaimPageResponse",
+    "ClaimReference",
+    "ClaimReferenceObjectType",
+    "ClaimRelationship",
+    "ClaimResponse",
+    "ClaimText",
+    "ClaimUntil",
     "ClearedGitLocks",
     "ClearedGitLocksResponse",
     "ConflictChangedLine",
@@ -708,6 +743,8 @@ __all__ = (
     "GetProjectsOrderType0",
     "GetProjectsProjectIdCardsCardIdBacklinksScope",
     "GetProjectsProjectIdCardsOrder",
+    "GetProjectsProjectIdClaimsObjectType",
+    "GetProjectsProjectIdClaimsScope",
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
     "GitHubAccount",
     "GitHubAccountStatus",
@@ -764,6 +801,10 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "Identity",
+    "IdentityPage",
+    "IdentityPageResponse",
+    "IdentityResponse",
     "KeptCardVersions",
     "KeptCardVersionsResponse",
     "Keyphrase",
@@ -798,6 +839,7 @@ __all__ = (
     "MilestoneResponse",
     "MilestoneUpdate",
     "NewCard",
+    "NewClaim",
     "NewLink",
     "NewMilestone",
     "NewProject",
@@ -817,6 +859,7 @@ __all__ = (
     "PlanningTrace",
     "PostAiRunnerPullRequest",
     "PreferredLocationRequest",
+    "PreferredName",
     "PrimaryTranslationLanguage",
     "PrimaryTranslationSettings",
     "PrivacyMode",
@@ -850,6 +893,7 @@ __all__ = (
     "RebuildResult",
     "RebuildResultResponse",
     "RecoveryTokenExportRequest",
+    "RecoveryTokenExportRequestPurpose",
     "RecoveryTokenGlobalImportResult",
     "RecoveryTokenGlobalImportResultPullStatus",
     "RecoveryTokenGlobalImportResultResponse",

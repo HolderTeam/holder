@@ -6299,7 +6299,7 @@ inline holder::api::ChangeEventData codec<holder::api::ChangeEventData>::decode(
     result.entity = check_literal(
         decode_field<std::string>(value.at("entity"), "entity"),
         "entity",
-        {"project", "card", "resource", "location", "thread", "message", "run"}
+        {"project", "card", "resource", "location", "thread", "message", "run", "identity", "claim"}
     );
   }
   if (!value.contains("entity_id")) throw std::invalid_argument("entity_id must be a string");
@@ -7270,9 +7270,9 @@ inline api_runtime::event<json> encode_event(
     std::string name,
     const holder::api::ChangeEventData& data
 ) {
-  if (name != "card.changed" && name != "location.changed" && name != "message.changed" &&
-      name != "project.changed" && name != "resource.changed" && name != "run.changed" &&
-      name != "thread.changed")
+  if (name != "card.changed" && name != "claim.changed" && name != "identity.changed" &&
+      name != "location.changed" && name != "message.changed" && name != "project.changed" &&
+      name != "resource.changed" && name != "run.changed" && name != "thread.changed")
     throw std::logic_error("unknown daemon event: " + name);
   return {std::move(name), codec<holder::api::ChangeEventData>::encode(data)};
 }

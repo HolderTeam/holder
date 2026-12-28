@@ -78,7 +78,8 @@ def sync_detailed(
     """Evaluate a nudge candidate and record the nudge it warrants
 
      Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A
-    candidate the daemon does not know is answered, not rejected.
+    candidate the daemon does not know is answered, not rejected. A new nudge has Holder's own wording;
+    a local model, if there is one, may improve its body or suggestions a little later.
 
     Args:
         body (AiNudgeCandidate): AI NudgeCandidate.
@@ -110,7 +111,8 @@ def sync(
     """Evaluate a nudge candidate and record the nudge it warrants
 
      Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A
-    candidate the daemon does not know is answered, not rejected.
+    candidate the daemon does not know is answered, not rejected. A new nudge has Holder's own wording;
+    a local model, if there is one, may improve its body or suggestions a little later.
 
     Args:
         body (AiNudgeCandidate): AI NudgeCandidate.
@@ -137,7 +139,8 @@ async def asyncio_detailed(
     """Evaluate a nudge candidate and record the nudge it warrants
 
      Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A
-    candidate the daemon does not know is answered, not rejected.
+    candidate the daemon does not know is answered, not rejected. A new nudge has Holder's own wording;
+    a local model, if there is one, may improve its body or suggestions a little later.
 
     Args:
         body (AiNudgeCandidate): AI NudgeCandidate.
@@ -167,7 +170,8 @@ async def asyncio(
     """Evaluate a nudge candidate and record the nudge it warrants
 
      Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A
-    candidate the daemon does not know is answered, not rejected.
+    candidate the daemon does not know is answered, not rejected. A new nudge has Holder's own wording;
+    a local model, if there is one, may improve its body or suggestions a little later.
 
     Args:
         body (AiNudgeCandidate): AI NudgeCandidate.

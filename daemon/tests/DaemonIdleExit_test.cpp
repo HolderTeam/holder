@@ -1,4 +1,5 @@
 #include "ProcessTestSupport.h"
+#include "storage_http_test_server.h"
 
 #include "platform/DetachedProcess.h"
 #include "platform/Paths.h"
@@ -133,6 +134,49 @@ TEST_CASE("holderd without --idle-exit keeps running while unused", "[idle][proc
   std::this_thread::sleep_for(3s);
   REQUIRE_FALSE(exited(*daemon));
   home.track(daemon->pid());
+}
+
+TEST_CASE("holderd outlives a Git server that hangs up during a push", "[process]") {
+  namespace http = boost::beast::http;
+  // It answers the first request as if to keep the connection open, then closes it.
+  const std::string offer = "001f# service=git-receive-pack\n0000"
+                            "004b" +
+                            std::string(40, '0') + " capabilities^{}" + '\0' + "report-status\n" +
+                            "0000";
+  holder::test::StorageHttpTestServer server([&](const auto&) {
+    return "HTTP/1.1 200 OK\r\nContent-Type: application/x-git-receive-pack-advertisement\r\n"
+           "Content-Length: " +
+           std::to_string(offer.size()) + "\r\n\r\n" + offer;
+  });
+
+  IsolatedHome home;
+  auto daemon = start_daemon(home, {});
+  REQUIRE(daemon.has_value());
+  home.track(daemon->pid());
+  const auto info = home.wait_for_daemon_info(60s);
+  REQUIRE(info.has_value());
+  const auto request = [&](http::verb method, const std::string& path, const nlohmann::json& body) {
+    return holder::test::http_request_raw(info->bind, info->port, info->token, method, path, body);
+  };
+  const auto created =
+      request(http::verb::post, "/projects", {{"name", "Pushed"}, {"privacy_mode", "plain"}});
+  const auto project = "/projects/" +
+                       nlohmann::json::parse(created.body)["data"]["project_id"].get<std::string>();
+  const auto remote =
+      request(http::verb::patch, project, {{"git_remote_url", server.endpoint() + "/project.git"}});
+  REQUIRE(remote.status == http::status::ok);
+
+  // Several, as a push that fails before it writes proves nothing.
+  for (int i = 0; i < 3; ++i) {
+    std::string answer;
+    try {
+      answer = request(http::verb::post, project + "/git/push", nlohmann::json::object()).body;
+    } catch (const std::exception& error) {
+      answer = error.what();
+    }
+    INFO(answer);
+    REQUIRE_FALSE(exited(*daemon));
+  }
 }
 
 TEST_CASE("requests keep a daemon with --idle-exit alive", "[idle][process]") {

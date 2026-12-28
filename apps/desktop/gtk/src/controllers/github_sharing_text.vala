@@ -5,6 +5,8 @@ namespace HolderLinux {
 public class GitHubSharingText : Object {
     public const string NO_REMOTE =
         "This project is only on this device. Share it to work on it with someone.";
+    public const string HOME_IS_PRIVATE =
+        "Home is private to you, so it can't be shared. To share cards, make a project for them.";
     private const string ANOTHER_HOST = "To use another Git host, set the project up in Git Sync first.";
 
     // For a project that has no repository yet.

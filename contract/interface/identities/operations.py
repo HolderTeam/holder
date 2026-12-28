@@ -1,0 +1,102 @@
+"""Project people and their individually attributable claims."""
+
+from typing import Annotated, Literal
+
+from fastapi import Body, Path, Query
+
+from authoring import Contract, Int32, McpTool, ProjectAuthority
+
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from ..pagination.models import Page
+from ..projects.ids import ProjectId
+from .models import Claim, ClaimId, Identity, IdentityId, NewClaim, PreferredName
+
+
+def register(contract: Contract) -> None:
+    @contract.route("POST", "/projects/{project_id}/identities", authority=ProjectAuthority("write"),
+                    mcp=McpTool(receipt_fields=("identity_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def create_identity(project_id: Annotated[ProjectId, Path()]) -> Identity:
+        """Create an unnamed person in this project.
+
+        Record names as known_as claims. People can share names and need no account.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities", authority=ProjectAuthority("read"),
+                    mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_identities(
+        project_id: Annotated[ProjectId, Path()],
+        name: Annotated[str | None, Query(min_length=1, description="Match a name or alias, ignoring case and surrounding whitespace.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue this project's same listing.")] = None,
+    ) -> Page[Identity]:
+        """List people by ID, optionally matching a whole name.
+
+        Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_identity(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+    ) -> Identity:
+        """Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name."""
+
+    @contract.route("PUT", "/projects/{project_id}/identities/{identity_id}/preferred-name",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def set_preferred_name(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        choice: Annotated[PreferredName, Body()],
+    ) -> Identity:
+        """Choose or clear a person's display name, keeping all their aliases.
+
+        A stale choice is a conflict. The new name must be a live text claim about this person.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/claims", authority=ProjectAuthority("write"),
+                    mcp=McpTool(receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def add_claim(project_id: Annotated[ProjectId, Path()], claim: Annotated[NewClaim, Body()]) -> Claim:
+        """Record a name, fact, relationship or correction with its own ID.
+
+        Names must contain a non-whitespace character. Holder keeps the original spelling.
+        References must be in this project. A correction cites the original without withdrawing it.
+        Record independent accounts separately, even when they agree.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/claims/{claim_id}", authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_claim(project_id: Annotated[ProjectId, Path()], claim_id: Annotated[ClaimId, Path()]) -> Claim:
+        """Read a claim by ID, including a withdrawn claim or one whose evidence is no longer available."""
+
+    @contract.route("GET", "/projects/{project_id}/claims", authority=ProjectAuthority("read"),
+                    mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_claims(
+        project_id: Annotated[ProjectId, Path()],
+        object_type: Annotated[Literal["identity", "card", "resource", "claim"], Query()],
+        object_id: Annotated[str, Query(min_length=1)],
+        scope: Annotated[Literal["about", "incoming", "relationships"], Query()] = "about",
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same project, object and scope.")] = None,
+    ) -> Page[Claim]:
+        """Read claims about an object, incoming relationships or relationships in either direction.
+
+        Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
+        A relationship to the same object appears once.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/claims/{claim_id}/withdraw",
+                    authority=ProjectAuthority("write"),
+                    mcp=McpTool(destructive=True, idempotent=True),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def withdraw_claim(project_id: Annotated[ProjectId, Path()], claim_id: Annotated[ClaimId, Path()]) -> Claim:
+        """Withdraw one assertion without deleting it or changing any other assertions.
+
+        Repeating this operation returns the same record. A withdrawn name stops matching name searches.
+        """

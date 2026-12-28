@@ -1,5 +1,6 @@
 #include "core_test_helpers.h"
 
+#include "capi/Context.h"
 #include "card/CardMutation.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
@@ -11,6 +12,7 @@
 #include "project/ProjectStore.h"
 #include "project/Rebuilder.h"
 #include "project/StartupRecovery.h"
+#include <holder/holder_api.h>
 
 #include <git2.h>
 #include <nlohmann/json.hpp>
@@ -265,6 +267,10 @@ TEST_CASE("Invalid identity changes leave the index, files and history intact", 
   auto other = f.name;
   other.claim_id = uuid_v4();
 
+  SECTION("A batch cannot add a blank alias") {
+    other.value = ClaimText{" \t\u00a0\u2003"};
+    CHECK_THROWS_AS(f.records.save(f.id, {}, {other}), std::invalid_argument);
+  }
   SECTION("A correction has its own ID") {
     auto changed = f.name;
     changed.value = ClaimText{"Another name"};
@@ -570,5 +576,131 @@ TEST_CASE(
   CHECK_FALSE(card::CardMutation::pending(f.root));
   f.db.open(request.database_path);
   CHECK(f.records.get(f.id, f.alice.identity_id) == f.alice);
+}
+
+TEST_CASE("Damaged identity index rows are reported as stored data errors", "[identities][capi]") {
+  People f;
+  f.name.value = ClaimText{"  Amélie Strauss\t"};
+  f.records.save(f.id, {f.alice}, {f.name});
+  f.rebuild();
+  REQUIRE(f.records.find_by_name(f.id, "AMÉLIE STRAUSS") == std::vector<Identity>{f.alice});
+  REQUIRE(f.records.get_claim(f.id, f.name.claim_id) == f.name);
+  const auto head = f.head();
+  index::FtsIndexer fts(f.db);
+  holder_context context(f.db, fts);
+  std::unique_ptr<holder_arena, decltype(&holder_arena_free)> arena(
+      holder_arena_new(),
+      holder_arena_free
+  );
+  REQUIRE(arena);
+  f.db.exec("UPDATE claims SET record_json = '{'; UPDATE identities SET record_json = '{}';");
+  const holder_identity* person = nullptr;
+  const holder_claim* claim = nullptr;
+  CHECK(
+      holder_get_identity(
+          &context,
+          f.id.c_str(),
+          f.alice.identity_id.c_str(),
+          arena.get(),
+          &person,
+          nullptr
+      ) == HOLDER_ERROR_DATA_CORRUPTED
+  );
+  CHECK(
+      holder_get_claim(
+          &context,
+          f.id.c_str(),
+          f.name.claim_id.c_str(),
+          arena.get(),
+          &claim,
+          nullptr
+      ) == HOLDER_ERROR_DATA_CORRUPTED
+  );
+  CHECK(f.head() == head);
+  f.rebuild();
+  CHECK(f.records.get(f.id, f.alice.identity_id) == f.alice);
+  CHECK(f.records.get_claim(f.id, f.name.claim_id) == f.name);
+}
+
+TEST_CASE("The C API keeps names and citations through project rebuilds", "[identities][capi]") {
+  People f("encrypted_git");
+  index::FtsIndexer fts(f.db);
+  holder_context context(f.db, fts);
+  std::unique_ptr<holder_arena, decltype(&holder_arena_free)> storage(
+      holder_arena_new(),
+      holder_arena_free
+  );
+  auto* arena = storage.get();
+  REQUIRE(arena);
+  const auto* project = f.id.c_str();
+  const holder_identity* person = nullptr;
+  REQUIRE(holder_create_identity(&context, project, arena, &person, nullptr) == HOLDER_OK);
+  const auto* id = person->identity_id;
+  CHECK_FALSE(person->preferred_name_claim_id);
+  const holder_claim_text spelling{HOLDER_CLAIM_TEXT_KIND_TEXT, "Alice"};
+  holder_new_claim name{};
+  name.subject = {HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_IDENTITY, id};
+  name.property = "known_as";
+  name.value.tag = HOLDER_CLAIM_VALUE_CLAIM_TEXT;
+  name.value.value.claim_text = &spelling;
+  const holder_claim* claim = nullptr;
+  REQUIRE(holder_add_claim(&context, project, &name, arena, &claim, nullptr) == HOLDER_OK);
+  const auto* name_id = claim->claim_id;
+  holder_preferred_name choice{nullptr, name_id};
+  REQUIRE(
+      holder_set_preferred_name(&context, project, id, &choice, arena, &person, nullptr) ==
+      HOLDER_OK
+  );
+  auto head = f.head();
+  REQUIRE(
+      holder_set_preferred_name(&context, project, id, &choice, arena, &person, nullptr) ==
+      HOLDER_ERROR_CONFLICT
+  );
+  CHECK(f.head() == head);
+
+  f.rebuild();
+  REQUIRE(holder_get_identity(&context, project, id, arena, &person, nullptr) == HOLDER_OK);
+  REQUIRE(person->preferred_name_claim_id);
+  CHECK(std::string(person->preferred_name_claim_id) == name_id);
+  const holder_identity_page* page = nullptr;
+  REQUIRE(
+      holder_list_identities(&context, project, "alice", nullptr, nullptr, arena, &page, nullptr) ==
+      HOLDER_OK
+  );
+  REQUIRE(page->items.count == 1);
+  CHECK(std::string(page->items.items[0].identity_id) == id);
+  REQUIRE(holder_withdraw_claim(&context, project, name_id, arena, &claim, nullptr) == HOLDER_OK);
+  head = f.head();
+  REQUIRE(holder_withdraw_claim(&context, project, name_id, arena, &claim, nullptr) == HOLDER_OK);
+  CHECK(f.head() == head);
+
+  f.rebuild();
+  REQUIRE(holder_get_claim(&context, project, name_id, arena, &claim, nullptr) == HOLDER_OK);
+  CHECK(claim->withdrawn);
+  REQUIRE(claim->value.tag == HOLDER_CLAIM_VALUE_CLAIM_TEXT);
+  CHECK(std::string(claim->value.value.claim_text->text) == "Alice");
+  const holder_claim_page* claims = nullptr;
+  REQUIRE(
+      holder_list_claims(
+          &context,
+          project,
+          HOLDER_LIST_CLAIMS_OBJECT_TYPE_IDENTITY,
+          id,
+          HOLDER_LIST_CLAIMS_SCOPE_ABOUT,
+          nullptr,
+          nullptr,
+          arena,
+          &claims,
+          nullptr
+      ) == HOLDER_OK
+  );
+  REQUIRE(claims->items.count == 1);
+  CHECK(claims->items.items[0].withdrawn);
+  CHECK(claims->next_cursor == nullptr);
+  REQUIRE(
+      holder_list_identities(&context, project, "Alice", nullptr, nullptr, arena, &page, nullptr) ==
+      HOLDER_OK
+  );
+  CHECK(page->items.count == 0);
 }
 } // namespace

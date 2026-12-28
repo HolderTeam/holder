@@ -11,23 +11,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import team.holder.android.HolderProject
+import team.holder.android.homeFirst
 
 /**
  * "Which project should this go into" -- the same weight as [TextInputDialog] (a plain
  * AlertDialog, not a full screen), shown only when there's more than one project to choose
  * from. Tapping a row both selects and confirms in one tap; nothing is pre-chosen or
- * auto-confirmed, [homeProjectName] is only used to sort that project to the top since it's
+ * auto-confirmed. Home is sorted to the top since it's
  * the one most people land in most often.
  */
 @Composable
 fun ProjectPickerDialog(
     projects: List<HolderProject>,
-    homeProjectName: String,
     title: String,
     onSelect: (HolderProject) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val ordered = projects.sortedByDescending { it.name == homeProjectName }
+    val ordered = projects.homeFirst()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

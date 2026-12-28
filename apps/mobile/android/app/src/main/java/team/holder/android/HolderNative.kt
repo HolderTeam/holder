@@ -93,6 +93,7 @@ import team.holder.android.contract.PushOptions
 import team.holder.android.contract.PushPhase
 import team.holder.android.contract.Recovery
 import team.holder.android.contract.RecoveryTokenExportRequest
+import team.holder.android.contract.RecoveryTokenExportRequestPurpose
 import team.holder.android.contract.RecoveryTokenImportRequest
 import team.holder.android.contract.RemoteTest
 import team.holder.android.contract.RemoteTestResultStatus
@@ -126,7 +127,21 @@ data class HolderProject(
     val name: String,
     val gitRemoteUrl: String?,
     val privacyMode: String,
+    /** This device's Home, whatever it is called. */
+    val isHome: Boolean = false,
+    /** False for a Home, this device's or another's: it is private to one person. */
+    val canBeShared: Boolean = true,
 )
+
+/** Home, or, on a device that has none yet, a project called that. */
+fun List<HolderProject>.home(): HolderProject? =
+    firstOrNull { it.isHome } ?: firstOrNull { it.name == HOME_PROJECT_NAME }
+
+/** Home first, then the rest in the order they came. */
+fun List<HolderProject>.homeFirst(): List<HolderProject> {
+    val home = home()
+    return sortedByDescending { it == home }
+}
 
 data class HolderCard(
     val cardId: String,
@@ -518,12 +533,6 @@ data class RecoveryTokenImportGlobalResult(
  * app's lifetime instead of reopening the SQLite store on every call.
  */
 object HolderNative {
-    /** The project `ensure_home_project` seeds on first run -- see RestoreOffer/
-     * SnapshotProtection's doc comments. Not private: the share-in project picker (see
-     * MainActivity's ProjectPickerDialog usage) sorts this project first since it's the one
-     * most people land in most often. */
-    const val DEFAULT_PROJECT_NAME = HOME_PROJECT_NAME
-
     private val loadError: Throwable? = runCatching {
         System.loadLibrary("holder_jni")
     }.exceptionOrNull()
@@ -544,15 +553,18 @@ object HolderNative {
         }
     }
 
-    /** Every native call runs on one of five lanes, each a thread with its own holder-core
+    /** Every native call runs on one of six lanes, each a thread with its own holder-core
      * context (see [NativeLane]), split the way holder-daemon splits its request lanes:
      * - [saveLane]: every write, in the order the user made them, so a slow write (each one is
      *   a Git commit) never holds up what's on screen;
      * - [readLane]: what the screen needs now; it sees only committed data, never a write
      *   that's still in progress on the save lane;
      * - [documentLane]: PDF saved text and pinned translation lookups.
-     * - [backgroundLane]: Git network work, history, backup snapshots, encryption and assets
-     *   (whose storage provider may be on the network), so none of it blocks the other two.
+     * - [backgroundLane]: Git network work, history, backup snapshots, encryption and opening
+     *   attachments (whose storage provider may be on the network), so none of it blocks the
+     *   others.
+     * - [uploadLane]: storing attachments, one at a time. A large one on a slow connection takes
+     *   minutes, which sync and history mustn't wait for.
      * - [derivedLane]: derived data, such as term statistics and keyphrases, at a low thread
      *   priority. Core stops its work between small pieces while the save lane is busy (see
      *   [UserWork]), so a save waits at most one piece; and it waits behind no Git work.
@@ -570,8 +582,9 @@ object HolderNative {
     private val readLane = NativeLane("holder-read")
     private val documentLane = NativeLane("holder-document")
     private val backgroundLane = NativeLane("holder-background")
+    private val uploadLane = NativeLane("holder-upload")
     private val derivedLane = NativeLane("holder-derived", android.os.Process.THREAD_PRIORITY_BACKGROUND)
-    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane, derivedLane)
+    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane, uploadLane, derivedLane)
 
     /** People's work, as core's derived work sees it: anything queued or running on the save lane. */
     private val userWork = object : UserWork {
@@ -821,7 +834,8 @@ object HolderNative {
                 count = page.size
                 page.forEach { project ->
                     result.add(HolderProject(project.projectId, project.name,
-                        project.gitRemoteUrl, project.privacyMode.value))
+                        project.gitRemoteUrl, project.privacyMode.value,
+                        project.isHome, project.canBeShared))
                 }
             } while (count == PROJECT_PAGE)
         }
@@ -1063,6 +1077,7 @@ object HolderNative {
 
     private fun fromContractProject(project: Project) = HolderProject(
         project.projectId, project.name, project.gitRemoteUrl, project.privacyMode.value,
+        project.isHome, project.canBeShared,
     )
 
     fun createCard(projectId: String, title: String, content: String, parentCardId: String? = null): HolderCard =
@@ -1947,9 +1962,14 @@ object HolderNative {
         )
     }
 
-    fun exportRecoveryToken(projectId: String, pin: String): RecoveryTokenExportResult {
+    /** [purpose] says who the file is for: a Home's can only be made to recover it. */
+    fun exportRecoveryToken(
+        projectId: String,
+        pin: String,
+        purpose: RecoveryTokenExportRequestPurpose,
+    ): RecoveryTokenExportResult {
         val result = backgroundLane.call {
-            Recovery.exportProjectRecoveryToken(it, projectId, RecoveryTokenExportRequest(pin = pin))
+            Recovery.exportProjectRecoveryToken(it, projectId, RecoveryTokenExportRequest(pin = pin, purpose = purpose))
         }
         return RecoveryTokenExportResult(
             projectId = result.projectId,
@@ -1969,11 +1989,12 @@ object HolderNative {
 
     /** The device-setup path: recovers a project from just a PIN and a recovery token, creating
      * it first if this device has never seen it before, and pulling its remote if the token
-     * includes one. */
+     * includes one. On the background lane, as saves mustn't wait for the download. */
     fun importRecoveryTokenGlobal(pin: String, recoveryToken: String): RecoveryTokenImportGlobalResult {
-        val result = saveLane.call {
+        val result = backgroundLane.call {
             Recovery.importRecoveryTokenGlobal(it, RecoveryTokenImportRequest(pin = pin, recoveryToken = recoveryToken))
         }
+        onLocalChange?.invoke() // It can commit the project's settings, which should sync too.
         return RecoveryTokenImportGlobalResult(
             projectId = result.projectId,
             projectCreated = result.projectCreated,
@@ -2102,9 +2123,10 @@ object HolderNative {
      * like it is for holder-desktop (see HolderMarkdownViewer). Deduplicates by content hash
      * within the project -- a second import of identical bytes reuses the existing Resource. */
     fun importAsset(projectId: String, cardId: String, locationId: String, sourceFilePath: String): HolderAssetImportResult {
-        val result = backgroundLane.call {
+        val result = uploadLane.call {
             Resources.importAssetFile(it, AssetImportRequest(projectId, cardId, locationId, sourceFilePath))
         }
+        onLocalChange?.invoke()
         return HolderAssetImportResult(result.resourceId, result.assetId, result.duplicateReused, result.linkCreated)
     }
 

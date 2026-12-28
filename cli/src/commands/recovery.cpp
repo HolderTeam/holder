@@ -145,7 +145,7 @@ int command_recovery_token(const holder::core::Paths& paths, int argc, char* arg
           paths,
           boost::beast::http::verb::post,
           "/projects/" + url_encode_component(current_project_id) + "/recovery-token/export",
-          {{"pin", options.pin}}
+          {{"pin", options.pin}, {"purpose", "recover"}}
       );
       const auto token = json_string(payload.at("data"), "recovery_token");
       // LCOV_EXCL_START: a successful export response is contractually required to contain a token.

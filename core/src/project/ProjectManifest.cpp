@@ -1,6 +1,7 @@
 #include "project/ProjectManifest.h"
 
 #include "git/GitRepo.h"
+#include "home/Home.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 
@@ -116,6 +117,8 @@ agrees:
 - `project.json` — the project's name and settings.
 - `devices/` — the devices that have been allowed to sync it, and who
   allowed them.
+- `home/` — only in the project that is your Home, which is private to
+  you: what Holder keeps there for you, encrypted.
 
 Please don't edit, move or delete these files by hand. Holder writes them
 as you use it, and other devices rely on them. To change a setting, use
@@ -128,6 +131,8 @@ readable in Holder, with the project's key.
 
 void write_project_manifest(holder::git::GitOps& git, const holder::model::Project& project) {
   auto operation = git.lock_operation(project.root_path);
+  if (project.privacy_mode != "encrypted_git" && holder::home::is_any_home(project))
+    throw std::invalid_argument("Home has to stay encrypted");
   git.open_for_writing(project.root_path);
   if (project.git_remote_url && !project.git_remote_url->empty())
     git.set_remote("origin", *project.git_remote_url);

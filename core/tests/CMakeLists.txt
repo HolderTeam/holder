@@ -167,6 +167,7 @@ add_executable(holder_core_tests
   CardStoreFsFailure_test.cpp
   Cascade_test.cpp
   DefaultProject_test.cpp
+  Home_test.cpp
   Db_test.cpp
   FsAdapterFailure_test.cpp
   FtsIndexer_test.cpp
@@ -219,6 +220,7 @@ add_executable(holder_core_tests
   TagExtractor_test.cpp
   TagRepo_test.cpp
   IdentityStore_test.cpp
+  IdentitySync_test.cpp
   Uuid_test.cpp
 )
 

@@ -1,4 +1,5 @@
 #include "TestCommand.h"
+#include "home/Home.h"
 #include "http_test_helpers.h"
 
 #include "card/LinkRepo.h"
@@ -328,6 +329,17 @@ TEST_CASE("holderctl sync status reports recorded state over HTTP", "[holderctl]
     sync.update_activity_counts(project_id, {0, 0, 100});
     expected_state = "clean";
   }
+  SECTION("Home goes by its mark, not its name") {
+    projects.update_name(project_id, "Renamed", 1);
+    projects.update_name("other-project", "Home", 1);
+    db.exec(
+        "UPDATE projects SET privacy_mode = 'encrypted_git', project_key_id = 'key' WHERE name = "
+        "'Renamed';"
+    );
+    const auto note = xdg_root / "project" / holder::home::kThisDevicesHomePath;
+    std::filesystem::create_directories(note.parent_path());
+    std::ofstream(note) << project_id;
+  }
   SECTION("explicit ID overrides a stale selected project") {
     std::filesystem::create_directories(config_path.parent_path());
     std::ofstream(config_path) << R"({"current_project_id":"deleted-project"})";
@@ -443,7 +455,7 @@ TEST_CASE("holderctl sync status reports recorded state over HTTP", "[holderctl]
     CHECK(human.find(secret) == std::string::npos);
     CHECK(json_output.find(secret) == std::string::npos);
   }
-  CHECK_FALSE(std::filesystem::exists(xdg_root / "project" / ".git"));
+  CHECK_FALSE(std::filesystem::exists(xdg_root / "project" / ".git" / "HEAD"));
   CHECK(std::filesystem::exists(config_path) == had_config);
   if (had_config) CHECK(read_text(config_path) == config_before);
 }

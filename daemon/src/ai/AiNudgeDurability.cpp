@@ -1,7 +1,6 @@
 #include "ai/AiNudgeDurability.h"
 
 #include "git/GitOps.h"
-#include "model/GitLockedError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
@@ -234,11 +233,11 @@ std::size_t backfill_nudge_dismissals(holder::platform::Db& db) {
             std::filesystem::path(project->root_path) / relative_path(id)
         ))
       continue;
-    // It can wait for the next start: a locked project must not stop the daemon.
+    // It can wait for the next start: one bad project must not stop the daemon.
     try {
       if (persist_nudge_dismissal(db, id)) ++count;
-    } catch (const holder::model::GitLockedError& error) {
-      spdlog::warn("Skipping an AI nudge dismissal for a locked project: {}", error.what());
+    } catch (const std::exception& error) {
+      spdlog::warn("Skipping the dismissal of AI nudge {}: {}", id, error.what());
     }
   }
 

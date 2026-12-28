@@ -1,8 +1,11 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
-/** The name of the project Holder makes on a device that has none. Project lists put it first. */
+/** The name of the project Holder makes on a device that has none. It can be renamed: is_home says which one it is. */
 const val HOME_PROJECT_NAME = "Home"
+
+/** What to tell someone who tries to share a Home. */
+const val HOME_IS_PRIVATE = "Home is private to you, so it can't be shared. To share cards, make a project for them."
 
 /** The content of Home's welcome card. Its first line, without the heading's hashes, is the card's title. */
 const val WELCOME_CARD = "# Welcome to Holder\n\nClick here to edit your first card (tap if you are using a touchscreen).\n\nThe first line is the card’s title. By Markdown convention, we declare the title with a hash (#), but you don't have to.\n\nTry changing the title above.\n\nTwo square brackets create an internal link: [[MySecondCard]]\n\nFollow the link to it. Since it doesn’t exist yet, you’ll be prompted to create it.\n\nCreate more cards whenever you like, or simply by making internal links.\n\nExplore the other tools when you’re ready, this is enough to get started.\n\nHappy card writing!\n"
@@ -54,6 +57,10 @@ data class Project(
     val createdAt: Long,
     /** When the project's settings last changed. */
     val updatedAt: Long,
+    /** Whether this is this device's Home: the project that is private to one person. Its name doesn't decide it. A device may have none. */
+    val isHome: Boolean,
+    /** False for a Home, this device's or one that another device made: every way of sharing it is refused. */
+    val canBeShared: Boolean,
 )
 
 /** What ensure_home_project did. */
@@ -82,6 +89,10 @@ data class ProjectListItem(
     val createdAt: Long,
     /** When the project's settings last changed. */
     val updatedAt: Long,
+    /** Whether this is this device's Home: the project that is private to one person. Its name doesn't decide it. A device may have none. */
+    val isHome: Boolean,
+    /** False for a Home, this device's or one that another device made: every way of sharing it is refused. */
+    val canBeShared: Boolean,
     /** The project's live cards; present when asked for. */
     val cardCount: Int? = null,
     /** The project's live root cards; present when asked for. */
@@ -163,11 +174,15 @@ object Projects {
     }
 
     /**
-     * Make Home, with its welcome card, on a device that has no project; otherwise do nothing.
+     * Make Home, with its welcome card, on a device that has no project; otherwise make sure the device knows its Home.
      * Home is named HOME_PROJECT_NAME, is encrypted_git, and holds one card with WELCOME_CARD as its
      * content. The check and the making happen together, so calling this again, or from a second
      * context, never makes a second Home. Projects that already exist keep their privacy mode. The app
      * decides when to call it: the daemon calls it when it starts, and does not serve it over HTTP.
+     *
+     * On a device from before Homes were marked, the encrypted project called HOME_PROJECT_NAME becomes Home, unless
+     * somebody else could have it: it has synced, has other devices, or was opened from a file. Then it stays an
+     * ordinary project and the device has no Home yet.
      */
     external fun ensureHomeProject(
         contextHandle: Long,

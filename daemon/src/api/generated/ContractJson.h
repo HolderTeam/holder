@@ -929,6 +929,130 @@ template <> struct codec<holder::contract::HistoryAffectedObjectKind> {
   }
 };
 
+template <> struct codec<holder::contract::ClaimReferenceObjectType> {
+  static json encode(holder::contract::ClaimReferenceObjectType value) {
+    switch (value) {
+    case holder::contract::ClaimReferenceObjectType::Identity:
+      return "identity";
+    case holder::contract::ClaimReferenceObjectType::Card:
+      return "card";
+    case holder::contract::ClaimReferenceObjectType::Resource:
+      return "resource";
+    case holder::contract::ClaimReferenceObjectType::Claim:
+      return "claim";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimReferenceObjectType decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "identity") return holder::contract::ClaimReferenceObjectType::Identity;
+    if (text == "card") return holder::contract::ClaimReferenceObjectType::Card;
+    if (text == "resource") return holder::contract::ClaimReferenceObjectType::Resource;
+    if (text == "claim") return holder::contract::ClaimReferenceObjectType::Claim;
+    throw std::invalid_argument("must be one of identity, card, resource, claim");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimTextKind> {
+  static json encode(holder::contract::ClaimTextKind value) {
+    switch (value) {
+    case holder::contract::ClaimTextKind::Text:
+      return "text";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimTextKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "text") return holder::contract::ClaimTextKind::Text;
+    throw std::invalid_argument("must be one of text");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimAccountKind> {
+  static json encode(holder::contract::ClaimAccountKind value) {
+    switch (value) {
+    case holder::contract::ClaimAccountKind::Account:
+      return "account";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimAccountKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "account") return holder::contract::ClaimAccountKind::Account;
+    throw std::invalid_argument("must be one of account");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimAccountIdentifierType> {
+  static json encode(holder::contract::ClaimAccountIdentifierType value) {
+    switch (value) {
+    case holder::contract::ClaimAccountIdentifierType::Id:
+      return "id";
+    case holder::contract::ClaimAccountIdentifierType::Login:
+      return "login";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimAccountIdentifierType decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "id") return holder::contract::ClaimAccountIdentifierType::Id;
+    if (text == "login") return holder::contract::ClaimAccountIdentifierType::Login;
+    throw std::invalid_argument("must be one of id, login");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimRelationshipKind> {
+  static json encode(holder::contract::ClaimRelationshipKind value) {
+    switch (value) {
+    case holder::contract::ClaimRelationshipKind::Reference:
+      return "reference";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimRelationshipKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "reference") return holder::contract::ClaimRelationshipKind::Reference;
+    throw std::invalid_argument("must be one of reference");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimFromKind> {
+  static json encode(holder::contract::ClaimFromKind value) {
+    switch (value) {
+    case holder::contract::ClaimFromKind::From:
+      return "from";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimFromKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "from") return holder::contract::ClaimFromKind::From;
+    throw std::invalid_argument("must be one of from");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimUntilKind> {
+  static json encode(holder::contract::ClaimUntilKind value) {
+    switch (value) {
+    case holder::contract::ClaimUntilKind::Until:
+      return "until";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ClaimUntilKind decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "until") return holder::contract::ClaimUntilKind::Until;
+    throw std::invalid_argument("must be one of until");
+  }
+};
+
 template <> struct codec<holder::contract::TrashItemType> {
   static json encode(holder::contract::TrashItemType value) {
     switch (value) {
@@ -1385,6 +1509,25 @@ template <> struct codec<holder::contract::RecoverySnapshotRestorePrivacyMode> {
       return holder::contract::RecoverySnapshotRestorePrivacyMode::EncryptedGit;
     if (text == "plain") return holder::contract::RecoverySnapshotRestorePrivacyMode::Plain;
     throw std::invalid_argument("must be one of encrypted_git, plain");
+  }
+};
+
+template <> struct codec<holder::contract::RecoveryTokenExportRequestPurpose> {
+  static json encode(holder::contract::RecoveryTokenExportRequestPurpose value) {
+    switch (value) {
+    case holder::contract::RecoveryTokenExportRequestPurpose::Share:
+      return "share";
+    case holder::contract::RecoveryTokenExportRequestPurpose::Recover:
+      return "recover";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::RecoveryTokenExportRequestPurpose decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "share") return holder::contract::RecoveryTokenExportRequestPurpose::Share;
+    if (text == "recover") return holder::contract::RecoveryTokenExportRequestPurpose::Recover;
+    throw std::invalid_argument("must be one of share, recover");
   }
 };
 
@@ -1893,6 +2036,46 @@ template <> struct codec<holder::contract::ResourceHistoryRestoreResult> {
   static json encode(const holder::contract::ResourceHistoryRestoreResult& value);
   static holder::contract::ResourceHistoryRestoreResult decode(const json& value);
 };
+template <> struct codec<holder::contract::Identity> {
+  static json encode(const holder::contract::Identity& value);
+  static holder::contract::Identity decode(const json& value);
+};
+template <> struct codec<holder::contract::Page<holder::contract::Identity>> {
+  static json encode(const holder::contract::Page<holder::contract::Identity>& value);
+  static holder::contract::Page<holder::contract::Identity> decode(const json& value);
+};
+template <> struct codec<holder::contract::ClaimReference> {
+  static json encode(const holder::contract::ClaimReference& value);
+  static holder::contract::ClaimReference decode(const json& value);
+};
+template <> struct codec<holder::contract::ClaimText> {
+  static json encode(const holder::contract::ClaimText& value);
+  static holder::contract::ClaimText decode(const json& value);
+};
+template <> struct codec<holder::contract::ClaimAccount> {
+  static json encode(const holder::contract::ClaimAccount& value);
+  static holder::contract::ClaimAccount decode(const json& value);
+};
+template <> struct codec<holder::contract::ClaimRelationship> {
+  static json encode(const holder::contract::ClaimRelationship& value);
+  static holder::contract::ClaimRelationship decode(const json& value);
+};
+template <> struct codec<holder::contract::ClaimFrom> {
+  static json encode(const holder::contract::ClaimFrom& value);
+  static holder::contract::ClaimFrom decode(const json& value);
+};
+template <> struct codec<holder::contract::ClaimUntil> {
+  static json encode(const holder::contract::ClaimUntil& value);
+  static holder::contract::ClaimUntil decode(const json& value);
+};
+template <> struct codec<holder::contract::Claim> {
+  static json encode(const holder::contract::Claim& value);
+  static holder::contract::Claim decode(const json& value);
+};
+template <> struct codec<holder::contract::Page<holder::contract::Claim>> {
+  static json encode(const holder::contract::Page<holder::contract::Claim>& value);
+  static holder::contract::Page<holder::contract::Claim> decode(const json& value);
+};
 template <> struct codec<holder::contract::TrashItem> {
   static json encode(const holder::contract::TrashItem& value);
   static holder::contract::TrashItem decode(const json& value);
@@ -2209,6 +2392,14 @@ template <> struct codec<holder::contract::RemoteTest> {
   static json encode(const holder::contract::RemoteTest& value);
   static holder::contract::RemoteTest decode(const json& value);
 };
+template <> struct codec<holder::contract::PreferredName> {
+  static json encode(const holder::contract::PreferredName& value);
+  static holder::contract::PreferredName decode(const json& value);
+};
+template <> struct codec<holder::contract::NewClaim> {
+  static json encode(const holder::contract::NewClaim& value);
+  static holder::contract::NewClaim decode(const json& value);
+};
 template <> struct codec<holder::contract::TermStatisticsRequest> {
   static json encode(const holder::contract::TermStatisticsRequest& value);
   static holder::contract::TermStatisticsRequest decode(const json& value);
@@ -2250,6 +2441,44 @@ template <> struct codec<holder::contract::Fact> {
       return codec<holder::contract::SourceTextAvailable>::decode(value);
     if (value.at("kind") == "model.ready")
       return codec<holder::contract::ReadyModel>::decode(value);
+    throw std::invalid_argument("unknown union discriminator");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimValue> {
+  static json encode(const holder::contract::ClaimValue& value) {
+    return std::visit(
+        [](const auto& item) {
+          return codec<std::decay_t<decltype(item)>>::encode(item);
+        },
+        value
+    );
+  }
+  static holder::contract::ClaimValue decode(const json& value) {
+    if (!value.is_object() || !value.contains("kind"))
+      throw std::invalid_argument("union discriminator is required");
+    if (value.at("kind") == "text") return codec<holder::contract::ClaimText>::decode(value);
+    if (value.at("kind") == "account") return codec<holder::contract::ClaimAccount>::decode(value);
+    if (value.at("kind") == "reference")
+      return codec<holder::contract::ClaimRelationship>::decode(value);
+    throw std::invalid_argument("unknown union discriminator");
+  }
+};
+
+template <> struct codec<holder::contract::ClaimValidity> {
+  static json encode(const holder::contract::ClaimValidity& value) {
+    return std::visit(
+        [](const auto& item) {
+          return codec<std::decay_t<decltype(item)>>::encode(item);
+        },
+        value
+    );
+  }
+  static holder::contract::ClaimValidity decode(const json& value) {
+    if (!value.is_object() || !value.contains("kind"))
+      throw std::invalid_argument("union discriminator is required");
+    if (value.at("kind") == "from") return codec<holder::contract::ClaimFrom>::decode(value);
+    if (value.at("kind") == "until") return codec<holder::contract::ClaimUntil>::decode(value);
     throw std::invalid_argument("unknown union discriminator");
   }
 };
@@ -5833,6 +6062,8 @@ inline json codec<holder::contract::Project>::encode(const holder::contract::Pro
                                  : json(nullptr);
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["updated_at"] = codec<long long>::encode(value.updated_at);
+  result["is_home"] = codec<bool>::encode(value.is_home);
+  result["can_be_shared"] = codec<bool>::encode(value.can_be_shared);
   return result;
 }
 inline holder::contract::Project codec<holder::contract::Project>::decode(const json& value) {
@@ -5840,7 +6071,8 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "project_id" && it.key() != "name" && it.key() != "root_path" &&
         it.key() != "git_remote_url" && it.key() != "git_provider" && it.key() != "privacy_mode" &&
-        it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at")
+        it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at" &&
+        it.key() != "is_home" && it.key() != "can_be_shared")
       throw std::invalid_argument("Project has no field " + it.key());
   holder::contract::Project out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -5927,6 +6159,18 @@ inline holder::contract::Project codec<holder::contract::Project>::decode(const 
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
   }
+  if (value.contains("is_home") && !value.at("is_home").is_null()) {
+    const auto& item = value.at("is_home");
+    out.is_home = decode_field<bool>(item, "is_home");
+  } else {
+    throw std::invalid_argument("is_home is required and must not be null");
+  }
+  if (value.contains("can_be_shared") && !value.at("can_be_shared").is_null()) {
+    const auto& item = value.at("can_be_shared");
+    out.can_be_shared = decode_field<bool>(item, "can_be_shared");
+  } else {
+    throw std::invalid_argument("can_be_shared is required and must not be null");
+  }
   return out;
 }
 
@@ -5970,6 +6214,8 @@ inline json codec<holder::contract::ProjectListItem>::encode(
                                  : json(nullptr);
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["updated_at"] = codec<long long>::encode(value.updated_at);
+  result["is_home"] = codec<bool>::encode(value.is_home);
+  result["can_be_shared"] = codec<bool>::encode(value.can_be_shared);
   if (value.card_count) result["card_count"] = codec<std::int32_t>::encode(*value.card_count);
   if (value.root_card_count)
     result["root_card_count"] = codec<std::int32_t>::encode(*value.root_card_count);
@@ -5983,7 +6229,8 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     if (it.key() != "project_id" && it.key() != "name" && it.key() != "root_path" &&
         it.key() != "git_remote_url" && it.key() != "git_provider" && it.key() != "privacy_mode" &&
         it.key() != "project_key_id" && it.key() != "created_at" && it.key() != "updated_at" &&
-        it.key() != "card_count" && it.key() != "root_card_count")
+        it.key() != "is_home" && it.key() != "can_be_shared" && it.key() != "card_count" &&
+        it.key() != "root_card_count")
       throw std::invalid_argument("ProjectListItem has no field " + it.key());
   holder::contract::ProjectListItem out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -6069,6 +6316,18 @@ inline holder::contract::ProjectListItem codec<holder::contract::ProjectListItem
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  if (value.contains("is_home") && !value.at("is_home").is_null()) {
+    const auto& item = value.at("is_home");
+    out.is_home = decode_field<bool>(item, "is_home");
+  } else {
+    throw std::invalid_argument("is_home is required and must not be null");
+  }
+  if (value.contains("can_be_shared") && !value.at("can_be_shared").is_null()) {
+    const auto& item = value.at("can_be_shared");
+    out.can_be_shared = decode_field<bool>(item, "can_be_shared");
+  } else {
+    throw std::invalid_argument("can_be_shared is required and must not be null");
   }
   if (value.contains("card_count") && !value.at("card_count").is_null()) {
     const auto& item = value.at("card_count");
@@ -10121,6 +10380,499 @@ inline holder::contract::ResourceHistoryRestoreResult codec<
   return out;
 }
 
+inline json codec<holder::contract::Identity>::encode(const holder::contract::Identity& value) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["identity_id"] = codec<std::string>::encode(value.identity_id);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  result["preferred_name_claim_id"] =
+      value.preferred_name_claim_id ? codec<std::string>::encode(*value.preferred_name_claim_id)
+                                    : json(nullptr);
+  return result;
+}
+inline holder::contract::Identity codec<holder::contract::Identity>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Identity object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "created_at" &&
+        it.key() != "preferred_name_claim_id")
+      throw std::invalid_argument("Identity has no field " + it.key());
+  holder::contract::Identity out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identity_id is required and must not be null");
+  }
+  if (value.contains("created_at") && !value.at("created_at").is_null()) {
+    const auto& item = value.at("created_at");
+    out.created_at = decode_field<long long>(item, "created_at");
+  } else {
+    throw std::invalid_argument("created_at is required and must not be null");
+  }
+  if (value.contains("preferred_name_claim_id") && !value.at("preferred_name_claim_id").is_null()) {
+    const auto& item = value.at("preferred_name_claim_id");
+    out.preferred_name_claim_id = check_text(
+        decode_field<std::string>(item, "preferred_name_claim_id"),
+        "preferred_name_claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("preferred_name_claim_id")) {
+    throw std::invalid_argument("preferred_name_claim_id is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Page<holder::contract::Identity>>::encode(
+    const holder::contract::Page<holder::contract::Identity>& value
+) {
+  json result = json::object();
+  result["items"] = codec<std::vector<holder::contract::Identity>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Page<holder::contract::Identity> codec<
+    holder::contract::Page<holder::contract::Identity>>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Page object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("Page has no field " + it.key());
+  holder::contract::Page<holder::contract::Identity> out;
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::Identity>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClaimReference>::encode(
+    const holder::contract::ClaimReference& value
+) {
+  json result = json::object();
+  result["object_type"] = codec<holder::contract::ClaimReferenceObjectType>::encode(
+      value.object_type
+  );
+  result["object_id"] = codec<std::string>::encode(value.object_id);
+  return result;
+}
+inline holder::contract::ClaimReference codec<holder::contract::ClaimReference>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClaimReference object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "object_type" && it.key() != "object_id")
+      throw std::invalid_argument("ClaimReference has no field " + it.key());
+  holder::contract::ClaimReference out;
+  if (value.contains("object_type") && !value.at("object_type").is_null()) {
+    const auto& item = value.at("object_type");
+    out.object_type = decode_field<holder::contract::ClaimReferenceObjectType>(item, "object_type");
+  } else {
+    throw std::invalid_argument("object_type is required and must not be null");
+  }
+  if (value.contains("object_id") && !value.at("object_id").is_null()) {
+    const auto& item = value.at("object_id");
+    out.object_id = check_text(
+        decode_field<std::string>(item, "object_id"),
+        "object_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("object_id is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClaimText>::encode(const holder::contract::ClaimText& value) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::ClaimTextKind>::encode(value.kind);
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::contract::ClaimText codec<holder::contract::ClaimText>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClaimText object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "text")
+      throw std::invalid_argument("ClaimText has no field " + it.key());
+  holder::contract::ClaimText out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::ClaimTextKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClaimAccount>::encode(
+    const holder::contract::ClaimAccount& value
+) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::ClaimAccountKind>::encode(value.kind);
+  result["service"] = codec<std::string>::encode(value.service);
+  result["host"] = codec<std::string>::encode(value.host);
+  result["identifier_type"] = codec<holder::contract::ClaimAccountIdentifierType>::encode(
+      value.identifier_type
+  );
+  result["identifier"] = codec<std::string>::encode(value.identifier);
+  return result;
+}
+inline holder::contract::ClaimAccount codec<holder::contract::ClaimAccount>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClaimAccount object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "service" && it.key() != "host" &&
+        it.key() != "identifier_type" && it.key() != "identifier")
+      throw std::invalid_argument("ClaimAccount has no field " + it.key());
+  holder::contract::ClaimAccount out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::ClaimAccountKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
+  if (value.contains("service") && !value.at("service").is_null()) {
+    const auto& item = value.at("service");
+    out.service = check_text(
+        decode_field<std::string>(item, "service"),
+        "service",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("service is required and must not be null");
+  }
+  if (value.contains("host") && !value.at("host").is_null()) {
+    const auto& item = value.at("host");
+    out.host = check_text(
+        decode_field<std::string>(item, "host"),
+        "host",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("host is required and must not be null");
+  }
+  if (value.contains("identifier_type") && !value.at("identifier_type").is_null()) {
+    const auto& item = value.at("identifier_type");
+    out.identifier_type =
+        decode_field<holder::contract::ClaimAccountIdentifierType>(item, "identifier_type");
+  } else {
+    throw std::invalid_argument("identifier_type is required and must not be null");
+  }
+  if (value.contains("identifier") && !value.at("identifier").is_null()) {
+    const auto& item = value.at("identifier");
+    out.identifier = check_text(
+        decode_field<std::string>(item, "identifier"),
+        "identifier",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identifier is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClaimRelationship>::encode(
+    const holder::contract::ClaimRelationship& value
+) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::ClaimRelationshipKind>::encode(value.kind);
+  result["target"] = codec<holder::contract::ClaimReference>::encode(value.target);
+  return result;
+}
+inline holder::contract::ClaimRelationship codec<holder::contract::ClaimRelationship>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClaimRelationship object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "target")
+      throw std::invalid_argument("ClaimRelationship has no field " + it.key());
+  holder::contract::ClaimRelationship out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::ClaimRelationshipKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
+  if (value.contains("target") && !value.at("target").is_null()) {
+    const auto& item = value.at("target");
+    out.target = codec<holder::contract::ClaimReference>::decode(item);
+  } else {
+    throw std::invalid_argument("target is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClaimFrom>::encode(const holder::contract::ClaimFrom& value) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::ClaimFromKind>::encode(value.kind);
+  result["valid_from"] = codec<long long>::encode(value.valid_from);
+  result["duration_seconds"] = value.duration_seconds
+                                   ? codec<long long>::encode(*value.duration_seconds)
+                                   : json(nullptr);
+  return result;
+}
+inline holder::contract::ClaimFrom codec<holder::contract::ClaimFrom>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClaimFrom object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "valid_from" && it.key() != "duration_seconds")
+      throw std::invalid_argument("ClaimFrom has no field " + it.key());
+  holder::contract::ClaimFrom out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::ClaimFromKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
+  if (value.contains("valid_from") && !value.at("valid_from").is_null()) {
+    const auto& item = value.at("valid_from");
+    out.valid_from = decode_field<long long>(item, "valid_from");
+  } else {
+    throw std::invalid_argument("valid_from is required and must not be null");
+  }
+  if (value.contains("duration_seconds") && !value.at("duration_seconds").is_null()) {
+    const auto& item = value.at("duration_seconds");
+    out.duration_seconds = check_range<long long>(
+        decode_field<long long>(item, "duration_seconds"),
+        "duration_seconds",
+        1,
+        std::numeric_limits<long long>::max()
+    );
+  } else if (!value.contains("duration_seconds")) {
+    throw std::invalid_argument("duration_seconds is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ClaimUntil>::encode(const holder::contract::ClaimUntil& value) {
+  json result = json::object();
+  result["kind"] = codec<holder::contract::ClaimUntilKind>::encode(value.kind);
+  result["valid_until"] = codec<long long>::encode(value.valid_until);
+  return result;
+}
+inline holder::contract::ClaimUntil codec<holder::contract::ClaimUntil>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ClaimUntil object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "valid_until")
+      throw std::invalid_argument("ClaimUntil has no field " + it.key());
+  holder::contract::ClaimUntil out;
+  if (value.contains("kind") && !value.at("kind").is_null()) {
+    const auto& item = value.at("kind");
+    out.kind = decode_field<holder::contract::ClaimUntilKind>(item, "kind");
+  } else {
+    throw std::invalid_argument("kind is required and must not be null");
+  }
+  if (value.contains("valid_until") && !value.at("valid_until").is_null()) {
+    const auto& item = value.at("valid_until");
+    out.valid_until = decode_field<long long>(item, "valid_until");
+  } else {
+    throw std::invalid_argument("valid_until is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Claim>::encode(const holder::contract::Claim& value) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["claim_id"] = codec<std::string>::encode(value.claim_id);
+  result["subject"] = codec<holder::contract::ClaimReference>::encode(value.subject);
+  result["property"] = codec<std::string>::encode(value.property);
+  result["value"] = codec<holder::contract::ClaimValue>::encode(value.value);
+  result["validity"] = value.validity
+                           ? codec<holder::contract::ClaimValidity>::encode(*value.validity)
+                           : json(nullptr);
+  result["recorded_at"] = codec<long long>::encode(value.recorded_at);
+  result["asserted_by"] = value.asserted_by ? codec<std::string>::encode(*value.asserted_by)
+                                            : json(nullptr);
+  result["source"] = value.source ? codec<holder::contract::ClaimReference>::encode(*value.source)
+                                  : json(nullptr);
+  result["corrects"] = value.corrects ? codec<std::string>::encode(*value.corrects) : json(nullptr);
+  result["withdrawn"] = codec<bool>::encode(value.withdrawn);
+  return result;
+}
+inline holder::contract::Claim codec<holder::contract::Claim>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Claim object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "claim_id" && it.key() != "subject" &&
+        it.key() != "property" && it.key() != "value" && it.key() != "validity" &&
+        it.key() != "recorded_at" && it.key() != "asserted_by" && it.key() != "source" &&
+        it.key() != "corrects" && it.key() != "withdrawn")
+      throw std::invalid_argument("Claim has no field " + it.key());
+  holder::contract::Claim out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("claim_id") && !value.at("claim_id").is_null()) {
+    const auto& item = value.at("claim_id");
+    out.claim_id = check_text(
+        decode_field<std::string>(item, "claim_id"),
+        "claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("claim_id is required and must not be null");
+  }
+  if (value.contains("subject") && !value.at("subject").is_null()) {
+    const auto& item = value.at("subject");
+    out.subject = codec<holder::contract::ClaimReference>::decode(item);
+  } else {
+    throw std::invalid_argument("subject is required and must not be null");
+  }
+  if (value.contains("property") && !value.at("property").is_null()) {
+    const auto& item = value.at("property");
+    out.property = check_text(
+        decode_field<std::string>(item, "property"),
+        "property",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("property is required and must not be null");
+  }
+  if (value.contains("value") && !value.at("value").is_null()) {
+    const auto& item = value.at("value");
+    out.value = decode_field<holder::contract::ClaimValue>(item, "value");
+  } else {
+    throw std::invalid_argument("value is required and must not be null");
+  }
+  if (value.contains("validity") && !value.at("validity").is_null()) {
+    const auto& item = value.at("validity");
+    out.validity = decode_field<holder::contract::ClaimValidity>(item, "validity");
+  } else if (!value.contains("validity")) {
+    throw std::invalid_argument("validity is required");
+  }
+  if (value.contains("recorded_at") && !value.at("recorded_at").is_null()) {
+    const auto& item = value.at("recorded_at");
+    out.recorded_at = decode_field<long long>(item, "recorded_at");
+  } else {
+    throw std::invalid_argument("recorded_at is required and must not be null");
+  }
+  if (value.contains("asserted_by") && !value.at("asserted_by").is_null()) {
+    const auto& item = value.at("asserted_by");
+    out.asserted_by = check_text(
+        decode_field<std::string>(item, "asserted_by"),
+        "asserted_by",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("asserted_by")) {
+    throw std::invalid_argument("asserted_by is required");
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ClaimReference>::decode(item);
+  } else if (!value.contains("source")) {
+    throw std::invalid_argument("source is required");
+  }
+  if (value.contains("corrects") && !value.at("corrects").is_null()) {
+    const auto& item = value.at("corrects");
+    out.corrects = check_text(
+        decode_field<std::string>(item, "corrects"),
+        "corrects",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("corrects")) {
+    throw std::invalid_argument("corrects is required");
+  }
+  if (value.contains("withdrawn") && !value.at("withdrawn").is_null()) {
+    const auto& item = value.at("withdrawn");
+    out.withdrawn = decode_field<bool>(item, "withdrawn");
+  } else {
+    throw std::invalid_argument("withdrawn is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Page<holder::contract::Claim>>::encode(
+    const holder::contract::Page<holder::contract::Claim>& value
+) {
+  json result = json::object();
+  result["items"] = codec<std::vector<holder::contract::Claim>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Page<holder::contract::Claim> codec<
+    holder::contract::Page<holder::contract::Claim>>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Page object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("Page has no field " + it.key());
+  holder::contract::Page<holder::contract::Claim> out;
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::Claim>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::TrashItem>::encode(const holder::contract::TrashItem& value) {
   json result = json::object();
   result["type"] = codec<holder::contract::TrashItemType>::encode(value.type);
@@ -13455,6 +14207,9 @@ inline json codec<holder::contract::RecoveryTokenExportRequest>::encode(
 ) {
   json result = json::object();
   result["pin"] = codec<std::string>::encode(value.pin);
+  result["purpose"] = codec<holder::contract::RecoveryTokenExportRequestPurpose>::encode(
+      value.purpose
+  );
   return result;
 }
 inline holder::contract::RecoveryTokenExportRequest codec<
@@ -13462,7 +14217,7 @@ inline holder::contract::RecoveryTokenExportRequest codec<
   if (!value.is_object())
     throw std::invalid_argument("expected a RecoveryTokenExportRequest object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "pin")
+    if (it.key() != "pin" && it.key() != "purpose")
       throw std::invalid_argument("RecoveryTokenExportRequest has no field " + it.key());
   holder::contract::RecoveryTokenExportRequest out;
   if (value.contains("pin") && !value.at("pin").is_null()) {
@@ -13475,6 +14230,13 @@ inline holder::contract::RecoveryTokenExportRequest codec<
     );
   } else {
     throw std::invalid_argument("pin is required and must not be null");
+  }
+  if (value.contains("purpose") && !value.at("purpose").is_null()) {
+    const auto& item = value.at("purpose");
+    out.purpose =
+        decode_field<holder::contract::RecoveryTokenExportRequestPurpose>(item, "purpose");
+  } else if (value.contains("purpose")) {
+    throw std::invalid_argument("purpose must not be null");
   }
   return out;
 }
@@ -14378,6 +15140,124 @@ inline holder::contract::RemoteTest codec<holder::contract::RemoteTest>::decode(
     );
   } else if (value.contains("remote_url")) {
     throw std::invalid_argument("remote_url must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::PreferredName>::encode(
+    const holder::contract::PreferredName& value
+) {
+  json result = json::object();
+  result["expected_claim_id"] = value.expected_claim_id
+                                    ? codec<std::string>::encode(*value.expected_claim_id)
+                                    : json(nullptr);
+  result["claim_id"] = value.claim_id ? codec<std::string>::encode(*value.claim_id) : json(nullptr);
+  return result;
+}
+inline holder::contract::PreferredName codec<holder::contract::PreferredName>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a PreferredName object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "expected_claim_id" && it.key() != "claim_id")
+      throw std::invalid_argument("PreferredName has no field " + it.key());
+  holder::contract::PreferredName out;
+  if (value.contains("expected_claim_id") && !value.at("expected_claim_id").is_null()) {
+    const auto& item = value.at("expected_claim_id");
+    out.expected_claim_id = check_text(
+        decode_field<std::string>(item, "expected_claim_id"),
+        "expected_claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("expected_claim_id")) {
+    throw std::invalid_argument("expected_claim_id is required");
+  }
+  if (value.contains("claim_id") && !value.at("claim_id").is_null()) {
+    const auto& item = value.at("claim_id");
+    out.claim_id = check_text(
+        decode_field<std::string>(item, "claim_id"),
+        "claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("claim_id")) {
+    throw std::invalid_argument("claim_id is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::NewClaim>::encode(const holder::contract::NewClaim& value) {
+  json result = json::object();
+  result["subject"] = codec<holder::contract::ClaimReference>::encode(value.subject);
+  result["property"] = codec<std::string>::encode(value.property);
+  result["value"] = codec<holder::contract::ClaimValue>::encode(value.value);
+  result["validity"] = value.validity
+                           ? codec<holder::contract::ClaimValidity>::encode(*value.validity)
+                           : json(nullptr);
+  result["asserted_by"] = value.asserted_by ? codec<std::string>::encode(*value.asserted_by)
+                                            : json(nullptr);
+  result["source"] = value.source ? codec<holder::contract::ClaimReference>::encode(*value.source)
+                                  : json(nullptr);
+  result["corrects"] = value.corrects ? codec<std::string>::encode(*value.corrects) : json(nullptr);
+  return result;
+}
+inline holder::contract::NewClaim codec<holder::contract::NewClaim>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a NewClaim object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "subject" && it.key() != "property" && it.key() != "value" &&
+        it.key() != "validity" && it.key() != "asserted_by" && it.key() != "source" &&
+        it.key() != "corrects")
+      throw std::invalid_argument("NewClaim has no field " + it.key());
+  holder::contract::NewClaim out;
+  if (value.contains("subject") && !value.at("subject").is_null()) {
+    const auto& item = value.at("subject");
+    out.subject = codec<holder::contract::ClaimReference>::decode(item);
+  } else {
+    throw std::invalid_argument("subject is required and must not be null");
+  }
+  if (value.contains("property") && !value.at("property").is_null()) {
+    const auto& item = value.at("property");
+    out.property = check_text(
+        decode_field<std::string>(item, "property"),
+        "property",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("property is required and must not be null");
+  }
+  if (value.contains("value") && !value.at("value").is_null()) {
+    const auto& item = value.at("value");
+    out.value = decode_field<holder::contract::ClaimValue>(item, "value");
+  } else {
+    throw std::invalid_argument("value is required and must not be null");
+  }
+  if (value.contains("validity") && !value.at("validity").is_null()) {
+    const auto& item = value.at("validity");
+    out.validity = decode_field<holder::contract::ClaimValidity>(item, "validity");
+  }
+  if (value.contains("asserted_by") && !value.at("asserted_by").is_null()) {
+    const auto& item = value.at("asserted_by");
+    out.asserted_by = check_text(
+        decode_field<std::string>(item, "asserted_by"),
+        "asserted_by",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ClaimReference>::decode(item);
+  }
+  if (value.contains("corrects") && !value.at("corrects").is_null()) {
+    const auto& item = value.at("corrects");
+    out.corrects = check_text(
+        decode_field<std::string>(item, "corrects"),
+        "corrects",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return out;
 }

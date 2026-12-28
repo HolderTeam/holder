@@ -42,12 +42,15 @@ public class ApiClientProjectsEndpoints : Object { // LCOV_EXCL_BR_LINE: declara
     public static async ProjectRecoveryTokenExport export_project_recovery_token( // LCOV_EXCL_BR_LINE: async declaration branch artifact
         ApiClient client,
         string project_id,
-        string pin
+        string pin,
+        string purpose
     ) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("pin");
         body.add_string_value(pin);
+        body.set_member_name("purpose");
+        body.add_string_value(purpose);
         body.end_object();
 
         var root = yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact

@@ -7,9 +7,11 @@
 
 #include "ai/AiLocalModelConfigRepo.h"
 #include "ai/AiMessageRepo.h"
+#include "ai/AiNudgeRepo.h"
 #include "ai/AiRunnerRepo.h"
 #include "ai/AiThreadRepo.h"
 #include "ai/NudgeService.h"
+#include "ai/NudgeWording.h"
 #include "card/CardRepo.h"
 #include "git/GitRepo.h"
 #include "http_test_helpers.h"
@@ -17,15 +19,20 @@
 #include "llm/LocalRunnerClient.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "storage_http_test_server.h"
 #include "text/IcuTextSegmenter.h"
 
 #include <git2.h>
 #include <openssl/sha.h>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
+#include <memory>
 #include <sstream>
+#include <thread>
 
 namespace holder::ai {
 
@@ -224,6 +231,33 @@ void insert_ai_message(
   );
 }
 
+// Saves a nudge about the card as it is now, then lets the runner better its wording, as
+// NudgeWording does. The nudge as it is left.
+holder::ai::Nudge save_and_word(
+    holder::platform::Db& db,
+    holder::ai::NudgeService& service,
+    holder::llm::RunnerClient& local_runner,
+    holder::ai::NudgeCandidateInput input
+) {
+  if (input.card_id) {
+    const auto current = holder::ai::NudgeServiceTestAccess::current_card_fingerprint(
+        db,
+        input.project_id,
+        *input.card_id
+    );
+    if (current) input.basis_fingerprint = current;
+  }
+  const auto decision = service.evaluate_and_record(input);
+  REQUIRE(decision.accepted);
+  REQUIRE(decision.should_nudge);
+  REQUIRE(decision.nudge.has_value());
+  const std::atomic<bool> stop{false};
+  if (decision.wants_wording) service.improve_wording(input, &local_runner, stop);
+  const auto stored = holder::ai::AiNudgeRepo(db).find_by_id(decision.nudge->nudge_id);
+  REQUIRE(stored.has_value());
+  return *stored;
+}
+
 std::string capture_nudge_prompt(
     holder::platform::Db& db,
     const holder::ai::NudgeCandidateInput& input
@@ -246,12 +280,8 @@ std::string capture_nudge_prompt(
   });
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
-  const auto decision = service.evaluate_and_record(input);
-  REQUIRE(decision.accepted);
-  REQUIRE(decision.should_nudge);
-  REQUIRE(decision.nudge.has_value());
+  holder::ai::NudgeService service(db);
+  save_and_word(db, service, local_runner_client, input);
   return captured_prompt;
 }
 
@@ -354,12 +384,15 @@ TEST_CASE("NudgeService uses a title from the card without calling the runner", 
   );
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
-  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-opening"));
+  holder::ai::NudgeService service(db);
+  const auto nudge = save_and_word(
+      db,
+      service,
+      local_runner_client,
+      title_suggestion_candidate("fp-title-opening")
+  );
 
-  REQUIRE(decision.nudge.has_value());
-  REQUIRE(decision.nudge->meta_json["suggestions"] == nlohmann::json::array({"Wetland Nurseries"}));
+  REQUIRE(nudge.meta_json["suggestions"] == nlohmann::json::array({"Wetland Nurseries"}));
   REQUIRE_FALSE(called);
 }
 
@@ -468,13 +501,12 @@ TEST_CASE("NudgeService tries the model when the card has no heading", "[ai][nud
   });
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
-  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-json"));
+  holder::ai::NudgeService service(db);
+  const auto nudge =
+      save_and_word(db, service, local_runner_client, title_suggestion_candidate("fp-title-json"));
 
-  REQUIRE(decision.nudge.has_value());
   REQUIRE(called == !cloud);
-  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  const auto suggestions = nudge.meta_json["suggestions"];
   REQUIRE(suggestions.size() == 3);
   if (model_fails || cloud) {
     REQUIRE(suggestions[1] == "Card Summary");
@@ -513,8 +545,7 @@ TEST_CASE("NudgeService stock titles end the first sentence where segment does",
   });
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
+  holder::ai::NudgeService service(db);
   const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-sentence")
   );
 
@@ -555,8 +586,7 @@ TEST_CASE("NudgeService cuts long stock titles between characters", "[ai][nudges
   });
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
+  holder::ai::NudgeService service(db);
   const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-boundary")
   );
 
@@ -600,8 +630,7 @@ TEST_CASE("NudgeService keeps a first-words title as written, on one line", "[ai
   });
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
+  holder::ai::NudgeService service(db);
   const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-as-written"
   ));
 
@@ -646,8 +675,7 @@ TEST_CASE("NudgeService ends a first-words title at the fifth of ICU's words", "
   });
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
+  holder::ai::NudgeService service(db);
   const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-unspaced")
   );
 
@@ -691,13 +719,15 @@ TEST_CASE("NudgeService uses bare JSON title suggestions from runner", "[ai][nud
   );
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
-  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-bare-json")
+  holder::ai::NudgeService service(db);
+  const auto nudge = save_and_word(
+      db,
+      service,
+      local_runner_client,
+      title_suggestion_candidate("fp-title-bare-json")
   );
 
-  REQUIRE(decision.nudge.has_value());
-  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  const auto suggestions = nudge.meta_json["suggestions"];
   REQUIRE(suggestions.size() == 3);
   REQUIRE(suggestions[0] == "Thread Roles in Holder");
   REQUIRE(suggestions[1] == "Request Pipeline Stages");
@@ -738,12 +768,11 @@ TEST_CASE("NudgeService cleans plain-line title suggestions from runner", "[ai][
   );
 
   holder::llm::LocalRunnerClient local_runner_client(&runner);
-  holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-  holder::ai::NudgeService service(db, &runner_registry);
-  const auto decision = service.evaluate_and_record(title_suggestion_candidate("fp-title-lines"));
+  holder::ai::NudgeService service(db);
+  const auto nudge =
+      save_and_word(db, service, local_runner_client, title_suggestion_candidate("fp-title-lines"));
 
-  REQUIRE(decision.nudge.has_value());
-  const auto suggestions = decision.nudge->meta_json["suggestions"];
+  const auto suggestions = nudge.meta_json["suggestions"];
   REQUIRE(suggestions.size() == 3);
   REQUIRE(suggestions[0] == "Thread Roles in Holder");
   REQUIRE(suggestions[1] == "Request Pipeline Management");
@@ -870,11 +899,10 @@ TEST_CASE("NudgeService can use local runner wording with deterministic fallback
     );
 
     holder::llm::LocalRunnerClient local_runner_client(&runner);
-    holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-    holder::ai::NudgeService service(db, &runner_registry);
-    auto decision = service.evaluate_and_record(title_only_candidate("fp-1"));
-    REQUIRE(decision.nudge.has_value());
-    REQUIRE(decision.nudge->body == "Try drafting the first two sentences next.");
+    holder::ai::NudgeService service(db);
+    const auto nudge =
+        save_and_word(db, service, local_runner_client, title_only_candidate("fp-1"));
+    REQUIRE(nudge.body == "Try drafting the first two sentences next.");
   }
 
   SECTION("A cloud model from a stale listing gets no reminder context") {
@@ -889,11 +917,9 @@ TEST_CASE("NudgeService can use local runner wording with deterministic fallback
       return false;
     });
     holder::llm::LocalRunnerClient client(&runner);
-    holder::llm::RunnerRegistry registry(&db, &client);
-    holder::ai::NudgeService service(db, &registry);
-    const auto decision = service.evaluate_and_record(title_only_candidate("fp-cloud"));
-    REQUIRE(decision.nudge);
-    CHECK(decision.nudge->body.find("Frog") != std::string::npos);
+    holder::ai::NudgeService service(db);
+    const auto nudge = save_and_word(db, service, client, title_only_candidate("fp-cloud"));
+    CHECK(nudge.body.find("Frog") != std::string::npos);
     CHECK_FALSE(called);
   }
 
@@ -913,18 +939,16 @@ TEST_CASE("NudgeService can use local runner wording with deterministic fallback
     });
 
     holder::llm::LocalRunnerClient local_runner_client(&runner);
-    holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-    holder::ai::NudgeService service(db, &runner_registry);
-    auto decision = service.evaluate_and_record(title_only_candidate("fp-2"));
-    REQUIRE(decision.nudge.has_value());
+    holder::ai::NudgeService service(db);
+    const auto nudge =
+        save_and_word(db, service, local_runner_client, title_only_candidate("fp-2"));
     REQUIRE(
-        decision.nudge->body ==
+        nudge.body ==
         "You named this card \"Frog\" but it still only has a title. Draft an opening paragraph or a short outline next."
     );
   }
 
-  SECTION("configured manual fast model does not fall back to auto-local runner") {
-    holder::test::EnvGuard fake_env("HOLDER_MODEL_RUNNER_FAKE", "1");
+  SECTION("A fast model on another computer is passed over for this device's") {
     holder::ai::AiRunnerRepo(db).upsert(holder::model::AiRunner{
         .runner_id = "manual-a",
         .name = "Office Ollama",
@@ -959,17 +983,12 @@ TEST_CASE("NudgeService can use local runner wording with deterministic fallback
     );
 
     holder::llm::LocalRunnerClient local_runner_client(&runner);
-    holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-    auto* manual_client = runner_registry.get_client("manual-a");
-    REQUIRE(manual_client != nullptr);
-    (void)manual_client->retry();
-
-    holder::ai::NudgeService service(db, &runner_registry);
-    auto decision = service.evaluate_and_record(title_only_candidate("fp-3"));
-    REQUIRE(decision.nudge.has_value());
-    REQUIRE_FALSE(used_auto_local_for_nudge);
+    holder::ai::NudgeService service(db);
+    const auto nudge =
+        save_and_word(db, service, local_runner_client, title_only_candidate("fp-3"));
+    REQUIRE(used_auto_local_for_nudge);
     REQUIRE(
-        decision.nudge->body ==
+        nudge.body ==
         "You named this card \"Frog\" but it still only has a title. Draft an opening paragraph or a short outline next."
     );
   }
@@ -1287,19 +1306,23 @@ TEST_CASE("NudgeService covers helper edge cases and runner fallback behaviour",
     );
 
     holder::llm::LocalRunnerClient local_runner_client(&runner);
-    holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-    holder::ai::NudgeService service(db, &runner_registry);
-    const auto decision = service.evaluate_and_record({
-        .kind = "card.title_only",
-        .project_id = "proj-1",
-        .card_id = std::nullopt,
-        .created_at = 11,
-        .basis_fingerprint = std::optional<std::string>("fp-no-card"),
-        .basis_commit = std::nullopt,
-        .facts = {{"title", "Ghost"}, {"body_empty", true}, {"doc_chars", 12}, {"body_chars", 0}},
-    });
+    holder::ai::NudgeService service(db);
+    const auto nudge = save_and_word(
+        db,
+        service,
+        local_runner_client,
+        {
+            .kind = "card.title_only",
+            .project_id = "proj-1",
+            .card_id = std::nullopt,
+            .created_at = 11,
+            .basis_fingerprint = std::optional<std::string>("fp-no-card"),
+            .basis_commit = std::nullopt,
+            .facts =
+                {{"title", "Ghost"}, {"body_empty", true}, {"doc_chars", 12}, {"body_chars", 0}},
+        }
+    );
 
-    REQUIRE(decision.nudge.has_value());
     CAPTURE(captured_prompt);
     REQUIRE(captured_prompt.find("Current card title:") == std::string::npos);
     REQUIRE(captured_prompt.find("Sibling cards:") == std::string::npos);
@@ -1538,12 +1561,11 @@ TEST_CASE("NudgeService covers helper edge cases and runner fallback behaviour",
     );
 
     holder::llm::LocalRunnerClient local_runner_client(&runner);
-    holder::llm::RunnerRegistry runner_registry(&db, &local_runner_client);
-    holder::ai::NudgeService service(db, &runner_registry);
-    const auto decision = service.evaluate_and_record(title_only_candidate("fp-long"));
-    REQUIRE(decision.nudge.has_value());
+    holder::ai::NudgeService service(db);
+    const auto nudge =
+        save_and_word(db, service, local_runner_client, title_only_candidate("fp-long"));
     REQUIRE(chosen_model == "small");
-    REQUIRE(decision.nudge->body.find("You named this card") != std::string::npos);
+    REQUIRE(nudge.body.find("You named this card") != std::string::npos);
 
     runner.set_stream_generate_override_for_tests(
         [&](const std::string& model,
@@ -1578,5 +1600,171 @@ TEST_CASE("NudgeService covers helper edge cases and runner fallback behaviour",
     REQUIRE(third.nudge.has_value());
     REQUIRE(chosen_model == "small");
     REQUIRE(third.nudge->body.find("You named this card") != std::string::npos);
+  }
+}
+
+TEST_CASE(
+    "NudgeService saves a nudge before asking a model, and keeps it if that fails",
+    "[ai][nudges]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  const auto repo_dir = dir / "repo";
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", repo_dir.string());
+  insert_card_fixture(db, "proj-1", "card-1", "Untitled", "cards/card-1.md", 1);
+  const std::string text =
+      "Owls hunt quietly at night, using soft-edged feathers and sharp hearing.";
+  write_card_markdown(repo_dir, "cards/card-1.md", "Untitled", text);
+
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "small", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  int asked = 0;
+  std::string answer = "[\"Night Hunters\", \"Silent Flight\", \"Owl Hearing\"]";
+  std::function<void()> while_answering = [] {
+  };
+  runner.set_stream_generate_override_for_tests(
+      [&](const std::string&,
+          const std::string&,
+          const std::string&,
+          const std::function<void(const std::string&)>& on_chunk,
+          std::string*) {
+        ++asked;
+        while_answering();
+        on_chunk(answer);
+        return true;
+      }
+  );
+  holder::llm::LocalRunnerClient client(&runner);
+  holder::ai::NudgeService service(db);
+
+  const auto input = title_suggestion_candidate(
+      holder::ai::NudgeServiceTestAccess::current_card_fingerprint(db, "proj-1", "card-1").value()
+  );
+  const auto saved = service.evaluate_and_record(input);
+  REQUIRE(saved.nudge);
+  CHECK(asked == 0);
+  CHECK(saved.wants_wording);
+  const auto own = saved.nudge->meta_json;
+  CHECK(own["suggestions"].size() == 3);
+  // The same candidate again finds that nudge, and asks for nothing more.
+  CHECK_FALSE(service.evaluate_and_record(input).wants_wording);
+
+  const auto stored = [&] {
+    return holder::ai::AiNudgeRepo(db).find_by_id(saved.nudge->nudge_id).value();
+  };
+  std::atomic<bool> stop{false};
+
+  SECTION("The model's titles replace Holder's own") {
+    CHECK(service.improve_wording(input, &client, stop));
+    CHECK(
+        stored().meta_json["suggestions"] ==
+        nlohmann::json::array({"Night Hunters", "Silent Flight", "Owl Hearing"})
+    );
+  }
+  SECTION("An unusable answer changes nothing") {
+    answer = "";
+    CHECK_FALSE(service.improve_wording(input, &client, stop));
+    CHECK(stored().meta_json == own);
+  }
+  SECTION("A nudge dismissed before the model is asked isn't sent to it") {
+    REQUIRE(service.dismiss(saved.nudge->nudge_id));
+    CHECK_FALSE(service.improve_wording(input, &client, stop));
+    CHECK(asked == 0);
+  }
+  SECTION("A nudge dismissed while the model answers stays as it was") {
+    while_answering = [&] {
+      REQUIRE(service.dismiss(saved.nudge->nudge_id));
+    };
+    CHECK_FALSE(service.improve_wording(input, &client, stop));
+    CHECK(asked == 1);
+    CHECK(stored().dismissed);
+    CHECK(stored().meta_json == own);
+  }
+  SECTION("Titles for text that has changed since are thrown away") {
+    while_answering = [&] {
+      write_card_markdown(repo_dir, "cards/card-1.md", "Untitled", "Something else entirely.");
+    };
+    CHECK_FALSE(service.improve_wording(input, &client, stop));
+    CHECK(stored().meta_json == own);
+  }
+  SECTION("Stopping leaves it as it was") {
+    while_answering = [&] {
+      stop.store(true);
+    };
+    CHECK_FALSE(service.improve_wording(input, &client, stop));
+    CHECK(stored().meta_json == own);
+  }
+}
+
+TEST_CASE("NudgeWording asks the fast model chosen on an added runner", "[ai][nudges]") {
+  using Server = holder::test::StorageHttpTestServer;
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1");
+  create_card_fixture(db, "proj-1", "card-1");
+  const auto add_fast_model_at = [&](const std::string& base_url) {
+    holder::ai::AiRunnerRepo(db).upsert(holder::model::AiRunner{
+        .runner_id = "added",
+        .name = "Added",
+        .kind = "ollama",
+        .base_url = base_url,
+        .source = "manual",
+        .enabled = true,
+        .created_at = 1,
+        .updated_at = 1,
+    });
+    holder::ai::AiLocalModelConfigRepo(db)
+        .set(std::string("added::fast"), std::nullopt, std::nullopt, 2);
+  };
+  std::atomic<int> asked_automatic{0};
+  holder::llm::LocalModelRunner runner;
+  holder::llm::RunnerStatus status;
+  status.available = true;
+  status.models.push_back({.name = "small", .digest = "", .size = 1, .modified_at = ""});
+  runner.set_status_override_for_tests(status);
+  runner.set_stream_generate_override_for_tests([&](const auto&...) {
+    ++asked_automatic;
+    return false;
+  });
+  const auto automatic = std::make_shared<holder::llm::LocalRunnerClient>(&runner);
+  const auto input = title_only_candidate("fp-added");
+  const auto saved = holder::ai::NudgeService(db).evaluate_and_record(input);
+  REQUIRE(saved.nudge);
+
+  SECTION("It words the nudge") {
+    Server added([](const Server::Request& request) {
+      return Server::response(
+          200,
+          request.target() == "/api/show" ? R"({"model_info":{"general.architecture":"x"}})"
+                                          : R"({"response":"Write one line about it."})"
+      );
+    });
+    add_fast_model_at(added.endpoint());
+    holder::ai::NudgeWording wording(db.path(), automatic);
+    wording.improve(input);
+    std::string body;
+    for (int i = 0; i < 1000 && body != "Write one line about it."; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      body = holder::ai::AiNudgeRepo(db).find_by_id(saved.nudge->nudge_id)->body;
+    }
+    CHECK(body == "Write one line about it.");
+    CHECK(asked_automatic == 0);
+  }
+  SECTION("Stopping doesn't wait for one that never answers") {
+    boost::asio::io_context context;
+    // It accepts connections and says nothing.
+    boost::asio::ip::tcp::acceptor silent(context, {boost::asio::ip::make_address("127.0.0.1"), 0});
+    add_fast_model_at("http://127.0.0.1:" + std::to_string(silent.local_endpoint().port()));
+    auto wording = std::make_unique<holder::ai::NudgeWording>(db.path(), automatic);
+    wording->improve(input);
+    boost::asio::ip::tcp::socket connection(context);
+    silent.accept(connection);
+    const auto stopping = std::chrono::steady_clock::now();
+    wording.reset();
+    CHECK(std::chrono::steady_clock::now() - stopping < std::chrono::seconds(10));
+    CHECK(asked_automatic == 0);
   }
 }

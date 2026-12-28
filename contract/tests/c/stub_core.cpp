@@ -500,7 +500,9 @@ Project create_project(holder_context& context, const NewProject& request) {
                                                                        : ProjectPrivacyMode::EncryptedGit,
                   std::nullopt,
                   request.created_at.value_or(1793000600),
-                  request.updated_at.value_or(request.created_at.value_or(1793000600))};
+                  request.updated_at.value_or(request.created_at.value_or(1793000600)),
+                  false,
+                  true};
   context.projects.push_back(project);
   return project;
 }
@@ -787,6 +789,17 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& c
   project_named(context, project_id);
   return {resource_id, oid, oid};
 }
+
+Identity create_identity(holder_context&, std::string) { return {}; }
+Identity get_identity(holder_context&, std::string, std::string) { return {}; }
+Page<Identity> list_identities(holder_context&, std::string, std::optional<std::string>, std::int32_t,
+                               std::optional<std::string>) { return {}; }
+Identity set_preferred_name(holder_context&, std::string, std::string, const PreferredName&) { return {}; }
+Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
+Claim get_claim(holder_context&, std::string, std::string) { return {}; }
+Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+Page<Claim> list_claims(holder_context&, std::string, ListClaimsObjectType, std::string,
+                        ListClaimsScope, std::int32_t, std::optional<std::string>) { return {}; }
 
 std::vector<TrashItem> list_trash(holder_context& context, std::string project_id,
                                   std::optional<std::string> type) {
