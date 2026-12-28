@@ -1,5 +1,7 @@
 #include "ai/AiMessageFrontMatter.h"
 
+#include "text/YamlText.h"
+
 #include <yaml-cpp/yaml.h>
 
 #include <string_view>
@@ -25,16 +27,17 @@ std::string render_ai_message_front_matter(
   out << YAML::Key << "project_id" << YAML::Value << project_id;
   out << YAML::Key << "thread_id" << YAML::Value << message.thread_id;
   out << YAML::Key << "role" << YAML::Value << message.role;
-  out << YAML::Key << "source" << YAML::Value << message.source;
+  out << YAML::Key << "source" << YAML::Value;
+  holder::text::write_yaml_text(out, message.source);
   out << YAML::Key << "provider" << YAML::Value;
   if (message.provider.has_value()) {
-    out << message.provider.value();
+    holder::text::write_yaml_text(out, message.provider.value());
   } else {
     out << YAML::Null;
   }
   out << YAML::Key << "model" << YAML::Value;
   if (message.model.has_value()) {
-    out << message.model.value();
+    holder::text::write_yaml_text(out, message.model.value());
   } else {
     out << YAML::Null;
   }
@@ -47,7 +50,7 @@ std::string render_ai_message_front_matter(
   }
   out << YAML::Key << "meta_json" << YAML::Value;
   if (message.meta_json.has_value()) {
-    out << message.meta_json.value();
+    holder::text::write_yaml_text(out, message.meta_json.value());
   } else {
     out << YAML::Null;
   }
@@ -59,10 +62,12 @@ std::string render_ai_message_front_matter(
       out << YAML::Key << "target_project_id" << YAML::Value << *link.target_project_id;
     out << YAML::Key << "to_type" << YAML::Value
         << (link.to_type.empty() ? std::string("card") : link.to_type);
-    out << YAML::Key << "kind" << YAML::Value << link.kind;
+    out << YAML::Key << "kind" << YAML::Value;
+    holder::text::write_yaml_text(out, link.kind);
     out << YAML::Key << "created_at" << YAML::Value << link.created_at;
     if (link.label.has_value()) {
-      out << YAML::Key << "label" << YAML::Value << link.label.value();
+      out << YAML::Key << "label" << YAML::Value;
+      holder::text::write_yaml_text(out, link.label.value());
     } else {
       out << YAML::Key << "label" << YAML::Value << YAML::Null;
     }

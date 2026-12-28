@@ -3,6 +3,7 @@
 #include "card/CardPaths.h"
 #include "card/TagExtractor.h"
 #include "model/CardFileError.h"
+#include "text/YamlText.h"
 
 #include <yaml-cpp/yaml.h>
 
@@ -67,7 +68,8 @@ std::string render_card_front_matter(
   out << YAML::BeginMap;
   out << YAML::Key << "card_id" << YAML::Value << card.card_id;
   out << YAML::Key << "project_id" << YAML::Value << card.project_id;
-  out << YAML::Key << "title" << YAML::Value << card.title;
+  out << YAML::Key << "title" << YAML::Value;
+  holder::text::write_yaml_text(out, card.title);
   out << YAML::Key << "created_at" << YAML::Value << card.created_at;
   out << YAML::Key << "updated_at" << YAML::Value << card.updated_at;
   out << YAML::Key << "parent_card_id" << YAML::Value;
@@ -98,10 +100,12 @@ std::string render_card_front_matter(
       out << YAML::Key << "target_project_id" << YAML::Value << *link.target_project_id;
     out << YAML::Key << "to_type" << YAML::Value
         << (link.to_type.empty() ? std::string("card") : link.to_type);
-    out << YAML::Key << "kind" << YAML::Value << link.kind;
+    out << YAML::Key << "kind" << YAML::Value;
+    holder::text::write_yaml_text(out, link.kind);
     out << YAML::Key << "created_at" << YAML::Value << link.created_at;
     if (link.label.has_value()) {
-      out << YAML::Key << "label" << YAML::Value << link.label.value();
+      out << YAML::Key << "label" << YAML::Value;
+      holder::text::write_yaml_text(out, link.label.value());
     } else {
       out << YAML::Key << "label" << YAML::Value << YAML::Null;
     }
@@ -115,7 +119,8 @@ std::string render_card_front_matter(
     out << YAML::Key << "dates" << YAML::Value << YAML::BeginSeq;
     for (const auto& value : milestone.dates) {
       out << YAML::BeginMap;
-      out << YAML::Key << "role" << YAML::Value << value.role;
+      out << YAML::Key << "role" << YAML::Value;
+      holder::text::write_yaml_text(out, value.role);
       if (value.date) out << YAML::Key << "date" << YAML::Value << *value.date;
       if (value.datetime) out << YAML::Key << "datetime" << YAML::Value << *value.datetime;
       out << YAML::EndMap;
@@ -123,13 +128,13 @@ std::string render_card_front_matter(
     out << YAML::EndSeq;
     out << YAML::Key << "kind" << YAML::Value;
     if (milestone.kind.has_value()) {
-      out << milestone.kind.value();
+      holder::text::write_yaml_text(out, milestone.kind.value());
     } else {
       out << YAML::Null;
     }
     out << YAML::Key << "description" << YAML::Value;
     if (milestone.description.has_value()) {
-      out << milestone.description.value();
+      holder::text::write_yaml_text(out, milestone.description.value());
     } else {
       out << YAML::Null;
     }
