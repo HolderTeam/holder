@@ -432,7 +432,7 @@ class Holder:
     def download_recovery_snapshot(self, project_id: str) -> str:
         """Download a project's live recovery snapshot as UTF-8 JSON Lines.
 
-        Card bodies are plaintext, including for encrypted projects. Asset bytes
+        Cards, people and claims are plaintext, including for encrypted projects. Asset bytes
         are not included. The text download is capped at 2 MiB.
         """
         payload = self._call(
@@ -451,11 +451,11 @@ class Holder:
     def copy_project_to(
         self, project: Project | str, workspace: EmbeddedWorkspace, *, name: str
     ) -> Project:
-        """Copy the live cards into a new unencrypted project in an open private workspace.
+        """Copy live cards, people and claims into a new plain project in a private workspace.
 
         Returns the new project in the workspace. The daemon captures one
         consistent snapshot. Transfer and restore use a private temporary file,
-        which is removed when the call ends. The copy includes linked resource
+        which is removed when the call ends. The copy includes linked and cited resource
         declarations. Asset bytes stay in their original locations.
 
         Pass a Project obtained from this session, or a project ID.

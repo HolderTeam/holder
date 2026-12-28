@@ -4,13 +4,13 @@ import org.json.JSONObject
 import java.io.File
 import java.util.zip.GZIPInputStream
 
-/** One source project's worth of cards read back out of a snapshot file, ready to pass to
+/** One source project's worth of records read back out of a snapshot file, ready to pass to
  * `HolderNative.restoreRecoverySnapshot` -- see [team.holder.android.ui.screens.RestoreBackupScreen]. */
 data class SnapshotGroup(
     val projectName: String,
     val privacyMode: String,
     val cardCount: Int,
-    /** The group's cards in core's recovery snapshot encoding, one per line, as
+    /** The group's records in core's recovery snapshot encoding, one per line, as
      * [SnapshotWriter] got them from core: what core restores. */
     val snapshot: String,
 )
@@ -37,10 +37,8 @@ object SnapshotReader {
      * Reads [source] (gzip JSONL -- the format [SnapshotWriter.writeLines] produces) and
      * groups its lines back into one [SnapshotGroup] per original `project_id`, in first-seen
      * order. Grouping works with no separate per-project header record because every line
-     * carries its card's `project_id`/`project_name`/`privacy_mode` -- see [snapshotLine]. A line's
-     * `project_name`/`privacy_mode` are taken from the first card seen for that `project_id`;
-     * later cards in the same group only contribute their own content, not a second identity
-     * for the same project.
+     * carries its `project_id`, `project_name` and `privacy_mode` (see [snapshotLine]).
+     * The first record in a project supplies its name and privacy mode.
      *
      * A malformed or incomplete line (valid JSON but missing `project_id` or `line` or with
      * another [SNAPSHOT_LINE_VERSION], or not valid JSON at all -- e.g. the very last line of
@@ -63,8 +61,9 @@ object SnapshotReader {
         if (!hasSnapshot(source)) return SnapshotContents(emptyList(), unreadableCards = 0)
         var unreadable = 0
 
+        val cardCounts = mutableMapOf<String, Int>()
         val order = mutableListOf<String>()
-        val cardsByProject = mutableMapOf<String, MutableList<String>>()
+        val linesByProject = mutableMapOf<String, MutableList<String>>()
         val nameByProject = mutableMapOf<String, String>()
         val privacyByProject = mutableMapOf<String, String>()
 
@@ -81,23 +80,26 @@ object SnapshotReader {
                     continue
                 }
 
-                val cards = cardsByProject.getOrPut(projectId) {
+                val records = linesByProject.getOrPut(projectId) {
                     order.add(projectId)
                     nameByProject[projectId] = card.optString("project_name").ifBlank { "Restored project" }
                     privacyByProject[projectId] = card.optString("privacy_mode").ifBlank { "plain" }
                     mutableListOf()
                 }
-                cards.add(coreLine)
+                records.add(coreLine)
+                if (card.optBoolean("is_card", true)) {
+                    cardCounts[projectId] = cardCounts.getOrDefault(projectId, 0) + 1
+                }
             }
         }
 
         val groups = order.map { projectId ->
-            val cards = cardsByProject.getValue(projectId)
+            val records = linesByProject.getValue(projectId)
             SnapshotGroup(
                 projectName = nameByProject.getValue(projectId),
                 privacyMode = privacyByProject.getValue(projectId),
-                cardCount = cards.size,
-                snapshot = cards.joinToString("\n"),
+                cardCount = cardCounts.getOrDefault(projectId, 0),
+                snapshot = records.joinToString("\n"),
             )
         }
         return SnapshotContents(groups, unreadable)

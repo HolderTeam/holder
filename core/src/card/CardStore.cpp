@@ -325,13 +325,14 @@ void CardStore::create_batch(
   );
 }
 
-void CardStore::create_batch(
+std::map<std::string, std::string> CardStore::create_batch(
     const std::string& project_id,
     const std::vector<BatchCardPlacement>& placements,
     const std::function<const BatchCardInput&(std::size_t)>& read,
     const std::function<std::string()>& uuid_v4,
     const std::string& commit_message,
-    const std::map<std::string, std::string>& resource_id_remap
+    const std::map<std::string, std::string>& resource_id_remap,
+    const std::map<std::string, std::string>& identity_id_remap
 ) {
   const auto project = require_project(project_id);
   auto operation = git_->lock_operation(project.root_path);
@@ -409,9 +410,13 @@ void CardStore::create_batch(
         links.push_back(std::move(resolved));
         continue;
       }
-      const auto& targets = link.to_type == "resource" ? resource_id_remap : id_remap;
+      if (link.to_type != "card" && link.to_type != "resource" && link.to_type != "identity")
+        continue;
+      const auto& targets = link.to_type == "resource"   ? resource_id_remap
+                            : link.to_type == "identity" ? identity_id_remap
+                                                         : id_remap;
       const auto remapped = targets.find(link.to_card_id);
-      if ((link.to_type != "card" && link.to_type != "resource") || remapped == targets.end())
+      if (remapped == targets.end())
         continue; // A target absent from this snapshot cannot be written as a dangling link.
       holder::model::CardLink resolved = link;
       resolved.to_card_id = remapped->second;
@@ -495,7 +500,7 @@ void CardStore::create_batch(
       );
     }
     commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, commit_message);
-    return;
+    return id_remap;
   }
 
   for (std::size_t i = 0; i < prepared.size(); ++i) {
@@ -519,6 +524,7 @@ void CardStore::create_batch(
   if (!placements.empty()) {
     git_->commit(commit_message);
   }
+  return id_remap;
 }
 
 void CardStore::update_content(

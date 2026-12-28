@@ -1,7 +1,7 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
-/** What the link points at. Restore keeps links to cards and resources and drops the rest. */
+/** Restore keeps links to cards, resources and people in the snapshot, and explicit external card links. */
 enum class RecoverySnapshotLinkTargetType(val value: String) {
     CARD("card"),
     AI_MESSAGE("ai_message"),
@@ -50,7 +50,7 @@ enum class RecoveryTokenExportRequestPurpose(val value: String) {
 
 /** A card's link, as a snapshot holds it. */
 data class RecoverySnapshotLink(
-    /** What the link points at. Restore keeps links to cards and resources and drops the rest. */
+    /** Restore keeps links to cards, resources and people in the snapshot, and explicit external card links. */
     val targetType: RecoverySnapshotLinkTargetType,
     /** What the link points at, by its ID when the snapshot was read. */
     val targetId: String,
@@ -180,9 +180,9 @@ data class RecoverySnapshotCard(
 
 /** One page of a project's recovery snapshot. */
 data class RecoverySnapshotPage(
-    /** The page's cards, most recently updated first. */
+    /** Card previews in this page, most recently updated first. A page may contain only people or claims. */
     val cards: List<RecoverySnapshotCard>,
-    /** Each card in core's encoding, in the same order: what a platform stores and later restores. */
+    /** All records in Core's encoding. Store every line, including those without a card preview. */
     val lines: List<String>,
     /** Pass back to read the next page; null on the last page. */
     val nextCursor: String? = null,
@@ -222,13 +222,13 @@ data class RecoveryTokenGlobalImportResult(
     val pullError: String? = null,
 )
 
-/** A snapshot's cards to restore into a new project. */
+/** A snapshot to restore into a new project. */
 data class RecoverySnapshotRestore(
     /** The new project's name. */
     val projectName: String,
     /** The new project's privacy mode. */
     val privacyMode: RecoverySnapshotRestorePrivacyMode,
-    /** The cards' lines from read_recovery_snapshot, one per line. */
+    /** All lines from read_recovery_snapshot, separated by newlines. */
     val snapshot: String,
     /** The message of the commit that adds the restored cards. */
     val commitMessage: String,
@@ -260,9 +260,9 @@ object Recovery {
     }
 
     /**
-     * Read one page of a project's recovery snapshot: its live cards, most recently updated first.
-     * Each card comes as a record and as a line in core's encoding; a platform keeps the lines and
-     * later hands them to restore_recovery_snapshot. The daemon does not serve this.
+     * Read up to limit records of a project's recovery snapshot.
+     * Store every line until next_cursor is null. People and claims have their own lines without
+     * card previews. The daemon serves the complete snapshot separately.
      */
     external fun readRecoverySnapshot(
         contextHandle: Long,
@@ -273,9 +273,11 @@ object Recovery {
 
     /**
      * Make a new project from a recovery snapshot's lines and commit the restored cards to it.
-     * Cards, resources, assets, placements and storage locations get new IDs; links between the restored
-     * cards and resources, holder://resource/ references in content and the card tree follow them. Lines
-     * are restored in any order. A line core cannot read fails the restore and leaves no project behind.
+     * Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
+     * relationships, holder://resource/ references and the card tree follow them. Supply version 1
+     * or version 2 lines in any order. Historical claims and links to people can outlive their
+     * targets. Each absent target gets one fresh ID without creating a record. Invalid records
+     * or missing required storage locations leave no project.
      * The daemon does not serve this.
      */
     external fun restoreRecoverySnapshot(

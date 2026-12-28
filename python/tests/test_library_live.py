@@ -610,6 +610,100 @@ def test_daemon_recovery_snapshot_download(daemon):
     assert too_large.value.code == "snapshot_too_large"
 
 
+@pytest.mark.parametrize("trashed_source", [False, True], ids=["live", "trashed"])
+def test_recovery_copies_people_and_evidence_to_the_private_project(
+    daemon, tmp_path, trashed_source
+):
+    if not find_spec("holder._embedded._native"):
+        pytest.skip("Requires a native Holder wheel")
+
+    url, token, raw, _ = daemon
+    source = create_project(raw, "Correspondence")
+    card = create_card(raw, source, 1)
+    evidence = create_card(raw, source, 2) if trashed_source else card
+
+    def post(path, data=None):
+        result = raw.post(f"/projects/{source}/{path}", json=data)
+        result.raise_for_status()
+        return result.json()["data"]
+
+    author = post("identities")["identity_id"]
+    unlinked = post("identities")["identity_id"]
+    post(
+        f"cards/{card}/links",
+        {
+            "target_type": "identity",
+            "target_id": author,
+            "kind": "authored_by",
+        },
+    )
+    citation = post(
+        "claims",
+        {
+            "subject": {"object_type": "identity", "object_id": author},
+            "property": "known_as",
+            "value": {"kind": "text", "text": "Alice"},
+            "source": {"object_type": "card", "object_id": evidence},
+        },
+    )
+    archive = tmp_path / "correspondence.zip"
+    with (
+        Holder(url=url, token=token) as session,
+        open_workspace(tmp_path / "private") as workspace,
+    ):
+        if trashed_source:
+            session.card_operations.trash_card(source, evidence)
+        snapshot = session.download_recovery_snapshot(source)
+        rows = [json.loads(line) for line in snapshot.splitlines()]
+        assert len(rows) == 4 and all(row["version"] == 2 for row in rows)
+        session.download_recovery_bundle(source, archive)
+        with ZipFile(archive) as bundle:
+            assert bundle.read("snapshot.jsonl").decode() == snapshot
+        copies = (
+            workspace.restore_recovery_snapshot(snapshot, name="Memory"),
+            session.copy_project_to(source, workspace, name="Stream"),
+            workspace.restore_recovery_bundle(archive, name="Bundle"),
+        )
+        for copy in copies:
+            assert copy.id != source
+            root = Path(copy.root_path)
+            people = [
+                json.loads(p.read_text()) for p in (root / "identities").rglob("*.json")
+            ]
+            assert len(people) == 2
+            ids = {p["identity_id"] for p in people}
+            assert ids.isdisjoint({author, unlinked})
+            assert {p["project_id"] for p in people} == {copy.id}
+            (claim_file,) = (root / "claims").rglob("*.json")
+            claim = json.loads(claim_file.read_text())
+            assert claim["claim_id"] != citation["claim_id"]
+            assert claim["project_id"] == copy.id
+            (letter,) = workspace.card_operations.list_cards(copy.id)["items"]
+            new_card = letter["card_id"]
+            assert new_card != card
+            if trashed_source:
+                assert claim["source"]["object_id"] not in {evidence, card, new_card}
+            else:
+                assert claim["source"]["object_id"] == new_card
+            (link,) = workspace.card_operations.list_card_links(copy.id, new_card)
+            assert link["target_type"] == "identity" and link["kind"] == "authored_by"
+            assert link["target_id"] == claim["subject"]["object_id"] in ids
+            assert link["target_project_id"] == copy.id
+            workspace.card_operations.remove_card_link(
+                copy.id, new_card, "identity", link["target_id"], kind="authored_by"
+            )
+            assert not workspace.card_operations.list_card_links(copy.id, new_card)
+            workspace.card_operations.add_card_link(
+                copy.id,
+                new_card,
+                {
+                    "target_type": "identity",
+                    "target_id": link["target_id"],
+                    "kind": "about",
+                },
+            )
+
+
 def test_recovery_snapshot_round_trip(daemon, tmp_path):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")
@@ -741,16 +835,7 @@ def assert_card_attachment_changes(session, project_id, card_id, resource):
     assert session.get_resource(project_id, resource_id) == resource
 
 
-def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
-    if not find_spec("holder._embedded._native"):
-        pytest.skip("Requires a native Holder wheel")
-
-    url, token, raw, _ = daemon
-    project_id = create_project(raw, "Large project with attachments")
-    payload = b"Notebook attachment\n" * 4096
-    digest = hashlib.sha256(payload).hexdigest()
-    source = tmp_path / "attachment.txt"
-    source.write_bytes(payload)
+def local_asset_location(raw, project_id, tmp_path):
     location = raw.post(
         "/locations",
         json={
@@ -770,7 +855,65 @@ def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
         },
     )
     assert bound.status_code == 200, bound.text
+    return location_id
 
+
+def test_recovery_bundle_includes_evidence_without_an_attachment(daemon, tmp_path):
+    if not find_spec("holder._embedded._native"):
+        pytest.skip("Requires a native Holder wheel")
+
+    url, token, raw, _ = daemon
+    project_id = create_project(raw, "Evidence")
+    card_id = create_card(raw, project_id, 1)
+    location = local_asset_location(raw, project_id, tmp_path)
+    source = tmp_path / "register.txt"
+    payload = b"Register of births"
+    source.write_bytes(payload)
+    archive = tmp_path / "evidence.zip"
+    with Holder(url=url, token=token) as session:
+        imported = session.import_asset_file(project_id, card_id, source, location_id=location)
+        resource_id = imported["resource_id"]
+        assert session.detach_card_resource(project_id, card_id, resource_id) == []
+        for spelling in ("Ann", "Anne"):
+            response = raw.post(
+                f"/projects/{project_id}/claims",
+                json={
+                    "subject": {"object_type": "card", "object_id": card_id},
+                    "property": "transcription",
+                    "value": {"kind": "text", "text": spelling},
+                    "source": {"object_type": "resource", "object_id": resource_id},
+                },
+            )
+            response.raise_for_status()
+        session.download_recovery_bundle(project_id, archive)
+    with ZipFile(archive) as bundle:
+        assert [p for p in bundle.namelist() if p.startswith("assets/")] == [
+            f"assets/{hashlib.sha256(payload).hexdigest()}"
+        ]
+    with open_workspace(tmp_path / "private") as workspace:
+        copy = workspace.restore_recovery_bundle(archive, name="Sources")
+        (evidence,) = workspace.list_resources(copy.id)
+        assert evidence["resource_id"] != resource_id
+        claims = (Path(copy.root_path) / "claims").rglob("*.json")
+        sources = [json.loads(p.read_text())["source"]["object_id"] for p in claims]
+        assert sources == [evidence["resource_id"]] * 2
+        (asset,) = evidence["assets"]
+        output = BytesIO()
+        workspace.download_asset(evidence["resource_id"], asset["asset_id"], output)
+        assert output.getvalue() == payload
+
+
+def test_large_recovery_bundle_keeps_verified_attachments(daemon, tmp_path):
+    if not find_spec("holder._embedded._native"):
+        pytest.skip("Requires a native Holder wheel")
+
+    url, token, raw, _ = daemon
+    project_id = create_project(raw, "Large project with attachments")
+    payload = b"Notebook attachment\n" * 4096
+    digest = hashlib.sha256(payload).hexdigest()
+    source = tmp_path / "attachment.txt"
+    source.write_bytes(payload)
+    location_id = local_asset_location(raw, project_id, tmp_path)
     archive_path = tmp_path / "project.zip"
     body = "x" * (750 * 1024)
     with Holder(url=url, token=token) as session:

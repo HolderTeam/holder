@@ -25,19 +25,21 @@ def register(contract: Contract) -> None:
     @contract.core_operation(errors=[NotFound])
     def read_recovery_snapshot(project_id: ProjectId, cursor: str | None = None,
                                limit: Annotated[Int32, Field(ge=1, le=500)] = 500) -> RecoverySnapshotPage:
-        """Read one page of a project's recovery snapshot: its live cards, most recently updated first.
+        """Read up to limit records of a project's recovery snapshot.
 
-        Each card comes as a record and as a line in core's encoding; a platform keeps the lines and
-        later hands them to restore_recovery_snapshot. The daemon does not serve this.
+        Store every line until next_cursor is null. People and claims have their own lines without
+        card previews. The daemon serves the complete snapshot separately.
         """
 
     @contract.core_operation(errors=[RepositoryLocked])
     def restore_recovery_snapshot(request: RecoverySnapshotRestore) -> Project:
         """Make a new project from a recovery snapshot's lines and commit the restored cards to it.
 
-        Cards, resources, assets, placements and storage locations get new IDs; links between the restored
-        cards and resources, holder://resource/ references in content and the card tree follow them. Lines
-        are restored in any order. A line core cannot read fails the restore and leaves no project behind.
+        Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
+        relationships, holder://resource/ references and the card tree follow them. Supply version 1
+        or version 2 lines in any order. Historical claims and links to people can outlive their
+        targets. Each absent target gets one fresh ID without creating a record. Invalid records
+        or missing required storage locations leave no project.
         The daemon does not serve this.
         """
 
@@ -72,14 +74,15 @@ def register(contract: Contract) -> None:
     def download_recovery_snapshot(
         project_id: Annotated[ProjectId, Path()], stream: Annotated[bool, Query()] = False,
     ) -> Bytes:
-        """Download a consistent recovery snapshot of the project's live cards.
+        """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-        Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+        Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+        without cards. Version 1 card snapshots remain readable. The default
         response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
         before transferring it, and the total size is limited by available storage.
-        An empty project returns zero bytes. The download includes readable Markdown bodies,
-        including plaintext from encrypted projects. It includes linked resource declarations
-        but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+        An empty project returns zero bytes. The download includes plaintext names, claims and
+        Markdown even for encrypted projects. It includes linked and cited resource declarations
+        but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
         """
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/export",

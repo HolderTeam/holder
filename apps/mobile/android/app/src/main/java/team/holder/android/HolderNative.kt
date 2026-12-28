@@ -1036,15 +1036,14 @@ object HolderNative {
         }
     }
 
-    /** One page of projectId's recovery snapshot, most recently updated first, for
-     * [team.holder.android.git.backup.SnapshotWriter]. Pass cursor = null for the first page,
-     * then the previous page's [RecoverySnapshotPage.nextCursor]. */
+    /** Recovery records for [team.holder.android.git.backup.SnapshotWriter]. People and claims
+     * precede the cards. Start with a null cursor and follow [RecoverySnapshotPage.nextCursor]
+     * even on pages with no card previews. */
     fun recoverySnapshotPage(projectId: String, cursor: String?, limit: Int): RecoverySnapshotPage =
         backgroundLane.call { Recovery.readRecoverySnapshot(it, projectId, cursor, limit) }
 
-    /** Restores [snapshot], recovery snapshot lines one per line, into a new project with one commit.
-     * Core gives every card, resource and storage location a new ID and keeps the card tree and
-     * links between them; a snapshot core cannot read fails and leaves no project behind. */
+    /** Restores [snapshot] into a new project. Core assigns fresh IDs to people, claims, cards,
+     * resources and locations and remaps their references. An invalid snapshot leaves no project. */
     fun restoreRecoverySnapshot(
         projectName: String,
         privacyMode: String,

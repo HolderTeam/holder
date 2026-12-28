@@ -99,14 +99,15 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     stream: bool | Unset = False,
 ) -> Response[Any | ErrorResponse]:
-    """Download a consistent recovery snapshot of the project's live cards.
+    """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-     Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+     Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+    without cards. Version 1 card snapshots remain readable. The default
     response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
     before transferring it, and the total size is limited by available storage.
-    An empty project returns zero bytes. The download includes readable Markdown bodies,
-    including plaintext from encrypted projects. It includes linked resource declarations
-    but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+    An empty project returns zero bytes. The download includes plaintext names, claims and
+    Markdown even for encrypted projects. It includes linked and cited resource declarations
+    but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
 
     Args:
         project_id (str):
@@ -138,14 +139,15 @@ def sync(
     client: AuthenticatedClient | Client,
     stream: bool | Unset = False,
 ) -> Any | ErrorResponse | None:
-    """Download a consistent recovery snapshot of the project's live cards.
+    """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-     Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+     Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+    without cards. Version 1 card snapshots remain readable. The default
     response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
     before transferring it, and the total size is limited by available storage.
-    An empty project returns zero bytes. The download includes readable Markdown bodies,
-    including plaintext from encrypted projects. It includes linked resource declarations
-    but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+    An empty project returns zero bytes. The download includes plaintext names, claims and
+    Markdown even for encrypted projects. It includes linked and cited resource declarations
+    but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
 
     Args:
         project_id (str):
@@ -172,14 +174,15 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     stream: bool | Unset = False,
 ) -> Response[Any | ErrorResponse]:
-    """Download a consistent recovery snapshot of the project's live cards.
+    """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-     Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+     Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+    without cards. Version 1 card snapshots remain readable. The default
     response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
     before transferring it, and the total size is limited by available storage.
-    An empty project returns zero bytes. The download includes readable Markdown bodies,
-    including plaintext from encrypted projects. It includes linked resource declarations
-    but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+    An empty project returns zero bytes. The download includes plaintext names, claims and
+    Markdown even for encrypted projects. It includes linked and cited resource declarations
+    but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
 
     Args:
         project_id (str):
@@ -209,14 +212,15 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     stream: bool | Unset = False,
 ) -> Any | ErrorResponse | None:
-    """Download a consistent recovery snapshot of the project's live cards.
+    """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-     Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+     Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+    without cards. Version 1 card snapshots remain readable. The default
     response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
     before transferring it, and the total size is limited by available storage.
-    An empty project returns zero bytes. The download includes readable Markdown bodies,
-    including plaintext from encrypted projects. It includes linked resource declarations
-    but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+    An empty project returns zero bytes. The download includes plaintext names, claims and
+    Markdown even for encrypted projects. It includes linked and cited resource declarations
+    but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
 
     Args:
         project_id (str):
@@ -245,14 +249,15 @@ def stream(
     client: AuthenticatedClient | Client,
     stream: bool | Unset = False,
 ) -> ByteStream:
-    """Download a consistent recovery snapshot of the project's live cards.
+    """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-     Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+     Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+    without cards. Version 1 card snapshots remain readable. The default
     response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
     before transferring it, and the total size is limited by available storage.
-    An empty project returns zero bytes. The download includes readable Markdown bodies,
-    including plaintext from encrypted projects. It includes linked resource declarations
-    but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+    An empty project returns zero bytes. The download includes plaintext names, claims and
+    Markdown even for encrypted projects. It includes linked and cited resource declarations
+    but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
 
     Args:
         project_id (str):
@@ -282,14 +287,15 @@ def astream(
     client: AuthenticatedClient | Client,
     stream: bool | Unset = False,
 ) -> AsyncByteStream:
-    """Download a consistent recovery snapshot of the project's live cards.
+    """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-     Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+     Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
+    without cards. Version 1 card snapshots remain readable. The default
     response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
     before transferring it, and the total size is limited by available storage.
-    An empty project returns zero bytes. The download includes readable Markdown bodies,
-    including plaintext from encrypted projects. It includes linked resource declarations
-    but omits asset bytes, credentials, Git history, trash, and AI threads and messages.
+    An empty project returns zero bytes. The download includes plaintext names, claims and
+    Markdown even for encrypted projects. It includes linked and cited resource declarations
+    but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
 
     Args:
         project_id (str):

@@ -226,6 +226,31 @@ def test_download_asset_surfaces_daemon_error_without_writing():
     assert output.getvalue() == b""
 
 
+@pytest.mark.parametrize(
+    "bad_row",
+    [
+        {"version": 3, "identity": {"project_id": "project"}},
+        {"version": 1, "card": {"project_id": "project", "resources": []}},
+        {"version": 2, "claim": {"project_id": "other"}, "resources": []},
+        {"version": 2, "identity": {"project_id": "project"}, "card": {}},
+    ],
+)
+def test_recovery_bundle_rejects_incompatible_records(tmp_path, bad_row):
+    header = {"format": "holder-recovery-snapshot"}
+    person = {"version": 2, "identity": {"project_id": "project"}}
+    snapshot = "\n".join(json.dumps(header | row) for row in (person, bad_row))
+
+    def respond(request):
+        return httpx.Response(
+            200, content=snapshot, headers={"Content-Type": "application/octet-stream"}
+        )
+
+    output = tmp_path / "snapshot.zip"
+    with holder_for(respond) as session, pytest.raises(ProtocolError):
+        session.download_recovery_bundle("project", output)
+    assert not output.exists()
+
+
 @pytest.mark.parametrize("valid_asset", [True, False])
 def test_download_recovery_bundle_verifies_assets_before_replacing_output(tmp_path, valid_asset):
     payload = b"asset data"

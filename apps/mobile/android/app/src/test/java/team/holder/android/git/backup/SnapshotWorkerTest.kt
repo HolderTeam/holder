@@ -13,6 +13,12 @@ import org.junit.Test
  * that check while "simplifying" this condition. */
 class SnapshotWorkerTest {
     @Test
+    fun peopleMayChangeWithoutUpdatingACard() {
+        assertTrue(SnapshotWorker.shouldRegenerate(null, 50, armed = false, hasPeople = true))
+        assertFalse(SnapshotWorker.shouldRegenerate(null, 50, armed = true, hasPeople = true))
+    }
+
+    @Test
     fun regenerates_whenSomethingChangedAndNotArmed() {
         assertTrue(SnapshotWorker.shouldRegenerate(currentMax = 100, lastMax = 50, armed = false))
     }

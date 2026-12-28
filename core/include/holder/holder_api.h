@@ -1013,11 +1013,11 @@ typedef enum holder_recovery_snapshot_restore_privacy_mode {
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_recovery_snapshot_restore_privacy_mode;
 
-/* A snapshot's cards to restore into a new project. */
+/* A snapshot to restore into a new project. */
 typedef struct holder_recovery_snapshot_restore {
   const char* project_name; /* The new project's name. */
   holder_recovery_snapshot_restore_privacy_mode privacy_mode; /* The new project's privacy mode. */
-  const char* snapshot; /* The cards' lines from read_recovery_snapshot, one per line. */
+  const char* snapshot; /* All lines from read_recovery_snapshot, separated by newlines. */
   const char* commit_message; /* The message of the commit that adds the restored cards. */
 } holder_recovery_snapshot_restore;
 
@@ -2288,7 +2288,8 @@ typedef struct holder_reindex_result {
   const char* message; /* A short completion message. */
 } holder_reindex_result;
 
-/* What the link points at. Restore keeps links to cards and resources and drops the rest. */
+/* Restore keeps links to cards, resources and people in the snapshot, and explicit external card
+ * links. */
 typedef enum holder_recovery_snapshot_link_target_type {
   HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_CARD = 1,
   HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_AI_MESSAGE = 2,
@@ -2302,8 +2303,8 @@ typedef enum holder_recovery_snapshot_link_target_type {
 /* A card's link, as a snapshot holds it. */
 typedef struct holder_recovery_snapshot_link {
   holder_recovery_snapshot_link_target_type
-      target_type; /* What the link points at. Restore keeps links to cards and resources and drops
-                      the rest. */
+      target_type; /* Restore keeps links to cards, resources and people in the snapshot, and
+                      explicit external card links. */
   const char* target_id; /* What the link points at, by its ID when the snapshot was read. */
   const char* target_project_id; /* For a card in another project, that project; restore keeps such
                                     a link as it is. NULL when absent. */
@@ -2454,9 +2455,10 @@ typedef struct holder_recovery_snapshot_card_list {
 
 /* One page of a project's recovery snapshot. */
 typedef struct holder_recovery_snapshot_page {
-  holder_recovery_snapshot_card_list cards; /* The page's cards, most recently updated first. */
-  holder_string_list lines; /* Each card in core's encoding, in the same order: what a platform
-                               stores and later restores. */
+  holder_recovery_snapshot_card_list cards; /* Card previews in this page, most recently updated
+                                               first. A page may contain only people or claims. */
+  holder_string_list lines; /* All records in Core's encoding. Store every line, including those
+                               without a card preview. */
   const char*
       next_cursor; /* Pass back to read the next page; null on the last page. May be NULL. */
 } holder_recovery_snapshot_page;
@@ -4902,9 +4904,9 @@ int holder_reindex_search(
     holder_error** out_error
 );
 
-/* Read one page of a project's recovery snapshot: its live cards, most recently updated first.
- * Each card comes as a record and as a line in core's encoding; a platform keeps the lines and
- * later hands them to restore_recovery_snapshot. The daemon does not serve this.
+/* Read up to limit records of a project's recovery snapshot.
+ * Store every line until next_cursor is null. People and claims have their own lines without
+ * card previews. The daemon serves the complete snapshot separately.
  * cursor: May be NULL.
  * limit: NULL for 500.
  * Errors: HOLDER_ERROR_NOT_FOUND.
@@ -4920,10 +4922,13 @@ int holder_read_recovery_snapshot(
 );
 
 /* Make a new project from a recovery snapshot's lines and commit the restored cards to it.
- * Cards, resources, assets, placements and storage locations get new IDs; links between the
- * restored cards and resources, holder://resource/ references in content and the card tree follow
- * them. Lines are restored in any order. A line core cannot read fails the restore and leaves no
- * project behind. The daemon does not serve this. Errors: HOLDER_ERROR_REPOSITORY_LOCKED.
+ * Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
+ * relationships, holder://resource/ references and the card tree follow them. Supply version 1
+ * or version 2 lines in any order. Historical claims and links to people can outlive their
+ * targets. Each absent target gets one fresh ID without creating a record. Invalid records
+ * or missing required storage locations leave no project.
+ * The daemon does not serve this.
+ * Errors: HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_recovery_snapshot(
     holder_context* context,

@@ -6,6 +6,7 @@
 #include "api/CardAccess.h"
 #include "api/CardCursor.h"
 #include "api/CoreErrors.h"
+#include "api/RecoveryPeople.h"
 #include "api/RecoverySnapshots.h"
 
 #include "capi/Context.h"
@@ -15,6 +16,8 @@
 #include "card/MilestoneRepo.h"
 #include "card/TagExtractor.h"
 #include "git/RepoLocks.h"
+#include "identity/IdentityManifest.h"
+#include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "model/MilestoneDate.h"
 #include "platform/Tx.h"
@@ -40,6 +43,7 @@
 #include <string>
 #include <system_error>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace holder::contract {
@@ -51,11 +55,16 @@ std::filesystem::path utf8_path(const std::string& path) {
   return std::filesystem::path(std::u8string(path.begin(), path.end()));
 }
 
-// Each line is one card: {"format": FORMAT, "version": VERSION, "card": {...}}, with the card's
-// fields named as the contract's RecoverySnapshotCard names them. A reader refuses a line from a
-// later version rather than guess at it.
+// Projects without people or claims still use the original card-only format.
+// Every line in a version 2 snapshot is labelled so a version 1 reader fails closed.
 constexpr const char* FORMAT = "holder-recovery-snapshot";
-constexpr int VERSION = 1;
+constexpr int CARDS_ONLY = 1;
+constexpr int WITH_PEOPLE = 2;
+
+struct Declarations {
+  std::vector<RecoverySnapshotResource> resources;
+  std::vector<RecoverySnapshotLocation> locations;
+};
 
 // -- Choices of literals, as the contract spells them --
 
@@ -194,6 +203,32 @@ RecoverySnapshotResource to_snapshot(const holder::model::ResourceBundle& bundle
   return out;
 }
 
+// Claims can be the only references to a resource. Use the same portable
+// declarations as a card link, never a device binding or storage credential.
+void include_resources(
+    holder_context& context,
+    const std::string& project_id,
+    const std::set<std::string>& ids,
+    auto& out
+) {
+  holder::resource::ResourceRepo resources(context.db);
+  holder::resource::LocationRepo locations(context.db);
+  std::set<std::string> included_locations;
+  for (const auto& id : ids) {
+    const auto bundle = resources.get_bundle(id);
+    if (!bundle || bundle->resource.project_id != project_id) continue;
+    out.resources.push_back(to_snapshot(*bundle));
+    for (const auto& asset : bundle->assets) {
+      for (const auto& placement : asset.placements) {
+        if (!included_locations.insert(placement.location_id).second) continue;
+        if (const auto location = locations.get(placement.location_id);
+            location && location->project_id == project_id)
+          out.locations.push_back(to_snapshot(*location));
+      }
+    }
+  }
+}
+
 RecoverySnapshotCard to_snapshot(
     holder_context& context,
     const holder::model::Project& project,
@@ -217,10 +252,7 @@ RecoverySnapshotCard to_snapshot(
   out.created_at = card.created_at;
   out.updated_at = card.updated_at;
 
-  holder::resource::ResourceRepo resources(context.db);
-  holder::resource::LocationRepo locations(context.db);
   std::set<std::string> included_resources;
-  std::set<std::string> included_locations;
   for (const auto& link :
        holder::card::LinkRepo(context.db).list_outgoing(project.project_id, card.card_id)) {
     RecoverySnapshotLink item;
@@ -234,18 +266,9 @@ RecoverySnapshotCard to_snapshot(
     item.kind = link.kind;
     item.label = link.label;
     out.links.push_back(std::move(item));
-    if (link.to_type != "resource" || !included_resources.insert(link.to_card_id).second) continue;
-    const auto bundle = resources.get_bundle(link.to_card_id);
-    if (!bundle) continue;
-    out.resources.push_back(to_snapshot(*bundle));
-    for (const auto& asset : bundle->assets) {
-      for (const auto& placement : asset.placements) {
-        if (!included_locations.insert(placement.location_id).second) continue;
-        if (const auto location = locations.get(placement.location_id))
-          out.locations.push_back(to_snapshot(*location));
-      }
-    }
+    if (link.to_type == "resource") included_resources.insert(link.to_card_id);
   }
+  include_resources(context, project.project_id, included_resources, out);
   for (const auto& milestone :
        holder::card::MilestoneRepo(context.db).list_for_card(project.project_id, card.card_id)) {
     RecoverySnapshotMilestone item;
@@ -264,34 +287,7 @@ json optional(const std::optional<std::string>& value) {
   return value ? json(*value) : json(nullptr);
 }
 
-json to_json(const RecoverySnapshotCard& card) {
-  json links = json::array();
-  for (const auto& link : card.links) {
-    json item = {
-        {"target_type", name(link.target_type)}, // LCOV_EXCL_LINE - GCC cleanup-only counter;
-                                                 // normal expression is measured on adjacent lines.
-        {"target_id", link.target_id},
-        {"kind", link.kind},
-        {"label", optional(link.label)}
-    };
-    if (link.target_project_id) item["target_project_id"] = *link.target_project_id;
-    links.push_back(std::move(item));
-  }
-  json milestones = json::array();
-  for (const auto& milestone : card.milestones) {
-    json dates = json::array();
-    for (const auto& date : milestone.dates) {
-      json item = {{"role", date.role}};
-      if (date.date) item["date"] = *date.date;
-      if (date.datetime) item["datetime"] = *date.datetime;
-      dates.push_back(std::move(item));
-    }
-    milestones.push_back(
-        {{"dates", std::move(dates)},
-         {"kind", optional(milestone.kind)},
-         {"description", optional(milestone.description)}}
-    );
-  } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.
+json declarations_json(const auto& card) {
   json resources = json::array();
   for (const auto& resource : card.resources) {
     json assets = json::array();
@@ -341,31 +337,96 @@ json to_json(const RecoverySnapshotCard& card) {
          {"updated_at", location.updated_at}}
     );
   }
-  return {
-      {"card_id", card.card_id},
-      {"project_id", card.project_id},
-      {"project_name", card.project_name},
-      {"privacy_mode", name(card.privacy_mode)}, // LCOV_EXCL_LINE - GCC cleanup-only counter;
+  return {{"resources", std::move(resources)}, {"locations", std::move(locations)}};
+}
+
+json to_json(const RecoverySnapshotCard& card) {
+  json links = json::array();
+  for (const auto& link : card.links) {
+    json item = {
+        {"target_type", name(link.target_type)}, // LCOV_EXCL_LINE - GCC cleanup-only counter;
                                                  // normal expression is measured on adjacent lines.
-      {"title", card.title},
-      {"content", card.content},
-      {"tags", card.tags},
-      {"parent_card_id", optional(card.parent_card_id)},
-      {"sort_key", card.sort_key},
-      {"created_at", card.created_at},
-      {"updated_at", card.updated_at},
-      {"links", std::move(links)},
-      {"milestones", std::move(milestones)},
-      {"resources", std::move(resources)},
-      {"locations", std::move(locations)}
-  };
+        {"target_id", link.target_id},
+        {"kind", link.kind},
+        {"label", optional(link.label)}
+    };
+    if (link.target_project_id) item["target_project_id"] = *link.target_project_id;
+    links.push_back(std::move(item));
+  }
+  json milestones = json::array();
+  for (const auto& milestone : card.milestones) {
+    json dates = json::array();
+    for (const auto& date : milestone.dates) {
+      json item = {{"role", date.role}};
+      if (date.date) item["date"] = *date.date;
+      if (date.datetime) item["datetime"] = *date.datetime;
+      dates.push_back(std::move(item));
+    }
+    milestones.push_back(
+        {{"dates", std::move(dates)},
+         {"kind", optional(milestone.kind)},
+         {"description", optional(milestone.description)}}
+    );
+  } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.
+  auto result = declarations_json(card);
+  result.update(
+      {{"card_id", card.card_id},
+       {"project_id", card.project_id},
+       {"project_name", card.project_name},
+       {"privacy_mode", name(card.privacy_mode)
+       }, // LCOV_EXCL_LINE - GCC cleanup-only counter;
+          // normal expression is measured on adjacent lines.
+       {"title", card.title},
+       {"content", card.content},
+       {"tags", card.tags},
+       {"parent_card_id", optional(card.parent_card_id)},
+       {"sort_key", card.sort_key},
+       {"created_at", card.created_at},
+       {"updated_at", card.updated_at},
+       {"links", std::move(links)},
+       {"milestones", std::move(milestones)}}
+  );
+  return result;
 }
 
-std::string encode_line(const RecoverySnapshotCard& card) {
-  return json{{"format", FORMAT}, {"version", VERSION}, {"card", to_json(card)}}.dump();
+std::string encode_line(const RecoverySnapshotCard& card, int version) {
+  return json{{"format", FORMAT}, {"version", version}, {"card", to_json(card)}}.dump();
 }
 
-// -- JSON as the snapshot's records. A line that does not hold a card is an invalid argument. --
+using RecoveryRecord = holder::identity::IdentityStore::RecoveryRecord;
+std::string record_key(const RecoveryRecord& record) {
+  if (const auto* person = std::get_if<model::Identity>(&record))
+    return "identity/" + person->identity_id;
+  return "claim/" + std::get<model::Claim>(record).claim_id;
+}
+
+std::string encode_record(
+    holder_context& context,
+    const std::string& project,
+    const RecoveryRecord& record
+) {
+  json line = {{"format", FORMAT}, {"version", WITH_PEOPLE}};
+  if (const auto* person = std::get_if<model::Identity>(&record)) {
+    if (person->project_id != project) throw DataCorrupted("foreign identity in project index");
+    line["identity"] = json::parse(identity::render_identity(*person));
+  } else {
+    const auto& claim = std::get<model::Claim>(record);
+    if (claim.project_id != project) throw DataCorrupted("foreign claim in project index");
+    std::set<std::string> resources;
+    const auto include = [&](const auto& ref) {
+      if (ref.object_type == "resource") resources.insert(ref.object_id);
+    };
+    include(claim.subject);
+    if (claim.source) include(*claim.source);
+    if (auto relation = std::get_if<model::ClaimRelationship>(&claim.value))
+      include(relation->target);
+    Declarations evidence;
+    include_resources(context, project, resources, evidence);
+    line.update(declarations_json(evidence));
+    line["claim"] = json::parse(identity::render_claim(claim));
+  }
+  return line.dump();
+}
 
 const json& field(const json& object, const char* key) {
   if (!object.is_object()) throw InvalidArgument(std::string("expected an object holding ") + key);
@@ -438,6 +499,51 @@ std::map<std::string, std::vector<std::string>> string_list_map(
   return out;
 }
 
+void read_declarations(const json& body, auto& card) {
+  for (const auto& item : array(body, "resources")) {
+    RecoverySnapshotResource resource;
+    resource.resource_id = text(item, "resource_id", true);
+    resource.type = text(item, "type", true);
+    resource.label = text(item, "label");
+    resource.metadata = string_list_map(item, "metadata");
+    resource.created_at = integer(item, "created_at");
+    resource.updated_at = integer(item, "updated_at");
+    for (const auto& value : array(item, "assets")) {
+      RecoverySnapshotAsset asset;
+      asset.asset_id = text(value, "asset_id", true);
+      asset.original_filename = text(value, "original_filename");
+      asset.media_type = text(value, "media_type");
+      asset.byte_size = integer(value, "byte_size");
+      asset.plaintext_sha256 = text(value, "plaintext_sha256");
+      asset.created_at = integer(value, "created_at");
+      asset.updated_at = integer(value, "updated_at");
+      for (const auto& stored : array(value, "placements")) {
+        RecoverySnapshotPlacement placement;
+        placement.placement_id = text(stored, "placement_id", true);
+        placement.location_id = text(stored, "location_id", true);
+        placement.object_key = text(stored, "object_key", true);
+        placement.encoding = placement_encoding(text(stored, "encoding"));
+        placement.stored_byte_size = integer(stored, "stored_byte_size");
+        placement.stored_sha256 = text(stored, "stored_sha256", true);
+        placement.created_at = integer(stored, "created_at");
+        asset.placements.push_back(std::move(placement));
+      }
+      resource.assets.push_back(std::move(asset));
+    }
+    card.resources.push_back(std::move(resource));
+  }
+  for (const auto& item : array(body, "locations")) {
+    RecoverySnapshotLocation location;
+    location.location_id = text(item, "location_id", true);
+    location.name = text(item, "name", true);
+    location.provider = location_provider(text(item, "provider"));
+    location.configuration = string_map(item, "configuration");
+    location.created_at = integer(item, "created_at");
+    location.updated_at = integer(item, "updated_at");
+    card.locations.push_back(std::move(location));
+  }
+}
+
 RecoverySnapshotCard card_from_json(const json& body) {
   RecoverySnapshotCard card;
   card.card_id = text(body, "card_id", true);
@@ -489,52 +595,11 @@ RecoverySnapshotCard card_from_json(const json& body) {
     milestone.description = nullable_text(item, "description");
     card.milestones.push_back(std::move(milestone));
   }
-  for (const auto& item : array(body, "resources")) {
-    RecoverySnapshotResource resource;
-    resource.resource_id = text(item, "resource_id", true);
-    resource.type = text(item, "type", true);
-    resource.label = text(item, "label");
-    resource.metadata = string_list_map(item, "metadata");
-    resource.created_at = integer(item, "created_at");
-    resource.updated_at = integer(item, "updated_at");
-    for (const auto& value : array(item, "assets")) {
-      RecoverySnapshotAsset asset;
-      asset.asset_id = text(value, "asset_id", true);
-      asset.original_filename = text(value, "original_filename");
-      asset.media_type = text(value, "media_type");
-      asset.byte_size = integer(value, "byte_size");
-      asset.plaintext_sha256 = text(value, "plaintext_sha256");
-      asset.created_at = integer(value, "created_at");
-      asset.updated_at = integer(value, "updated_at");
-      for (const auto& stored : array(value, "placements")) {
-        RecoverySnapshotPlacement placement;
-        placement.placement_id = text(stored, "placement_id", true);
-        placement.location_id = text(stored, "location_id", true);
-        placement.object_key = text(stored, "object_key", true);
-        placement.encoding = placement_encoding(text(stored, "encoding"));
-        placement.stored_byte_size = integer(stored, "stored_byte_size");
-        placement.stored_sha256 = text(stored, "stored_sha256", true);
-        placement.created_at = integer(stored, "created_at");
-        asset.placements.push_back(std::move(placement));
-      }
-      resource.assets.push_back(std::move(asset));
-    }
-    card.resources.push_back(std::move(resource));
-  }
-  for (const auto& item : array(body, "locations")) {
-    RecoverySnapshotLocation location;
-    location.location_id = text(item, "location_id", true);
-    location.name = text(item, "name", true);
-    location.provider = location_provider(text(item, "provider"));
-    location.configuration = string_map(item, "configuration");
-    location.created_at = integer(item, "created_at");
-    location.updated_at = integer(item, "updated_at");
-    card.locations.push_back(std::move(location));
-  }
+  read_declarations(body, card);
   return card;
 }
 
-RecoverySnapshotCard decode_line(const std::string& line) {
+json decode_line(const std::string& line) {
   json body;
   try {
     body = json::parse(line);
@@ -543,9 +608,13 @@ RecoverySnapshotCard decode_line(const std::string& line) {
   }
   if (!body.is_object() || body.value("format", json()) != FORMAT)
     throw InvalidArgument("a line is not from a recovery snapshot");
-  if (integer(body, "version") != VERSION)
+  const auto version = integer(body, "version");
+  if (version != CARDS_ONLY && version != WITH_PEOPLE)
     throw InvalidArgument("a recovery snapshot line has a version this device cannot read");
-  return card_from_json(field(body, "card"));
+  const int kinds = body.contains("card") + body.contains("claim") + body.contains("identity");
+  if (kinds != 1 || (version == CARDS_ONLY && !body.contains("card")))
+    throw InvalidArgument("expected exactly one recovery record of a supported kind");
+  return body;
 }
 
 // -- The snapshot's records as core's, for restore --
@@ -624,7 +693,7 @@ holder::card::BatchCardInput to_model(RecoverySnapshotCard card) {
     out.to_type = name(link.target_type);
     out.kind = link.kind;
     out.label = link.label;
-    out.target_project_id = link.target_project_id;
+    if (link.target_project_id != card.project_id) out.target_project_id = link.target_project_id;
     item.links.push_back(std::move(out));
   }
   for (const auto& milestone : card.milestones) {
@@ -651,18 +720,58 @@ RecoverySnapshotPage read(
 ) {
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
+  const auto mutex = git::repo_mutex_for(project->root_path);
+  const std::lock_guard guard(*mutex);
   const json scope = {{"project_id", project_id}, {"order", "recovery_snapshot"}};
-  holder::card::CardPageQuery query;
-  query.order = holder::card::CardPageOrder::UpdatedDesc;
-  if (cursor) query.cursor = decode_cursor(*cursor, scope, query.order);
-  auto page = card_store(context).list_collection_page(project_id, query, limit, true);
+  card::CardPageQuery query;
+  query.order = card::CardPageOrder::UpdatedDesc;
   RecoverySnapshotPage out;
-  for (auto& [card, text] : page.cards) {
-    out.cards.push_back(to_snapshot(context, *project, card, std::move(text)));
-    out.lines.push_back(encode_line(out.cards.back()));
+  int version = CARDS_ONLY;
+  // The first pages contain the independent project records. Continue with
+  // cards in the usual order, using the original card cursor for v1 projects.
+  std::string after;
+  if (!cursor || cursor->starts_with("people:")) {
+    if (cursor) {
+      const auto key = json::parse(cursor_detail::from_hex(cursor->substr(7)), nullptr, false);
+      if (!key.is_object() || key.value("query", json()) != scope)
+        throw InvalidArgument("invalid recovery cursor");
+      after = text(key, "after", true);
+      if (!after.starts_with("identity/") && !after.starts_with("claim/"))
+        throw InvalidArgument("invalid recovery cursor");
+    }
+    identity::IdentityStore store(context.db, context.git);
+    const auto records =
+        identity::IdentityStore::RecoveryReader(store, project_id).read(after, limit + 1);
+    if (cursor || !records.empty()) version = WITH_PEOPLE;
+    for (const auto& record : records) {
+      if (out.lines.size() == static_cast<std::size_t>(limit)) {
+        out.next_cursor = "people:" + encode_cursor({{"query", scope}, {"after", after}});
+        return out;
+      }
+      out.lines.push_back(encode_record(context, project_id, record));
+      after = record_key(record);
+    }
+  } else if (cursor->starts_with("cards:")) {
+    version = WITH_PEOPLE;
+    query.cursor = decode_cursor(cursor->substr(6), scope, query.order);
+  } else {
+    query.cursor = decode_cursor(*cursor, scope, query.order);
+  }
+  const int remaining = limit - static_cast<int>(out.lines.size());
+  auto page = card_store(context)
+                  .list_collection_page(project_id, query, std::max(1, remaining), remaining > 0);
+  if (!remaining) {
+    if (!page.cards.empty())
+      out.next_cursor = "people:" + encode_cursor({{"query", scope}, {"after", after}});
+    return out;
+  }
+  for (auto& [card, body] : page.cards) {
+    out.cards.push_back(to_snapshot(context, *project, card, std::move(body)));
+    out.lines.push_back(encode_line(out.cards.back(), version));
   }
   if (page.next_cursor) {
-    out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
+    out.next_cursor = (version == WITH_PEOPLE ? "cards:" : "") +
+                      encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   return out;
 }
@@ -675,9 +784,14 @@ Project restore(
     std::istream& snapshot,
     const std::optional<std::filesystem::path>& asset_directory = std::nullopt
 ) {
-  // Keep only the topology, declaration identifiers and file offsets in memory.
+  // Keep the people and claims for remapping. Card bodies and resource
+  // declarations stay in the input and are reread by offset when needed.
   // The first declaration for each resource and location wins.
+  RecoveryPeople people;
+  std::string source_project;
+  int version = 0;
   std::vector<std::streampos> offsets;
+  std::vector<std::size_t> card_records;
   std::vector<holder::card::BatchCardPlacement> cards;
   std::set<std::string> card_ids;
   std::map<std::string, std::size_t> locations;
@@ -692,15 +806,47 @@ Project restore(
     if (!std::getline(snapshot, line)) break;
     if (!line.empty() && line.back() == '\r') line.pop_back();
     if (line.empty()) continue;
-    auto card = decode_line(line);
+    auto row = decode_line(line);
+    const auto current_version = integer(row, "version");
+    if (version && version != current_version)
+      throw InvalidArgument("mixed recovery snapshot versions");
+    version = static_cast<int>(current_version);
+    const auto kind = row.contains("card")       ? "card"
+                      : row.contains("identity") ? "identity"
+                                                 : "claim";
+    const auto& body = field(row, kind);
+    const auto owner = text(body, "project_id", true);
+    if (!source_project.empty() && owner != source_project)
+      throw InvalidArgument("a recovery snapshot must contain only one project");
+    source_project = owner;
     const auto index = offsets.size();
-    if (!card_ids.insert(card.card_id).second)
-      throw InvalidArgument("a recovery snapshot holds a card twice: " + card.card_id);
     offsets.push_back(offset);
-    cards.push_back({std::move(card.card_id), std::move(card.parent_card_id), card.sort_key});
-    for (const auto& location : card.locations)
+    Declarations declarations;
+    if (row.contains("card")) {
+      auto card = card_from_json(body);
+      if (!card_ids.insert(card.card_id).second)
+        throw InvalidArgument("a recovery snapshot holds a card twice: " + card.card_id);
+      for (const auto& link : card.links)
+        if (link.target_type == RecoverySnapshotLinkTargetType::Identity)
+          people.note_person_link(link.target_id);
+      card_records.push_back(index);
+      cards.push_back({std::move(card.card_id), std::move(card.parent_card_id), card.sort_key});
+      declarations = {std::move(card.resources), std::move(card.locations)};
+    } else {
+      try {
+        if (row.contains("identity")) {
+          people.add(identity::parse_identity(body.dump()));
+          continue;
+        }
+        people.add(identity::parse_claim(body.dump()));
+      } catch (const std::invalid_argument& error) {
+        throw InvalidArgument(error.what());
+      }
+      read_declarations(row, declarations);
+    }
+    for (const auto& location : declarations.locations)
       if (locations.try_emplace(location.location_id, index).second) location_records.insert(index);
-    for (const auto& resource : card.resources) {
+    for (const auto& resource : declarations.resources) {
       if (!resources.try_emplace(resource.resource_id, index).second) continue;
       resource_records.insert(index);
       for (const auto& asset : resource.assets) {
@@ -728,14 +874,24 @@ Project restore(
           "a resource's placement names a storage location the snapshot does not hold: " + id
       );
   }
+  people.prepare();
   card_ids.clear();
   required_locations.clear();
-  const auto read_card = [&](std::size_t index) {
+  const auto read_row = [&](std::size_t index) {
     snapshot.clear();
     snapshot.seekg(offsets[index]);
     if (!std::getline(snapshot, line)) throw Error("could not read recovery snapshot card");
     if (!line.empty() && line.back() == '\r') line.pop_back();
-    auto card = decode_line(line);
+    return decode_line(line);
+  };
+  const auto declarations_at = [&](std::size_t index) {
+    const auto row = read_row(index);
+    Declarations result;
+    read_declarations(row.contains("card") ? field(row, "card") : row, result);
+    return result;
+  };
+  const auto read_card = [&](std::size_t index) {
+    auto card = card_from_json(field(read_row(card_records.at(index)), "card"));
     if (card.card_id != cards[index].card_id)
       throw Error("recovery snapshot changed during restore");
     return card;
@@ -780,8 +936,8 @@ Project restore(
     } else {
       holder::resource::LocationStore location_store(context.db, nullptr, context.git);
       for (const auto index : location_records) {
-        const auto card = read_card(index);
-        for (const auto& location : card.locations) {
+        const auto record = declarations_at(index);
+        for (const auto& location : record.locations) {
           const auto found = locations.find(location.location_id);
           if (found == locations.end() || found->second != index) continue;
           locations.erase(found);
@@ -794,8 +950,8 @@ Project restore(
     std::map<std::string, std::string> resource_ids;
     holder::resource::ResourceStore resource_store(context.db, nullptr, context.git);
     for (const auto index : resource_records) {
-      const auto card = read_card(index);
-      for (const auto& resource : card.resources) {
+      const auto record = declarations_at(index);
+      for (const auto& resource : record.resources) {
         const auto found = resources.find(resource.resource_id);
         if (found == resources.end() || found->second != index) continue;
         resources.erase(found);
@@ -828,7 +984,7 @@ Project restore(
       }
     }
     holder::card::BatchCardInput item;
-    card_store(context).create_batch(
+    auto restored_cards = card_store(context).create_batch(
         created.project_id,
         cards,
         [&](std::size_t index) -> const holder::card::BatchCardInput& {
@@ -839,8 +995,10 @@ Project restore(
         },
         holder::identity::uuid_v4,
         commit_message,
-        resource_ids
+        resource_ids,
+        people.identity_ids()
     );
+    people.restore(context, created.project_id, std::move(restored_cards), std::move(resource_ids));
   } catch (...) {
     // The project was made only for this restore: leave nothing of it behind.
     try {
@@ -863,9 +1021,20 @@ void visit_recovery_snapshot(
 ) {
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
-  const auto mutex = holder::git::repo_mutex_for(project->root_path);
-  const std::lock_guard guard(*mutex);
+  // Authenticate the project and finish any pending indexing before the
+  // read transaction. The same repository lock covers both phases.
+  identity::IdentityStore people(context.db, context.git);
+  identity::IdentityStore::RecoveryReader reader(people, project_id);
   holder::platform::Tx transaction(context.db, holder::platform::Tx::Mode::Read);
+  constexpr int batch = 64;
+  auto records = reader.read({}, batch);
+  const auto version = records.empty() ? CARDS_ONLY : WITH_PEOPLE;
+  while (!records.empty()) {
+    for (const auto& record : records)
+      write(encode_record(context, project_id, record));
+    if (records.size() < batch) break;
+    records = reader.read(record_key(records.back()), batch);
+  }
 
   auto store = card_store(context);
   holder::card::CardPageQuery query;
@@ -880,7 +1049,7 @@ void visit_recovery_snapshot(
           // JSON escapes can only add bytes to the body; reject an obvious overflow
           // before gathering related records or encoding the line.
           check_body(text.content.size());
-          write(encode_line(to_snapshot(context, *project, card, std::move(text))));
+          write(encode_line(to_snapshot(context, *project, card, std::move(text)), version));
         }
     );
   } while (query.cursor);

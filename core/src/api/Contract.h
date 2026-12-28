@@ -670,11 +670,11 @@ struct RebuildRequest {
 /// The new project's privacy mode.
 enum class RecoverySnapshotRestorePrivacyMode { EncryptedGit, Plain };
 
-/// A snapshot's cards to restore into a new project.
+/// A snapshot to restore into a new project.
 struct RecoverySnapshotRestore {
   std::string project_name; ///< The new project's name.
   RecoverySnapshotRestorePrivacyMode privacy_mode; ///< The new project's privacy mode.
-  std::string snapshot; ///< The cards' lines from read_recovery_snapshot, one per line.
+  std::string snapshot; ///< All lines from read_recovery_snapshot, separated by newlines.
   std::string commit_message; ///< The message of the commit that adds the restored cards.
 };
 
@@ -1606,13 +1606,15 @@ struct ReindexResult {
   std::string message; ///< A short completion message.
 };
 
-/// What the link points at. Restore keeps links to cards and resources and drops the rest.
+/// Restore keeps links to cards, resources and people in the snapshot, and explicit external card
+/// links.
 enum class RecoverySnapshotLinkTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
 /// A card's link, as a snapshot holds it.
 struct RecoverySnapshotLink {
-  RecoverySnapshotLinkTargetType target_type; ///< What the link points at. Restore keeps links to
-                                              ///< cards and resources and drops the rest.
+  RecoverySnapshotLinkTargetType
+      target_type; ///< Restore keeps links to cards, resources and people in the snapshot, and
+                   ///< explicit external card links.
   std::string target_id; ///< What the link points at, by its ID when the snapshot was read.
   std::optional<std::string> target_project_id; ///< For a card in another project, that project;
                                                 ///< restore keeps such a link as it is.
@@ -1713,9 +1715,10 @@ struct RecoverySnapshotCard {
 
 /// One page of a project's recovery snapshot.
 struct RecoverySnapshotPage {
-  std::vector<RecoverySnapshotCard> cards; ///< The page's cards, most recently updated first.
-  std::vector<std::string> lines; ///< Each card in core's encoding, in the same order: what a
-                                  ///< platform stores and later restores.
+  std::vector<RecoverySnapshotCard> cards; ///< Card previews in this page, most recently updated
+                                           ///< first. A page may contain only people or claims.
+  std::vector<std::string> lines; ///< All records in Core's encoding. Store every line, including
+                                  ///< those without a card preview.
   std::optional<std::string>
       next_cursor; ///< Pass back to read the next page; null on the last page.
 };
@@ -3520,9 +3523,9 @@ RebuildResult rebuild_project(holder_context& context, const RebuildRequest& req
 /// Rebuild all search indexes from database state.
 ReindexResult reindex_search(holder_context& context);
 
-/// Read one page of a project's recovery snapshot: its live cards, most recently updated first.
-/// Each card comes as a record and as a line in core's encoding; a platform keeps the lines and
-/// later hands them to restore_recovery_snapshot. The daemon does not serve this.
+/// Read up to limit records of a project's recovery snapshot.
+/// Store every line until next_cursor is null. People and claims have their own lines without
+/// card previews. The daemon serves the complete snapshot separately.
 /// @throws NotFound
 RecoverySnapshotPage read_recovery_snapshot(
     holder_context& context,
@@ -3532,10 +3535,12 @@ RecoverySnapshotPage read_recovery_snapshot(
 );
 
 /// Make a new project from a recovery snapshot's lines and commit the restored cards to it.
-/// Cards, resources, assets, placements and storage locations get new IDs; links between the
-/// restored cards and resources, holder://resource/ references in content and the card tree follow
-/// them. Lines are restored in any order. A line core cannot read fails the restore and leaves no
-/// project behind. The daemon does not serve this.
+/// Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
+/// relationships, holder://resource/ references and the card tree follow them. Supply version 1
+/// or version 2 lines in any order. Historical claims and links to people can outlive their
+/// targets. Each absent target gets one fresh ID without creating a record. Invalid records
+/// or missing required storage locations leave no project.
+/// The daemon does not serve this.
 /// @throws RepositoryLocked
 Project restore_recovery_snapshot(holder_context& context, const RecoverySnapshotRestore& request);
 

@@ -6,6 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import team.holder.android.HolderProject
+import team.holder.android.contract.RecoverySnapshotCard
+import team.holder.android.contract.RecoverySnapshotCardPrivacyMode
+import team.holder.android.contract.RecoverySnapshotPage
 import java.io.File
 import java.util.zip.GZIPInputStream
 
@@ -21,6 +25,91 @@ class SnapshotWriterTest {
 
     private fun readGzipLines(file: File): List<String> =
         GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).readLines()
+
+    @Test
+    fun keepsRecordsWithoutCardPreviewsAcrossPages() {
+        val project = HolderProject("p", "Letters", null, "plain")
+        val people = SnapshotWriter.projectLines(project) {
+            RecoverySnapshotPage(emptyList(), listOf("person", "claim"))
+        }
+        val destination = tempFolder.newFile()
+        val result = SnapshotWriter.writeEntries(people, destination, 10_000)
+        assertEquals(0, result.cardCount)
+        val group = SnapshotReader.readGroups(destination).single()
+        assertEquals(0, group.cardCount)
+        assertEquals("person\nclaim", group.snapshot)
+
+        val letter = RecoverySnapshotCard(
+            cardId = "c",
+            projectId = project.projectId,
+            projectName = project.name,
+            privacyMode = RecoverySnapshotCardPrivacyMode.PLAIN,
+            title = "Letter",
+            content = "",
+            tags = emptyList(),
+            sortKey = 1.0,
+            createdAt = 1,
+            updatedAt = 1,
+            links = emptyList(),
+            milestones = emptyList(),
+            resources = emptyList(),
+            locations = emptyList(),
+        )
+        val pages = SnapshotWriter.projectLines(project) { cursor ->
+            if (cursor == null) RecoverySnapshotPage(emptyList(), listOf("person"), "more")
+            else RecoverySnapshotPage(listOf(letter), listOf("claim", "letter"))
+        }
+        assertEquals(1, SnapshotWriter.writeEntries(pages, destination, 10_000).cardCount)
+        val restored = SnapshotReader.readGroups(destination).single()
+        assertEquals(1, restored.cardCount)
+        assertEquals("person\nclaim\nletter", restored.snapshot)
+    }
+
+    @Test
+    fun aLargeProjectWithPeopleKeepsEarlierProjectsAndTheRecordsThatFit() {
+        val project = HolderProject("p", "Letters", null, "plain")
+        val previous = SnapshotEntry(snapshotLine("q", "Journal", "plain", "new card"), isCard = true)
+        val claims = List(100) { "claim $it about an omitted card" }
+        val entries = SnapshotWriter.projectLines(project) {
+            RecoverySnapshotPage(emptyList(), listOf("person") + claims)
+        }
+        val destination = tempFolder.newFile()
+        destination.writeText("previous")
+        val result = SnapshotWriter.writeEntries(sequenceOf(previous) + entries, destination, 400)
+        assertTrue(result.truncated)
+        assertTrue(result.compressedBytes <= 400)
+        assertEquals(1, result.cardCount)
+        val groups = SnapshotReader.readGroups(destination)
+        assertEquals(2, groups.size)
+        assertEquals("new card", groups.first().snapshot)
+        val saved = groups.last().snapshot.lines()
+        assertTrue(saved.size in 2..claims.size)
+        assertEquals((listOf("person") + claims).take(saved.size), saved)
+        assertEquals(0, groups.last().cardCount)
+    }
+
+    @Test
+    fun anOversizedFinalRecordCannotPushTheBackupOverQuota() {
+        val destination = tempFolder.newFile()
+        val title = "card"
+        val huge = (1..5000).joinToString(",")
+        val result = SnapshotWriter.writeLines(sequenceOf(title, huge), destination, 400)
+        assertTrue(result.truncated)
+        assertTrue(result.compressedBytes <= 400)
+        assertEquals(1, result.cardCount)
+        assertEquals(listOf(title), readGzipLines(destination))
+    }
+
+    @Test
+    fun ifNoRecordFitsThePreviousBackupSurvives() {
+        val destination = tempFolder.newFile()
+        destination.writeText("previous")
+        val oversized = (1..5000).joinToString(",")
+        val result = SnapshotWriter.writeLines(sequenceOf(oversized), destination, 400)
+        assertTrue(result.truncated)
+        assertEquals(0, result.cardCount)
+        assertEquals("previous", destination.readText())
+    }
 
     @Test
     fun writeLines_writesEveryLineInOrder_asValidGzippedJsonl() {
