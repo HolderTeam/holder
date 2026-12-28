@@ -188,8 +188,11 @@ internal class AiCardReview : Gtk.Box {
             decide.sensitive = !proposal.busy;
             feedback.label = decide.visible ? "Undo moves unchanged cards to Trash." : "";
         } else {
-            decide.label = proposal.busy ? "Creating…" : proposal.frozen ? "Retry creation"
-                : count == 1 ? "Create 1 card" : "Create %d cards".printf(count);
+            // Older valac frees a formatted label too early in nested ternaries.
+            if (proposal.busy) decide.label = "Creating…";
+            else if (proposal.frozen) decide.label = "Retry creation";
+            else if (count == 1) decide.label = "Create 1 card";
+            else decide.label = "Create %d cards".printf(count);
             decide.sensitive = count > 0 && !proposal.busy;
             feedback.label = count > 0 ? "Only checked drafts will be created."
                 : "Select drafts with a title up to 512 bytes and a body up to 32 KiB.";
