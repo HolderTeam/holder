@@ -272,9 +272,14 @@ public class AiTranscriptMessage : Object {
     public AiMessageKind kind { get; construct; }
     public string heading { get; construct; }
     public string text { get; set; }
+    // A stored reply's ID and the prompt it answers. Empty for anything else, such as a reply that is
+    // still arriving.
+    public string message_id { get; construct; }
+    public string prompt { get; construct; }
 
-    public AiTranscriptMessage(AiMessageKind kind, string heading, string text) {
-        Object(kind: kind, heading: heading, text: text);
+    public AiTranscriptMessage(AiMessageKind kind, string heading, string text,
+                               string message_id = "", string prompt = "") {
+        Object(kind: kind, heading: heading, text: text, message_id: message_id, prompt: prompt);
     }
 }
 
@@ -285,8 +290,8 @@ public class AiTranscript : Object {
         messages = new Gee.ArrayList<AiTranscriptMessage>();
     }
 
-    public void add(AiMessageKind kind, string heading, string text) {
-        messages.add(new AiTranscriptMessage(kind, heading, text));
+    public void add(AiMessageKind kind, string heading, string text, string message_id = "", string prompt = "") {
+        messages.add(new AiTranscriptMessage(kind, heading, text, message_id, prompt));
     }
 }
 

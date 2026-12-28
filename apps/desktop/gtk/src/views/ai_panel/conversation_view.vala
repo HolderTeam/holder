@@ -133,10 +133,30 @@ internal class AiConversationView : Object {
     private int reply_offset = 0;
     private MarkdownLinkController markdown = new MarkdownLinkController();
     private bool ends_with_note = false;
+    // Makes a button look like the grey text it sits in, with the size of holder-message-detail. The
+    // text view puts a button's bottom edge on the baseline, so the margin lowers it to match.
+    private const string INLINE_ACTION_CSS = """
+        button.holder-inline-action {
+            padding: 0; margin: 0 0 -0.35em 0; border: none; min-height: 0; min-width: 0; border-radius: 3px;
+            background: none; box-shadow: none; font-size: 0.85em; font-weight: normal; opacity: 0.8;
+        }
+        button.holder-inline-action:hover, button.holder-inline-action:focus-visible {
+            opacity: 1; text-decoration: underline;
+        }
+    """;
+    private static Gtk.CssProvider? inline_action_style = null;
 
     public AiConversationTextView widget { get; private set; }
+    public signal void copy_to_card_requested(AiTranscriptMessage reply);
 
     public AiConversationView() {
+        if (inline_action_style == null) {
+            inline_action_style = new Gtk.CssProvider();
+            ((!) inline_action_style).load_from_string(INLINE_ACTION_CSS);
+            Gtk.StyleContext.add_provider_for_display(
+                (!) Gdk.Display.get_default(), (!) inline_action_style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            );
+        }
         // The buffers share their styles, so a new colour scheme changes the copies as well.
         var styles = new Gtk.TextTagTable();
         shown = new GtkSource.Buffer(styles);
@@ -164,12 +184,17 @@ internal class AiConversationView : Object {
         reply.set_style_scheme(scheme);
     }
 
-    public void append(AiMessageKind kind, string heading, string text) {
+    // A [stored] reply can be copied to a card.
+    public void append(AiMessageKind kind, string heading, string text, AiTranscriptMessage? stored = null) {
         // Notes in a row belong together.
         var is_note = kind == AiMessageKind.NOTE;
         if (shown.get_char_count() > 0) insert(shown, is_note && ends_with_note ? "\n" : "\n\n");
         ends_with_note = is_note;
-        if (heading.length > 0) insert_styled(heading + "\n", widget.detail);
+        if (heading.length > 0) {
+            insert_styled(heading, widget.detail);
+            if (stored != null) add_copy_button((!) stored);
+            insert(shown, "\n");
+        }
         switch (kind) {
             case AiMessageKind.PROMPT:
                 insert_styled(text, widget.prompt);
@@ -199,8 +224,22 @@ internal class AiConversationView : Object {
     public void show(AiTranscript transcript) {
         shown.set_text("", -1);
         foreach (var message in transcript.messages) {
-            append(message.kind, message.heading, message.text);
+            append(message.kind, message.heading, message.text, message.message_id.length > 0 ? message : null);
         }
+    }
+
+    // Sits in the heading, so it takes no room of its own.
+    private void add_copy_button(AiTranscriptMessage reply) {
+        insert_styled(" · ", widget.detail);
+        Gtk.TextIter end;
+        shown.get_end_iter(out end);
+        var button = new Gtk.Button.with_label("Copy to card") {
+            tooltip_text = "Make a new card from this reply"
+        };
+        button.add_css_class("flat");
+        button.add_css_class("holder-inline-action");
+        button.clicked.connect(() => copy_to_card_requested(reply));
+        widget.add_child_at_anchor(button, shown.create_child_anchor(end));
     }
 
     private void insert_styled(string text, Gtk.TextTag style) {

@@ -34,7 +34,9 @@ internal class CardsController : Object {
     public async void create_card_with_content(string title,
                                                string content,
                                                string? parent_card_id,
-                                               string success_toast) {
+                                               string success_toast,
+                                               string? from_message_id = null,
+                                               string? message_source = null) {
         if (owner.create_card_in_flight) {
             owner.status_changed("Create card already in progress...");
             return;
@@ -56,34 +58,49 @@ internal class CardsController : Object {
         }
 
         owner.create_card_in_flight = true;
+        var project_id = owner.current_project.project_id; // Someone can switch project meanwhile.
         owner.status_changed("Creating new card...");
         try {
             var new_id = yield owner.api.create_card(
-                owner.current_project.project_id,
+                project_id,
                 title,
                 content,
                 parent_card_id
             );
-            var cards = yield owner.api.list_cards(owner.current_project.project_id, "recent");
-            owner.replace_cards(cards);
-            if (owner.has_card_summary(new_id)) {
+            var toast = success_toast;
+            if (from_message_id != null) {
+                try {
+                    yield owner.api.create_card_link(
+                        project_id, new_id, from_message_id, "derived_from",
+                        message_source, "ai_message"
+                    );
+                } catch (Error e) {
+                    // The text is safely in the card, so this is no reason to call the copy a failure.
+                    warning("Cannot link a card to the Assistant reply it came from: %s", e.message);
+                    toast = "Copied to a new card, but it couldn't be linked to the reply";
+                }
+            }
+            var cards = yield owner.api.list_cards(project_id, "recent");
+            var still_here = owner.selected_project_id() == project_id;
+            if (still_here) owner.replace_cards(cards);
+            if (still_here && owner.has_card_summary(new_id)) {
                 owner.card_selection_requested(new_id);
             }
 
             owner.emit_activity(
                 "result.card.create",
                 "Created card: %s".printf(title),
-                owner.current_project.project_id,
+                project_id,
                 new_id,
                 new CardCreatedDetails(title, parent_card_id)
             );
-            owner.toast_requested(success_toast);
+            owner.toast_requested(toast);
             owner.status_changed("Created new card");
         } catch (Error e) {
             owner.emit_activity(
                 "result.card.create_failed",
                 "Failed to create card: %s".printf(e.message),
-                owner.current_project.project_id,
+                project_id,
                 null
             );
             owner.error_reported("Failed to create card", e.message);

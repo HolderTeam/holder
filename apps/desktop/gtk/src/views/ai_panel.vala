@@ -57,6 +57,7 @@ public class AiPanel : Object {
     internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
     internal signal void drafts_dismissed(AiCardProposal proposal);
     internal signal void card_requested(string reference);
+    internal signal void copy_to_card_requested(AiTranscriptMessage reply);
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
     public signal void run_target_chosen(string runner_id, string model_name);
@@ -81,6 +82,7 @@ public class AiPanel : Object {
         ai_config_panel.usable_keys_changed.connect(update_key_targets);
         widget = build_ui();
         conversation.widget.card_requested.connect((reference) => card_requested(reference));
+        conversation.copy_to_card_requested.connect((reply) => copy_to_card_requested(reply));
         notify["cloud-notice-seen"].connect(apply_render_state);
         ai_config_panel.block_cloud.toggled.connect(() => {
             if (updating_access || access_project == null) return;

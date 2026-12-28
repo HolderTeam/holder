@@ -232,6 +232,12 @@ public class MainController : Object, IAiRunContext {
         );
     }
 
+    public async void create_card_from_reply(string title, string content, string message_id, string source) {
+        yield cards_controller.create_card_with_content(
+            title, content, null, "Copied to a new card", message_id, source
+        );
+    }
+
     public async void run_search() {
         yield search_controller.run_search();
     }

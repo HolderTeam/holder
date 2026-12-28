@@ -108,6 +108,11 @@ public class ConnectionsRelationsPresenter : Object {
                 var target_id = outgoing ? link.to_card_id : link.from_card_id;
                 if ((outgoing ? link.to_type : "card") == "card") {
                     targets.add(controller.link_markup("card", target_id, controller.title_for_card_id(target_id, cards)));
+                } else if (link.to_type == "ai_message") {
+                    var source = (link.label ?? "").strip();
+                    targets.add(Markup.escape_text(
+                        source.length > 0 ? "Assistant reply (%s)".printf(source) : "Assistant reply"
+                    ));
                 } else {
                     targets.add(Markup.escape_text(target_id));
                 }

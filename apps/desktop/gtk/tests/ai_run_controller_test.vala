@@ -407,6 +407,41 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
     assert(transcript.contains("prompt: question"));
 }
 
+private void test_a_stored_reply_can_be_copied_to_a_card() {
+    var ctx = new AiRunFakeContext();
+    ctx.api = new AiRunFakeApi();
+    ctx.project = new HolderLinux.Project("p1", "P", "", "plain", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    string[] parts = {"user", "Why is the sky blue?\nBriefly.", "assistant", "Air scatters blue light.",
+                      "user", "Again", "assistant", "# The **blue** sky\n\nScattering."};
+    for (int i = 0; i < parts.length; i += 2) {
+        ctx.transcript_messages.add(new HolderLinux.AiMessage(
+            "m%d".printf(i / 2), "t1", parts[i], "local", "LocalRunner", "phi4", parts[i + 1], i
+        ));
+    }
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    HolderLinux.AiTranscript? shown = null;
+    controller.replace_output_requested.connect((transcript) => { shown = transcript; });
+    controller.refresh_selected_thread_output.begin();
+    assert(wait_for_condition(() => shown != null));
+    var messages = ((!) shown).messages;
+    assert(messages.size == 4);
+    assert(messages[0].message_id == ""); // Only replies can be copied.
+
+    controller.copy_to_card.begin(messages[1]);
+    controller.copy_to_card.begin(messages[3]);
+    assert(ctx.copied.size == 2);
+    assert(ctx.copied[0] == "Why is the sky blue?|# Why is the sky blue?\n\nAir scatters blue light.|m1|phi4 · Local");
+    // A reply with a title of its own keeps it.
+    assert(ctx.copied[1] == "The blue sky|# The **blue** sky\n\nScattering.|m3|phi4 · Local");
+
+    bool refused = false;
+    controller.error_reported.connect((title, details) => { refused = title == "Cannot copy to a card"; });
+    ctx.project = new HolderLinux.Project("p2", "Other", "", "plain", 1, 1);
+    controller.copy_to_card.begin(messages[1]);
+    assert(refused && ctx.copied.size == 2);
+}
+
 private void test_a_finished_run_says_why_its_reply_was_cut_short() {
     string[] reasons = { "length", "filtered", "declined", "something new", "" };
     string[] notes = {
@@ -1350,6 +1385,7 @@ private void test_rewriting_one_card_needs_a_fresh_decision_after_a_change() {
 
 int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/ai_run/a_stored_reply_can_be_copied_to_a_card", test_a_stored_reply_can_be_copied_to_a_card);
     Test.add_func("/holder/ai-run/edit-review", test_rewriting_one_card_needs_a_fresh_decision_after_a_change);
     Test.add_func("/holder/ai-run/card-review", test_review_requires_explicit_decision_in_original_project);
     Test.add_func("/ai_run/failed_stream_reports_failure", test_failed_stream_reports_failure);

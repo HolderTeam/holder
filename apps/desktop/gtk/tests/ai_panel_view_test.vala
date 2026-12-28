@@ -251,6 +251,16 @@ private void test_prompt_output_thread_state_and_buttons() {
     transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant", "Answer");
     panel.show_transcript(transcript);
     assert(output_text(panel) == "Question\n\nAssistant\nAnswer");
+    // Only a stored reply can become a card.
+    assert(find_button_with_label(panel.widget, "Copy to card") == null);
+    transcript.add(HolderLinux.AiMessageKind.REPLY, "Assistant", "Stored", "m1", "Question");
+    panel.show_transcript(transcript);
+    var copied = "";
+    panel.copy_to_card_requested.connect((reply) => { copied = reply.message_id; });
+    ((!) find_button_with_label(panel.widget, "Copy to card")).clicked();
+    assert(copied == "m1");
+    panel.show_transcript(new HolderLinux.AiTranscript());
+    assert(find_button_with_label(panel.widget, "Copy to card") == null);
 
     panel.set_send_enabled(false);
     assert(!((!) find_button_with_label(panel.widget, "Send")).get_sensitive());

@@ -682,6 +682,8 @@ public interface IAiRunContext : Object {
     public abstract bool has_unsaved_editor_changes();
     public abstract bool is_editor_save_in_flight();
     public abstract async void refresh_ai_cards(string project_id, string? edited_id = null);
+    // Makes a card that links back to the reply, and opens it. [source] names what wrote the reply.
+    public abstract async void create_card_from_reply(string title, string content, string message_id, string source);
     public abstract IHolderApi? get_api_client();
     public abstract string? selected_project_id();
     public abstract Project? get_current_project();

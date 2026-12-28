@@ -30,6 +30,11 @@ private void test_ellipsize_long_text_truncated() {
     assert(out_text == "abcdefg...");
 }
 
+private void test_ellipsize_keeps_characters_whole() {
+    assert(HolderLinux.TextUtils.ellipsize("aéééééééé", 9) == "aéé...");
+    assert(HolderLinux.TextUtils.ellipsize("aéééééééé", 2) == "a");
+}
+
 private void test_ellipsize_max_len_three_no_ellipsis() {
     var out_text = HolderLinux.TextUtils.ellipsize("abcdef", 3);
     assert(out_text == "abc");
@@ -214,6 +219,7 @@ int main(string[] args) {
     Test.init(ref args);
 
     Test.add_func("/text/class_can_be_instantiated", test_text_utils_class_can_be_instantiated);
+    Test.add_func("/text/ellipsize_keeps_characters_whole", test_ellipsize_keeps_characters_whole);
     Test.add_func("/text/title_from_markdown_heading", test_title_from_markdown_heading);
     Test.add_func("/text/title_from_first_non_empty_line", test_title_from_first_non_empty_line);
     Test.add_func("/text/title_fallback_for_empty_content", test_title_fallback_for_empty_content);
