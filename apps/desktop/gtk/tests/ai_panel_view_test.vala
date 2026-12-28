@@ -1587,7 +1587,14 @@ private void test_confirmed_results_open_only_in_their_project() {
             assert_not_reached();
         }
     });
-    ((!) find_button_with_label(panel.widget, "Create 1 card")).clicked();
+    var back = find_button_with_label(panel.widget, "Back to conversation");
+    assert(back != null);
+    back.clicked();
+    assert(back.label == "Review drafts (1)");
+    back.clicked();
+    var create = find_button_with_label(panel.widget, "Create 1 card");
+    assert(create != null);
+    create.clicked();
     assert(wait_for_condition(() => find_button_with_label(panel.widget, "Open Seeds") != null));
     var open = (!) find_button_with_label(panel.widget, "Open Seeds");
     open.clicked();

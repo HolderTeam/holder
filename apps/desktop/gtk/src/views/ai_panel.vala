@@ -253,8 +253,9 @@ public class AiPanel : Object {
         bool reviewing = review_btn.active && proposal != null;
         transcript_stack.visible_child_name = reviewing ? "review" : "conversation";
         if (proposal == null) return;
-        review_btn.label = reviewing ? "Back to conversation"
-            : proposal.applied ? "View card results" : "Review drafts (%d)".printf(proposal.cards.size);
+        if (reviewing) review_btn.label = "Back to conversation";
+        else if (proposal.applied) review_btn.label = "View card results";
+        else review_btn.label = "Review drafts (%d)".printf(proposal.cards.size);
     }
 
     public void set_send_enabled(bool enabled) {
