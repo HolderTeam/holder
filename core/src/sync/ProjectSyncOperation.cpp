@@ -258,6 +258,11 @@ ProjectSyncResult run_project_sync(
             &result.pull.changes
         );
       });
+    } catch (const holder::git::TransferStoppedError& stopped) {
+      // Not recorded: it's no reason to show an error or wait longer before the next sync.
+      allow_push_after_pull_failure = false;
+      result.pull.status = PullPhaseStatus::Failed;
+      result.pull.error_message = stopped.what();
     } catch (const holder::git::PullBlockedByLocalChanges& ex) {
       allow_push_after_pull_failure = false;
       record_pull_failure(ex);
@@ -305,6 +310,9 @@ ProjectSyncResult run_project_sync(
             !push.local_head_commit.empty()
         );
       });
+    } catch (const holder::git::TransferStoppedError& stopped) {
+      result.push.status = holder::git::PushStatus::UnknownError;
+      result.push.error_message = stopped.what();
     } catch (const std::exception& ex) {
       result.push.status = holder::git::PushStatus::UnknownError;
       result.push.error_message = ex.what();

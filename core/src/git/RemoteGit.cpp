@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
+#include <utility>
 
 namespace holder::git {
 namespace {
@@ -414,6 +416,32 @@ class InProcessRemoteGit final : public RemoteGit {
 
 std::shared_ptr<RemoteGit> in_process_remote_git() {
   return std::make_shared<InProcessRemoteGit>();
+}
+
+namespace {
+
+std::mutex default_mutex;
+
+std::shared_ptr<RemoteGit>& default_locked() {
+  static std::shared_ptr<RemoteGit> remote_git = in_process_remote_git();
+  return remote_git;
+}
+
+} // namespace
+
+RemoteGitScope::RemoteGitScope(std::shared_ptr<RemoteGit> remote_git) {
+  const std::lock_guard lock(default_mutex);
+  previous_ = std::exchange(default_locked(), std::move(remote_git));
+}
+
+RemoteGitScope::~RemoteGitScope() {
+  const std::lock_guard lock(default_mutex);
+  default_locked() = std::move(previous_);
+}
+
+std::shared_ptr<RemoteGit> default_remote_git() {
+  const std::lock_guard lock(default_mutex);
+  return default_locked();
 }
 
 } // namespace holder::git
