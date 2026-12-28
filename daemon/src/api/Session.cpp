@@ -583,7 +583,7 @@ void Session::write_prepared_response(
 Session::RequestLane Session::classify_request_lane(const Request& req, const std::string& path) {
   // Initial route-to-lane mapping:
   // - save: card writes except link graph mutations
-  // - sync: pulls, pushes and syncs, which other people on the project wait for
+  // - sync: pulls, pushes, syncs and recovering a project, which other people on it wait for
   // - model: AI runs and nudges
   // - background: other AI and GitHub routes, links/backlinks refresh work, and remote tests
   // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
@@ -605,9 +605,11 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
       "/git/sync",
       "/git/sync-if-due",
   };
-  const bool is_sync_route = std::ranges::any_of(sync, [&](const auto suffix) {
-    return path.ends_with(suffix);
-  });
+  // Importing a recovery key without naming the project downloads the project.
+  const bool is_sync_route = path == "/recovery-token/import" ||
+                             std::ranges::any_of(sync, [&](const auto suffix) {
+                               return path.ends_with(suffix);
+                             });
   // Waits for a server too, one that may not be the project's own.
   const bool is_remote_test_route = path.ends_with("/git/test-remote");
   const bool is_run_read = is_get_like && (path == "/ai/runs" || path.starts_with("/ai/runs/")) &&

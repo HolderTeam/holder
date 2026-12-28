@@ -6,7 +6,6 @@
 #include "capi/Context.h"
 #include "git/GitOps.h"
 #include "git/RemoteAddress.h"
-#include "git/RepoSyncMetrics.h"
 #include "home/Home.h"
 #include "message/HolderMessage.h"
 #include "privacy/ProjectPrivacy.h"
@@ -14,8 +13,7 @@
 #include "project/ProjectPaths.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
-#include "project/ProjectSyncRepo.h"
-#include "sync/PullConflictResolution.h"
+#include "sync/ProjectSyncOperation.h"
 
 #include <nlohmann/json.hpp>
 
@@ -80,7 +78,6 @@ RecoveryTokenGlobalImportResult import_global(
   const auto metadata =
       plain ? *plain : holder::privacy::inspect_recovery_token(request.pin, request.recovery_token);
   holder::project::ProjectRepo repo(context.db);
-  holder::project::ProjectSyncRepo sync_repo(context.db);
   const auto now = now_epoch_seconds();
   auto project = repo.get(metadata.project_id);
   if (project && (project->privacy_mode == "encrypted_git") == metadata.plain)
@@ -108,113 +105,90 @@ RecoveryTokenGlobalImportResult import_global(
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git ? *context.git : own_git.emplace();
   if (own_git) holder::capi::set_git_credentials(context, *own_git);
-  auto operation = git.lock_operation(project->root_path);
-  // Read again under the lock: a remote saved while this waited must not be overwritten, and a
-  // project removed meanwhile is NotFound.
-  if (!created) project = find_project(context.db, metadata.project_id);
-  if (created) repo.create(*project);
-  if (metadata.plain) {
-    // Only fills in a missing remote, as for an encrypted project's token.
-    if (!project->git_remote_url || project->git_remote_url->empty())
-      repo.update_git_remote(metadata.project_id, *metadata.git_remote_url, now);
-  } else {
-    holder::privacy::import_recovery_token(
-        repo,
-        metadata.project_id,
-        request.pin,
-        request.recovery_token,
-        now
-    );
+  const bool remote_hint = metadata.git_remote_url && !metadata.git_remote_url->empty();
+  bool configured = false;
+  std::optional<std::string> remote_error;
+  {
+    const auto operation = git.lock_operation(project->root_path);
+    // Read again under the lock: a remote saved while this waited must not be overwritten, and a
+    // project removed meanwhile is NotFound.
+    if (!created) project = find_project(context.db, metadata.project_id);
+    if (created) repo.create(*project);
+    if (metadata.plain) {
+      // Only fills in a missing remote, as for an encrypted project's token.
+      if (!project->git_remote_url || project->git_remote_url->empty())
+        repo.update_git_remote(metadata.project_id, *metadata.git_remote_url, now);
+    } else {
+      holder::privacy::import_recovery_token(
+          repo,
+          metadata.project_id,
+          request.pin,
+          request.recovery_token,
+          now
+      );
+    }
+
+    // The remote step runs only for a token that names one, and uses the project's own remote:
+    // the token's, unless this device already had one.
+    const auto restored = find_project(context.db, metadata.project_id);
+    const auto& remote_url = restored.git_remote_url;
+    const auto pending = std::filesystem::path(restored.root_path) /
+                         holder::project::kPendingRecoveryPath;
+    if (remote_hint && remote_url && !remote_url->empty()) {
+      git.open_or_init(restored.root_path);
+      if (!holder::project::has_project_manifest(restored.root_path)) {
+        // Keep the empty repository discoverable for rebuild without starting a Git history.
+        std::ofstream marker(pending, std::ios::app);
+        if (!marker) throw std::runtime_error("cannot mark project recovery pending");
+      }
+      try {
+        git.set_remote("origin", *remote_url);
+        configured = true;
+      } catch (const std::exception& error) {
+        remote_error = error.what();
+      }
+    } else if (!std::filesystem::exists(pending)) {
+      // With a remote, a local metadata commit before the first successful pull would create an
+      // unrelated history, so a later retry could not fast-forward from the hinted remote.
+      holder::project::write_project_manifest(git, restored);
+      git.commit("Restore encrypted project metadata");
+    }
+    // Before the download, during which the project may be removed from this device again.
+    if (!context.registry_path.empty())
+      holder::core::ProjectRegistry(context.registry_path).restore(restored);
   }
 
-  // The remote step runs only for a token that names one, and uses the project's own remote: the
-  // token's, unless this device already had one.
-  const auto remote_url = find_project(context.db, metadata.project_id).git_remote_url;
-  const bool has_remote = metadata.git_remote_url && !metadata.git_remote_url->empty() &&
-                          remote_url && !remote_url->empty();
-  bool configured = false;
+  // The key and remote are restored. The rest is an ordinary pull, which doesn't hold the
+  // project's lock while it downloads.
   auto pull_status = RecoveryTokenGlobalImportResultPullStatus::NotAttempted;
-  std::optional<std::string> remote_error;
   std::optional<std::string> pull_error;
-  // Conflict resolution and indexing need the key and remote restored above.
-  const auto restored_project = find_project(context.db, metadata.project_id);
-  const auto pending = std::filesystem::path(restored_project.root_path) /
-                       holder::project::kPendingRecoveryPath;
-  if (has_remote) {
-    git.open_or_init(restored_project.root_path);
-    if (!holder::project::has_project_manifest(restored_project.root_path)) {
-      // Keep the empty repository discoverable for rebuild without starting a Git history.
-      std::ofstream marker(pending, std::ios::app);
-      if (!marker) throw std::runtime_error("cannot mark project recovery pending");
-    }
+  if (configured) {
+    holder::sync::ProjectSyncResult synced;
     try {
-      git.set_remote("origin", *remote_url);
-      configured = true;
-    } catch (const std::exception& error) {
-      remote_error = error.what();
-    }
-    if (configured) {
-      try {
-        holder::model::PullChanges changes;
-        try {
-          git.fetch_remote("origin");
-          holder::sync::check_recovery_remote(git, restored_project);
-          git.pull_fetched_ff_only("origin");
-        } catch (const holder::git::NonFastForwardPullError& diverged) {
-          holder::sync::resolve_pull_conflicts(
-              context.db,
-              &context.fts,
-              restored_project,
-              git,
-              diverged,
-              now,
-              nullptr,
-              &changes
-          );
-        }
-        holder::sync::reconcile_index_after_pull(context.db, &context.fts, restored_project);
-        holder::sync::complete_recovery_manifest(context.db, git, restored_project, now);
-        pull_status = RecoveryTokenGlobalImportResultPullStatus::Succeeded;
-        sync_repo.record_pull_result(
-            metadata.project_id,
-            "succeeded",
-            true,
-            std::nullopt,
-            now,
-            &changes
-        );
-      } catch (const std::exception& error) {
-        pull_status = RecoveryTokenGlobalImportResultPullStatus::Failed;
-        pull_error = error.what();
-        sync_repo.record_pull_result(metadata.project_id, "failed", false, pull_error, now);
-      }
-    }
-    try {
-      const auto metrics =
-          holder::git::inspect_repo_sync_metrics(restored_project.root_path, "origin");
-      sync_repo.update_activity_counts(
+      synced = holder::sync::run_project_sync(
+          context.db,
+          &context.fts,
+          git,
           metadata.project_id,
-          {.uncommitted_changes_count = metrics.uncommitted_changes_count,
-           .unpushed_commits_count = metrics.unpushed_commits_count,
-           .updated_at = now}
+          {.pull = true,
+           .push = false,
+           .push_after_failed_pull = false,
+           .branch = "",
+           .set_upstream = true,
+           .now = now}
       );
     } catch (const std::exception&) {
-      // Metrics are best effort; the token has already restored the key.
+      find_project(context.db, metadata.project_id); // NotFound when it was removed meanwhile.
+      throw;
     }
+    pull_status = synced.succeeded() ? RecoveryTokenGlobalImportResultPullStatus::Succeeded
+                                     : RecoveryTokenGlobalImportResultPullStatus::Failed;
+    pull_error = synced.pull.error_message;
   }
-
-  // A local metadata commit before the first successful pull would create an unrelated
-  // history, so a later retry could not fast-forward from the hinted remote.
-  if (!has_remote && !std::filesystem::exists(pending)) {
-    holder::project::write_project_manifest(git, restored_project);
-    git.commit("Restore encrypted project metadata");
-  }
-  if (!context.registry_path.empty())
-    holder::core::ProjectRegistry(context.registry_path).restore(restored_project);
   return {
       {metadata.project_id},
       created,
-      metadata.git_remote_url && !metadata.git_remote_url->empty(),
+      remote_hint,
       configured,
       remote_error,
       pull_status,

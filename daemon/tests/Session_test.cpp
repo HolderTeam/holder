@@ -449,6 +449,8 @@ TEST_CASE("Session prepare_request sorts sync, model and AI conversation request
            {"POST /projects/project-123/git/push", Lane::Sync},
            {"POST /projects/project-123/git/sync", Lane::Sync},
            {"POST /projects/project-123/git/sync-if-due", Lane::Sync},
+           {"POST /recovery-token/import", Lane::Sync},
+           {"POST /projects/project-123/recovery-token/import", Lane::Foreground},
            {"POST /projects/project-123/git/test-remote", Lane::Background},
            {"POST /ai/runs", Lane::Model},
            {"POST /ai/nudges/evaluate", Lane::Model},

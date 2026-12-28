@@ -2,10 +2,16 @@
 
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <variant>
 
 namespace holder::model {
+
+// A stored record could not be decoded. Invalid input to a new write remains an argument error.
+struct IdentityRecordError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 
 // Project records corresponding to contract/interface/identities. All references are local
 // to the owning project, even if the referred object is no longer present.

@@ -553,15 +553,18 @@ object HolderNative {
         }
     }
 
-    /** Every native call runs on one of five lanes, each a thread with its own holder-core
+    /** Every native call runs on one of six lanes, each a thread with its own holder-core
      * context (see [NativeLane]), split the way holder-daemon splits its request lanes:
      * - [saveLane]: every write, in the order the user made them, so a slow write (each one is
      *   a Git commit) never holds up what's on screen;
      * - [readLane]: what the screen needs now; it sees only committed data, never a write
      *   that's still in progress on the save lane;
      * - [documentLane]: PDF saved text and pinned translation lookups.
-     * - [backgroundLane]: Git network work, history, backup snapshots, encryption and assets
-     *   (whose storage provider may be on the network), so none of it blocks the other two.
+     * - [backgroundLane]: Git network work, history, backup snapshots, encryption and opening
+     *   attachments (whose storage provider may be on the network), so none of it blocks the
+     *   others.
+     * - [uploadLane]: storing attachments, one at a time. A large one on a slow connection takes
+     *   minutes, which sync and history mustn't wait for.
      * - [derivedLane]: derived data, such as term statistics and keyphrases, at a low thread
      *   priority. Core stops its work between small pieces while the save lane is busy (see
      *   [UserWork]), so a save waits at most one piece; and it waits behind no Git work.
@@ -579,8 +582,9 @@ object HolderNative {
     private val readLane = NativeLane("holder-read")
     private val documentLane = NativeLane("holder-document")
     private val backgroundLane = NativeLane("holder-background")
+    private val uploadLane = NativeLane("holder-upload")
     private val derivedLane = NativeLane("holder-derived", android.os.Process.THREAD_PRIORITY_BACKGROUND)
-    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane, derivedLane)
+    private val lanes = listOf(saveLane, readLane, documentLane, backgroundLane, uploadLane, derivedLane)
 
     /** People's work, as core's derived work sees it: anything queued or running on the save lane. */
     private val userWork = object : UserWork {
@@ -1985,11 +1989,12 @@ object HolderNative {
 
     /** The device-setup path: recovers a project from just a PIN and a recovery token, creating
      * it first if this device has never seen it before, and pulling its remote if the token
-     * includes one. */
+     * includes one. On the background lane, as saves mustn't wait for the download. */
     fun importRecoveryTokenGlobal(pin: String, recoveryToken: String): RecoveryTokenImportGlobalResult {
-        val result = saveLane.call {
+        val result = backgroundLane.call {
             Recovery.importRecoveryTokenGlobal(it, RecoveryTokenImportRequest(pin = pin, recoveryToken = recoveryToken))
         }
+        onLocalChange?.invoke() // It can commit the project's settings, which should sync too.
         return RecoveryTokenImportGlobalResult(
             projectId = result.projectId,
             projectCreated = result.projectCreated,
@@ -2118,9 +2123,10 @@ object HolderNative {
      * like it is for holder-desktop (see HolderMarkdownViewer). Deduplicates by content hash
      * within the project -- a second import of identical bytes reuses the existing Resource. */
     fun importAsset(projectId: String, cardId: String, locationId: String, sourceFilePath: String): HolderAssetImportResult {
-        val result = backgroundLane.call {
+        val result = uploadLane.call {
             Resources.importAssetFile(it, AssetImportRequest(projectId, cardId, locationId, sourceFilePath))
         }
+        onLocalChange?.invoke()
         return HolderAssetImportResult(result.resourceId, result.assetId, result.duplicateReused, result.linkCreated)
     }
 

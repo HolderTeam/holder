@@ -23,15 +23,16 @@ def frame(cursor, name, data):
     return f"id: {cursor}\nevent: {name}\ndata: {json.dumps(data)}\n\n".encode()
 
 
-def test_project_watch_replays_changes_after_snapshot_and_requires_resync():
+@pytest.mark.parametrize("entity", ["card", "identity", "claim"])
+def test_project_watch_replays_changes_after_snapshot_and_requires_resync(entity):
     requests = []
     payload = (
         frame("epoch:1", "ready", checkpoint("epoch:9"))
         + frame(
             "epoch:2",
-            "card.changed",
+            f"{entity}.changed",
             {
-                "entity": "card",
+                "entity": entity,
                 "entity_id": "c-1",
                 "project_id": "p-0",
                 "deleted": False,
@@ -78,7 +79,7 @@ def test_project_watch_replays_changes_after_snapshot_and_requires_resync():
                 change = await anext(watcher)
                 assert isinstance(change, EntityChange)
                 assert (change.entity, change.id, change.project_id) == (
-                    "card",
+                    entity,
                     "c-1",
                     "p-0",
                 )

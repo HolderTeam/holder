@@ -28,7 +28,7 @@ class EventCheckpointResponse(Record):
 class ChangeEventData(Record):
     """One entity invalidation from the live change feed."""
 
-    entity: Literal["project", "card", "resource", "location", "thread", "message", "run"]
+    entity: Literal["project", "card", "resource", "location", "thread", "message", "run", "identity", "claim"]
     """The changed entity type."""
     entity_id: str
     """The changed entity ID."""

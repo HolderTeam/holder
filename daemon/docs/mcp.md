@@ -99,6 +99,14 @@ resource metadata, `list_resources` lists project resources, and
 `list_resource_backlinks` finds links to a resource. Use `list_card_resources`
 for attachments on a card. `list_trash` lists trashed cards. Omit `project_id`
 to use the project configured for MCP.
+
+Use `list_identities` to page through people or match a name or alias. Use
+`get_identity` for the preferred name's claim ID and `get_claim` for its text.
+`list_claims` returns assertions about an object or relationships involving it.
+Both lists return at most 100 items per call. Pass a smaller `limit` to read less,
+then supply `next_cursor` as `cursor` with the same filters to continue.
+These tools can read personal details and evidence in the granted project.
+
 `search_ai_messages` returns matching excerpts from AI conversations in that
 project. Both search tools accept FTS5 queries and return at most 100 results
 per call.
@@ -126,7 +134,8 @@ dedicated token also create, edit, move and tag cards, manage milestones, and ad
 remove links within the selected project. The token can also create and edit
 resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
-card keeps those children in their new places.
+card keeps those children in their new places. Write access also enables
+`create_identity`, `set_preferred_name`, `add_claim` and `withdraw_claim`.
 
 Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing,
 permanent removal of individual trashed cards, and restoring a card from a
@@ -136,7 +145,7 @@ commit and preserves prior history. Full access also allows deleting a
 resource record and removing its card links in the granted project.
 Stored file copies stay in their storage locations.
 
-For card, resource and milestone creation, pass an optional
+For card, resource, milestone, identity and claim creation, pass an optional
 `idempotency_key` of up to 128 ASCII letters, digits, dots, hyphens or
 underscores. Retry with the same key and arguments after a lost response.
 Keys are scoped to the agent label, project and operation. A successful retry
