@@ -56,8 +56,9 @@ internal class MissingProjectsDialog : Adw.Dialog {
     private Gtk.Label status;
     private bool working = false;
 
-    // A project was opened or fetched here.
-    public signal void project_arrived(string project_id);
+    // A project was opened or fetched here. [show] is false while it has no cards to show, or when the
+    // person has gone on to something else.
+    public signal void project_arrived(string project_id, bool show);
 
     public MissingProjectsDialog(IHolderApi api, IMissingProjectsApi missing_api,
                                  uint retry_ms = SharedProjectSync.RETRY_MS) {
@@ -137,7 +138,7 @@ internal class MissingProjectsDialog : Adw.Dialog {
                 .any_match((project) => project.project_id == project_id);
             var problem = waiting ? yield SharedProjectSync.run(api, project_id, false, retry_ms) : "";
             say(problem != "" ? "Its cards couldn't be fetched: %s".printf(problem) : "");
-            project_arrived(project_id);
+            project_arrived(project_id, problem == "" && get_mapped());
         } catch (Error e) {
             say("Couldn't bring it here: %s".printf(e.message));
         }

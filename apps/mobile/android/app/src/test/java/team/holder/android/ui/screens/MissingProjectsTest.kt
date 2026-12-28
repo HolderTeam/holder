@@ -14,8 +14,15 @@ class MissingProjectsTest {
     fun `a project waiting for its cards is left to its own row`() {
         val removed = missing(MissingProjectReason.REMOVED_HERE, canBeOpened = true)
         assertEquals(listOf(removed), notInTheList(listOf(missing(MissingProjectReason.NOT_FETCHED), removed)))
-        assertEquals("1 project isn't on this device", missingProjectsLabel(1))
-        assertEquals("2 projects aren't on this device", missingProjectsLabel(2))
+    }
+
+    @Test
+    fun `the project list doesn't mention projects deleted here`() {
+        val removed = missing(MissingProjectReason.REMOVED_HERE, canBeOpened = true)
+        val elsewhere = missing(MissingProjectReason.NEVER_SYNCED)
+        assertEquals(null, missingProjectsLabel(listOf(removed, missing(MissingProjectReason.NOT_FETCHED))))
+        assertEquals("1 project isn't on this device", missingProjectsLabel(listOf(removed, elsewhere)))
+        assertEquals("2 projects aren't on this device", missingProjectsLabel(listOf(elsewhere, missing(MissingProjectReason.CANNOT_OPEN))))
     }
 
     @Test

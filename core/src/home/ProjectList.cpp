@@ -5,6 +5,7 @@
 #include "index/FtsIndexer.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
+#include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
@@ -40,6 +41,8 @@ using nlohmann::json;
 constexpr const char* kKeyField = "key:";
 // In what was seen: the project's cards haven't been here yet.
 constexpr const char* kWaiting = "waiting";
+// In what was seen, once it is taken off this device: the folder it leaves behind.
+constexpr const char* kLastFolder = "last_folder";
 
 bool waits_for_first_sync(const Project& project) {
   return fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
@@ -107,10 +110,12 @@ class ProjectList {
     return changes_;
   }
 
-  void forget_waiting(const std::string& id) {
+  void is_removed(const Project& project) {
     read_seen();
-    const auto entry = seen_.find(id);
-    if (entry == seen_.end() || !entry->is_object() || entry->erase(kWaiting) == 0) return;
+    auto& entry = seen_[project.project_id];
+    if (!entry.is_object()) entry = {{"name", project.name}};
+    entry.erase(kWaiting);
+    entry[kLastFolder] = project.root_path;
     write_seen();
   }
 
@@ -293,35 +298,95 @@ class ProjectList {
   // Where the project was already waiting, before it was interrupted or the database was lost.
   std::optional<fs::path> waiting_folder(const std::string& id) {
     const auto projects = repo_.list();
-    for (const auto& entry : fs::directory_iterator(fs::path(home_.root_path).parent_path())) {
-      if (entry.is_symlink() || !entry.is_directory() ||
-          holder::project::pending_recovery_id(entry.path()) != id)
-        continue;
+    for (const auto& folder : beside_home(id)) {
+      if (holder::project::pending_recovery_id(folder) != id) continue;
       const bool in_use = std::ranges::any_of(projects, [&](const Project& project) {
         std::error_code ignored;
-        return fs::equivalent(project.root_path, entry.path(), ignored);
+        return fs::equivalent(project.root_path, folder, ignored);
       });
-      if (!in_use) return entry.path();
+      if (!in_use) return folder;
     }
     return std::nullopt;
   }
 
+  // Every folder where this device keeps its projects, the one this project had last coming first.
+  std::vector<fs::path> beside_home(const std::string& id) const {
+    std::vector<fs::path> out;
+    for (const auto& entry : fs::directory_iterator(fs::path(home_.root_path).parent_path()))
+      if (!entry.is_symlink() && entry.is_directory()) out.push_back(entry.path());
+    std::ranges::sort(out);
+    if (const auto last = last_folder(id)) out.insert(out.begin(), *last);
+    return out;
+  }
+
+  std::optional<fs::path> last_folder(const std::string& id) const {
+    const auto folder = text(seen_.value(id, json::object()), kLastFolder);
+    if (!folder || !fs::is_directory(*folder)) return std::nullopt;
+    return fs::path(*folder);
+  }
+
+  struct Kept {
+    std::optional<Project> project;
+    bool locked = false; // There is one, but its key has gone from this device.
+  };
+
   // The folder a project had here still holds it: cards that never reached a server are only there.
-  static std::optional<Project> kept_project(const Project& listed, const KeptFolders& folders) {
-    for (const auto& folder : folders(listed.project_id)) {
-      try {
-        if (!holder::project::has_project_manifest(folder)) continue;
-        auto kept = holder::project::read_project_manifest(folder);
-        if (kept.project_id != listed.project_id || kept.privacy_mode != listed.privacy_mode ||
-            kept.project_key_id != listed.project_key_id)
-          continue;
-        kept.root_path = folder.string();
-        return kept;
-      } catch (const std::exception& error) {
-        spdlog::warn("Can't use the folder project {} had: {}", listed.project_id, error.what());
-      }
+  // It can have left several, when it was opened from a file after it was taken off. The one it had
+  // last has the newest cards; for a project taken off before that was noted, the latest change
+  // decides.
+  Kept kept_project(const Project& listed, const KeptFolders& elsewhere) const {
+    Kept out;
+    const auto last = last_folder(listed.project_id);
+    if (last) out.project = kept_in(*last, listed, out.locked);
+    if (out.project || out.locked) return out;
+    auto folders = beside_home(listed.project_id);
+    std::ranges::move(elsewhere(listed.project_id), std::back_inserter(folders));
+    std::optional<long long> newest;
+    for (const auto& folder : folders) {
+      auto kept = kept_in(folder, listed, out.locked);
+      if (!kept) continue;
+      const auto changed = last_change(folder);
+      if (newest && changed <= *newest) continue;
+      newest = changed;
+      out.project = std::move(kept);
+    }
+    return out;
+  }
+
+  static std::optional<Project> kept_in(
+      const fs::path& folder,
+      const Project& listed,
+      bool& locked
+  ) {
+    // Looked at before anything is decrypted, as most folders are other projects.
+    if (!holder::project::has_project_manifest(folder) ||
+        !holder::project::may_be_project(folder, listed.project_id))
+      return std::nullopt;
+    try {
+      auto kept = holder::project::read_project_manifest(folder);
+      if (kept.project_id != listed.project_id || kept.privacy_mode != listed.privacy_mode ||
+          kept.project_key_id != listed.project_key_id)
+        return std::nullopt;
+      kept.root_path = folder.string();
+      return kept;
+    } catch (const holder::privacy::PrivacyError& error) {
+      if (error.code() == holder::privacy::PrivacyErrorCode::KeyMaterialMissing) locked = true;
+      spdlog::warn("Can't use the folder project {} had: {}", listed.project_id, error.what());
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't use the folder project {} had: {}", listed.project_id, error.what());
     }
     return std::nullopt;
+  }
+
+  static long long last_change(const fs::path& folder) {
+    try {
+      holder::git::GitRepo repo;
+      repo.open_or_init(folder);
+      const auto history = repo.history_all(1, std::nullopt);
+      return history.commits.empty() ? 0 : history.commits.front().committed_at;
+    } catch (const std::exception&) {
+      return 0;
+    }
   }
 
   Project reopen(holder::index::FtsIndexer* fts, const Project& listed, Project project) {
@@ -350,8 +415,13 @@ class ProjectList {
     if (removed) out.reason = MissingReason::RemovedHere;
     try {
       const auto listed = described(id, record);
-      out.can_be_opened = listed.git_remote_url ||
-                          (removed && kept_project(listed, folders).has_value());
+      if (listed.git_remote_url) {
+        out.can_be_opened = true;
+      } else if (removed) {
+        // Opening it takes the key from Home first.
+        const auto kept = kept_project(listed, folders);
+        out.can_be_opened = kept.project || kept.locked;
+      }
       if (!removed && !listed.git_remote_url) out.reason = MissingReason::NeverSynced;
     } catch (const std::exception& error) {
       out.error = error.what();
@@ -404,7 +474,13 @@ class ProjectList {
     }
     // Reading the folder needs the key, which the keyring may have lost since.
     store_key(listed, record->body);
-    if (auto kept = kept_project(listed, folders)) return reopen(fts, listed, std::move(*kept));
+    // The folder it had last may never have had its first sync, and be newer than another.
+    const auto last = last_folder(id);
+    const bool last_waits = last && holder::project::pending_recovery_id(*last) == id &&
+                            !holder::project::has_project_manifest(*last);
+    if (!last_waits || !listed.git_remote_url)
+      if (auto kept = kept_project(listed, folders).project)
+        return reopen(fts, listed, std::move(*kept));
     if (!listed.git_remote_url)
       throw holder::model::ConflictError(
           "this project has never synced, so only the device that has it can sync it"
@@ -466,9 +542,12 @@ std::unique_lock<std::mutex> project_is_removed(
 ) {
   std::unique_lock lock(one_at_a_time());
   try {
-    const auto home = listed_home(holder::project::ProjectRepo(db).list());
+    const auto projects = holder::project::ProjectRepo(db).list();
+    const auto home = listed_home(projects);
+    const auto project = std::ranges::find(projects, project_id, &Project::project_id);
     holder::git::RealGitOps unused;
-    if (home) ProjectList(db, unused, *home, 0).forget_waiting(project_id);
+    if (home && project != projects.end() && project_id != home->project_id)
+      ProjectList(db, unused, *home, 0).is_removed(*project);
   } catch (const std::exception& error) {
     spdlog::warn("Can't note that project {} was removed: {}", project_id, error.what());
   }

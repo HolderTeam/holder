@@ -132,8 +132,6 @@ fun ProjectListScreen(
     var recentTitles by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
     var missing by remember { mutableStateOf<List<MissingProject>>(emptyList()) }
     var showMissing by rememberSaveable { mutableStateOf(false) }
-    var bringingBack by remember { mutableStateOf(false) }
-    var missingProblem by remember { mutableStateOf<String?>(null) }
     // "What is a Project?" starts open the first few times, then folds down to a link.
     val help = rememberHelpState("project")
     var nowSeconds by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
@@ -160,7 +158,7 @@ fun ProjectListScreen(
         runCatching { withContext(Dispatchers.IO) { HolderNative.listProjectActivity() } }
             .onSuccess { activityByProject = it }
         runCatching { withContext(Dispatchers.IO) { HolderNative.listMissingProjects() } }
-            .onSuccess { missing = notInTheList(it) }
+            .onSuccess { missing = it }
         (state as? LoadState.Success)?.value?.let { projects ->
             runCatching { withContext(Dispatchers.IO) { projectRecentTitles(projects) } }
                 .onSuccess { recentTitles = it }
@@ -403,8 +401,8 @@ fun ProjectListScreen(
                                 }
                                 item(key = "project-help") {
                                     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                        if (missing.isNotEmpty()) {
-                                            TextButton(onClick = { showMissing = true }) { Text(missingProjectsLabel(missing.size)) }
+                                        missingProjectsLabel(missing)?.let { label ->
+                                            TextButton(onClick = { showMissing = true }) { Text(label) }
                                         }
                                         HelpBox(help, "What is a Project?", PROJECT_HELP)
                                         TextButton(onClick = onRecoverProjectClick) {
@@ -426,33 +424,7 @@ fun ProjectListScreen(
     }
 
     if (showMissing) {
-        MissingProjectsDialog(
-            missing = missing,
-            busy = bringingBack,
-            problem = missingProblem,
-            onBringBack = { project ->
-                if (!bringingBack) {
-                    bringingBack = true
-                    missingProblem = null
-                    scope.launch {
-                        runCatching { withContext(Dispatchers.IO) { HolderNative.openMissingProject(project.projectId) } }
-                            .onSuccess { opened ->
-                                // Its row says so if its cards can't be fetched yet.
-                                val blocked = syncNow(listOf(opened), localNetwork)
-                                refresh()
-                                if (missing.isEmpty()) showMissing = false
-                                blocked?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
-                            }
-                            .onFailure { missingProblem = "Couldn't bring it back: ${it.message}" }
-                        bringingBack = false
-                    }
-                }
-            },
-            onDismiss = {
-                showMissing = false
-                missingProblem = null
-            },
-        )
+        MissingProjects(onChanged = { refresh() }, onDismiss = { showMissing = false })
     }
 
     if (showCreateDialog) {

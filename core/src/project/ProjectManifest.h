@@ -23,6 +23,8 @@ inline constexpr const char* kPendingRecoveryPath = ".git/holder-recovery-pendin
 // nothing: a project opened from a file, which nothing else on this device knows about.
 void mark_pending_recovery(const std::filesystem::path& root_path, const std::string& project_id);
 std::string pending_recovery_id(const std::filesystem::path& root_path);
+// False when what a folder says in the clear names another project.
+bool may_be_project(const std::filesystem::path& root_path, const std::string& project_id);
 
 // The bootstrap is deliberately clear text and contains only what is needed to
 // identify and, when necessary, decrypt a project after the local index is lost.

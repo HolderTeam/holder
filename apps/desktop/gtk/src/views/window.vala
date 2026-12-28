@@ -2491,8 +2491,9 @@ public class MainWindow : Adw.ApplicationWindow {
         var missing_api = api as IMissingProjectsApi;
         if (api == null || missing_api == null) return;
         var dialog = new MissingProjectsDialog((!) api, (!) missing_api);
-        dialog.project_arrived.connect((project_id) => {
-            controller.reload_everything_with_selection.begin(project_id, null);
+        dialog.project_arrived.connect((project_id, show) => {
+            if (show) controller.reload_everything_with_selection.begin(project_id, null);
+            else refresh_project_list.begin();
             refresh_missing_projects.begin();
         });
         dialog.refresh.begin();

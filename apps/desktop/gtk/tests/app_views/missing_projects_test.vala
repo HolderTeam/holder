@@ -41,11 +41,16 @@ private class MissingProjectsFixture : Object {
     public FakeMissingProjectsApi api = new FakeMissingProjectsApi();
     public HolderLinux.MissingProjectsDialog dialog;
     public Gee.ArrayList<string> arrived = new Gee.ArrayList<string>();
+    public Gee.ArrayList<string> shown = new Gee.ArrayList<string>();
     private Adw.Window window = new Adw.Window();
 
     public void open() {
         dialog = new HolderLinux.MissingProjectsDialog(api, api, 1);
-        dialog.project_arrived.connect((project_id) => { arrived.add(project_id); });
+        dialog.project_arrived.connect((project_id, show) => {
+            arrived.add(project_id);
+            if (show) shown.add(project_id);
+        });
+        window.set_default_size(900, 700);
         window.present();
         dialog.present(window);
         dialog.refresh.begin();
@@ -91,11 +96,23 @@ private void test_a_project_without_its_cards_is_synced() {
     assert(wait_for_condition(() => f.arrived.size == 1));
     assert(f.api.opened.is_empty);
     assert(f.api.last_git_project_id == "p8");
+    assert(f.shown.size == 1);
 
     assert(wait_for_condition(() => !f.shows("Recipes")));
     av_button_with_label(f.dialog, "Bring Back").clicked();
     assert(wait_for_condition(() => f.arrived.size == 2));
     assert(f.api.last_git_project_id == "p7");
+    f.close();
+}
+
+private void test_a_project_whose_cards_cannot_be_fetched_is_not_opened() {
+    var f = new MissingProjectsFixture();
+    f.api.missing.add(new HolderLinux.MissingProject("p8", "Recipes", "not_fetched", false, "no route to host"));
+    f.api.fail_sync_project_git = true;
+    f.open();
+    av_button_with_label(f.dialog, "Sync Now").clicked();
+    assert(wait_for_condition(() => f.arrived.size == 1));
+    assert(f.shown.is_empty);
     f.close();
 }
 
@@ -155,6 +172,8 @@ internal void register_missing_projects_tests() {
     av_add_test("/app_views/missing_projects/bring_back", test_a_project_taken_off_this_device_can_be_brought_back);
     av_add_test("/app_views/missing_projects/sync", test_a_project_without_its_cards_is_synced);
     av_add_test("/app_views/missing_projects/failures", test_what_went_wrong_is_said);
+    av_add_test("/app_views/missing_projects/not_fetched",
+                test_a_project_whose_cards_cannot_be_fetched_is_not_opened);
     av_add_test("/app_views/missing_projects/reasons", test_each_reason_says_what_to_do);
 }
 

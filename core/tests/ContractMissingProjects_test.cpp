@@ -1,6 +1,7 @@
 // The projects Home lists that aren't on this device: why, and bringing one back.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -11,6 +12,8 @@
 #include "git/GitOps.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
+#include "privacy/PlatformKeyring.h"
+#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
@@ -18,10 +21,14 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -131,6 +138,110 @@ TEST_CASE(
       contract::open_missing_project(host.context, garden.project_id),
       contract::Conflict
   );
+}
+
+TEST_CASE("The folder a project had last is brought back", "[contract][projects][project-list]") {
+  Host host;
+  const auto add_card = [&](const std::string& project_id, const std::string& title) {
+    contract::NewCard card;
+    card.title = title;
+    contract::create_card(host.context, project_id, card);
+  };
+  const bool has_registry = GENERATE(true, false);
+  if (!has_registry) host.context.registry_path.clear();
+  const auto garden = host.make("Garden", (host.dir / "nowhere.git").string());
+  add_card(garden.project_id, "First folder");
+  const auto token =
+      contract::export_project_recovery_token(host.context, garden.project_id, {.pin = "123456"});
+  contract::delete_project(host.context, garden.project_id);
+
+  // Opened from its file, it gets another folder.
+  contract::import_recovery_token_global(
+      host.context,
+      {.pin = "123456", .recovery_token = token.recovery_token}
+  );
+  const auto second = contract::get_project(host.context, garden.project_id);
+  REQUIRE_FALSE(fs::equivalent(second.root_path, garden.root_path));
+  // As once it had synced: this one is whole too.
+  if (GENERATE(true, false)) {
+    fs::remove(fs::path(second.root_path) / holder::project::kPendingRecoveryPath);
+    holder::project::write_project_manifest(
+        host.git,
+        *holder::project::ProjectRepo(host.db).get(garden.project_id)
+    );
+    host.git.commit("Restore encrypted project metadata");
+  }
+  add_card(garden.project_id, "Newest");
+  contract::delete_project(host.context, garden.project_id);
+
+  const auto back = contract::open_missing_project(host.context, garden.project_id);
+  CHECK(fs::equivalent(back.root_path, second.root_path));
+  CHECK(host.titles(garden.project_id) == std::vector<std::string>{"Newest"});
+}
+
+TEST_CASE("A phone finds the folder a project had", "[contract][projects][project-list]") {
+  const auto dir = holder::test::make_temp_dir();
+  holder::test::EnvGuard keys{"HOLDER_TEST_KEYSTORE_DIR", (dir / "keys").string()};
+  fs::create_directories(dir / "keys");
+  std::ifstream schema(SCHEMA_SQL_PATH);
+  const std::string sql{std::istreambuf_iterator<char>(schema), std::istreambuf_iterator<char>()};
+  // As Android opens it, without a registry.
+  const std::unique_ptr<holder_context, void (*)(holder_context*)> context(
+      contract::context_open((dir / "phone").string(), sql),
+      [](holder_context* open) {
+        contract::context_destroy(open);
+      }
+  );
+  REQUIRE(context->registry_path.empty());
+  contract::ensure_home_project(*context);
+  contract::NewProject request;
+  request.name = "Garden";
+  const bool synced = GENERATE(true, false);
+  if (synced) request.git_remote_url = (dir / "nowhere.git").string();
+  const auto garden = contract::create_project(*context, request);
+  contract::NewCard card;
+  card.title = "Tomatoes";
+  const auto written = contract::create_card(*context, garden.project_id, card);
+  contract::delete_project(*context, garden.project_id);
+
+  // Its key may have gone since; Home has it.
+  if (!synced)
+    holder::privacy::platform_keyring_remove_secret(
+        {holder::privacy::PlatformKeyringSecretKind::ProjectKey,
+         "org.holder.ProjectKey",
+         *garden.project_key_id,
+         garden.project_id}
+    );
+  const auto missing = contract::list_missing_projects(*context);
+  REQUIRE(missing.size() == 1);
+  CHECK(missing[0].reason == Reason::RemovedHere);
+  CHECK(missing[0].can_be_opened);
+  const auto back = contract::open_missing_project(*context, garden.project_id);
+  CHECK(fs::equivalent(back.root_path, garden.root_path));
+  CHECK(contract::get_card(*context, garden.project_id, written.card_id).title == "Tomatoes");
+}
+
+TEST_CASE(
+    "Without a note of the last folder, the latest change decides",
+    "[contract][projects][project-list]"
+) {
+  Host host;
+  const auto garden = host.make("Garden");
+  contract::delete_project(host.context, garden.project_id);
+  // A copy that went on being used, and a note from before folders were noted.
+  const auto copy = host.dir / "projects" / "garden-2";
+  fs::copy(garden.root_path, copy, fs::copy_options::recursive);
+  holder::git::GitRepo repo;
+  repo.open_or_init(copy);
+  repo.write_file("later.txt", "later");
+  repo.stage_path("later.txt");
+  std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+  repo.commit("Later");
+  const auto note = fs::path(host.home().root_path) / holder::home::kSeenProjectsPath;
+  std::ofstream(note) << nlohmann::json({{garden.project_id, {{"name", "Garden"}}}});
+
+  const auto back = contract::open_missing_project(host.context, garden.project_id);
+  CHECK(fs::equivalent(back.root_path, copy));
 }
 
 TEST_CASE(

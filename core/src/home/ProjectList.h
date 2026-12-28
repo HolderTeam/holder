@@ -72,7 +72,7 @@ struct MissingProject {
   std::optional<std::string> error; // What went wrong the last time, when something did.
 };
 
-// The folders a project had here before it was taken off this device.
+// Folders outside the usual place that a project had before it was taken off this device.
 using KeptFolders =
     std::function<std::vector<std::filesystem::path>(const std::string& project_id)>;
 
