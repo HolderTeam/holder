@@ -1985,11 +1985,12 @@ object HolderNative {
 
     /** The device-setup path: recovers a project from just a PIN and a recovery token, creating
      * it first if this device has never seen it before, and pulling its remote if the token
-     * includes one. */
+     * includes one. On the background lane, as saves mustn't wait for the download. */
     fun importRecoveryTokenGlobal(pin: String, recoveryToken: String): RecoveryTokenImportGlobalResult {
-        val result = saveLane.call {
+        val result = backgroundLane.call {
             Recovery.importRecoveryTokenGlobal(it, RecoveryTokenImportRequest(pin = pin, recoveryToken = recoveryToken))
         }
+        onLocalChange?.invoke() // It can commit the project's settings, which should sync too.
         return RecoveryTokenImportGlobalResult(
             projectId = result.projectId,
             projectCreated = result.projectCreated,
