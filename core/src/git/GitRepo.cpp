@@ -5,6 +5,7 @@
 #include "git/CommitAuthor.h"
 #include "git/GitHubHostTrust.h"
 #include "git/GitLocks.h"
+#include "git/GitSocketStream.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "model/GitLockedError.h"
 
@@ -693,6 +694,8 @@ static std::vector<ChangedPath> diff_changed_paths(
 namespace {
 
 void apply_stall_limit(std::chrono::milliseconds limit) {
+  // Instead of libgit2's own limit, which would keep waking SSH there without ending its wait.
+  if (git_sockets_need_limit()) return limit_git_sockets(limit);
   if (git_libgit2_opts(GIT_OPT_SET_SERVER_TIMEOUT, static_cast<int>(limit.count())) != 0)
     throw std::runtime_error("cannot limit how long Git waits for a server"); // LCOV_EXCL_LINE
 }

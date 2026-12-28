@@ -11,7 +11,6 @@
 #include "git/GitRepo.h"
 
 #include <arpa/inet.h>
-#include <git2.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -73,12 +72,7 @@ TEST_CASE("Git gives up on a server that never answers", "[git][network]") {
   std::string scheme = "http";
   SECTION("over HTTP") {}
   SECTION("in the TLS handshake") { scheme = "https"; }
-  int major = 0, minor = 0, revision = 0;
-  git_libgit2_version(&major, &minor, &revision);
-  // Older ones wait without end over SSH.
-  if (std::tuple(major, minor, revision) >= std::tuple(1, 9, 3)) {
-    SECTION("over SSH") { scheme = "ssh"; }
-  }
+  SECTION("over SSH") { scheme = "ssh"; }
   const auto url = server->url(scheme);
   repo.set_remote("origin", url);
 
