@@ -1,5 +1,7 @@
 #include "api/support/VerifiedDownload.h"
 
+#include "platform/CurlCertificates.h"
+
 #include <curl/curl.h>
 #include <sodium.h>
 
@@ -56,6 +58,7 @@ void download_file(
   if (!curl || !transfer.output) throw std::runtime_error("Could not open model download");
   curl_easy_setopt(curl.get(), CURLOPT_URL, url);
   curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
+  holder::platform::use_certificate_file(curl.get());
   curl_easy_setopt(curl.get(), CURLOPT_REDIR_PROTOCOLS_STR, "https");
   curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 1L);
   curl_easy_setopt(curl.get(), CURLOPT_MAXREDIRS, 3L);

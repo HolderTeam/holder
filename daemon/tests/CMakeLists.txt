@@ -56,6 +56,7 @@ add_executable(holder_daemon_tests
   LockFile_test.cpp
   ServerInfo_test.cpp
   Signal_test.cpp
+  CertificateFile_test.cpp
   SerialExecutor_test.cpp
   ConcurrencyProfilePolicy_test.cpp
   ExecutorGitOps_test.cpp
@@ -171,6 +172,7 @@ add_executable(holder_daemon_tests
   ../src/platform/ServerInfo.cpp
   ../src/platform/Signal.cpp
   ../src/platform/ThreadPriority.cpp
+  ../src/platform/CertificateFile.cpp
   ../src/core/SerialExecutor.cpp
   ../src/core/ConcurrencyProfilePolicy.cpp
   ../src/ai/AiNudgeRepo.cpp

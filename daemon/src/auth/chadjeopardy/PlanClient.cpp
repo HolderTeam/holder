@@ -1,6 +1,7 @@
 #include "auth/chadjeopardy/PlanClient.h"
 
 #include "ai/LookupBatch.h"
+#include "platform/CurlCertificates.h"
 
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
@@ -86,6 +87,7 @@ long https_request(
   Transfer transfer{handle.get(), receive, stopping, progress};
   curl_easy_setopt(handle.get(), CURLOPT_URL, url.c_str());
   curl_easy_setopt(handle.get(), CURLOPT_PROTOCOLS_STR, "https");
+  holder::platform::use_certificate_file(handle.get());
   curl_easy_setopt(handle.get(), CURLOPT_FOLLOWLOCATION, 0L);
   curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYPEER, 1L);
   curl_easy_setopt(handle.get(), CURLOPT_SSL_VERIFYHOST, 2L);

@@ -27,6 +27,7 @@
 #include "llm/LocalModelRunner.h"
 #include "llm/LocalRunnerClient.h"
 #include "llm/RunnerRegistry.h"
+#include "platform/CertificateFile.h"
 #include "platform/DatabaseRecovery.h"
 #include "platform/Db.h"
 #include "platform/DeviceConfigStore.h"
@@ -172,6 +173,8 @@ int run_daemon(int argc, char* argv[]) {
       return 0;
     }
   }
+
+  holder::platform::use_system_certificate_file();
 
   auto paths = holder::core::Paths::resolve("holder");
   paths.ensure_dirs();

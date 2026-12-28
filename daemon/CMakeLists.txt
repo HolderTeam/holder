@@ -453,6 +453,7 @@ add_executable(holderd
   src/platform/ServerInfo.cpp
   src/platform/Signal.cpp
   src/platform/ThreadPriority.cpp
+  src/platform/CertificateFile.cpp
   src/core/SerialExecutor.cpp
   src/core/ConcurrencyProfilePolicy.cpp
   src/ai/AiNudgeRepo.cpp
