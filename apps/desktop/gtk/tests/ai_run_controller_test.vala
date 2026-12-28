@@ -435,11 +435,22 @@ private void test_a_stored_reply_can_be_copied_to_a_card() {
     // A reply with a title of its own keeps it.
     assert(ctx.copied[1] == "The blue sky|# The **blue** sky\n\nScattering.|m3|phi4 · Local");
 
+    // Only the marks around bold, italic and code go, not every "*".
+    string[] titles = {"2 * 3 = 6", "2 * 3 = 6", "***All* of it** and `a*b*c`", "All of it and a*b*c",
+                       "*One* * **two**", "One * two", "5* hotels", "5* hotels"};
+    for (int i = 0; i < titles.length; i += 2) {
+        controller.copy_to_card.begin(new HolderLinux.AiTranscriptMessage(
+            HolderLinux.AiMessageKind.REPLY, "phi4", "# " + titles[i] + "\n\nMore", "m9", "Question"
+        ));
+        assert(ctx.copied[ctx.copied.size - 1].has_prefix(titles[i + 1] + "|"));
+    }
+    ctx.copied.clear();
+
     bool refused = false;
     controller.error_reported.connect((title, details) => { refused = title == "Cannot copy to a card"; });
     ctx.project = new HolderLinux.Project("p2", "Other", "", "plain", 1, 1);
     controller.copy_to_card.begin(messages[1]);
-    assert(refused && ctx.copied.size == 2);
+    assert(refused && ctx.copied.size == 0);
 }
 
 private void test_a_finished_run_says_why_its_reply_was_cut_short() {

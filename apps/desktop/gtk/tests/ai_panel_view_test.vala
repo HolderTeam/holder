@@ -443,6 +443,48 @@ private void test_shell_examples_are_not_card_links() {
     }
 }
 
+private void test_copy_buttons_share_a_tab_stop() {
+    var panel = new HolderLinux.AiPanel();
+    var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
+    window.present();
+    var transcript = new HolderLinux.AiTranscript();
+    var answer = "Answer" + string.nfill(60, '\n') + "End"; // Too long for two buttons to be on screen.
+    foreach (var id in new string[] { "m1", "m2", "m3" }) {
+        transcript.add(HolderLinux.AiMessageKind.REPLY, "gpt", answer, id, "Question");
+    }
+    panel.show_transcript(transcript);
+    panel.show_transcript(transcript); // The buttons of the first are gone.
+    var view = (HolderLinux.AiConversationTextView) panel_output_view(panel);
+    assert(wait_for_condition(() => view.get_mapped()));
+    settle();
+    var copied = "";
+    panel.copy_to_card_requested.connect((reply) => { copied += reply.message_id + " "; });
+
+    assert(view.grab_focus());
+    assert(view.child_focus(Gtk.DirectionType.TAB_FORWARD));
+    uint[] keys = { Gdk.Key.Down, Gdk.Key.Up, Gdk.Key.Up, Gdk.Key.Up, Gdk.Key.Down, 0 };
+    foreach (var key in keys) {
+        var button = (Gtk.Button) window.get_focus();
+        button.clicked();
+        assert(wait_for_condition(() => { // It has scrolled into view.
+            Graphene.Rect at;
+            return button.compute_bounds(view, out at) && at.origin.y >= 0 &&
+                at.origin.y + at.size.height <= view.get_height();
+        }));
+        assert(view.move_between_actions(key) == (key != 0));
+    }
+    assert(copied == "m3 m3 m2 m1 m1 m2 ");
+    assert(!view.child_focus(Gtk.DirectionType.TAB_FORWARD)); // On to what follows the conversation.
+    assert(view.child_focus(Gtk.DirectionType.TAB_BACKWARD));
+    assert(window.get_focus() == view);
+    assert(!view.move_between_actions(Gdk.Key.Up)); // The text cursor's again.
+    assert(!view.child_focus(Gtk.DirectionType.TAB_BACKWARD));
+
+    // The dot before each button isn't part of the text, so it isn't copied.
+    assert(output_text(panel).has_prefix("gpt\nAnswer"));
+    window.destroy();
+}
+
 private void test_prompts_have_a_bubble() {
     var panel = new HolderLinux.AiPanel();
     var window = new Gtk.Window() { default_width = 400, default_height = 600, child = panel.widget };
@@ -1772,6 +1814,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/card-links", test_only_complete_reply_links_request_cards);
     Test.add_func("/holder/ai-panel/code-links", test_shell_examples_are_not_card_links);
     Test.add_func("/holder/ai-panel/markdown-replies", test_replies_are_highlighted_like_cards);
+    Test.add_func("/holder/ai-panel/copy-tab-stop", test_copy_buttons_share_a_tab_stop);
     Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
     Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);
     Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);

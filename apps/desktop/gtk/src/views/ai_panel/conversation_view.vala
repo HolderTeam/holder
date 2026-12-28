@@ -13,6 +13,8 @@ internal class AiConversationTextView : GtkSource.View {
     public Gtk.TextTag card_link { get; private set; }
     public signal void card_requested(string reference);
     private InternalLinkController links = new InternalLinkController();
+    private Gee.ArrayList<Gtk.Button> actions = new Gee.ArrayList<Gtk.Button>();
+    private Gee.ArrayList<Gtk.TextChildAnchor> places = new Gee.ArrayList<Gtk.TextChildAnchor>();
 
     public AiConversationTextView(GtkSource.Buffer conversation) {
         Object(buffer: conversation);
@@ -36,11 +38,60 @@ internal class AiConversationTextView : GtkSource.View {
         add_controller(click);
         var keys = new Gtk.EventControllerKey();
         keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
-        keys.key_pressed.connect((key, code, state) => open_with_key(key, state));
+        keys.key_pressed.connect((key, code, state) => open_with_key(key, state) || move_between_actions(key));
         add_controller(keys);
         set_editable(false);
         set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
         set_vexpand(true);
+    }
+
+    internal void add_action(Gtk.Button action, Gtk.TextChildAnchor place) {
+        actions.add(action);
+        places.add(place);
+    }
+
+    internal void forget_actions() {
+        actions.clear();
+        places.clear();
+    }
+
+    // The replies' buttons share one Tab stop, or a long conversation would put dozens of them before
+    // the message box. Tab goes to the newest, and the Up and Down keys move between them.
+    public override bool focus(Gtk.DirectionType direction) {
+        var on_action = focused_action() >= 0;
+        if (direction == Gtk.DirectionType.TAB_FORWARD) {
+            if (on_action) return false;
+            if (is_focus()) return actions.size > 0 && focus_action(actions.size - 1);
+        } else if (direction == Gtk.DirectionType.TAB_BACKWARD) {
+            if (on_action) return grab_focus();
+            if (is_focus()) return false;
+        }
+        return base.focus(direction);
+    }
+
+    // Without this, the keys would move the text cursor even while a button has the focus.
+    internal bool move_between_actions(uint key) {
+        var at = focused_action();
+        if (at < 0) return false;
+        if (key == Gdk.Key.Up || key == Gdk.Key.KP_Up) return focus_action(int.max(at - 1, 0));
+        if (key == Gdk.Key.Down || key == Gdk.Key.KP_Down) return focus_action(int.min(at + 1, actions.size - 1));
+        return false;
+    }
+
+    private int focused_action() {
+        for (int i = 0; i < actions.size; i++) {
+            if (actions[i].is_focus()) return i;
+        }
+        return -1;
+    }
+
+    private bool focus_action(int index) {
+        Gtk.TextIter at;
+        buffer.get_iter_at_child_anchor(out at, places[index]);
+        var mark = buffer.create_mark(null, at, true); // Unlike an iter, it can be scrolled to before it is laid out.
+        scroll_to_mark(mark, 0.2, false, 0, 0);
+        buffer.delete_mark(mark);
+        return actions[index].grab_focus();
     }
 
     internal bool open_at_point(double x, double y) {
@@ -136,11 +187,14 @@ internal class AiConversationView : Object {
     // Makes a button look like the grey text it sits in, with the size of holder-message-detail. The
     // text view puts a button's bottom edge on the baseline, so the margin lowers it to match.
     private const string INLINE_ACTION_CSS = """
-        button.holder-inline-action {
-            padding: 0; margin: 0 0 -0.35em 0; border: none; min-height: 0; min-width: 0; border-radius: 3px;
-            background: none; box-shadow: none; font-size: 0.85em; font-weight: normal; opacity: 0.8;
+        .holder-inline-action { margin: 0 0 -0.35em 0; }
+        .holder-inline-action label { font-size: 0.85em; font-weight: normal; }
+        .holder-inline-action > label { opacity: 0.8; }
+        .holder-inline-action button {
+            padding: 0; border: none; min-height: 0; min-width: 0; border-radius: 3px;
+            background: none; box-shadow: none; opacity: 0.8;
         }
-        button.holder-inline-action:hover, button.holder-inline-action:focus-visible {
+        .holder-inline-action button:hover, .holder-inline-action button:focus-visible {
             opacity: 1; text-decoration: underline;
         }
     """;
@@ -222,6 +276,7 @@ internal class AiConversationView : Object {
     }
 
     public void show(AiTranscript transcript) {
+        widget.forget_actions();
         shown.set_text("", -1);
         foreach (var message in transcript.messages) {
             append(message.kind, message.heading, message.text, message.message_id.length > 0 ? message : null);
@@ -230,16 +285,21 @@ internal class AiConversationView : Object {
 
     // Sits in the heading, so it takes no room of its own.
     private void add_copy_button(AiTranscriptMessage reply) {
-        insert_styled(" · ", widget.detail);
         Gtk.TextIter end;
         shown.get_end_iter(out end);
         var button = new Gtk.Button.with_label("Copy to card") {
             tooltip_text = "Make a new card from this reply"
         };
         button.add_css_class("flat");
-        button.add_css_class("holder-inline-action");
         button.clicked.connect(() => copy_to_card_requested(reply));
-        widget.add_child_at_anchor(button, shown.create_child_anchor(end));
+        // The dot is part of the widget, so it isn't copied with the text.
+        var action = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+        action.add_css_class("holder-inline-action");
+        action.append(new Gtk.Label(" · "));
+        action.append(button);
+        var place = shown.create_child_anchor(end);
+        widget.add_child_at_anchor(action, place);
+        widget.add_action(button, place);
     }
 
     private void insert_styled(string text, Gtk.TextTag style) {
