@@ -512,3 +512,37 @@ TEST_CASE("Card front matter keeps tags", "[frontmatter]") {
   CHECK(not_a_list.has_front_matter);
   CHECK(not_a_list.tags.empty());
 }
+
+TEST_CASE("Card front matter keeps every character", "[frontmatter]") {
+  // Noncharacters, which yaml-cpp replaces when it quotes a value, beside what else needs quoting.
+  for (const std::string text :
+       {">\xEF\xBF\xBE", // U+FFFE
+        "\xEF\xBF\xBF: \"a\" \\ b\n\xC3\xA9", // U+FFFF
+        "'\xEF\xB7\x90\xEF\xB7\xAF", // U+FDD0 and U+FDEF
+        "# \xF4\x8F\xBF\xBF", // U+10FFFF
+        "> \xF0\x9F\x98\x80 \xEF\xBF\xBD"}) { // An emoji and U+FFFD itself
+    INFO(text);
+    holder::model::Card card;
+    card.card_id = "card";
+    card.title = text;
+    holder::model::CardLink link;
+    link.to_card_id = "other";
+    link.kind = text;
+    link.label = text;
+    holder::model::Milestone milestone;
+    milestone.milestone_id = "milestone";
+    milestone.kind = text;
+    milestone.description = text;
+    const auto parsed = holder::core::parse_card_file(
+        holder::core::render_card_front_matter(card, {link}, {milestone}, {}) + "Body"
+    );
+    REQUIRE(parsed.has_front_matter);
+    CHECK(parsed.card.title == text);
+    REQUIRE(parsed.links.size() == 1);
+    CHECK(parsed.links[0].kind == text);
+    CHECK(parsed.links[0].label == text);
+    REQUIRE(parsed.milestones.size() == 1);
+    CHECK(parsed.milestones[0].kind == text);
+    CHECK(parsed.milestones[0].description == text);
+  }
+}

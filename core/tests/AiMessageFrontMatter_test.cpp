@@ -160,3 +160,21 @@ TEST_CASE("parse_ai_message_file falls back on yaml parse exception", "[ai_messa
   REQUIRE_FALSE(parsed.has_front_matter);
   REQUIRE(parsed.body == raw);
 }
+
+TEST_CASE("AI message front matter keeps every character", "[ai_message_front_matter]") {
+  const std::string text = ">\xEF\xBF\xBE \"a\""; // U+FFFE, which yaml-cpp alone replaces
+  holder::model::AiMessage message;
+  message.message_id = "message";
+  message.source = text;
+  message.provider = text;
+  message.model = text;
+  message.meta_json = text;
+  const auto parsed = holder::core::parse_ai_message_file(
+      holder::core::render_ai_message_front_matter(message, "project", {}) + "Body"
+  );
+  REQUIRE(parsed.has_front_matter);
+  CHECK(parsed.message.source == text);
+  CHECK(parsed.message.provider == text);
+  CHECK(parsed.message.model == text);
+  CHECK(parsed.message.meta_json == text);
+}

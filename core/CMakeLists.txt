@@ -257,6 +257,7 @@ set(HOLDER_CORE_SOURCES
   src/text/Stopwords.cpp
   src/text/Tokenize.cpp
   src/text/Unicode.cpp
+  src/text/YamlText.cpp
   src/platform/Migrations.cpp
   src/platform/Tx.cpp
   src/platform/UserWork.cpp
