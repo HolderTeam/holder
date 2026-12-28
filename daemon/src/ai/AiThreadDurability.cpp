@@ -5,7 +5,6 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
-#include "model/GitLockedError.h"
 #include "platform/Fs.h"
 #include "platform/ProjectFileRemoval.h"
 #include "project/ProjectRepo.h"
@@ -111,11 +110,11 @@ std::size_t backfill_ai_thread_manifests(holder::platform::Db& db) {
   holder::ai::AiThreadRepo threads(db);
   std::size_t written = 0;
   for (const auto& project : projects.list()) {
-    holder::git::RealGitOps git;
-    auto operation = git.lock_operation(project.root_path);
-    std::size_t changed = 0;
-    // The rest can wait for the next start: a locked project must not stop the daemon.
+    // The rest can wait for the next start: one bad project must not stop the daemon.
     try {
+      holder::git::RealGitOps git;
+      auto operation = git.lock_operation(project.root_path);
+      std::size_t changed = 0;
       for (const auto& thread : threads.list(project.project_id)) {
         const auto rel_path = holder::ai::ai_thread_manifest_rel_path(thread.thread_id);
         if (std::filesystem::is_regular_file(std::filesystem::path(project.root_path) / rel_path)) {
@@ -126,8 +125,12 @@ std::size_t backfill_ai_thread_manifests(holder::platform::Db& db) {
       }
       if (changed > 0) git.commit("Add durable AI thread metadata");
       written += changed;
-    } catch (const holder::model::GitLockedError& error) {
-      spdlog::warn("Skipping AI thread metadata for a locked project: {}", error.what());
+    } catch (const std::exception& error) {
+      spdlog::warn(
+          "Skipping AI thread metadata for project {}: {}",
+          project.project_id,
+          error.what()
+      );
     }
   }
   return written;

@@ -18,6 +18,10 @@
 #include <optional>
 #include <string>
 
+namespace holder::ai {
+class NudgeWording;
+}
+
 namespace holder::auth::chadjeopardy {
 class SessionManager;
 }
@@ -86,7 +90,8 @@ class Session {
       const mcp::Access* mcp_access = nullptr,
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
-      github::GitHubSharing* github_sharing = nullptr
+      github::GitHubSharing* github_sharing = nullptr,
+      holder::ai::NudgeWording* nudge_wording = nullptr
   );
   Session(
       PreparedRequest prepared,
@@ -102,7 +107,8 @@ class Session {
       const mcp::Access* mcp_access = nullptr,
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
-      github::GitHubSharing* github_sharing = nullptr
+      github::GitHubSharing* github_sharing = nullptr,
+      holder::ai::NudgeWording* nudge_wording = nullptr
   );
 
   void run();
@@ -138,6 +144,7 @@ class Session {
   TranslationPreviewJobs* translation_jobs_;
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
+  holder::ai::NudgeWording* nudge_wording_;
   Request req_;
   std::chrono::steady_clock::time_point request_started_;
   std::string path_;

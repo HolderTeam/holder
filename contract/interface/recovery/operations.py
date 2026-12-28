@@ -7,7 +7,7 @@ from fastapi import Body, Path, Query
 from authoring import Bytes, Contract, Field, Int32
 from authoring.routes import ErrorResponse
 
-from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from ..projects.models import Project, ProjectName
 from .errors import RecoveryTokenInvalid
@@ -83,7 +83,7 @@ def register(contract: Contract) -> None:
         """
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/export",
-                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted])
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
     def export_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenExportRequest, Body()],
     ) -> ProjectRecoveryTokenExportResult:
@@ -92,7 +92,7 @@ def register(contract: Contract) -> None:
 
         A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another
         device with access to that remote can add the project. A plain project without a remote is InvalidArgument, as
-        is an encrypted project with an empty PIN.
+        is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
         """
 
 

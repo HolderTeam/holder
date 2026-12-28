@@ -159,6 +159,7 @@ set(HOLDER_CORE_SOURCES
   src/api/History.cpp
   src/api/Trash.cpp
   src/api/Links.cpp
+  src/api/Identities.cpp
   src/api/Milestones.cpp
   src/api/Projects.cpp
   src/api/ProjectDevices.cpp
@@ -265,6 +266,7 @@ set(HOLDER_CORE_SOURCES
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
+  src/home/Home.cpp
   src/project/ProjectPaths.cpp
   src/project/ProjectManifest.cpp
   src/project/ProjectImport.cpp

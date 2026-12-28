@@ -348,6 +348,8 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         account_box.widget.set_visible(has_remote && github != null && on_github);
         if (project == null) {
             explanation.set_text("Select a project to see its contributors.");
+        } else if (!((!) project).can_be_shared) {
+            explanation.set_text(GitHubSharingText.HOME_IS_PRIVATE);
         } else if (!has_remote) {
             explanation.set_text(GitHubSharingText.NO_REMOTE);
         } else if (sharing != null) {
@@ -360,7 +362,8 @@ public class ContributorsToolView : Object, IToolShellAdapter {
         refresh_btn.set_sensitive(has_remote && github != null && !loading && !working);
         manage_box.set_visible(manages);
         // Someone it was shared with can't invite anybody.
-        share_btn.set_visible(sharing == null || !on_github || manages || ((!) sharing).access == "");
+        share_btn.set_visible((project == null || ((!) project).can_be_shared) &&
+                              (sharing == null || !on_github || manages || ((!) sharing).access == ""));
         if (!manages) {
             return;
         }

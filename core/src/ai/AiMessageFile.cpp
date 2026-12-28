@@ -37,6 +37,12 @@ std::string without_carriage_returns(std::string_view text) {
   return out;
 }
 
+// Where the same message is kept when it is in Trash, or when it no longer is.
+std::string other_place(const std::string& path) {
+  constexpr std::string_view kTrash = "trash/";
+  return path.starts_with(kTrash) ? path.substr(kTrash.size()) : std::string(kTrash) + path;
+}
+
 const std::string& key_id(const holder::model::Project& project) {
   if (!project.project_key_id || project.project_key_id->empty())
     throw std::runtime_error("encrypted project has no key for its AI messages");
@@ -73,6 +79,8 @@ std::size_t encrypt_plain_ai_messages(
   // when Holder was stopped before it committed. Everything is read, checked and encrypted before
   // anything is changed. A path with no bytes only has its file staged as it is, or its removal.
   std::map<std::string, std::optional<std::string>> changes;
+  // Encrypted copies of messages that were on their way to or from Trash when Holder stopped.
+  std::vector<std::string> moved;
   for (const auto* folder : kFolders) {
     holder::git::GitRepo::visit_head_files(
         root,
@@ -83,6 +91,15 @@ std::size_t encrypt_plain_ai_messages(
           const auto file = read_file(root / path);
           if (!file || is_encrypted(*file)) {
             changes[path] = std::nullopt;
+            if (!file) {
+              // Committing only the removal would leave the message in no commit.
+              const auto other = other_place(path);
+              const auto copy = read_file(root / other);
+              if (copy && is_encrypted(*copy)) {
+                holder::core::require_no_link_below(root, other);
+                moved.push_back(other);
+              }
+            }
             return;
           }
           // Git may have checked it out with other line endings, which nobody typed.
@@ -106,7 +123,9 @@ std::size_t encrypt_plain_ai_messages(
   if (changes.empty()) return 0;
 
   git.open_for_writing(root);
-  std::vector<std::string> paths;
+  auto paths = moved;
+  for (const auto& path : moved)
+    git.stage_path(path);
   for (const auto& [path, bytes] : changes) {
     if (bytes) git.write_file(path, *bytes);
     if (std::filesystem::exists(root / path)) {

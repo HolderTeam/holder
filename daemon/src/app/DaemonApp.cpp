@@ -302,6 +302,7 @@ int run_daemon(int argc, char* argv[]) {
   }
 
   holder::core::SignalHandler signals;
+  holder::core::survive_broken_pipes();
 
   holder::core::LockFile lock(paths.lock_path());
   if (!lock.try_acquire()) {

@@ -11,6 +11,8 @@ namespace holder::sync {
 // files that aren't cards:
 // - Project settings, resources, storage locations, AI threads and device records are combined
 //   field by field (see merge_records).
+// - Identities retain competing names as claims. A preference clash reports the other claim ID.
+//   Claims are indivisible, and withdrawing the same assertion on either device withdraws it.
 // - A file one device removed while the other edited it is kept, edited.
 // - A location or AI thread one device removed stays when the other device started using it;
 //   without it the project can't be indexed.

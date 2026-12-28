@@ -350,6 +350,9 @@ Use a checkpoint to close the gap between reading a snapshot and starting a
 watch. The watcher yields typed invalidations; fetch an entity when you need
 its current contents. A `deleted` flag means the entity disappeared from the
 daemon's observed database, while moving a card to Trash is an ordinary change.
+For people and claims, `EntityChange.entity` is `"identity"` or `"claim"`.
+Withdrawing a claim keeps its ID and sends a claim change with `deleted=False`.
+Refresh a displayed name if it uses that claim.
 
 ```python
 import asyncio

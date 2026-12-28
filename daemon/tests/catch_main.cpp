@@ -5,6 +5,8 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "platform/Signal.h"
+
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -117,6 +119,7 @@ int run_tests(int argc, char* argv[]) {
 #ifdef _WIN32
   suppress_windows_error_dialogs();
 #endif
+  holder::core::survive_broken_pipes(); // as holderd does
   const auto temp_root = isolate_temp_dir();
   ensure_test_keystore_env();
   ensure_test_xdg_env("XDG_DATA_HOME", "data");

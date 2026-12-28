@@ -55,9 +55,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
 
     public async ProjectRecoveryTokenExport export_project_recovery_token( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         string project_id,
-        string pin
+        string pin,
+        string purpose
     ) throws Error {
-        return yield ApiClientProjectsEndpoints.export_project_recovery_token(this, project_id, pin); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+        return yield ApiClientProjectsEndpoints.export_project_recovery_token(this, project_id, pin, purpose); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
     public async void import_project_recovery_token( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

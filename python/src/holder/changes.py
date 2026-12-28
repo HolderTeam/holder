@@ -7,7 +7,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self, get_args
 
 import httpx
 
@@ -22,11 +22,17 @@ if TYPE_CHECKING:
     from .client import Holder
 
 EntityKind = Literal[
-    "project", "card", "resource", "location", "thread", "message", "run"
+    "project",
+    "card",
+    "identity",
+    "claim",
+    "resource",
+    "location",
+    "thread",
+    "message",
+    "run",
 ]
-_KINDS = frozenset(
-    ("project", "card", "resource", "location", "thread", "message", "run")
-)
+_KINDS = frozenset(get_args(EntityKind))
 
 
 @dataclass(frozen=True)

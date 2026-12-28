@@ -1,6 +1,7 @@
 #include "api/AiNudges.h"
 
 #include "ai/NudgeService.h"
+#include "ai/NudgeWording.h"
 
 namespace holder::api {
 namespace {
@@ -29,13 +30,12 @@ AiNudge to_api(const holder::ai::Nudge& nudge) {
 
 AiNudgeListResponse get_ai_nudges(
     holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
     std::string project_id,
     std::optional<std::string> card_id
 ) {
   if (card_id.has_value() && card_id->empty()) card_id.reset();
   AiNudgeListResponse response{true, {}};
-  for (const auto& nudge : holder::ai::NudgeService(db, registry).list(project_id, card_id)) {
+  for (const auto& nudge : holder::ai::NudgeService(db).list(project_id, card_id)) {
     response.data.nudges.push_back(to_api(nudge));
   }
   return response;
@@ -43,29 +43,28 @@ AiNudgeListResponse get_ai_nudges(
 
 AiNudgeDismissResponse post_ai_nudges_nudge_id_dismiss(
     holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
     std::string nudge_id
 ) {
-  if (!holder::ai::NudgeService(db, registry).dismiss(nudge_id)) throw AiNudgeNotFound();
+  if (!holder::ai::NudgeService(db).dismiss(nudge_id)) throw AiNudgeNotFound();
   return {true, {std::move(nudge_id), true}};
 }
 
 AiNudgeEvaluateResponse post_ai_nudges_evaluate(
     holder::platform::Db& db,
-    holder::llm::RunnerRegistry* registry,
+    holder::ai::NudgeWording* wording,
     AiNudgeCandidate candidate
 ) {
-  const auto decision =
-      holder::ai::NudgeService(db, registry)
-          .evaluate_and_record({
-              .kind = candidate.kind,
-              .project_id = std::move(candidate.project_id),
-              .card_id = std::move(candidate.card_id).value_or(std::nullopt),
-              .created_at = candidate.created_at,
-              .basis_fingerprint = std::move(candidate.basis_fingerprint).value_or(std::nullopt),
-              .basis_commit = std::move(candidate.basis_commit).value_or(std::nullopt),
-              .facts = std::move(candidate.facts),
-          });
+  holder::ai::NudgeCandidateInput input{
+      .kind = candidate.kind,
+      .project_id = std::move(candidate.project_id),
+      .card_id = std::move(candidate.card_id).value_or(std::nullopt),
+      .created_at = candidate.created_at,
+      .basis_fingerprint = std::move(candidate.basis_fingerprint).value_or(std::nullopt),
+      .basis_commit = std::move(candidate.basis_commit).value_or(std::nullopt),
+      .facts = std::move(candidate.facts),
+  };
+  const auto decision = holder::ai::NudgeService(db).evaluate_and_record(input);
+  if (decision.wants_wording && wording != nullptr) wording->improve(std::move(input));
   return {
       true,
       {std::move(candidate.kind),

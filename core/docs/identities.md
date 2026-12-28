@@ -1,7 +1,7 @@
 # Project identities and claims
 
-A person can have several names. Renaming Amélie Strauss to A. Smith adds a
-`known_as` claim and changes the person's preferred claim ID in one save. Both
+A person can have several names. If Amélie Strauss now goes by A. Smith, add
+a `known_as` claim for A. Smith and then select it as the preferred name. Both
 spellings still find the same person. If "A. Smith" was a transcription error,
 a new claim can cite the mistake with `corrects`. Withdrawing the mistake
 removes it from name lookup while keeping it available for citation.
@@ -84,3 +84,82 @@ Project reconstruction indexes the claims first and then the people in the
 same transaction as the rest of the project. References to unavailable objects
 survive reconstruction. A bad record or missing key aborts the rebuild and
 leaves the previous projection and the source files available for recovery.
+
+## Syncing two devices
+
+Suppose a laptop records that Alice was at a conference in Bristol and a phone
+records Birmingham. Each claim has its own file, so a pull keeps both claims,
+their dates and their sources. A correction also has its own ID. If the other
+device withdraws the original, the correction still points at that withdrawn
+claim. People created independently keep distinct IDs even if their names match.
+
+When both devices changed the same file, Core compares the decoded records with
+their common version. Reformatting JSON or encrypting it again makes no change
+to the record. The rules for competing edits are the same in plain and encrypted
+projects.
+
+| Concurrent changes | Result |
+| --- | --- |
+| Different preferred names, including clearing a preference | The remote choice stands. All name claims remain available. The pull reports a clash on `preferred_name_claim_id`. |
+| The same assertion with different withdrawal flags | The claim stays withdrawn. Repeating a withdrawal adds no claim. |
+| Incompatible changes to the contents of one claim by another writer | The remote record stays intact. A whole-file clash points to the path, and the local version remains in Git history. |
+
+For a preference clash, look in `pull.changes.clashes` or the device's
+`last_pull_changes`. The path identifies the person. The `dropped_text` field
+holds the local claim ID, or null if this device cleared the choice. Read the
+person again and use `set_preferred_name` with the current `expected_claim_id`
+to restore the local choice if the claim is still available. The notice contains
+no name or assertion text. The existing history kind for these paths is `unknown`.
+
+If a damaged record prevents indexing, the pull fails and the sync skips its
+push. The checkout may already have advanced. Repair the damaged file and pull
+again to rebuild the index. Device settings and private associations between
+projects stay outside the shared identity and claim records.
+
+## Working with people from a script
+
+With a local daemon running, use a **disposable project** for this example.
+Each run adds a person, a conference card and several claims to its Git history.
+It uses Python 3 and the standard library. Run it from the repository root,
+substituting the ID of your test project.
+
+```sh
+python3 api/examples/people.py PROJECT_ID
+```
+
+The [script](../../api/examples/people.py) reads the daemon's local server file.
+Use `--server-file PATH` if it is elsewhere. It introduces Alice Jones, who now
+uses Alice Smith, and corrects a mistake about where you met. Looking up either
+name still finds Alice. The mistaken city stays available for citation.
+
+The [contract](../../contract/interface/identities/operations.py) defines the
+same operations for the C API and HTTP. The C functions take the prefix
+`holder_`. HTTP paths below are relative to `/projects/{project_id}`.
+
+| Operation | HTTP | Use |
+| --- | --- | --- |
+| `create_identity` | POST /identities | Start with an unnamed person. |
+| `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
+| `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
+| `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
+| `add_claim` | POST /claims | Record a new claim. Use `corrects` for a correction to the same subject and property. |
+| `get_claim` | GET /claims/{claim_id} | Inspect a particular assertion, including its dates and evidence. |
+| `list_claims` | GET /claims | Supply `object_type` and `object_id`. The default scope is `about`. Use `incoming` for relationships to it or `relationships` for both directions. |
+| `withdraw_claim` | POST /claims/{claim_id}/withdraw | Mark a claim withdrawn, retaining its ID. Repeating this leaves history unchanged. |
+
+Both lists return `items` and `next_cursor` in ID order. The default page size is
+100. Set `limit` to a value from 1 to 1,000. Pass `next_cursor` as `cursor` until
+it is null. Keep the project and name filter or the project, object kind, object
+ID and scope unchanged between pages.
+
+Name lookup ignores case and surrounding Unicode whitespace. The stored spelling
+and internal spaces are preserved. Blank names and blank filters are invalid.
+If a stored record cannot be decoded, the operation reports `DataCorrupted` and
+leaves the file intact.
+
+New assertions require references in the same project. Existing references
+remain readable if their source is trashed or later disappears. Names are
+retired by withdrawing their claims. A person keeps their ID even if every name
+is withdrawn. Lists of claims include withdrawn records so clients can explain
+corrections. The [change feed](../../api/docs/event-streams.md) identifies which
+records to refresh after a save or a pull.

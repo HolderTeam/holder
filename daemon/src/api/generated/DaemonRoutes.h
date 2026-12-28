@@ -1002,12 +1002,8 @@ std::optional<response> dispatch(
             0,
             std::numeric_limits<std::size_t>::max()
         );
-      auto result = holder::api::get_ai_nudges(
-          context.db,
-          context.registry,
-          std::move(arg_project_id),
-          std::move(arg_card_id)
-      );
+      auto result =
+          holder::api::get_ai_nudges(context.db, std::move(arg_project_id), std::move(arg_card_id));
       return response{200, daemon_json::encode(result)};
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
@@ -1024,7 +1020,7 @@ std::optional<response> dispatch(
       auto arg_candidate = decode_required_ai_body<holder::api::AiNudgeCandidate>(body);
       auto result = holder::api::post_ai_nudges_evaluate(
           context.db,
-          context.registry,
+          context.nudge_wording,
           std::move(arg_candidate)
       );
       return response{200, daemon_json::encode(result)};
@@ -1046,11 +1042,8 @@ std::optional<response> dispatch(
           0,
           std::numeric_limits<std::size_t>::max()
       );
-      auto result = holder::api::post_ai_nudges_nudge_id_dismiss(
-          context.db,
-          context.registry,
-          std::move(arg_nudge_id)
-      );
+      auto result =
+          holder::api::post_ai_nudges_nudge_id_dismiss(context.db, std::move(arg_nudge_id));
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiNudgeNotFound& error) {
       return failure(404, error, false);

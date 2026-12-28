@@ -81,6 +81,7 @@ import team.holder.android.git.backup.snapshotFile
 import team.holder.android.git.github.GitHubActivityBrowserLauncher
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
+import team.holder.android.home
 import team.holder.android.language.TranslationModels
 import team.holder.android.resource.AttachmentTranslationNeeds
 import team.holder.android.resource.attachPickedFile
@@ -731,7 +732,6 @@ private fun HolderNavHost(
         } else {
             ProjectPickerDialog(
                 projects = projects,
-                homeProjectName = HolderNative.DEFAULT_PROJECT_NAME,
                 title = "Share to which project?",
                 onSelect = { project ->
                     sharedContentProjectChoices = null
@@ -762,7 +762,7 @@ private fun HolderNavHost(
         val projects = runCatching { HolderNative.listProjects() }.getOrDefault(emptyList())
         val chosen = HolderSettings.startDraftProjectId(context).first()
         (projects.firstOrNull { it.projectId == chosen }
-            ?: projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME }
+            ?: projects.home()
             ?: projects.firstOrNull())?.projectId
     }
 
@@ -786,7 +786,6 @@ private fun HolderNavHost(
     newCardShortcutProjectChoices?.let { projects ->
         ProjectPickerDialog(
             projects = projects,
-            homeProjectName = HolderNative.DEFAULT_PROJECT_NAME,
             title = "Pick a project",
             onSelect = { project ->
                 newCardShortcutProjectChoices = null

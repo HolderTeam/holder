@@ -127,7 +127,10 @@ private void test_project_state_connect_and_disconnect_transitions() {
 
 private void test_project_snapshot_with_remote_copies_everything_but_the_remote() {
     var source = make_project("p1", null, "Notes");
+    source.is_home = true;
+    source.can_be_shared = false;
     var copy = HolderLinux.GitSyncProjectState.project_snapshot_with_remote(source, "git@github.com:a/b.git");
+    assert(copy.is_home && !copy.can_be_shared);
     assert(copy.project_id == "p1");
     assert(copy.name == "Notes");
     assert(copy.privacy_mode == "encrypted_git");

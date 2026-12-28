@@ -131,7 +131,7 @@ def sync_detailed(
         updated_after (int | None | Unset): Only projects last changed at or after this instant.
         updated_before (int | None | Unset): Only projects last changed at or before this instant.
         order (GetProjectsOrderType0 | None | Unset): Omit for Home first, then the latest
-            changed.
+            changed. Without a Home, a project of that name is first.
         limit (int | Unset):  Default: 100.
         offset (int | Unset): How many of the ordered projects to skip. Default: 0.
         include_card_counts (bool | Unset): Include each project's counts of live cards. Default:
@@ -182,7 +182,7 @@ def sync(
         updated_after (int | None | Unset): Only projects last changed at or after this instant.
         updated_before (int | None | Unset): Only projects last changed at or before this instant.
         order (GetProjectsOrderType0 | None | Unset): Omit for Home first, then the latest
-            changed.
+            changed. Without a Home, a project of that name is first.
         limit (int | Unset):  Default: 100.
         offset (int | Unset): How many of the ordered projects to skip. Default: 0.
         include_card_counts (bool | Unset): Include each project's counts of live cards. Default:
@@ -228,7 +228,7 @@ async def asyncio_detailed(
         updated_after (int | None | Unset): Only projects last changed at or after this instant.
         updated_before (int | None | Unset): Only projects last changed at or before this instant.
         order (GetProjectsOrderType0 | None | Unset): Omit for Home first, then the latest
-            changed.
+            changed. Without a Home, a project of that name is first.
         limit (int | Unset):  Default: 100.
         offset (int | Unset): How many of the ordered projects to skip. Default: 0.
         include_card_counts (bool | Unset): Include each project's counts of live cards. Default:
@@ -277,7 +277,7 @@ async def asyncio(
         updated_after (int | None | Unset): Only projects last changed at or after this instant.
         updated_before (int | None | Unset): Only projects last changed at or before this instant.
         order (GetProjectsOrderType0 | None | Unset): Omit for Home first, then the latest
-            changed.
+            changed. Without a Home, a project of that name is first.
         limit (int | Unset):  Default: 100.
         offset (int | Unset): How many of the ordered projects to skip. Default: 0.
         include_card_counts (bool | Unset): Include each project's counts of live cards. Default:

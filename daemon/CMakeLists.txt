@@ -459,7 +459,9 @@ add_executable(holderd
   src/ai/AiThreadDurability.cpp
   src/ai/AiNudgeDurability.cpp
   src/ai/AiThreadStateDurability.cpp
+  src/ai/FastModel.cpp
   src/ai/NudgeService.cpp
+  src/ai/NudgeWording.cpp
   src/ai/ThreadTitle.cpp
   src/ai/TitleText.cpp
   src/ai/AiLocalModelConfigRepo.cpp

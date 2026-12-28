@@ -69,7 +69,7 @@ private void test_export_and_import_project_recovery_token() {
 
     bool done_export = false;
     HolderLinux.ProjectRecoveryTokenExport? exported = null;
-    client.export_project_recovery_token.begin("p1", "1234", (obj, res) => {
+    client.export_project_recovery_token.begin("p1", "1234", "recover", (obj, res) => {
         try { exported = client.export_project_recovery_token.end(res); } catch (Error e) { exported = null; }
         done_export = true;
     });
@@ -97,7 +97,7 @@ private void test_export_project_recovery_token_missing_data_is_protocol_error()
 
     bool done = false;
     bool got_protocol = false;
-    client.export_project_recovery_token.begin("p1", "1234", (obj, res) => {
+    client.export_project_recovery_token.begin("p1", "1234", "recover", (obj, res) => {
         try { client.export_project_recovery_token.end(res); } catch (Error e) { got_protocol = (e is HolderLinux.ApiError.PROTOCOL); }
         done = true;
     });

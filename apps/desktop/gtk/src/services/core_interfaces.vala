@@ -299,9 +299,11 @@ public interface IHolderApi : Object {
     public abstract async Gee.ArrayList<Project> list_projects() throws Error;
     public abstract async string create_project(string name,
                                                 string privacy_mode = "encrypted_git") throws Error;
+    // [purpose] is "share" for a file for someone else, which a Home never has, or "recover".
     public abstract async ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id,
-        string pin
+        string pin,
+        string purpose
     ) throws Error;
     public abstract async void import_project_recovery_token(
         string project_id,

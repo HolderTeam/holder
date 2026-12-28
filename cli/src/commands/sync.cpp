@@ -109,7 +109,7 @@ std::string sync_project_id(
   if (const auto id = read_configured_project_id(paths)) return *id;
   const auto projects = card_api_request(paths, boost::beast::http::verb::get, "/projects");
   for (const auto& project : projects.at("data")) {
-    if (is_home_project(project)) return json_string(project, "project_id");
+    if (is_home_project(project, projects.at("data"))) return json_string(project, "project_id");
   }
   throw CliError("not_found", "Default Home project not found.");
 }

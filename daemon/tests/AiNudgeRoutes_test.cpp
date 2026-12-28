@@ -545,7 +545,7 @@ TEST_CASE("Listing nudges preserves suggestions with an empty card selector", "[
       .created_at = 123,
   });
 
-  const auto result = holder::api::get_ai_nudges(db, nullptr, "proj-1", std::string{});
+  const auto result = holder::api::get_ai_nudges(db, "proj-1", std::string{});
   REQUIRE(result.data.nudges.size() == 1);
   CHECK(result.data.nudges.front().nudge_id == "nudge-with-suggestions");
   REQUIRE(result.data.nudges.front().suggestions);

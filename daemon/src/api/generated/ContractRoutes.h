@@ -334,8 +334,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "reindex_search");
     }
   }
-  static const std::regex route_85("^/trash$");
-  if (method == "GET" && std::regex_match(route_path, match, route_85)) {
+  static const std::regex route_93("^/trash$");
+  if (method == "GET" && std::regex_match(route_path, match, route_93)) {
     std::string project_id{};
     std::optional<std::string> type{};
     try {
@@ -370,8 +370,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "list_trash");
     }
   }
-  static const std::regex route_86("^/trash$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_86)) {
+  static const std::regex route_94("^/trash$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_94)) {
     std::string project_id{};
     holder::contract::EmptyTrashType type{};
     try {
@@ -610,8 +610,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "write_device_request_message");
     }
   }
-  static const std::regex route_89("^/search/cards$");
-  if (method == "GET" && std::regex_match(route_path, match, route_89)) {
+  static const std::regex route_97("^/search/cards$");
+  if (method == "GET" && std::regex_match(route_path, match, route_97)) {
     std::string project_id{};
     std::string q{};
     std::int32_t limit{};
@@ -680,8 +680,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "search_cards");
     }
   }
-  static const std::regex route_90("^/search/ai$");
-  if (method == "GET" && std::regex_match(route_path, match, route_90)) {
+  static const std::regex route_98("^/search/ai$");
+  if (method == "GET" && std::regex_match(route_path, match, route_98)) {
     std::string project_id{};
     std::string q{};
     std::int32_t limit{};
@@ -750,8 +750,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "search_ai_messages");
     }
   }
-  static const std::regex route_91("^/search/resources$");
-  if (method == "GET" && std::regex_match(route_path, match, route_91)) {
+  static const std::regex route_99("^/search/resources$");
+  if (method == "GET" && std::regex_match(route_path, match, route_99)) {
     std::string project_id{};
     std::string q{};
     std::int32_t limit{};
@@ -820,8 +820,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "search_resources");
     }
   }
-  static const std::regex route_92("^/search/pdf\\-pages$");
-  if (method == "GET" && std::regex_match(route_path, match, route_92)) {
+  static const std::regex route_100("^/search/pdf\\-pages$");
+  if (method == "GET" && std::regex_match(route_path, match, route_100)) {
     std::string project_id{};
     std::string q{};
     std::int32_t limit{};
@@ -890,8 +890,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "search_pdf_pages");
     }
   }
-  static const std::regex route_93("^/search/term\\-statistics$");
-  if (method == "POST" && std::regex_match(route_path, match, route_93)) {
+  static const std::regex route_101("^/search/term\\-statistics$");
+  if (method == "POST" && std::regex_match(route_path, match, route_101)) {
     holder::contract::TermStatisticsRequest request{};
     try {
       check_query_names(decode_query(query_string), {});
@@ -910,8 +910,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "get_term_statistics");
     }
   }
-  static const std::regex route_94("^/search/card\\-keyphrases$");
-  if (method == "POST" && std::regex_match(route_path, match, route_94)) {
+  static const std::regex route_102("^/search/card\\-keyphrases$");
+  if (method == "POST" && std::regex_match(route_path, match, route_102)) {
     holder::contract::CardKeyphrasesRequest request{};
     try {
       check_query_names(decode_query(query_string), {});
@@ -930,8 +930,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "get_card_keyphrases");
     }
   }
-  static const std::regex route_95("^/search/similar\\-cards$");
-  if (method == "POST" && std::regex_match(route_path, match, route_95)) {
+  static const std::regex route_103("^/search/similar\\-cards$");
+  if (method == "POST" && std::regex_match(route_path, match, route_103)) {
     holder::contract::SimilarCardsRequest request{};
     try {
       check_query_names(decode_query(query_string), {});
@@ -950,8 +950,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "find_similar_cards");
     }
   }
-  static const std::regex route_96("^/search/card\\-connections$");
-  if (method == "POST" && std::regex_match(route_path, match, route_96)) {
+  static const std::regex route_104("^/search/card\\-connections$");
+  if (method == "POST" && std::regex_match(route_path, match, route_104)) {
     holder::contract::CardConnectionsRequest request{};
     try {
       check_query_names(decode_query(query_string), {});
@@ -1727,6 +1727,251 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "list_project_history");
     }
   }
+  static const std::regex route_85("^/projects/([^/]+)/identities$");
+  if (method == "POST" && std::regex_match(route_path, match, route_85)) {
+    std::string project_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "create_identity");
+    }
+    try {
+      auto result = holder::contract::create_identity(context, std::move(project_id));
+      return success(200, contract_json::encode(result), "create_identity");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "create_identity");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "create_identity");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "create_identity");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "create_identity");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "create_identity");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "create_identity");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "create_identity");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "create_identity");
+    }
+  }
+  static const std::regex route_86("^/projects/([^/]+)/identities$");
+  if (method == "GET" && std::regex_match(route_path, match, route_86)) {
+    std::string project_id{};
+    std::optional<std::string> name{};
+    std::int32_t limit{};
+    std::optional<std::string> cursor{};
+    try {
+      const auto query_values = decode_query(query_string);
+      check_query_names(query_values, {"name", "limit", "cursor"});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto query_name = query_values.find("name");
+      if (query_name != query_values.end()) {
+        const auto& text = query_name->second;
+        name = contract_json::check_text(text, "name", 0, std::numeric_limits<std::size_t>::max());
+      }
+      const auto query_limit = query_values.find("limit");
+      if (query_limit != query_values.end()) {
+        const auto& text = query_limit->second;
+        limit = contract_json::check_range<std::int32_t>(
+            decode_integer<std::int32_t>(text, "limit"),
+            "limit",
+            1,
+            1000
+        );
+      } else {
+        limit = 100;
+      }
+      const auto query_cursor = query_values.find("cursor");
+      if (query_cursor != query_values.end()) {
+        const auto& text = query_cursor->second;
+        cursor =
+            contract_json::check_text(text, "cursor", 0, std::numeric_limits<std::size_t>::max());
+      }
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_identities");
+    }
+    try {
+      auto result = holder::contract::list_identities(
+          context,
+          std::move(project_id),
+          std::move(name),
+          limit,
+          std::move(cursor)
+      );
+      return success(200, contract_json::encode(result), "list_identities");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "list_identities");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_identities");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_identities");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_identities");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_identities");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_identities");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "list_identities");
+    }
+  }
+  static const std::regex route_89("^/projects/([^/]+)/claims$");
+  if (method == "POST" && std::regex_match(route_path, match, route_89)) {
+    std::string project_id{};
+    holder::contract::NewClaim claim{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      claim = contract_json::decode<holder::contract::NewClaim>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "add_claim");
+    }
+    try {
+      auto result = holder::contract::add_claim(context, std::move(project_id), claim);
+      return success(200, contract_json::encode(result), "add_claim");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "add_claim");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "add_claim");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "add_claim");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "add_claim");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "add_claim");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "add_claim");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "add_claim");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "add_claim");
+    }
+  }
+  static const std::regex route_91("^/projects/([^/]+)/claims$");
+  if (method == "GET" && std::regex_match(route_path, match, route_91)) {
+    std::string project_id{};
+    holder::contract::ListClaimsObjectType object_type{};
+    std::string object_id{};
+    holder::contract::ListClaimsScope scope{};
+    std::int32_t limit{};
+    std::optional<std::string> cursor{};
+    try {
+      const auto query_values = decode_query(query_string);
+      check_query_names(query_values, {"object_type", "object_id", "scope", "limit", "cursor"});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto query_object_type = query_values.find("object_type");
+      if (query_object_type != query_values.end()) {
+        const auto& text = query_object_type->second;
+        if (text == "identity")
+          object_type = holder::contract::ListClaimsObjectType::Identity;
+        else if (text == "card")
+          object_type = holder::contract::ListClaimsObjectType::Card;
+        else if (text == "resource")
+          object_type = holder::contract::ListClaimsObjectType::Resource;
+        else if (text == "claim")
+          object_type = holder::contract::ListClaimsObjectType::Claim;
+        else
+          throw std::invalid_argument("object_type must be one of identity, card, resource, claim");
+      } else {
+        throw std::invalid_argument("the query parameter object_type is required");
+      }
+      const auto query_object_id = query_values.find("object_id");
+      if (query_object_id != query_values.end()) {
+        const auto& text = query_object_id->second;
+        object_id = contract_json::check_text(
+            text,
+            "object_id",
+            1,
+            std::numeric_limits<std::size_t>::max()
+        );
+      } else {
+        throw std::invalid_argument("the query parameter object_id is required");
+      }
+      const auto query_scope = query_values.find("scope");
+      if (query_scope != query_values.end()) {
+        const auto& text = query_scope->second;
+        if (text == "about")
+          scope = holder::contract::ListClaimsScope::About;
+        else if (text == "incoming")
+          scope = holder::contract::ListClaimsScope::Incoming;
+        else if (text == "relationships")
+          scope = holder::contract::ListClaimsScope::Relationships;
+        else
+          throw std::invalid_argument("scope must be one of about, incoming, relationships");
+      } else {
+        scope = holder::contract::ListClaimsScope::About;
+      }
+      const auto query_limit = query_values.find("limit");
+      if (query_limit != query_values.end()) {
+        const auto& text = query_limit->second;
+        limit = contract_json::check_range<std::int32_t>(
+            decode_integer<std::int32_t>(text, "limit"),
+            "limit",
+            1,
+            1000
+        );
+      } else {
+        limit = 100;
+      }
+      const auto query_cursor = query_values.find("cursor");
+      if (query_cursor != query_values.end()) {
+        const auto& text = query_cursor->second;
+        cursor =
+            contract_json::check_text(text, "cursor", 0, std::numeric_limits<std::size_t>::max());
+      }
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_claims");
+    }
+    try {
+      auto result = holder::contract::list_claims(
+          context,
+          std::move(project_id),
+          object_type,
+          std::move(object_id),
+          scope,
+          limit,
+          std::move(cursor)
+      );
+      return success(200, contract_json::encode(result), "list_claims");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "list_claims");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_claims");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_claims");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_claims");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_claims");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_claims");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "list_claims");
+    }
+  }
   static const std::regex route_33("^/projects/([^/]+)/milestones/days$");
   if (method == "GET" && std::regex_match(route_path, match, route_33)) {
     std::string project_id{};
@@ -1858,6 +2103,8 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "export_project_recovery_token");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "export_project_recovery_token");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "export_project_recovery_token");
     } catch (const holder::contract::KeyringUnavailable& error) {
       return failure(503, "keyring_unavailable", error.what(), "export_project_recovery_token");
     } catch (const holder::contract::KeyMissing& error) {
@@ -3078,6 +3325,88 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "get_translation");
     }
   }
+  static const std::regex route_87("^/projects/([^/]+)/identities/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_87)) {
+    std::string project_id{};
+    std::string identity_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      identity_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "identity_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_identity");
+    }
+    try {
+      auto result =
+          holder::contract::get_identity(context, std::move(project_id), std::move(identity_id));
+      return success(200, contract_json::encode(result), "get_identity");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "get_identity");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "get_identity");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "get_identity");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "get_identity");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "get_identity");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_identity");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "get_identity");
+    }
+  }
+  static const std::regex route_90("^/projects/([^/]+)/claims/([^/]+)$");
+  if (method == "GET" && std::regex_match(route_path, match, route_90)) {
+    std::string project_id{};
+    std::string claim_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      claim_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "claim_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_claim");
+    }
+    try {
+      auto result =
+          holder::contract::get_claim(context, std::move(project_id), std::move(claim_id));
+      return success(200, contract_json::encode(result), "get_claim");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "get_claim");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "get_claim");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "get_claim");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "get_claim");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "get_claim");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_claim");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "get_claim");
+    }
+  }
   static const std::regex route_9("^/projects/([^/]+)/cards/([^/]+)/metadata$");
   if (method == "GET" && std::regex_match(route_path, match, route_9)) {
     std::string project_id{};
@@ -3812,6 +4141,98 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "get_extraction_ocr");
     }
   }
+  static const std::regex route_88("^/projects/([^/]+)/identities/([^/]+)/preferred\\-name$");
+  if (method == "PUT" && std::regex_match(route_path, match, route_88)) {
+    std::string project_id{};
+    std::string identity_id{};
+    holder::contract::PreferredName choice{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      identity_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "identity_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      choice = contract_json::decode<holder::contract::PreferredName>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "set_preferred_name");
+    }
+    try {
+      auto result = holder::contract::set_preferred_name(
+          context,
+          std::move(project_id),
+          std::move(identity_id),
+          choice
+      );
+      return success(200, contract_json::encode(result), "set_preferred_name");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "set_preferred_name");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "set_preferred_name");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "set_preferred_name");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "set_preferred_name");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "set_preferred_name");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "set_preferred_name");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "set_preferred_name");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "set_preferred_name");
+    }
+  }
+  static const std::regex route_92("^/projects/([^/]+)/claims/([^/]+)/withdraw$");
+  if (method == "POST" && std::regex_match(route_path, match, route_92)) {
+    std::string project_id{};
+    std::string claim_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      claim_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "claim_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "withdraw_claim");
+    }
+    try {
+      auto result =
+          holder::contract::withdraw_claim(context, std::move(project_id), std::move(claim_id));
+      return success(200, contract_json::encode(result), "withdraw_claim");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "withdraw_claim");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "withdraw_claim");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "withdraw_claim");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "withdraw_claim");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "withdraw_claim");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "withdraw_claim");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "withdraw_claim");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "withdraw_claim");
+    }
+  }
   static const std::regex route_21("^/projects/([^/]+)/cards/([^/]+)/tags/([^/]+)$");
   if (method == "PUT" && std::regex_match(route_path, match, route_21)) {
     std::string project_id{};
@@ -4129,8 +4550,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "detach_card_resource");
     }
   }
-  static const std::regex route_88("^/projects/([^/]+)/trash/([^/]+)/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_88)) {
+  static const std::regex route_96("^/projects/([^/]+)/trash/([^/]+)/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_96)) {
     std::string project_id{};
     holder::contract::DeleteProjectTrashItemType type{};
     std::string id{};
@@ -4184,8 +4605,8 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "delete_project_trash_item");
     }
   }
-  static const std::regex route_87("^/trash/([^/]+)/([^/]+)$");
-  if (method == "DELETE" && std::regex_match(route_path, match, route_87)) {
+  static const std::regex route_95("^/trash/([^/]+)/([^/]+)$");
+  if (method == "DELETE" && std::regex_match(route_path, match, route_95)) {
     holder::contract::DeleteTrashItemType type{};
     std::string id{};
     try {
@@ -4436,122 +4857,134 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (std::regex_match(route_path, path_99)) return {"GET"};
   static const std::regex path_100("^/projects/([^/]+)/history$");
   if (std::regex_match(route_path, path_100)) return {"GET"};
-  static const std::regex path_101("^/projects/([^/]+)/github$");
-  if (std::regex_match(route_path, path_101)) return {"GET"};
-  static const std::regex path_102("^/projects/([^/]+)/milestones/days$");
-  if (std::regex_match(route_path, path_102)) return {"GET"};
-  static const std::regex path_103("^/projects/([^/]+)/milestones/instants$");
+  static const std::regex path_101("^/projects/([^/]+)/identities$");
+  if (std::regex_match(route_path, path_101)) return {"GET", "POST"};
+  static const std::regex path_102("^/projects/([^/]+)/claims$");
+  if (std::regex_match(route_path, path_102)) return {"GET", "POST"};
+  static const std::regex path_103("^/projects/([^/]+)/github$");
   if (std::regex_match(route_path, path_103)) return {"GET"};
-  static const std::regex path_104("^/projects/([^/]+)/extractions/preview$");
-  if (std::regex_match(route_path, path_104)) return {"POST"};
-  static const std::regex path_105("^/projects/([^/]+)/recovery\\-token/export$");
-  if (std::regex_match(route_path, path_105)) return {"POST"};
-  static const std::regex path_106("^/projects/([^/]+)/recovery\\-token/import$");
+  static const std::regex path_104("^/projects/([^/]+)/milestones/days$");
+  if (std::regex_match(route_path, path_104)) return {"GET"};
+  static const std::regex path_105("^/projects/([^/]+)/milestones/instants$");
+  if (std::regex_match(route_path, path_105)) return {"GET"};
+  static const std::regex path_106("^/projects/([^/]+)/extractions/preview$");
   if (std::regex_match(route_path, path_106)) return {"POST"};
-  static const std::regex path_107("^/projects/([^/]+)/git/sync\\-status$");
-  if (std::regex_match(route_path, path_107)) return {"GET"};
-  static const std::regex path_108("^/projects/([^/]+)/git/pull$");
+  static const std::regex path_107("^/projects/([^/]+)/recovery\\-token/export$");
+  if (std::regex_match(route_path, path_107)) return {"POST"};
+  static const std::regex path_108("^/projects/([^/]+)/recovery\\-token/import$");
   if (std::regex_match(route_path, path_108)) return {"POST"};
-  static const std::regex path_109("^/projects/([^/]+)/git/push$");
-  if (std::regex_match(route_path, path_109)) return {"POST"};
-  static const std::regex path_110("^/projects/([^/]+)/git/sync$");
+  static const std::regex path_109("^/projects/([^/]+)/git/sync\\-status$");
+  if (std::regex_match(route_path, path_109)) return {"GET"};
+  static const std::regex path_110("^/projects/([^/]+)/git/pull$");
   if (std::regex_match(route_path, path_110)) return {"POST"};
-  static const std::regex path_111("^/projects/([^/]+)/git/sync\\-if\\-due$");
+  static const std::regex path_111("^/projects/([^/]+)/git/push$");
   if (std::regex_match(route_path, path_111)) return {"POST"};
-  static const std::regex path_112("^/projects/([^/]+)/git/clear\\-locks$");
+  static const std::regex path_112("^/projects/([^/]+)/git/sync$");
   if (std::regex_match(route_path, path_112)) return {"POST"};
-  static const std::regex path_113("^/projects/([^/]+)/git/test\\-remote$");
+  static const std::regex path_113("^/projects/([^/]+)/git/sync\\-if\\-due$");
   if (std::regex_match(route_path, path_113)) return {"POST"};
-  static const std::regex path_114("^/projects/([^/]+)/github/contributors$");
-  if (std::regex_match(route_path, path_114)) return {"GET"};
-  static const std::regex path_115("^/projects/([^/]+)/github/invitations$");
+  static const std::regex path_114("^/projects/([^/]+)/git/clear\\-locks$");
+  if (std::regex_match(route_path, path_114)) return {"POST"};
+  static const std::regex path_115("^/projects/([^/]+)/git/test\\-remote$");
   if (std::regex_match(route_path, path_115)) return {"POST"};
-  static const std::regex path_116("^/projects/([^/]+)/github/repository$");
-  if (std::regex_match(route_path, path_116)) return {"POST"};
-  static const std::regex path_117("^/projects/([^/]+)/github/share\\-file$");
+  static const std::regex path_116("^/projects/([^/]+)/github/contributors$");
+  if (std::regex_match(route_path, path_116)) return {"GET"};
+  static const std::regex path_117("^/projects/([^/]+)/github/invitations$");
   if (std::regex_match(route_path, path_117)) return {"POST"};
-  static const std::regex path_118("^/projects/([^/]+)/github/join$");
+  static const std::regex path_118("^/projects/([^/]+)/github/repository$");
   if (std::regex_match(route_path, path_118)) return {"POST"};
-  static const std::regex path_119("^/locations/([^/]+)/oauth/google\\-drive/authorize$");
+  static const std::regex path_119("^/projects/([^/]+)/github/share\\-file$");
   if (std::regex_match(route_path, path_119)) return {"POST"};
-  static const std::regex path_120("^/locations/([^/]+)/oauth/google\\-drive/callback$");
-  if (std::regex_match(route_path, path_120)) return {"GET"};
-  static const std::regex path_121("^/projects/([^/]+)/extractions/preview/([^/]+)$");
-  if (std::regex_match(route_path, path_121)) return {"DELETE", "POST"};
-  static const std::regex path_122("^/projects/([^/]+)/history/cards/([^/]+)$");
+  static const std::regex path_120("^/projects/([^/]+)/github/join$");
+  if (std::regex_match(route_path, path_120)) return {"POST"};
+  static const std::regex path_121("^/locations/([^/]+)/oauth/google\\-drive/authorize$");
+  if (std::regex_match(route_path, path_121)) return {"POST"};
+  static const std::regex path_122("^/locations/([^/]+)/oauth/google\\-drive/callback$");
   if (std::regex_match(route_path, path_122)) return {"GET"};
-  static const std::regex path_123("^/projects/([^/]+)/history/resources/([^/]+)$");
-  if (std::regex_match(route_path, path_123)) return {"GET"};
-  static const std::regex path_124("^/projects/([^/]+)/github/invitations/([^/]+)$");
-  if (std::regex_match(route_path, path_124)) return {"DELETE"};
-  static const std::regex path_125("^/projects/([^/]+)/github/contributors/([^/]+)$");
-  if (std::regex_match(route_path, path_125)) return {"DELETE"};
-  static const std::regex path_126("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/comparison$");
-  if (std::regex_match(route_path, path_126)) return {"GET"};
-  static const std::regex path_127("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/resolution$");
-  if (std::regex_match(route_path, path_127)) return {"POST"};
-  static const std::regex path_128("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/separation$");
-  if (std::regex_match(route_path, path_128)) return {"POST"};
-  static const std::regex path_129("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/trash$");
+  static const std::regex path_123("^/projects/([^/]+)/extractions/preview/([^/]+)$");
+  if (std::regex_match(route_path, path_123)) return {"DELETE", "POST"};
+  static const std::regex path_124("^/projects/([^/]+)/history/cards/([^/]+)$");
+  if (std::regex_match(route_path, path_124)) return {"GET"};
+  static const std::regex path_125("^/projects/([^/]+)/history/resources/([^/]+)$");
+  if (std::regex_match(route_path, path_125)) return {"GET"};
+  static const std::regex path_126("^/projects/([^/]+)/github/invitations/([^/]+)$");
+  if (std::regex_match(route_path, path_126)) return {"DELETE"};
+  static const std::regex path_127("^/projects/([^/]+)/github/contributors/([^/]+)$");
+  if (std::regex_match(route_path, path_127)) return {"DELETE"};
+  static const std::regex path_128("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/comparison$");
+  if (std::regex_match(route_path, path_128)) return {"GET"};
+  static const std::regex path_129("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/resolution$");
   if (std::regex_match(route_path, path_129)) return {"POST"};
-  static const std::regex path_130("^/projects/([^/]+)/history/cards/([^/]+)/compare$");
-  if (std::regex_match(route_path, path_130)) return {"GET"};
-  static const std::regex path_131("^/projects/([^/]+)/history/cards/([^/]+)/snapshot$");
-  if (std::regex_match(route_path, path_131)) return {"GET"};
-  static const std::regex path_132("^/projects/([^/]+)/history/cards/([^/]+)/restore$");
-  if (std::regex_match(route_path, path_132)) return {"POST"};
-  static const std::regex path_133("^/projects/([^/]+)/history/resources/([^/]+)/snapshot$");
+  static const std::regex path_130("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/separation$");
+  if (std::regex_match(route_path, path_130)) return {"POST"};
+  static const std::regex path_131("^/projects/([^/]+)/git/conflict\\-copies/([^/]+)/trash$");
+  if (std::regex_match(route_path, path_131)) return {"POST"};
+  static const std::regex path_132("^/projects/([^/]+)/history/cards/([^/]+)/compare$");
+  if (std::regex_match(route_path, path_132)) return {"GET"};
+  static const std::regex path_133("^/projects/([^/]+)/history/cards/([^/]+)/snapshot$");
   if (std::regex_match(route_path, path_133)) return {"GET"};
-  static const std::regex path_134("^/projects/([^/]+)/history/resources/([^/]+)/restore$");
+  static const std::regex path_134("^/projects/([^/]+)/history/cards/([^/]+)/restore$");
   if (std::regex_match(route_path, path_134)) return {"POST"};
-  static const std::regex path_135("^/projects/([^/]+)/cards/([^/]+)$");
-  if (std::regex_match(route_path, path_135)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_136("^/projects/([^/]+)/resources/([^/]+)$");
-  if (std::regex_match(route_path, path_136)) return {"DELETE", "GET", "PATCH"};
-  static const std::regex path_137("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
-  if (std::regex_match(route_path, path_137)) return {"DELETE", "GET"};
-  static const std::regex path_138("^/projects/([^/]+)/translations/([^/]+)$");
-  if (std::regex_match(route_path, path_138)) return {"GET"};
-  static const std::regex path_139("^/projects/([^/]+)/cards/([^/]+)/metadata$");
-  if (std::regex_match(route_path, path_139)) return {"GET"};
-  static const std::regex path_140("^/projects/([^/]+)/cards/([^/]+)/breadcrumbs$");
+  static const std::regex path_135("^/projects/([^/]+)/history/resources/([^/]+)/snapshot$");
+  if (std::regex_match(route_path, path_135)) return {"GET"};
+  static const std::regex path_136("^/projects/([^/]+)/history/resources/([^/]+)/restore$");
+  if (std::regex_match(route_path, path_136)) return {"POST"};
+  static const std::regex path_137("^/projects/([^/]+)/cards/([^/]+)$");
+  if (std::regex_match(route_path, path_137)) return {"DELETE", "GET", "PATCH"};
+  static const std::regex path_138("^/projects/([^/]+)/resources/([^/]+)$");
+  if (std::regex_match(route_path, path_138)) return {"DELETE", "GET", "PATCH"};
+  static const std::regex path_139("^/projects/([^/]+)/translation\\-previews/([^/]+)$");
+  if (std::regex_match(route_path, path_139)) return {"DELETE", "GET"};
+  static const std::regex path_140("^/projects/([^/]+)/translations/([^/]+)$");
   if (std::regex_match(route_path, path_140)) return {"GET"};
-  static const std::regex path_141("^/projects/([^/]+)/cards/([^/]+)/neighbours$");
+  static const std::regex path_141("^/projects/([^/]+)/identities/([^/]+)$");
   if (std::regex_match(route_path, path_141)) return {"GET"};
-  static const std::regex path_142("^/projects/([^/]+)/cards/([^/]+)/keep\\-both$");
-  if (std::regex_match(route_path, path_142)) return {"POST"};
-  static const std::regex path_143("^/projects/([^/]+)/cards/([^/]+)/restore$");
-  if (std::regex_match(route_path, path_143)) return {"POST"};
-  static const std::regex path_144("^/projects/([^/]+)/cards/([^/]+)/move$");
-  if (std::regex_match(route_path, path_144)) return {"POST"};
-  static const std::regex path_145("^/projects/([^/]+)/cards/([^/]+)/links$");
-  if (std::regex_match(route_path, path_145)) return {"DELETE", "GET", "POST"};
-  static const std::regex path_146("^/projects/([^/]+)/cards/([^/]+)/backlinks$");
-  if (std::regex_match(route_path, path_146)) return {"GET"};
-  static const std::regex path_147("^/projects/([^/]+)/cards/([^/]+)/milestones$");
-  if (std::regex_match(route_path, path_147)) return {"GET", "POST"};
-  static const std::regex path_148("^/projects/([^/]+)/resources/([^/]+)/backlinks$");
-  if (std::regex_match(route_path, path_148)) return {"GET"};
-  static const std::regex path_149("^/projects/([^/]+)/cards/([^/]+)/resources$");
-  if (std::regex_match(route_path, path_149)) return {"GET"};
-  static const std::regex path_150("^/resources/([^/]+)/assets/([^/]+)/content$");
+  static const std::regex path_142("^/projects/([^/]+)/claims/([^/]+)$");
+  if (std::regex_match(route_path, path_142)) return {"GET"};
+  static const std::regex path_143("^/projects/([^/]+)/cards/([^/]+)/metadata$");
+  if (std::regex_match(route_path, path_143)) return {"GET"};
+  static const std::regex path_144("^/projects/([^/]+)/cards/([^/]+)/breadcrumbs$");
+  if (std::regex_match(route_path, path_144)) return {"GET"};
+  static const std::regex path_145("^/projects/([^/]+)/cards/([^/]+)/neighbours$");
+  if (std::regex_match(route_path, path_145)) return {"GET"};
+  static const std::regex path_146("^/projects/([^/]+)/cards/([^/]+)/keep\\-both$");
+  if (std::regex_match(route_path, path_146)) return {"POST"};
+  static const std::regex path_147("^/projects/([^/]+)/cards/([^/]+)/restore$");
+  if (std::regex_match(route_path, path_147)) return {"POST"};
+  static const std::regex path_148("^/projects/([^/]+)/cards/([^/]+)/move$");
+  if (std::regex_match(route_path, path_148)) return {"POST"};
+  static const std::regex path_149("^/projects/([^/]+)/cards/([^/]+)/links$");
+  if (std::regex_match(route_path, path_149)) return {"DELETE", "GET", "POST"};
+  static const std::regex path_150("^/projects/([^/]+)/cards/([^/]+)/backlinks$");
   if (std::regex_match(route_path, path_150)) return {"GET"};
-  static const std::regex path_151("^/projects/([^/]+)/extractions/([^/]+)/translation\\-needs$");
-  if (std::regex_match(route_path, path_151)) return {"GET"};
-  static const std::regex path_152("^/projects/([^/]+)/cards/([^/]+)/attachments$");
+  static const std::regex path_151("^/projects/([^/]+)/cards/([^/]+)/milestones$");
+  if (std::regex_match(route_path, path_151)) return {"GET", "POST"};
+  static const std::regex path_152("^/projects/([^/]+)/resources/([^/]+)/backlinks$");
   if (std::regex_match(route_path, path_152)) return {"GET"};
-  static const std::regex path_153("^/projects/([^/]+)/extractions/([^/]+)/ocr$");
+  static const std::regex path_153("^/projects/([^/]+)/cards/([^/]+)/resources$");
   if (std::regex_match(route_path, path_153)) return {"GET"};
-  static const std::regex path_154("^/projects/([^/]+)/cards/([^/]+)/tags/([^/]+)$");
-  if (std::regex_match(route_path, path_154)) return {"DELETE", "PUT"};
-  static const std::regex path_155("^/projects/([^/]+)/cards/([^/]+)/milestones/([^/]+)$");
-  if (std::regex_match(route_path, path_155)) return {"DELETE", "PATCH"};
-  static const std::regex path_156("^/projects/([^/]+)/cards/([^/]+)/resources/([^/]+)$");
-  if (std::regex_match(route_path, path_156)) return {"DELETE", "PUT"};
-  static const std::regex path_157("^/projects/([^/]+)/trash/([^/]+)/([^/]+)$");
-  if (std::regex_match(route_path, path_157)) return {"DELETE"};
-  static const std::regex path_158("^/trash/([^/]+)/([^/]+)$");
-  if (std::regex_match(route_path, path_158)) return {"DELETE"};
+  static const std::regex path_154("^/resources/([^/]+)/assets/([^/]+)/content$");
+  if (std::regex_match(route_path, path_154)) return {"GET"};
+  static const std::regex path_155("^/projects/([^/]+)/extractions/([^/]+)/translation\\-needs$");
+  if (std::regex_match(route_path, path_155)) return {"GET"};
+  static const std::regex path_156("^/projects/([^/]+)/cards/([^/]+)/attachments$");
+  if (std::regex_match(route_path, path_156)) return {"GET"};
+  static const std::regex path_157("^/projects/([^/]+)/extractions/([^/]+)/ocr$");
+  if (std::regex_match(route_path, path_157)) return {"GET"};
+  static const std::regex path_158("^/projects/([^/]+)/identities/([^/]+)/preferred\\-name$");
+  if (std::regex_match(route_path, path_158)) return {"PUT"};
+  static const std::regex path_159("^/projects/([^/]+)/claims/([^/]+)/withdraw$");
+  if (std::regex_match(route_path, path_159)) return {"POST"};
+  static const std::regex path_160("^/projects/([^/]+)/cards/([^/]+)/tags/([^/]+)$");
+  if (std::regex_match(route_path, path_160)) return {"DELETE", "PUT"};
+  static const std::regex path_161("^/projects/([^/]+)/cards/([^/]+)/milestones/([^/]+)$");
+  if (std::regex_match(route_path, path_161)) return {"DELETE", "PATCH"};
+  static const std::regex path_162("^/projects/([^/]+)/cards/([^/]+)/resources/([^/]+)$");
+  if (std::regex_match(route_path, path_162)) return {"DELETE", "PUT"};
+  static const std::regex path_163("^/projects/([^/]+)/trash/([^/]+)/([^/]+)$");
+  if (std::regex_match(route_path, path_163)) return {"DELETE"};
+  static const std::regex path_164("^/trash/([^/]+)/([^/]+)$");
+  if (std::regex_match(route_path, path_164)) return {"DELETE"};
   return methods;
 }
 // Public routes do not require the daemon's bearer token.

@@ -68,8 +68,8 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // - save_queue: highest priority card-write work only
 // - foreground_queue: user-visible non-save work
 // - sync_queue: pulls, pushes and syncs, which other people on the project wait for
-// - model_queue: AI runs and nudges
-// - background_queue: links/backlinks, and other best-effort work
+// - model_queue: AI runs
+// - background_queue: links/backlinks, nudges, and other best-effort work
 // - response_queue: completed non-streaming responses waiting for socket write
 //
 // Admission rules:
@@ -81,8 +81,8 @@ void set_bind_options(boost::asio::ip::tcp::acceptor& acceptor, boost::system::e
 // - background work holds at most background_limit general workers, so the others are always
 //   there for foreground work: a job that has started keeps its worker until it is done
 // - sync workers consume sync_queue only, one at a time for each project
-// - model workers consume model_queue only: a question someone asked goes before nudges, and one
-//   nudge runs at a time
+// - model workers consume model_queue only; nudges are saved without a model, and one thread of
+//   their own asks it for better wording
 // - background work never runs on reserved save workers
 // - derived workers consume derived_queue only, at low priority, and derived work in core stops
 //   between pieces while a save is queued or running
@@ -170,15 +170,11 @@ std::string project_of(std::string_view path) {
   return std::string(path.substr(0, path.find('/')));
 }
 
-bool is_nudge(const Session::PreparedRequest& prepared) {
-  return prepared.path == "/ai/nudges/evaluate";
-}
-
 // What only one request may be doing at a time, or nothing.
 std::string turn_of(const Session::PreparedRequest& prepared) {
   if (prepared.lane == Session::RequestLane::Save) return "save " + project_of(prepared.path);
   if (prepared.lane == Session::RequestLane::Sync) return "sync " + project_of(prepared.path);
-  return is_nudge(prepared) ? "nudge" : "";
+  return "";
 }
 
 struct WorkerContext {
@@ -357,6 +353,17 @@ void Listener::run(const holder::core::SignalHandler& signals) {
       spdlog::warn("Could not start the PDF extraction worker: {}", error.what());
     }
   }
+  nudge_wording_.reset();
+  if (runner_registry_ != nullptr) {
+    try {
+      nudge_wording_ = std::make_unique<holder::ai::NudgeWording>(
+          db_.path(),
+          runner_registry_->share_client(holder::llm::RunnerRegistry::kAutoLocalRunnerId)
+      );
+    } catch (const std::system_error& error) {
+      spdlog::warn("Could not start the nudge wording worker: {}", error.what());
+    }
+  }
   std::shared_ptr<holder::translation::BackgroundPdfTranslation> pdf_translations;
   if (translation_jobs_ && translation_jobs_->automatic_translation_enabled() &&
       holder::translation::source_language_detection_enabled()) {
@@ -481,6 +488,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
   }
 
   stop();
+  if (nudge_wording_) nudge_wording_->request_stop();
   pdf_translations.reset();
   pdf_extractions.reset();
 
@@ -509,6 +517,7 @@ void Listener::run(const holder::core::SignalHandler& signals) {
       worker.join();
     }
   }
+  nudge_wording_.reset(); // once no worker is left to use it
   holder::contract::register_user_work(nullptr);
   for (auto& worker : writer_workers_) {
     if (worker.joinable()) {
@@ -792,10 +801,6 @@ std::unique_ptr<holder::git::GitOps> Listener::make_worker_git_ops() const {
 std::deque<Session::PreparedRequest>::iterator Listener::next_in(
     std::deque<Session::PreparedRequest>& queue
 ) {
-  const auto asked = std::ranges::find_if(queue, [this](const auto& prepared) {
-    return !is_nudge(prepared) && !turns_taken_.contains(turn_of(prepared));
-  });
-  if (asked != queue.end()) return asked;
   return std::ranges::find_if(queue, [this](const auto& prepared) {
     return !turns_taken_.contains(turn_of(prepared));
   });
@@ -888,7 +893,8 @@ void Listener::run_lane_worker(
         mcp_access_,
         translation_jobs_,
         provider_sessions_,
-        github_sharing_
+        github_sharing_,
+        nudge_wording_.get()
     );
     auto response = session.execute();
     end_turn();
@@ -985,7 +991,8 @@ void Listener::run_general_worker() {
         mcp_access_,
         translation_jobs_,
         provider_sessions_,
-        github_sharing_
+        github_sharing_,
+        nudge_wording_.get()
     );
     auto response = session.execute();
     if (response.has_value()) {

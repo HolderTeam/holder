@@ -88,7 +88,8 @@ public class ShareProjectSection : Object {
         var same = project != null && selected != null &&
             ((!) project).project_id == ((!) selected).project_id &&
             remote_of(project) == remote_of(selected) &&
-            ((!) project).privacy_mode == ((!) selected).privacy_mode;
+            ((!) project).privacy_mode == ((!) selected).privacy_mode &&
+            ((!) project).can_be_shared == ((!) selected).can_be_shared;
         var unchanged = same || (project == null && selected == null);
         project = selected;
         if (unchanged) {
@@ -107,7 +108,7 @@ public class ShareProjectSection : Object {
     }
 
     public async void refresh() {
-        if (project == null || github == null) {
+        if (!can_be_shared() || github == null) {
             render();
             return;
         }
@@ -138,7 +139,7 @@ public class ShareProjectSection : Object {
     // Invites the person named when this account can, then makes and saves the project's file:
     // never the file for someone who couldn't be invited.
     internal async void send() {
-        if (working || project == null || api == null) {
+        if (working || !can_be_shared() || api == null) {
             return;
         }
         var target = (!) project;
@@ -203,7 +204,8 @@ public class ShareProjectSection : Object {
             if (sent_invitation != 0) {
                 file = yield ((!) github).write_github_share_file(target.project_id, password, sent_invitation);
             } else {
-                var exported = yield ((!) api).export_project_recovery_token(target.project_id, password);
+                var exported = yield ((!) api).export_project_recovery_token(
+                    target.project_id, password, "share");
                 file = exported.recovery_token;
             }
             if (file.strip() == "") {
@@ -469,12 +471,19 @@ public class ShareProjectSection : Object {
                                (!can_invite() || login_entry.get_text().strip() != ""));
     }
 
+    // Home is private to one person.
+    private bool can_be_shared() {
+        return project != null && ((!) project).can_be_shared;
+    }
+
     private void render() {
         var has_remote = remote_of(project) != "";
         var on_github = sharing == null || ((!) sharing).repository != "";
-        account_box.widget.set_visible(project != null && github != null && !checking && on_github);
+        account_box.widget.set_visible(can_be_shared() && github != null && !checking && on_github);
         if (project == null) {
             explanation.set_text("Select a project to share it.");
+        } else if (!can_be_shared()) {
+            explanation.set_text(GitHubSharingText.HOME_IS_PRIVATE);
         } else if (!has_remote) {
             // Not one expression: Vala 0.56.16 frees a string made inside nested conditions too early.
             var first_time = GitHubSharingText.share_first_time(account_box.signed_in, is_encrypted((!) project));
@@ -493,7 +502,7 @@ public class ShareProjectSection : Object {
                               (sharing != null && ((!) sharing).access == "unknown"));
 
         // Nothing is offered while it's checked, so the form doesn't change under someone typing.
-        form.set_visible((has_remote || can_invite()) && !checking);
+        form.set_visible(can_be_shared() && (has_remote || can_invite()) && !checking);
         login_entry.set_visible(can_invite());
         login_entry.set_sensitive(!working);
         var encrypted = project != null && is_encrypted((!) project);
@@ -515,7 +524,7 @@ public class ShareProjectSection : Object {
         result_label.set_visible(said.size > 0);
         setup_btn.set_visible(setup_needed != null && !working);
         again_box.set_visible(sent_file != "");
-        contributors_btn.set_visible(can_invite() && has_remote);
+        contributors_btn.set_visible(can_be_shared() && can_invite() && has_remote);
     }
 }
 

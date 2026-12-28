@@ -644,6 +644,8 @@ public class MainWindow : Adw.ApplicationWindow {
             }
             if (controller.selected_project_id() == project_id) {
                 check_pull_report.begin(project_id, true);
+                // A nudge is saved at once, and a local model may improve its wording later.
+                ai_panel.refresh_nudges(project_id, controller.selected_card_id());
             }
         });
         controller.bootstrap.begin();

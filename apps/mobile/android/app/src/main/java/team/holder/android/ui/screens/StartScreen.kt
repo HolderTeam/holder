@@ -124,6 +124,8 @@ import team.holder.android.HolderSettings
 import team.holder.android.editor.EditorRecoveryStore
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.editor.RecoveryReplay
+import team.holder.android.home
+import team.holder.android.homeFirst
 import team.holder.android.titleFromFirstLine
 import team.holder.android.ui.markdown.CompactWritingBar
 import team.holder.android.ui.markdown.MarkdownFormattingToolbar
@@ -246,7 +248,7 @@ fun StartScreen(
 
     val projects = data?.projects.orEmpty()
     val multipleProjects = projects.size > 1
-    val homeProject = projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME } ?: projects.firstOrNull()
+    val homeProject = projects.home() ?: projects.firstOrNull()
     val selectedProject = projects.firstOrNull { it.projectId == draftProjectId } ?: homeProject
 
     // The box is the card editor: it saves as you write, and Done finishes the card and leaves
@@ -628,7 +630,7 @@ private suspend fun loadBoxCard(context: Context, draftProjectId: String?): BoxC
         val created = runCatching {
             val projects = HolderNative.listProjects()
             val project = projects.firstOrNull { it.projectId == draftProjectId }
-                ?: projects.firstOrNull { it.name == HolderNative.DEFAULT_PROJECT_NAME }
+                ?: projects.home()
                 ?: projects.firstOrNull()
             project?.let {
                 it.projectId to HolderCardWriter.create(it.projectId, titleFromFirstLine(oldDraft).ifBlank { "Untitled" }, oldDraft, null).cardId
@@ -823,7 +825,7 @@ private fun QuickEntry(
                         )
                         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                             // Home first, then the rest in the order listProjects gives them.
-                            val ordered = projects.sortedByDescending { it.name == HolderNative.DEFAULT_PROJECT_NAME }
+                            val ordered = projects.homeFirst()
                             ordered.forEach { project ->
                                 DropdownMenuItem(
                                     text = { Text(project.name) },

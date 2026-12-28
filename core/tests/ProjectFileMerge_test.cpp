@@ -505,15 +505,17 @@ TEST_CASE("An interrupted encryption never pushes the unencrypted message", "[ai
   const auto path = holder::core::ai_message_rel_path(kMessageId);
   const auto encrypted = device.read(path);
   device.save_unencrypted(path);
+  const auto trash = holder::core::ai_message_trash_rel_path(kMessageId);
   const auto in_head = [&] {
     std::string found;
-    holder::git::GitRepo::visit_head_files(
-        device.root,
-        "ai_messages",
-        [&](const std::string&, std::string_view bytes) {
-          found += bytes;
-        }
-    );
+    for (const auto* folder : {"ai_messages", "trash/ai_messages"})
+      holder::git::GitRepo::visit_head_files(
+          device.root,
+          folder,
+          [&](const std::string&, std::string_view bytes) {
+            found += bytes;
+          }
+      );
     return found;
   };
   REQUIRE(in_head().find("secret words") != std::string::npos);
@@ -524,12 +526,18 @@ TEST_CASE("An interrupted encryption never pushes the unencrypted message", "[ai
     device.git.stage_path(path);
   }
   SECTION("while the message went to Trash") {
-    const auto trash = holder::core::ai_message_trash_rel_path(kMessageId);
     device.git.write_file(trash, encrypted);
     std::filesystem::remove(device.root / path);
   }
+  SECTION("while the message came back from Trash") {
+    device.messages().trash(kMessageId, 4);
+    device.save_unencrypted(trash);
+    device.git.write_file(path, encrypted);
+    std::filesystem::remove(device.root / trash);
+  }
   CHECK(holder::ai::encrypt_plain_ai_messages(device.git, device.project()) == 1);
-  CHECK(in_head().find("secret words") == std::string::npos);
+  // The message is still there, encrypted, and only once.
+  CHECK(in_head() == encrypted);
   CHECK(holder::ai::encrypt_plain_ai_messages(device.git, device.project()) == 0);
 }
 

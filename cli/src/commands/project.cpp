@@ -204,7 +204,7 @@ int command_use(const holder::core::Paths& paths, int argc, char* argv[]) {
   const std::string query = argv[2];
   const auto project = resolve_project(payload.at("data"), query);
   const auto project_id = json_string(project, "project_id");
-  if (is_home_project(project)) {
+  if (is_home_project(project, payload.at("data"))) {
     reset_holderctl_config(paths);
   } else {
     write_holderctl_config(paths, project_id);

@@ -6,6 +6,7 @@
 #include "model/CardFileError.h"
 #include "model/ConflictError.h"
 #include "model/GitLockedError.h"
+#include "model/Identity.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
 
@@ -26,6 +27,8 @@ template <class Body> decltype(auto) with_contract_errors(Body&& body) {
   } catch (const holder::model::GitLockedError& error) {
     throw RepositoryLocked(error.what());
   } catch (const holder::model::CardFileError& error) {
+    throw DataCorrupted(error.what());
+  } catch (const holder::model::IdentityRecordError& error) {
     throw DataCorrupted(error.what());
   } catch (const holder::privacy::PrivacyError& error) {
     switch (error.code()) {

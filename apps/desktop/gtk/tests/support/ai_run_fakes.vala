@@ -90,7 +90,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     }
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id,
-        string pin
+        string pin,
+        string purpose
     ) throws Error {
         if (fail_export_recovery_token) {
             throw new IOError.FAILED("export failed");

@@ -285,7 +285,7 @@ def register(contract: Contract) -> None:
     ) -> AiNudgeEvaluateResponse:
         """Evaluate a nudge candidate and record the nudge it warrants
 
-        Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A candidate the daemon does not know is answered, not rejected."""
+        Answers whether the candidate is accepted and whether it warrants a nudge, with the reason. A candidate the daemon does not know is answered, not rejected. A new nudge has Holder's own wording; a local model, if there is one, may improve its body or suggestions a little later."""
 
 
     @contract.route('GET', '/ai/providers/catalog', core=False, raw_media_type="application/json")

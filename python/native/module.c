@@ -1,6 +1,8 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <stdbool.h>
+
 #include <holder/holder_api.h>
 
 #include <string.h>
@@ -208,7 +210,8 @@ static PyObject *
 project_record(const char *project_id, const char *name, const char *root_path,
                const char *git_remote_url, const char *git_provider,
                holder_project_privacy_mode privacy_mode, const char *project_key_id,
-               int64_t created_at, int64_t updated_at)
+               int64_t created_at, int64_t updated_at,
+               bool is_home, bool can_be_shared)
 {
     PyObject *record = PyDict_New();
     if (record == NULL) return NULL;
@@ -221,7 +224,9 @@ project_record(const char *project_id, const char *name, const char *root_path,
                                       ? "plain" : "encrypted_git") < 0 ||
         put_text(record, "project_key_id", project_key_id) < 0 ||
         put_int64(record, "created_at", created_at) < 0 ||
-        put_int64(record, "updated_at", updated_at) < 0) {
+        put_int64(record, "updated_at", updated_at) < 0 ||
+        PyDict_SetItemString(record, "is_home", is_home ? Py_True : Py_False) < 0 ||
+        PyDict_SetItemString(record, "can_be_shared", can_be_shared ? Py_True : Py_False) < 0) {
         Py_DECREF(record);
         return NULL;
     }
@@ -331,7 +336,8 @@ Context_create_project(ContextObject *self, PyObject *args, PyObject *kwargs)
     holder_error_destroy(error);
     PyObject *record = project_record(project->project_id, project->name, project->root_path,
         project->git_remote_url, project->git_provider, project->privacy_mode,
-        project->project_key_id, project->created_at, project->updated_at);
+        project->project_key_id, project->created_at, project->updated_at,
+        project->is_home, project->can_be_shared);
     holder_arena_free(arena);
     return record;
 }
@@ -357,7 +363,8 @@ restore_recovery(ContextObject *self, const holder_recovery_snapshot_restore *re
     holder_error_destroy(error);
     PyObject *record = project_record(project->project_id, project->name, project->root_path,
         project->git_remote_url, project->git_provider, project->privacy_mode,
-        project->project_key_id, project->created_at, project->updated_at);
+        project->project_key_id, project->created_at, project->updated_at,
+        project->is_home, project->can_be_shared);
     holder_arena_free(arena);
     return record;
 }
@@ -417,7 +424,8 @@ Context_restore_recovery_snapshot_file(ContextObject *self, PyObject *args, PyOb
     holder_error_destroy(error);
     PyObject *record = project_record(project->project_id, project->name, project->root_path,
         project->git_remote_url, project->git_provider, project->privacy_mode,
-        project->project_key_id, project->created_at, project->updated_at);
+        project->project_key_id, project->created_at, project->updated_at,
+        project->is_home, project->can_be_shared);
     holder_arena_free(arena);
     return record;
 }
@@ -496,7 +504,7 @@ Context_list_projects(ContextObject *self, PyObject *args, PyObject *kwargs)
             PyObject *record = project_record(project->project_id, project->name,
                 project->root_path, project->git_remote_url, project->git_provider,
                 project->privacy_mode, project->project_key_id, project->created_at,
-                project->updated_at);
+                project->updated_at, project->is_home, project->can_be_shared);
             if (record == NULL ||
                 (project->card_count != NULL && put_int64(record, "card_count", *project->card_count) < 0) ||
                 (project->root_card_count != NULL && put_int64(record, "root_card_count", *project->root_card_count) < 0) ||
@@ -1220,7 +1228,8 @@ finish_project_record(ContextObject *self, int result, const holder_project *pro
         holder_error_destroy(error);
         record = project_record(project->project_id, project->name, project->root_path,
             project->git_remote_url, project->git_provider, project->privacy_mode,
-            project->project_key_id, project->created_at, project->updated_at);
+            project->project_key_id, project->created_at, project->updated_at,
+        project->is_home, project->can_be_shared);
     } else {
         raise_holder_error(self, result, error);
     }
@@ -2800,7 +2809,8 @@ Context_import_project(ContextObject *self, PyObject *args, PyObject *kwargs)
     holder_error_destroy(error);
     PyObject *record = project_record(project->project_id, project->name, project->root_path,
         project->git_remote_url, project->git_provider, project->privacy_mode,
-        project->project_key_id, project->created_at, project->updated_at);
+        project->project_key_id, project->created_at, project->updated_at,
+        project->is_home, project->can_be_shared);
     holder_arena_free(arena);
     return record;
 }

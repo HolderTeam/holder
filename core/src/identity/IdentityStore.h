@@ -8,10 +8,15 @@
 
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace holder::identity {
+
+struct NotFound : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 
 class IdentityStore {
  public:
@@ -31,18 +36,49 @@ class IdentityStore {
 
   std::optional<model::Identity> get(const std::string& project_id, const std::string& id);
   std::optional<model::Claim> get_claim(const std::string& project_id, const std::string& id);
+  model::Identity create(const std::string& project_id, std::int64_t now);
+  model::Identity set_preferred_name(
+      const std::string& project_id,
+      const std::string& id,
+      const std::optional<std::string>& expected,
+      const std::optional<std::string>& name
+  );
+  // Assign an ID and check new references under the same project lock as the write.
+  model::Claim add_claim(model::Claim claim);
+  model::Claim withdraw(const std::string& project_id, const std::string& id);
+  std::vector<model::Identity> list(
+      const std::string& project_id,
+      const std::optional<std::string>& name,
+      const std::string& after,
+      int limit
+  );
   std::vector<model::Identity> find_by_name(const std::string& project_id, const std::string& name);
   std::vector<model::Claim> claims_about(
       const std::string& project_id,
-      const model::ClaimReference& subject
+      const model::ClaimReference& subject,
+      const std::string& after = {},
+      int limit = -1
   );
   std::vector<model::Claim> claims_to(
       const std::string& project_id,
-      const model::ClaimReference& target
+      const model::ClaimReference& target,
+      const std::string& after = {},
+      int limit = -1
+  );
+  std::vector<model::Claim> relationships(
+      const std::string& project_id,
+      const model::ClaimReference& endpoint,
+      const std::string& after,
+      int limit
   );
 
  private:
   struct Access;
+  void save_locked(
+      const Access& access,
+      const std::vector<model::Identity>& people,
+      const std::vector<model::Claim>& claims
+  );
   platform::Db& db_;
   std::unique_ptr<git::RealGitOps> owned_git_;
   git::GitOps& git_;

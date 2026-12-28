@@ -772,6 +772,84 @@ holder_history_affected_object_kind to_c_enum(contract::HistoryAffectedObjectKin
   // LCOV_EXCL_STOP
 }
 
+holder_claim_reference_object_type to_c_enum(contract::ClaimReferenceObjectType value) {
+  switch (value) {
+  case contract::ClaimReferenceObjectType::Identity:
+    return HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_IDENTITY;
+  case contract::ClaimReferenceObjectType::Card:
+    return HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_CARD;
+  case contract::ClaimReferenceObjectType::Resource:
+    return HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_RESOURCE;
+  case contract::ClaimReferenceObjectType::Claim:
+    return HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_CLAIM;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimReferenceObjectType value");
+  // LCOV_EXCL_STOP
+}
+
+holder_claim_text_kind to_c_enum(contract::ClaimTextKind value) {
+  switch (value) {
+  case contract::ClaimTextKind::Text:
+    return HOLDER_CLAIM_TEXT_KIND_TEXT;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimTextKind value");
+  // LCOV_EXCL_STOP
+}
+
+holder_claim_account_kind to_c_enum(contract::ClaimAccountKind value) {
+  switch (value) {
+  case contract::ClaimAccountKind::Account:
+    return HOLDER_CLAIM_ACCOUNT_KIND_ACCOUNT;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimAccountKind value");
+  // LCOV_EXCL_STOP
+}
+
+holder_claim_account_identifier_type to_c_enum(contract::ClaimAccountIdentifierType value) {
+  switch (value) {
+  case contract::ClaimAccountIdentifierType::Id:
+    return HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_ID;
+  case contract::ClaimAccountIdentifierType::Login:
+    return HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_LOGIN;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimAccountIdentifierType value");
+  // LCOV_EXCL_STOP
+}
+
+holder_claim_relationship_kind to_c_enum(contract::ClaimRelationshipKind value) {
+  switch (value) {
+  case contract::ClaimRelationshipKind::Reference:
+    return HOLDER_CLAIM_RELATIONSHIP_KIND_REFERENCE;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimRelationshipKind value");
+  // LCOV_EXCL_STOP
+}
+
+holder_claim_from_kind to_c_enum(contract::ClaimFromKind value) {
+  switch (value) {
+  case contract::ClaimFromKind::From:
+    return HOLDER_CLAIM_FROM_KIND_FROM;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimFromKind value");
+  // LCOV_EXCL_STOP
+}
+
+holder_claim_until_kind to_c_enum(contract::ClaimUntilKind value) {
+  switch (value) {
+  case contract::ClaimUntilKind::Until:
+    return HOLDER_CLAIM_UNTIL_KIND_UNTIL;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::ClaimUntilKind value");
+  // LCOV_EXCL_STOP
+}
+
 holder_trash_item_type to_c_enum(contract::TrashItemType value) {
   switch (value) {
   case contract::TrashItemType::Card:
@@ -880,14 +958,26 @@ contract::ConflictCopyBacklinkSource from_c(const holder_conflict_copy_backlink_
 contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_request& value);
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
+contract::PreferredName from_c(const holder_preferred_name& value);
+contract::ClaimReference from_c(const holder_claim_reference& value);
+contract::ClaimText from_c(const holder_claim_text& value);
+contract::ClaimAccount from_c(const holder_claim_account& value);
+contract::ClaimRelationship from_c(const holder_claim_relationship& value);
+contract::ClaimFrom from_c(const holder_claim_from& value);
+contract::ClaimUntil from_c(const holder_claim_until& value);
+contract::NewClaim from_c(const holder_new_claim& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
 contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value);
 contract::SimilarCardsRequest from_c(const holder_similar_cards_request& value);
 contract::CardConnectionsRequest from_c(const holder_card_connections_request& value);
 contract::Span from_c(const holder_span& value);
 contract::Segmentation from_c(const holder_segmentation& value);
+holder_claim_value to_c(holder_arena* arena, const contract::ClaimValue& value);
+holder_claim_validity to_c(holder_arena* arena, const contract::ClaimValidity& value);
 contract::Fact from_c(const holder_fact& value);
 std::vector<contract::Fact> from_c_list(const holder_fact_list& values, const char* label);
+contract::ClaimValue from_c(const holder_claim_value& value);
+contract::ClaimValidity from_c(const holder_claim_validity& value);
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value);
 holder_database_rebuild_report to_c(
     holder_arena* arena,
@@ -1299,6 +1389,18 @@ holder_resource_history_restore_result to_c(
     holder_arena* arena,
     const contract::ResourceHistoryRestoreResult& value
 );
+holder_identity to_c(holder_arena* arena, const contract::Identity& value);
+holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::Identity>& values);
+holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value);
+holder_claim_reference to_c(holder_arena* arena, const contract::ClaimReference& value);
+holder_claim_text to_c(holder_arena* arena, const contract::ClaimText& value);
+holder_claim_account to_c(holder_arena* arena, const contract::ClaimAccount& value);
+holder_claim_relationship to_c(holder_arena* arena, const contract::ClaimRelationship& value);
+holder_claim_from to_c(holder_arena* arena, const contract::ClaimFrom& value);
+holder_claim_until to_c(holder_arena* arena, const contract::ClaimUntil& value);
+holder_claim to_c(holder_arena* arena, const contract::Claim& value);
+holder_claim_list to_c_list(holder_arena* arena, const std::vector<contract::Claim>& values);
+holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim>& value);
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value);
 holder_trash_item_list to_c_list(
     holder_arena* arena,
@@ -2226,6 +2328,8 @@ holder_project to_c(holder_arena* arena, const contract::Project& value) {
   out.project_key_id = copy_text(arena, value.project_key_id);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.is_home = value.is_home;
+  out.can_be_shared = value.can_be_shared;
   return out;
 }
 
@@ -2248,6 +2352,8 @@ holder_project_list_item to_c(holder_arena* arena, const contract::ProjectListIt
   out.project_key_id = copy_text(arena, value.project_key_id);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.is_home = value.is_home;
+  out.can_be_shared = value.can_be_shared;
   out.card_count = copy_value<int32_t>(arena, value.card_count);
   out.root_card_count = copy_value<int32_t>(arena, value.root_card_count);
   return out;
@@ -3180,6 +3286,109 @@ holder_resource_history_restore_result to_c(
   return out;
 }
 
+holder_identity to_c(holder_arena* arena, const contract::Identity& value) {
+  holder_identity out{};
+  out.project_id = copy(arena, value.project_id);
+  out.identity_id = copy(arena, value.identity_id);
+  out.created_at = value.created_at;
+  out.preferred_name_claim_id = copy_text(arena, value.preferred_name_claim_id);
+  return out;
+}
+
+holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::Identity>& values) {
+  auto* items = make<holder_identity>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value) {
+  holder_identity_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_claim_reference to_c(holder_arena* arena, const contract::ClaimReference& value) {
+  holder_claim_reference out{};
+  out.object_type = to_c_enum(value.object_type);
+  out.object_id = copy(arena, value.object_id);
+  return out;
+}
+
+holder_claim_text to_c(holder_arena* arena, const contract::ClaimText& value) {
+  holder_claim_text out{};
+  out.kind = to_c_enum(value.kind);
+  out.text = copy(arena, value.text);
+  return out;
+}
+
+holder_claim_account to_c(holder_arena* arena, const contract::ClaimAccount& value) {
+  holder_claim_account out{};
+  out.kind = to_c_enum(value.kind);
+  out.service = copy(arena, value.service);
+  out.host = copy(arena, value.host);
+  out.identifier_type = to_c_enum(value.identifier_type);
+  out.identifier = copy(arena, value.identifier);
+  return out;
+}
+
+holder_claim_relationship to_c(holder_arena* arena, const contract::ClaimRelationship& value) {
+  holder_claim_relationship out{};
+  out.kind = to_c_enum(value.kind);
+  out.target = to_c(arena, value.target);
+  return out;
+}
+
+holder_claim_from to_c(holder_arena* arena, const contract::ClaimFrom& value) {
+  holder_claim_from out{};
+  out.kind = to_c_enum(value.kind);
+  out.valid_from = value.valid_from;
+  out.duration_seconds = copy_value<int64_t>(arena, value.duration_seconds);
+  return out;
+}
+
+holder_claim_until to_c(holder_arena*, const contract::ClaimUntil& value) {
+  holder_claim_until out{};
+  out.kind = to_c_enum(value.kind);
+  out.valid_until = value.valid_until;
+  return out;
+}
+
+holder_claim to_c(holder_arena* arena, const contract::Claim& value) {
+  holder_claim out{};
+  out.project_id = copy(arena, value.project_id);
+  out.claim_id = copy(arena, value.claim_id);
+  out.subject = to_c(arena, value.subject);
+  out.property = copy(arena, value.property);
+  out.value = to_c(arena, value.value);
+  out.validity = copy_optional<holder_claim_validity>(arena, value.validity, [&](const auto& item) {
+    return to_c(arena, item);
+  });
+  out.recorded_at = value.recorded_at;
+  out.asserted_by = copy_text(arena, value.asserted_by);
+  out.source = copy_optional<holder_claim_reference>(arena, value.source, [&](const auto& item) {
+    return to_c(arena, item);
+  });
+  out.corrects = copy_text(arena, value.corrects);
+  out.withdrawn = value.withdrawn;
+  return out;
+}
+
+holder_claim_list to_c_list(holder_arena* arena, const std::vector<contract::Claim>& values) {
+  auto* items = make<holder_claim>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim>& value) {
+  holder_claim_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value) {
   holder_trash_item out{};
   out.type = to_c_enum(value.type);
@@ -3515,6 +3724,80 @@ std::vector<contract::Fact> from_c_list(const holder_fact_list& values, const ch
   for (std::size_t i = 0; i < values.count; ++i)
     result.push_back(from_c(values.items[i]));
   return result;
+}
+
+holder_claim_value to_c(holder_arena* arena, const contract::ClaimValue& value) {
+  holder_claim_value out{};
+  if (const auto* item = std::get_if<contract::ClaimText>(&value)) {
+    auto* payload = make<holder_claim_text>(arena);
+    *payload = to_c(arena, *item);
+    out.tag = HOLDER_CLAIM_VALUE_CLAIM_TEXT;
+    out.value.claim_text = payload;
+    return out;
+  }
+  if (const auto* item = std::get_if<contract::ClaimAccount>(&value)) {
+    auto* payload = make<holder_claim_account>(arena);
+    *payload = to_c(arena, *item);
+    out.tag = HOLDER_CLAIM_VALUE_CLAIM_ACCOUNT;
+    out.value.claim_account = payload;
+    return out;
+  }
+  if (const auto* item = std::get_if<contract::ClaimRelationship>(&value)) {
+    auto* payload = make<holder_claim_relationship>(arena);
+    *payload = to_c(arena, *item);
+    out.tag = HOLDER_CLAIM_VALUE_CLAIM_RELATIONSHIP;
+    out.value.claim_relationship = payload;
+    return out;
+  }
+  throw std::logic_error("invalid discriminated union result");
+}
+
+contract::ClaimValue from_c(const holder_claim_value& value) {
+  switch (value.tag) {
+  case HOLDER_CLAIM_VALUE_CLAIM_TEXT:
+    require(value.value.claim_text != nullptr, "ClaimValue payload is required");
+    return from_c(*value.value.claim_text);
+  case HOLDER_CLAIM_VALUE_CLAIM_ACCOUNT:
+    require(value.value.claim_account != nullptr, "ClaimValue payload is required");
+    return from_c(*value.value.claim_account);
+  case HOLDER_CLAIM_VALUE_CLAIM_RELATIONSHIP:
+    require(value.value.claim_relationship != nullptr, "ClaimValue payload is required");
+    return from_c(*value.value.claim_relationship);
+  default:
+    throw ArgumentError("unknown ClaimValue tag");
+  }
+}
+
+holder_claim_validity to_c(holder_arena* arena, const contract::ClaimValidity& value) {
+  holder_claim_validity out{};
+  if (const auto* item = std::get_if<contract::ClaimFrom>(&value)) {
+    auto* payload = make<holder_claim_from>(arena);
+    *payload = to_c(arena, *item);
+    out.tag = HOLDER_CLAIM_VALIDITY_CLAIM_FROM;
+    out.value.claim_from = payload;
+    return out;
+  }
+  if (const auto* item = std::get_if<contract::ClaimUntil>(&value)) {
+    auto* payload = make<holder_claim_until>(arena);
+    *payload = to_c(arena, *item);
+    out.tag = HOLDER_CLAIM_VALIDITY_CLAIM_UNTIL;
+    out.value.claim_until = payload;
+    return out;
+  }
+  throw std::logic_error("invalid discriminated union result");
+}
+
+contract::ClaimValidity from_c(const holder_claim_validity& value) {
+  switch (value.tag) {
+  case HOLDER_CLAIM_VALIDITY_CLAIM_FROM:
+    require(value.value.claim_from != nullptr, "ClaimValidity payload is required");
+    return from_c(*value.value.claim_from);
+  case HOLDER_CLAIM_VALIDITY_CLAIM_UNTIL:
+    require(value.value.claim_until != nullptr, "ClaimValidity payload is required");
+    return from_c(*value.value.claim_until);
+  default:
+    throw ArgumentError("unknown ClaimValidity tag");
+  }
 }
 
 contract::LanguageSample from_c(const holder_language_sample& value) {
@@ -4369,6 +4652,20 @@ contract::RecoverySnapshotRestore from_c(const holder_recovery_snapshot_restore&
 contract::RecoveryTokenExportRequest from_c(const holder_recovery_token_export_request& value) {
   contract::RecoveryTokenExportRequest out;
   out.pin = text(value.pin, "recovery_token_export_request.pin", 0, SIZE_MAX);
+  switch (value.purpose) {
+  case HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_DEFAULT:
+    break;
+  case HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_SHARE:
+    out.purpose = contract::RecoveryTokenExportRequestPurpose::Share;
+    break;
+  case HOLDER_RECOVERY_TOKEN_EXPORT_REQUEST_PURPOSE_RECOVER:
+    out.purpose = contract::RecoveryTokenExportRequestPurpose::Recover;
+    break;
+  default:
+    throw ArgumentError(
+        "recovery_token_export_request.purpose is not a holder_recovery_token_export_request_purpose value"
+    );
+  }
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
@@ -4715,6 +5012,141 @@ contract::RemoteTest from_c(const holder_remote_test& value) {
   out.remote_url = optional_text(value.remote_url, "remote_test.remote_url", 1, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::PreferredName from_c(const holder_preferred_name& value) {
+  contract::PreferredName out;
+  out.expected_claim_id =
+      optional_text(value.expected_claim_id, "preferred_name.expected_claim_id", 1, SIZE_MAX);
+  out.claim_id = optional_text(value.claim_id, "preferred_name.claim_id", 1, SIZE_MAX);
+  return out;
+}
+
+contract::ClaimReference from_c(const holder_claim_reference& value) {
+  contract::ClaimReference out;
+  switch (value.object_type) {
+  case HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_IDENTITY:
+    out.object_type = contract::ClaimReferenceObjectType::Identity;
+    break;
+  case HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_CARD:
+    out.object_type = contract::ClaimReferenceObjectType::Card;
+    break;
+  case HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_RESOURCE:
+    out.object_type = contract::ClaimReferenceObjectType::Resource;
+    break;
+  case HOLDER_CLAIM_REFERENCE_OBJECT_TYPE_CLAIM:
+    out.object_type = contract::ClaimReferenceObjectType::Claim;
+    break;
+  default:
+    throw ArgumentError(
+        "claim_reference.object_type is not a holder_claim_reference_object_type value"
+    );
+  }
+  out.object_id = text(value.object_id, "claim_reference.object_id", 1, SIZE_MAX);
+  return out;
+}
+
+contract::ClaimText from_c(const holder_claim_text& value) {
+  contract::ClaimText out;
+  switch (value.kind) {
+  case HOLDER_CLAIM_TEXT_KIND_TEXT:
+    out.kind = contract::ClaimTextKind::Text;
+    break;
+  default:
+    throw ArgumentError("claim_text.kind is not a holder_claim_text_kind value");
+  }
+  out.text = text(value.text, "claim_text.text", 1, SIZE_MAX);
+  return out;
+}
+
+contract::ClaimAccount from_c(const holder_claim_account& value) {
+  contract::ClaimAccount out;
+  switch (value.kind) {
+  case HOLDER_CLAIM_ACCOUNT_KIND_ACCOUNT:
+    out.kind = contract::ClaimAccountKind::Account;
+    break;
+  default:
+    throw ArgumentError("claim_account.kind is not a holder_claim_account_kind value");
+  }
+  out.service = text(value.service, "claim_account.service", 1, SIZE_MAX);
+  out.host = text(value.host, "claim_account.host", 1, SIZE_MAX);
+  switch (value.identifier_type) {
+  case HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_ID:
+    out.identifier_type = contract::ClaimAccountIdentifierType::Id;
+    break;
+  case HOLDER_CLAIM_ACCOUNT_IDENTIFIER_TYPE_LOGIN:
+    out.identifier_type = contract::ClaimAccountIdentifierType::Login;
+    break;
+  default:
+    throw ArgumentError(
+        "claim_account.identifier_type is not a holder_claim_account_identifier_type value"
+    );
+  }
+  out.identifier = text(value.identifier, "claim_account.identifier", 1, SIZE_MAX);
+  return out;
+}
+
+contract::ClaimRelationship from_c(const holder_claim_relationship& value) {
+  contract::ClaimRelationship out;
+  switch (value.kind) {
+  case HOLDER_CLAIM_RELATIONSHIP_KIND_REFERENCE:
+    out.kind = contract::ClaimRelationshipKind::Reference;
+    break;
+  default:
+    throw ArgumentError("claim_relationship.kind is not a holder_claim_relationship_kind value");
+  }
+  out.target = from_c(value.target);
+  return out;
+}
+
+contract::ClaimFrom from_c(const holder_claim_from& value) {
+  contract::ClaimFrom out;
+  switch (value.kind) {
+  case HOLDER_CLAIM_FROM_KIND_FROM:
+    out.kind = contract::ClaimFromKind::From;
+    break;
+  default:
+    throw ArgumentError("claim_from.kind is not a holder_claim_from_kind value");
+  }
+  out.valid_from = value.valid_from;
+  out.duration_seconds =
+      (value.duration_seconds ? std::optional<long long>(in_range<long long>(
+                                    *value.duration_seconds,
+                                    "claim_from.duration_seconds",
+                                    1,
+                                    std::numeric_limits<long long>::max()
+                                ))
+                              : std::nullopt);
+  return out;
+}
+
+contract::ClaimUntil from_c(const holder_claim_until& value) {
+  contract::ClaimUntil out;
+  switch (value.kind) {
+  case HOLDER_CLAIM_UNTIL_KIND_UNTIL:
+    out.kind = contract::ClaimUntilKind::Until;
+    break;
+  default:
+    throw ArgumentError("claim_until.kind is not a holder_claim_until_kind value");
+  }
+  out.valid_until = value.valid_until;
+  return out;
+}
+
+contract::NewClaim from_c(const holder_new_claim& value) {
+  contract::NewClaim out;
+  out.subject = from_c(value.subject);
+  out.property = text(value.property, "new_claim.property", 1, SIZE_MAX);
+  out.value = from_c(value.value);
+  out.validity =
+      (value.validity ? std::optional<contract::ClaimValidity>(from_c(*value.validity))
+                      : std::nullopt);
+  out.asserted_by = optional_text(value.asserted_by, "new_claim.asserted_by", 1, SIZE_MAX);
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
+  out.corrects = optional_text(value.corrects, "new_claim.corrects", 1, SIZE_MAX);
+  return out;
+}
 
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value) {
   contract::TermStatisticsRequest out;
@@ -7691,6 +8123,231 @@ int holder_restore_resource_history_snapshot(
         )
     );
     *out_resource_history_restore_result = out;
+  });
+}
+
+int holder_create_identity(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_identity** out_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_identity != nullptr, "out_identity must not be null");
+    *out_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_identity>(arena);
+    *out = to_c(arena, contract::create_identity(*context, project_id_value));
+    *out_identity = out;
+  });
+}
+
+int holder_list_identities(
+    holder_context* context,
+    const char* project_id,
+    const char* name,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_identity_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto name_value = optional_text(name, "name", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_identity_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_identities(*context, project_id_value, name_value, limit_value, cursor_value)
+    );
+    *out_page = out;
+  });
+}
+
+int holder_get_identity(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_arena* arena,
+    const holder_identity** out_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_identity != nullptr, "out_identity must not be null");
+    *out_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    auto* out = make<holder_identity>(arena);
+    *out = to_c(arena, contract::get_identity(*context, project_id_value, identity_id_value));
+    *out_identity = out;
+  });
+}
+
+int holder_set_preferred_name(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const holder_preferred_name* choice,
+    holder_arena* arena,
+    const holder_identity** out_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_identity != nullptr, "out_identity must not be null");
+    *out_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    require(choice != nullptr, "choice must not be null");
+    const auto choice_value = from_c(*choice);
+    auto* out = make<holder_identity>(arena);
+    *out = to_c(
+        arena,
+        contract::set_preferred_name(*context, project_id_value, identity_id_value, choice_value)
+    );
+    *out_identity = out;
+  });
+}
+
+int holder_add_claim(
+    holder_context* context,
+    const char* project_id,
+    const holder_new_claim* claim,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(claim != nullptr, "claim must not be null");
+    const auto claim_value = from_c(*claim);
+    auto* out = make<holder_claim>(arena);
+    *out = to_c(arena, contract::add_claim(*context, project_id_value, claim_value));
+    *out_claim = out;
+  });
+}
+
+int holder_get_claim(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto claim_id_value = text(claim_id, "claim_id", 1, SIZE_MAX);
+    auto* out = make<holder_claim>(arena);
+    *out = to_c(arena, contract::get_claim(*context, project_id_value, claim_id_value));
+    *out_claim = out;
+  });
+}
+
+int holder_list_claims(
+    holder_context* context,
+    const char* project_id,
+    holder_list_claims_object_type object_type,
+    const char* object_id,
+    holder_list_claims_scope scope,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    contract::ListClaimsObjectType object_type_value;
+    switch (object_type) {
+    case HOLDER_LIST_CLAIMS_OBJECT_TYPE_IDENTITY:
+      object_type_value = contract::ListClaimsObjectType::Identity;
+      break;
+    case HOLDER_LIST_CLAIMS_OBJECT_TYPE_CARD:
+      object_type_value = contract::ListClaimsObjectType::Card;
+      break;
+    case HOLDER_LIST_CLAIMS_OBJECT_TYPE_RESOURCE:
+      object_type_value = contract::ListClaimsObjectType::Resource;
+      break;
+    case HOLDER_LIST_CLAIMS_OBJECT_TYPE_CLAIM:
+      object_type_value = contract::ListClaimsObjectType::Claim;
+      break;
+    default:
+      throw ArgumentError("object_type is not a holder_list_claims_object_type value");
+    }
+    const auto object_id_value = text(object_id, "object_id", 1, SIZE_MAX);
+    contract::ListClaimsScope scope_value;
+    switch (scope) {
+    case HOLDER_LIST_CLAIMS_SCOPE_DEFAULT:
+      scope_value = contract::ListClaimsScope::About;
+      break;
+    case HOLDER_LIST_CLAIMS_SCOPE_ABOUT:
+      scope_value = contract::ListClaimsScope::About;
+      break;
+    case HOLDER_LIST_CLAIMS_SCOPE_INCOMING:
+      scope_value = contract::ListClaimsScope::Incoming;
+      break;
+    case HOLDER_LIST_CLAIMS_SCOPE_RELATIONSHIPS:
+      scope_value = contract::ListClaimsScope::Relationships;
+      break;
+    default:
+      throw ArgumentError("scope is not a holder_list_claims_scope value");
+    }
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_claims(
+            *context,
+            project_id_value,
+            object_type_value,
+            object_id_value,
+            scope_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
+  });
+}
+
+int holder_withdraw_claim(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto claim_id_value = text(claim_id, "claim_id", 1, SIZE_MAX);
+    auto* out = make<holder_claim>(arena);
+    *out = to_c(arena, contract::withdraw_claim(*context, project_id_value, claim_id_value));
+    *out_claim = out;
   });
 }
 

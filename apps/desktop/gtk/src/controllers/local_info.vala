@@ -125,9 +125,17 @@ public class LocalInfoController : Object {
         Project? home_project = null;
         var ordered_projects = new Gee.ArrayList<Project>();
         foreach (var project in projects) {
+            if (project.is_home) {
+                home_project = project;
+                break;
+            }
+            // A device can have none yet: a project of that name comes first instead.
             if (home_project == null && project.name.strip().down() == "home") {
                 home_project = project;
-            } else {
+            }
+        }
+        foreach (var project in projects) {
+            if (project != home_project) {
                 ordered_projects.add(project);
             }
         }

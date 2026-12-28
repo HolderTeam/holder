@@ -566,6 +566,42 @@ Keyphrases extract_keyphrases(const KeyphraseRequest&) {
   dispatching->invoke("extract_keyphrases");
   return {};
 }
+Identity create_identity(holder_context& context, std::string) {
+  context.invoke("create_identity");
+  return {};
+}
+Identity get_identity(holder_context& context, std::string, std::string) {
+  context.invoke("get_identity");
+  return {};
+}
+Page<Identity>
+list_identities(holder_context& context, std::string, std::optional<std::string>, std::int32_t, std::optional<std::string>) {
+  context.invoke("list_identities");
+  return {};
+}
+Identity
+set_preferred_name(holder_context& context, std::string, std::string, const PreferredName&) {
+  context.invoke("set_preferred_name");
+  return {};
+}
+Claim add_claim(holder_context& context, std::string, const NewClaim&) {
+  context.invoke("add_claim");
+  return {};
+}
+Claim get_claim(holder_context& context, std::string, std::string) {
+  context.invoke("get_claim");
+  return {};
+}
+Claim withdraw_claim(holder_context& context, std::string, std::string) {
+  context.invoke("withdraw_claim");
+  return {};
+}
+Page<Claim>
+list_claims(holder_context& context, std::string, ListClaimsObjectType, std::string, ListClaimsScope, std::int32_t, std::optional<std::string>) {
+  context.invoke("list_claims");
+  return {};
+}
+
 } // namespace holder::contract
 // NOLINTEND(performance-unnecessary-value-param)
 
@@ -588,7 +624,58 @@ TEST_CASE(
     "Generated core dispatch maps declared failures for every operation",
     "[generated][dispatch]"
 ) {
+  const std::vector<ErrorCase> identity_read{
+      {"not_found",
+       404,
+       [] {
+         throw holder::contract::NotFound("operation rejected");
+       }},
+      {"keyring_unavailable",
+       503,
+       [] {
+         throw holder::contract::KeyringUnavailable("operation rejected");
+       }},
+      {"key_missing",
+       409,
+       [] {
+         throw holder::contract::KeyMissing("operation rejected");
+       }},
+      {"data_corrupted",
+       500,
+       [] {
+         throw holder::contract::DataCorrupted("operation rejected");
+       }},
+      {"repository_locked",
+       409,
+       [] {
+         throw holder::contract::RepositoryLocked("operation rejected");
+       }},
+  };
+  auto identity_write = identity_read;
+  identity_write.push_back({"conflict", 409, [] {
+                              throw holder::contract::Conflict("operation rejected");
+                            }});
   const std::vector<RouteCase> routes{
+      {"create_identity", "POST", "/projects/a/identities", "", identity_write},
+      {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
+      {"list_identities", "GET", "/projects/a/identities?limit=1&name=Alice", "", identity_read},
+      {"set_preferred_name",
+       "PUT",
+       "/projects/a/identities/i/preferred-name",
+       R"({"expected_claim_id":null,"claim_id":"c"})",
+       identity_write},
+      {"add_claim",
+       "POST",
+       "/projects/a/claims",
+       R"({"subject":{"object_type":"identity","object_id":"i"},"property":"known_as","value":{"kind":"text","text":"Alice"}})",
+       identity_write},
+      {"get_claim", "GET", "/projects/a/claims/c", "", identity_read},
+      {"list_claims",
+       "GET",
+       "/projects/a/claims?object_type=identity&object_id=i",
+       "",
+       identity_read},
+      {"withdraw_claim", "POST", "/projects/a/claims/c/withdraw", "", identity_write},
       {"get_storage_location",
        "GET",
        "/locations/a",

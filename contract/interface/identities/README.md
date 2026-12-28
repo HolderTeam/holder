@@ -18,6 +18,10 @@ set `preferred_name_claim_id` to the claim's ID. To change the displayed name,
 select another name claim. Keep the others as searchable aliases. Names have
 no uniqueness constraint. Two Alices can even share an alias.
 
+A name must contain a character other than whitespace. Holder retains the spelling
+as recorded. Lookup ignores case and surrounding Unicode whitespace, but keeps
+spaces within the name significant.
+
 Use the chosen spelling while the claim is available and has not been withdrawn.
 Otherwise show a localised unnamed-person label with the ID for disambiguation.
 Keep that label out of the name claims. The original words on a card or in a
@@ -75,6 +79,6 @@ boundaries are unknown.
 ## Validation boundary
 
 The contract checks the shape of individual records, including the alternatives
-for values and time periods. Operations in Core will need the project to check
-references, such as whether a preferred name is a live `known_as` text claim
-about the right person. These declarations add no public operations.
+for values and time periods. Core checks new references in the owning project. For example, a preferred
+name must be a live `known_as` text claim about the right person. See the
+[operations](operations.py) and [runnable example](../../../core/docs/identities.md#working-with-people-from-a-script).
