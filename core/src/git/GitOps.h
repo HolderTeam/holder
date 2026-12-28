@@ -151,6 +151,9 @@ class GitOps {
 class RealGitOps final : public GitOps {
  public:
   void set_credential_provider(std::shared_ptr<GitCredentialProvider> provider) override;
+  void set_remote_git(std::shared_ptr<RemoteGit> remote_git) {
+    repo_.set_remote_git(std::move(remote_git));
+  }
   void open_or_init(const std::filesystem::path& repo_dir) override;
   void open_for_writing(const std::filesystem::path& repo_dir) override;
   void write_file(const std::filesystem::path& relative_path, const std::string& content) override;

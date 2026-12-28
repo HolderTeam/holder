@@ -225,8 +225,10 @@ set(HOLDER_CORE_SOURCES
   src/git/GitHubAccount.cpp
   src/git/GitLocks.cpp
   src/git/GitOps.cpp
+  src/git/GitErrors.cpp
   src/git/GitRepo.cpp
   src/git/GitSocketStream.cpp
+  src/git/RemoteGit.cpp
   src/git/GitHubHostTrust.cpp
   src/git/RepoLocks.cpp
   src/git/RepoSyncMetrics.cpp
