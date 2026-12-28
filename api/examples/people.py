@@ -42,7 +42,13 @@ def main():
     request("PUT", f"/identities/{person['identity_id']}/preferred-name", {
         "expected_claim_id": None, "claim_id": name["claim_id"],
     })
-    card = request("POST", "/cards", {"title": "Birmingham conference", "content": "Alice restores manuscripts."})
+    card = request("POST", "/cards", {
+        "title": "Birmingham conference",
+        "content": "Alice Jones restores manuscripts. I promised to send her the catalogue.",
+    })
+    request("POST", f"/cards/{card['card_id']}/links", {
+        "target_type": "identity", "target_id": person["identity_id"], "kind": "about",
+    })
     source = {"object_type": "card", "object_id": card["card_id"]}
     record("occupation", "Bookbinder", source=source)
     mistake = record("met_in", "Bristol")
@@ -51,6 +57,9 @@ def main():
 
     # Another Alice might share this name. Follow the stable ID we created.
     print("Created", person["identity_id"])
+    for link in request("GET", f"/identities/{person['identity_id']}/backlinks"):
+        note = request("GET", "/cards/" + quote(link["source_id"], safe=""))
+        print(link["kind"], note["title"], note["content"])
     query = dict(subject)
     while True:
         page = request("GET", "/claims?" + urlencode(query))

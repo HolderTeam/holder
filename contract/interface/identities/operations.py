@@ -5,8 +5,10 @@ from typing import Annotated, Literal
 from fastapi import Body, Path, Query
 
 from authoring import Contract, Int32, McpTool, ProjectAuthority
+from authoring.routes import ResourceOperation
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from ..links.models import Link
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
 from .models import Claim, ClaimId, Identity, IdentityId, NewClaim, PreferredName
@@ -43,6 +45,21 @@ def register(contract: Contract) -> None:
         identity_id: Annotated[IdentityId, Path()],
     ) -> Identity:
         """Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name."""
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/backlinks",
+                    authority=ProjectAuthority("read"),
+                    resource_operation=ResourceOperation("Identity", "identity_id", "linkable", "backlinks"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_identity_backlinks(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        include_deleted: Annotated[bool, Query(description="Include links from cards in the trash.")] = False,
+    ) -> list[Link]:
+        """List the cards that refer to a person in this project, newest link first.
+
+        Group by kind to distinguish authorship, mentions and subject matter. Open each card by source_id.
+        Purged cards never appear. An Identity missing from this project is not found.
+        """
 
     @contract.route("PUT", "/projects/{project_id}/identities/{identity_id}/preferred-name",
                     authority=ProjectAuthority("write"),

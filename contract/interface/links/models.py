@@ -1,4 +1,4 @@
-"""Links: a card's references to other cards, AI messages, AI threads and resources."""
+"""A card's references to other cards, AI messages, AI threads, resources and people."""
 
 from typing import Annotated, Literal
 
@@ -9,11 +9,11 @@ from ..projects.ids import ProjectId
 type LinkKind = Annotated[str, Field(min_length=1)]
 """What a link means, such as ref or depends_on."""
 
-type LinkTargetType = Literal["card", "ai_message", "ai_thread", "resource"]
+type LinkTargetType = Literal["card", "ai_message", "ai_thread", "resource", "identity"]
 """What a link points at."""
 
 type LinkTargetId = Annotated[str, Field(min_length=1)]
-"""The ID of what a link points at: a card, an AI message, an AI thread or a resource."""
+"""The target's ID. For a person, use their Identity ID in the card's project."""
 
 
 class Link(Record):
@@ -49,8 +49,7 @@ class NewLink(Record):
     target_id: LinkTargetId
     """The ID of what the link points at."""
     target_project_id: ProjectId | MISSING = MISSING
-    """The project of a card the link points at; omit for the card's own project. Only a card can be in another
-    project, which need not be on this device."""
+    """Omit for the source card's project. Only a card can be in another project, which need not be on this device."""
     kind: LinkKind = "ref"
     """What the link means."""
     label: str | None = None

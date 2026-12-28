@@ -9168,6 +9168,28 @@ Java_team_holder_android_contract_Identities_getIdentity(JNIEnv* env, jobject, j
 }
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_listIdentityBacklinks(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_identity_id, jboolean a_include_deleted) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_identity_id = nullptr;
+  if (!c_text(env, a_identity_id, keep, p_identity_id)) return nullptr;
+  const bool p_include_deleted = a_include_deleted == JNI_TRUE;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_link_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_identity_backlinks(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_identity_id,
+      p_include_deleted,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_link(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_team_holder_android_contract_Identities_setPreferredName(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_identity_id, jobject a_choice) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;

@@ -445,6 +445,22 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "A card snapshot cannot link a new project back to a person in the old one",
+    "[recovery]"
+) {
+  Host host;
+  const auto person = contract::create_identity(host.context, host.project_id);
+  const auto card = host.card("Letter");
+  host.link(card, contract::NewLinkTargetType::Identity, person.identity_id, "authored_by");
+  const auto source = host.by_title(host.project_id).at("Letter");
+  REQUIRE(source.links.size() == 1);
+  CHECK(source.links.front().target_type == contract::RecoverySnapshotLinkTargetType::Identity);
+  CHECK(source.links.front().target_id == person.identity_id);
+  const auto copy = host.restore(host.lines(host.project_id));
+  CHECK(host.by_title(copy.project_id).at("Letter").links.empty());
+}
+
+TEST_CASE(
     "Restoring a recovery snapshot keeps the card tree, links, milestones and resources",
     "[recovery]"
 ) {

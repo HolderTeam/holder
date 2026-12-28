@@ -227,7 +227,10 @@ data class HolderCardLinks(
      * addCardLink/removeCardLink. Null at the root of a project. */
     val parent: HolderCardRef?,
     val children: List<HolderCardRef>,
-)
+) {
+    /** Only these targets can be opened or removed by the card navigation controls. */
+    val outgoingCards = outgoing.filter { it.toType == "card" }
+}
 
 /** A card's tags, and those of them [HolderNative.removeCardTag] would remove. */
 data class HolderCardTags(

@@ -379,7 +379,7 @@ private fun connectionsSummary(links: HolderCardLinks, neighbours: HolderCardNei
     return ConnectionsSummary(
         named = named,
         childCount = links.children.size,
-        outgoingCount = links.outgoing.count { it.toType != "resource" },
+        outgoingCount = links.outgoingCards.size,
         backlinkCount = links.backlinks.size,
     )
 }

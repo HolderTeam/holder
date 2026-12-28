@@ -792,6 +792,7 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& c
 
 Identity create_identity(holder_context&, std::string) { return {}; }
 Identity get_identity(holder_context&, std::string, std::string) { return {}; }
+std::vector<Link> list_identity_backlinks(holder_context&, std::string, std::string, bool) { return {}; }
 Page<Identity> list_identities(holder_context&, std::string, std::optional<std::string>, std::int32_t,
                                std::optional<std::string>) { return {}; }
 Identity set_preferred_name(holder_context&, std::string, std::string, const PreferredName&) { return {}; }

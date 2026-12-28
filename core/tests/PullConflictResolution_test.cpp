@@ -974,6 +974,12 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   see_child.kind = "see";
   see_child.label = "the child";
   contract::add_card_link(context, project_id, parent_copy->card_id, see_child);
+  const auto author = contract::create_identity(context, project_id);
+  contract::NewLink credit;
+  credit.target_type = contract::NewLinkTargetType::Identity;
+  credit.target_id = author.identity_id;
+  credit.kind = "authored_by";
+  contract::add_card_link(context, project_id, parent_copy->card_id, credit);
   contract::NewLink see_copy;
   see_copy.target_type = contract::NewLinkTargetType::Card;
   see_copy.target_id = parent_copy->card_id;
@@ -1011,7 +1017,11 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   );
   CHECK_FALSE(store.get(parent_copy->card_id)->deleted_at.has_value());
   carry.carry_links = std::vector<contract::ConflictCopyLinkTarget>{
-      {project_id, contract::ConflictCopyLinkTargetTargetType::Card, child_copy->card_id, "see"}
+      {project_id, contract::ConflictCopyLinkTargetTargetType::Card, child_copy->card_id, "see"},
+      {project_id,
+       contract::ConflictCopyLinkTargetTargetType::Identity,
+       author.identity_id,
+       "authored_by"}
   };
   carry.carry_milestones = std::vector<contract::ConflictCopyMilestoneChoice>{
       {cleanup.copy_milestones[0].milestone_id}
@@ -1049,6 +1059,11 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
 
   CHECK(store.get(parent_copy->card_id)->deleted_at.has_value());
   const auto carried_links = contract::list_card_links(context, project_id, parent.card_id, true);
+  const auto credits =
+      contract::list_identity_backlinks(context, project_id, author.identity_id, false);
+  REQUIRE(credits.size() == 1);
+  CHECK(credits.front().source_id == parent.card_id);
+  CHECK(credits.front().kind == "authored_by");
   CHECK(std::ranges::any_of(carried_links, [&](const auto& link) {
     return link.kind == "see" && link.target_id == child_copy->card_id && link.label == "the child";
   }));

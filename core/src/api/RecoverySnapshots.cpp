@@ -69,6 +69,8 @@ const char* name(RecoverySnapshotLinkTargetType value) {
     return "ai_thread";
   case RecoverySnapshotLinkTargetType::Resource:
     return "resource";
+  case RecoverySnapshotLinkTargetType::Identity:
+    return "identity";
   }
   throw Error("unknown link target type"
   ); // LCOV_EXCL_LINE - private serializer handles every validated enum value.
@@ -79,6 +81,7 @@ RecoverySnapshotLinkTargetType link_target_type(const std::string& value) {
   if (value == "ai_message") return RecoverySnapshotLinkTargetType::AiMessage;
   if (value == "ai_thread") return RecoverySnapshotLinkTargetType::AiThread;
   if (value == "resource") return RecoverySnapshotLinkTargetType::Resource;
+  if (value == "identity") return RecoverySnapshotLinkTargetType::Identity;
   throw InvalidArgument("unknown link target type: " + value);
 }
 
@@ -462,6 +465,9 @@ RecoverySnapshotCard card_from_json(const json& body) {
     link.target_id = text(item, "target_id", true);
     if (item.contains("target_project_id"))
       link.target_project_id = text(item, "target_project_id", true);
+    if (link.target_type == RecoverySnapshotLinkTargetType::Identity && link.target_project_id &&
+        *link.target_project_id != card.project_id)
+      throw InvalidArgument("an identity must be in the card's project");
     link.kind = text(item, "kind", true);
     link.label = nullable_text(item, "label");
     card.links.push_back(std::move(link));

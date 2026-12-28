@@ -431,16 +431,15 @@ struct CardMove {
 };
 
 /// What the link points at.
-enum class NewLinkTargetType { Card, AiMessage, AiThread, Resource };
+enum class NewLinkTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
 /// A link to make from a card. Its source is the card it is made from.
 struct NewLink {
   NewLinkTargetType target_type; ///< What the link points at.
   std::string target_id; ///< The ID of what the link points at.
   std::optional<std::string>
-      target_project_id; ///< The project of a card the link points at; omit for the card's own
-                         ///< project. Only a card can be in another project, which need not be on
-                         ///< this device.
+      target_project_id; ///< Omit for the source card's project. Only a card can be in another
+                         ///< project, which need not be on this device.
   std::string kind = "ref"; ///< What the link means.
   std::optional<std::string> label; ///< A note on the link; null or omitted for none.
   std::optional<long long> created_at; ///< When the link was made, for imports; omit for now. A
@@ -795,7 +794,7 @@ struct SeparateConflictCopyRequest {
 };
 
 /// What the link points at.
-enum class ConflictCopyLinkTargetTargetType { Card, AiMessage, AiThread, Resource };
+enum class ConflictCopyLinkTargetTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
 /// One of the copy's own links, as the cleanup review listed it in copy_links.
 struct ConflictCopyLinkTarget {
@@ -1308,7 +1307,7 @@ struct LinkKindLabels {
 enum class LinkSourceType { Card, AiMessage };
 
 /// What the link points at.
-enum class LinkTargetType { Card, AiMessage, AiThread, Resource };
+enum class LinkTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
 /// A link from a card, or from an AI message, to something in a project. A link names both of its
 /// ends in full: each end's project, type and ID.
@@ -1608,7 +1607,7 @@ struct ReindexResult {
 };
 
 /// What the link points at. Restore keeps links to cards and resources and drops the rest.
-enum class RecoverySnapshotLinkTargetType { Card, AiMessage, AiThread, Resource };
+enum class RecoverySnapshotLinkTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
 /// A card's link, as a snapshot holds it.
 struct RecoverySnapshotLink {
@@ -2996,7 +2995,8 @@ std::vector<TagCount> list_project_tags(holder_context& context, std::string pro
 std::vector<LinkKindLabels> list_link_kinds(holder_context& context);
 
 /// List a card's links.
-/// The links the card makes, newest first. A card in the trash or in another project is not found.
+/// The links the card makes, newest first. A link to a missing Identity stays listed by ID so it
+/// can be corrected or removed. A card in the trash or in another project is not found.
 /// @param include_deleted Include links to targets in the trash. A link to a card in another
 /// project is listed whether or not that card can be found here.
 /// @throws NotFound
@@ -3026,11 +3026,12 @@ std::vector<Link> list_card_backlinks(
 );
 
 /// Link a card to something.
-/// A link is one target, of one type in one project, with one kind. Making a link that already
-/// exists sets its label and keeps when it was made, unless if_absent asks to leave it as it is. A
-/// target in the card's project must exist and not be in the trash; a card in another project may
-/// be one this device does not have. A card in the trash or in another project is not found, and
-/// neither is a target that does not exist or is in the trash.
+/// Use target_type identity with a person in this project and a kind such as about, mentions or
+/// authored_by. A link is one target, of one type in one project, with one kind. Making a link that
+/// already exists sets its label and keeps when it was made, unless if_absent asks to leave it as
+/// it is. A target in the card's project must exist and not be in the trash; a card in another
+/// project may be one this device does not have. A card in the trash or in another project is not
+/// found, and neither is a target that does not exist or is in the trash.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Link add_card_link(
     holder_context& context,
@@ -3039,7 +3040,7 @@ Link add_card_link(
     const NewLink& link
 );
 
-enum class RemoveCardLinkTargetType { Card, AiMessage, AiThread, Resource };
+enum class RemoveCardLinkTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
 /// Remove a link from a card.
 /// Removes the one link to that target, of that type in that project, with that kind, and returns
@@ -3894,6 +3895,18 @@ Page<Identity> list_identities(
 /// Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Identity get_identity(holder_context& context, std::string project_id, std::string identity_id);
+
+/// List the cards that refer to a person in this project, newest link first.
+/// Group by kind to distinguish authorship, mentions and subject matter. Open each card by
+/// source_id. Purged cards never appear. An Identity missing from this project is not found.
+/// @param include_deleted Include links from cards in the trash.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+std::vector<Link> list_identity_backlinks(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    bool include_deleted
+);
 
 /// Choose or clear a person's display name, keeping all their aliases.
 /// A stale choice is a conflict. The new name must be a live text claim about this person.

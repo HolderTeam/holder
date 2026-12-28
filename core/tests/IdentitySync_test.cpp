@@ -4,7 +4,10 @@
 #include <catch2/generators/catch_generators.hpp>
 #endif
 
+#include "api/Contract.h"
+#include "capi/Context.h"
 #include "card/CardStore.h"
+#include "card/LinkRepo.h"
 #include "git/GitOps.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
@@ -207,6 +210,122 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
     CHECK(device->people.get(id, first.identity_id) == first);
     CHECK(device->people.get(id, second.identity_id) == second);
   }
+}
+
+TEST_CASE(
+    "Card roles follow a person across devices and name changes",
+    "[sync][identities][links]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  auto alice = laptop.people.create(id, 1);
+  const auto bob = laptop.people.create(id, 2);
+  const auto old = laptop.record(alice, "known_as", "Alice Jones");
+  alice = laptop.people.set_preferred_name(id, alice.identity_id, {}, old.claim_id);
+  contract::NewCard letter;
+  letter.title = "Catalogue";
+  letter.content = "Alice Jones wrote about the manuscripts.";
+  const auto card = contract::create_card(here, id, letter).card_id;
+  const auto link = [&](const Identity& person, const std::string& role) {
+    contract::NewLink request;
+    request.target_type = contract::NewLinkTargetType::Identity;
+    request.target_id = person.identity_id;
+    request.kind = role;
+    contract::add_card_link(here, id, card, request);
+  };
+  link(alice, "about");
+  link(bob, "authored_by");
+  devices.share();
+  const auto read = [&](holder_context& context, const Identity& person) {
+    return contract::list_identity_backlinks(context, id, person.identity_id, false);
+  };
+  const auto before = read(there, bob);
+  REQUIRE(before.size() == 1);
+  CHECK(before.front().kind == "authored_by");
+
+  // The phone learns a new name while the laptop corrects the author.
+  const auto next = phone.record(alice, "known_as", "Alice Smith");
+  phone.select(alice, next);
+  link(alice, "authored_by");
+  contract::remove_card_link(
+      here,
+      id,
+      card,
+      contract::RemoveCardLinkTargetType::Identity,
+      bob.identity_id,
+      "authored_by",
+      {}
+  );
+  link(bob, "mentions");
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* context : {&here, &there}) {
+    const auto roles = read(*context, alice);
+    REQUIRE(roles.size() == 2);
+    CHECK(roles[0].source_id == card);
+    CHECK(roles[1].source_id == card);
+    CHECK(roles[0].kind != roles[1].kind);
+    for (const auto& role : roles)
+      CHECK((role.kind == "about" || role.kind == "authored_by"));
+    const auto mentions = read(*context, bob);
+    REQUIRE(mentions.size() == 1);
+    CHECK(mentions.front().kind == "mentions");
+    CHECK(
+        contract::get_identity(*context, id, alice.identity_id).preferred_name_claim_id ==
+        next.claim_id
+    );
+    CHECK(contract::get_card(*context, id, card).content == letter.content);
+  }
+}
+
+TEST_CASE("An unavailable person leaves a removable local link", "[sync][identities][links]") {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  const auto& id = laptop.project.project_id;
+  const auto person = laptop.people.create(id, 1);
+  contract::NewCard note;
+  note.title = "Meeting";
+  const auto card = contract::create_card(here, id, note).card_id;
+  contract::NewLink link;
+  link.target_type = contract::NewLinkTargetType::Identity;
+  link.target_id = person.identity_id;
+  contract::add_card_link(here, id, card, link);
+  devices.share();
+
+  // Another Git writer removes the file. The reference must stay inspectable.
+  const auto path = identity_rel_path(person.identity_id);
+  fs::remove(fs::path(phone.project.root_path) / path);
+  phone.git.remove_path(path);
+  phone.git.commit("Remove the person outside Holder");
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  const auto links = contract::list_card_links(here, id, card, false);
+  REQUIRE(links.size() == 1);
+  CHECK(links.front().target_id == person.identity_id);
+  REQUIRE_THROWS_AS(
+      contract::list_identity_backlinks(here, id, person.identity_id, true),
+      contract::NotFound
+  );
+  REQUIRE_THROWS_AS(contract::add_card_link(here, id, card, link), contract::NotFound);
+  CHECK(contract::remove_card_link(
+            here,
+            id,
+            card,
+            contract::RemoveCardLinkTargetType::Identity,
+            person.identity_id,
+            "ref",
+            {}
+  )
+            .empty());
+  devices.converge();
+  CHECK(card::LinkRepo(phone.db).list_outgoing(id, card).empty());
 }
 
 TEST_CASE("A preferred name clash leaves both choices available", "[sync][identities]") {

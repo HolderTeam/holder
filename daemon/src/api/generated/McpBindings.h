@@ -152,6 +152,8 @@ template <> struct codec<holder::contract::RemoveCardLinkTargetType> {
       return "ai_thread";
     case holder::contract::RemoveCardLinkTargetType::Resource:
       return "resource";
+    case holder::contract::RemoveCardLinkTargetType::Identity:
+      return "identity";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -162,7 +164,8 @@ template <> struct codec<holder::contract::RemoveCardLinkTargetType> {
     if (text == "ai_message") return holder::contract::RemoveCardLinkTargetType::AiMessage;
     if (text == "ai_thread") return holder::contract::RemoveCardLinkTargetType::AiThread;
     if (text == "resource") return holder::contract::RemoveCardLinkTargetType::Resource;
-    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource");
+    if (text == "identity") return holder::contract::RemoveCardLinkTargetType::Identity;
+    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource, identity");
   }
 };
 
@@ -1605,6 +1608,39 @@ inline nlohmann::json invoke_tool(
              std::move(cursor)
          ))}
     };
+  }
+  if (tool_name == "list_identity_backlinks") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    auto links = holder::contract::list_identity_backlinks(
+        context,
+        project_id,
+        std::move(identity_id),
+        false
+    );
+    std::erase_if(links, [&project_id](const auto& link) {
+      return link.source_project_id != project_id || link.target_project_id != project_id;
+    });
+    return json{{"data", encode(links)}};
   }
   if (tool_name == "list_milestones_by_day") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {

@@ -11,7 +11,7 @@ CardRevision = str
 Tag = str
 TrashItemType = Literal["card", "ai_message"]
 LinkKind = str
-LinkTargetType = Literal["card", "ai_message", "ai_thread", "resource"]
+LinkTargetType = Literal["card", "ai_message", "ai_thread", "resource", "identity"]
 LinkTargetId = str
 MilestoneId = str
 MilestoneRole = str
@@ -806,8 +806,9 @@ class CardOperations(Protocol):
         """
         List a card's links.
 
-        The links the card makes, newest first. A card in the trash or in another
-        project is not found.
+        The links the card makes, newest first. A link to a missing Identity stays
+        listed by ID so it can be corrected or removed. A card in the trash or in
+        another project is not found.
         """
         ...
 
@@ -837,12 +838,13 @@ class CardOperations(Protocol):
         """
         Link a card to something.
 
-        A link is one target, of one type in one project, with one kind. Making a link
-        that already exists sets its label and keeps when it was made, unless if_absent
-        asks to leave it as it is. A target in the card's project must exist and not be
-        in the trash; a card in another project may be one this device does not have. A
-        card in the trash or in another project is not found, and neither is a target
-        that does not exist or is in the trash.
+        Use target_type identity with a person in this project and a kind such as about,
+        mentions or authored_by. A link is one target, of one type in one project, with
+        one kind. Making a link that already exists sets its label and keeps when it was
+        made, unless if_absent asks to leave it as it is. A target in the card's project
+        must exist and not be in the trash; a card in another project may be one this
+        device does not have. A card in the trash or in another project is not found,
+        and neither is a target that does not exist or is in the trash.
         """
         ...
 

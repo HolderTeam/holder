@@ -516,6 +516,8 @@ template <class To, class From> To link_type(From type) {
     return To::AiMessage;
   case From::AiThread:
     return To::AiThread;
+  case From::Identity:
+    return To::Identity;
   case From::Resource:
   default:
     return To::Resource;

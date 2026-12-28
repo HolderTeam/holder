@@ -109,6 +109,11 @@ void LinkRepo::upsert_links(
       throw std::runtime_error("link project_id/from_card_id mismatch");
     }
 
+    // A file from another writer may contain a cross-project person link. Never
+    // index it, even if this project happens to have a person with the same ID.
+    if (link.to_type == "identity" && link.target_project_id &&
+        *link.target_project_id != project_id)
+      continue;
     const std::string to_type = link.to_type.empty() ? "card" : link.to_type;
     sqlite3_reset(stmt);
     sqlite3_clear_bindings(stmt);

@@ -165,6 +165,10 @@ Use `list_identities` to page through people or match a name or alias. Use
 `list_claims` returns assertions about an object or relationships involving it.
 Both lists return at most 100 items per call. Pass a smaller `limit` to read less,
 then supply `next_cursor` as `cursor` with the same filters to continue.
+Use `list_identity_backlinks` to find the live cards that refer to a person.
+Group links by `kind` and use `get_card` with each `source_id` to read the notes.
+For example, a letter can have an `authored_by` link to Alice and an `about`
+link to Bob. Both people must belong to the selected project.
 These tools can read personal details and evidence in the granted project.
 
 `search_ai_messages` returns matching excerpts from AI conversations in that

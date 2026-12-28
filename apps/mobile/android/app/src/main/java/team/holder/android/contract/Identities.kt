@@ -212,6 +212,18 @@ object Identities {
     ): Identity
 
     /**
+     * List the cards that refer to a person in this project, newest link first.
+     * Group by kind to distinguish authorship, mentions and subject matter. Open each card by source_id.
+     * Purged cards never appear. An Identity missing from this project is not found.
+     */
+    external fun listIdentityBacklinks(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        includeDeleted: Boolean = false,
+    ): List<Link>
+
+    /**
      * Choose or clear a person's display name, keeping all their aliases.
      * A stale choice is a conflict. The new name must be a live text claim about this person.
      */

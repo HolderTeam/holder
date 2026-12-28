@@ -75,6 +75,7 @@ enum class ConflictCopyLinkTargetTargetType(val value: String) {
     AI_MESSAGE("ai_message"),
     AI_THREAD("ai_thread"),
     RESOURCE("resource"),
+    IDENTITY("identity"),
 }
 
 /**

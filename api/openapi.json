@@ -8933,7 +8933,7 @@
     "/projects/{project_id}/cards/{card_id}/links": {
       "get": {
         "summary": "List a card's links.",
-        "description": "The links the card makes, newest first. A card in the trash or in another project is not found.",
+        "description": "The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be\ncorrected or removed. A card in the trash or in another project is not found.",
         "parameters": [
           {
             "name": "project_id",
@@ -9019,7 +9019,7 @@
       },
       "post": {
         "summary": "Link a card to something.",
-        "description": "A link is one target, of one type in one project, with one kind. Making a link that already exists sets its\nlabel and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in\nanother project may be one this device does not have. A card in the trash or in another project is not found,\nand neither is a target that does not exist or is in the trash.",
+        "description": "Use target_type identity with a person in this project and a kind such as about, mentions or authored_by.\nA link is one target, of one type in one project, with one kind. Making a link that already exists sets its\nlabel and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in\nanother project may be one this device does not have. A card in the trash or in another project is not found,\nand neither is a target that does not exist or is in the trash.",
         "parameters": [
           {
             "name": "project_id",
@@ -14822,6 +14822,114 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IdentityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/identities/{identity_id}/backlinks": {
+      "get": {
+        "summary": "List the cards that refer to a person in this project, newest link first.",
+        "description": "Group by kind to distinguish authorship, mentions and subject matter. Open each card by source_id.\nPurged cards never appear. An Identity missing from this project is not found.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          },
+          {
+            "name": "include_deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Include links from cards in the trash.",
+              "default": false,
+              "title": "Include Deleted"
+            },
+            "description": "Include links from cards in the trash."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkListResponse"
                 }
               }
             }
@@ -28385,7 +28493,8 @@
           "card",
           "ai_message",
           "ai_thread",
-          "resource"
+          "resource",
+          "identity"
         ]
       },
       "LocalModel": {
@@ -29029,7 +29138,7 @@
           },
           "target_project_id": {
             "$ref": "#/components/schemas/ProjectId",
-            "description": "The project of a card the link points at; omit for the card's own project. Only a card can be in another\nproject, which need not be on this device."
+            "description": "Omit for the source card's project. Only a card can be in another project, which need not be on this device."
           },
           "kind": {
             "$ref": "#/components/schemas/LinkKind",

@@ -34,6 +34,9 @@ def test_linkable_backlinks_filter_trashed_sources(operation):
     if resource == "Card":
         target_type = "card"
         target = card(project, "Target")
+    elif resource == "Identity":
+        target_type = "identity"
+        target = http.call("create_identity", project_id=project)["identity_id"]
     elif resource == "Resource":
         target_type = "resource"
         target = "visibility-target"

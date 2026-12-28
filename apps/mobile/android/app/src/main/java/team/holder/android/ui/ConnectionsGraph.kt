@@ -65,7 +65,7 @@ data class GraphNode(
 /** Builds the flat, ordered node list for [ConnectionsGraphView] from the same data
  * [team.holder.android.ui.screens.ConnectionsScreen]'s list view already fetches -- same order
  * (parent, children, sequence, outgoing, backlinks) so same-relationship nodes cluster together
- * around the ring, same labels and filtering (see the outgoing `toType != "resource"` filter) so
+ * around the ring, same labels and filtering (see [HolderCardLinks.outgoingCards]) so
  * Map never shows something List doesn't. */
 fun buildConnectionGraphNodes(links: HolderCardLinks, sequence: CardSequenceLinks): List<GraphNode> {
     val nodes = mutableListOf<GraphNode>()
@@ -79,7 +79,7 @@ fun buildConnectionGraphNodes(links: HolderCardLinks, sequence: CardSequenceLink
     sequence.previous?.let { nodes += GraphNode(it.cardId, it.title, "Previous", customLabel = null, GraphDirection.INCOMING) }
     sequence.follows?.let { nodes += GraphNode(it.cardId, it.title, "Follows", customLabel = null, GraphDirection.OUTGOING) }
     sequence.precedes?.let { nodes += GraphNode(it.cardId, it.title, "Precedes", customLabel = null, GraphDirection.INCOMING) }
-    links.outgoing.filter { it.toType != "resource" }.forEach { link ->
+    links.outgoingCards.forEach { link ->
         nodes += GraphNode(
             cardId = link.toCardId,
             title = link.toTitle ?: link.toCardId,

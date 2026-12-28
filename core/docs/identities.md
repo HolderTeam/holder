@@ -116,6 +116,32 @@ push. The checkout may already have advanced. Repair the damaged file and pull
 again to rebuild the index. Device settings and private associations between
 projects stay outside the shared identity and claim records.
 
+## Finding cards by a person's role
+
+Suppose Alice wrote a letter about Bob and mentioned Carol. Add three links
+from the letter with `target_type` set to `identity`. Use `authored_by` for
+Alice, `about` for Bob and `mentions` for Carol. Each `target_id` is the
+person's ID in the card's project. The person who saved the letter can be
+someone else entirely.
+
+Use `list_identity_backlinks` to read the links to Alice. Group by `kind` and
+open each card by `source_id`. The links follow Alice when she changes her
+name. The words of the letter stay as written.
+
+- Adding the same person and role again replaces the label and keeps the
+  original creation time. Set `if_absent` to keep the existing label too.
+  Use separate claims for independent evidence.
+- To correct a role or person, add the right link, then remove the mistaken
+  one by target type, ID and kind. Other roles on the same card are independent.
+- Trashing a card hides its backlinks unless `include_deleted=true`. Restoring
+  brings them back. Purging removes them.
+- If a person's file disappears, the card still lists the ID. You can remove
+  that link. Reading backlinks or adding links to a missing person returns
+  `NotFound`. A link cannot refer to an Identity in another project.
+- Git sync carries the links and people together. A card recovery snapshot
+  records the links, but restoring it to a new project omits links to people
+  because the snapshot contains no Identity records.
+
 ## Working with people from a script
 
 With a local daemon running, use a **disposable project** for this example.
@@ -130,7 +156,8 @@ python3 api/examples/people.py PROJECT_ID
 The [script](../../api/examples/people.py) reads the daemon's local server file.
 Use `--server-file PATH` if it is elsewhere. It introduces Alice Jones, who now
 uses Alice Smith, and corrects a mistake about where you met. Looking up either
-name still finds Alice. The mistaken city stays available for citation.
+name still finds Alice. The example follows a backlink to the conference
+note to recover what you promised her. The mistaken city stays available for citation.
 
 The [contract](../../contract/interface/identities/operations.py) defines the
 same operations for the C API and HTTP. The C functions take the prefix
@@ -141,13 +168,15 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `create_identity` | POST /identities | Start with an unnamed person. |
 | `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
+| `list_identity_backlinks` | GET /identities/{identity_id}/backlinks | Find cards referring to this person, newest link first. |
 | `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
 | `add_claim` | POST /claims | Record a new claim. Use `corrects` for a correction to the same subject and property. |
 | `get_claim` | GET /claims/{claim_id} | Inspect a particular assertion, including its dates and evidence. |
 | `list_claims` | GET /claims | Supply `object_type` and `object_id`. The default scope is `about`. Use `incoming` for relationships to it or `relationships` for both directions. |
 | `withdraw_claim` | POST /claims/{claim_id}/withdraw | Mark a claim withdrawn, retaining its ID. Repeating this leaves history unchanged. |
 
-Both lists return `items` and `next_cursor` in ID order. The default page size is
+`list_identity_backlinks` returns an array of links. `list_identities` and
+`list_claims` return `items` and `next_cursor` in ID order. The default page size is
 100. Set `limit` to a value from 1 to 1,000. Pass `next_cursor` as `cursor` until
 it is null. Keep the project and name filter or the project, object kind, object
 ID and scope unchanged between pages.

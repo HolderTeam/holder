@@ -29,7 +29,8 @@ namespace holder::contract {
 namespace {
 
 // The contract's target types, in its order; each enum of them lists them in that order.
-constexpr std::array<const char*, 4> TARGET_TYPES{"card", "ai_message", "ai_thread", "resource"};
+constexpr std::array<const char*, 5>
+    TARGET_TYPES{"card", "ai_message", "ai_thread", "resource", "identity"};
 
 template <class Type> std::string type_name(Type type) {
   return TARGET_TYPES.at(static_cast<std::size_t>(type));
@@ -149,6 +150,10 @@ void check_target(
   }
   if (target_project_id != project_id)
     throw InvalidArgument("only a card can be in another project");
+  if (type == "identity") {
+    get_identity(context, project_id, id);
+    return;
+  }
   if (type == "resource") {
     const auto resource = holder::resource::ResourceRepo(context.db).get(id);
     if (!resource || resource->project_id != project_id) throw missing();
@@ -286,6 +291,8 @@ std::vector<Link> remove(
   live_card(store, project_id, card_id);
   const auto type = type_name(target_type);
   const auto target_project_id = target_project.value_or(project_id);
+  if (type == "identity" && target_project_id != project_id)
+    throw InvalidArgument("an identity must be in the card's project");
   if (find_link(context, project_id, card_id, type, target_id, kind, target_project_id)) {
     write_links(context, store, project_id, card_id, [&](holder::card::LinkRepo repo) {
       repo.delete_link_exact(project_id, card_id, target_id, type, kind, target_project_id);
@@ -319,6 +326,16 @@ std::vector<Link> local_backlinks(
       holder::card::LinkRepo(context.db).list_backlinks_typed(project_id, target_id, target_type),
       include_deleted
   );
+}
+
+std::vector<Link> list_identity_backlinks(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    bool include_deleted
+) {
+  get_identity(context, project_id, identity_id);
+  return local_backlinks(context, project_id, "identity", identity_id, include_deleted);
 }
 
 std::vector<Link> list_card_links(

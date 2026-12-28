@@ -443,6 +443,8 @@ holder_link_target_type to_c_enum(contract::LinkTargetType value) {
     return HOLDER_LINK_TARGET_TYPE_AI_THREAD;
   case contract::LinkTargetType::Resource:
     return HOLDER_LINK_TARGET_TYPE_RESOURCE;
+  case contract::LinkTargetType::Identity:
+    return HOLDER_LINK_TARGET_TYPE_IDENTITY;
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::LinkTargetType value");
@@ -498,6 +500,8 @@ holder_recovery_snapshot_link_target_type to_c_enum(contract::RecoverySnapshotLi
     return HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_AI_THREAD;
   case contract::RecoverySnapshotLinkTargetType::Resource:
     return HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_RESOURCE;
+  case contract::RecoverySnapshotLinkTargetType::Identity:
+    return HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_IDENTITY;
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::RecoverySnapshotLinkTargetType value");
@@ -4292,6 +4296,9 @@ contract::NewLink from_c(const holder_new_link& value) {
   case HOLDER_NEW_LINK_TARGET_TYPE_RESOURCE:
     out.target_type = contract::NewLinkTargetType::Resource;
     break;
+  case HOLDER_NEW_LINK_TARGET_TYPE_IDENTITY:
+    out.target_type = contract::NewLinkTargetType::Identity;
+    break;
   default:
     throw ArgumentError("new_link.target_type is not a holder_new_link_target_type value");
   }
@@ -4847,6 +4854,9 @@ contract::ConflictCopyLinkTarget from_c(const holder_conflict_copy_link_target& 
     break;
   case HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_RESOURCE:
     out.target_type = contract::ConflictCopyLinkTargetTargetType::Resource;
+    break;
+  case HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_IDENTITY:
+    out.target_type = contract::ConflictCopyLinkTargetTargetType::Identity;
     break;
   default:
     throw ArgumentError(
@@ -6113,6 +6123,9 @@ int holder_remove_card_link(
       break;
     case HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_RESOURCE:
       target_type_value = contract::RemoveCardLinkTargetType::Resource;
+      break;
+    case HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_IDENTITY:
+      target_type_value = contract::RemoveCardLinkTargetType::Identity;
       break;
     default:
       throw ArgumentError("target_type is not a holder_remove_card_link_target_type value");
@@ -8189,6 +8202,36 @@ int holder_get_identity(
     auto* out = make<holder_identity>(arena);
     *out = to_c(arena, contract::get_identity(*context, project_id_value, identity_id_value));
     *out_identity = out;
+  });
+}
+
+int holder_list_identity_backlinks(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    bool include_deleted,
+    holder_arena* arena,
+    const holder_link_list** out_link_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_link_list != nullptr, "out_link_list must not be null");
+    *out_link_list = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    const auto include_deleted_value = include_deleted;
+    auto* out = make<holder_link_list>(arena);
+    *out = to_c_list(
+        arena,
+        contract::list_identity_backlinks(
+            *context,
+            project_id_value,
+            identity_id_value,
+            include_deleted_value
+        )
+    );
+    *out_link_list = out;
   });
 }
 

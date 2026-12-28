@@ -74,7 +74,7 @@ def test_available_daemon(port, env, card, rest):
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
-        "get_identity", "get_claim", "list_identities", "list_claims",
+        "get_identity", "get_claim", "list_identities", "list_identity_backlinks", "list_claims",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
         "list_card_reference_candidates", "list_card_resources", "list_cards",
@@ -324,6 +324,17 @@ def test_write_tools(port, env, rest, fetch):
              arguments={"card": {"title": "Write through MCP"}})
         card = result(process, 3)["structuredContent"]["data"]
         assert card["project_id"] == PROJECT and card["title"] == "Write through MCP"
+        person_link = {"target_type": "identity", "target_id": person["identity_id"], "kind": "about"}
+        send(process, "tools/call", "about", _meta=metadata, name="add_card_link",
+             arguments={"card_id": card["card_id"], "link": person_link})
+        assert result(process, "about")["isError"] is False
+        send(process, "tools/call", "about-alice", _meta=metadata, name="list_identity_backlinks",
+             arguments={"identity_id": person["identity_id"]})
+        about, = result(process, "about-alice")["structuredContent"]["data"]
+        assert about["source_id"] == card["card_id"] and about["kind"] == "about"
+        send(process, "tools/call", "remove-about", _meta=metadata, name="remove_card_link",
+             arguments={"card_id": card["card_id"], **person_link})
+        assert result(process, "remove-about")["isError"] is False
         path = f"/projects/{PROJECT}/cards/{card['card_id']}"
         history_path = f"/projects/{PROJECT}/history/cards/{card['card_id']}"
         oid = rest(history_path)["entries"][0]["last_oid"]

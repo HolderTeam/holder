@@ -12,6 +12,7 @@ enum class RemoveCardLinkTargetType(val value: String) {
     AI_MESSAGE("ai_message"),
     AI_THREAD("ai_thread"),
     RESOURCE("resource"),
+    IDENTITY("identity"),
 }
 
 /** What the link is from. */
@@ -26,6 +27,7 @@ enum class LinkTargetType(val value: String) {
     AI_MESSAGE("ai_message"),
     AI_THREAD("ai_thread"),
     RESOURCE("resource"),
+    IDENTITY("identity"),
 }
 
 /** What the link points at. */
@@ -34,6 +36,7 @@ enum class NewLinkTargetType(val value: String) {
     AI_MESSAGE("ai_message"),
     AI_THREAD("ai_thread"),
     RESOURCE("resource"),
+    IDENTITY("identity"),
 }
 
 /**
@@ -80,7 +83,7 @@ data class NewLink(
     val targetType: NewLinkTargetType,
     /** The ID of what the link points at. */
     val targetId: String,
-    /** The project of a card the link points at; omit for the card's own project. Only a card can be in another project, which need not be on this device. */
+    /** Omit for the source card's project. Only a card can be in another project, which need not be on this device. */
     val targetProjectId: String? = null,
     /** What the link means. */
     val kind: String = "ref",
@@ -108,7 +111,8 @@ object Links {
 
     /**
      * List a card's links.
-     * The links the card makes, newest first. A card in the trash or in another project is not found.
+     * The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be
+     * corrected or removed. A card in the trash or in another project is not found.
      */
     external fun listCardLinks(
         contextHandle: Long,
@@ -132,6 +136,7 @@ object Links {
 
     /**
      * Link a card to something.
+     * Use target_type identity with a person in this project and a kind such as about, mentions or authored_by.
      * A link is one target, of one type in one project, with one kind. Making a link that already exists sets its
      * label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in
      * another project may be one this device does not have. A card in the trash or in another project is not found,

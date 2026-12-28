@@ -246,10 +246,7 @@ fun ConnectionsScreen(
                     is LoadState.Success -> {
                         val links = state.value
                         val sequence = cardSequenceLinks(neighbours)
-                        // Excludes "resource" links (a photo attached via the toolbar's structural
-                        // attachment record) -- those live on the Tools dashboard's Resources tile
-                        // instead, since there's no card to navigate to or manage here.
-                        val navigableOutgoing = links.outgoing.filter { it.toType != "resource" }
+                        val navigableOutgoing = links.outgoingCards
                         val noConnections = links.parent == null && links.children.isEmpty() &&
                             navigableOutgoing.isEmpty() && links.backlinks.isEmpty() &&
                             sequence.next == null && sequence.previous == null &&

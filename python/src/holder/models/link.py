@@ -197,7 +197,7 @@ def _target_type(to_type: str) -> CardLinkTarget:
         return CardLinkTarget(to_type)
     except ValueError:
         raise ValueError(
-            "to_type must be card, ai_message, ai_thread or resource"
+            "to_type must be card, ai_message, ai_thread, resource or identity"
         ) from None
 
 
