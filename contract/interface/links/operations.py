@@ -32,7 +32,8 @@ def register(contract: Contract) -> None:
         ),
         doc="""List a card's links.
 
-        The links the card makes, newest first. A card in the trash or in another project is not found.
+        The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be
+        corrected or removed. A card in the trash or in another project is not found.
         """,
     )
 
@@ -67,6 +68,7 @@ def register(contract: Contract) -> None:
     ) -> Link:
         """Link a card to something.
 
+        Use target_type identity with a person in this project and a kind such as about, mentions or authored_by.
         A link is one target, of one type in one project, with one kind. Making a link that already exists sets its
         label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in
         another project may be one this device does not have. A card in the trash or in another project is not found,

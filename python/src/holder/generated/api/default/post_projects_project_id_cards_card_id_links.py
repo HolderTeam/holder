@@ -100,7 +100,9 @@ def sync_detailed(
 ) -> Response[ErrorResponse | LinkResponse]:
     """Link a card to something.
 
-     A link is one target, of one type in one project, with one kind. Making a link that already exists
+     Use target_type identity with a person in this project and a kind such as about, mentions or
+    authored_by.
+    A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
     label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
     project must exist and not be in the trash; a card in
@@ -143,7 +145,9 @@ def sync(
 ) -> ErrorResponse | LinkResponse | None:
     """Link a card to something.
 
-     A link is one target, of one type in one project, with one kind. Making a link that already exists
+     Use target_type identity with a person in this project and a kind such as about, mentions or
+    authored_by.
+    A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
     label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
     project must exist and not be in the trash; a card in
@@ -181,7 +185,9 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | LinkResponse]:
     """Link a card to something.
 
-     A link is one target, of one type in one project, with one kind. Making a link that already exists
+     Use target_type identity with a person in this project and a kind such as about, mentions or
+    authored_by.
+    A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
     label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
     project must exist and not be in the trash; a card in
@@ -222,7 +228,9 @@ async def asyncio(
 ) -> ErrorResponse | LinkResponse | None:
     """Link a card to something.
 
-     A link is one target, of one type in one project, with one kind. Making a link that already exists
+     Use target_type identity with a person in this project and a kind such as about, mentions or
+    authored_by.
+    A link is one target, of one type in one project, with one kind. Making a link that already exists
     sets its
     label and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's
     project must exist and not be in the trash; a card in

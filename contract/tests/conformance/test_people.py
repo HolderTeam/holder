@@ -203,6 +203,77 @@ def test_independent_claims_and_corrections(call):
     assert call("get_claim", claim_id=saved["claim_id"]) == saved
 
 
+def test_card_roles_follow_people_through_renames_and_trash(call):
+    alice, bob = call("create_identity"), call("create_identity")
+    words = "Alice Jones promised to send Bob the Birmingham catalogue."
+    card = call("create_card", card={"title": "Letter", "content": words})
+    source = {"card_id": card["card_id"]}
+
+    def backlinks(person, **query):
+        return call("list_identity_backlinks", identity_id=person["identity_id"], **query)
+
+    def target(person, role):
+        return {"target_type": "identity", "target_id": person["identity_id"], "kind": role}
+
+    def add(person, role, **options):
+        return call("add_card_link", **source, link={**target(person, role), **options})
+
+    old = call("add_claim", claim=name(alice, "Alice Jones"))
+    call("set_preferred_name", identity_id=alice["identity_id"],
+         choice={"expected_claim_id": None, "claim_id": old["claim_id"]})
+    about = add(alice, "about", created_at=10, label="First reading")
+    assert about["source_type"] == "card" and about["source_id"] == card["card_id"]
+    assert about["target_project_id"] == about["source_project_id"] == card["project_id"]
+    assert add(alice, "about", label="Ignore", if_absent=True) == about
+    revised = add(alice, "about", label="Confirmed", created_at=20)
+    assert revised == {**about, "label": "Confirmed"}
+    mentioned = add(bob, "mentions", created_at=30)
+    wrong = add(bob, "authored_by", created_at=40)
+    assert backlinks(bob) == [wrong, mentioned]
+    assert backlinks(alice) == [revised]
+
+    new = call("add_claim", claim=name(alice, "Alice Smith"))
+    call("set_preferred_name", identity_id=alice["identity_id"],
+         choice={"expected_claim_id": old["claim_id"], "claim_id": new["claim_id"]})
+    assert call("list_card_links", **source) == [wrong, mentioned, revised]
+    author = add(alice, "authored_by", created_at=50)
+    remaining = call("remove_card_link", **source, **target(bob, "authored_by"))
+    assert remaining == [author, mentioned, revised]
+    assert call("remove_card_link", **source, **target(bob, "authored_by")) == remaining
+    assert backlinks(alice) == [author, revised]
+    assert backlinks(bob) == [mentioned]
+    assert call("get_card", card_id=author["source_id"])["content"] == words
+
+    call("trash_card", **source)
+    assert backlinks(alice) == []
+    assert backlinks(alice, include_deleted=True) == [author, revised]
+    refused("NotFound", call, "list_card_links", **source)
+    call("restore_card", **source)
+    assert backlinks(alice) == [author, revised]
+    assert call("list_card_links", **source) == remaining
+    call("trash_card", **source)
+    call("delete_project_trash_item", type="card", id=card["card_id"])
+    assert backlinks(alice, include_deleted=True) == backlinks(bob, include_deleted=True) == []
+
+
+def test_card_links_stay_in_the_project(transport, call):
+    other = transport.create_project("Other")
+    foreign = transport.call("create_identity", project_id=other)
+    local = call("create_identity")
+    source = {"card_id": call("create_card", card={"title": "Local"})["card_id"]}
+    target = {"target_type": "identity", "target_id": foreign["identity_id"]}
+    refused("NotFound", call, "add_card_link", **source, link=target)
+    refused("NotFound", call, "list_identity_backlinks", identity_id=foreign["identity_id"])
+    outside = {**target, "target_project_id": other}
+    refused("InvalidArgument", call, "add_card_link", **source, link=outside)
+    refused("InvalidArgument", call, "remove_card_link", **source, **outside)
+    assert call("list_card_links", **source) == []
+    assert transport.call("list_identity_backlinks", project_id=other, identity_id=foreign["identity_id"]) == []
+    made = call("add_card_link", **source, link={**target, "target_id": local["identity_id"],
+                                                "target_project_id": local["project_id"]})
+    assert call("list_identity_backlinks", identity_id=local["identity_id"]) == [made]
+
+
 def test_project_scope_and_invalid_edits(transport, call):
     other = transport.create_project("Other")
     foreign = transport.call("create_identity", project_id=other)
@@ -257,6 +328,7 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
     key.rename(key.with_suffix(".away"))
     try:
         for op, fields in (("get_identity", {"identity_id": alice["identity_id"]}), ("list_identities", {}),
+                           ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("get_claim", {"claim_id": saved["claim_id"]}), ("list_claims", ref(alice)),
                            ("create_identity", {}), ("add_claim", {"claim": name(alice, "A")}),
                            ("set_preferred_name", {"identity_id": alice["identity_id"],

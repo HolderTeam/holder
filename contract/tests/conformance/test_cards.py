@@ -677,7 +677,7 @@ class Cards(RuleBasedStateMachine):
             if self.resources.get(target_id, {}).get("project_id") != project:
                 kinds.add("NotFound")
         elif link["target_type"] != "card":
-            # No AI threads or messages are made here, so they are missing.
+            # This model creates no AI threads, messages or people.
             kinds.add("NotFound")
         elif target_project == project:
             if not self.is_live(target_id, project):
@@ -732,7 +732,12 @@ class Cards(RuleBasedStateMachine):
         else:
             arguments = data.draw(self.values().arguments("remove_card_link"))
             arguments.pop("project_id"), arguments.pop("card_id")
-        remaining = self.expect("remove_card_link", set() if self.is_live(card_id, project) else {"NotFound"},
+        errors = set()
+        if not self.is_live(card_id, project):
+            errors.add("NotFound")
+        elif arguments["target_type"] == "identity" and arguments.get("target_project_id") not in (None, project):
+            errors.add("InvalidArgument")
+        remaining = self.expect("remove_card_link", errors,
                                 {"project_id": project, "card_id": card_id, **arguments})
         if remaining is None:
             return

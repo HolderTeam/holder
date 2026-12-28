@@ -2,7 +2,7 @@
   "tools": [
     {
       "name": "add_card_link",
-      "description": "Link a card to something.\n\nA link is one target, of one type in one project, with one kind. Making a link that already exists sets its\nlabel and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in\nanother project may be one this device does not have. A card in the trash or in another project is not found,\nand neither is a target that does not exist or is in the trash.\n\nOmit the target project to link within the authorized project.",
+      "description": "Link a card to something.\n\nUse target_type identity with a person in this project and a kind such as about, mentions or authored_by.\nA link is one target, of one type in one project, with one kind. Making a link that already exists sets its\nlabel and keeps when it was made, unless if_absent asks to leave it as it is. A target in the card's project must exist and not be in the trash; a card in\nanother project may be one this device does not have. A card in the trash or in another project is not found,\nand neither is a target that does not exist or is in the trash.\n\nOmit the target project to link within the authorized project.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -49,7 +49,7 @@
               },
               "target_project_id": {
                 "$ref": "#/$defs/ProjectId",
-                "description": "The project of a card the link points at; omit for the card's own project. Only a card can be in another\nproject, which need not be on this device."
+                "description": "Omit for the source card's project. Only a card can be in another project, which need not be on this device."
               },
               "kind": {
                 "$ref": "#/$defs/LinkKind",
@@ -97,7 +97,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {
@@ -206,7 +207,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {
@@ -7908,7 +7910,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {
@@ -8250,7 +8253,7 @@
     },
     {
       "name": "list_card_links",
-      "description": "List a card's links.\n\nThe links the card makes, newest first. A card in the trash or in another project is not found.\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded.",
+      "description": "List a card's links.\n\nThe links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be\ncorrected or removed. A card in the trash or in another project is not found.\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -8383,7 +8386,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {
@@ -9983,6 +9987,156 @@
       }
     },
     {
+      "name": "list_identity_backlinks",
+      "description": "List the cards that refer to a person in this project, newest link first.\n\nGroup by kind to distinguish authorship, mentions and subject matter. Open each card by source_id.\nPurged cards never appear. An Identity missing from this project is not found.\n\nBoth ends must belong to the authorized project. Entries in Trash are excluded.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "identity_id": {
+            "$ref": "#/$defs/IdentityId"
+          }
+        },
+        "required": [
+          "identity_id"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "IdentityId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/$defs/Link"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "Link": {
+            "properties": {
+              "source_project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of the card or AI message the link is from."
+              },
+              "source_type": {
+                "type": "string",
+                "enum": [
+                  "card",
+                  "ai_message"
+                ],
+                "title": "Source Type",
+                "description": "What the link is from."
+              },
+              "source_id": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Source Id",
+                "description": "The ID of the card or AI message the link is from."
+              },
+              "target_project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of what the link points at: the source's own project, or, for a card, another project, which\nneed not be on this device. A link grants no access to its target."
+              },
+              "target_type": {
+                "$ref": "#/$defs/LinkTargetType",
+                "description": "What the link points at."
+              },
+              "target_id": {
+                "$ref": "#/$defs/LinkTargetId",
+                "description": "The ID of what the link points at."
+              },
+              "kind": {
+                "$ref": "#/$defs/LinkKind",
+                "description": "What the link means."
+              },
+              "label": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Label",
+                "description": "A note on the link; null when it has none."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the link was made."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "source_project_id",
+              "source_type",
+              "source_id",
+              "target_project_id",
+              "target_type",
+              "target_id",
+              "kind",
+              "label",
+              "created_at"
+            ],
+            "title": "Link",
+            "description": "A link from a card, or from an AI message, to something in a project. A link names both of its ends in full:\neach end's project, type and ID."
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "LinkTargetType": {
+            "type": "string",
+            "enum": [
+              "card",
+              "ai_message",
+              "ai_thread",
+              "resource",
+              "identity"
+            ]
+          },
+          "LinkTargetId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "LinkKind": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "list_milestones_by_day",
       "description": "List a project's milestones with a day in a range.\n\nThe range holds first_day, last_day and the days between; it is empty when first_day is after last_day. A\nmilestone is listed once, by its first day in the range and then by ID. Milestones on cards in the trash are\nleft out.",
       "annotations": {
@@ -10910,7 +11064,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {
@@ -11873,7 +12028,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {
@@ -11986,7 +12142,8 @@
               "card",
               "ai_message",
               "ai_thread",
-              "resource"
+              "resource",
+              "identity"
             ]
           },
           "LinkTargetId": {

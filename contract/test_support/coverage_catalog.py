@@ -66,6 +66,10 @@ NATIVE = {
         for name in ("create_identity", "get_identity", "list_identities", "set_preferred_name",
                      "add_claim", "get_claim", "list_claims", "withdraw_claim")
     },
+    "list_identity_backlinks": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Keep card roles through a sync, a name change and a rebuild in plain and encrypted projects",
+    ),
     "plan_actions": (
         "C", "core/tests/Planning_test.cpp",
         "Use a typed domain fact and reject an invalid discriminated payload without a context",
@@ -424,6 +428,12 @@ SCENARIOS = (
     ("test_people", "test_names_and_paging[{transport}]",
      "Unnamed people, aliases, namesakes, paging and stale choices", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "set_preferred_name", "add_claim", "withdraw_claim")),
+    ("test_people", "test_card_roles_follow_people_through_renames_and_trash[{transport}]",
+     "Keep roles distinct across a rename, a correction, trash, restore and purge", ("C", "HTTP"),
+     ("list_identity_backlinks", "add_card_link", "remove_card_link", "list_card_links")),
+    ("test_people", "test_card_links_stay_in_the_project[{transport}]",
+     "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
+     ("list_identity_backlinks", "add_card_link", "remove_card_link")),
     ("test_people", "test_independent_claims_and_corrections[{transport}]",
      "Dated relationships with evidence, corrections and withdrawal", ("C", "HTTP"),
      ("add_claim", "get_claim", "list_claims", "withdraw_claim")),
@@ -542,6 +552,8 @@ SCENARIOS = (
      "Local/external backlink scope and trashed sources", ("HTTP",), ("list_card_backlinks",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_resource_backlinks]",
      "Resource backlink visibility and trashed sources", ("HTTP",), ("list_resource_backlinks",)),
+    ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[list_identity_backlinks]",
+     "Identity backlink visibility and trashed sources", ("HTTP",), ("list_identity_backlinks",)),
     ("test_backlinks", "test_linkable_backlinks_filter_trashed_sources[get_ai_message_backlinks]",
      "AI message backlink visibility and trashed sources", ("HTTP",), ("get_ai_message_backlinks",)),
     ("test_trashable", "test_trashable_lifecycle[Card-{transport}]",

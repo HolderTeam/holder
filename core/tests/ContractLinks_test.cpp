@@ -103,6 +103,20 @@ contract::NewLink to(contract::NewLinkTargetType type, const std::string& id) {
 
 } // namespace
 
+TEST_CASE("A foreign Identity link in imported metadata is ignored", "[contract][links]") {
+  Host host;
+  const auto card = host.card("proj-1", "Letter");
+  holder::model::CardLink link;
+  link.project_id = "proj-1";
+  link.from_card_id = card;
+  link.to_type = "identity";
+  link.to_card_id = "person";
+  link.target_project_id = "proj-2";
+  link.kind = "mentions";
+  holder::card::LinkRepo(host.db).upsert_links("proj-1", card, {link});
+  CHECK(contract::list_card_links(host.context, "proj-1", card, true).empty());
+}
+
 TEST_CASE(
     "Backlinks with identical timestamps and sources sort by kind",
     "[contract][broad-link-order]"

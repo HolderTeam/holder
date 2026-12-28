@@ -7,6 +7,7 @@ enum class RecoverySnapshotLinkTargetType(val value: String) {
     AI_MESSAGE("ai_message"),
     AI_THREAD("ai_thread"),
     RESOURCE("resource"),
+    IDENTITY("identity"),
 }
 
 /** How the copy's bytes are stored. */

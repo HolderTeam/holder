@@ -114,6 +114,7 @@ def test_link_mutations_send_exact_qualified_selector_and_refresh():
                     target_type=body["target_type"],
                     label=body["label"],
                 )
+                row["kind"] = body["kind"]
                 rows[:] = [row]
                 return ok(row)
             # Removing names the one link in the query, with no body.
@@ -164,7 +165,19 @@ def test_link_mutations_send_exact_qualified_selector_and_refresh():
         for invalid in (None, ""):
             with pytest.raises(ValueError):
                 card.links.remove(invalid)
-        assert len(writes) == 4
+        person = card.links.add("person-1", to_type="identity", kind="authored_by")
+        assert person.target_type == "identity"
+        assert person.kind == "authored_by"
+        card.links.remove("person-1", to_type="identity", kind="authored_by")
+        selector = {
+            "target_type": "identity",
+            "target_id": "person-1",
+            "kind": "authored_by",
+        }
+        assert writes[4:] == [
+            ("POST", {**selector, "label": None}),
+            ("DELETE", selector),
+        ]
 
 
 def test_link_queries_refresh_after_external_change_and_no_delete_all_method():

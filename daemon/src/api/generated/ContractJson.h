@@ -403,6 +403,8 @@ template <> struct codec<holder::contract::LinkTargetType> {
       return "ai_thread";
     case holder::contract::LinkTargetType::Resource:
       return "resource";
+    case holder::contract::LinkTargetType::Identity:
+      return "identity";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -413,7 +415,8 @@ template <> struct codec<holder::contract::LinkTargetType> {
     if (text == "ai_message") return holder::contract::LinkTargetType::AiMessage;
     if (text == "ai_thread") return holder::contract::LinkTargetType::AiThread;
     if (text == "resource") return holder::contract::LinkTargetType::Resource;
-    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource");
+    if (text == "identity") return holder::contract::LinkTargetType::Identity;
+    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource, identity");
   }
 };
 
@@ -486,6 +489,8 @@ template <> struct codec<holder::contract::RecoverySnapshotLinkTargetType> {
       return "ai_thread";
     case holder::contract::RecoverySnapshotLinkTargetType::Resource:
       return "resource";
+    case holder::contract::RecoverySnapshotLinkTargetType::Identity:
+      return "identity";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -496,7 +501,8 @@ template <> struct codec<holder::contract::RecoverySnapshotLinkTargetType> {
     if (text == "ai_message") return holder::contract::RecoverySnapshotLinkTargetType::AiMessage;
     if (text == "ai_thread") return holder::contract::RecoverySnapshotLinkTargetType::AiThread;
     if (text == "resource") return holder::contract::RecoverySnapshotLinkTargetType::Resource;
-    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource");
+    if (text == "identity") return holder::contract::RecoverySnapshotLinkTargetType::Identity;
+    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource, identity");
   }
 };
 
@@ -1440,6 +1446,8 @@ template <> struct codec<holder::contract::NewLinkTargetType> {
       return "ai_thread";
     case holder::contract::NewLinkTargetType::Resource:
       return "resource";
+    case holder::contract::NewLinkTargetType::Identity:
+      return "identity";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -1450,7 +1458,8 @@ template <> struct codec<holder::contract::NewLinkTargetType> {
     if (text == "ai_message") return holder::contract::NewLinkTargetType::AiMessage;
     if (text == "ai_thread") return holder::contract::NewLinkTargetType::AiThread;
     if (text == "resource") return holder::contract::NewLinkTargetType::Resource;
-    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource");
+    if (text == "identity") return holder::contract::NewLinkTargetType::Identity;
+    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource, identity");
   }
 };
 
@@ -1542,6 +1551,8 @@ template <> struct codec<holder::contract::ConflictCopyLinkTargetTargetType> {
       return "ai_thread";
     case holder::contract::ConflictCopyLinkTargetTargetType::Resource:
       return "resource";
+    case holder::contract::ConflictCopyLinkTargetTargetType::Identity:
+      return "identity";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -1552,7 +1563,8 @@ template <> struct codec<holder::contract::ConflictCopyLinkTargetTargetType> {
     if (text == "ai_message") return holder::contract::ConflictCopyLinkTargetTargetType::AiMessage;
     if (text == "ai_thread") return holder::contract::ConflictCopyLinkTargetTargetType::AiThread;
     if (text == "resource") return holder::contract::ConflictCopyLinkTargetTargetType::Resource;
-    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource");
+    if (text == "identity") return holder::contract::ConflictCopyLinkTargetTargetType::Identity;
+    throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource, identity");
   }
 };
 

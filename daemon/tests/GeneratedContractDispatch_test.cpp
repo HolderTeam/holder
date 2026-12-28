@@ -574,6 +574,10 @@ Identity get_identity(holder_context& context, std::string, std::string) {
   context.invoke("get_identity");
   return {};
 }
+std::vector<Link> list_identity_backlinks(holder_context& context, std::string, std::string, bool) {
+  context.invoke("list_identity_backlinks");
+  return {};
+}
 Page<Identity>
 list_identities(holder_context& context, std::string, std::optional<std::string>, std::int32_t, std::optional<std::string>) {
   context.invoke("list_identities");
@@ -658,6 +662,11 @@ TEST_CASE(
   const std::vector<RouteCase> routes{
       {"create_identity", "POST", "/projects/a/identities", "", identity_write},
       {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
+      {"list_identity_backlinks",
+       "GET",
+       "/projects/a/identities/i/backlinks?include_deleted=true",
+       "",
+       identity_read},
       {"list_identities", "GET", "/projects/a/identities?limit=1&name=Alice", "", identity_read},
       {"set_preferred_name",
        "PUT",

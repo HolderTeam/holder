@@ -90,7 +90,8 @@ def sync_detailed(
 ) -> Response[ErrorResponse | LinkListResponse]:
     """List a card's links.
 
-     The links the card makes, newest first. A card in the trash or in another project is not found.
+     The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be
+    corrected or removed. A card in the trash or in another project is not found.
 
     Args:
         project_id (str):
@@ -128,7 +129,8 @@ def sync(
 ) -> ErrorResponse | LinkListResponse | None:
     """List a card's links.
 
-     The links the card makes, newest first. A card in the trash or in another project is not found.
+     The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be
+    corrected or removed. A card in the trash or in another project is not found.
 
     Args:
         project_id (str):
@@ -161,7 +163,8 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | LinkListResponse]:
     """List a card's links.
 
-     The links the card makes, newest first. A card in the trash or in another project is not found.
+     The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be
+    corrected or removed. A card in the trash or in another project is not found.
 
     Args:
         project_id (str):
@@ -197,7 +200,8 @@ async def asyncio(
 ) -> ErrorResponse | LinkListResponse | None:
     """List a card's links.
 
-     The links the card makes, newest first. A card in the trash or in another project is not found.
+     The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can be
+    corrected or removed. A card in the trash or in another project is not found.
 
     Args:
         project_id (str):

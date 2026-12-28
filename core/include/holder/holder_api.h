@@ -727,6 +727,7 @@ typedef enum holder_new_link_target_type {
   HOLDER_NEW_LINK_TARGET_TYPE_AI_MESSAGE = 2,
   HOLDER_NEW_LINK_TARGET_TYPE_AI_THREAD = 3,
   HOLDER_NEW_LINK_TARGET_TYPE_RESOURCE = 4,
+  HOLDER_NEW_LINK_TARGET_TYPE_IDENTITY = 5,
   HOLDER_NEW_LINK_TARGET_TYPE_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_new_link_target_type;
@@ -735,9 +736,9 @@ typedef enum holder_new_link_target_type {
 typedef struct holder_new_link {
   holder_new_link_target_type target_type; /* What the link points at. */
   const char* target_id; /* The ID of what the link points at. */
-  const char* target_project_id; /* The project of a card the link points at; omit for the card's
-                                    own project. Only a card can be in another project, which need
-                                    not be on this device. NULL when absent. */
+  const char*
+      target_project_id; /* Omit for the source card's project. Only a card can be in another
+                            project, which need not be on this device. NULL when absent. */
   const char* kind; /* What the link means. NULL for the default, ref. */
   const char* label; /* A note on the link; null or omitted for none. May be NULL. */
   const int64_t* created_at; /* When the link was made, for imports; omit for now. A link that
@@ -1158,6 +1159,7 @@ typedef enum holder_conflict_copy_link_target_target_type {
   HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_AI_MESSAGE = 2,
   HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_AI_THREAD = 3,
   HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_RESOURCE = 4,
+  HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_IDENTITY = 5,
   HOLDER_CONFLICT_COPY_LINK_TARGET_TARGET_TYPE_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_conflict_copy_link_target_target_type;
@@ -1867,6 +1869,7 @@ typedef enum holder_link_target_type {
   HOLDER_LINK_TARGET_TYPE_AI_MESSAGE = 2,
   HOLDER_LINK_TARGET_TYPE_AI_THREAD = 3,
   HOLDER_LINK_TARGET_TYPE_RESOURCE = 4,
+  HOLDER_LINK_TARGET_TYPE_IDENTITY = 5,
   HOLDER_LINK_TARGET_TYPE_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_link_target_type;
@@ -2291,6 +2294,7 @@ typedef enum holder_recovery_snapshot_link_target_type {
   HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_AI_MESSAGE = 2,
   HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_AI_THREAD = 3,
   HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_RESOURCE = 4,
+  HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_IDENTITY = 5,
   HOLDER_RECOVERY_SNAPSHOT_LINK_TARGET_TYPE_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_recovery_snapshot_link_target_type;
@@ -4114,9 +4118,10 @@ int holder_list_link_kinds(
 );
 
 /* List a card's links.
- * The links the card makes, newest first. A card in the trash or in another project is not found.
- * include_deleted: Include links to targets in the trash. A link to a card in another project is
- * listed whether or not that card can be found here. Errors: HOLDER_ERROR_NOT_FOUND.
+ * The links the card makes, newest first. A link to a missing Identity stays listed by ID so it can
+ * be corrected or removed. A card in the trash or in another project is not found. include_deleted:
+ * Include links to targets in the trash. A link to a card in another project is listed whether or
+ * not that card can be found here. Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_list_card_links(
     holder_context* context,
@@ -4156,10 +4161,11 @@ int holder_list_card_backlinks(
 );
 
 /* Link a card to something.
- * A link is one target, of one type in one project, with one kind. Making a link that already
- * exists sets its label and keeps when it was made, unless if_absent asks to leave it as it is. A
- * target in the card's project must exist and not be in the trash; a card in another project may be
- * one this device does not have. A card in the trash or in another project is not found, and
+ * Use target_type identity with a person in this project and a kind such as about, mentions or
+ * authored_by. A link is one target, of one type in one project, with one kind. Making a link that
+ * already exists sets its label and keeps when it was made, unless if_absent asks to leave it as it
+ * is. A target in the card's project must exist and not be in the trash; a card in another project
+ * may be one this device does not have. A card in the trash or in another project is not found, and
  * neither is a target that does not exist or is in the trash. Errors: HOLDER_ERROR_NOT_FOUND,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
  * HOLDER_ERROR_REPOSITORY_LOCKED.
@@ -4179,6 +4185,7 @@ typedef enum holder_remove_card_link_target_type {
   HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_AI_MESSAGE = 2,
   HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_AI_THREAD = 3,
   HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_RESOURCE = 4,
+  HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_IDENTITY = 5,
   HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_remove_card_link_target_type;
@@ -5486,6 +5493,23 @@ int holder_get_identity(
     const char* identity_id,
     holder_arena* arena,
     const holder_identity** out_identity,
+    holder_error** out_error
+);
+
+/* List the cards that refer to a person in this project, newest link first.
+ * Group by kind to distinguish authorship, mentions and subject matter. Open each card by
+ * source_id. Purged cards never appear. An Identity missing from this project is not found.
+ * include_deleted: Include links from cards in the trash.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identity_backlinks(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    bool include_deleted,
+    holder_arena* arena,
+    const holder_link_list** out_link_list,
     holder_error** out_error
 );
 
