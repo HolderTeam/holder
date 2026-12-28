@@ -170,6 +170,78 @@ TEST_CASE(
   CHECK(calls.load() == 1);
 }
 
+TEST_CASE("Metal fallback retries the full translation batch on CPU", "[translation]") {
+  using holder::translation::EngineResult;
+  using holder::translation::SentenceTooLong;
+  using holder::translation::translate_with_cpu_fallback;
+
+  const std::vector<std::string> pages{"first page", "second page"};
+  std::vector<std::pair<bool, std::string>> attempts;
+  std::atomic<bool> stop{false};
+  const auto engine = [&](bool using_gpu) -> EngineResult {
+    EngineResult result{{}, {using_gpu ? "ctranslate2-mps" : "ctranslate2", "4.9.1", {}, {}, {}}};
+    for (const auto& page : pages) {
+      attempts.emplace_back(using_gpu, page);
+      if (using_gpu && page == pages.back()) throw std::runtime_error("Metal command failed");
+      result.text.push_back((using_gpu ? "Metal " : "CPU ") + page);
+    }
+    return result;
+  };
+
+  SECTION("partial GPU output is discarded and the CPU result supplies provenance") {
+    const auto result = translate_with_cpu_fallback(engine, stop);
+    CHECK(result.text == std::vector<std::string>{"CPU first page", "CPU second page"});
+    CHECK(result.provenance.processor == "ctranslate2");
+    CHECK(
+        attempts ==
+        std::vector<std::pair<bool, std::string>>{
+            {true, pages[0]},
+            {true, pages[1]},
+            {false, pages[0]},
+            {false, pages[1]}
+        }
+    );
+  }
+
+  SECTION("a successful GPU result keeps GPU provenance without a retry") {
+    const auto result = translate_with_cpu_fallback(
+        [](bool using_gpu) -> EngineResult {
+          REQUIRE(using_gpu);
+          return {{"Metal first page"}, {"ctranslate2-mps", "4.9.1", {}, {}, {}}};
+        },
+        stop
+    );
+    CHECK(result.provenance.processor == "ctranslate2-mps");
+  }
+
+  SECTION("a cancelled job does not retry on CPU") {
+    CHECK_THROWS_WITH(
+        translate_with_cpu_fallback(
+            [&](bool using_gpu) -> EngineResult {
+              REQUIRE(using_gpu);
+              stop.store(true);
+              throw std::runtime_error("Translation cancelled");
+            },
+            stop
+        ),
+        "Translation cancelled"
+    );
+  }
+
+  SECTION("a sentence over the input limit does not retry on CPU") {
+    CHECK_THROWS_AS(
+        translate_with_cpu_fallback(
+            [](bool using_gpu) -> EngineResult {
+              REQUIRE(using_gpu);
+              throw SentenceTooLong(1, 150);
+            },
+            stop
+        ),
+        SentenceTooLong
+    );
+  }
+}
+
 TEST_CASE("Translation prepares the wrapped library notice one page at a time", "[translation]") {
   const auto fixtures = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "translation";
   auto raw = holder::core::RealFs{}.read_file(fixtures / "library-wrapped.de.txt");

@@ -7,6 +7,7 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <new>
 #include <set>
 #include <string_view>
@@ -56,13 +57,81 @@ bool reads_as_boolean(const std::string& tag) {
   return words.contains(tag);
 }
 
+// The fields render_card_front_matter writes itself.
+bool is_known_field(const std::string& name) {
+  static const std::set<std::string> known{
+      "card_id",
+      "project_id",
+      "title",
+      "created_at",
+      "updated_at",
+      "parent_card_id",
+      "sort_key",
+      "rel_path",
+      "deleted_at",
+      "tags",
+      "links",
+      "milestones",
+  };
+  return known.contains(name);
+}
+
+// Whether the lines can be written among other fields without changing what those say.
+bool stands_alone(const OtherCardField& field) {
+  try {
+    const auto node = YAML::Load(field.text);
+    return node.IsMap() && node.size() == 1 && node.begin()->first.Scalar() == field.name;
+  } catch (const YAML::Exception&) {
+    return false;
+  }
+}
+
+// The text is copied, not written again from its value, which would lose comments and could turn
+// the text "123" into a number.
+std::vector<OtherCardField> read_other_fields(const YAML::Node& fields, std::string_view yaml) {
+  std::vector<std::size_t> starts; // Where each line starts.
+  for (std::size_t at = 0; at < yaml.size(); at = line_at(yaml, at).next)
+    starts.push_back(at);
+  std::vector<std::pair<std::size_t, const YAML::Node>> keys;
+  for (const auto& field : fields)
+    keys.emplace_back(static_cast<std::size_t>(field.first.Mark().line), field.first);
+
+  std::vector<OtherCardField> found;
+  std::size_t copied = 0; // The line after the last one copied.
+  for (std::size_t i = 0; i < keys.size(); ++i) {
+    const auto& [line, key] = keys[i];
+    if (!key.IsScalar() || is_known_field(key.Scalar()) || key.Mark().column != 0) continue;
+    const auto next = i + 1 < keys.size() ? keys[i + 1].first : starts.size();
+    if (line >= next) continue;
+    auto last = line + 1;
+    // "..." ends the YAML, so nothing written after it would be read.
+    while (last < next && !line_at(yaml, starts[last]).text.starts_with("..."))
+      ++last;
+    // Comments right above a field are about it.
+    auto first = line;
+    const auto above = std::max(copied, i > 0 ? keys[i - 1].first + 1 : 0);
+    while (first > above && line_at(yaml, starts[first - 1]).text.starts_with("#"))
+      --first;
+    const auto end = last < starts.size() ? starts[last] : yaml.size();
+    OtherCardField field{
+        key.Scalar(),
+        std::string(yaml.substr(starts[first], end - starts[first]))
+    };
+    if (!stands_alone(field)) continue;
+    found.push_back(std::move(field));
+    copied = last;
+  }
+  return found;
+}
+
 } // namespace
 
 std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,
     const std::vector<holder::model::Milestone>& milestones,
-    const std::vector<std::string>& tags
+    const std::vector<std::string>& tags,
+    const std::vector<OtherCardField>& other_fields
 ) {
   YAML::Emitter out;
   out << YAML::BeginMap;
@@ -145,7 +214,21 @@ std::string render_card_front_matter(
   out << YAML::EndSeq;
   out << YAML::EndMap;
 
-  return std::string("---\n") + out.c_str() + "\n---\n";
+  auto yaml = std::string("---\n") + out.c_str() + "\n";
+  for (const auto& field : other_fields)
+    yaml += field.text;
+  return yaml + "---\n";
+}
+
+std::string render_card_file(const ParsedCardFile& file) {
+  return render_card_front_matter(
+             file.card,
+             file.links,
+             file.milestones,
+             file.tags,
+             file.other_fields
+         ) +
+         file.body;
 }
 
 ParsedCardFile parse_card_for_change(const std::string& raw, const holder::model::Card& card) {
@@ -302,6 +385,7 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
       }
     }
 
+    parsed.other_fields = read_other_fields(node, yaml_text);
     parsed.body = raw.substr(closing.next);
     return parsed;
   } catch (const std::bad_alloc&) {

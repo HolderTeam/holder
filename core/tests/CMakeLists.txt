@@ -148,6 +148,7 @@ add_executable(holder_core_tests
   ContractLinks_test.cpp
   ContractProjectDevices_test.cpp
   ContractPlainProjectFile_test.cpp
+  ContractMissingProjects_test.cpp
   ContractProjects_test.cpp
   ContractRecoverySnapshots_test.cpp
   Planning_test.cpp
@@ -181,6 +182,7 @@ add_executable(holder_core_tests
   GitNetworkLimits_test.cpp
   GitOps_test.cpp
   GitRepo_test.cpp
+  RemoteGit_test.cpp
   IdScheme_test.cpp
   CardHistory_test.cpp
   ProjectHistory_test.cpp

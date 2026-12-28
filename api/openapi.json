@@ -7015,6 +7015,162 @@
         }
       }
     },
+    "/missing-projects": {
+      "get": {
+        "summary": "List the person's projects whose cards aren't on this device, by name, and why.",
+        "description": "Home lists every project its person has. A device that has a Home opens the ones that have synced by itself, so\nwhat is left here needs someone to know about it. On a device without a Home, only projects waiting for their\nfirst sync are listed.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingProjectListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/missing-projects/{project_id}/open": {
+      "post": {
+        "summary": "Open a project from Home's list on this device, such as one that was taken off it.",
+        "description": "A project whose folder is still here comes back with the cards in it, those that never synced included.\nOtherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One that is here\nalready, that only another device has, or whose record can't be used, is a Conflict.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ocr-packs": {
       "get": {
         "summary": "List downloadable OCR packs and their local installation state.",
@@ -18382,8 +18538,8 @@
         }
       },
       "put": {
-        "summary": "Choose whether to try GPU translation, with CPU fallback.",
-        "description": "Choose whether to try GPU translation, with CPU fallback.",
+        "summary": "Choose whether reviewed PDF previews can try GPU translation, with CPU fallback.",
+        "description": "Choose whether reviewed PDF previews can try GPU translation, with CPU fallback.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -29103,6 +29259,86 @@
         "title": "MilestoneUpdate",
         "description": "A change to a milestone. Each field left out keeps its value."
       },
+      "MissingProject": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project's ID."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectName"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's name; null when Home's record of it can't be read."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "removed_here",
+              "never_synced",
+              "not_fetched",
+              "cannot_open"
+            ],
+            "title": "Reason",
+            "description": "Why its cards aren't here.\n\nremoved_here: it was taken off this device. never_synced: only the device that made it has its cards, and that\ndevice has to sync it first. not_fetched: it is among this device's projects, but its first sync hasn't worked yet.\ncannot_open: Home lists it, but this device couldn't open it."
+          },
+          "can_be_opened": {
+            "type": "boolean",
+            "title": "Can Be Opened",
+            "description": "Whether open_missing_project has what it needs. One that is not_fetched needs a sync instead."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "What went wrong, for a not_fetched project when it was last synced; null when nothing did."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "name",
+          "reason",
+          "can_be_opened",
+          "error"
+        ],
+        "title": "MissingProject",
+        "description": "One of the person's projects whose cards aren't on this device."
+      },
+      "MissingProjectListResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/MissingProject"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "MissingProjectListResponse"
+      },
       "NewCard": {
         "properties": {
           "title": {
@@ -33846,7 +34082,7 @@
           "enabled"
         ],
         "title": "TranslationGpuPreference",
-        "description": "Whether the daemon should try experimental GPU translation."
+        "description": "Whether the daemon should try experimental GPU translation for reviewed PDF previews."
       },
       "TranslationGpuSettings": {
         "properties": {

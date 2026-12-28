@@ -17,6 +17,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 
 /**
@@ -43,6 +47,9 @@ fun SettingsScreen(
     onAboutClick: () -> Unit,
     onRecoverProjectClick: () -> Unit,
 ) {
+    var showMissing by rememberSaveable { mutableStateOf(false) }
+    if (showMissing) MissingProjects(onChanged = {}, onDismiss = { showMissing = false })
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -62,6 +69,7 @@ fun SettingsScreen(
             SettingsIndexRow("Sync", "Background git sync, GitHub", onSyncClick)
             SettingsIndexRow("Storage", "Google Drive, S3-compatible storage", onStorageClick)
             SettingsIndexRow("Import Project", "Import an existing project", onRecoverProjectClick)
+            SettingsIndexRow("Projects Not on This Device", "See why, or bring one back") { showMissing = true }
             SettingsIndexRow("Privacy", "Text and language features", onPrivacyClick)
             SettingsIndexRow("Languages", "Translation", onLanguagesClick)
             SettingsIndexRow("Developers", "Detailed logs, diagnostics", onDevelopersClick)

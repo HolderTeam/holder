@@ -1533,6 +1533,11 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
     daemon = Daemon(binary)
     try:
         api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        settings = api.conforming(
+            "set_translation_gpu_enabled",
+            *daemon.exchange("PUT", "/translation/gpu", b'{"enabled":true}'),
+        )
+        assert settings["enabled"] is True
         remote = tmp_path / "translation-remote"
         source_project = api.call("create_project", project={
             "name": "Background PDF translation", "privacy_mode": "encrypted_git", "git_remote_url": str(remote),
@@ -1598,6 +1603,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         automatic_resource = api.call("get_resource", project_id=project, resource_id=translation_id)
         assert automatic_resource["metadata"]["translation.source.asset_id"] == source["metadata"]["extraction.source.asset_id"]
         assert saved["provenance"]["source_language"] == "fr"
+        assert saved["provenance"]["processor"] == "ctranslate2"
         assert [page["source_page_number"] for page in saved["pages"]] == [1, 2]
         assert "library" in saved["pages"][1]["text"].lower()
         # The first two sentences end at their own line boundaries. The

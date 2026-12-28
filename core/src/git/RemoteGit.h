@@ -1,0 +1,95 @@
+#pragma once
+
+#include "git/GitCredentialProvider.h"
+#include "git/PushResult.h"
+#include "git/RemoteProbe.h"
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+
+namespace holder::git {
+
+// The remote a fetch or push was bound to isn't what the repository's configuration now names:
+// it was changed after the caller checked it, so nothing was transferred.
+class RemoteChangedError : public std::runtime_error {
+ public:
+  RemoteChangedError()
+      : std::runtime_error("The project's remote changed while syncing.") {}
+};
+
+// The transfer was ended because Holder is closing, so it says nothing about the remote.
+class TransferStoppedError : public std::runtime_error {
+ public:
+  TransferStoppedError()
+      : std::runtime_error("Holder closed before syncing finished.") {}
+};
+
+// What a connection to a server uses.
+struct RemoteAccess {
+  std::shared_ptr<GitCredentialProvider> credentials;
+  // Called each time Git gets further with a transfer, and never while it only waits. It runs
+  // inside libgit2, so it mustn't throw.
+  std::function<void()> on_progress = {};
+};
+
+// Which repository and remote a transfer is for.
+struct RemoteTransfer {
+  std::string git_directory; // As libgit2 gives it: UTF-8.
+  std::string remote;
+  // Only this address, after Git's insteadOf rewrites. See GitRepo::fetch_remote.
+  std::optional<std::string> expected_url = std::nullopt;
+  RemoteAccess access;
+};
+
+// Everything Git does over a network, and nothing it does without one. It takes a repository's
+// folder, not an open one, and leaves the branch, index, working tree and configuration alone, so
+// another process can do it (#1072).
+class RemoteGit {
+ public:
+  virtual ~RemoteGit() = default; // LCOV_EXCL_LINE
+
+  // Brings the remote's commits and updates refs/remotes/<remote>/*. Returns the remote's default
+  // branch, or nothing when it names none.
+  virtual std::optional<std::string> fetch(const RemoteTransfer& transfer) = 0;
+
+  // Pushes HEAD to [branch].
+  virtual PushResult push(const RemoteTransfer& transfer, const std::string& branch) = 0;
+
+  // Whether [url] answers, and has any branches.
+  virtual RemoteProbeResult probe(const std::string& url, const RemoteAccess& access) = 0;
+};
+
+// Uses libgit2 in this process, on the calling thread.
+std::shared_ptr<RemoteGit> in_process_remote_git();
+
+// Who does the network operations of every GitRepo made while this lives, instead of this process.
+// One at a time: what it replaces comes back afterwards.
+class RemoteGitScope {
+ public:
+  explicit RemoteGitScope(std::shared_ptr<RemoteGit> remote_git);
+  ~RemoteGitScope();
+  RemoteGitScope(const RemoteGitScope&) = delete;
+  RemoteGitScope& operator=(const RemoteGitScope&) = delete;
+
+ private:
+  std::shared_ptr<RemoteGit> previous_;
+};
+
+std::shared_ptr<RemoteGit> default_remote_git();
+
+RemoteProbeStatus classify_remote_probe_error(const std::string& message);
+PushStatus classify_push_error(const std::string& message);
+
+// libgit2's credential callback, whose payload is a GitCredentialProvider.
+int acquire_git_credential(
+    git_credential** out,
+    const char* url,
+    const char* username_from_url,
+    unsigned int allowed_types,
+    void* provider
+);
+
+} // namespace holder::git

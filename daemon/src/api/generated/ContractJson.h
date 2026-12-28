@@ -458,6 +458,33 @@ template <> struct codec<holder::contract::ProjectPrivacyMode> {
   }
 };
 
+template <> struct codec<holder::contract::MissingProjectReason> {
+  static json encode(holder::contract::MissingProjectReason value) {
+    switch (value) {
+    case holder::contract::MissingProjectReason::RemovedHere:
+      return "removed_here";
+    case holder::contract::MissingProjectReason::NeverSynced:
+      return "never_synced";
+    case holder::contract::MissingProjectReason::NotFetched:
+      return "not_fetched";
+    case holder::contract::MissingProjectReason::CannotOpen:
+      return "cannot_open";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::MissingProjectReason decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "removed_here") return holder::contract::MissingProjectReason::RemovedHere;
+    if (text == "never_synced") return holder::contract::MissingProjectReason::NeverSynced;
+    if (text == "not_fetched") return holder::contract::MissingProjectReason::NotFetched;
+    if (text == "cannot_open") return holder::contract::MissingProjectReason::CannotOpen;
+    throw std::invalid_argument(
+        "must be one of removed_here, never_synced, not_fetched, cannot_open"
+    );
+  }
+};
+
 template <> struct codec<holder::contract::ProjectEncryptionCheckPrivacyMode> {
   static json encode(holder::contract::ProjectEncryptionCheckPrivacyMode value) {
     switch (value) {
@@ -1807,6 +1834,10 @@ template <> struct codec<holder::contract::ProjectListItem> {
 template <> struct codec<holder::contract::ProjectCardActivity> {
   static json encode(const holder::contract::ProjectCardActivity& value);
   static holder::contract::ProjectCardActivity decode(const json& value);
+};
+template <> struct codec<holder::contract::MissingProject> {
+  static json encode(const holder::contract::MissingProject& value);
+  static holder::contract::MissingProject decode(const json& value);
 };
 template <> struct codec<holder::contract::ProjectDevice> {
   static json encode(const holder::contract::ProjectDevice& value);
@@ -6396,6 +6427,74 @@ inline holder::contract::ProjectCardActivity codec<holder::contract::ProjectCard
     out.last_card_change_at = decode_field<long long>(item, "last_card_change_at");
   } else if (value.contains("last_card_change_at")) {
     throw std::invalid_argument("last_card_change_at must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::MissingProject>::encode(
+    const holder::contract::MissingProject& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["name"] = value.name ? codec<std::string>::encode(*value.name) : json(nullptr);
+  result["reason"] = codec<holder::contract::MissingProjectReason>::encode(value.reason);
+  result["can_be_opened"] = codec<bool>::encode(value.can_be_opened);
+  result["error"] = value.error ? codec<std::string>::encode(*value.error) : json(nullptr);
+  return result;
+}
+inline holder::contract::MissingProject codec<holder::contract::MissingProject>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MissingProject object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "name" && it.key() != "reason" &&
+        it.key() != "can_be_opened" && it.key() != "error")
+      throw std::invalid_argument("MissingProject has no field " + it.key());
+  holder::contract::MissingProject out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("name") && !value.at("name").is_null()) {
+    const auto& item = value.at("name");
+    out.name = check_text(
+        decode_field<std::string>(item, "name"),
+        "name",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("name")) {
+    throw std::invalid_argument("name is required");
+  }
+  if (value.contains("reason") && !value.at("reason").is_null()) {
+    const auto& item = value.at("reason");
+    out.reason = decode_field<holder::contract::MissingProjectReason>(item, "reason");
+  } else {
+    throw std::invalid_argument("reason is required and must not be null");
+  }
+  if (value.contains("can_be_opened") && !value.at("can_be_opened").is_null()) {
+    const auto& item = value.at("can_be_opened");
+    out.can_be_opened = decode_field<bool>(item, "can_be_opened");
+  } else {
+    throw std::invalid_argument("can_be_opened is required and must not be null");
+  }
+  if (value.contains("error") && !value.at("error").is_null()) {
+    const auto& item = value.at("error");
+    out.error = check_text(
+        decode_field<std::string>(item, "error"),
+        "error",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("error")) {
+    throw std::invalid_argument("error is required");
   }
   return out;
 }

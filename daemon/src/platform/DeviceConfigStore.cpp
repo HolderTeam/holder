@@ -248,7 +248,8 @@ void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_i
     next.erase(project_id);
   else
     next.insert(project_id);
-  if (configured_path) write_snapshot(db, *configured_path, primary_language, next, translation_gpu);
+  if (configured_path)
+    write_snapshot(db, *configured_path, primary_language, next, translation_gpu);
   blocked = std::move(next);
 }
 

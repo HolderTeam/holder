@@ -1559,6 +1559,29 @@ struct ProjectCardActivity {
                            ///< included; absent when it has no cards.
 };
 
+/// Why its cards aren't here. removed_here: it was taken off this device. never_synced: only the
+/// device that made it has its cards, and that device has to sync it first. not_fetched: it is
+/// among this device's projects, but its first sync hasn't worked yet. cannot_open: Home lists it,
+/// but this device couldn't open it.
+enum class MissingProjectReason { RemovedHere, NeverSynced, NotFetched, CannotOpen };
+
+/// One of the person's projects whose cards aren't on this device.
+struct MissingProject {
+  std::string project_id; ///< The project's ID.
+  std::optional<std::string>
+      name; ///< The project's name; null when Home's record of it can't be read.
+  MissingProjectReason
+      reason; ///< Why its cards aren't here. removed_here: it was taken off this device.
+              ///< never_synced: only the device that made it has its cards, and that device has to
+              ///< sync it first. not_fetched: it is among this device's projects, but its first
+              ///< sync hasn't worked yet. cannot_open: Home lists it, but this device couldn't open
+              ///< it.
+  bool can_be_opened{}; ///< Whether open_missing_project has what it needs. One that is not_fetched
+                        ///< needs a sync instead.
+  std::optional<std::string> error; ///< What went wrong, for a not_fetched project when it was last
+                                    ///< synced; null when nothing did.
+};
+
 /// Whether an encrypted project's card files are safe to push.
 struct EncryptionSafetyCheck {
   bool ok{}; ///< Whether every checked file passed.
@@ -3443,6 +3466,21 @@ std::vector<ProjectListItem> list_projects(
 /// For every project on this device: how many live cards it has, and when a card in it last
 /// changed. One call for a whole project list, so showing the list doesn't ask once per project.
 std::vector<ProjectCardActivity> list_project_activity(holder_context& context);
+
+/// List the person's projects whose cards aren't on this device, by name, and why.
+/// Home lists every project its person has. A device that has a Home opens the ones that have
+/// synced by itself, so what is left here needs someone to know about it. On a device without a
+/// Home, only projects waiting for their first sync are listed.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted
+std::vector<MissingProject> list_missing_projects(holder_context& context);
+
+/// Open a project from Home's list on this device, such as one that was taken off it.
+/// A project whose folder is still here comes back with the cards in it, those that never synced
+/// included. Otherwise its cards come with its next sync. A project that isn't in Home's list is
+/// NotFound. One that is here already, that only another device has, or whose record can't be used,
+/// is a Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Project open_missing_project(holder_context& context, std::string project_id);
 
 /// Fetch a project.
 /// @throws NotFound

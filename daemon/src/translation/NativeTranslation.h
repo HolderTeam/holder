@@ -16,8 +16,16 @@ struct ModelPublication {
 
 bool native_translation_gpu_available();
 
-// The model is opened on the preview worker when it receives its first job.
-TranslateSegments make_native_translation_engine(
+using NativeTranslateSegments = std::function<EngineResult(
+    std::span<const TranslationSegment>,
+    std::string_view,
+    std::string_view,
+    const std::atomic<bool>&,
+    bool allow_gpu
+)>;
+
+// The model is opened on the translation worker when it receives its first job.
+NativeTranslateSegments make_native_translation_engine(
     std::filesystem::path package,
     std::string archive_sha256 = {},
     std::shared_ptr<ModelPublication> publication = {}

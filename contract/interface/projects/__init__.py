@@ -4,6 +4,7 @@
 from .ids import ProjectId
 from .models import (
     GitRemoteUrl,
+    MissingProject,
     NewProject,
     PrivacyMode,
     Project,
@@ -14,6 +15,6 @@ from .models import (
 )
 
 __all__ = (
-    "GitRemoteUrl", "NewProject", "PrivacyMode", "Project", "ProjectCardActivity", "ProjectId", "ProjectListItem",
+    "GitRemoteUrl", "MissingProject", "NewProject", "PrivacyMode", "Project", "ProjectCardActivity", "ProjectId", "ProjectListItem",
     "ProjectName", "ProjectUpdate",
 )

@@ -7,6 +7,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_save_requested();
     public abstract void on_new_project_requested();
     public abstract void on_open_shared_project_requested();
+    public abstract void on_show_missing_projects_requested();
     public abstract void on_new_card_requested();
     public abstract void on_flowboard_new_child_card_requested();
     public abstract void on_move_selected_card_to_trash_requested();
@@ -39,6 +40,9 @@ internal class WindowActionBinder : Object {
         });
         bind_action("open-shared-project", () => {
             sink.on_open_shared_project_requested();
+        });
+        bind_action("show-missing-projects", () => {
+            sink.on_show_missing_projects_requested();
         });
         bind_action("new-card", () => {
             sink.on_new_card_requested();

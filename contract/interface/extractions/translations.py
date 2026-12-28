@@ -204,7 +204,7 @@ class TranslationPackCatalog(Record):
 
 
 class TranslationGpuPreference(Record):
-    """Whether the daemon should try experimental GPU translation."""
+    """Whether the daemon should try experimental GPU translation for reviewed PDF previews."""
 
     enabled: bool
     """Use the GPU when it is available. Defaults to CPU on a new device."""

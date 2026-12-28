@@ -294,16 +294,10 @@ std::optional<AssetImportResult> AssetImportService::attach(
     link.label = bundle.resource.label;
     link.created_at = request.now;
     links.push_back(std::move(link));
-    const auto parsed_card = read_card(target);
-    updated_card_blob = encode_project_blob(
-        project,
-        holder::core::render_card_front_matter(
-            updated_card,
-            links,
-            parsed_card.milestones,
-            parsed_card.tags
-        ) + parsed_card.body
-    );
+    auto parsed_card = read_card(target);
+    parsed_card.card = updated_card;
+    parsed_card.links = links;
+    updated_card_blob = encode_project_blob(project, holder::core::render_card_file(parsed_card));
   }
 
   std::vector<std::string> paths;

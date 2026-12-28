@@ -475,6 +475,22 @@ holder_project_privacy_mode to_c_enum(contract::ProjectPrivacyMode value) {
   // LCOV_EXCL_STOP
 }
 
+holder_missing_project_reason to_c_enum(contract::MissingProjectReason value) {
+  switch (value) {
+  case contract::MissingProjectReason::RemovedHere:
+    return HOLDER_MISSING_PROJECT_REASON_REMOVED_HERE;
+  case contract::MissingProjectReason::NeverSynced:
+    return HOLDER_MISSING_PROJECT_REASON_NEVER_SYNCED;
+  case contract::MissingProjectReason::NotFetched:
+    return HOLDER_MISSING_PROJECT_REASON_NOT_FETCHED;
+  case contract::MissingProjectReason::CannotOpen:
+    return HOLDER_MISSING_PROJECT_REASON_CANNOT_OPEN;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MissingProjectReason value");
+  // LCOV_EXCL_STOP
+}
+
 holder_project_encryption_check_privacy_mode to_c_enum(
     contract::ProjectEncryptionCheckPrivacyMode value
 ) {
@@ -1171,6 +1187,11 @@ holder_project_card_activity to_c(holder_arena* arena, const contract::ProjectCa
 holder_project_card_activity_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::ProjectCardActivity>& values
+);
+holder_missing_project to_c(holder_arena* arena, const contract::MissingProject& value);
+holder_missing_project_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MissingProject>& values
 );
 holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value);
 holder_project_device_list to_c_list(
@@ -2386,6 +2407,26 @@ holder_project_card_activity_list to_c_list(
     const std::vector<contract::ProjectCardActivity>& values
 ) {
   auto* items = make<holder_project_card_activity>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_missing_project to_c(holder_arena* arena, const contract::MissingProject& value) {
+  holder_missing_project out{};
+  out.project_id = copy(arena, value.project_id);
+  out.name = copy_text(arena, value.name);
+  out.reason = to_c_enum(value.reason);
+  out.can_be_opened = value.can_be_opened;
+  out.error = copy_text(arena, value.error);
+  return out;
+}
+
+holder_missing_project_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MissingProject>& values
+) {
+  auto* items = make<holder_missing_project>(arena, values.size());
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
@@ -7032,6 +7073,40 @@ int holder_list_project_activity(
     auto* out = make<holder_project_card_activity_list>(arena);
     *out = to_c_list(arena, contract::list_project_activity(*context));
     *out_project_card_activity_list = out;
+  });
+}
+
+int holder_list_missing_projects(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_missing_project_list** out_missing_project_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_missing_project_list != nullptr, "out_missing_project_list must not be null");
+    *out_missing_project_list = nullptr;
+    auto* out = make<holder_missing_project_list>(arena);
+    *out = to_c_list(arena, contract::list_missing_projects(*context));
+    *out_missing_project_list = out;
+  });
+}
+
+int holder_open_missing_project(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project** out_project,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project != nullptr, "out_project must not be null");
+    *out_project = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_project>(arena);
+    *out = to_c(arena, contract::open_missing_project(*context, project_id_value));
+    *out_project = out;
   });
 }
 

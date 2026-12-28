@@ -347,6 +347,9 @@ from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
 from .milestone_response import MilestoneResponse
 from .milestone_update import MilestoneUpdate
+from .missing_project import MissingProject
+from .missing_project_list_response import MissingProjectListResponse
+from .missing_project_reason import MissingProjectReason
 from .new_card import NewCard
 from .new_claim import NewClaim
 from .new_link import NewLink
@@ -488,6 +491,8 @@ from .tokenization import Tokenization
 from .tokenization_response import TokenizationResponse
 from .tokenize_request import TokenizeRequest
 from .translation import Translation
+from .translation_gpu_preference import TranslationGpuPreference
+from .translation_gpu_settings import TranslationGpuSettings
 from .translation_pack import TranslationPack
 from .translation_pack_catalog import TranslationPackCatalog
 from .translation_pack_catalog_response import TranslationPackCatalogResponse
@@ -842,6 +847,9 @@ __all__ = (
     "MilestoneListResponse",
     "MilestoneResponse",
     "MilestoneUpdate",
+    "MissingProject",
+    "MissingProjectListResponse",
+    "MissingProjectReason",
     "NewCard",
     "NewClaim",
     "NewLink",
@@ -973,6 +981,8 @@ __all__ = (
     "TokenizationResponse",
     "TokenizeRequest",
     "Translation",
+    "TranslationGpuPreference",
+    "TranslationGpuSettings",
     "TranslationPack",
     "TranslationPackCatalog",
     "TranslationPackCatalogResponse",

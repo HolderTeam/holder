@@ -7,7 +7,6 @@
 #include <ctranslate2/translator.h>
 #include <nlohmann/json.hpp>
 #include <sentencepiece_processor.h>
-#include <spdlog/spdlog.h>
 #include <unicode/brkiter.h>
 
 #include <fstream>
@@ -41,7 +40,9 @@ bool decode_tokens(const Tokenizer& tokenizer, const Tokens& tokens, std::string
 class NativeModel {
  public:
   NativeModel(
-      const std::filesystem::path& package, const std::string& archive_sha256, bool use_gpu
+      const std::filesystem::path& package,
+      const std::string& archive_sha256,
+      bool use_gpu
   ) {
     std::ifstream manifest(package / "metadata.json");
     const auto metadata = nlohmann::json::parse(manifest);
@@ -50,7 +51,7 @@ class NativeModel {
     const auto version = metadata.at("package_version").get<std::string>();
     if (source_.empty() || target_.empty() || version.empty())
       throw std::runtime_error("Incomplete Argos model metadata");
-    provenance_.processor = "ctranslate2";
+    provenance_.processor = use_gpu ? "ctranslate2-mps" : "ctranslate2";
     provenance_.processor_version = HOLDER_CTRANSLATE2_VERSION;
     provenance_.model = "argos:" + source_ + "-" + target_ + "@" + version;
     // Argos uses private codes for these variants. Retain the archive's
@@ -71,8 +72,8 @@ class NativeModel {
     }
     ctranslate2::models::ModelLoader loader((package / "model").string());
     loader.device = use_gpu ? ctranslate2::Device::MPS : ctranslate2::Device::CPU;
-    loader.compute_type =
-        use_gpu ? ctranslate2::ComputeType::FLOAT16 : ctranslate2::ComputeType::FLOAT32;
+    loader.compute_type = use_gpu ? ctranslate2::ComputeType::FLOAT16
+                                  : ctranslate2::ComputeType::FLOAT32;
     ctranslate2::ReplicaPoolConfig pool;
     pool.num_threads_per_replica = 1;
     translator_ = std::make_unique<ctranslate2::Translator>(loader, pool);
@@ -231,7 +232,7 @@ bool native_translation_gpu_available() {
 #endif
 }
 
-TranslateSegments make_native_translation_engine(
+NativeTranslateSegments make_native_translation_engine(
     std::filesystem::path package,
     std::string archive_sha256,
     std::shared_ptr<ModelPublication> publication
@@ -249,9 +250,10 @@ TranslateSegments make_native_translation_engine(
           )](std::span<const TranslationSegment> segments,
              std::string_view source,
              std::string_view target,
-             const std::atomic<bool>& stop) {
+             const std::atomic<bool>& stop,
+             bool allow_gpu) {
     check_stop(stop);
-    const bool prefer_gpu = holder::core::translation_gpu_enabled() &&
+    const bool prefer_gpu = allow_gpu && holder::core::translation_gpu_enabled() &&
                             native_translation_gpu_available();
     const auto translate = [&](bool using_gpu) {
       {
@@ -270,19 +272,7 @@ TranslateSegments make_native_translation_engine(
       }
       return cache->model->translate(segments, source, target, stop);
     };
-    if (!prefer_gpu) return translate(false);
-    try {
-      return translate(true);
-    } catch (const SentenceTooLong&) {
-      // The input exceeds Holder's limit on either device.
-      throw;
-    } catch (const std::exception&) {
-      if (stop.load()) throw;
-      // Retry the whole request so it cannot return a mixture of GPU and CPU pages.
-      cache->model.reset();
-      spdlog::warn("Metal translation failed. Retrying on CPU.");
-      return translate(false);
-    }
+    return prefer_gpu ? translate_with_cpu_fallback(translate, stop) : translate(false);
   };
 }
 

@@ -186,6 +186,14 @@ NATIVE = {
         "C", "core/tests/ContractProjects_test.cpp",
         "Project activity says how many cards each project has and when one last changed",
     ),
+    "list_missing_projects": (
+        "C", "core/tests/ContractMissingProjects_test.cpp",
+        "A project taken off this device can be brought back with its cards",
+    ),
+    "open_missing_project": (
+        "C", "core/tests/ContractMissingProjects_test.cpp",
+        "A project taken off this device can be brought back with its cards",
+    ),
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),
@@ -308,6 +316,9 @@ NATIVE = {
 }
 
 GAPS = {
+    "Run the GPU preference persistence check on a configured live daemon.": """
+get_translation_gpu_settings set_translation_gpu_enabled
+""",
     "An opt-in live HTTP test exercises the pinned upstream OCR language download.": """
 list_ocr_packs install_ocr_pack
 """,
@@ -401,6 +412,8 @@ OTHER_TRANSPORT_GAPS = {
     "read_holder_message": "Read a device request and a recovery key message through live HTTP conformance.",
     "write_device_request_message": "Write a device request message through live HTTP conformance.",
     "list_project_activity": "Exercise card counts and last changes, trashing included, through live HTTP conformance.",
+    "list_missing_projects": "List a removed project through live HTTP conformance.",
+    "open_missing_project": "Bring a removed project back through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
     "trash_conflict_copy": "Exercise guarded cleanup of a seeded conflict through live HTTP conformance.",
     "separate_conflict_copy": "Exercise keeping a seeded conflict copy as its own card over HTTP.",

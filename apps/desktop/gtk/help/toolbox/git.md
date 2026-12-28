@@ -22,6 +22,14 @@ An encrypted project's cards are locked before they leave this device, so the se
 
 A project that isn't encrypted can be read by anyone who can open its repository.
 
+## Projects that aren't on this device
+
+Home remembers all your projects, so another device that has your Home gets them by itself. **Projects Not on This Device…** in the ☰ menu lists any that aren't here, and why:
+
+- **It was taken off this device.** Press **Bring Back**. If its folder is still here, so are its cards, even ones that never synced.
+- **It has never synced.** Its cards are only on the device it was made on. Keep it safe there, and it will come here too.
+- **Its cards couldn't be fetched.** Check your connection and the server, then press **Sync Now**.
+
 ## When GitHub won't let a project sync
 
 A project on GitHub syncs as the person signed in to GitHub, or with an SSH key this device already has. When GitHub refuses it, Holder says so here:

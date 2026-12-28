@@ -10,6 +10,14 @@
 
 namespace holder::core {
 
+// A field at the top of a card's file that this version of Holder doesn't know: written by a newer
+// version, or by hand.
+struct OtherCardField {
+  std::string name;
+  std::string text; // Its lines as they are in the file, each with its line break.
+  bool operator==(const OtherCardField&) const = default;
+};
+
 struct ParsedCardFile {
   holder::model::Card card;
   std::vector<holder::model::CardLink> links;
@@ -18,6 +26,9 @@ struct ParsedCardFile {
   // Tags written in the body are not listed here; card_tags (TagExtractor.h) combines the two.
   std::vector<std::string> tags;
   std::string body;
+  // Kept whenever the card is written again. A field is left out if its lines don't make sense
+  // alone, as when it refers to an anchor in another field.
+  std::vector<OtherCardField> other_fields;
   bool has_front_matter = false;
   // The file opens with front matter that can't be read, so the body holds it. Not set for a
   // Markdown divider: "---" and then a blank line, with no line giving the card's ID before the
@@ -45,7 +56,10 @@ std::string render_card_front_matter(
     const holder::model::Card& card,
     const std::vector<holder::model::CardLink>& links,
     const std::vector<holder::model::Milestone>& milestones,
-    const std::vector<std::string>& tags
+    const std::vector<std::string>& tags,
+    const std::vector<OtherCardField>& other_fields = {}
 );
+// The whole file: use this to write a card that was read from its file, so nothing in it is lost.
+std::string render_card_file(const ParsedCardFile& file);
 
 } // namespace holder::core

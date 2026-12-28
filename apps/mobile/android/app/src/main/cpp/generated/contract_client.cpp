@@ -517,6 +517,17 @@ jobject to_java_holder_project_privacy_mode(JNIEnv* env, int value) {
   return entry;
 }
 
+// MissingProjectReason, from its C value, which counts from 1.
+jobject to_java_holder_missing_project_reason(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MissingProjectReason");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/MissingProjectReason;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // ProjectEncryptionCheckPrivacyMode, from its C value, which counts from 1.
 jobject to_java_holder_project_encryption_check_privacy_mode(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ProjectEncryptionCheckPrivacyMode");
@@ -896,6 +907,7 @@ jobject to_java_holder_project(JNIEnv* env, const holder_project& value);
 jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& value);
 jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value);
 jobject to_java_holder_project_card_activity(JNIEnv* env, const holder_project_card_activity& value);
+jobject to_java_holder_missing_project(JNIEnv* env, const holder_missing_project& value);
 jobject to_java_holder_project_device(JNIEnv* env, const holder_project_device& value);
 bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project_device& out, Keep& keep);
 jobject to_java_holder_encryption_safety_check(JNIEnv* env, const holder_encryption_safety_check& value);
@@ -2302,6 +2314,25 @@ jobject to_java_holder_project_card_activity(JNIEnv* env, const holder_project_c
   if (env->ExceptionCheck()) return nullptr;
   args[1].i = static_cast<jint>(value.card_count);
   args[2].l = locals.add((value.last_card_change_at ? box_int64(env, *value.last_card_change_at) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_missing_project(JNIEnv* env, const holder_missing_project& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MissingProject");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/MissingProjectReason;ZLjava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[5] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_holder_missing_project_reason(env, static_cast<int>(value.reason)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].z = static_cast<jboolean>(value.can_be_opened ? JNI_TRUE : JNI_FALSE);
+  args[4].l = locals.add(string(env, value.error));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -8183,6 +8214,37 @@ Java_team_holder_android_contract_Projects_listProjectActivity(JNIEnv* env, jobj
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_project_card_activity(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_listMissingProjects(JNIEnv* env, jobject, jlong context_handle) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_missing_project_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_missing_projects(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_missing_project(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_openMissingProject(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_project* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_open_missing_project(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_project(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

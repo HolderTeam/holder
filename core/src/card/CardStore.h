@@ -145,7 +145,8 @@ class CardStore {
       const std::optional<double>& explicit_sort_key = std::nullopt,
       const std::vector<holder::model::CardLink>& links = {},
       const std::vector<holder::model::Milestone>& milestones = {},
-      const std::vector<std::string>& tags = {}
+      const std::vector<std::string>& tags = {},
+      const std::vector<holder::core::OtherCardField>& other_fields = {}
   );
 
   // Writes the items into project_id's already-existing repository as one Git commit with

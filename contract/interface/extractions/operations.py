@@ -75,7 +75,7 @@ def register(contract: Contract) -> None:
         read_name="get_translation_gpu_settings", read_response=TranslationGpuSettings,
         read_doc="Get the GPU translation preference and device availability.",
         write_name="set_translation_gpu_enabled", write_request=TranslationGpuPreference,
-        write_doc="Choose whether to try GPU translation, with CPU fallback.",
+        write_doc="Choose whether reviewed PDF previews can try GPU translation, with CPU fallback.",
     )
 
     contract.device_setting(

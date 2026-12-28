@@ -10,6 +10,8 @@
 #include "translation/LanguageDetection.h"
 #include "translation/TranslationText.h"
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 #include <mutex>
 #include <stdexcept>
@@ -74,6 +76,22 @@ PinnedTranslationSource pin_translation_source(
   });
 }
 
+EngineResult translate_with_cpu_fallback(
+    const std::function<EngineResult(bool using_gpu)>& translate,
+    const std::atomic<bool>& stop
+) {
+  if (stop.load()) throw std::runtime_error("Translation cancelled");
+  try {
+    return translate(true);
+  } catch (const SentenceTooLong&) {
+    throw;
+  } catch (const std::exception&) {
+    if (stop.load()) throw;
+    spdlog::warn("Metal translation failed. Retrying this batch on CPU.");
+    return translate(false);
+  }
+}
+
 std::optional<std::string> translate_document_title(
     const std::optional<std::string>& title,
     std::string_view to,
@@ -99,7 +117,8 @@ holder::contract::NewTranslation prepare_translation(
     PinnedTranslationSource source,
     const TranslateSegments& translate,
     const std::atomic<bool>& stop,
-    api::PlanningTrace* trace
+    api::PlanningTrace* trace,
+    const TranslateSegments* translate_title
 ) {
   std::vector<TranslationSegment> segments;
   for (const auto& page : source.pages) {
@@ -131,7 +150,12 @@ holder::contract::NewTranslation prepare_translation(
   if (blank(result.provenance.processor) || blank(result.provenance.processor_version))
     throw std::runtime_error("Translation engine returned incomplete provenance");
 
-  auto title = translate_document_title(source.title, source.target_language, translate, stop);
+  auto title = translate_document_title(
+      source.title,
+      source.target_language,
+      translate_title ? *translate_title : translate,
+      stop
+  );
   result.provenance.source_language = std::move(source.source_language);
   holder::contract::NewTranslation preview{
       std::move(source.revision),

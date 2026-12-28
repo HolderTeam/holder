@@ -118,17 +118,23 @@ private string? prepare_search_result_card(HolderLinux.MainController controller
     return prepared;
 }
 
+// The project is there before its cards are, and the end of a reload clears the selected card.
+private void reload_everything_and_wait(HolderLinux.MainController controller) {
+    bool done = false;
+    controller.reload_everything.begin((obj, res) => {
+        controller.reload_everything.end(res);
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+}
+
 private void load_selected_card_from_store(HolderLinux.MainController controller,
                                            StoreSelectionState selection,
                                            GLib.ListStore card_store) {
     var index = selection.get_selected_index();
-    if (index == uint.MAX || index >= card_store.get_n_items()) {
-        return;
-    }
-    var selected = card_store.get_item(index) as HolderLinux.CardSummary;
-    if (selected == null) {
-        return;
-    }
+    if (index == uint.MAX) return;
+    assert(index < card_store.get_n_items());
+    var selected = (HolderLinux.CardSummary) card_store.get_item(index);
     controller.load_card_by_id.begin(selected.card_id);
 }
 
@@ -167,8 +173,7 @@ private void test_search_debounce_runs_once() {
     var editor_text = new MutableTextProvider();
 
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "hello";
     controller.schedule_search();
@@ -185,9 +190,7 @@ private void test_autosave_debounce_runs_once() {
     var clock = new FakeClock();
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
-    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
+    reload_everything_and_wait(controller);
     assert(controller.selected_card_id() == null);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
@@ -528,8 +531,7 @@ private void test_create_card_error_emits_error() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool got_error = false;
     controller.error_reported.connect((title, details) => {
@@ -581,8 +583,7 @@ private void test_create_card_success_selects_created_card() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_toast = false;
     controller.toast_requested.connect((message) => {
@@ -605,8 +606,7 @@ private void test_create_card_in_flight_guard() {
     var clock = new FakeClock();
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_in_flight = false;
     controller.status_changed.connect((text) => {
@@ -677,8 +677,7 @@ private void test_create_card_with_title_success_trims_and_sets_content() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_toast = false;
     controller.toast_requested.connect((message) => {
@@ -705,8 +704,7 @@ private void test_create_card_with_content_refreshes_and_selects_created_card() 
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_toast = false;
     controller.toast_requested.connect((message) => {
@@ -734,8 +732,7 @@ private void test_create_card_from_reply_links_back_to_it() {
     api.include_created_card = true;
     var harness = make_harness(api, new TestScheduler(), new FakeClock());
     var controller = harness.controller;
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     string toast = "";
     controller.toast_requested.connect((message) => { toast = message; });
 
@@ -765,8 +762,7 @@ private void test_create_card_with_title_empty_emits_error_and_skips_create() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool got_error = false;
     controller.error_reported.connect((title, details) => {
@@ -787,8 +783,7 @@ private void test_create_card_with_parent_uses_parent_based_default_title() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     harness.card_store.append(
         new HolderLinux.CardSummary("child-1", "p1", "Untitled child of Card 1", "child-1.md", 2000.0, "c1", 30, 30)
@@ -820,8 +815,7 @@ private void test_create_card_with_parent_uses_untitled_when_parent_missing() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_toast = false;
     controller.toast_requested.connect((message) => {
@@ -846,8 +840,7 @@ private void test_create_card_with_parent_returns_base_title_when_children_are_u
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     harness.card_store.append(
         new HolderLinux.CardSummary("child-x", "p1", "Something else entirely", "child-x.md", 2000.0, "c1", 30, 30)
@@ -897,8 +890,7 @@ private void test_open_search_result_existing_card_skips_reload() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "card2";
     controller.run_search.begin();
@@ -924,8 +916,7 @@ private void test_open_search_result_missing_card_triggers_reload() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "card2";
     controller.run_search.begin();
@@ -953,8 +944,7 @@ private void test_open_search_result_missing_card_falls_back_to_first_card() {
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "card2";
     controller.run_search.begin();
@@ -978,8 +968,7 @@ private void test_open_search_result_reload_failure_returns_null() {
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "card2";
     controller.run_search.begin();
@@ -1019,8 +1008,7 @@ private void test_run_search_empty_query_shows_editor() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool show_editor = false;
     controller.show_editor_requested.connect(() => {
@@ -1039,8 +1027,7 @@ private void test_run_search_success_emits_summary_and_show_search() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool show_search = false;
     bool saw_summary = false;
@@ -1067,8 +1054,7 @@ private void test_run_search_failure_emits_error() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool got_error = false;
     controller.error_reported.connect((title, details) => {
@@ -1104,8 +1090,7 @@ private void test_clear_search_results_clears_store_and_resets_summary() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "card2";
     controller.run_search.begin();
@@ -1308,8 +1293,7 @@ private void test_show_project_overview_resource_failure_sets_unknown() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_unknown_resources = false;
     controller.editor_state_changed.connect((text, editable) => {
@@ -1396,8 +1380,7 @@ private void test_reload_everything_uses_preferred_project_selection() {
 
     harness.project_store.append(new HolderLinux.Project("p1", "Old P1", "encrypted_git", "/tmp", 1, 1));
     harness.project_selection.set_selected_index(0);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(controller.selected_project_id() == "p1");
 }
 
@@ -1444,8 +1427,7 @@ private void test_cancel_pending_search_prevents_scheduled_run() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     search_text.value = "x";
     controller.schedule_search();
@@ -1543,8 +1525,7 @@ private void test_reload_cards_without_selection_keeps_committed_sidebar_state()
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(harness.card_store.get_n_items() > 0);
     var card_count_before = harness.card_store.get_n_items();
 
@@ -1569,8 +1550,7 @@ private void test_on_card_selected_without_selection_does_not_emit_empty_state()
         }
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(uint.MAX);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => true));
@@ -1593,8 +1573,7 @@ private void test_on_card_selected_without_selection_keeps_committed_content() {
         }
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
+    reload_everything_and_wait(controller);
 
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
@@ -1674,8 +1653,7 @@ private void test_open_search_result_with_empty_store_is_noop() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     var card_calls_before = api.get_card_calls;
 
     controller.prepare_search_result_card_at.begin(0);
@@ -1697,8 +1675,7 @@ private void test_load_selected_card_failure_emits_error() {
             got_error = true;
         }
     });
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => got_error));
@@ -1713,8 +1690,7 @@ private void test_load_selected_card_stale_success_is_ignored() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     harness.card_selection.set_selected_index(0);
     Timeout.add(5, () => {
@@ -1746,8 +1722,7 @@ private void test_load_selected_card_stale_failure_is_ignored() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     harness.card_selection.set_selected_index(0);
     Timeout.add(5, () => {
@@ -1779,8 +1754,7 @@ private void test_load_selected_card_failure_closes_the_previous_card() {
         last_editor_text = text;
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => harness.card_store.get_n_items() > 0));
+    reload_everything_and_wait(controller);
 
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
@@ -1815,8 +1789,7 @@ private void test_reload_cards_failure_keeps_previous_committed_state() {
         last_editor_text = text;
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(harness.card_store.get_n_items() > 0);
 
     harness.card_selection.set_selected_index(0);
@@ -1853,9 +1826,9 @@ private void test_reload_cards_stale_success_is_ignored() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
     bool triggered = false;
+    int finished = 0;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(controller.get_current_project().project_id == "p-home");
     api.list_cards_before_complete_hook = (project_id) => {
         if (triggered || project_id != "p-home") {
@@ -1863,14 +1836,14 @@ private void test_reload_cards_stale_success_is_ignored() {
         }
         triggered = true;
         harness.project_selection.set_selected_index(1);
-        controller.reload_cards_for_selected_project.begin();
+        controller.reload_cards_for_selected_project.begin((obj, res) => finished++);
     };
 
     harness.project_selection.set_selected_index(0);
-    controller.reload_cards_for_selected_project.begin();
+    controller.reload_cards_for_selected_project.begin((obj, res) => finished++);
 
     assert(wait_for_condition(() => api.list_cards_calls >= 2));
-    assert(wait_for_condition(() => triggered));
+    assert(wait_for_condition(() => triggered && finished == 2));
 
     assert(controller.get_current_project() != null);
     assert(controller.get_current_project().project_id == "p1");
@@ -1888,6 +1861,7 @@ private void test_reload_cards_stale_failure_is_ignored() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
     bool triggered = false;
+    int finished = 0;
 
     bool got_error = false;
     controller.error_reported.connect((title, details) => {
@@ -1896,8 +1870,7 @@ private void test_reload_cards_stale_failure_is_ignored() {
         }
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(controller.get_current_project().project_id == "p-home");
     api.fail_list_cards_for_project_id = "p-home";
     api.list_cards_before_complete_hook = (project_id) => {
@@ -1906,14 +1879,14 @@ private void test_reload_cards_stale_failure_is_ignored() {
         }
         triggered = true;
         harness.project_selection.set_selected_index(1);
-        controller.reload_cards_for_selected_project.begin();
+        controller.reload_cards_for_selected_project.begin((obj, res) => finished++);
     };
 
     harness.project_selection.set_selected_index(0);
-    controller.reload_cards_for_selected_project.begin();
+    controller.reload_cards_for_selected_project.begin((obj, res) => finished++);
 
     assert(wait_for_condition(() => api.list_cards_calls >= 2));
-    assert(wait_for_condition(() => triggered));
+    assert(wait_for_condition(() => triggered && finished == 2));
 
     assert(controller.get_current_project() != null);
     assert(controller.get_current_project().project_id == "p1");
@@ -1932,8 +1905,7 @@ private void test_valid_card_to_card_transition_does_not_emit_no_card_selected()
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(harness.card_store.get_n_items() >= 2);
 
     var first = harness.card_store.get_item(0) as HolderLinux.CardSummary;
@@ -1968,8 +1940,7 @@ private void test_valid_project_to_project_transition_does_not_emit_empty_placeh
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_no_project_selected = false;
     bool saw_no_card_selected = false;
@@ -2001,8 +1972,7 @@ private void test_autosave_failure_emits_error() {
     var draft_service = new FakeEditorRecoveryDraftService();
     var harness = make_harness(api, scheduler, clock, null, null, true, draft_service);
     var controller = harness.controller;
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2042,8 +2012,7 @@ private void test_editor_change_emits_unsaved_until_save_confirmation() {
         saved_card_id = card_id;
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2077,8 +2046,7 @@ private void test_autosave_trims_trailing_whitespace_when_settings_enable_it() {
     var harness = make_harness(api, scheduler, clock, null, null, true, null, settings);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2114,8 +2082,7 @@ private void test_successful_autosave_refreshes_validated_tag_occurrences() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2153,8 +2120,7 @@ private void test_autosave_failure_keeps_unsaved_save_state() {
         last_save_state = text;
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2176,8 +2142,7 @@ private void test_autosave_without_api_writes_local_recovery_draft() {
     var harness = make_harness(api, scheduler, clock, null, null, true, draft_service);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2204,8 +2169,7 @@ private void test_autosave_failure_keeps_existing_recovery_draft() {
     var harness = make_harness(api, scheduler, clock, null, null, true, draft_service);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2242,8 +2206,7 @@ private void test_confirmed_save_removes_recovery_draft() {
     var harness = make_harness(api, scheduler, clock, null, null, true, draft_service);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2286,8 +2249,7 @@ private void test_autosave_failure_schedules_retry_and_retry_success_clears_dirt
         }
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2315,8 +2277,7 @@ private void test_new_edit_cancels_pending_autosave_retry() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2340,8 +2301,7 @@ private void test_navigation_change_cancels_stale_autosave_retry() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2366,8 +2326,7 @@ private void test_background_reload_success_keeps_dirty_editor_state() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2388,8 +2347,7 @@ private void test_background_reload_failure_keeps_dirty_editor_state() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2430,8 +2388,7 @@ private void test_autosave_without_unsaved_changes_is_noop() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2477,8 +2434,7 @@ private void test_repeated_autosave_failures_use_backoff_status_and_tiers() {
         last_status = text;
     });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2514,8 +2470,7 @@ private void test_repeated_manual_autosave_failure_replaces_existing_retry_timer
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2542,8 +2497,7 @@ private void test_clean_editor_state_cancels_pending_retry_when_view_changes() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2566,8 +2520,7 @@ private void test_retry_callback_resets_attempts_when_editor_is_clean() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -2644,8 +2597,7 @@ private void test_create_ai_thread_success() {
     var search_text = new MutableTextProvider();
     var editor_text = new MutableTextProvider();
     var controller = make_controller(api, scheduler, clock, search_text, editor_text);
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool done = false;
     bool ok = false;
@@ -2704,8 +2656,11 @@ private void test_create_project_success_reloads_and_toasts() {
         }
     });
 
-    controller.create_project_named.begin("New");
-    assert(wait_for_condition(() => saw_toast && saw_ready));
+    bool done = false;
+    controller.create_project_named.begin("New", "encrypted_git", (obj, res) => {
+        done = true;
+    });
+    assert(wait_for_condition(() => saw_toast && saw_ready && done));
     assert(api.create_project_calls == 1);
     assert(api.create_card_calls == 1);
     assert(api.last_created_project_id == "p-created");
@@ -2751,8 +2706,7 @@ private void test_on_project_selected_triggers_reload() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     var before = api.list_cards_calls;
     controller.reload_cards_for_selected_project.begin();
     assert(wait_for_condition(() => api.list_cards_calls > before));
@@ -2766,8 +2720,7 @@ private void test_on_card_selected_triggers_load() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(1);
     var before = api.get_card_calls;
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
@@ -2872,8 +2825,7 @@ private void test_move_card_by_intent_success_reloads_and_preserves_selection() 
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     harness.card_selection.set_selected_index(1);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
@@ -2907,8 +2859,7 @@ private void test_move_card_by_intent_failure_emits_error_and_reloads_cards() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     var list_cards_before = api.list_cards_calls;
     bool got_error = false;
@@ -2972,8 +2923,7 @@ private void test_move_card_by_intent_into_emits_toast() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     assert(wait_for_condition(() => harness.card_store.get_n_items() > 1));
 
     bool saw_toast = false;
@@ -2994,8 +2944,7 @@ private void test_move_card_by_intent_stale_reload_returns_without_reselecting_c
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     int card_selection_requests = 0;
     controller.card_selection_requested.connect((card_id) => {
@@ -3027,8 +2976,7 @@ private void test_move_card_to_trash_success_emits_toast_and_signal() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_status = false;
     bool saw_toast = false;
@@ -3066,8 +3014,7 @@ private void test_move_card_to_trash_subtree_passes_the_choice_on() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool saw_toast = false;
     controller.toast_requested.connect((text) => {
@@ -3089,8 +3036,7 @@ private void test_move_card_to_trash_failure_emits_error() {
     var harness = make_harness(api, scheduler, clock);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
 
     bool got_error = false;
     controller.error_reported.connect((title, details) => {
@@ -3177,8 +3123,7 @@ private void test_editor_change_writes_debounced_recovery_snapshot() {
     var draft_service = new FakeEditorRecoveryDraftService();
     var harness = make_harness(api, scheduler, new FakeClock(), null, null, true, draft_service);
     var controller = harness.controller;
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -3200,8 +3145,7 @@ private void test_plaintext_recovery_opt_out_prevents_snapshot() {
     var draft_service = new FakeEditorRecoveryDraftService();
     var harness = make_harness(api, scheduler, new FakeClock(), null, null, true, draft_service, settings);
     var controller = harness.controller;
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -3239,8 +3183,7 @@ private void test_loading_card_offers_and_restores_divergent_recovery_draft() {
     HolderLinux.EditorRecoveryDraft? offered = null;
     controller.recovery_draft_available.connect((draft) => { offered = draft; });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => offered != null));
@@ -3259,8 +3202,7 @@ private void test_explicit_save_bypasses_debounce_and_reassures_user() {
     string toast = "";
     controller.toast_requested.connect((message) => { toast = message; });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -3287,8 +3229,7 @@ private void test_edit_during_in_flight_save_is_queued_and_newer_draft_survives(
     var harness = make_harness(api, scheduler, new FakeClock(), null, null, true, draft_service);
     var controller = harness.controller;
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -3330,8 +3271,7 @@ private void test_identical_recovery_draft_is_removed_without_prompt() {
     bool offered = false;
     controller.recovery_draft_available.connect((draft) => { offered = true; });
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
@@ -3349,8 +3289,7 @@ private void test_window_close_host_reports_and_saves_through_the_controller() {
     var controller = harness.controller;
     HolderLinux.IWindowCloseHost host = new HolderLinux.MainControllerCloseHost(controller);
 
-    controller.reload_everything.begin();
-    assert(wait_for_condition(() => controller.get_current_project() != null));
+    reload_everything_and_wait(controller);
     harness.card_selection.set_selected_index(0);
     load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
     assert(wait_for_condition(() => controller.get_current_card() != null));
