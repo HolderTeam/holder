@@ -30,6 +30,8 @@ public class AiPanel : Object {
     private string? nudges_project_id;
     private string? nudges_card_id;
     private uint nudges_request_serial = 0;
+    // What is on screen, so a refresh that changes nothing leaves the buttons and focus alone.
+    private string nudges_shown = "";
     // Null until the runners are known, so that a plan is never the default just by loading first.
     private Gee.ArrayList<AiRunnerInfo>? local_runners = null;
     private AiRunnerInfo? plan_target = null;
@@ -561,7 +563,23 @@ public class AiPanel : Object {
         }
     }
 
+    private static string nudges_text(Gee.List<AiNudge> nudges) {
+        var text = new StringBuilder();
+        foreach (var nudge in nudges) {
+            text.append("%s\n%s\n%s\n".printf(nudge.nudge_id, nudge.title, nudge.body));
+            foreach (var suggestion in nudge.suggestions) {
+                text.append("- %s\n".printf(suggestion));
+            }
+        }
+        return text.str;
+    }
+
     private void render_nudges(Gee.List<AiNudge> nudges) {
+        var text = nudges_text(nudges);
+        if (text == nudges_shown) {
+            return;
+        }
+        nudges_shown = text;
         Gtk.Widget? child = ai_nudges_box.get_first_child();
         while (child != null) {
             var next = child.get_next_sibling();

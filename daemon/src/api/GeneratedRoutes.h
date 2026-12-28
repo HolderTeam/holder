@@ -9,6 +9,10 @@
 #include <optional>
 #include <string>
 
+namespace holder::ai {
+class NudgeWording;
+}
+
 namespace holder::auth::chadjeopardy {
 class SessionManager;
 }
@@ -70,7 +74,8 @@ bool dispatch_generated_routes(
     std::optional<GeneratedFileResponse>* file = nullptr,
     TranslationPreviewJobs* translation_jobs = nullptr,
     auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
-    github::GitHubSharing* github_sharing = nullptr
+    github::GitHubSharing* github_sharing = nullptr,
+    holder::ai::NudgeWording* nudge_wording = nullptr
 );
 
 } // namespace holder::api

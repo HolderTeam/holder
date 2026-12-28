@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ai/NudgeWording.h"
 #include "api/ConcurrencyProfile.h"
 #include "api/Session.h"
 #include "card/CardStore.h"
@@ -114,6 +115,7 @@ class Listener {
   std::unique_ptr<holder::core::SerialExecutor> git_executor_;
   std::unique_ptr<holder::git::ExecutorGitOps> executor_git_ops_;
   std::unique_ptr<holder::core::SerialExecutor> ai_runtime_executor_;
+  std::unique_ptr<holder::ai::NudgeWording> nudge_wording_;
 
   mutable std::mutex ingress_queue_mutex_;
   std::condition_variable ingress_queue_cv_;
@@ -152,7 +154,7 @@ class Listener {
   std::unique_ptr<holder::git::GitOps> make_worker_git_ops() const;
   void run_ingress_worker();
   void run_save_worker();
-  // The first request that needn't wait for its turn, nudges last. With lane_queue_mutex_ held.
+  // The first request that needn't wait for its turn. With lane_queue_mutex_ held.
   std::deque<Session::PreparedRequest>::iterator next_in(std::deque<Session::PreparedRequest>& queue
   );
   void run_sync_worker();

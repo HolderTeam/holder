@@ -131,6 +131,7 @@ struct Context {
   TranslationPreviewJobs* translation_jobs;
   auth::chadjeopardy::SessionManager* provider_sessions;
   github::GitHubSharing* github_sharing;
+  holder::ai::NudgeWording* nudge_wording;
   // The request's Host header: where the caller reached this daemon.
   std::optional<std::string> host;
   // The request's connection, for a route that streams as it runs.
@@ -262,7 +263,8 @@ bool dispatch_generated_routes(
     std::optional<GeneratedFileResponse>* file,
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
-    github::GitHubSharing* github_sharing
+    github::GitHubSharing* github_sharing,
+    holder::ai::NudgeWording* nudge_wording
 ) {
   const auto target = req.target();
   std::optional<support::RequestSocket> request_socket;
@@ -280,6 +282,7 @@ bool dispatch_generated_routes(
       translation_jobs,
       provider_sessions,
       github_sharing,
+      nudge_wording,
       req.count(http::field::host) > 0
           ? std::optional<std::string>(std::string(req[http::field::host]))
           : std::nullopt,

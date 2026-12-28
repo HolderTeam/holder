@@ -2000,7 +2000,7 @@ TEST_CASE("Stuck background work leaves workers free for the person at the scree
   CHECK(started.load() == expected + 1);
 }
 
-TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
+TEST_CASE("Nudges are answered at once, and a model improves them later", "[listener]") {
   namespace http = boost::beast::http;
 
   const auto dir = make_temp_dir();
@@ -2008,7 +2008,8 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
   holder::index::FtsIndexer fts(db);
   holder::card::CardStore card_store(db, &fts);
   create_project(db, "proj-1", (dir / "proj-1").string());
-  holder::test::create_card_fixture(card_store, "card-1", "proj-1", "Frog", "# Frog", 1);
+  for (const std::string id : {"card-0", "card-1", "card-2"})
+    holder::test::create_card_fixture(card_store, id, "proj-1", "Frog", "# Frog", 1);
 
   HeldRequests nudges;
   holder::llm::LocalModelRunner runner;
@@ -2016,10 +2017,17 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
   status.available = true;
   status.models.push_back({.name = "small", .digest = "", .size = 1, .modified_at = ""});
   runner.set_status_override_for_tests(status);
-  runner.set_stream_generate_override_for_tests([&](const auto&...) {
-    nudges.hold();
-    return false;
-  });
+  runner.set_stream_generate_override_for_tests(
+      [&](const std::string&,
+          const std::string&,
+          const std::string&,
+          const std::function<void(const std::string&)>& on_chunk,
+          std::string*) {
+        nudges.hold();
+        on_chunk("Write one line about the frog.");
+        return true;
+      }
+  );
   holder::llm::LocalRunnerClient client(&runner);
   holder::llm::RunnerRegistry registry(&db, &client);
 
@@ -2060,16 +2068,15 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
         "/ai/nudges/evaluate",
         {{"kind", "card.title_only"},
          {"project_id", "proj-1"},
-         {"card_id", "card-1"},
+         {"card_id", "card-" + std::to_string(i)},
          {"created_at", 123},
-         {"basis_fingerprint", "fp-" + std::to_string(i)},
          {"facts", {{"title", "Frog"}, {"body_empty", true}, {"doc_chars", 12}, {"body_chars", 0}}}}
     ));
   }
   const bool nudging = nudges.wait_until_started(1);
-  for (int i = 0; i < 500 && listener.model_queue_count() < 2; ++i)
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-  const auto nudges_waiting = listener.model_queue_count();
+  const bool answered = std::ranges::all_of(pending, [](auto& nudge) {
+    return nudge.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  });
 
   // It names no model, so it is answered at once; it only has to get past the nudges.
   auto question = send(http::verb::post, "/ai/runs", nlohmann::json::object());
@@ -2087,10 +2094,13 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
 
   // Before any check, so that a failure ends the test rather than leaving it waiting.
   nudges.release();
-  for (auto& nudge : pending)
-    CHECK(nudge.get().status == http::status::ok);
+  for (auto& nudge : pending) {
+    const auto response = nudge.get();
+    CHECK(response.status == http::status::ok);
+    CHECK(response.body.find("still only has a title") != std::string::npos);
+  }
   CHECK(nudging);
-  CHECK(nudges_waiting == 2);
+  CHECK(answered);
   CHECK(asked.status == http::status::bad_request);
   CHECK(cloud_answered);
   const auto cloud = cloud_question.get();
@@ -2098,6 +2108,17 @@ TEST_CASE("Nudges leave a model worker free for a question", "[listener]") {
   CHECK(cloud.status != http::status::ok);
   CHECK(threads.status == http::status::ok);
   CHECK(nudges_finished == 0);
+
+  for (const std::string id : {"card-0", "card-1", "card-2"}) {
+    std::string listed;
+    for (int i = 0; i < 500 && listed.find("one line about") == std::string::npos; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      const auto path = "/ai/nudges?project_id=proj-1&card_id=" + id;
+      listed = send(http::verb::get, path, nullptr).get().body;
+    }
+    INFO(listed);
+    CHECK(listed.find("Write one line about the frog.") != std::string::npos);
+  }
 }
 
 TEST_CASE("Listener joins its workers and reports database initialization failures", "[listener]") {

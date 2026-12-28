@@ -34,6 +34,12 @@ class AiNudgeRepo {
       const std::optional<std::string>& basis_fingerprint,
       const std::optional<std::string>& basis_commit
   );
+  // Leaves a dismissed nudge alone. Whether there was one to change.
+  bool update_wording(
+      const std::string& nudge_id,
+      const std::string& body,
+      const nlohmann::json& meta_json
+  );
   bool dismiss(const std::string& nudge_id);
 
  private:

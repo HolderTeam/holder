@@ -33,7 +33,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs", "provider_sessions", "github_sharing",
+    "translation_jobs", "provider_sessions", "github_sharing", "nudge_wording",
 ]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
@@ -49,6 +49,7 @@ SERVICE_TYPES = {
     "translation_jobs": "holder::api::TranslationPreviewJobs*",
     "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
     "github_sharing": "holder::github::GitHubSharing*",
+    "nudge_wording": "holder::ai::NudgeWording*",
 }
 CORE_RECORDS = frozenset({
     "DeviceKeyOwner", "DeviceRequest", "Extraction", "NewTranslation", "ProjectStorageLocation",
@@ -245,14 +246,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         ),
         "get_ai_nudges": BoundaryBinding(
             handler="holder::api::get_ai_nudges",
-            services=("db", "registry"),
+            services=("db",),
             arguments=("project_id", "card_id"),
             exceptions={},
             preserve_status_error_codes=True,
         ),
         "post_ai_nudges_evaluate": BoundaryBinding(
             handler="holder::api::post_ai_nudges_evaluate",
-            services=("db", "registry"),
+            services=("db", "nudge_wording"),
             arguments=("candidate",),
             exceptions={},
             preserve_ai_request_body=True,
@@ -261,7 +262,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         "post_ai_nudges_nudge_id_dismiss": BoundaryBinding(
             handler="holder::api::post_ai_nudges_nudge_id_dismiss",
             header="api/AiNudges.h",
-            services=("db", "registry"),
+            services=("db",),
             arguments=("nudge_id",),
             exceptions={"holder::api::AiNudgeNotFound": 404},
             preserve_status_error_codes=True,
