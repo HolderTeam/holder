@@ -1,4 +1,52 @@
-# Recovery token pulls and retries
+# Recovery
+
+## Project snapshots
+
+Restore a snapshot to make an independent project alongside the original.
+The [daemon download](operations.py) captures a consistent UTF-8 JSON Lines
+stream. The default response is limited to 2 MiB. Use `stream=true` for a
+larger project. The download contains plaintext, including names, claims and
+card bodies from encrypted projects. Keep it somewhere private.
+
+Core's paged reader returns the same records in `lines`. Store **every line**
+and follow `next_cursor` until it is null. The limit counts records. People
+come first, then claims, then live cards in descending update order. The
+`cards` field previews only the card lines at the end of a page and can be
+empty even when there are more pages. An empty project has no lines.
+
+Each line has `format` set to `holder-recovery-snapshot`, an integer `version`
+and exactly one of these records.
+
+| Field | Snapshot version | Contents |
+| --- | --- | --- |
+| `card` | 1 or 2 | A live card, links, milestones and portable resource and location declarations. |
+| `identity` | 2 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
+| `claim` | 2 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
+
+Projects without people or claims still produce version 1. Otherwise **every**
+line uses version 2, including cards. A version 1 reader rejects the newer
+snapshot even if it encounters a card first. The versions inside person and
+claim records and the Python ZIP manifest are independent of this version.
+The ZIP adds one verified payload per distinct asset digest. Snapshot lines
+alone carry declarations and omit asset bytes. Neither format exports local
+storage bindings, credentials, private Home mappings, device preferences,
+Git history, trashed cards or AI conversations.
+
+Restore accepts records in any order. It rejects unknown or mixed versions,
+mixed projects, duplicate records and missing required references. Include
+every object referenced by a claim, including its source when present. A
+missing target is reported by type and ID, even if the original project still
+has that ID. Failed restores leave no new project. As in version 1, an absent
+card parent makes a root and explicit links to cards in other projects stay
+external.
+
+People, claims, cards and resources receive new IDs. A letter can name the
+same person as both author and recipient. Both links then lead to one person
+in the copy. Preferred names, corrections, withdrawals, attribution and
+evidence follow the copied records. Two claims citing one edition share a
+single restored resource, even when no card directly attaches it.
+
+## Recovery token pulls and retries
 
 A recovery token carries an encrypted project's identity, key and optional remote hint. Import stores the key and updates the local project row before pulling. Conflict resolution and indexing read that updated row, so they use the restored key and the existing device's project settings. A fresh repository starts with an unborn branch. An existing repository can diverge from the remote after local edits. Imported pulls use the ordinary sync policy for related history: the remote version wins conflicts and a readable local card edit is preserved as a conflicted copy. While a recovered project waits for its first successful pull, a local history unrelated to the remote's is joined to it: the remote wins paths on both sides, local cards are kept, and local commits that add nothing are left behind. Every pull in that state first reads the fetched remote's clear-text bootstrap and refuses one that names another project, before anything is checked out. Outside recovery, unrelated histories fail without changing the local branch, because they may belong to different projects.
 

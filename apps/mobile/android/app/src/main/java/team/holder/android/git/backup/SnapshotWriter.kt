@@ -3,9 +3,12 @@ package team.holder.android.git.backup
 import android.content.Context
 import org.json.JSONObject
 import team.holder.android.HolderNative
+import team.holder.android.HolderProject
 import team.holder.android.HolderSettings
+import team.holder.android.contract.RecoverySnapshotPage
 import java.io.File
 import java.io.FilterOutputStream
+import java.io.IOException
 import java.io.OutputStream
 import java.util.zip.GZIPOutputStream
 
@@ -40,6 +43,10 @@ data class SnapshotWriteResult(
     val truncated: Boolean,
 )
 
+internal data class SnapshotEntry(val text: String, val isCard: Boolean, val requiresMore: Boolean = false)
+
+data class SnapshotFreshness(val maxUpdatedAt: Long?, val hasPeople: Boolean)
+
 /**
  * Writes the device's most-recently-updated cards as gzip-compressed JSONL into a single
  * rolling snapshot file -- the purpose-built export `backup-spike-2-snapshot.txt` measured
@@ -48,57 +55,42 @@ data class SnapshotWriteResult(
  * live for that to happen).
  */
 object SnapshotWriter {
-    /**
-     * The real entry point: every local project's cards, most-recently-updated first within
-     * each project, in [HolderNative.listProjects] order across projects -- see [deviceCards]'s
-     * doc comment for why cross-project recency isn't attempted. Not itself unit-tested (it
-     * needs the native library and a real `HolderNative.initialize()`) -- see [writeLines] for
-     * the tested core, matching this codebase's usual split between pure-logic and device-only
-     * coverage (e.g. `GitHubBackfillTest`'s doc comment).
-     */
+    /** Write one project at a time in device order, retaining all of Core's records. */
     fun writeDeviceSnapshot(
         destination: File,
         budgetBytes: Long = SNAPSHOT_BUDGET_BYTES,
         pageSize: Int = 500,
     ): SnapshotWriteResult =
-        writeLines(deviceLines(pageSize), destination, budgetBytes)
+        writeEntries(
+            HolderNative.listProjects().asSequence().flatMap { project ->
+                projectLines(project) { cursor -> HolderNative.recoverySnapshotPage(project.projectId, cursor, pageSize) }
+            },
+            destination,
+            budgetBytes,
+        )
 
-    /** The largest `updated_at` among any local project's cards right now, or null if there
-     * are no cards anywhere -- a cheap one-card-page-per-project check via
-     * [HolderNative.recoverySnapshotPage] (`limit = 1`, not a full pull), used to decide whether
-     * a scheduled regeneration ([team.holder.android.git.backup.SnapshotWorker]) has anything
-     * new to write, and recorded by [regenerateAndRecordFreshness] after writing. Any card
-     * mutation that matters for a snapshot -- title/body, links, milestones, trash/restore --
-     * already bumps the card's own `updated_at` in holder-core itself (see `CardStore.cpp`'s
-     * `touch_updated` calls), so this needs no separate dirty-flag threaded through every
-     * mutating call site in the app; it's derived from the same source of truth the snapshot
-     * itself reads. */
-    fun deviceMaxUpdatedAt(): Long? =
-        HolderNative.listProjects()
-            .mapNotNull { project ->
-                HolderNative.recoverySnapshotPage(project.projectId, cursor = null, limit = 1)
-                    .cards.firstOrNull()?.updatedAt
-            }
-            .maxOrNull()
+    /** Core sends people and claims before card previews. These records can change without
+     * touching a card, so the card timestamp shortcut is safe only for card-only projects. */
+    fun deviceFreshness(): SnapshotFreshness {
+        val timestamps = HolderNative.listProjects().mapNotNull { project ->
+            val page = HolderNative.recoverySnapshotPage(project.projectId, cursor = null, limit = 1)
+            if (page.lines.size > page.cards.size) return SnapshotFreshness(null, hasPeople = true)
+            page.cards.firstOrNull()?.updatedAt
+        }
+        return SnapshotFreshness(timestamps.maxOrNull(), hasPeople = false)
+    }
 
-    /** Regenerates the on-disk snapshot unconditionally (see [writeDeviceSnapshot]) and
-     * records [deviceMaxUpdatedAt] into [team.holder.android.HolderSettings], so
-     * [team.holder.android.git.backup.SnapshotWorker]'s own freshness check doesn't see
-     * stale-looking bookkeeping and redundantly regenerate again on its very next tick. Used
-     * directly by Settings' "Prepare Backup Now" button (deliberately unconditional -- a
-     * manual request always does the work, dirty or not), and by [SnapshotWorker] once *it*
-     * has already decided, via [deviceMaxUpdatedAt], that something changed. */
     suspend fun regenerateAndRecordFreshness(context: Context): SnapshotWriteResult {
         val result = writeDeviceSnapshot(snapshotFile(context))
-        deviceMaxUpdatedAt()?.let { HolderSettings.setLastSnapshotMaxUpdatedAt(context, it) }
+        deviceFreshness().maxUpdatedAt?.let { HolderSettings.setLastSnapshotMaxUpdatedAt(context, it) }
         return result
     }
 
+    fun writeLines(lines: Sequence<String>, destination: File, budgetBytes: Long): SnapshotWriteResult =
+        writeEntries(lines.map { SnapshotEntry(it, isCard = true) }, destination, budgetBytes)
+
     /**
-     * The tested core: streams [lines] (each one card: a JSON object holding the card's
-     * `project_id`, `project_name` and `privacy_mode`, which restore groups cards by, and as
-     * `line` the card in core's recovery snapshot encoding, which only core reads -- see
-     * [snapshotLine]) one per line into a gzip stream at [destination], stopping *before*
+     * Streams [lines] one per line into a gzip stream at [destination], stopping before
      * writing whichever line would push the compressed output over [budgetBytes] -- checked
      * after every line via a sync-flushing [GZIPOutputStream], not some fixed batch size, so a
      * handful of huge cards can't overshoot the budget just because they arrived in the same
@@ -116,11 +108,17 @@ object SnapshotWriter {
      * [destination] untouched if [lines] turns out to be empty, rather than deleting a good
      * previous snapshot just because this run found nothing to write.
      */
-    fun writeLines(lines: Sequence<String>, destination: File, budgetBytes: Long): SnapshotWriteResult {
+    internal fun writeEntries(
+        lines: Sequence<SnapshotEntry>,
+        destination: File,
+        budgetBytes: Long,
+    ): SnapshotWriteResult {
         destination.parentFile?.mkdirs()
         val tempFile = File(destination.parentFile, destination.name + ".tmp")
 
         var cardCount = 0
+        var wroteRecord = false
+        var requiresMore = false
         var truncated = false
         val counting = CountingOutputStream(tempFile.outputStream())
         GZIPOutputStream(counting, /* syncFlush = */ true).use { gzip ->
@@ -136,13 +134,20 @@ object SnapshotWriter {
                     truncated = true
                     break
                 }
-                gzip.write((iterator.next() + "\n").toByteArray(Charsets.UTF_8))
+                val entry = iterator.next()
+                gzip.write((entry.text + "\n").toByteArray(Charsets.UTF_8))
                 gzip.flush()
-                cardCount++
+                wroteRecord = true
+                requiresMore = entry.requiresMore
+                if (entry.isCard) cardCount++
             }
         }
 
-        if (cardCount == 0) {
+        if (requiresMore && truncated) {
+            tempFile.delete()
+            throw IOException("Backup budget reached before all people and their references could be saved")
+        }
+        if (!wroteRecord) {
             tempFile.delete()
             return SnapshotWriteResult(cardCount = 0, compressedBytes = 0, truncated = false)
         }
@@ -156,27 +161,26 @@ object SnapshotWriter {
         )
     }
 
-    /**
-     * Every local project's cards as snapshot file lines (see [snapshotLine]),
-     * most-recently-updated first within each project, lazily paginated from
-     * [HolderNative.recoverySnapshotPage] [pageSize] cards at a time so [writeLines] never
-     * needs more than one page's worth of cards in memory at once. Projects are visited in
-     * [HolderNative.listProjects] order -- true cross-project recency (interleaving by
-     * updated_at across every project on the device) isn't attempted: a typical Holder user
-     * has one primary project, so one big project starving a smaller, later one of budget is a
-     * real but low-value edge case for this deliberately modest "recover recent cards" feature.
-     */
-    private fun deviceLines(pageSize: Int): Sequence<String> = sequence {
-        for (project in HolderNative.listProjects()) {
-            var cursor: String? = null
-            do {
-                val page = HolderNative.recoverySnapshotPage(project.projectId, cursor, pageSize)
-                page.cards.zip(page.lines).forEach { (card, line) ->
-                    yield(snapshotLine(card.projectId, card.projectName, card.privacyMode.value, line))
-                }
-                cursor = page.nextCursor
-            } while (cursor != null)
-        }
+    /** A claim can refer to a card on the final page. Only card-only projects are safe to
+     * truncate at an arbitrary record boundary. Core owns the encoding inside each line. */
+    internal fun projectLines(
+        project: HolderProject,
+        readPage: (String?) -> RecoverySnapshotPage,
+    ): Sequence<SnapshotEntry> = sequence {
+        var cursor: String? = null
+        var hasPeople = false
+        do {
+            val page = readPage(cursor)
+            val firstCard = page.lines.size - page.cards.size
+            if (firstCard > 0) hasPeople = true
+            cursor = page.nextCursor
+            for ((index, line) in page.lines.withIndex()) {
+                val isCard = index >= firstCard
+                val text = snapshotLine(project.projectId, project.name, project.privacyMode, line, isCard)
+                val more = cursor != null || index < page.lines.lastIndex
+                yield(SnapshotEntry(text, isCard, requiresMore = hasPeople && more))
+            }
+        } while (cursor != null)
     }
 }
 
@@ -192,15 +196,21 @@ object SnapshotWriter {
  */
 const val SNAPSHOT_LINE_VERSION = 1
 
-/** One snapshot file line: the card's project, for [SnapshotReader] to group by, and [line],
- * the card as core's recovery snapshot encodes it, which only core reads back. */
-fun snapshotLine(projectId: String, projectName: String, privacyMode: String, line: String): String =
+/** The outer wrapper carries project and preview information. Only Core decodes [line]. */
+fun snapshotLine(
+    projectId: String,
+    projectName: String,
+    privacyMode: String,
+    line: String,
+    isCard: Boolean = true,
+): String =
     JSONObject()
         .put("version", SNAPSHOT_LINE_VERSION)
         .put("project_id", projectId)
         .put("project_name", projectName)
         .put("privacy_mode", privacyMode)
         .put("line", line)
+        .apply { if (!isCard) put("is_card", false) }
         .toString()
 
 /** Counts bytes actually written to [out] -- used to check the snapshot's real compressed

@@ -456,10 +456,61 @@ void IdentityStore::save(
   save_locked(access, people, claims);
 }
 
+IdentityStore::RecoveryReader::RecoveryReader(IdentityStore& store, const std::string& project_id)
+    : db_(store.db_),
+      access_(std::make_unique<Access>(store, project_id)) {}
+
+IdentityStore::RecoveryReader::~RecoveryReader() = default;
+
+std::vector<IdentityStore::RecoveryRecord> IdentityStore::RecoveryReader::read(
+    const std::string& after,
+    int limit
+) const {
+  const auto& project_id = access_->project.project_id;
+  const auto after_id = after.empty() ? "" : after.substr(after.find('/') + 1);
+  std::vector<RecoveryRecord> out;
+  // Two indexed seeks, so a page boundary never requires rescanning earlier records.
+  if (!after.starts_with("claim/")) {
+    Statement people(
+        db_,
+        "SELECT record_json FROM identities WHERE project_id=? AND identity_id>? "
+        "ORDER BY identity_id LIMIT ?;"
+    );
+    people.bind(1, project_id);
+    people.bind(2, after_id);
+    people.bind(3, limit);
+    while (people.next())
+      out.emplace_back(stored_record(parse_identity, people.record(), "identity index"));
+  }
+  if (out.size() < static_cast<std::size_t>(limit)) {
+    Statement claims(
+        db_,
+        "SELECT record_json FROM claims WHERE project_id=? AND claim_id>? "
+        "ORDER BY claim_id LIMIT ?;"
+    );
+    claims.bind(1, project_id);
+    claims.bind(2, after.starts_with("claim/") ? after_id : "");
+    claims.bind(3, limit - static_cast<int>(out.size()));
+    while (claims.next())
+      out.emplace_back(stored_record(parse_claim, claims.record(), "claim index"));
+  }
+  return out;
+}
+
+void IdentityStore::restore(
+    const std::string& project_id,
+    const std::vector<Identity>& people,
+    const std::vector<Claim>& claims
+) {
+  Access access(*this, project_id);
+  save_locked(access, people, claims, true);
+}
+
 void IdentityStore::save_locked(
     const Access& access,
     const std::vector<Identity>& people,
-    const std::vector<Claim>& claims
+    const std::vector<Claim>& claims,
+    bool restoring
 ) {
   const auto& project = access.project;
   const auto& project_id = project.project_id;
@@ -497,7 +548,7 @@ void IdentityStore::save_locked(
             text::trim_whitespace(name->text).empty())
           throw std::invalid_argument("a name must be nonblank text about a person");
       }
-      if (claim.corrects && !claim_row(db_, project_id, *claim.corrects))
+      if (!restoring && claim.corrects && !claim_row(db_, project_id, *claim.corrects))
         throw std::invalid_argument("missing claim to correct");
     }
     const auto json = render_claim(claim);
@@ -513,7 +564,7 @@ void IdentityStore::save_locked(
     if (prior == person) continue;
     if (prior && prior->created_at != person.created_at)
       throw ConflictError("identity creation time is immutable");
-    check_name(db_, person, true);
+    check_name(db_, person, !restoring);
     const auto json = render_identity(person);
     index_person(db_, person, json);
     prepare(path, json);

@@ -6,7 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import team.holder.android.HolderProject
+import team.holder.android.contract.RecoverySnapshotCard
+import team.holder.android.contract.RecoverySnapshotCardPrivacyMode
+import team.holder.android.contract.RecoverySnapshotPage
 import java.io.File
+import java.io.IOException
 import java.util.zip.GZIPInputStream
 
 /**
@@ -21,6 +26,58 @@ class SnapshotWriterTest {
 
     private fun readGzipLines(file: File): List<String> =
         GZIPInputStream(file.inputStream()).bufferedReader(Charsets.UTF_8).readLines()
+
+    @Test
+    fun keepsRecordsWithoutCardPreviewsAcrossPages() {
+        val project = HolderProject("p", "Letters", null, "plain")
+        val people = SnapshotWriter.projectLines(project) {
+            RecoverySnapshotPage(emptyList(), listOf("person", "claim"))
+        }
+        val destination = tempFolder.newFile()
+        val result = SnapshotWriter.writeEntries(people, destination, 10_000)
+        assertEquals(0, result.cardCount)
+        val group = SnapshotReader.readGroups(destination).single()
+        assertEquals(0, group.cardCount)
+        assertEquals("person\nclaim", group.snapshot)
+
+        val letter = RecoverySnapshotCard(
+            cardId = "c",
+            projectId = project.projectId,
+            projectName = project.name,
+            privacyMode = RecoverySnapshotCardPrivacyMode.PLAIN,
+            title = "Letter",
+            content = "",
+            tags = emptyList(),
+            sortKey = 1.0,
+            createdAt = 1,
+            updatedAt = 1,
+            links = emptyList(),
+            milestones = emptyList(),
+            resources = emptyList(),
+            locations = emptyList(),
+        )
+        val pages = SnapshotWriter.projectLines(project) { cursor ->
+            if (cursor == null) RecoverySnapshotPage(emptyList(), listOf("person"), "more")
+            else RecoverySnapshotPage(listOf(letter), listOf("claim", "letter"))
+        }
+        assertEquals(1, SnapshotWriter.writeEntries(pages, destination, 10_000).cardCount)
+        val restored = SnapshotReader.readGroups(destination).single()
+        assertEquals(1, restored.cardCount)
+        assertEquals("person\nclaim\nletter", restored.snapshot)
+    }
+
+    @Test
+    fun neverReplacesBackupWithPartialPeopleAndClaims() {
+        val project = HolderProject("p", "Letters", null, "plain")
+        val entries = SnapshotWriter.projectLines(project) {
+            RecoverySnapshotPage(emptyList(), listOf("person", "claim"))
+        }
+        val destination = tempFolder.newFile()
+        destination.writeText("previous")
+        val failure = runCatching { SnapshotWriter.writeEntries(entries, destination, 100) }
+        assertTrue(failure.exceptionOrNull() is IOException)
+        assertEquals("previous", destination.readText())
+    }
 
     @Test
     fun writeLines_writesEveryLineInOrder_asValidGzippedJsonl() {

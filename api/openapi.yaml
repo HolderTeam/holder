@@ -8468,18 +8468,21 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/recovery-snapshot:
     get:
-      summary: Download a consistent recovery snapshot of the project's live cards.
-      description: 'Returns UTF-8 recovery snapshot lines, one versioned JSON record per card. The default
+      summary: Download a consistent recovery snapshot of the project's live cards, people and claims.
+      description: 'Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims,
+        even
+
+        without cards. Version 1 card snapshots remain readable. The default
 
         response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
 
         before transferring it, and the total size is limited by available storage.
 
-        An empty project returns zero bytes. The download includes readable Markdown bodies,
+        An empty project returns zero bytes. The download includes plaintext names, claims and
 
-        including plaintext from encrypted projects. It includes linked resource declarations
+        Markdown even for encrypted projects. It includes linked and cited resource declarations
 
-        but omits asset bytes, credentials, Git history, trash, and AI threads and messages.'
+        but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.'
       parameters:
       - name: project_id
         in: path

@@ -10,6 +10,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace holder::identity {
@@ -19,6 +20,8 @@ struct NotFound : std::runtime_error {
 };
 
 class IdentityStore {
+  struct Access;
+
  public:
   explicit IdentityStore(platform::Db& db, git::GitOps* git = nullptr, core::Fs* fs = nullptr);
   IdentityStore(const IdentityStore&) = delete;
@@ -29,6 +32,27 @@ class IdentityStore {
   // a new claim. When saving both together, list the original claim before its correction.
   // The only change to an existing assertion is withdrawal.
   void save(
+      const std::string& project_id,
+      const std::vector<model::Identity>& people,
+      const std::vector<model::Claim>& claims
+  );
+
+  // The snapshot includes claims even when no person or card points at them.
+  using RecoveryRecord = std::variant<model::Identity, model::Claim>;
+  // Open before starting a read transaction. Access can finish an interrupted mutation
+  // or rebuild the index. Keep the authenticated project locked across all pages.
+  class RecoveryReader {
+   public:
+    RecoveryReader(IdentityStore& store, const std::string& project_id);
+    ~RecoveryReader();
+    std::vector<RecoveryRecord> read(const std::string& after, int limit) const;
+
+   private:
+    platform::Db& db_;
+    std::unique_ptr<Access> access_;
+  };
+  // Recreate historical choices (including a subsequently withdrawn name) in a new project.
+  void restore(
       const std::string& project_id,
       const std::vector<model::Identity>& people,
       const std::vector<model::Claim>& claims
@@ -73,11 +97,11 @@ class IdentityStore {
   );
 
  private:
-  struct Access;
   void save_locked(
       const Access& access,
       const std::vector<model::Identity>& people,
-      const std::vector<model::Claim>& claims
+      const std::vector<model::Claim>& claims,
+      bool restoring = false
   );
   platform::Db& db_;
   std::unique_ptr<git::RealGitOps> owned_git_;

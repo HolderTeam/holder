@@ -1,11 +1,10 @@
-"""Recovery snapshots: a project's cards, exported so a device that has lost them can restore them.
+"""Project recovery snapshots for cards, people and claims.
 
 A recovery snapshot holds a project's live cards with their content, place in the card tree, links,
-milestones, and the portable declarations of the resources and storage locations they link to. It
+milestones, people, claims, and portable declarations of linked or cited resources and their locations. It
 does not hold asset bytes, which stay in their storage locations; credentials or this device's
 bindings to locations; Git history; trashed cards; or AI threads and messages. Restoring makes a new
-project from it. Core owns the snapshot's encoding: each card is one line, which a platform stores
-and hands back without reading it.
+project from it. Core owns the encoding. Store every line on every page, even pages without cards.
 """
 
 from typing import Annotated, Literal
@@ -25,7 +24,7 @@ class RecoverySnapshotLink(Record):
     """A card's link, as a snapshot holds it."""
 
     target_type: LinkTargetType
-    """What the link points at. Restore keeps links to cards and resources and drops the rest."""
+    """Restore keeps links to cards, resources and people in the snapshot, and explicit external card links."""
     target_id: LinkTargetId
     """What the link points at, by its ID when the snapshot was read."""
     target_project_id: ProjectId | MISSING = MISSING
@@ -165,21 +164,21 @@ class RecoverySnapshotPage(Record):
     """One page of a project's recovery snapshot."""
 
     cards: list[RecoverySnapshotCard]
-    """The page's cards, most recently updated first."""
+    """Card previews in this page, most recently updated first. A page may contain only people or claims."""
     lines: list[str]
-    """Each card in core's encoding, in the same order: what a platform stores and later restores."""
+    """All records in Core's encoding. Store every line, including those without a card preview."""
     next_cursor: str | None
     """Pass back to read the next page; null on the last page."""
 
 
 class RecoverySnapshotRestore(Record):
-    """A snapshot's cards to restore into a new project."""
+    """A snapshot to restore into a new project."""
 
     project_name: ProjectName
     """The new project's name."""
     privacy_mode: PrivacyMode
     """The new project's privacy mode."""
     snapshot: str
-    """The cards' lines from read_recovery_snapshot, one per line."""
+    """All lines from read_recovery_snapshot, separated by newlines."""
     commit_message: Annotated[str, Field(min_length=1)]
     """The message of the commit that adds the restored cards."""

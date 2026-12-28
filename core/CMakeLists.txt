@@ -170,6 +170,7 @@ set(HOLDER_CORE_SOURCES
   src/message/DeviceRequestText.cpp
   src/message/HolderMessage.cpp
   src/message/SshPublicKey.cpp
+  src/api/RecoveryPeople.cpp
   src/api/RecoverySnapshots.cpp
   src/api/Assets.cpp
   src/api/Rebuild.cpp

@@ -40,19 +40,22 @@ with Holder() as session, open_workspace("private-research-workspace") as worksp
 `copy_project_to()` returns the new project in the workspace. Pass a project
 from the same Holder session or a project ID to look up in that session.
 
-The copy includes live card bodies, hierarchy, milestones, links, and linked
-resource declarations. Asset bytes stay in their original storage locations.
-Restored projects have new IDs and are stored without encryption.
+The copy includes live cards, hierarchy, milestones, links, people and claims.
+People with no cards are included. Links, names, corrections and evidence
+refer to the new IDs in the copy. If two claims cite one resource, the copy
+declares that resource once. Asset bytes stay in their original storage
+locations. The new project is stored without encryption.
 
 Allow room for a temporary copy where Holder and the script run. Temporary
-files contain readable card text, including text from encrypted projects.
+files contain readable cards, names and claims, including those from encrypted projects.
 If a large copy times out, set a larger `timeout` on `Holder()`.
 
 To take local copies of the attachments too, use
 `session.download_recovery_bundle(project_id, "project.zip")` and
 `workspace.restore_recovery_bundle("project.zip", name="Research copy")`,
 which returns the new project.
-The ZIP contains readable copies of the card text and attachments. Treat it
+The ZIP contains readable cards, people, claims and attachments, including
+files cited only by claims. Treat it
 as you would any unencrypted copy of the project.
 
 ## Clone and reopen a private Git workspace

@@ -790,8 +790,8 @@ class EmbeddedWorkspace:
     def restore_recovery_snapshot(self, snapshot: str, *, name: str) -> Project:
         """Restore core's recovery snapshot lines into a new unencrypted project.
 
-        Returns the new project. Core assigns new IDs and remaps internal links
-        and ancestry. The lines contain declarations for linked resources and
+        Returns the new project. Core assigns new IDs and remaps internal links,
+        people, claims and ancestry. The lines declare linked and cited resources and
         their placements. Asset bytes stay in their original storage locations.
         """
         record = cast(

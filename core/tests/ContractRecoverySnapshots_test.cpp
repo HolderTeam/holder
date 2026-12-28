@@ -1,5 +1,4 @@
-// Recovery snapshots: reading a project's cards a page at a time, and restoring the lines read
-// into a new project with the card tree, links, milestones and resources kept.
+// Read a project's recovery records page by page and restore them alongside the original.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -16,8 +15,12 @@
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "identity/IdentityManifest.h"
+#include "identity/IdentityStore.h"
+#include "identity/Uuid.h"
 #include "resource/AssetEnvelope.h"
 #include "resource/LocationStore.h"
+#include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
 
 #include <git2.h>
@@ -444,20 +447,239 @@ TEST_CASE(
   CHECK(host.by_title(copy.project_id).contains("Card with an attachment"));
 }
 
-TEST_CASE(
-    "A card snapshot cannot link a new project back to a person in the old one",
-    "[recovery]"
-) {
+TEST_CASE("Restoring a letter reconnects every role to the same new person", "[recovery][people]") {
   Host host;
   const auto person = contract::create_identity(host.context, host.project_id);
   const auto card = host.card("Letter");
   host.link(card, contract::NewLinkTargetType::Identity, person.identity_id, "authored_by");
+  host.link(card, contract::NewLinkTargetType::Identity, person.identity_id, "mentions");
+  host.link(
+      host.card("Reply"),
+      contract::NewLinkTargetType::Identity,
+      person.identity_id,
+      "sent_to"
+  );
   const auto source = host.by_title(host.project_id).at("Letter");
-  REQUIRE(source.links.size() == 1);
+  REQUIRE(source.links.size() == 2);
   CHECK(source.links.front().target_type == contract::RecoverySnapshotLinkTargetType::Identity);
   CHECK(source.links.front().target_id == person.identity_id);
-  const auto copy = host.restore(host.lines(host.project_id));
-  CHECK(host.by_title(copy.project_id).at("Letter").links.empty());
+  auto lines = host.lines(host.project_id, 1);
+  REQUIRE(lines.size() == 3);
+  CHECK(host.lines(host.project_id, 2) == lines);
+  CHECK(json::parse(lines.front()).contains("identity"));
+  for (const auto& line : lines)
+    CHECK(json::parse(line).at("version") == 2);
+  const auto before = host.project_count();
+  auto legacy = json::parse(lines.back());
+  legacy["version"] = 1;
+  REQUIRE_THROWS_AS(host.restore({lines.front(), legacy.dump()}), contract::InvalidArgument);
+  REQUIRE_THROWS_AS(host.restore({lines.back()}), contract::InvalidArgument);
+  REQUIRE_THROWS_AS(host.restore({lines.front(), lines.front()}), contract::InvalidArgument);
+  CHECK(host.project_count() == before);
+  std::reverse(lines.begin(), lines.end());
+  const auto copy = host.restore(lines);
+  const auto copied = host.by_title(copy.project_id);
+  const auto& letter = copied.at("Letter");
+  const auto& reply = copied.at("Reply");
+  REQUIRE(letter.links.size() == 2);
+  REQUIRE(reply.links.size() == 1);
+  const auto author = letter.links.front().target_id;
+  CHECK(author != person.identity_id);
+  CHECK(letter.links.back().target_id == author);
+  CHECK(reply.links.front().target_id == author);
+  const auto links =
+      contract::list_identity_backlinks(host.context, copy.project_id, author, false);
+  REQUIRE(links.size() == 3);
+  std::map<std::string, std::string> roles;
+  for (const auto& link : links)
+    roles.emplace(link.kind, link.source_id);
+  CHECK(roles.at("authored_by") == letter.card_id);
+  CHECK(roles.at("mentions") == letter.card_id);
+  CHECK(roles.at("sent_to") == reply.card_id);
+  REQUIRE_THROWS_AS(
+      contract::get_identity(host.context, copy.project_id, person.identity_id),
+      contract::NotFound
+  );
+}
+
+TEST_CASE("Encrypted recovery carries claims across capture batches", "[recovery][people]") {
+  Host host;
+  holder::test::EnvGuard keystore("HOLDER_TEST_KEYSTORE_DIR", (host.dir / "keystore").string());
+  contract::NewProject project;
+  project.name = "Encrypted people";
+  project.privacy_mode = contract::NewProjectPrivacyMode::EncryptedGit;
+  const auto id = contract::create_project(host.context, project).project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  std::vector<holder::model::Identity> people;
+  for (int i = 0; i < 65; ++i)
+    people.push_back({id, holder::identity::uuid_v7(), 10 + i, {}});
+  records.save(id, people, {});
+  holder::model::Claim name;
+  name.project_id = id;
+  name.subject = {"identity", people.back().identity_id};
+  name.property = "known_as";
+  name.value = holder::model::ClaimText{"Private name"};
+  name.recorded_at = 100;
+  const auto original = records.add_claim(name);
+  contract::RecoverySnapshotRestore request;
+  request.project_name = "Encrypted copy";
+  request.privacy_mode = contract::RecoverySnapshotRestorePrivacyMode::EncryptedGit;
+  request.commit_message = "Restore encrypted people";
+  request.snapshot = contract::capture_recovery_snapshot(host.context, id, 100000);
+  CHECK(request.snapshot.find("Private name") != std::string::npos);
+  const auto copy = contract::restore_recovery_snapshot(host.context, request);
+  CHECK(records.list(copy.project_id, {}, "", 100).size() == people.size());
+  const auto found = records.find_by_name(copy.project_id, "Private name");
+  REQUIRE(found.size() == 1);
+  const auto claims =
+      records.claims_about(copy.project_id, {"identity", found.front().identity_id});
+  REQUIRE(claims.size() == 1);
+  CHECK(claims.front().claim_id != original.claim_id);
+  const auto path = std::filesystem::path(copy.root_path) /
+                    holder::identity::claim_rel_path(claims.front().claim_id);
+  std::ifstream file(path, std::ios::binary);
+  REQUIRE(file.is_open());
+  const std::string stored{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+  CHECK(stored.find("Private name") == std::string::npos);
+}
+
+TEST_CASE("Disputed authorship keeps both claims and one shared source", "[recovery][people]") {
+  Host host;
+  const auto& id = host.project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto play = host.card("Play");
+  const auto editor = records.create(id, 1);
+  holder::model::ResourceBundle edition;
+  edition.resource = {"resource-original", id, "document", "Folio", {}, 10, 10};
+  holder::resource::ResourceStore(host.db, nullptr, &host.git).put(edition);
+  std::set<std::string> authors, facts;
+  for (int i = 0; i < 2; ++i) {
+    const auto author = records.create(id, 2 + i);
+    authors.insert(author.identity_id);
+    holder::model::Claim claim;
+    claim.project_id = id;
+    claim.subject = {"card", play};
+    claim.property = "attributed_to";
+    claim.value = holder::model::ClaimRelationship{{"identity", author.identity_id}};
+    claim.asserted_by = editor.identity_id;
+    claim.source = holder::model::ClaimReference{"resource", "resource-original"};
+    claim.recorded_at = 20;
+    facts.insert(records.add_claim(claim).claim_id);
+  }
+  auto lines = host.lines(id, 1);
+  std::reverse(lines.begin(), lines.end());
+  const auto copy = host.restore(lines).project_id;
+  const auto new_play = host.by_title(copy).at("Play").card_id;
+  CHECK(new_play != play);
+  const auto restored = records.claims_about(copy, {"card", new_play});
+  REQUIRE(restored.size() == 2);
+  std::set<std::string> targets;
+  for (const auto& claim : restored) {
+    CHECK_FALSE(facts.contains(claim.claim_id));
+    const auto& target = std::get<holder::model::ClaimRelationship>(claim.value).target;
+    CHECK_FALSE(authors.contains(target.object_id));
+    REQUIRE(records.get(copy, target.object_id));
+    targets.insert(target.object_id);
+    REQUIRE(claim.asserted_by);
+    CHECK(*claim.asserted_by != editor.identity_id);
+    REQUIRE(records.get(copy, *claim.asserted_by));
+    CHECK(claim.asserted_by == restored.front().asserted_by);
+    REQUIRE(claim.source);
+    CHECK(claim.source == restored.front().source);
+    CHECK(claim.source->object_id != "resource-original");
+  }
+  CHECK(targets.size() == 2);
+  const auto sources = holder::resource::ResourceRepo(host.db).list(copy);
+  REQUIRE(sources.size() == 1);
+  CHECK(sources.front().resource_id == restored.front().source->object_id);
+
+  const auto count = host.project_count();
+  for (auto& line : lines) {
+    auto row = json::parse(line);
+    if (!row.contains("claim")) continue;
+    row["resources"] = json::array();
+    line = row.dump();
+  }
+  REQUIRE_THROWS_WITH(
+      host.restore(lines),
+      "recovery snapshot is missing resource: resource-original"
+  );
+  CHECK(host.project_count() == count);
+}
+
+TEST_CASE(
+    "A project with no cards retains namesakes and historical choices",
+    "[recovery][people]"
+) {
+  Host host;
+  const auto& id = host.project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto unknown = records.create(id, 10);
+  for (int i = 0; i < 2; ++i) {
+    const auto person = records.create(id, 11 + i);
+    holder::model::Claim name;
+    name.project_id = id;
+    name.subject = {"identity", person.identity_id};
+    name.property = "known_as";
+    name.value = holder::model::ClaimText{"Alex"};
+    name.recorded_at = 20;
+    const auto first = records.add_claim(name);
+    records.set_preferred_name(id, person.identity_id, {}, first.claim_id);
+    if (i == 0) {
+      records.withdraw(id, first.claim_id);
+      name.corrects = first.claim_id;
+      name.source = holder::model::ClaimReference{"claim", first.claim_id};
+      records.add_claim(name);
+    }
+  }
+  const auto lines = host.lines(id, 1);
+  REQUIRE(lines.size() == 6);
+  CHECK(host.lines(id, 2) == lines);
+  CHECK(host.lines(id, 5) == lines);
+  std::string expected;
+  for (const auto& line : lines)
+    expected += line + "\n";
+  CHECK(contract::capture_recovery_snapshot(host.context, id, expected.size()) == expected);
+  CHECK_THROWS_AS(
+      contract::capture_recovery_snapshot(host.context, id, expected.size() - 1),
+      std::length_error
+  );
+  auto shuffled = lines;
+  std::reverse(shuffled.begin(), shuffled.end());
+  const auto copy = host.restore(shuffled).project_id;
+  CHECK(records.list(copy, {}, "", 10).size() == 3);
+  CHECK_FALSE(records.get(copy, unknown.identity_id));
+  const auto namesakes = records.find_by_name(copy, "Alex");
+  REQUIRE(namesakes.size() == 2);
+  int corrections = 0;
+  for (const auto& person : namesakes) {
+    REQUIRE(person.preferred_name_claim_id);
+    const auto chosen = records.get_claim(copy, *person.preferred_name_claim_id);
+    REQUIRE(chosen);
+    CHECK(chosen->subject.object_id == person.identity_id);
+    for (const auto& fact : records.claims_about(copy, chosen->subject)) {
+      if (!fact.corrects) continue;
+      CHECK(fact.corrects == chosen->claim_id);
+      REQUIRE(fact.source);
+      CHECK(fact.source->object_id == chosen->claim_id);
+      CHECK(chosen->withdrawn);
+      ++corrections;
+    }
+  }
+  CHECK(corrections == 1);
+  const auto count = host.project_count();
+  const auto first = host.read(id, {}, 1);
+  REQUIRE(first.next_cursor);
+  CHECK_THROWS_AS(host.read(copy, first.next_cursor, 1), contract::InvalidArgument);
+  auto damaged = lines;
+  auto bad = json::parse(damaged.back());
+  bad["claim"]["asserted_by"] = holder::identity::uuid_v4();
+  damaged.back() = bad.dump();
+  CHECK_THROWS_AS(host.restore(damaged), contract::InvalidArgument);
+  bad["claim"]["project_id"] = copy;
+  damaged.back() = bad.dump();
+  CHECK_THROWS_AS(host.restore(damaged), contract::InvalidArgument);
+  CHECK(host.project_count() == count);
 }
 
 TEST_CASE(
@@ -637,7 +859,7 @@ TEST_CASE("Restore refuses a snapshot it cannot read and leaves no project behin
   const auto good = line_of(bare_card("card-1", "Card"));
 
   auto future = json::parse(good);
-  future["version"] = 2;
+  future["version"] = 3;
   auto other_format = json::parse(good);
   other_format["format"] = "something-else";
   auto missing_field = bare_card("card-1", "Card");
@@ -954,7 +1176,7 @@ TEST_CASE(
       holder_arena_free
   );
   auto record = json::parse(line_of(bare_card("card-1", "Card")));
-  SECTION("future version") { record["version"] = 2; }
+  SECTION("future version") { record["version"] = 3; }
   SECTION("wrong format") { record["format"] = "other"; }
   SECTION("missing required field") { record["card"].erase("sort_key"); }
   SECTION("unknown privacy mode") { record["card"]["privacy_mode"] = "unknown"; }

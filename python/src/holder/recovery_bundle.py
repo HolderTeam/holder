@@ -31,19 +31,30 @@ class _Asset(NamedTuple):
 
 def _snapshot_assets(lines: Iterable[str], project_id: str) -> dict[str, _Asset]:
     assets: dict[str, _Asset] = {}
+    version = None
     try:
         for line in lines:
             if not line.rstrip("\r\n"):
                 continue
             row = json.loads(line)
-            card = row["card"]
+            if version is None:
+                version = row["version"]
+            kinds = [key for key in ("card", "identity", "claim") if key in row]
             if (
                 row["format"] != "holder-recovery-snapshot"
-                or row["version"] != 1
-                or card["project_id"] != project_id
+                or type(row["version"]) is not int
+                or row["version"] != version
+                or version not in (1, 2)
+                or len(kinds) != 1
+                or (version == 1 and kinds != ["card"])
+                or row[kinds[0]]["project_id"] != project_id
             ):
                 raise ValueError
-            for resource in card["resources"]:
+            if kinds == ["identity"]:
+                continue
+            # A claim may be the only citation of a resource in this project.
+            declarations = row["card"] if kinds == ["card"] else row
+            for resource in declarations["resources"]:
                 for item in resource["assets"]:
                     resource_id = resource["resource_id"]
                     asset_id = item["asset_id"]

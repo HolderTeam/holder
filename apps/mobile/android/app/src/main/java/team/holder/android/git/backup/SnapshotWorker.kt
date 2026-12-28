@@ -24,12 +24,8 @@ import java.io.File
  * disk I/O, no network, nothing worth asking permission for the way background git sync's
  * battery/data cost is.
  *
- * Skips the actual write entirely if nothing has changed since the last successful
- * regeneration ([SnapshotWriter.deviceMaxUpdatedAt] compared against
- * [HolderSettings.lastSnapshotMaxUpdatedAt]) -- "dirty-tracking" derived from the cards
- * themselves rather than a flag threaded through every mutating call site in the app, so a
- * device that hasn't touched any cards since the last tick does no more work than a handful of
- * cheap 1-card page reads.
+ * Uses card timestamps to skip unchanged card-only projects. If any project has people or
+ * claims, regenerate on each scheduled tick because these edits have no card timestamp.
  *
  * Runs in the app's own process, same as GitSyncWorker -- initializes HolderNative itself,
  * since WorkManager may start it without any Activity having run first (e.g. after the process
@@ -63,10 +59,10 @@ class SnapshotWorker(appContext: Context, params: WorkerParameters) : CoroutineW
                 schemaSql = applicationContext.assets.open("schema.sql").bufferedReader().use { it.readText() },
             )
 
-            val currentMax = SnapshotWriter.deviceMaxUpdatedAt()
+            val freshness = SnapshotWriter.deviceFreshness()
             val lastMax = HolderSettings.lastSnapshotMaxUpdatedAt(applicationContext).first()
             val armed = SnapshotProtection.isArmed(applicationContext.filesDir)
-            if (shouldRegenerate(currentMax, lastMax, armed)) {
+            if (shouldRegenerate(freshness.maxUpdatedAt, lastMax, armed, freshness.hasPeople)) {
                 writeAttemptedThisTick = true
                 val writeResult = SnapshotWriter.regenerateAndRecordFreshness(applicationContext)
                 DiagnosticsLog.append(
@@ -114,8 +110,12 @@ class SnapshotWorker(appContext: Context, params: WorkerParameters) : CoroutineW
          * a real device and isn't unit-tested, matching this codebase's usual split (see
          * `GitHubBackfillTest`'s doc comment).
          */
-        fun shouldRegenerate(currentMax: Long?, lastMax: Long, armed: Boolean): Boolean =
-            currentMax != null && currentMax > lastMax && !armed
+        fun shouldRegenerate(
+            currentMax: Long?,
+            lastMax: Long,
+            armed: Boolean,
+            hasPeople: Boolean = false,
+        ): Boolean = !armed && (hasPeople || (currentMax != null && currentMax > lastMax))
 
         /** The Diagnostics line for one successful regeneration -- [SnapshotWriteResult.truncated]
          * is the important part: it means some of the device's cards did NOT make it into the

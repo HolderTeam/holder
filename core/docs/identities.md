@@ -138,9 +138,10 @@ name. The words of the letter stay as written.
 - If a person's file disappears, the card still lists the ID. You can remove
   that link. Reading backlinks or adding links to a missing person returns
   `NotFound`. A link cannot refer to an Identity in another project.
-- Git sync carries the links and people together. A card recovery snapshot
-  records the links, but restoring it to a new project omits links to people
-  because the snapshot contains no Identity records.
+- Git sync carries the links and people together. A [recovery snapshot](../../contract/interface/recovery/README.md#project-snapshots)
+  also includes people with no cards. Restoring gives each person a fresh ID
+  and rewrites all their roles, claims, evidence and preferred names to use
+  the restored records. Two people with the same name stay distinct.
 
 ## Working with people from a script
 
