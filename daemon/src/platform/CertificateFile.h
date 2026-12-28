@@ -22,4 +22,7 @@ std::optional<std::filesystem::path> find_certificate_file(const CertificatePlac
 // before starting threads, as it sets SSL_CERT_FILE. Windows doesn't need it.
 void use_system_certificate_file();
 
+// The file use_system_certificate_file found, or empty. Never one the person set.
+const std::filesystem::path& found_certificate_file();
+
 } // namespace holder::platform

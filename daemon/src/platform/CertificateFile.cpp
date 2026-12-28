@@ -24,6 +24,11 @@ bool has_certificates(const fs::path& directory) {
   return false;
 }
 
+fs::path& found_file() {
+  static fs::path file;
+  return file;
+}
+
 } // namespace
 
 std::optional<fs::path> find_certificate_file(const CertificatePlaces& places) {
@@ -37,6 +42,7 @@ std::optional<fs::path> find_certificate_file(const CertificatePlaces& places) {
 }
 
 void use_system_certificate_file() {
+  found_file().clear();
 #if !defined(_WIN32)
   if (std::getenv("SSL_CERT_FILE") || std::getenv("SSL_CERT_DIR")) return;
   const auto file = find_certificate_file(
@@ -49,8 +55,12 @@ void use_system_certificate_file() {
            "/etc/ssl/cert.pem", // macOS, Alpine
        }}
   );
-  if (file) setenv("SSL_CERT_FILE", file->c_str(), 1);
+  if (!file) return;
+  found_file() = *file;
+  setenv("SSL_CERT_FILE", file->c_str(), 1);
 #endif
 }
+
+const fs::path& found_certificate_file() { return found_file(); }
 
 } // namespace holder::platform

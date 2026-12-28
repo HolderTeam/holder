@@ -3,8 +3,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "http_test_helpers.h"
+#include "platform/CurlCertificates.h"
 
+#include <cstdlib>
 #include <fstream>
+#include <memory>
+#include <string>
 
 namespace fs = std::filesystem;
 using holder::platform::find_certificate_file;
@@ -46,4 +50,20 @@ TEST_CASE("Certificates are found where this device keeps them", "[platform]") {
     make_file(places.default_file);
     CHECK(find_certificate_file(places) == places.default_file);
   }
+}
+
+TEST_CASE("Certificates the person set are left alone", "[platform]") {
+  const std::string theirs = "/nonexistent/theirs.pem";
+  const holder::test::EnvGuard file("SSL_CERT_FILE", theirs);
+  holder::platform::use_system_certificate_file();
+
+  CHECK(std::getenv("SSL_CERT_FILE") == theirs);
+  CHECK(holder::platform::found_certificate_file().empty());
+
+  const std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> request(
+      curl_easy_init(),
+      curl_easy_cleanup
+  );
+  REQUIRE(request);
+  CHECK_FALSE(holder::platform::use_certificate_file(request.get()));
 }

@@ -45,6 +45,7 @@ else()
 endif()
 
 add_executable(holder_daemon_tests
+  CertificateFile_test.cpp
   ChadJeopardyIdToken_test.cpp
   ChadJeopardyOAuthClient_test.cpp
   ChadJeopardyPlanClient_test.cpp
@@ -56,7 +57,6 @@ add_executable(holder_daemon_tests
   LockFile_test.cpp
   ServerInfo_test.cpp
   Signal_test.cpp
-  CertificateFile_test.cpp
   SerialExecutor_test.cpp
   ConcurrencyProfilePolicy_test.cpp
   ExecutorGitOps_test.cpp
@@ -166,13 +166,13 @@ add_executable(holder_daemon_tests
   ../src/app/FatalError.cpp
   ${HOLDER_COMMON_DIR}/src/platform/BaseDir.cpp
   ${HOLDER_COMMON_DIR}/src/platform/Paths.cpp
+  ../src/platform/CertificateFile.cpp
   ../src/platform/DatabaseRecovery.cpp
   ../src/platform/ProjectFileRemoval.cpp
   ../src/platform/DeviceConfigStore.cpp
   ../src/platform/ServerInfo.cpp
   ../src/platform/Signal.cpp
   ../src/platform/ThreadPriority.cpp
-  ../src/platform/CertificateFile.cpp
   ../src/core/SerialExecutor.cpp
   ../src/core/ConcurrencyProfilePolicy.cpp
   ../src/ai/AiNudgeRepo.cpp
