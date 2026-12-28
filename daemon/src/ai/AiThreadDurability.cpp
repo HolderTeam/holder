@@ -1,7 +1,10 @@
 #include "ai/AiThreadDurability.h"
 
+#include "ai/AiMessagePaths.h"
+#include "ai/AiMessageRepo.h"
 #include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
+#include "ai/AiThreadStateDurability.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
@@ -16,6 +19,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace holder::ai {
 namespace {
@@ -87,22 +91,39 @@ void persist_ai_thread(
   git.commit(commit_message);
 }
 
-void remove_ai_thread_manifest(holder::platform::Db& db, const holder::model::AiThread& thread) {
+void remove_ai_thread_files(holder::platform::Db& db, const holder::model::AiThread& thread) {
   const auto project = require_project(db, thread.project_id);
   const auto root = std::filesystem::weakly_canonical(project.root_path);
   const auto mutex = holder::git::repo_mutex_for(root);
   const std::lock_guard lock(*mutex);
-  const auto rel_path = thread_manifest_relative_path(thread.thread_id);
-  holder::platform::ProjectFileRemoval removal(root, rel_path);
-  if (!removal.found()) return;
+  std::vector<std::filesystem::path> paths;
+  for (const auto& message : AiMessageRepo(db, nullptr).list_by_thread(thread.thread_id)) {
+    paths.emplace_back(holder::core::ai_message_rel_path(message.message_id));
+    paths.emplace_back(holder::core::ai_message_trash_rel_path(message.message_id));
+  }
+  paths.push_back(thread_compaction_state_rel_path(thread.thread_id));
+  // The manifest goes last, so that a deletion which stops partway leaves the thread to try again.
+  paths.push_back(thread_manifest_relative_path(thread.thread_id));
+
+  // Check every file before removing any. One at a time, as each holds its folders open.
+  std::vector<std::filesystem::path> found;
+  for (const auto& path : paths) {
+    if (holder::platform::ProjectFileRemoval(root, path).found()) found.push_back(path);
+  }
+  if (found.empty()) return;
   holder::git::GitRepo git;
   git.open_existing_without_config_changes(root);
   const auto workdir = git.working_directory();
   if (!workdir) throw std::runtime_error("AI thread deletion requires a Git working directory.");
-  removal.require_root(*workdir);
-  if (!removal.remove()) return;
-  git.remove_path(rel_path);
-  git.commit("Remove AI thread metadata");
+  for (const auto& path : found) {
+    holder::platform::ProjectFileRemoval removal(root, path);
+    if (!removal.found()) continue;
+    removal.require_root(*workdir);
+    removal.remove();
+  }
+  // Include files that an earlier attempt removed without committing.
+  git.remove_paths(paths);
+  git.commit("Remove AI thread");
 }
 
 std::size_t backfill_ai_thread_manifests(holder::platform::Db& db) {

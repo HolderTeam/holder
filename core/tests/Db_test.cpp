@@ -659,10 +659,31 @@ TEST_CASE("Database rebuild rejects unsafe inputs before replacing the database"
   );
 
   request.project_roots.clear();
-  write_file(std::filesystem::path(request.database_path.string() + ".rebuild.tmp"));
+  // Only leftover files are cleared away, not a folder with something in it.
+  write_file(std::filesystem::path(request.database_path.string() + ".rebuild.tmp") / "kept");
   REQUIRE_THROWS_WITH(
       holder::platform::rebuild_database_projection(request),
-      Catch::Matchers::ContainsSubstring("stale rebuild temporary database exists")
+      Catch::Matchers::ContainsSubstring("cannot remove a leftover rebuild file")
+  );
+}
+
+TEST_CASE("Database rebuild clears what an interrupted one left behind", "[db][rebuild]") {
+  const auto dir = make_temp_dir();
+  holder::platform::DatabaseRebuildRequest request;
+  request.database_path = dir / "holder.db";
+  request.backup_root = dir / "backups";
+  request.schema_sql = schema_sql();
+  const std::vector<std::string> suffixes{"", "-journal", "-wal", "-shm"};
+  for (const auto& suffix : suffixes)
+    write_file(std::filesystem::path(request.database_path.string() + ".rebuild.tmp" + suffix));
+
+  holder::platform::rebuild_database_projection(request);
+
+  for (const auto& suffix : suffixes)
+    CHECK_FALSE(std::filesystem::exists(request.database_path.string() + ".rebuild.tmp" + suffix));
+  CHECK(
+      holder::platform::inspect_database_health(request.database_path).health ==
+      holder::platform::DatabaseHealth::Healthy
   );
 }
 

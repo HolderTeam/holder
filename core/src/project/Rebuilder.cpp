@@ -158,14 +158,12 @@ Rebuilder::Rebuilder(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::core::Fs* fs,
-    bool tolerate_invalid_ai_messages,
-    bool require_ai_thread_manifests
+    bool tolerate_invalid_ai_messages
 )
     : db_(db),
       fts_(fts),
       fs_(&resolve_fs(fs)),
-      tolerate_invalid_ai_messages_(tolerate_invalid_ai_messages),
-      require_ai_thread_manifests_(require_ai_thread_manifests) {}
+      tolerate_invalid_ai_messages_(tolerate_invalid_ai_messages) {}
 
 Rebuilder::RebuildStats Rebuilder::rebuild_project(const holder::model::Project& project) {
   return rebuild_project(project, [] {
@@ -644,40 +642,27 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   }
 
   holder::ai::AiThreadRepo thread_repo(db_);
-  if (!durable_threads.empty()) {
-    for (const auto& [thread_id, times] : thread_times) {
-      (void)times;
-      if (durable_threads.find(thread_id) == durable_threads.end()) {
-        throw std::runtime_error(
-            "AI message refers to thread without durable manifest: " + thread_id
-        );
-      }
-    }
-    std::vector<std::string> ids;
-    ids.reserve(durable_threads.size());
-    for (const auto& [thread_id, thread] : durable_threads) {
-      (void)thread;
-      ids.push_back(thread_id);
-    }
-    std::sort(ids.begin(), ids.end());
-    for (const auto& thread_id : ids) {
-      thread_repo.create(durable_threads.at(thread_id));
-      ++stats.ai_threads;
-    }
-  } else {
-    if (require_ai_thread_manifests_ && !thread_times.empty()) {
-      throw std::runtime_error("AI messages exist without durable thread manifests");
-    }
-    for (const auto& entry : thread_times) {
-      holder::model::AiThread thread;
-      thread.thread_id = entry.first;
-      thread.project_id = project.project_id;
-      thread.title = "AI Thread " + entry.first.substr(0, 8);
-      thread.created_at = entry.second.first;
-      thread.updated_at = entry.second.second;
-      thread_repo.create(thread);
-      stats.ai_threads += 1;
-    }
+  // Messages can be left without their thread, such as when one device deletes it while another
+  // adds a reply. Give them one again: the project must still open, and the text should be seen.
+  for (const auto& [thread_id, times] : thread_times) {
+    if (durable_threads.contains(thread_id)) continue;
+    spdlog::warn("Restoring AI thread {} from its messages", thread_id);
+    holder::model::AiThread thread;
+    thread.thread_id = thread_id;
+    thread.project_id = project.project_id;
+    thread.title = "AI Thread " + thread_id.substr(0, 8);
+    thread.created_at = times.first;
+    thread.updated_at = times.second;
+    durable_threads.emplace(thread_id, std::move(thread));
+  }
+  std::vector<std::string> ids;
+  ids.reserve(durable_threads.size());
+  for (const auto& entry : durable_threads)
+    ids.push_back(entry.first);
+  std::sort(ids.begin(), ids.end());
+  for (const auto& thread_id : ids) {
+    thread_repo.create(durable_threads.at(thread_id));
+    ++stats.ai_threads;
   }
 
   static constexpr const char* SQL_INSERT_MESSAGE =

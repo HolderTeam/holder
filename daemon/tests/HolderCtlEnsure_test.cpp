@@ -417,6 +417,46 @@ TEST_CASE("ensure waits for another daemon that has the data", "[ensure][process
   }
 }
 
+TEST_CASE("ensure keeps its time limit when the daemon is frozen", "[ensure][process]") {
+  IsolatedHome home;
+  const auto first = home.run(home.daemon_arguments());
+  REQUIRE(first.exit_code == 0);
+  const auto pid = first.json["daemon"]["pid"].get<long long>();
+  home.track(pid);
+  // It still accepts connections, but never answers.
+  REQUIRE(::kill(static_cast<pid_t>(pid), SIGSTOP) == 0);
+
+  const auto started = std::chrono::steady_clock::now();
+  const auto run = home.run(home.daemon_arguments() + " --timeout 2");
+  const auto elapsed = std::chrono::steady_clock::now() - started;
+  ::kill(static_cast<pid_t>(pid), SIGCONT);
+  CHECK(run.exit_code == holder::cli::kEnsureExitTimeout);
+  CHECK(
+      run.json["error"]["message"].get<std::string>().find("did not answer") != std::string::npos
+  );
+  CHECK(elapsed < std::chrono::seconds(15));
+
+  // Once it carries on, it is used again.
+  const auto again = home.run(home.daemon_arguments());
+  CHECK(again.exit_code == 0);
+  CHECK(again.json["daemon"]["pid"].get<long long>() == pid);
+}
+
+TEST_CASE(
+    "ensure starts a daemon after one was killed building its database",
+    "[ensure][process]"
+) {
+  IsolatedHome home;
+  const auto server = home.info_path().parent_path();
+  std::filesystem::create_directories(server);
+  std::ofstream(server / "holder.db.rebuild.tmp") << "half a database";
+  std::ofstream(server / "holder.db.rebuild.tmp-journal") << "its journal";
+  const auto run = home.run(home.daemon_arguments());
+  if (run.json.contains("spawned_pid")) home.track(run.json["spawned_pid"].get<long long>());
+  CHECK(run.exit_code == 0);
+  CHECK_FALSE(std::filesystem::exists(server / "holder.db.rebuild.tmp"));
+}
+
 TEST_CASE("ensure times out on a daemon that never becomes healthy", "[ensure][process]") {
   IsolatedHome home;
   // A long sleep stands in for a daemon that starts but never serves.

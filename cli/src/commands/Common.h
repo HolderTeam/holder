@@ -66,12 +66,19 @@ std::string json_string(
 );
 int json_int(const nlohmann::json& json, const char* key, int fallback = 0);
 DaemonConnection read_secure_daemon_connection(const holder::core::Paths& paths);
+// The time limit covers only connecting, since some requests rightly take long to answer.
 HttpJsonResponse http_json_request(
     const DaemonConnection& connection,
     boost::beast::http::verb method,
     const std::string& target,
     std::chrono::seconds timeout,
     const std::optional<nlohmann::json>& body = std::nullopt
+);
+// Asks for /health. The time limit covers the answer too, as a frozen daemon still accepts
+// connections.
+HttpJsonResponse http_health_request(
+    const DaemonConnection& connection,
+    std::chrono::milliseconds timeout
 );
 
 } // namespace holder::cli

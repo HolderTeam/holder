@@ -8,6 +8,7 @@
 #include "ai/AiMessageFrontMatter.h"
 #include "ai/AiMessagePaths.h"
 #include "ai/AiThreadManifest.h"
+#include "ai/AiThreadRepo.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
 #include "card/CardRepo.h"
@@ -209,9 +210,8 @@ TEST_CASE("Rebuilder validates durable AI thread manifests", "[startup][recovery
   thread.created_at = 1;
   thread.updated_at = 2;
 
-  const auto rebuild = [&](bool require_manifests = false) {
-    return holder::store::Rebuilder(db, nullptr, nullptr, false, require_manifests)
-        .rebuild_project(project);
+  const auto rebuild = [&] {
+    return holder::store::Rebuilder(db, nullptr).rebuild_project(project);
   };
 
   SECTION("malformed manifest") {
@@ -255,26 +255,24 @@ TEST_CASE("Rebuilder validates durable AI thread manifests", "[startup][recovery
   const auto message_text =
       holder::core::render_ai_message_front_matter(message, project.project_id, {}) + "Hello\n";
 
-  SECTION("message refers to a thread without a matching durable manifest") {
-    write_startup_file(
-        root / holder::ai::ai_thread_manifest_rel_path(thread.thread_id),
-        holder::ai::render_ai_thread_manifest(project, thread)
-    );
+  SECTION("messages without their thread get one again") {
+    std::size_t others = 0;
+    SECTION("beside another thread") {
+      write_startup_file(
+          root / holder::ai::ai_thread_manifest_rel_path(thread.thread_id),
+          holder::ai::render_ai_thread_manifest(project, thread)
+      );
+      others = 1;
+    }
+    SECTION("with no other thread") {}
     write_startup_file(root / holder::core::ai_message_rel_path(message.message_id), message_text);
-    REQUIRE_THROWS_WITH(
-        rebuild(),
-        Catch::Matchers::ContainsSubstring(
-            "AI message refers to thread without durable manifest: thread-"
-        )
-    );
-  }
-
-  SECTION("strict rebuilding requires thread manifests") {
-    write_startup_file(root / holder::core::ai_message_rel_path(message.message_id), message_text);
-    REQUIRE_THROWS_WITH(
-        rebuild(true),
-        Catch::Matchers::ContainsSubstring("AI messages exist without durable thread manifests")
-    );
+    const auto stats = rebuild();
+    CHECK(stats.ai_threads == others + 1);
+    CHECK(stats.ai_messages == 1);
+    const auto restored = holder::ai::AiThreadRepo(db).get("thread-5678");
+    REQUIRE(restored.has_value());
+    CHECK(restored->title == "AI Thread thread-5");
+    CHECK(restored->created_at == 3);
   }
 }
 

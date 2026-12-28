@@ -145,6 +145,10 @@ bool persist_thread_compaction_state(
   return true;
 }
 
+std::filesystem::path thread_compaction_state_rel_path(const std::string& thread_id) {
+  return relative_path(thread_id);
+}
+
 std::size_t backfill_thread_compaction_states(holder::platform::Db& db) {
   sqlite3_stmt* stmt = nullptr;
   static constexpr const char* SQL =
@@ -203,8 +207,13 @@ std::size_t restore_thread_compaction_states(holder::platform::Db& db) {
         throw std::runtime_error("AI thread state path does not match thread_id");
       }
       const auto thread = holder::ai::AiThreadRepo(db).get(state.thread_id);
-      if (!thread.has_value() || thread->project_id != project.project_id) {
-        throw std::runtime_error("AI thread state references an unknown thread");
+      // Older versions left this file behind when the thread was deleted.
+      if (!thread.has_value()) {
+        spdlog::warn("Skipping the saved state of missing AI thread {}", state.thread_id);
+        continue;
+      }
+      if (thread->project_id != project.project_id) {
+        throw std::runtime_error("AI thread state belongs to a thread in another project");
       }
       upsert_projection(db, state);
       ++count;

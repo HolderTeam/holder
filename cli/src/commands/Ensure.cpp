@@ -66,7 +66,7 @@ struct Probe {
   int idle_exit_seconds = 0; // 0: not started with --idle-exit
 };
 
-Probe probe_daemon(const holder::core::Paths& paths) {
+Probe probe_daemon(const holder::core::Paths& paths, std::chrono::milliseconds limit) {
   Probe probe;
   std::error_code exists_error;
   if (!std::filesystem::exists(paths.info_path(), exists_error)) {
@@ -85,12 +85,7 @@ Probe probe_daemon(const holder::core::Paths& paths) {
       probe.detail = "process " + std::to_string(probe.pid) + " is not running";
       return probe;
     }
-    const auto response = http_json_request(
-        connection,
-        boost::beast::http::verb::get,
-        "/health",
-        std::chrono::seconds(2)
-    );
+    const auto response = http_health_request(connection, limit);
     if (response.status != boost::beast::http::status::ok) {
       probe.detail = "HTTP " + std::to_string(static_cast<unsigned>(response.status));
       return probe;
@@ -458,7 +453,17 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
     return result;
   };
 
-  auto probe = probe_daemon(paths);
+  const auto deadline = started_at + options.timeout;
+  // A busy daemon can take a while to answer, but a frozen one must not outlast the caller's limit
+  // by much.
+  const auto probe_limit = [&]() {
+    return std::clamp(
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now()),
+        std::chrono::milliseconds(1000),
+        std::chrono::milliseconds(5000)
+    );
+  };
+  auto probe = probe_daemon(paths, probe_limit());
   if (probe.healthy) return accept(probe, "running", "existing");
 
   if (!options.allow_start) {
@@ -531,12 +536,11 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
 #endif
   }
 
-  const auto deadline = started_at + options.timeout;
 #if defined(__linux__)
   auto last_service_check = Clock::now();
 #endif
   for (;;) {
-    probe = probe_daemon(paths);
+    probe = probe_daemon(paths, probe_limit());
     if (probe.healthy) {
       return result.spawned_pid == 0 && spawn ? accept(probe, "running", "existing")
                                               : accept(probe, "started", mode_name);
@@ -545,7 +549,7 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
     int exit_status = 0;
     if (child && child->has_exited(&exit_status)) {
       // Another client may have started the daemon first, so ours stopped on the lock.
-      probe = probe_daemon(paths);
+      probe = probe_daemon(paths, probe_limit());
       if (probe.healthy) return accept(probe, "running", "existing");
       if (exit_status == kDaemonExitAlreadyRunning) {
         // The other daemon may be slow to start, or may be stopping. Wait for it, and take its

@@ -55,7 +55,7 @@ holder::model::Project import_project_into_empty_database(
     throw std::invalid_argument("project import requires an empty project database");
   }
   projects.create(project);
-  holder::store::Rebuilder(db, &fts, nullptr, false, true).rebuild_project_in_transaction(project);
+  holder::store::Rebuilder(db, &fts, nullptr, false).rebuild_project_in_transaction(project);
   tx.commit();
   holder::card::CardMutation::finish_recovery(fs, root);
   return project;
