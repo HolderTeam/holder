@@ -28,6 +28,19 @@ internal class FakeMissingProjectsApi : MainControllerFakeApi, HolderLinux.IMiss
         }
     }
 
+    public string? home = null;
+    public bool own_home_was_used = false;
+    public Gee.ArrayList<string> removed = new Gee.ArrayList<string>();
+
+    public async void use_project_as_home(string project_id) throws Error {
+        if (own_home_was_used) throw new HolderLinux.ApiError.CONFLICT("used");
+        home = project_id;
+    }
+
+    public async void remove_project_from_device(string project_id) throws Error {
+        removed.add(project_id);
+    }
+
     public override async HolderLinux.GitSyncResult sync_project_git(string project_id,
                                                                     string branch = "") throws Error {
         var result = yield base.sync_project_git(project_id, branch);

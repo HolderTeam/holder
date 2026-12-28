@@ -46,6 +46,7 @@ fun SettingsScreen(
     onDevelopersClick: () -> Unit,
     onAboutClick: () -> Unit,
     onRecoverProjectClick: () -> Unit,
+    onUseMyHomeClick: () -> Unit,
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     if (showMissing) MissingProjects(onChanged = {}, onDismiss = { showMissing = false })
@@ -69,6 +70,7 @@ fun SettingsScreen(
             SettingsIndexRow("Sync", "Background git sync, GitHub", onSyncClick)
             SettingsIndexRow("Storage", "Google Drive, S3-compatible storage", onStorageClick)
             SettingsIndexRow("Import Project", "Import an existing project", onRecoverProjectClick)
+            SettingsIndexRow("I Already Use Holder", "Import my existing data", onUseMyHomeClick)
             SettingsIndexRow("Projects Not on This Device", "See why, or bring one back") { showMissing = true }
             SettingsIndexRow("Privacy", "Text and language features", onPrivacyClick)
             SettingsIndexRow("Languages", "Translation", onLanguagesClick)

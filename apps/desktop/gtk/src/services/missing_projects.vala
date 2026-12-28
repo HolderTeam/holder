@@ -25,6 +25,31 @@ public class MissingProject : Object {
 public interface IMissingProjectsApi : Object {
     public abstract async Gee.ArrayList<MissingProject> list_missing_projects() throws Error;
     public abstract async void open_missing_project(string project_id) throws Error;
+    // Makes the Home its person already has this device's Home too. ApiError.CONFLICT when this
+    // device's own holds something of theirs.
+    public abstract async void use_project_as_home(string project_id) throws Error;
+    public abstract async void remove_project_from_device(string project_id) throws Error;
+}
+
+// "I already use Holder": bringing the Home a person already has to a new device.
+public class UseMyHomeText : Object {
+    public const string TITLE = "Import My Existing Data";
+    public const string HELP =
+        "On your other device, make sure Home syncs. Then open Home's Recovery Key in the toolbox, choose a password " +
+        "and save the file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
+        "device's Home.";
+    public const string DONE = "Your Home is here. Your other projects are on their way.";
+    public const string ALREADY_USED =
+        "You've already written something in this device's own Home. Holder can't merge two Homes yet, so nothing was " +
+        "changed.";
+
+    // Beside the projects it is offered only while nothing was made here. The menu always has it.
+    // One card is the welcome card; none may only mean they haven't loaded yet.
+    public static bool offered(ListModel projects, uint home_cards) {
+        if (projects.get_n_items() != 1 || home_cards != 1) return false;
+        var only = projects.get_item(0) as Project;
+        return only != null && ((!) only).is_home && ((!) only).is_only_here;
+    }
 }
 
 }

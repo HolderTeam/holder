@@ -295,6 +295,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool include_home_project = false;
     public bool hold_list_threads = false;
     public SourceFunc? release_list_threads = null;
+    public bool import_project_created = false;
     public bool list_projects_empty_first = false;
     public bool fail_list_projects = false;
     public bool fail_list_projects_once = false;
@@ -522,7 +523,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_import_pin = pin;
         return new HolderLinux.RecoveryTokenImportResult(
             "p1",
-            false,
+            import_project_created,
             false,
             false,
             "",

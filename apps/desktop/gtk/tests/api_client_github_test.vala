@@ -62,6 +62,24 @@ private void test_missing_projects() {
     });
     wait_until(ref done);
     f.sent("POST", "/missing-projects/p%201/open");
+
+    done = false;
+    f.answer("{}");
+    f.client.use_project_as_home.begin("p 1", (o, r) => {
+        try { f.client.use_project_as_home.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/projects/p%201/use-as-home");
+
+    done = false;
+    f.answer("{}");
+    f.client.remove_project_from_device.begin("p 1", (o, r) => {
+        try { f.client.remove_project_from_device.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("DELETE", "/projects/p%201");
 }
 
 private void test_account_and_sign_in() {
