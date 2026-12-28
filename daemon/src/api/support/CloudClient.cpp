@@ -1,6 +1,7 @@
 #include "api/support/CloudClient.h"
 
 #include "ai/LookupBatch.h"
+#include "platform/TrustedCertificates.h"
 
 #include <boost/asio.hpp>
 #include <boost/asio/ssl.hpp>
@@ -99,7 +100,7 @@ bool https_post_json(
 
     boost::asio::io_context ioc;
     ssl::context ctx(ssl::context::tls_client);
-    ctx.set_default_verify_paths();
+    holder::platform::trust_system_certificates(ctx);
 
     tcp::resolver resolver(ioc);
     auto endpoints = resolver.resolve(parsed.host, parsed.port);

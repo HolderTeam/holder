@@ -1,4 +1,5 @@
 #include "storage/google/GoogleOAuth.h"
+#include "platform/TrustedCertificates.h"
 #include "storage/StallLimitedStream.h"
 #include "storage/google/GoogleNetwork.h"
 
@@ -46,7 +47,7 @@ void https_post_form(
   try {
     boost::asio::io_context ioc;
     ssl::context ctx(ssl::context::tls_client);
-    ctx.set_default_verify_paths();
+    holder::platform::trust_system_certificates(ctx);
 
     tcp::resolver resolver(ioc);
     const auto endpoints = resolve_google_endpoint(resolver, host);
