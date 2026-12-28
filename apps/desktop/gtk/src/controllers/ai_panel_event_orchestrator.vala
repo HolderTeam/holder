@@ -37,6 +37,10 @@ internal class AiPanelEventOrchestrator : Object {
             ai_run_controller.on_send_clicked(ai_panel.get_prompt_text(),
                 ai_panel.get_selected_runner_id(), ai_panel.get_selected_model_name(), true);
         });
+        ai_panel.edit_requested.connect(() => {
+            ai_run_controller.on_send_clicked(ai_panel.get_prompt_text(),
+                ai_panel.get_selected_runner_id(), ai_panel.get_selected_model_name(), false, true);
+        });
         ai_panel.card_decision_requested.connect((proposal, undo) => {
             ai_run_controller.decide_cards.begin(proposal, undo);
         });

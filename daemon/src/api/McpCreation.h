@@ -16,7 +16,7 @@ namespace holder::api::mcp {
 // Only receipts and request digests are persisted. Full MCP results are cached in memory.
 class Creation {
  public:
-  enum class Mode { Reserve, ExistingOnly };
+  enum class Mode { Reserve, ExistingOnly, Lookup };
   Creation(
       const std::filesystem::path& ledger,
       std::string_view agent,
@@ -30,6 +30,8 @@ class Creation {
   const std::optional<nlohmann::json>& previous() const { return previous_; }
   // A multi-card approval keeps its progress on disk only. Never cache its drafts.
   void checkpoint(const nlohmann::json& receipt);
+  // Only when Core has confirmed that no mutation took place.
+  void release_unused();
   void complete(
       const nlohmann::json& result,
       std::span<const std::string_view> receipt_fields,

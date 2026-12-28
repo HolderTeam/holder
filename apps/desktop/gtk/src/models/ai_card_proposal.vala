@@ -24,7 +24,35 @@ internal class AiDraftCard : Object {
     }
 }
 
+// Copy the saved text before starting the run. The live editor can change
+// while the assistant is working. Only a fresh review can change the base.
+internal class AiCardEdit : Object {
+    public string card_id { get; private set; }
+    public string project_id { get; private set; }
+    public string source_revision { get; private set; }
+    public string base_revision { get; private set; }
+    public string title { get; private set; }
+    public string before { get; private set; }
+
+    public AiCardEdit(CardDetail card) {
+        card_id = card.card_id;
+        project_id = card.project_id;
+        source_revision = base_revision = card.revision;
+        title = card.title;
+        before = card.content;
+    }
+
+    public bool refresh(CardDetail card) {
+        if (card.project_id != project_id || card.card_id != card_id || card.revision == "") return false;
+        base_revision = card.revision;
+        title = card.title;
+        before = card.content;
+        return true;
+    }
+}
+
 internal class AiCardProposal : Object {
+    public AiCardEdit? edit { get; private set; }
     public string run_id;
     public string project_id;
     public string project_label;
@@ -39,7 +67,9 @@ internal class AiCardProposal : Object {
     private Json.Node? selection;
     public bool frozen { get { return selection != null; } }
 
-    public AiCardProposal(string run_id, Project project, string thread_id, string assistant) {
+    public AiCardProposal(string run_id, Project project, string thread_id, string assistant,
+                          AiCardEdit? edit = null) {
+        this.edit = edit;
         this.run_id = run_id;
         project_id = project.project_id;
         project_label = project.label;
@@ -49,6 +79,13 @@ internal class AiCardProposal : Object {
 
     // A level-two Markdown heading separates drafts. Keep code examples intact.
     public bool read_reply(string text) {
+        if (edit != null) {
+            if (text.strip() == "") return false;
+            var draft = new AiDraftCard(edit.title, text);
+            draft.card_id = edit.card_id;
+            cards.add(draft);
+            return true;
+        }
         string? title = null;
         string fence = "";
         var body = new StringBuilder();
@@ -73,6 +110,12 @@ internal class AiCardProposal : Object {
     }
 
     public int selected_count() {
+        if (edit != null) {
+            var card = cards[0];
+            return card.status != "missing" && card.status != "uncertain"
+                && card.content.strip() != "" && card.content.length <= 32768
+                && edit.before.length <= 32768 && card.content != edit.before ? 1 : 0;
+        }
         int count = 0;
         foreach (var card in cards) {
             if (!card.included) continue;
@@ -108,16 +151,64 @@ internal class AiCardProposal : Object {
         request.set_member_name("thread_id");
         request.add_string_value(thread_id);
         request.set_member_name("action");
-        request.add_string_value(undo ? "undo" : "create");
-        request.set_member_name("cards");
-        request.add_value(((!) selection).copy());
+        request.add_string_value(undo ? "undo" : edit != null ? "apply" : "create");
+        if (edit == null) {
+            request.set_member_name("cards");
+            request.add_value(((!) selection).copy());
+        } else {
+            request.set_member_name("card_id");
+            request.add_string_value(edit.card_id);
+            request.set_member_name("source_revision");
+            request.add_string_value(edit.source_revision);
+            request.set_member_name("base_revision");
+            request.add_string_value(edit.base_revision);
+            request.set_member_name("before");
+            request.add_string_value(edit.before);
+            request.set_member_name("after");
+            request.add_string_value(((!) selection).get_array().get_object_element(0).get_string_member("content"));
+        }
         request.end_object();
         return Json.to_string(request.get_root(), false);
+    }
+
+    // A stale POST never wrote anything. Preserve the person's proposed
+    // replacement, show the new base and wait for an explicit second click.
+    public void refresh_comparison(CardDetail latest) throws Error {
+        if (edit == null || cards[0].status != "stale" || !edit.refresh(latest))
+            throw new IOError.INVALID_DATA("The original card is unavailable.");
+        cards[0].title = edit.title;
+        cards[0].status = "";
+        selection = null;
+        problem = "The card changed. Review the latest text and your proposal again before applying.";
+    }
+
+    private void receive_edit(Json.Object row, bool undo) throws Error {
+        var status = row.get_string_member_with_default("status", "");
+        if (row.get_string_member_with_default("card_id", "") != cards[0].card_id
+            || !(status in new string[]{"updated", "stale", "locked", "missing", "changed", "undone", "uncertain"}))
+            throw new IOError.INVALID_DATA("Unexpected edit result.");
+        cards[0].status = status;
+        switch (status) {
+            case "updated": applied = true; break;
+            case "stale": problem = "The card changed. Reload the comparison before applying."; break;
+            case "locked": problem = "The project is busy. Retry when it is free."; break;
+            case "missing": problem = "This card is unavailable. Your proposed text is still here."; break;
+            case "uncertain": problem = "Could not confirm the edit. Check the card and its history."; break;
+            case "changed": problem = "Kept a later change. The edit was not undone."; break;
+            case "undone": applied = true; break;
+        }
+        undone = status == "undone" || status == "changed" || (undo && status == "missing");
     }
 
     public void receive(Json.Array results, bool undo) throws Error {
         if (selection == null || results.get_length() != ((!) selection).get_array().get_length())
             throw new IOError.INVALID_DATA("Unexpected number of card results.");
+        if (edit != null) {
+            if (results.get_element(0).get_node_type() != Json.NodeType.OBJECT)
+                throw new IOError.INVALID_DATA("Invalid edit result.");
+            receive_edit(results.get_object_element(0), undo);
+            return;
+        }
         foreach (var result in results.get_elements()) {
             if (result.get_node_type() != Json.NodeType.OBJECT)
                 throw new IOError.INVALID_DATA("Invalid card result.");

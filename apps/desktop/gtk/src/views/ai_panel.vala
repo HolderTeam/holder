@@ -18,6 +18,7 @@ public class AiPanel : Object {
     private Gtk.Box ai_nudges_box;
     private Gtk.Button send_btn;
     private Gtk.Button draft_btn;
+    private Gtk.Button edit_btn;
     private Gtk.ToggleButton review_btn;
     private Gtk.Stack transcript_stack;
     private AiCardReview? review;
@@ -50,6 +51,7 @@ public class AiPanel : Object {
 
     public signal void send_requested();
     internal signal void draft_requested();
+    internal signal void edit_requested();
     internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
     internal signal void drafts_dismissed(AiCardProposal proposal);
     internal signal void card_requested(string reference);
@@ -254,7 +256,8 @@ public class AiPanel : Object {
         transcript_stack.visible_child_name = reviewing ? "review" : "conversation";
         if (proposal == null) return;
         review_btn.label = reviewing ? "Back to conversation"
-            : proposal.applied ? "View card results" : "Review drafts (%d)".printf(proposal.cards.size);
+            : proposal.applied ? "View card results" : proposal.edit != null ? "Review edit"
+            : "Review drafts (%d)".printf(proposal.cards.size);
     }
 
     public void set_send_enabled(bool enabled) {
@@ -390,7 +393,6 @@ public class AiPanel : Object {
         cloud_notice.add_css_class("dim-label");
         assistant.append(cloud_notice);
 
-        var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         send_btn = new Gtk.Button.with_label("Send");
         send_btn.clicked.connect(() => {
             if (!run_target_ready()) return;
@@ -408,10 +410,13 @@ public class AiPanel : Object {
             if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
             draft_requested();
         });
-        actions.append(send_btn);
-        actions.append(draft_btn);
-        actions.append(new_thread_btn);
-        assistant.append(actions);
+        edit_btn = new Gtk.Button.with_label("Suggest edit");
+        edit_btn.clicked.connect(() => {
+            if (!run_target_ready() || proposal != null || access_project == null) return;
+            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
+            edit_requested();
+        });
+        assistant.append(NarrowLayout.wrapping_row({ send_btn, draft_btn, edit_btn, new_thread_btn }));
 
         stack.add_titled(assistant, "assistant", "Assistant");
         stack.add_titled(ai_config_panel.widget, "config", "Config");
@@ -464,11 +469,17 @@ public class AiPanel : Object {
                 : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
                    + "The assistant may search this project and send relevant card contents to the provider. "
                    + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
+                   + "Suggest edit sends the open card’s saved title and body to this provider. "
                    + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
         }
         var ready = run_target_ready();
         draft_btn.visible = api_client is IAiCardDecisionApi && access_project != null && proposal == null;
         draft_btn.sensitive = render_state.send_enabled && ready;
+        edit_btn.visible = draft_btn.visible;
+        edit_btn.sensitive = draft_btn.sensitive;
+        edit_btn.tooltip_text = ready
+            ? "Send this card’s saved text to the assistant for review. Leave the prompt empty for a clarity edit."
+            : unavailable_reason();
         draft_btn.tooltip_text = ready
             ? "Send your request and up to eight recent messages to this assistant. With an empty prompt, draft three cards."
             : unavailable_reason();

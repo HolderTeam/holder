@@ -14,8 +14,9 @@ class AiCardOutcome:
     """One result in the order of the approved selection.
 
     Attributes:
-        card_id (str): The created card ID, empty if creation could not be confirmed.
-        status (str): created, undone, changed, missing, uncertain or not_created.
+        card_id (str): The target or created card ID, empty if creation could not be confirmed.
+        status (str): created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked
+            or not_created.
     """
 
     card_id: str

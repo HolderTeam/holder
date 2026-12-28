@@ -379,7 +379,7 @@ get_ai_runners get_ai_runner post_ai_runners patch_ai_runners_runner_id delete_a
 post_ai_runners_runner_id_retry get_ai_capabilities get_ai_status
 """,
     "Exercise seeded runs and verify project/thread scope and persisted results.": """
-get_ai_runs get_ai_run decide_ai_cards
+get_ai_runs get_ai_run decide_ai_cards decide_ai_edit
 """,
     "Exercise a running pull job through SSE, including terminal delivery and resume.": """
 get_ai_runner_pull_job_id_events

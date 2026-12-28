@@ -297,7 +297,8 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                     HolderLinux.AiRunEventHandler on_event,
                                     string? runner_id = null,
                                     string? model = null,
-                                    bool draft_cards = false) throws Error {
+                                    bool draft_cards = false,
+                                    string? edit_revision = null) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async string create_card(string project_id,
