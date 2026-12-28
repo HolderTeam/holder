@@ -61,7 +61,9 @@ internal class MissingProjectsDialog : Adw.Dialog {
 
     public MissingProjectsDialog(IHolderApi api, IMissingProjectsApi missing_api,
                                  uint retry_ms = SharedProjectSync.RETRY_MS) {
-        Object(title: "Projects Not on This Device", content_width: 520);
+        Object(title: "Projects Not on This Device", content_width: 520,
+               // It keeps the height it opens with, before the list has loaded.
+               content_height: 360);
         this.api = api;
         this.missing_api = missing_api;
         this.retry_ms = retry_ms;
@@ -74,9 +76,7 @@ internal class MissingProjectsDialog : Adw.Dialog {
         body.append(status);
         body.append(content);
         var scroll = new Gtk.ScrolledWindow() {
-            hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true,
-            // The dialog keeps the height it opens with, before the list has loaded.
-            min_content_height = 260, max_content_height = 480
+            hscrollbar_policy = Gtk.PolicyType.NEVER, vexpand = true
         };
         scroll.set_child(body);
         var view = new Adw.ToolbarView();
