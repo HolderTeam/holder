@@ -12,7 +12,6 @@
 #include "git/GitOps.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
-#include "privacy/PlatformKeyring.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
@@ -205,13 +204,7 @@ TEST_CASE("A phone finds the folder a project had", "[contract][projects][projec
   contract::delete_project(*context, garden.project_id);
 
   // Its key may have gone since; Home has it.
-  if (!synced)
-    holder::privacy::platform_keyring_remove_secret(
-        {holder::privacy::PlatformKeyringSecretKind::ProjectKey,
-         "org.holder.ProjectKey",
-         *garden.project_key_id,
-         garden.project_id}
-    );
+  if (!synced) REQUIRE(fs::remove(dir / "keys" / (*garden.project_key_id + ".key")));
   const auto missing = contract::list_missing_projects(*context);
   REQUIRE(missing.size() == 1);
   CHECK(missing[0].reason == Reason::RemovedHere);
