@@ -33,12 +33,24 @@ storage bindings, credentials, private Home mappings, device preferences,
 Git history, trashed cards or AI conversations.
 
 Restore accepts records in any order. It rejects unknown or mixed versions,
-mixed projects, duplicate records and missing required references. Include
-every object referenced by a claim, including its source when present. A
-missing target is reported by type and ID, even if the original project still
-has that ID. Failed restores leave no new project. As in version 1, an absent
-card parent makes a root and explicit links to cards in other projects stay
-external.
+mixed projects, duplicate records and malformed references. A placement
+still needs its storage location when restoring without bundled files.
+Failed restores leave no new project. As in version 1, an absent card parent
+makes a root and explicit links to cards in other projects stay external.
+
+Claims and links to people can outlive their targets. For example, a letter
+in Trash is absent from the snapshot even if two claims still cite it.
+Restore assigns one fresh ID to that missing letter and uses it for both
+citations. It creates no placeholder card and never looks up the original
+ID on the device. The same rule applies to absent resources, people and
+claims, including withdrawn assertions and missing preferred names. When a
+preferred name or correction refers to a claim that is present, the claim
+must still concern the right subject and property.
+
+Android's rolling backup saves the complete records that fit its 20 MiB
+compressed budget. A project can end partway through its records. References
+to omitted targets stay unresolved in the copy. Earlier projects remain
+readable, and the previous backup stays in place if no record fits.
 
 People, claims, cards and resources receive new IDs. A letter can name the
 same person as both author and recipient. Both links then lead to one person

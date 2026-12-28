@@ -610,13 +610,17 @@ def test_daemon_recovery_snapshot_download(daemon):
     assert too_large.value.code == "snapshot_too_large"
 
 
-def test_recovery_copies_people_and_evidence_to_the_private_project(daemon, tmp_path):
+@pytest.mark.parametrize("trashed_source", [False, True], ids=["live", "trashed"])
+def test_recovery_copies_people_and_evidence_to_the_private_project(
+    daemon, tmp_path, trashed_source
+):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")
 
     url, token, raw, _ = daemon
     source = create_project(raw, "Correspondence")
     card = create_card(raw, source, 1)
+    evidence = create_card(raw, source, 2) if trashed_source else card
 
     def post(path, data=None):
         result = raw.post(f"/projects/{source}/{path}", json=data)
@@ -639,7 +643,7 @@ def test_recovery_copies_people_and_evidence_to_the_private_project(daemon, tmp_
             "subject": {"object_type": "identity", "object_id": author},
             "property": "known_as",
             "value": {"kind": "text", "text": "Alice"},
-            "source": {"object_type": "card", "object_id": card},
+            "source": {"object_type": "card", "object_id": evidence},
         },
     )
     archive = tmp_path / "correspondence.zip"
@@ -647,6 +651,8 @@ def test_recovery_copies_people_and_evidence_to_the_private_project(daemon, tmp_
         Holder(url=url, token=token) as session,
         open_workspace(tmp_path / "private") as workspace,
     ):
+        if trashed_source:
+            session.card_operations.trash_card(source, evidence)
         snapshot = session.download_recovery_snapshot(source)
         rows = [json.loads(line) for line in snapshot.splitlines()]
         assert len(rows) == 4 and all(row["version"] == 2 for row in rows)
@@ -674,7 +680,11 @@ def test_recovery_copies_people_and_evidence_to_the_private_project(daemon, tmp_
             assert claim["project_id"] == copy.id
             (letter,) = workspace.card_operations.list_cards(copy.id)["items"]
             new_card = letter["card_id"]
-            assert new_card != card and claim["source"]["object_id"] == new_card
+            assert new_card != card
+            if trashed_source:
+                assert claim["source"]["object_id"] not in {evidence, card, new_card}
+            else:
+                assert claim["source"]["object_id"] == new_card
             (link,) = workspace.card_operations.list_card_links(copy.id, new_card)
             assert link["target_type"] == "identity" and link["kind"] == "authored_by"
             assert link["target_id"] == claim["subject"]["object_id"] in ids

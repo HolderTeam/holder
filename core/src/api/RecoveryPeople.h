@@ -18,23 +18,15 @@ class RecoveryPeople {
   using Ids = std::map<std::string, std::string>;
   void add(model::Identity person);
   void add(model::Claim claim);
-  void require_person(const std::string& id);
-  void validate(
-      const std::set<std::string>& cards,
-      const std::map<std::string, std::size_t>& resources
-  ) const;
+  void note_person_link(const std::string& id);
+  void prepare();
   const Ids& identity_ids() const { return identity_ids_; }
-  void restore(
-      holder_context& context,
-      const std::string& project_id,
-      const Ids& cards,
-      const Ids& resources
-  );
+  void restore(holder_context& context, const std::string& project_id, Ids cards, Ids resources);
 
  private:
   Ids identity_ids_;
   Ids claim_ids_;
-  std::set<std::string> required_people_;
+  std::set<std::string> linked_people_;
   std::vector<model::Identity> people_;
   std::vector<model::Claim> claims_;
 };

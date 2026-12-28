@@ -43,8 +43,9 @@ from the same Holder session or a project ID to look up in that session.
 The copy includes live cards, hierarchy, milestones, links, people and claims.
 People with no cards are included. Links, names, corrections and evidence
 refer to the new IDs in the copy. If two claims cite one resource, the copy
-declares that resource once. Asset bytes stay in their original storage
-locations. The new project is stored without encryption.
+declares that resource once. If a source was deleted, its citations share a
+fresh ID in the copy and the source stays unavailable. Asset bytes stay in
+their original storage locations. The new project is stored without encryption.
 
 Allow room for a temporary copy where Holder and the script run. Temporary
 files contain readable cards, names and claims, including those from encrypted projects.

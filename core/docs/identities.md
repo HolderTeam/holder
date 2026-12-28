@@ -141,7 +141,10 @@ name. The words of the letter stay as written.
 - Git sync carries the links and people together. A [recovery snapshot](../../contract/interface/recovery/README.md#project-snapshots)
   also includes people with no cards. Restoring gives each person a fresh ID
   and rewrites all their roles, claims, evidence and preferred names to use
-  the restored records. Two people with the same name stay distinct.
+  the restored records. Two people with the same name stay distinct. If a
+  person's file has disappeared, their links and claims share a fresh,
+  unresolved ID in the copy. The same rule keeps historical citations to
+  unavailable cards, resources and claims together.
 
 ## Working with people from a script
 

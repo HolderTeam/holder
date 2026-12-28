@@ -828,7 +828,7 @@ Project restore(
         throw InvalidArgument("a recovery snapshot holds a card twice: " + card.card_id);
       for (const auto& link : card.links)
         if (link.target_type == RecoverySnapshotLinkTargetType::Identity)
-          people.require_person(link.target_id);
+          people.note_person_link(link.target_id);
       card_records.push_back(index);
       cards.push_back({std::move(card.card_id), std::move(card.parent_card_id), card.sort_key});
       declarations = {std::move(card.resources), std::move(card.locations)};
@@ -874,7 +874,7 @@ Project restore(
           "a resource's placement names a storage location the snapshot does not hold: " + id
       );
   }
-  people.validate(card_ids, resources);
+  people.prepare();
   card_ids.clear();
   required_locations.clear();
   const auto read_row = [&](std::size_t index) {
@@ -984,7 +984,7 @@ Project restore(
       }
     }
     holder::card::BatchCardInput item;
-    const auto restored_cards = card_store(context).create_batch(
+    auto restored_cards = card_store(context).create_batch(
         created.project_id,
         cards,
         [&](std::size_t index) -> const holder::card::BatchCardInput& {
@@ -998,7 +998,7 @@ Project restore(
         resource_ids,
         people.identity_ids()
     );
-    people.restore(context, created.project_id, restored_cards, resource_ids);
+    people.restore(context, created.project_id, std::move(restored_cards), std::move(resource_ids));
   } catch (...) {
     // The project was made only for this restore: leave nothing of it behind.
     try {

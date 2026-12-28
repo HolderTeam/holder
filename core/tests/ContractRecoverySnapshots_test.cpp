@@ -18,6 +18,8 @@
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
+#include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
 #include "resource/AssetEnvelope.h"
 #include "resource/LocationStore.h"
 #include "resource/ResourceRepo.h"
@@ -473,7 +475,12 @@ TEST_CASE("Restoring a letter reconnects every role to the same new person", "[r
   auto legacy = json::parse(lines.back());
   legacy["version"] = 1;
   REQUIRE_THROWS_AS(host.restore({lines.front(), legacy.dump()}), contract::InvalidArgument);
-  REQUIRE_THROWS_AS(host.restore({lines.back()}), contract::InvalidArgument);
+  auto bad = json::parse(lines.back());
+  bad["card"]["links"][0]["target_project_id"] = "another-project";
+  REQUIRE_THROWS_AS(host.restore({bad.dump()}), contract::InvalidArgument);
+  bad["card"]["links"][0].erase("target_project_id");
+  bad["card"]["links"][0]["target_id"] = "invalid-identity";
+  REQUIRE_THROWS_AS(host.restore({bad.dump()}), contract::InvalidArgument);
   REQUIRE_THROWS_AS(host.restore({lines.front(), lines.front()}), contract::InvalidArgument);
   CHECK(host.project_count() == before);
   std::reverse(lines.begin(), lines.end());
@@ -500,6 +507,166 @@ TEST_CASE("Restoring a letter reconnects every role to the same new person", "[r
       contract::get_identity(host.context, copy.project_id, person.identity_id),
       contract::NotFound
   );
+}
+
+TEST_CASE("Recovery keeps citations after trash and purge", "[recovery][people]") {
+  Host host;
+  const auto& id = host.project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto letter = host.card("Letter");
+  const auto draft = host.card("Draft");
+  const auto notes = host.card("Notes");
+  holder::model::Claim fact;
+  fact.project_id = id;
+  fact.property = "derived_from";
+  fact.subject = {"card", letter};
+  fact.source = holder::model::ClaimReference{"card", draft};
+  fact.value = holder::model::ClaimRelationship{{"card", draft}};
+  fact.recorded_at = 10;
+  records.add_claim(fact);
+  fact.subject = {"card", draft};
+  fact.source = holder::model::ClaimReference{"card", notes};
+  fact.property = "description";
+  fact.value = holder::model::ClaimText{"First draft"};
+  const auto about_draft = records.add_claim(fact);
+  bool withdrawn = false, purge = false;
+  SECTION("source and subject in Trash") {}
+  SECTION("withdrawn assertion about a card in Trash") { withdrawn = true; }
+  SECTION("permanently deleted source and subject") { purge = true; }
+  if (withdrawn) records.withdraw(id, about_draft.claim_id);
+  contract::trash_card(host.context, id, draft, contract::TrashCardChildren::Promote);
+  if (purge) {
+    contract::empty_trash(host.context, id, contract::EmptyTrashType::All);
+    REQUIRE_FALSE(holder::card::CardRepo(host.db).get(draft));
+  }
+  contract::trash_card(host.context, id, notes, contract::TrashCardChildren::Promote);
+
+  const auto copy = host.restore(host.lines(id, 1)).project_id;
+  const auto cards = host.by_title(copy);
+  REQUIRE(cards.size() == 1);
+  const auto claims = records.claims_about(copy, {"card", cards.at("Letter").card_id});
+  REQUIRE(claims.size() == 1);
+  REQUIRE(claims.front().source);
+  const auto missing = *claims.front().source;
+  CHECK(missing.object_type == "card");
+  CHECK(missing.object_id != draft);
+  CHECK_FALSE(holder::card::CardRepo(host.db).get(missing.object_id));
+  CHECK(std::get<holder::model::ClaimRelationship>(claims.front().value).target == missing);
+  const auto historical = records.claims_about(copy, missing);
+  REQUIRE(historical.size() == 1);
+  CHECK(historical.front().withdrawn == withdrawn);
+  REQUIRE(historical.front().source);
+  CHECK(historical.front().source->object_id != notes);
+  CHECK(historical.front().source->object_id != missing.object_id);
+}
+
+TEST_CASE("Recovery keeps roles after a person's file disappears", "[recovery][people]") {
+  Host host;
+  const auto& id = host.project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto person = records.create(id, 1).identity_id;
+  const auto letter = host.card("Letter");
+  host.link(letter, contract::NewLinkTargetType::Identity, person, "authored_by");
+  host.link(letter, contract::NewLinkTargetType::Identity, person, "mentions");
+  bool has_claim = false;
+  SECTION("only the card remains") {}
+  SECTION("a claim also refers to the person") {
+    holder::model::Claim fact;
+    fact.project_id = id;
+    fact.subject = {"card", letter};
+    fact.asserted_by = person;
+    fact.property = "attributed_to";
+    fact.value = holder::model::ClaimRelationship{{"identity", person}};
+    fact.recorded_at = 10;
+    records.add_claim(fact);
+    has_claim = true;
+  }
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  REQUIRE(std::filesystem::remove(
+      std::filesystem::path(project.root_path) / holder::identity::identity_rel_path(person)
+  ));
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+  REQUIRE_FALSE(records.get(id, person));
+
+  const auto copy = host.restore(host.lines(id)).project_id;
+  const auto card = host.by_title(copy).at("Letter");
+  REQUIRE(card.links.size() == 2);
+  const auto missing = card.links.front().target_id;
+  CHECK(missing != person);
+  CHECK(card.links.back().target_id == missing);
+  CHECK_FALSE(records.get(copy, missing));
+  CHECK(records.list(copy, {}, "", 10).empty());
+  if (has_claim) {
+    const auto claims = records.claims_about(copy, {"card", card.card_id});
+    REQUIRE(claims.size() == 1);
+    CHECK(claims.front().asserted_by == missing);
+    CHECK(
+        std::get<holder::model::ClaimRelationship>(claims.front().value).target.object_id == missing
+    );
+  }
+}
+
+TEST_CASE(
+    "A partial snapshot keeps a preferred name reference when its claim is absent",
+    "[recovery][people]"
+) {
+  Host host;
+  const auto& id = host.project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto person = records.create(id, 1).identity_id;
+  holder::model::Claim name;
+  name.project_id = id;
+  name.subject = {"identity", person};
+  name.property = "known_as";
+  name.value = holder::model::ClaimText{"Alex"};
+  name.recorded_at = 2;
+  const auto chosen = records.add_claim(name).claim_id;
+  records.set_preferred_name(id, person, {}, chosen);
+
+  // Android can reach its budget after writing just the first page.
+  const auto first = host.read(id, {}, 1);
+  REQUIRE(first.next_cursor);
+  const auto copy = host.restore(first.lines).project_id;
+  const auto people = records.list(copy, {}, "", 10);
+  REQUIRE(people.size() == 1);
+  REQUIRE(people.front().preferred_name_claim_id);
+  const auto& missing = *people.front().preferred_name_claim_id;
+  CHECK(missing != chosen);
+  CHECK_FALSE(records.get_claim(copy, missing));
+
+  name.corrects = chosen;
+  name.source = holder::model::ClaimReference{"claim", chosen};
+  const auto correction = records.add_claim(name).claim_id;
+  // An existing claim of the wrong kind is inconsistent, unlike an absent one.
+  const auto before = host.project_count();
+  for (const auto& target : {chosen, correction}) {
+    auto damaged = host.lines(id);
+    for (auto& line : damaged) {
+      auto row = json::parse(line);
+      if (!row.contains("claim")) continue;
+      auto& claim = row["claim"];
+      if (claim["claim_id"] == target) claim["property"] = "alias";
+      line = row.dump();
+    }
+    REQUIRE_THROWS_AS(host.restore(damaged), contract::InvalidArgument);
+    CHECK(host.project_count() == before);
+  }
+
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  REQUIRE(std::filesystem::remove(
+      std::filesystem::path(project.root_path) / holder::identity::claim_rel_path(chosen)
+  ));
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+  const auto restored = host.restore(host.lines(id)).project_id;
+  const auto more = records.list(restored, {}, "", 10);
+  REQUIRE(more.size() == 1);
+  const auto corrections = records.claims_about(restored, {"identity", more.front().identity_id});
+  REQUIRE(corrections.size() == 1);
+  REQUIRE(corrections.front().source);
+  CHECK(corrections.front().corrects == more.front().preferred_name_claim_id);
+  CHECK(corrections.front().corrects == corrections.front().source->object_id);
+  CHECK(corrections.front().corrects != chosen);
+  CHECK(corrections.front().corrects != missing);
 }
 
 TEST_CASE("Encrypted recovery carries claims across capture batches", "[recovery][people]") {
@@ -593,18 +760,16 @@ TEST_CASE("Disputed authorship keeps both claims and one shared source", "[recov
   REQUIRE(sources.size() == 1);
   CHECK(sources.front().resource_id == restored.front().source->object_id);
 
-  const auto count = host.project_count();
-  for (auto& line : lines) {
-    auto row = json::parse(line);
-    if (!row.contains("claim")) continue;
-    row["resources"] = json::array();
-    line = row.dump();
-  }
-  REQUIRE_THROWS_WITH(
-      host.restore(lines),
-      "recovery snapshot is missing resource: resource-original"
-  );
-  CHECK(host.project_count() == count);
+  holder::resource::ResourceStore(host.db, nullptr, &host.git).remove("resource-original");
+  const auto second = host.restore(host.lines(id, 1)).project_id;
+  const auto second_play = host.by_title(second).at("Play").card_id;
+  const auto citations = records.claims_about(second, {"card", second_play});
+  REQUIRE(citations.size() == 2);
+  REQUIRE(citations.front().source);
+  CHECK(citations.front().source == citations.back().source);
+  const auto missing = citations.front().source->object_id;
+  CHECK(missing != "resource-original");
+  CHECK_FALSE(holder::resource::ResourceRepo(host.db).get(missing));
 }
 
 TEST_CASE(
@@ -673,9 +838,10 @@ TEST_CASE(
   CHECK_THROWS_AS(host.read(copy, first.next_cursor, 1), contract::InvalidArgument);
   auto damaged = lines;
   auto bad = json::parse(damaged.back());
-  bad["claim"]["asserted_by"] = holder::identity::uuid_v4();
+  bad["claim"]["asserted_by"] = "malformed";
   damaged.back() = bad.dump();
   CHECK_THROWS_AS(host.restore(damaged), contract::InvalidArgument);
+  bad = json::parse(lines.back());
   bad["claim"]["project_id"] = copy;
   damaged.back() = bad.dump();
   CHECK_THROWS_AS(host.restore(damaged), contract::InvalidArgument);

@@ -275,7 +275,9 @@ object Recovery {
      * Make a new project from a recovery snapshot's lines and commit the restored cards to it.
      * Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
      * relationships, holder://resource/ references and the card tree follow them. Supply version 1
-     * or version 2 lines in any order. Invalid records or missing required references leave no project.
+     * or version 2 lines in any order. Historical claims and links to people can outlive their
+     * targets. Each absent target gets one fresh ID without creating a record. Invalid records
+     * or missing required storage locations leave no project.
      * The daemon does not serve this.
      */
     external fun restoreRecoverySnapshot(
