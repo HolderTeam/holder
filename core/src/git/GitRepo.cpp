@@ -481,7 +481,7 @@ void set_git_stall_limit(std::chrono::milliseconds limit) {
 
 GitRepo::GitRepo()
     : credential_provider_(std::make_shared<SshAgentAndFileCredentialProvider>()),
-      remote_git_(in_process_remote_git()) {
+      remote_git_(default_remote_git()) {
   ensure_libgit2_initialized();
 }
 

@@ -17,7 +17,10 @@
 #include "card/TagRepo.h"
 #include "core/ConcurrencyProfilePolicy.h"
 #include "git/CommitAuthor.h"
+#include "git/GitHelper.h"
 #include "git/GitOps.h"
+#include "git/HelperRemoteGit.h"
+#include "git/RemoteGit.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "github/GitHubSharing.h"
 #include "github/GitHubSignIn.h"
@@ -162,6 +165,9 @@ std::function<void()> stop_with_daemon(const holder::core::SignalHandler& signal
 } // namespace
 
 int run_daemon(int argc, char* argv[]) {
+  // Before anything of the daemon's own: this shares its data with the one that started it.
+  if (argc == 2 && std::string_view(argv[1]) == holder::git::kGitHelperArgument)
+    return holder::git::run_git_helper();
   for (int i = 1; i < argc; ++i) {
     const std::string arg = argv[i];
     if (arg == "--version") {
@@ -456,6 +462,13 @@ int run_daemon(int argc, char* argv[]) {
   const holder::git::CommitAuthorScope commit_author([&github_sign_in](const std::string& remote) {
     return holder::github::signed_in_author(github_sign_in, remote);
   });
+  // Before everything that syncs, so that it outlives them.
+  const holder::git::RemoteGitScope remote_git(holder::git::helper_remote_git({
+      .stopping =
+          [&signals] {
+            return signals.is_requested();
+          },
+  }));
   holder::api::HttpServer server(
       bind,
       port,

@@ -61,6 +61,7 @@ add_executable(holder_daemon_tests
   SerialExecutor_test.cpp
   ConcurrencyProfilePolicy_test.cpp
   ExecutorGitOps_test.cpp
+  HelperRemoteGit_test.cpp
   ExecutorRunnerClient_test.cpp
   RunnerModelRef_test.cpp
   HttpHealth_test.cpp
@@ -258,6 +259,7 @@ add_executable(holder_daemon_tests
   ../src/api/support/EventService.cpp
   ../src/api/Session.cpp
   ../src/git/ExecutorGitOps.cpp
+  ../src/git/HelperRemoteGit.cpp
   ../src/sync/ProjectSyncWorker.cpp
   ../src/storage/S3SigV4.cpp
   ../src/storage/S3CompatibleProvider.cpp

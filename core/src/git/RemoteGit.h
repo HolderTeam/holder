@@ -20,6 +20,13 @@ class RemoteChangedError : public std::runtime_error {
       : std::runtime_error("The project's remote changed while syncing.") {}
 };
 
+// The transfer was ended because Holder is closing, so it says nothing about the remote.
+class TransferStoppedError : public std::runtime_error {
+ public:
+  TransferStoppedError()
+      : std::runtime_error("Holder closed before syncing finished.") {}
+};
+
 // What a connection to a server uses.
 struct RemoteAccess {
   std::shared_ptr<GitCredentialProvider> credentials;
@@ -57,6 +64,21 @@ class RemoteGit {
 
 // Uses libgit2 in this process, on the calling thread.
 std::shared_ptr<RemoteGit> in_process_remote_git();
+
+// Who does the network operations of every GitRepo made while this lives, instead of this process.
+// One at a time: what it replaces comes back afterwards.
+class RemoteGitScope {
+ public:
+  explicit RemoteGitScope(std::shared_ptr<RemoteGit> remote_git);
+  ~RemoteGitScope();
+  RemoteGitScope(const RemoteGitScope&) = delete;
+  RemoteGitScope& operator=(const RemoteGitScope&) = delete;
+
+ private:
+  std::shared_ptr<RemoteGit> previous_;
+};
+
+std::shared_ptr<RemoteGit> default_remote_git();
 
 RemoteProbeStatus classify_remote_probe_error(const std::string& message);
 PushStatus classify_push_error(const std::string& message);

@@ -3,6 +3,7 @@
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "git/GitRepo.h"
+#include "git/RemoteGit.h"
 #include "index/FtsIndexer.h"
 #include "model/Card.h"
 #include "model/Project.h"
@@ -10,6 +11,7 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "project/Rebuilder.h"
+#include "sync/ProjectSyncOperation.h"
 
 #include "GitRemoteTestSupport.h"
 #include "core/ActivityTracker.h"
@@ -853,6 +855,47 @@ TEST_CASE(
   REQUIRE(state.has_value());
   REQUIRE(state->last_push_status == std::optional<std::string>("pushed"));
   REQUIRE(state->unpushed_commits_count == 0);
+}
+
+TEST_CASE("A sync ended by closing Holder isn't a failure to wait after", "[sync][worker]") {
+  struct Closing final : holder::git::RemoteGit {
+    std::optional<std::string> fetch(const holder::git::RemoteTransfer&) override {
+      throw holder::git::TransferStoppedError();
+    }
+    holder::git::PushResult push(const holder::git::RemoteTransfer&, const std::string&) override {
+      throw holder::git::TransferStoppedError();
+    }
+    holder::git::RemoteProbeResult probe(const std::string&, const holder::git::RemoteAccess&)
+        override {
+      return {};
+    }
+  };
+  FinalPushFixture fixture;
+  {
+    const holder::git::RemoteGitScope closing(std::make_shared<Closing>());
+    worker_with_long_push_interval(fixture.db_path).run_final_push();
+    holder::platform::Db db;
+    db.open(fixture.db_path);
+    holder::git::RealGitOps git;
+    const auto result = holder::sync::run_project_sync(
+        db,
+        nullptr,
+        git,
+        "proj-final",
+        {.pull = true, .push = true, .push_after_failed_pull = true, .now = now_epoch_seconds()}
+    );
+    CHECK(result.pull.status == holder::sync::PullPhaseStatus::Failed);
+    CHECK_FALSE(result.push.attempted);
+  }
+  const auto state = load_sync_state(fixture.db_path, "proj-final");
+  REQUIRE(state);
+  CHECK_FALSE(state->last_sync_error);
+  CHECK_FALSE(state->next_retry_at);
+  CHECK_FALSE(state->next_pull_retry_at);
+
+  // The next Holder sends it straight away.
+  CHECK(worker_with_long_push_interval(fixture.db_path).run_final_push() == 1);
+  CHECK(holder::test::remote_has_local_head(fixture.local_dir, fixture.remote_dir));
 }
 
 TEST_CASE("Changes are sent soon after they're made", "[sync][worker]") {
