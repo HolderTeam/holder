@@ -437,7 +437,11 @@ private void test_a_stored_reply_can_be_copied_to_a_card() {
 
     // Only the marks around bold, italic and code go, not every "*".
     string[] titles = {"2 * 3 = 6", "2 * 3 = 6", "***All* of it** and `a*b*c`", "All of it and a*b*c",
-                       "*One* * **two**", "One * two", "5* hotels", "5* hotels"};
+                       "*One* * **two**", "One * two", "5* hotels", "5* hotels",
+                       "**A** or **B**?", "A or B?", "Solve *x* + *y* = 5", "Solve x + y = 5",
+                       "x ** 2 + y ** 2", "x ** 2 + y ** 2", "**kwargs and **args", "**kwargs and **args",
+                       "**Bold *and italic***", "Bold and italic", "2 \\* 3 and *4 \\* 5*", "2 * 3 and 4 * 5",
+                       "\\*not bold\\*", "*not bold*", "`a\\*b` in C:\\dir", "a\\*b in C:\\dir"};
     for (int i = 0; i < titles.length; i += 2) {
         controller.copy_to_card.begin(new HolderLinux.AiTranscriptMessage(
             HolderLinux.AiMessageKind.REPLY, "phi4", "# " + titles[i] + "\n\nMore", "m9", "Question"

@@ -144,13 +144,16 @@ public class AiRunController : Object {
         return line.has_prefix("# ") ? without_emphasis(line.substring(2)).strip() : "";
     }
 
-    // Drops the marks around bold, italic and code, but not a "*" that means something else.
+    // Drops the marks around bold, italic and code, and the backslash before a mark that is meant as
+    // text, but not a "*" that means something else.
     private static string without_emphasis(string text) {
         try {
-            var marks = new Regex("`([^`]+)`|(\\*{1,3})(\\S(?:.*?\\S)?)\\2");
+            var marks = new Regex(
+                "\\\\([*`_#\\\\])|`([^`]+)`|(\\*{1,3})(\\**[^\\s*](?:.*?[^\\s*])??\\**)(?<!\\\\)\\3"
+            );
             return marks.replace_eval(text, -1, 0, 0, (match, result) => {
-                var code = match.fetch(1) ?? "";
-                result.append(code.length > 0 ? code : without_emphasis(match.fetch(3) ?? ""));
+                var literal = (match.fetch(1) ?? "") + (match.fetch(2) ?? "");
+                result.append(literal.length > 0 ? literal : without_emphasis(match.fetch(4) ?? ""));
                 return false;
             });
         } catch (RegexError e) {
