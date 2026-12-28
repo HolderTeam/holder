@@ -41,6 +41,9 @@ class AiRunCreateRequest:
         runner_id (None | str | Unset): The local runner to use; defaults to the automatic local runner.
         draft_cards (bool | Unset): Explicitly ask for editable card drafts using up to eight recent messages from this
             thread. A cloud run shares these messages with the chosen provider. This never creates a card.
+        edit_revision (str | Unset): Request a proposed replacement body for context.card_id at this revision. Shares
+            the saved title and body (up to 8 KiB of body text) with the selected assistant. Cannot be combined with
+            draft_cards. Never applies an edit.
     """
 
     prompt: str
@@ -53,6 +56,7 @@ class AiRunCreateRequest:
     context: AiRunCreateRequestContextType0 | None | Unset = UNSET
     runner_id: None | str | Unset = UNSET
     draft_cards: bool | Unset = UNSET
+    edit_revision: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -116,6 +120,8 @@ class AiRunCreateRequest:
 
         draft_cards = self.draft_cards
 
+        edit_revision = self.edit_revision
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -141,6 +147,8 @@ class AiRunCreateRequest:
             field_dict["runner_id"] = runner_id
         if draft_cards is not UNSET:
             field_dict["draft_cards"] = draft_cards
+        if edit_revision is not UNSET:
+            field_dict["edit_revision"] = edit_revision
 
         return field_dict
 
@@ -247,6 +255,8 @@ class AiRunCreateRequest:
 
         draft_cards = d.pop("draft_cards", UNSET)
 
+        edit_revision = d.pop("edit_revision", UNSET)
+
         ai_run_create_request = cls(
             prompt=prompt,
             mode=mode,
@@ -258,6 +268,7 @@ class AiRunCreateRequest:
             context=context,
             runner_id=runner_id,
             draft_cards=draft_cards,
+            edit_revision=edit_revision,
         )
 
         ai_run_create_request.additional_properties = d

@@ -418,7 +418,8 @@ public interface IHolderApi : Object {
                                              AiRunEventHandler on_event,
                                              string? runner_id = null,
                                              string? model = null,
-                                             bool draft_cards = false) throws Error;
+                                             bool draft_cards = false,
+                                             string? edit_revision = null) throws Error;
     public abstract async string create_card(string project_id,
                                              string title,
                                              string content,
@@ -456,6 +457,7 @@ public interface IHolderApi : Object {
 
 public interface IAiCardDecisionApi : Object {
     public abstract async Json.Array decide_ai_cards(string run_id, string body) throws Error;
+    public abstract async Json.Array decide_ai_edit(string run_id, string body) throws Error;
 }
 
 public interface IAiProjectAccessApi : Object {
@@ -677,7 +679,7 @@ public class MainLoopScheduler : Object, IScheduler {
 public interface IAiRunContext : Object {
     public abstract bool has_unsaved_editor_changes();
     public abstract bool is_editor_save_in_flight();
-    public abstract async void refresh_ai_cards(string project_id);
+    public abstract async void refresh_ai_cards(string project_id, string? edited_id = null);
     public abstract IHolderApi? get_api_client();
     public abstract string? selected_project_id();
     public abstract Project? get_current_project();

@@ -105,6 +105,35 @@ draft text. Retrying after a lost reply returns the existing results for
 that selection. If a write was interrupted and its outcome is uncertain,
 check the project before requesting new drafts.
 
+### Review an edit to the open card
+
+Open a saved card in the desktop app and choose an assistant. Enter a request
+such as “Shorten the introduction” and select **Suggest edit**. An empty
+prompt asks for a clarity edit. Save any pending editor changes first.
+
+This action shares the saved title and body with the selected assistant.
+The project’s cloud block applies. The body must fit in 8 KiB so Holder
+can send the whole card. No conversation history or lookup tools are
+included in an edit request.
+
+Review the project, title and card ID. Edit the proposed body and check the
+comparison below it. Lines starting with `-` would be removed and lines
+starting with `+` would be added. **Apply edit** changes the body only.
+**Discard** leaves the card untouched.
+
+The proposal stays with its conversation. If you switch projects or cards,
+return to the original card to apply or undo. If another client saves a
+change, Holder keeps your proposal and shows a new comparison against the
+latest saved text. Review it and choose **Apply edit** again to proceed.
+A missing card cannot be recreated by an edit.
+
+**Undo edit** restores the body shown in the last approved comparison.
+It leaves later changes intact. The local approval record includes the
+original, reviewed and applied revisions and a digest of the two bodies.
+Apply, retry and undo use the authenticated daemon without making any
+further model requests. As with new cards, dismissing the review or closing
+the window ends the review session.
+
 ## Dedicated project grants
 
 Set `HOLDER_MCP_PROJECT` to one project ID and `HOLDER_MCP_TOKEN` to a

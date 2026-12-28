@@ -180,6 +180,29 @@ class AiRunCreateRequest(OpenRecord):
     """The local runner to use; defaults to the automatic local runner."""
     draft_cards: bool | MISSING = MISSING
     """Explicitly ask for editable card drafts using up to eight recent messages from this thread. A cloud run shares these messages with the chosen provider. This never creates a card."""
+    edit_revision: str | MISSING = MISSING
+    """Request a proposed replacement body for context.card_id at this revision. Shares the saved title and body (up to 8 KiB of body text) with the selected assistant. Cannot be combined with draft_cards. Never applies an edit."""
+
+
+class AiCardEditDecision(Record):
+    """A local review of a replacement body for the exact card shown to the assistant."""
+
+    project_id: str
+    """The current project, which must own the thread, run and card."""
+    thread_id: str
+    """The conversation containing the proposal."""
+    action: Literal["apply", "undo"]
+    """Apply the reviewed text or undo this run's edit if the saved revision is still current."""
+    card_id: str
+    """Stable ID of the live card. Titles are never resolved."""
+    source_revision: str
+    """The revision the assistant saw, even after refreshing a stale comparison."""
+    base_revision: str
+    """The revision used for the most recently reviewed comparison."""
+    before: str
+    """The complete original body at base_revision. Repeat on retry and undo."""
+    after: str
+    """The complete reviewed replacement body. Repeat on retry and undo."""
 
 
 class AiCardDraft(Record):
@@ -208,13 +231,13 @@ class AiCardOutcome(Record):
     """One result in the order of the approved selection."""
 
     card_id: str
-    """The created card ID, empty if creation could not be confirmed."""
+    """The target or created card ID, empty if creation could not be confirmed."""
     status: str
-    """created, undone, changed, missing, uncertain or not_created."""
+    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created."""
 
 
 class AiCardDecisionResponse(Record):
-    """The result of applying or undoing a reviewed group of cards."""
+    """The result of applying or undoing a reviewed creation or edit."""
 
     ok: bool
     """Whether the decision was processed. Check each individual outcome."""

@@ -493,6 +493,13 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
+        "decide_ai_edit": BoundaryBinding(
+            handler="holder::api::decide_ai_edit",
+            header="api/AiRuns.h",
+            services=("db", "fts", "git_ops"),
+            arguments=("run_id", "request"),
+            exceptions={},
+        ),
         "decide_ai_cards": BoundaryBinding(
             handler="holder::api::decide_ai_cards",
             header="api/AiRuns.h",

@@ -15,7 +15,7 @@ T = TypeVar("T", bound="AiCardDecisionResponse")
 
 @_attrs_define
 class AiCardDecisionResponse:
-    """The result of applying or undoing a reviewed group of cards.
+    """The result of applying or undoing a reviewed creation or edit.
 
     Attributes:
         ok (bool): Whether the decision was processed. Check each individual outcome.

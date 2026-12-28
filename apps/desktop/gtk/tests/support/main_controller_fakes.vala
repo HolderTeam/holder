@@ -1179,7 +1179,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                     HolderLinux.AiRunEventHandler on_event,
                                     string? runner_id = null,
                                     string? model = null,
-                                    bool draft_cards = false) throws Error {}
+                                    bool draft_cards = false,
+                                    string? edit_revision = null) throws Error {}
 
     public async string create_card(string project_id,
                                     string title,

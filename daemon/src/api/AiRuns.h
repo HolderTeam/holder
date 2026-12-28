@@ -9,6 +9,12 @@ namespace holder::api {
 
 inline constexpr char kCardDraftMetadata[] = R"({"card_drafts":true})";
 
+// Only a completed run initiated by Holder can supply this binding. Model
+// output and lookups never select a target or a revision.
+inline std::string edit_metadata(const std::string& id, const std::string& revision) {
+  return nlohmann::json{{"edit_card", id}, {"source_revision", revision}}.dump();
+}
+
 struct AiRunsMissingScope : std::invalid_argument {
   AiRunsMissingScope()
       : std::invalid_argument("Missing project_id or thread_id.") {}

@@ -4,6 +4,8 @@ from .ai_card_decision import AiCardDecision
 from .ai_card_decision_action import AiCardDecisionAction
 from .ai_card_decision_response import AiCardDecisionResponse
 from .ai_card_draft import AiCardDraft
+from .ai_card_edit_decision import AiCardEditDecision
+from .ai_card_edit_decision_action import AiCardEditDecisionAction
 from .ai_card_outcome import AiCardOutcome
 from .ai_local_model_config_data import AiLocalModelConfigData
 from .ai_local_model_config_response import AiLocalModelConfigResponse
@@ -517,6 +519,8 @@ __all__ = (
     "AiCardDecisionAction",
     "AiCardDecisionResponse",
     "AiCardDraft",
+    "AiCardEditDecision",
+    "AiCardEditDecisionAction",
     "AiCardOutcome",
     "AiLocalModelConfigData",
     "AiLocalModelConfigResponse",

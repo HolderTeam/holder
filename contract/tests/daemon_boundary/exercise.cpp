@@ -415,6 +415,13 @@ AiRunListResponse get_ai_runs(
   return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
 }
 
+AiCardDecisionResponse decide_ai_edit(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    std::string, AiCardEditDecision
+) {
+  return {true, {}};
+}
+
 AiCardDecisionResponse decide_ai_cards(
     holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
     std::string, AiCardDecision

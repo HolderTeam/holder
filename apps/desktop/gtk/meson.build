@@ -5401,6 +5401,7 @@ ai_panel_view_test_exe = executable(
     'src/models/ai_card_proposal.vala',
     'src/views/ai_panel.vala',
     'src/views/ai_panel/card_review.vala',
+    'src/views/editor_text_merger.vala',
     'src/views/ai_panel/languages.vala',
     'tests/ai_panel_view_test.vala',
   ],

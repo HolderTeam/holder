@@ -11,6 +11,7 @@ from ..errors import NotFound
 from .models import (
     AiCardDecision,
     AiCardDecisionResponse,
+    AiCardEditDecision,
     AiLocalModelConfigResponse,
     AiLocalModelConfigUpdateRequest,
     AiMessageCaptureRequest,
@@ -346,6 +347,17 @@ def register(contract: Contract) -> None:
         drafts returns the original IDs. Changing the selection after approval is rejected.
         Undo targets only those IDs and skips cards that have changed. This operation is never
         available as an assistant lookup or external MCP tool."""
+
+
+    @contract.route("POST", "/ai/runs/{run_id}/edit", core=False, raw_media_type="application/json")
+    def decide_ai_edit(
+        run_id: Annotated[str, Path()],
+        request: Annotated[AiCardEditDecision, Body()],
+    ) -> AiCardDecisionResponse:
+        """Apply or undo an explicitly reviewed replacement body without calling a provider.
+
+        Returns one outcome. A stale comparison requires reloading the card and a new decision.
+        Repeat the exact reviewed fields for undo. Never available as an assistant or MCP tool."""
 
 
     @contract.route('GET', '/ai/runs', core=False, raw_media_type="application/json")

@@ -766,6 +766,10 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
                                   HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
+    public async Json.Array decide_ai_edit(string run_id, string body) throws Error {
+        assert_not_reached();
+    }
+
     public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
         assert_not_reached();
     }
@@ -844,6 +848,10 @@ private void test_cloud_notice_and_project_block() {
     var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
     assert(notice.visible && notice.label.contains("relevant card contents"));
     assert(notice.label.contains("eight recent messages"));
+    assert(notice.label.contains("Suggest edit"));
+    var edit = (!) find_button_with_label(panel.widget, "Suggest edit");
+    int edit_requests = 0;
+    panel.edit_requested.connect(() => { edit_requests++; });
     var draft = (!) find_button_with_label(panel.widget, "Draft cards");
     assert(draft.visible && draft.sensitive);
     int draft_requests = 0;
@@ -860,6 +868,8 @@ private void test_cloud_notice_and_project_block() {
     assert(api.blocked_project == "work" && !send.sensitive && !draft.sensitive);
     draft.clicked();
     assert(draft_requests == 0);
+    edit.clicked();
+    assert(!edit.sensitive && edit_requests == 0);
     assert(notice.visible && notice.label.contains("unavailable"));
     send.clicked();
     assert(sends == 1);
@@ -877,6 +887,8 @@ private void test_cloud_notice_and_project_block() {
     assert(api.blocked_project == null && send.sensitive && !notice.visible);
     draft.clicked();
     assert(draft_requests == 1 && sends == 1);
+    edit.clicked();
+    assert(edit_requests == 1);
 
     api.fail_access = true;
     block.active = true;
@@ -1583,6 +1595,61 @@ private void collect_review_fields(Gtk.Widget root, Gee.ArrayList<Gtk.Entry> tit
         collect_review_fields(child, titles, checks, bodies);
 }
 
+private void test_edit_comparison_follows_the_reviewed_body() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c1", "home", "Seeds", "Carrots\nPeas", 1);
+    card.revision = "v1";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
+    assert(proposal.read_reply("```markdown\nCarrots\nBeans\n```\n"));
+    var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "Edit in Garden · Seeds") != null);
+    assert(find_label_with_prefix(review, "Card c1") != null);
+    var titles = new Gee.ArrayList<Gtk.Entry>();
+    var checks = new Gee.ArrayList<Gtk.CheckButton>();
+    var bodies = new Gee.ArrayList<Gtk.TextView>();
+    collect_review_fields(review, titles, checks, bodies);
+    assert(bodies.size == 2 && bodies[0].editable && !bodies[1].editable);
+    assert(bodies[0].buffer.text == "Carrots\nBeans");
+    assert(bodies[1].buffer.text == "  Carrots\n- Peas\n+ Beans\n");
+    var apply = (!) find_button_with_label(review, "Apply edit");
+    assert(apply.sensitive && titles.is_empty && checks.is_empty);
+    bodies[0].buffer.text = "Carrots\nPeas";
+    assert(!apply.sensitive);
+    bodies[0].buffer.text = "Carrots\nChives";
+    assert(bodies[1].buffer.text == "  Carrots\n- Peas\n+ Chives\n");
+    assert(apply.sensitive && proposal.cards[0].content == bodies[0].buffer.text);
+    bool discarded = false;
+    review.dismissed.connect(() => { discarded = true; });
+    ((!) find_button_with_label(review, "Discard")).clicked();
+    assert(discarded && !proposal.frozen);
+}
+
+private void test_review_preserves_code_and_manual_fences() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c1", "home", "Example", "Seeds", 1);
+    card.revision = "v1";
+    var sample = "```markdown\nNew **example**\n```";
+    foreach (var reply in new string[] { "```vala\nint i;\n```", sample + "\n\n" + sample }) {
+        var draft = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
+        assert(draft.read_reply(reply));
+        assert(draft.cards[0].content == reply);
+    }
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
+    assert(proposal.read_reply(sample));
+    assert(proposal.cards[0].content == "New **example**");
+    proposal.cards[0].content = sample;
+    try {
+        var parser = new Json.Parser();
+        parser.load_from_data(proposal.decision_body(false));
+        assert(parser.get_root().get_object().get_string_member("after") == sample);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    card.content = "```markdown\nOld example\n```";
+    var code = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
+    assert(code.read_reply(sample) && code.cards[0].content == sample);
+}
+
 private void test_confirmed_results_open_only_in_their_project() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var proposal = new HolderLinux.AiCardProposal("r1", project, "t1", "Local");
@@ -1681,6 +1748,8 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/ai-panel/edit-diff", test_edit_comparison_follows_the_reviewed_body);
+    Test.add_func("/holder/ai-panel/edit-fences", test_review_preserves_code_and_manual_fences);
     Test.add_func("/holder/ai-panel/draft-results", test_confirmed_results_open_only_in_their_project);
     Test.add_func("/holder/ai-panel/draft-review", test_editable_review_and_discard);
     Test.add_func("/holder/ai-panel/prompt-output-thread-buttons", test_prompt_output_thread_state_and_buttons);

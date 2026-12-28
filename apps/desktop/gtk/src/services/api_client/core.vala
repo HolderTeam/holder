@@ -660,7 +660,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                     AiRunEventHandler on_event,
                                     string? runner_id = null,
                                     string? model = null,
-                                    bool draft_cards = false) throws Error {
+                                    bool draft_cards = false,
+                                    string? edit_revision = null) throws Error {
         yield ApiClientAiStream.run(
             transport,
             base_url,
@@ -674,12 +675,21 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             on_event,
             runner_id,
             model,
-            draft_cards
+            draft_cards,
+            edit_revision
         );
     }
 
     public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
-        var path = "/ai/runs/%s/cards".printf(Uri.escape_string(run_id));
+        return yield send_card_decision(run_id, "cards", body);
+    }
+
+    public async Json.Array decide_ai_edit(string run_id, string body) throws Error {
+        return yield send_card_decision(run_id, "edit", body);
+    }
+
+    private async Json.Array send_card_decision(string run_id, string operation, string body) throws Error {
+        var path = "/ai/runs/%s/%s".printf(Uri.escape_string(run_id), operation);
         var result = yield request_json("POST", path, body, null);
         var data = result.get_member("data");
         if (data == null || data.get_node_type() != Json.NodeType.ARRAY)

@@ -381,10 +381,26 @@ public class MainController : Object, IAiRunContext {
         );
     }
 
-    public async void refresh_ai_cards(string project_id) {
+    public async void refresh_ai_cards(string project_id, string? edited_id = null) {
         var client = api;
         if (client == null || selected_project_id() != project_id) return;
         try {
+            if (edited_id != null) {
+                // A person may have navigated away or resumed typing during the POST.
+                var previous = current_card;
+                if (previous == null || previous.card_id != edited_id || previous.project_id != project_id
+                    || has_unsaved_editor_changes() || is_editor_save_in_flight()) return;
+                var revision = previous.revision;
+                var latest = yield client.get_card(project_id, edited_id);
+                if (client != api || selected_project_id() != project_id || current_card != previous
+                    || previous.revision != revision || latest.card_id != edited_id || latest.project_id != project_id
+                    || has_unsaved_editor_changes() || is_editor_save_in_flight()) return;
+                current_card = latest;
+                set_loaded_card_editor_state(latest);
+                update_selected_card_summary(latest.title, latest.updated_at);
+                window_title_changed(latest.title);
+                return;
+            }
             var cards = yield client.list_cards(project_id, "recent");
             if (client == api && selected_project_id() == project_id) replace_cards(cards);
         } catch (Error e) {

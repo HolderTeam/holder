@@ -364,7 +364,8 @@ TEST_CASE("Session prepare_request classifies card writes as save lane", "[sessi
        {"/projects/project-123/cards/card-123",
         "/projects/project-123/cards",
         "/projects/project-123/cards/card-123/tags/work",
-        "/ai/runs/run-1/cards"}) {
+        "/ai/runs/run-1/cards",
+        "/ai/runs/run-1/edit"}) {
     CAPTURE(target);
     SocketPair pair;
     const std::string req = (target.starts_with("/ai/") ? "POST " : "PATCH ") + target +

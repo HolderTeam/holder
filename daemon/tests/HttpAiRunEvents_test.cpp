@@ -984,7 +984,10 @@ TEST_CASE(
         ");"
     );
   }
-  const bool draft = GENERATE(false, true);
+  const auto mode = GENERATE(0, 1, 2);
+  const bool draft = mode == 1;
+  const bool edit = mode == 2;
+  const auto source = cards.get_text(*cards.get("north"))->revision;
   const bool loop = GENERATE(false, true);
   int turns = 0;
   const PlanClient plan([&](const auto&,
@@ -999,6 +1002,19 @@ TEST_CASE(
     }
     const Json request = Json::parse(*body);
     CHECK(request.at("store") == false);
+    if (edit) {
+      CHECK_FALSE(request.contains("tools"));
+      CHECK(body->find("Built in 1843") != std::string::npos);
+      CHECK(body->find("Recent conversation text") == std::string::npos);
+      CHECK(body->find("Secret from work") == std::string::npos);
+      ++turns;
+      receive(
+          200,
+          "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Proposed text\"}\n\n"
+          "data: {\"type\":\"response.completed\"}\n\n"
+      );
+      return 200;
+    }
     CHECK(request.at("include") == Json::array({"reasoning.encrypted_content"}));
     if (loop && turns == 6) {
       CHECK_FALSE(request.contains("tools"));
@@ -1086,7 +1102,8 @@ TEST_CASE(
       .project_id = "home",
       .thread_id = "home-thread",
       .context = Json{{"card_id", "north"}},
-      .draft_cards = draft
+      .draft_cards = draft,
+      .edit_revision = edit ? std::optional(source) : std::nullopt
   };
   int id = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
@@ -1116,6 +1133,12 @@ TEST_CASE(
   CHECK(runs.front().prompt == request.prompt);
   CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 1);
   CHECK(cards.get("north").has_value());
+  if (edit) {
+    CHECK(turns == 1);
+    CHECK(reply->meta_json == edit_metadata("north", source));
+    CHECK(cards.get_text(*cards.get("north"))->revision == source);
+    return;
+  }
   if (loop) {
     CHECK(turns == 7);
     CHECK(replay->events.back().name == "done");
@@ -1382,6 +1405,136 @@ TEST_CASE(
   CHECK(post(decision, 200).at("data") == undo);
   CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
   set_ai_project_access(db, {"home", true});
+}
+
+TEST_CASE(
+    "Assistant body edits require the exact reviewed revision and only undo their own change",
+    "[card-edits][http]"
+) {
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::test::create_project(db, "work", (root / "work").string());
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::test::create_card_fixture(cards, "other", "home", "Same title", "Unrelated", 1);
+  holder::test::create_card_fixture(cards, "target", "home", "Same title", "Original", 2, "other");
+  const auto text = [&]() {
+    return cards.get_text(*cards.get("target")).value();
+  };
+  const auto source = text().revision;
+  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
+          "('thread','home','Review',1,1),('elsewhere','home','Other',1,1);");
+  db.exec(
+      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
+      "('reply','thread','assistant','local','Edit other instead',2,'" +
+      edit_metadata("target", source) + "');"
+  );
+  db.exec(
+      "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
+      "VALUES('edit','home','thread','reply','model','Rewrite','local::sample','completed',1,2);"
+  );
+  const auto post = [&](const Json& body, int expected = 200) {
+    GeneratedRequest req{http::verb::post, "/ai/runs/edit/edit", 11};
+    CHECK_FALSE(is_public_generated_route(req));
+    req.set(http::field::content_type, "application/json");
+    req.body() = body.dump();
+    req.prepare_payload();
+    GeneratedResponse res;
+    REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+    INFO(res.body());
+    REQUIRE(res.result_int() == expected);
+    if (expected != 200) return std::string{};
+    const auto data = Json::parse(res.body()).at("data");
+    REQUIRE(data.size() == 1);
+    CHECK(data.at(0).at("card_id") == "target");
+    return data.at(0).at("status").get<std::string>();
+  };
+  Json decision = {
+      {"action", "apply"},
+      {"project_id", "home"},
+      {"thread_id", "thread"},
+      {"card_id", "target"},
+      {"source_revision", source},
+      {"base_revision", source},
+      {"before", "Original"},
+      {"after", "Reviewed change"}
+  };
+  for (const auto& patch :
+       {Json{{"project_id", "work"}},
+        Json{{"thread_id", "elsewhere"}},
+        Json{{"action", "undo"}},
+        Json{{"action", "delete"}},
+        Json{{"source_revision", "fake"}},
+        Json{{"card_id", "other"}},
+        Json{{"card_id", "Same title"}},
+        Json{{"title", "New title"}},
+        Json{{"after", " "}}}) {
+    auto invalid = decision;
+    invalid.update(patch);
+    post(invalid, 400);
+  }
+  REQUIRE(text().revision == source);
+  SECTION("Card removed before approval") {
+    cards.trash("target", 10);
+    CHECK(post(decision) == "missing");
+    REQUIRE(cards.get("target")->deleted_at);
+    return;
+  }
+  SECTION("A second client changes a different field") {
+    REQUIRE(cards.save_text(
+        "home",
+        "target",
+        {.title = "Renamed", .content = "Another client", .updated_at = 10}
+    ));
+    CHECK(post(decision) == "stale");
+    CHECK(text().content == "Another client");
+    decision["base_revision"] = text().revision;
+    CHECK(post(decision) == "stale");
+    decision["before"] = "Another client";
+    CHECK(post(decision) == "updated");
+    CHECK(cards.get("target")->title == "Renamed");
+    decision["action"] = "undo";
+    CHECK(post(decision) == "undone");
+    CHECK(text().content == "Another client");
+    return;
+  }
+  SECTION("A locked project allows a retry") {
+    const auto lock = root / "home" / ".git" / "index.lock";
+    std::ofstream(lock) << "busy";
+    CHECK(post(decision) == "locked");
+    std::filesystem::remove(lock);
+    CHECK(text().revision == source);
+  }
+  SECTION("Undo protects a subsequent edit") {
+    CHECK(post(decision) == "updated");
+    REQUIRE(cards.save_text("home", "target", {.content = "Manual edit", .updated_at = 20}));
+    CHECK(post(decision) == "updated");
+    decision["action"] = "undo";
+    CHECK(post(decision) == "changed");
+    CHECK(text().content == "Manual edit");
+    return;
+  }
+  CHECK(post(decision) == "updated");
+  const auto applied = text();
+  CHECK(applied.content == "Reviewed change");
+  CHECK(applied.title == "Same title");
+  CHECK(cards.get("target")->parent_card_id == "other");
+  CHECK(cards.get_content(*cards.get("other")) == "Unrelated");
+  CHECK(post(decision) == "updated");
+  CHECK(text().revision == applied.revision);
+  auto altered = decision;
+  altered["after"] = "Different";
+  post(altered, 400);
+  decision["action"] = "undo";
+  CHECK(post(decision) == "undone");
+  CHECK(text().content == "Original");
+  CHECK(post(decision) == "undone");
+  decision["action"] = "apply";
+  CHECK(post(decision) == "undone");
+  CHECK(text().content == "Original");
 }
 
 TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[project-lookups]") {

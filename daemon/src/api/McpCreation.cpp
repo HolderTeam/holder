@@ -104,7 +104,10 @@ Creation::Creation(
 
   Statement lookup(db_.handle(), "SELECT request, receipt FROM creations WHERE key = ?");
   lookup.bind(1, key_);
-  if (!lookup.found()) throw std::invalid_argument("No approved creation was found.");
+  if (!lookup.found()) {
+    if (mode == Mode::Lookup) return;
+    throw std::invalid_argument("No approved creation was found.");
+  }
   if (lookup.text(0) != request)
     throw std::invalid_argument("The idempotency key was already used with different arguments.");
   const auto receipt = lookup.text(1);
@@ -118,6 +121,12 @@ Creation::Creation(
     return item.ledger == ledger && item.key == key_;
   });
   previous_ = found == cache.end() ? json{{"receipt", json::parse(*receipt)}} : found->result;
+}
+
+void Creation::release_unused() {
+  Statement erase(db_.handle(), "DELETE FROM creations WHERE key = ?");
+  erase.bind(1, key_);
+  erase.step(SQLITE_DONE);
 }
 
 void Creation::checkpoint(const json& receipt) {

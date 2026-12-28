@@ -576,6 +576,7 @@ bool LocalModelRunner::stream_generate(
 
   try {
     if (cloud_model(model)) throw std::runtime_error("Choose an installed local model.");
+    const bool rewrite = chat && chat->replacement_body;
     const auto context = chat ? local_tool_context(model) : 0;
     if (chat) chat->context_exceeded = false;
     if (chat && context == 0) {
@@ -606,7 +607,9 @@ bool LocalModelRunner::stream_generate(
       if (chat->messages.dump().size() + chat->tools.dump().size() > chat->input_bytes)
         chat->final_answer = true;
       body["messages"] = chat->messages;
-      if (chat->final_answer) {
+      if (rewrite) {
+        body["think"] = false;
+      } else if (chat->final_answer) {
         // Without an explicit end to the search, a reasoning model can spend
         // its last turn planning another call and return an empty answer.
         body["think"] = false;
@@ -616,6 +619,11 @@ bool LocalModelRunner::stream_generate(
       }
     } else {
       body["prompt"] = prompt;
+      if (rewrite) {
+        body["think"] = false;
+        body["truncate"] = false;
+        body["shift"] = false;
+      }
     }
     body["stream"] = true;
 
@@ -700,6 +708,8 @@ bool LocalModelRunner::stream_generate(
             if (!text.empty()) on_chunk(text);
           }
           if (payload.contains("done") && payload["done"].get<bool>()) {
+            if (rewrite && payload.value("done_reason", "") == "length")
+              throw std::runtime_error("The proposed replacement was cut short.");
             if (chat) {
               std::lock_guard<std::mutex> lock(mu_);
               last_chat_model_ = model;
@@ -710,14 +720,14 @@ bool LocalModelRunner::stream_generate(
             return true;
           }
         } catch (const std::exception& ex) {
-          if (chat) throw;
+          if (chat || rewrite) throw;
           (void)ex;
           // ignore malformed lines
         }
       }
       chunk.erase(0, start);
     }
-    if (chat) throw std::runtime_error("The local assistant stream ended early.");
+    if (chat || rewrite) throw std::runtime_error("The local assistant stream ended early.");
     // LCOV_EXCL_STOP
 
     boost::system::error_code shutdown_ec;

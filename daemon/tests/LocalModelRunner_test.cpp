@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -451,6 +452,49 @@ TEST_CASE("Local tool calls survive fragmented chat streams and stay on device",
   chat.messages.push_back({{"role", "tool"}, {"content", "private"}});
   CHECK_FALSE(runner.stream_generate("model", "prompt", "", on_chunk, &err, &chat));
   CHECK(err.find("no longer available") != std::string::npos);
+}
+
+TEST_CASE("Local replacement bodies are complete, tool-free answers", "[card-edits][llm]") {
+  using Json = nlohmann::json;
+  const auto port = reserve_loopback_port();
+  const bool truncated = GENERATE(false, true);
+  const Json answer{
+      {"message", {{"content", "Body"}}},
+      {"done", true},
+      {"done_reason", truncated ? "length" : "stop"}
+  };
+  StubHttpServer server(
+      port,
+      {{200,
+        R"({"capabilities":["tools"],"model_info":{"general.architecture":"local","local.context_length":8192}})"
+       },
+       {200, answer.dump()}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  holder::llm::ChatTurn chat;
+  chat.replacement_body = true;
+  chat.messages.push_back({{"role", "user"}, {"content", "Rewrite this card"}});
+  std::string error;
+  CHECK(
+      runner.stream_generate(
+          "model",
+          "prompt",
+          "",
+          [](const auto&) {
+          },
+          &error,
+          &chat
+      ) == !truncated
+  );
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 2);
+  const auto body = Json::parse(requests[1].second);
+  CHECK(body.at("think") == false);
+  CHECK(body.at("truncate") == false);
+  CHECK(body.at("shift") == false);
+  CHECK(body.at("messages") == chat.messages);
+  CHECK_FALSE(body.contains("tools"));
 }
 
 TEST_CASE(
