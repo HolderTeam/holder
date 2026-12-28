@@ -54,9 +54,11 @@ request and token limits before offering tools. It reserves room for an
 answer and stops offering lookups when only one request will fit.
 
 Once the lookup budget runs out, Holder asks for a final answer from the
-results so far and disables further calls. If the next batch of results
-would exceed the input limit, Holder leaves that batch out, reports it in
-the progress list and asks for the answer using the earlier results.
+results so far and disables further calls. If a batch is too large for the
+model, Holder keeps earlier turns and as many results from the batch as
+will fit. The progress list shows which cards were read, read in part or
+skipped. Holder asks the assistant to flag unread cards and avoid drawing
+conclusions from missing text.
 
 During a run, the assistant can search cards, list recent cards, read a
 card and follow links or backlinks. Card and link lookups accept an ID

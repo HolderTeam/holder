@@ -14,6 +14,7 @@
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
 #include "http_test_helpers.h"
+#include "llm/ChatTurn.h"
 #include "llm/LocalModelRunner.h"
 #include "llm/LocalRunnerClient.h"
 #include "platform/DeviceConfigStore.h"
@@ -21,6 +22,7 @@
 
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <any>
 #include <array>
 #include <chrono>
@@ -1112,6 +1114,131 @@ TEST_CASE(
   }
 }
 
+TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm]") {
+  using namespace holder::api;
+  using namespace holder::llm;
+  using Json = nlohmann::json;
+  struct Runner final : RunnerClient {
+    void start_background_probe() override {}
+    RunnerStatus status() const override {
+      return {.available = true, .models = {{.name = "fixture"}}};
+    }
+    RunnerStatus retry() override { return status(); }
+    holder::llm::RunnerPullJob start_pull(const std::string&) override { return {}; }
+    std::optional<holder::llm::RunnerPullJob> get_pull(const std::string&) const override {
+      return {};
+    }
+    std::vector<holder::llm::RunnerPullJob> list_pulls() const override { return {}; }
+
+    std::size_t input_bytes = (16384 - 1024) * 3;
+    int requests = 0;
+    bool reject_once = false;
+    Json messages;
+    bool stream_generate(
+        const std::string&,
+        const std::string&,
+        const std::string&,
+        const std::function<void(const std::string&)>& chunk,
+        std::string*,
+        ChatTurn* chat
+    ) override {
+      if (!chat || ++requests > 3) return false;
+      chat->input_bytes = input_bytes;
+      chat->context_exceeded = false;
+      if (requests == 1) {
+        chat->thinking = "Consider the five notes";
+        for (int i = 0; i < 5; ++i) {
+          const Json args{{"card_id", "note-" + std::to_string(i)}};
+          chat->calls.push_back({{"function", {{"name", "get_card"}, {"arguments", args}}}});
+        }
+      } else if (requests == 2 && reject_once) {
+        chat->context_exceeded = true;
+        return false;
+      } else {
+        messages = chat->messages;
+        chunk("Answer");
+      }
+      return true;
+    }
+  } runner;
+  std::size_t open_size = 19000;
+  int expected = 4;
+  SECTION("Five long cards and a long open card") {}
+  SECTION("Tokenization rejects the first estimate") {
+    runner.reject_once = true;
+    expected = 3;
+  }
+  SECTION("Only the calls and missing result markers fit") {
+    runner.input_bytes = 23000;
+    expected = 0;
+  }
+  SECTION("All five results fit") {
+    open_size = 100;
+    expected = 5;
+  }
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  for (int i = 0; i < 5; ++i) {
+    const auto id = "note-" + std::to_string(i);
+    const auto content = "Fact " + std::to_string(i) + std::string(i == 0 ? 6600 : 6000, 'x');
+    holder::test::create_card_fixture(cards, id, "home", id, content, i + 1);
+  }
+  RunnerRegistry registry(&db, &runner);
+  boost::asio::io_context io;
+  using tcp = boost::asio::ip::tcp;
+  tcp::acceptor acceptor(io, tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
+  tcp::socket peer(io);
+  peer.connect(acceptor.local_endpoint());
+  auto socket = acceptor.accept();
+  const AiRunCreateRequest request{
+      .prompt = "What fact is in each note?",
+      .project_id = "home",
+      .context = Json{{"content", std::string(open_size, 'p')}}
+  };
+  int seq = 0;
+  REQUIRE(routes::ai::runs::execute_ai_run(
+              request,
+              socket,
+              db,
+              &fts,
+              nullptr,
+              &registry,
+              [&] {
+                return root.filename().string() + std::to_string(++seq);
+              },
+              std::make_shared<support::SseRegistry>(1)
+  )
+              .streamed);
+  io.run();
+  CHECK(runner.requests == (runner.reject_once ? 3 : 2));
+  const auto& messages = runner.messages;
+  REQUIRE(messages.size() == 8);
+  CHECK(messages.at(2).at("thinking") == "Consider the five notes");
+  CHECK(messages.at(2).at("tool_calls").size() == 5);
+  const auto runs = holder::ai::AiRunRepo(db).list_by_project("home");
+  REQUIRE(runs.size() == 1);
+  const auto replay = support::read_run_events(runs.front().run_id, "");
+  REQUIRE(replay);
+  std::vector<std::string> progress;
+  for (const auto& event : replay->events)
+    if (event.name == "progress") progress.push_back(event.data.value("message", ""));
+  for (int i = 0; i < 5; ++i) {
+    CAPTURE(i);
+    const bool kept = expected == 5 || (i > 0 && i <= expected);
+    const auto& result = messages.at(3 + i);
+    CHECK(result.at("tool_name") == "get_card");
+    const auto parsed = Json::parse(result.at("content").get<std::string>());
+    CHECK(parsed.contains("error") == !kept);
+    const auto id = "note-" + std::to_string(i);
+    if (kept) CHECK(parsed.at("content") == cards.get_content(*cards.get(id)).value());
+    CHECK(std::ranges::count(progress, "Read “" + id + "”") == (kept ? 1 : 0));
+    CHECK(std::ranges::count(progress, "Skipped “" + id + "” (size limit)") == (kept ? 0 : 1));
+  }
+}
+
 TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[project-lookups]") {
   using namespace holder::api;
   const auto root = make_temp_dir();
@@ -1193,15 +1320,17 @@ TEST_CASE(
     });
   };
   const auto cloud = make_tools(LookupDestination::Cloud);
-  const auto recent = Json::parse(cloud.call("list_cards", Json::object()));
+  const auto recent = Json::parse(cloud.call("list_cards", Json::object()).output);
   REQUIRE(recent.is_array());
   REQUIRE(recent.size() == 5);
   CHECK(recent.at(0) == Json{{"title", "Title"}, {"card_id", "card-6"}});
   const Json first{{"card_id", "card-1"}};
   const Json second{{"card_id", "card-2"}};
-  CHECK(Json::parse(cloud.call("list_card_links", first)) == Json::array({second}));
-  CHECK(Json::parse(cloud.call("list_card_backlinks", second)) == Json::array({first}));
-  const auto body = Json::parse(cloud.call("get_card", first));
+  CHECK(Json::parse(cloud.call("list_card_links", first).output) == Json::array({second}));
+  CHECK(Json::parse(cloud.call("list_card_backlinks", second).output) == Json::array({first}));
+  const auto read = cloud.call("get_card", first);
+  CHECK(read.message == "Read part of “Title”");
+  const auto body = Json::parse(read.output);
   CHECK(body.at("truncated") == true);
   CHECK(body.at("content") == std::string(8191, 'a'));
   set_ai_project_access(db, {"here", false});
@@ -1209,13 +1338,15 @@ TEST_CASE(
   REQUIRE_THROWS_AS(cloud.call("get_card", first), holder::ai::LookupError);
   const auto local = make_tools(LookupDestination::Local);
   for (int i = 0; i < 3; ++i)
-    CHECK(Json::parse(local.call("get_card", first)) == body);
+    CHECK(Json::parse(local.call("get_card", first).output) == body);
   CHECK_FALSE(local.exhausted());
-  const auto limit = Json::parse(local.call("get_card", first));
+  const auto limit = Json::parse(local.call("get_card", first).output);
   CHECK(limit.contains("error"));
   CHECK_FALSE(limit.contains("content"));
   CHECK(local.exhausted());
-  CHECK(Json::parse(local.call("list_cards", Json::object())) == limit);
+  CHECK(Json::parse(local.call("list_cards", Json::object()).output).size() == 5);
+  CHECK(Json::parse(local.call("get_card", first).output) == limit);
+  CHECK(Json::parse(local.call("list_cards", Json::object()).output).contains("error"));
   set_ai_project_access(db, {"here", true});
 }
 
@@ -1247,7 +1378,7 @@ TEST_CASE(
   const auto tools = project_lookups(destination, db, &fts, "here", [](std::string) {
   });
   const auto lookup = [&](const std::string& name, const std::string& reference) {
-    return Json::parse(tools.call(name, {{"card_id", reference}}));
+    return Json::parse(tools.call(name, {{"card_id", reference}}).output);
   };
   const auto card = lookup("get_card", "North Point");
   CHECK(card.at("card_id") == "north");
@@ -1291,21 +1422,27 @@ TEST_CASE("Project search handles everyday punctuation within one lookup", "[pro
       "What's next? Update node.js and C++ to-do on 2026-12-27.",
       1
   );
-  int progress = 0;
-  const auto tools =
-      project_lookups(LookupDestination::Local, db, &fts, "here", [&](std::string message) {
-        if (message.starts_with("Searched for")) ++progress;
-      });
-  for (const auto* query :
-       {"Beth's list", "What's next?", "node.js", "C++", "to-do", "2026-12-27"}) {
-    CAPTURE(query);
-    const auto found = Json::parse(tools.call("search_cards", {{"q", query}}));
-    REQUIRE(found.is_array());
-    REQUIRE(found.size() == 1);
-    CHECK(found.at(0).at("card_id") == "todo");
+  const auto tools = project_lookups(LookupDestination::Local, db, &fts, "here", [](std::string) {
+  });
+  SECTION("No matches is a successful search, distinct from an omitted result") {
+    const auto result = tools.call("search_cards", {{"q", "lighthouse"}});
+    CHECK(Json::parse(result.output) == Json::array());
+    CHECK(result.message == "Searched for “lighthouse” (no matches)");
   }
-  CHECK(progress == 6);
-  CHECK(tools.exhausted());
-  CHECK(Json::parse(tools.call("search_cards", {{"q", "list"}})).contains("error"));
-  CHECK(progress == 6);
+  SECTION("Each query uses one call") {
+    for (const auto* query :
+         {"Beth's list", "What's next?", "node.js", "C++", "to-do", "2026-12-27"}) {
+      CAPTURE(query);
+      const auto result = tools.call("search_cards", {{"q", query}});
+      CHECK(result.message.starts_with("Searched for"));
+      const auto found = Json::parse(result.output);
+      REQUIRE(found.is_array());
+      REQUIRE(found.size() == 1);
+      CHECK(found.at(0).at("card_id") == "todo");
+    }
+    CHECK(tools.exhausted());
+    const auto extra = tools.call("search_cards", {{"q", "list"}});
+    CHECK(Json::parse(extra.output).contains("error"));
+    CHECK(extra.message.empty());
+  }
 }
