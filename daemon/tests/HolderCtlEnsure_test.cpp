@@ -372,6 +372,51 @@ TEST_CASE("ensure notices a daemon that exits before becoming healthy", "[ensure
   REQUIRE(elapsed < std::chrono::seconds(20));
 }
 
+TEST_CASE("ensure waits for another daemon that has the data", "[ensure][process]") {
+  IsolatedHome home;
+  const auto first = home.run(home.daemon_arguments());
+  REQUIRE(first.exit_code == 0);
+  const auto pid = first.json["daemon"]["pid"].get<long long>();
+  home.track(pid);
+  // Without its info file, the running daemon looks like one that is still starting.
+  const auto hidden = home.root() / "holder.json";
+  std::filesystem::rename(home.info_path(), hidden);
+
+  SECTION("until the time limit") {
+    const auto run = home.run(home.daemon_arguments() + " --timeout 1");
+    REQUIRE(run.exit_code == holder::cli::kEnsureExitTimeout);
+    REQUIRE(run.json["error"]["code"] == "timeout");
+    REQUIRE(process_alive(pid));
+  }
+
+  SECTION("and uses it once it is ready") {
+    std::thread ready([&]() {
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      std::filesystem::rename(hidden, home.info_path());
+    });
+    const auto run = home.run(home.daemon_arguments());
+    ready.join();
+    REQUIRE(run.exit_code == 0);
+    REQUIRE(run.json["state"] == "running");
+    REQUIRE(run.json["mode"] == "existing");
+    REQUIRE(run.json["daemon"]["pid"].get<long long>() == pid);
+    REQUIRE_FALSE(run.json.contains("spawned_pid"));
+  }
+
+  SECTION("and takes its place if it stops") {
+    std::thread stopping([&]() {
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      ::kill(static_cast<pid_t>(pid), SIGKILL);
+    });
+    const auto run = home.run(home.daemon_arguments());
+    stopping.join();
+    REQUIRE(run.exit_code == 0);
+    REQUIRE(run.json["state"] == "started");
+    REQUIRE(run.json["daemon"]["pid"].get<long long>() != pid);
+    REQUIRE(run.json["spawned_pid"] == run.json["daemon"]["pid"]);
+  }
+}
+
 TEST_CASE("ensure times out on a daemon that never becomes healthy", "[ensure][process]") {
   IsolatedHome home;
   // A long sleep stands in for a daemon that starts but never serves.

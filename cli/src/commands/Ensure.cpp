@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <functional>
 #include <iostream>
 #include <stdexcept>
 #include <thread>
@@ -471,6 +472,8 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
   const auto mode = resolve_mode(options);
   std::optional<holder::platform::DetachedProcess> child;
   std::string mode_name;
+  std::function<bool(std::string*)> spawn;
+  auto next_spawn = Clock::time_point::max();
 
   if (mode == EnsureMode::Spawn) {
     const auto daemon = locate_daemon(options);
@@ -494,10 +497,13 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
                                                       : options.working_dir;
     request.log_path = log_path;
     result.log_path = log_path.string();
+    spawn = [&child, &result, request](std::string* error) {
+      child = holder::platform::DetachedProcess::start(request, error);
+      if (child) result.spawned_pid = child->pid();
+      return child.has_value();
+    };
     std::string error;
-    child = holder::platform::DetachedProcess::start(request, &error);
-    if (!child) return fail("start_failed", kEnsureExitStartFailed, error);
-    result.spawned_pid = child->pid();
+    if (!spawn(&error)) return fail("start_failed", kEnsureExitStartFailed, error);
     mode_name = "spawned";
   } else {
 #if defined(__linux__)
@@ -531,13 +537,24 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
 #endif
   for (;;) {
     probe = probe_daemon(paths);
-    if (probe.healthy) return accept(probe, "started", mode_name);
+    if (probe.healthy) {
+      return result.spawned_pid == 0 && spawn ? accept(probe, "running", "existing")
+                                              : accept(probe, "started", mode_name);
+    }
 
     int exit_status = 0;
     if (child && child->has_exited(&exit_status)) {
       // Another client may have started the daemon first, so ours stopped on the lock.
       probe = probe_daemon(paths);
       if (probe.healthy) return accept(probe, "running", "existing");
+      if (exit_status == kDaemonExitAlreadyRunning) {
+        // The other daemon may be slow to start, or may be stopping. Wait for it, and take its
+        // place if it goes.
+        child.reset();
+        result.spawned_pid = 0;
+        next_spawn = Clock::now() + std::chrono::seconds(2);
+        continue;
+      }
       return fail(
           "start_failed",
           kEnsureExitStartFailed,
@@ -567,6 +584,10 @@ EnsureResult ensure_daemon(const holder::core::Paths& paths, const EnsureOptions
           "the Holder daemon did not become healthy within " + describe_seconds(options.timeout) +
               " seconds (" + probe.detail + ")"
       );
+    }
+    if (!child && Clock::now() >= next_spawn) {
+      std::string error;
+      if (!spawn(&error)) return fail("start_failed", kEnsureExitStartFailed, error);
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }

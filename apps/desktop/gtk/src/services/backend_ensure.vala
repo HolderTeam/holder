@@ -117,16 +117,18 @@ public class BackendEnsure : Object, IBackendStarter {
                 var ok = object.has_member("ok") && object.get_boolean_member("ok");
                 var state = object.has_member("state") ? object.get_string_member("state") : "failed";
                 var message = "";
+                var timed_out = false;
                 if (object.has_member("error")) {
                     var error = object.get_object_member("error");
                     if (error.has_member("message")) {
                         message = error.get_string_member("message");
                     }
+                    timed_out = error.has_member("code") && error.get_string_member("code") == "timeout";
                 }
                 if (!ok && message == "") {
                     message = "holderctl ensure failed (exit status %d)".printf(exit_status);
                 }
-                return new EnsureOutcome(ok && exit_status == 0, state, message);
+                return new EnsureOutcome(ok && exit_status == 0, state, message, "", timed_out);
             }
         } catch (Error e) {
             debug("holderctl ensure printed no usable JSON: %s", e.message);
@@ -159,7 +161,7 @@ public class BackendEnsure : Object, IBackendStarter {
         if (stderr_text != "") {
             details += "; stderr: " + stderr_text;
         }
-        return new EnsureOutcome(outcome.ok, outcome.state, outcome.message, details);
+        return new EnsureOutcome(outcome.ok, outcome.state, outcome.message, details, outcome.timed_out);
     }
 }
 

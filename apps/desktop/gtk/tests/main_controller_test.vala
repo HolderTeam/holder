@@ -241,11 +241,15 @@ private class FakeBackendStarter : Object, HolderLinux.IBackendStarter {
     public bool succeed = true;
     public bool throw_error = false;
     public string failure_message = "the daemon could not be started";
+    public int timeouts = 0;
 
     public async HolderLinux.EnsureOutcome ensure() throws Error {
         calls++;
         if (throw_error) {
             throw new IOError.FAILED(failure_message);
+        }
+        if (calls <= timeouts) {
+            return new HolderLinux.EnsureOutcome(false, "failed", "too slow", "", true);
         }
         return new HolderLinux.EnsureOutcome(succeed, succeed ? "started" : "failed", succeed ? "" : failure_message);
     }
@@ -371,6 +375,31 @@ private void test_bootstrap_stops_when_the_backend_cannot_start() {
     assert(error_details == "the daemon could not be started");
     assert(api.factory_create_calls == 0);
     assert(presence.starts == 0);
+}
+
+private void test_bootstrap_keeps_waiting_for_a_slow_backend() {
+    var api = new MainControllerFakeApi();
+    var starter = new FakeBackendStarter();
+    starter.timeouts = 2;
+    var controller = make_controller(api, new TestScheduler(), new FakeClock(),
+                                     new MutableTextProvider(), new MutableTextProvider(),
+                                     new FakeServerDiscovery(), null);
+    controller.backend_starter = starter;
+    int waiting_pages = 0;
+    bool got_ready = false;
+    bool got_error = false;
+    controller.editor_state_changed.connect((text, editable) => {
+        if (text.contains("Still Starting Holder")) waiting_pages++;
+    });
+    controller.error_reported.connect((title, details) => got_error = true);
+    controller.api_client_ready.connect((client) => got_ready = true);
+
+    controller.bootstrap.begin();
+
+    assert(wait_for_condition(() => got_ready));
+    assert(starter.calls == 3);
+    assert(waiting_pages == 2);
+    assert(!got_error);
 }
 
 private void test_bootstrap_stops_when_starting_the_backend_throws() {
@@ -3402,6 +3431,7 @@ int main(string[] args) {
         "/main_controller/bootstrap_stops_when_starting_the_backend_throws",
         test_bootstrap_stops_when_starting_the_backend_throws
     );
+    Test.add_func("/main_controller/bootstrap_slow_backend", test_bootstrap_keeps_waiting_for_a_slow_backend);
     Test.add_func(
         "/main_controller/bootstrap_starts_presence_once_connected",
         test_bootstrap_starts_presence_once_connected

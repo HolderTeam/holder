@@ -589,9 +589,11 @@ public class EnsureOutcome : Object {
     public string message { get; construct; }
     // What was run and how it ended, for the debug log.
     public string details { get; construct; }
+    // The daemon had not answered by the time limit, but may still be starting.
+    public bool timed_out { get; construct; }
 
-    public EnsureOutcome(bool ok, string state, string message, string details = "") {
-        Object(ok: ok, state: state, message: message, details: details);
+    public EnsureOutcome(bool ok, string state, string message, string details = "", bool timed_out = false) {
+        Object(ok: ok, state: state, message: message, details: details, timed_out: timed_out);
     }
 }
 
