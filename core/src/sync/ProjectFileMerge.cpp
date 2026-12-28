@@ -5,6 +5,7 @@
 #include "ai/AiThreadManifest.h"
 #include "history/ProjectHistory.h"
 #include "home/Home.h"
+#include "identity/IdentityManifest.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -22,7 +23,9 @@
 #include <iterator>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -255,6 +258,14 @@ class FileMerge {
       merge_removal(path, base, local, remote);
       return;
     }
+    if ((path.starts_with("identities/") || path.starts_with("claims/")) &&
+        holder::identity::is_identity_record_path(path)) {
+      if (path.starts_with("identities/"))
+        merge_person_record(path, base, local, remote, holder::identity::parse_identity);
+      else
+        merge_person_record(path, base, local, remote, holder::identity::parse_claim);
+      return;
+    }
     // Encrypting the same text twice gives different bytes, so compare what they say.
     if (local.text && (local.text == remote.text || local.text == base.text)) return;
     if (remote.text && remote.text == base.text) {
@@ -269,6 +280,73 @@ class FileMerge {
     if (is_document_text(ours) && is_document_text(theirs) && same_but_for_time(*ours, *theirs))
       return;
     report(path, label_of(theirs), std::nullopt, false);
+  }
+
+  // Each assertion has its own path. Never combine the text of one version with the
+  // evidence or dates of another. Compare parsed records so encryption, whitespace
+  // and JSON field order cannot turn an unchanged record into a competing edit.
+  template <class Record>
+  void merge_person_record(
+      const std::string& path,
+      const Version& base,
+      const Version& local,
+      const Version& remote,
+      Record (*parse)(const std::string&)
+  ) {
+    const auto read_version = [&](const Version& version) -> std::optional<Record> {
+      if (!version.text) return std::nullopt;
+      try {
+        auto record = parse(*version.text);
+        if (record.project_id != project_.project_id) return std::nullopt;
+        if constexpr (std::is_same_v<Record, holder::model::Identity>) {
+          if (holder::identity::identity_rel_path(record.identity_id) != path) return std::nullopt;
+        } else {
+          if (holder::identity::claim_rel_path(record.claim_id) != path) return std::nullopt;
+        }
+        return record;
+      } catch (const std::invalid_argument&) {
+        return std::nullopt;
+      }
+    };
+    const auto ours = read_version(local);
+    const auto theirs = read_version(remote);
+    if (ours && theirs) {
+      if (ours == theirs) return;
+      if constexpr (std::is_same_v<Record, holder::model::Claim>) {
+        // Withdrawal is one-way. Even two imports of the same assertion can
+        // disagree on this flag without a common version to compare against.
+        if (ours->withdrawn != theirs->withdrawn) {
+          auto assertion = *ours;
+          assertion.withdrawn = theirs->withdrawn;
+          if (assertion == *theirs) {
+            if (ours->withdrawn) keep_ours(path, local);
+            return;
+          }
+        }
+      }
+      const auto original = read_version(base);
+      if (ours == original) return;
+      if (theirs == original) {
+        keep_ours(path, local);
+        return;
+      }
+      if constexpr (std::is_same_v<Record, holder::model::Identity>) {
+        if (ours->created_at == theirs->created_at) {
+          // The remote choice stands. The other name is still a claim the user can select.
+          report(
+              path,
+              std::nullopt,
+              "preferred_name_claim_id",
+              false,
+              ours->preferred_name_claim_id
+          );
+          return;
+        }
+      }
+    }
+    // Incompatible versions stay whole in Git. Don't put personal details in the
+    // unencrypted pull notice. The rebuild validates the version left on disk.
+    report(path, std::nullopt, std::nullopt, false);
   }
 
   static bool same_but_for_time(json a, json b) {

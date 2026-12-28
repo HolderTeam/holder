@@ -16,7 +16,7 @@ struct RecordClash {
 };
 
 // Combines two versions of one JSON record that both changed since their common version. base is
-// null when there is none. This is the rule for every synced record that isn't a card:
+// null when there is none. This applies to the field-by-field merges in ProjectFileMerge:
 // - A field only one side changed takes that side's value, and objects are combined field by field.
 // - "assets" and "placements" are combined item by item, by their IDs. An item's own fields
 //   describe one file, so they are taken together.

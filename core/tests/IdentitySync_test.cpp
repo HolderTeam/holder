@@ -1,0 +1,438 @@
+#include "core_test_helpers.h"
+
+#if __has_include(<catch2/generators/catch_generators.hpp>)
+#include <catch2/generators/catch_generators.hpp>
+#endif
+
+#include "card/CardStore.h"
+#include "git/GitOps.h"
+#include "identity/IdentityManifest.h"
+#include "identity/IdentityStore.h"
+#include "identity/Uuid.h"
+#include "privacy/ProjectPrivacy.h"
+#include "project/ProjectRepo.h"
+#include "project/ProjectStore.h"
+#include "project/ProjectSyncRepo.h"
+#include "project/Rebuilder.h"
+#include "sync/ProjectSyncOperation.h"
+
+#include <git2.h>
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace holder;
+using namespace holder::identity;
+using namespace holder::model;
+namespace fs = std::filesystem;
+
+// Separate checkouts and projections. Only the test key store and bare remote are shared.
+struct Device {
+  explicit Device(const fs::path& root)
+      : db(test::open_db_with_schema(root.string() + ".db")) {
+    project.root_path = root.string();
+  }
+
+  sync::ProjectSyncResult run(bool pull, bool push) {
+    return sync::run_project_sync(
+        db,
+        &fts,
+        git,
+        project.project_id,
+        {.pull = pull, .push = push, .branch = "", .now = ++now}
+    );
+  }
+
+  void push() {
+    const auto result = run(false, true);
+    INFO(result.push.error_message.value_or(""));
+    REQUIRE(result.succeeded());
+  }
+
+  PullChanges pull() {
+    const auto result = run(true, false);
+    INFO(result.pull.error_message.value_or(""));
+    REQUIRE(result.succeeded());
+    return result.pull.changes;
+  }
+
+  std::string head() const {
+    git::GitRepo repo;
+    repo.open_existing(project.root_path);
+    return repo.head_oid().value();
+  }
+
+  Claim record(
+      const Identity& person,
+      const std::string& property,
+      const std::string& text,
+      std::optional<ClaimReference> source = {},
+      std::optional<std::string> corrects = {}
+  ) {
+    Claim claim;
+    claim.project_id = project.project_id;
+    claim.subject = {"identity", person.identity_id};
+    claim.property = property;
+    claim.value = ClaimText{text};
+    claim.recorded_at = ++now;
+    claim.source = source;
+    claim.corrects = corrects;
+    return people.add_claim(claim);
+  }
+
+  void select(const Identity& person, const Claim& name) {
+    people.set_preferred_name(
+        project.project_id,
+        person.identity_id,
+        person.preferred_name_claim_id,
+        name.claim_id
+    );
+  }
+
+  std::string blob(const std::string& path) { return git.read_blob_at(head(), path).value(); }
+
+  // Simulate a change by a different writer, including a damaged record.
+  void replace(const std::string& path, const std::string& text) {
+    git.write_file(
+        path,
+        project.project_key_id
+            ? privacy::encrypt_project_blob(project.project_id, *project.project_key_id, text)
+            : text
+    );
+    git.stage_path(path);
+    git.commit("Replace one test record");
+  }
+
+  Project project;
+  platform::Db db;
+  index::FtsIndexer fts{db};
+  git::RealGitOps git;
+  IdentityStore people{db, &git};
+  card::CardStore cards{db, &fts, nullptr, &git};
+  long long now = 10;
+};
+
+struct TwoDevices {
+  fs::path dir = test::make_temp_dir();
+  test::EnvGuard keys{"HOLDER_TEST_KEYSTORE_DIR", (dir / "keys").string()};
+  Device laptop{dir / "laptop"};
+  Device phone{dir / "phone"};
+
+  explicit TwoDevices(bool encrypted) {
+    fs::create_directories(dir / "keys");
+    const auto remote = (dir / "remote.git").string();
+    git_repository* bare = nullptr;
+    REQUIRE(git_repository_init(&bare, remote.c_str(), 1) == 0);
+    git_repository_free(bare);
+    auto& shared = laptop.project;
+    shared.name = "People";
+    shared.privacy_mode = encrypted ? "encrypted_git" : "plain";
+    shared.git_remote_url = remote;
+    shared = project::ProjectStore(laptop.db, &laptop.git).create(shared, uuid_v4, std::nullopt);
+    const auto root = phone.project.root_path;
+    phone.project = shared;
+    phone.project.root_path = root;
+    project::ProjectRepo(phone.db).create(phone.project);
+  }
+
+  void share() {
+    laptop.push();
+    REQUIRE(phone.pull().empty());
+    REQUIRE(phone.head() == laptop.head());
+  }
+
+  // The resolving device publishes the result. Both devices must then be at the
+  // same commit, even after another pull and a full rebuild from their files.
+  void converge() {
+    const auto resolved = laptop.head();
+    laptop.push();
+    for (auto* device : {&phone, &laptop}) {
+      REQUIRE(device->pull().empty());
+      REQUIRE(device->head() == resolved);
+      store::Rebuilder(device->db, &device->fts).rebuild_project(device->project);
+      const auto stored = project::ProjectRepo(device->db).get(device->project.project_id);
+      REQUIRE(stored);
+      CHECK(stored->root_path == device->project.root_path);
+      CHECK(device->head() == resolved);
+    }
+  }
+};
+
+TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync][identities]") {
+  const bool encrypted = GENERATE(false, true);
+  TwoDevices devices(encrypted);
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1);
+  const auto name = laptop.record(alice, "known_as", "Alice");
+  laptop.select(alice, name);
+  const auto selected = laptop.people.get(id, alice.identity_id);
+  devices.share();
+  REQUIRE(phone.people.get(id, alice.identity_id) == selected);
+  REQUIRE(phone.people.get_claim(id, name.claim_id) == name);
+  const auto add_source = [&](Device& device, const std::string& title) {
+    Card card;
+    card.project_id = id;
+    card.card_id = uuid_v4();
+    card.title = title;
+    card.created_at = card.updated_at = 2;
+    device.cards.create(card, "Notes");
+    return ClaimReference{"card", card.card_id};
+  };
+  const auto one = laptop.record(alice, "met_in", "Bristol", add_source(laptop, "Conference"));
+  const auto two = phone.record(alice, "met_in", "Birmingham", add_source(phone, "Diary"));
+  const auto first = laptop.people.create(id, 3);
+  const auto second = phone.people.create(id, 3);
+  laptop.record(first, "known_as", "Alex");
+  phone.record(second, "known_as", "Alex");
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    CHECK(device->people.claims_about(id, name.subject).size() == 3);
+    for (const auto* fact : {&one, &two}) {
+      CHECK(device->people.get_claim(id, fact->claim_id) == *fact);
+      CHECK(device->cards.get(fact->source->object_id));
+      const auto bytes = device->blob(claim_rel_path(fact->claim_id));
+      CHECK((bytes.find(std::get<ClaimText>(fact->value).text) == std::string::npos) == encrypted);
+    }
+    const auto namesakes = device->people.find_by_name(id, "Alex");
+    REQUIRE(namesakes.size() == 2);
+    CHECK(first.identity_id != second.identity_id);
+    CHECK(device->people.get(id, first.identity_id) == first);
+    CHECK(device->people.get(id, second.identity_id) == second);
+  }
+}
+
+TEST_CASE("A preferred name clash leaves both choices available", "[sync][identities]") {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  auto alice = laptop.people.create(id, 1);
+  const bool clear = GENERATE(false, true);
+  if (clear) {
+    const auto original = laptop.record(alice, "known_as", "Alice");
+    alice = laptop.people.set_preferred_name(id, alice.identity_id, {}, original.claim_id);
+  }
+  devices.share();
+  const auto ours = laptop.record(alice, "known_as", "Alice Jones");
+  const auto theirs = phone.record(alice, "known_as", "Alice Smith");
+  const auto local_choice = clear ? std::nullopt : std::optional(ours.claim_id);
+  laptop.people
+      .set_preferred_name(id, alice.identity_id, alice.preferred_name_claim_id, local_choice);
+  phone.select(alice, theirs);
+  phone.push();
+  const auto changes = laptop.pull();
+  REQUIRE(changes.clashes.size() == 1);
+  const auto& clash = changes.clashes.front();
+  CHECK(clash.path == identity_rel_path(alice.identity_id));
+  CHECK(clash.field == "preferred_name_claim_id");
+  CHECK_FALSE(clash.kept_this_device);
+  CHECK_FALSE(clash.label);
+  CHECK(clash.dropped_text == local_choice);
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    const auto selected = device->people.get(id, alice.identity_id);
+    REQUIRE(selected);
+    CHECK(selected->preferred_name_claim_id == theirs.claim_id);
+    CHECK(device->people.find_by_name(id, "Alice Jones") == std::vector<Identity>{*selected});
+    CHECK(device->people.find_by_name(id, "Alice Smith") == std::vector<Identity>{*selected});
+  }
+  // The later, uneventful pull leaves the notice available for a user to act on.
+  const auto state = project::ProjectSyncRepo(laptop.db).get(id);
+  REQUIRE(state);
+  REQUIRE(state->last_pull_changes);
+  const auto& notices = state->last_pull_changes->changes.clashes;
+  REQUIRE(notices.size() == 1);
+  const auto restored = laptop.people.set_preferred_name(
+      id,
+      alice.identity_id,
+      theirs.claim_id,
+      notices.front().dropped_text
+  );
+  REQUIRE(restored.preferred_name_claim_id == local_choice);
+  devices.converge();
+  CHECK(phone.people.get(id, alice.identity_id) == restored);
+}
+
+TEST_CASE("Reformatting a person cannot undo a choice of name", "[sync][identities]") {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1);
+  const auto name = laptop.record(alice, "known_as", "Alice");
+  devices.share();
+  const auto path = identity_rel_path(alice.identity_id);
+  const auto compact = nlohmann::json::parse(render_identity(alice)).dump();
+  SECTION("local edit") {
+    laptop.select(alice, name);
+    phone.replace(path, compact);
+  }
+  SECTION("remote edit") {
+    phone.select(alice, name);
+    laptop.replace(path, compact);
+  }
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    const auto selected = device->people.get(id, alice.identity_id);
+    REQUIRE(selected);
+    CHECK(selected->preferred_name_claim_id == name.claim_id);
+  }
+}
+
+TEST_CASE(
+    "An independent import of the same assertion cannot undo withdrawal",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1);
+  devices.share();
+  const auto imported = laptop.record(alice, "known_as", "Alicia");
+  phone.people.save(id, {}, {imported});
+  auto& withdrawing = GENERATE(false, true) ? laptop : phone;
+  const auto withdrawn = withdrawing.people.withdraw(id, imported.claim_id);
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    CHECK(device->people.get_claim(id, imported.claim_id) == withdrawn);
+    CHECK(device->people.find_by_name(id, "Alicia").empty());
+  }
+}
+
+TEST_CASE(
+    "A withdrawal survives a concurrent correction or repeat withdrawal",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1);
+  const auto original = laptop.record(alice, "known_as", "Alcie");
+  devices.share();
+  const auto withdrawn = laptop.people.withdraw(id, original.claim_id);
+  std::optional<Claim> correction;
+  SECTION("both withdraw") { CHECK(phone.people.withdraw(id, original.claim_id) == withdrawn); }
+  SECTION("the other device corrects the mistake") {
+    correction = phone.record(alice, "known_as", "Alice", {}, original.claim_id);
+  }
+  SECTION("the other device rewrites only the JSON formatting") {
+    phone.replace(
+        claim_rel_path(original.claim_id),
+        nlohmann::json::parse(render_claim(original)).dump()
+    );
+  }
+  phone.push();
+  CHECK(laptop.pull().empty());
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    CHECK(device->people.get_claim(id, original.claim_id) == withdrawn);
+    CHECK(device->people.find_by_name(id, "Alcie").empty());
+    CHECK(device->people.claims_about(id, original.subject).size() == (correction ? 2 : 1));
+    if (correction) {
+      CHECK(device->people.get_claim(id, correction->claim_id) == correction);
+      CHECK(device->people.find_by_name(id, "Alice") == std::vector<Identity>{alice});
+    }
+  }
+}
+
+TEST_CASE(
+    "Concurrent edits to an assertion cannot splice two accounts together",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1);
+  const auto original = laptop.record(alice, "met_in", "Bristol");
+  devices.share();
+  // Holder's own corrections use new IDs. Another writer could change the original file.
+  auto left = original;
+  left.value = ClaimText{"Birmingham"};
+  auto right = original;
+  right.asserted_by = alice.identity_id;
+  const auto path = claim_rel_path(original.claim_id);
+  laptop.replace(path, render_claim(left));
+  const auto local_commit = laptop.head();
+  const auto local_bytes = laptop.blob(path);
+  phone.replace(path, render_claim(right));
+  phone.push();
+  const auto changes = laptop.pull();
+  REQUIRE(changes.clashes.size() == 1);
+  const auto& clash = changes.clashes.front();
+  CHECK(clash.path == path);
+  CHECK_FALSE(clash.kept_this_device);
+  CHECK_FALSE(clash.field);
+  CHECK_FALSE(clash.label);
+  CHECK_FALSE(clash.dropped_text);
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    CHECK(device->people.get_claim(id, original.claim_id) == right);
+    CHECK(device->git.read_blob_at(local_commit, path) == local_bytes);
+  }
+}
+
+TEST_CASE(
+    "A failed pull preserves local evidence and a card edit through repair",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1);
+  Card card;
+  card.project_id = id;
+  card.card_id = uuid_v4();
+  card.title = "Service";
+  card.created_at = card.updated_at = 1;
+  laptop.cards.create(card, "Check dates");
+  devices.share();
+  const auto local = laptop.record(alice, "known_as", "Alice");
+  const auto local_path = claim_rel_path(local.claim_id);
+  const auto local_bytes = laptop.blob(local_path);
+  laptop.cards.update_content(card.card_id, "Book boiler service", std::nullopt, 3);
+  const auto incoming = phone.record(alice, "occupation", "Bookbinder");
+  const auto path = claim_rel_path(incoming.claim_id);
+  phone.replace(path, "{");
+  phone.push();
+  const auto failed = laptop.run(true, true);
+  REQUIRE(failed.pull.status == sync::PullPhaseStatus::Failed);
+  CHECK_FALSE(failed.push.attempted);
+  CHECK(laptop.blob(local_path) == local_bytes);
+  CHECK(laptop.blob(path) == phone.blob(path));
+  CHECK(laptop.people.get_claim(id, local.claim_id) == local);
+  CHECK_FALSE(laptop.people.get_claim(id, incoming.claim_id));
+  const auto check_card = [&](Device& device) {
+    const auto current = device.cards.get(card.card_id);
+    REQUIRE(current);
+    CHECK(device.cards.get_content(*current) == "Book boiler service");
+  };
+  check_card(laptop);
+
+  phone.replace(path, render_claim(incoming));
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    CHECK(device->people.get_claim(id, local.claim_id) == local);
+    CHECK(device->people.get_claim(id, incoming.claim_id) == incoming);
+    CHECK(device->people.claims_about(id, local.subject).size() == 2);
+    check_card(*device);
+  }
+}
+} // namespace
