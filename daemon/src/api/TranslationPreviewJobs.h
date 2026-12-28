@@ -28,7 +28,8 @@ class TranslationPreviewJobs {
   explicit TranslationPreviewJobs(
       holder::translation::TranslateSegments engine,
       std::unique_ptr<TranslationPackService> packs = {},
-      bool manual_model = false
+      bool manual_model = false,
+      bool (*gpu_available)() = nullptr
   );
   ~TranslationPreviewJobs();
   void request_stop();
@@ -43,6 +44,7 @@ class TranslationPreviewJobs {
   ) const;
   void on_primary_language_changed(std::function<void()> notify);
   void primary_language_changed();
+  bool gpu_available() const { return gpu_available_ && gpu_available_(); }
   TranslationPackService* packs() const { return packs_.get(); }
   bool automatic_translation_enabled() const { return packs_ && !manual_model_; }
   TranslationPreviewJob enqueue(
@@ -69,6 +71,7 @@ class TranslationPreviewJobs {
   holder::translation::TranslateSegments engine_;
   std::unique_ptr<TranslationPackService> packs_;
   bool manual_model_;
+  bool (*gpu_available_)();
   std::atomic<bool> stop_{false};
   std::mutex mutex_;
   std::function<void()> primary_language_changed_;

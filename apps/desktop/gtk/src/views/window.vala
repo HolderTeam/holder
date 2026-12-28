@@ -2576,6 +2576,36 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.inline_image_previews_changed.connect((enabled) => {
             set_inline_image_previews_enabled(enabled);
         });
+        if (PLATFORM == "darwin") {
+            var api = controller.get_api_client() as ITranslationGpuApi;
+            if (api != null) load_translation_gpu_preference.begin(dialog, api);
+        }
+    }
+
+    private async void load_translation_gpu_preference(PreferencesDialog dialog, ITranslationGpuApi api) {
+        try {
+            var state = yield api.get_translation_gpu_settings();
+            if (!state.available || api != (controller.get_api_client() as ITranslationGpuApi)) return;
+            dialog.show_translation_gpu(state.enabled);
+            weak PreferencesDialog weak_dialog = dialog;
+            dialog.translation_gpu_changed.connect((enabled) => {
+                var current = weak_dialog;
+                if (current != null) save_translation_gpu_preference.begin(current, api, enabled);
+            });
+        } catch (Error e) {
+            debug("Could not load the GPU translation preference: %s", e.message);
+        }
+    }
+
+    private async void save_translation_gpu_preference(
+        PreferencesDialog dialog, ITranslationGpuApi api, bool enabled
+    ) {
+        try {
+            var state = yield api.set_translation_gpu_enabled(enabled);
+            dialog.finish_translation_gpu_save(state.enabled, false);
+        } catch (Error e) {
+            dialog.finish_translation_gpu_save(!enabled, true);
+        }
     }
 
     internal void send_current_card_as_email() {

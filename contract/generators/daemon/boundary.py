@@ -823,6 +823,20 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             },
             response_mode="envelope",
         ),
+        "get_translation_gpu_settings": BoundaryBinding(
+            handler="holder::api::get_translation_gpu_settings",
+            header="api/TranslationPreviewRoutes.h",
+            services=("translation_jobs",),
+            arguments=(),
+            exceptions={},
+        ),
+        "set_translation_gpu_enabled": BoundaryBinding(
+            handler="holder::api::set_translation_gpu_enabled",
+            header="api/TranslationPreviewRoutes.h",
+            services=("db", "translation_jobs"),
+            arguments=("request",),
+            exceptions={},
+        ),
         "get_primary_translation_language": BoundaryBinding(
             handler="holder::api::get_primary_translation_language",
             header="api/TranslationPreviewRoutes.h",

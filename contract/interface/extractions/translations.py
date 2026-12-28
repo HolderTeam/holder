@@ -203,6 +203,23 @@ class TranslationPackCatalog(Record):
     """The supported packages and their local installation state."""
 
 
+class TranslationGpuPreference(Record):
+    """Whether the daemon should try experimental GPU translation."""
+
+    enabled: bool
+    """Use the GPU when it is available. Defaults to CPU on a new device."""
+
+
+class TranslationGpuSettings(Record):
+    """The device preference and whether the daemon has a supported GPU."""
+
+    enabled: bool
+    """Whether this device prefers GPU translation."""
+
+    available: bool
+    """Whether this daemon detects a supported GPU backend."""
+
+
 class PrimaryTranslationLanguage(Record):
     """The daemon's device-local target for automatic translation."""
 

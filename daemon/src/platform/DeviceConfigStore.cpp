@@ -42,6 +42,7 @@ std::string unique_temp_suffix() {
 std::mutex config_mutex;
 std::optional<std::filesystem::path> configured_path;
 std::optional<std::string> primary_language;
+bool translation_gpu = false;
 std::set<std::string> blocked;
 
 nlohmann::json optional_string_json(const std::optional<std::string>& value) {
@@ -105,9 +106,11 @@ void write_snapshot(
     holder::platform::Db& db,
     const std::filesystem::path& path,
     const std::optional<std::string>& language,
-    const std::set<std::string>& blocked_projects
+    const std::set<std::string>& blocked_projects,
+    bool gpu_enabled
 ) {
   auto body = snapshot(db, language);
+  if (gpu_enabled) body["translation_gpu_enabled"] = true;
   if (!blocked_projects.empty()) body["cloud_blocked_projects"] = blocked_projects;
   std::filesystem::create_directories(path.parent_path());
   auto temporary = path;
@@ -153,6 +156,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   if (body.contains("primary_translation_language"))
     language = body.at("primary_translation_language").get<std::string>();
 
+  const bool gpu_enabled = body.value("translation_gpu_enabled", false);
   auto projects = body.value("cloud_blocked_projects", std::set<std::string>{});
   holder::platform::Tx tx(db);
   holder::ai::AiLocalModelConfigRepo local(db);
@@ -197,6 +201,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   }
   tx.commit();
   primary_language = std::move(language);
+  translation_gpu = gpu_enabled;
   blocked = std::move(projects);
 }
 
@@ -207,7 +212,8 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
   if (std::filesystem::exists(path)) {
     restore_unlocked(db, path);
   } else {
-    write_snapshot(db, path, std::nullopt, {});
+    write_snapshot(db, path, std::nullopt, {}, false);
+    translation_gpu = false;
     blocked.clear();
     primary_language.reset();
   }
@@ -217,7 +223,7 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
 void persist_device_config(holder::platform::Db& db) {
   std::lock_guard lock(config_mutex);
   if (!configured_path.has_value()) return;
-  write_snapshot(db, *configured_path, primary_language, blocked);
+  write_snapshot(db, *configured_path, primary_language, blocked, translation_gpu);
 }
 
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path) {
@@ -242,8 +248,20 @@ void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_i
     next.erase(project_id);
   else
     next.insert(project_id);
-  if (configured_path) write_snapshot(db, *configured_path, primary_language, next);
+  if (configured_path) write_snapshot(db, *configured_path, primary_language, next, translation_gpu);
   blocked = std::move(next);
+}
+
+bool translation_gpu_enabled() {
+  std::lock_guard lock(config_mutex);
+  return translation_gpu;
+}
+
+void set_translation_gpu_enabled(holder::platform::Db& db, bool enabled) {
+  std::lock_guard lock(config_mutex);
+  if (translation_gpu == enabled) return;
+  if (configured_path) write_snapshot(db, *configured_path, primary_language, blocked, enabled);
+  translation_gpu = enabled;
 }
 
 std::string primary_translation_language() {
@@ -259,7 +277,7 @@ bool set_primary_translation_language(
   std::lock_guard lock(config_mutex);
   if ((seed_if_unset && primary_language) || primary_language == language) return false;
   const bool changed = primary_language.value_or("en") != language;
-  if (configured_path) write_snapshot(db, *configured_path, language, blocked);
+  if (configured_path) write_snapshot(db, *configured_path, language, blocked, translation_gpu);
   primary_language = std::move(language);
   return changed;
 }

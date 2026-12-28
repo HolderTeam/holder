@@ -537,7 +537,8 @@ std::unique_ptr<holder::api::TranslationPreviewJobs> make_native_translation_job
     return std::make_unique<holder::api::TranslationPreviewJobs>(
         make_native_translation_engine(package),
         std::move(packs),
-        true
+        true,
+        native_translation_gpu_available
     );
   }
   auto* registry = packs.get();
@@ -549,7 +550,9 @@ std::unique_ptr<holder::api::TranslationPreviewJobs> make_native_translation_job
                 ) {
     return registry->translate(segments, source, target, stop);
   };
-  return std::make_unique<holder::api::TranslationPreviewJobs>(std::move(engine), std::move(packs));
+  return std::make_unique<holder::api::TranslationPreviewJobs>(
+      std::move(engine), std::move(packs), false, native_translation_gpu_available
+  );
 }
 
 } // namespace holder::translation

@@ -1361,6 +1361,31 @@ def test_packaged_french_scan_is_searchable_in_english(tmp_path, monkeypatch):
         daemon.close()
 
 
+def test_translation_gpu_preference_defaults_to_cpu_and_survives_restart():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("requires HOLDER_DAEMON")
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+
+        def settings():
+            return api.conforming("get_translation_gpu_settings", *daemon.exchange("GET", "/translation/gpu"))
+
+        def store(enabled):
+            response = daemon.exchange("PUT", "/translation/gpu", json.dumps({"enabled": enabled}).encode())
+            return api.conforming("set_translation_gpu_enabled", *response)
+
+        initial = settings()
+        assert initial["enabled"] is False
+        assert store(True) == {**initial, "enabled": True}
+        daemon.restart()
+        assert settings() == {**initial, "enabled": True}
+        assert store(False) == initial
+    finally:
+        daemon.close()
+
+
 def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tmp_path, monkeypatch):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary or os.environ.get("HOLDER_TEST_PACKAGED_LANGUAGE_DETECTION") != "1":

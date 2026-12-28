@@ -31,6 +31,27 @@ private void test_preferences_dialog_constructs_appearance_page() {
     assert(!dialog.no_plaintext_recovery_row.get_active());
 }
 
+private void test_gpu_translation_switch_reverts_on_save_failure() {
+    var buffer = new GtkSource.Buffer(null);
+    var view = new GtkSource.View.with_buffer(buffer);
+    var dialog = new HolderLinux.PreferencesDialog(
+        buffer, view, null, null, new HolderLinux.EditorFontStyle(view)
+    );
+    assert(dialog.translation_gpu_row == null);
+    dialog.show_translation_gpu(false);
+    var row = dialog.translation_gpu_row;
+    assert(row != null && !row.get_active());
+    int changes = 0;
+    dialog.translation_gpu_changed.connect((enabled) => {
+        assert(enabled);
+        changes++;
+    });
+    row.set_active(true);
+    assert(changes == 1 && !row.get_sensitive());
+    dialog.finish_translation_gpu_save(false, true);
+    assert(changes == 1 && row.get_sensitive() && !row.get_active());
+}
+
 private void test_editor_font_style_canonicalizes_and_builds_css() {
     assert(HolderLinux.EditorFontStyle.canonical_font_description(null) ==
            HolderLinux.EditorFontStyle.DEFAULT_FONT_DESCRIPTION);
@@ -536,6 +557,7 @@ public static int main(string[] args) {
                   test_conflict_markers_are_opt_in_and_persisted);
     Test.add_func("/preferences_dialog/inline_image_previews_are_opt_in_and_persisted",
                   test_inline_image_previews_are_opt_in_and_persisted);
+    Test.add_func("/preferences_dialog/gpu-translation", test_gpu_translation_switch_reverts_on_save_failure);
     Test.add_func("/preferences_dialog/style-variant", test_pref_the_style_variant_row_applies_and_persists_the_choice);
     Test.add_func("/preferences_dialog/line-numbers", test_pref_the_line_number_switch_updates_the_editor_and_persists);
     Test.add_func("/preferences_dialog/spell-states", test_pref_spell_checking_states_follow_the_backend_and_the_buffer);

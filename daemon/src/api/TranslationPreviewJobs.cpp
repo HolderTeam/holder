@@ -67,11 +67,13 @@ AutomaticPdfTranslationNeeds model_needs(
 TranslationPreviewJobs::TranslationPreviewJobs(
     holder::translation::TranslateSegments engine,
     std::unique_ptr<TranslationPackService> packs,
-    bool manual_model
+    bool manual_model,
+    bool (*gpu_available)()
 )
     : engine_(std::move(engine)),
       packs_(std::move(packs)),
-      manual_model_(manual_model) {
+      manual_model_(manual_model),
+      gpu_available_(gpu_available) {
   if (!engine_) throw std::invalid_argument("A translation engine is required");
 }
 
@@ -168,6 +170,19 @@ void TranslationPreviewJobs::primary_language_changed() {
     notify = primary_language_changed_;
   }
   if (notify) notify();
+}
+
+TranslationGpuSettings get_translation_gpu_settings(TranslationPreviewJobs* jobs) {
+  return {holder::core::translation_gpu_enabled(), jobs && jobs->gpu_available()};
+}
+
+TranslationGpuSettings set_translation_gpu_enabled(
+    holder::platform::Db& db,
+    TranslationPreviewJobs* jobs,
+    TranslationGpuPreference request
+) {
+  holder::core::set_translation_gpu_enabled(db, request.enabled);
+  return get_translation_gpu_settings(jobs);
 }
 
 PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs* jobs) {

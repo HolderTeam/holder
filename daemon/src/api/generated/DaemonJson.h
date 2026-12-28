@@ -890,6 +890,14 @@ template <> struct codec<holder::api::TranslationPackCatalog> {
   static json encode(const holder::api::TranslationPackCatalog& value);
   static holder::api::TranslationPackCatalog decode(const json& value);
 };
+template <> struct codec<holder::api::TranslationGpuSettings> {
+  static json encode(const holder::api::TranslationGpuSettings& value);
+  static holder::api::TranslationGpuSettings decode(const json& value);
+};
+template <> struct codec<holder::api::TranslationGpuPreference> {
+  static json encode(const holder::api::TranslationGpuPreference& value);
+  static holder::api::TranslationGpuPreference decode(const json& value);
+};
 template <> struct codec<holder::api::PrimaryTranslationSettings> {
   static json encode(const holder::api::PrimaryTranslationSettings& value);
   static holder::api::PrimaryTranslationSettings decode(const json& value);
@@ -6894,6 +6902,54 @@ inline holder::api::TranslationPackCatalog codec<holder::api::TranslationPackCat
   if (value.contains("packs")) {
     result.packs =
         decode_field<std::vector<holder::api::TranslationPack>>(value.at("packs"), "packs");
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationGpuSettings>::encode(
+    const holder::api::TranslationGpuSettings& value
+) {
+  json result = json::object();
+  result["enabled"] = codec<bool>::encode(value.enabled);
+  result["available"] = codec<bool>::encode(value.available);
+  return result;
+}
+inline holder::api::TranslationGpuSettings codec<holder::api::TranslationGpuSettings>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "enabled" && it.key() != "available")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationGpuSettings result{};
+  if (!value.contains("enabled")) throw std::invalid_argument("enabled must be a boolean");
+  if (value.contains("enabled")) {
+    result.enabled = decode_field<bool>(value.at("enabled"), "enabled");
+  }
+  if (!value.contains("available")) throw std::invalid_argument("available must be a boolean");
+  if (value.contains("available")) {
+    result.available = decode_field<bool>(value.at("available"), "available");
+  }
+  return result;
+}
+
+inline json codec<holder::api::TranslationGpuPreference>::encode(
+    const holder::api::TranslationGpuPreference& value
+) {
+  json result = json::object();
+  result["enabled"] = codec<bool>::encode(value.enabled);
+  return result;
+}
+inline holder::api::TranslationGpuPreference codec<holder::api::TranslationGpuPreference>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "enabled") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::TranslationGpuPreference result{};
+  if (!value.contains("enabled")) throw std::invalid_argument("enabled must be a boolean");
+  if (value.contains("enabled")) {
+    result.enabled = decode_field<bool>(value.at("enabled"), "enabled");
   }
   return result;
 }

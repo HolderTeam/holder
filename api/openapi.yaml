@@ -10258,6 +10258,60 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /translation/gpu:
+    get:
+      summary: Get the GPU translation preference and device availability.
+      description: Get the GPU translation preference and device availability.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TranslationGpuSettings'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    put:
+      summary: Choose whether to try GPU translation, with CPU fallback.
+      description: Choose whether to try GPU translation, with CPU fallback.
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TranslationGpuPreference'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TranslationGpuSettings'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /translation/primary-language:
     get:
       summary: Get the daemon's Primary language for automatic translation.
@@ -17235,6 +17289,25 @@ components:
       required: [source, target_language, pages, provenance, resource_id, project_id, created_at]
       title: Translation
       description: A saved translation of one PDF extraction into the requested language.
+    TranslationGpuPreference:
+      properties:
+        enabled: {type: boolean, title: Enabled, description: Use the GPU when it is available. Defaults
+            to CPU on a new device.}
+      additionalProperties: false
+      type: object
+      required: [enabled]
+      title: TranslationGpuPreference
+      description: Whether the daemon should try experimental GPU translation.
+    TranslationGpuSettings:
+      properties:
+        enabled: {type: boolean, title: Enabled, description: Whether this device prefers GPU translation.}
+        available: {type: boolean, title: Available, description: Whether this daemon detects a supported
+            GPU backend.}
+      additionalProperties: false
+      type: object
+      required: [enabled, available]
+      title: TranslationGpuSettings
+      description: The device preference and whether the daemon has a supported GPU.
     TranslationPack:
       properties:
         pack_id: {type: string, title: Pack Id, description: 'The catalog ID, such as de-en.'}

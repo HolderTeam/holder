@@ -284,6 +284,21 @@ public interface ICardTagApi : Object {
     public abstract async CardDetail remove_card_tag(string project_id, string card_id, string tag) throws Error;
 }
 
+public class TranslationGpuSettings : Object {
+    public bool enabled { get; private set; }
+    public bool available { get; private set; }
+
+    public TranslationGpuSettings(bool enabled, bool available) {
+        this.enabled = enabled;
+        this.available = available;
+    }
+}
+
+public interface ITranslationGpuApi : Object {
+    public abstract async TranslationGpuSettings get_translation_gpu_settings() throws Error;
+    public abstract async TranslationGpuSettings set_translation_gpu_enabled(bool enabled) throws Error;
+}
+
 public interface IPrimaryTranslationApi : Object {
     public abstract async PrimaryTranslationSettings get_primary_translation_settings() throws Error;
     public abstract async PrimaryTranslationSettings set_primary_translation_language(string language) throws Error;

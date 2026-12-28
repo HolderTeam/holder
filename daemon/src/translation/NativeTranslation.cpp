@@ -1,11 +1,13 @@
 #include "translation/NativeTranslation.h"
 
+#include "platform/DeviceConfigStore.h"
 #include "translation/MosesBpe.h"
 
 #include <absl/types/span.h>
 #include <ctranslate2/translator.h>
 #include <nlohmann/json.hpp>
 #include <sentencepiece_processor.h>
+#include <spdlog/spdlog.h>
 #include <unicode/brkiter.h>
 
 #include <fstream>
@@ -38,7 +40,9 @@ bool decode_tokens(const Tokenizer& tokenizer, const Tokens& tokens, std::string
 
 class NativeModel {
  public:
-  NativeModel(const std::filesystem::path& package, const std::string& archive_sha256) {
+  NativeModel(
+      const std::filesystem::path& package, const std::string& archive_sha256, bool use_gpu
+  ) {
     std::ifstream manifest(package / "metadata.json");
     const auto metadata = nlohmann::json::parse(manifest);
     source_ = metadata.at("from_code").get<std::string>();
@@ -66,8 +70,9 @@ class NativeModel {
       bpe_.emplace(merges, source_);
     }
     ctranslate2::models::ModelLoader loader((package / "model").string());
-    loader.device = ctranslate2::Device::CPU;
-    loader.compute_type = ctranslate2::ComputeType::FLOAT32;
+    loader.device = use_gpu ? ctranslate2::Device::MPS : ctranslate2::Device::CPU;
+    loader.compute_type =
+        use_gpu ? ctranslate2::ComputeType::FLOAT16 : ctranslate2::ComputeType::FLOAT32;
     ctranslate2::ReplicaPoolConfig pool;
     pool.num_threads_per_replica = 1;
     translator_ = std::make_unique<ctranslate2::Translator>(loader, pool);
@@ -211,6 +216,21 @@ class NativeModel {
 
 } // namespace
 
+bool native_translation_gpu_available() {
+#if defined(__APPLE__) && defined(__aarch64__)
+  static const bool available = [] {
+    try {
+      return ctranslate2::get_device_count(ctranslate2::Device::MPS) > 0;
+    } catch (const std::exception&) {
+      return false;
+    }
+  }();
+  return available;
+#else
+  return false;
+#endif
+}
+
 TranslateSegments make_native_translation_engine(
     std::filesystem::path package,
     std::string archive_sha256,
@@ -219,6 +239,7 @@ TranslateSegments make_native_translation_engine(
   struct Cache {
     std::optional<NativeModel> model;
     std::size_t generation = 0;
+    bool using_gpu = false;
   };
   auto cache = std::make_shared<Cache>();
   return [package = std::move(package),
@@ -230,17 +251,38 @@ TranslateSegments make_native_translation_engine(
              std::string_view target,
              const std::atomic<bool>& stop) {
     check_stop(stop);
-    {
-      std::unique_lock<std::mutex> lock;
-      if (publication) lock = std::unique_lock(publication->mutex);
-      check_stop(stop);
-      const auto generation = publication ? publication->generation : 0;
-      if (!cache->model || cache->generation != generation) {
-        cache->model.emplace(package, archive_sha256);
-        cache->generation = generation;
+    const bool prefer_gpu = holder::core::translation_gpu_enabled() &&
+                            native_translation_gpu_available();
+    const auto translate = [&](bool using_gpu) {
+      {
+        std::unique_lock<std::mutex> lock;
+        if (publication) lock = std::unique_lock(publication->mutex);
+        check_stop(stop);
+        const auto generation = publication ? publication->generation : 0;
+        if (cache->generation != generation) {
+          cache->model.reset();
+          cache->generation = generation;
+        }
+        if (!cache->model || cache->using_gpu != using_gpu) {
+          cache->model.emplace(package, archive_sha256, using_gpu);
+          cache->using_gpu = using_gpu;
+        }
       }
+      return cache->model->translate(segments, source, target, stop);
+    };
+    if (!prefer_gpu) return translate(false);
+    try {
+      return translate(true);
+    } catch (const SentenceTooLong&) {
+      // The input exceeds Holder's limit on either device.
+      throw;
+    } catch (const std::exception&) {
+      if (stop.load()) throw;
+      // Retry the whole request so it cannot return a mixture of GPU and CPU pages.
+      cache->model.reset();
+      spdlog::warn("Metal translation failed. Retrying on CPU.");
+      return translate(false);
     }
-    return cache->model->translate(segments, source, target, stop);
   };
 }
 
