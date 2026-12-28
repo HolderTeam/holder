@@ -380,7 +380,7 @@ private void test_bootstrap_stops_when_the_backend_cannot_start() {
 private void test_bootstrap_keeps_waiting_for_a_slow_backend() {
     var api = new MainControllerFakeApi();
     var starter = new FakeBackendStarter();
-    starter.timeouts = 2;
+    starter.timeouts = 3;
     var controller = make_controller(api, new TestScheduler(), new FakeClock(),
                                      new MutableTextProvider(), new MutableTextProvider(),
                                      new FakeServerDiscovery(), null);
@@ -389,7 +389,10 @@ private void test_bootstrap_keeps_waiting_for_a_slow_backend() {
     bool got_ready = false;
     bool got_error = false;
     controller.editor_state_changed.connect((text, editable) => {
-        if (text.contains("Still Starting Holder")) waiting_pages++;
+        if (!text.contains("Still Starting Holder")) return;
+        waiting_pages++;
+        // It says more once waiting has gone on for a while.
+        assert(text.contains("too slow") == (waiting_pages >= 3));
     });
     controller.error_reported.connect((title, details) => got_error = true);
     controller.api_client_ready.connect((client) => got_ready = true);
@@ -397,8 +400,8 @@ private void test_bootstrap_keeps_waiting_for_a_slow_backend() {
     controller.bootstrap.begin();
 
     assert(wait_for_condition(() => got_ready));
-    assert(starter.calls == 3);
-    assert(waiting_pages == 2);
+    assert(starter.calls == 4);
+    assert(waiting_pages == 3);
     assert(!got_error);
 }
 

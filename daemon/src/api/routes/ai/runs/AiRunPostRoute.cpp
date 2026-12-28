@@ -112,6 +112,14 @@ bool is_installed_model(const holder::llm::RunnerStatus& status, const std::stri
          ) != status.models.end();
 }
 
+// A failed local run's reason in Holder's own words, as it is saved in the project.
+std::string local_failure_reason(const std::string& error) {
+  if (error.size() == 8 && error.starts_with("HTTP ") &&
+      error.find_first_not_of("0123456789", 5) == std::string::npos)
+    return "The model server answered with an error (" + error + ").";
+  return "The local model did not answer.";
+}
+
 std::optional<holder::model::AiLocalModelConfig> load_local_model_config(holder::platform::Db& db) {
   try {
     holder::ai::AiLocalModelConfigRepo repo(db);
@@ -142,14 +150,14 @@ void append_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiM
 void keep_failed_question(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    holder::model::AiMessage question,
+    const holder::model::AiMessage& question,
     const std::string& reason
 ) {
-  question.meta_json = nlohmann::json{{"failed", reason}}.dump();
+  const auto meta = nlohmann::json{{"failed", reason}}.dump();
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   while (true) {
     try {
-      holder::ai::AiMessageRepo(db, fts).update(question);
+      if (!holder::ai::AiMessageRepo(db, fts).set_meta(question.message_id, meta)) return;
       break;
       // LCOV_EXCL_START: another program has to have the project locked just then.
     } catch (const holder::model::GitLockedError& ex) {
@@ -575,6 +583,12 @@ RouteDispatchResult execute_cloud_post_path(
       std::optional<std::string> output;
       long long output_prompt_tokens = 0;
       std::string final_error = "All cloud model attempts failed.";
+      // What to save when final_error has the service's own words.
+      std::optional<std::string> service_reason;
+      const auto own_words = [](const support::CloudCallInfo& info) {
+        return info.error_reason.empty() ? std::string("The service did not answer.")
+                                         : info.error_reason;
+      };
       // Set while no model has been asked: when the first of them may be tried again.
       std::optional<support::CloudModelCooldownState> next_try;
       bool asked_a_model = false;
@@ -786,6 +800,7 @@ RouteDispatchResult execute_cloud_post_path(
                   // The prompt would be refused too, so the run ends with this.
                   account_refused = true;
                   final_error = summary_error;
+                  service_reason = own_words(summary_info);
                   final_error_code = summary_info.error_code;
                   compaction_trace["summary_refresh"] = {
                       {"status", "failed"},
@@ -1039,6 +1054,7 @@ RouteDispatchResult execute_cloud_post_path(
           }
         } catch (const holder::ai::LookupError& error) {
           final_error = error.what();
+          service_reason.reset();
           final_error_code = "project_lookup_failed";
           break;
         }
@@ -1059,6 +1075,7 @@ RouteDispatchResult execute_cloud_post_path(
           break;
         }
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
+        service_reason = own_words(call_info);
         final_error_code.reset();
         if (!call_info.error_code.empty()) final_error_code = call_info.error_code;
         if (lookup_started) break;
@@ -1145,7 +1162,7 @@ RouteDispatchResult execute_cloud_post_path(
             std::optional<std::string>(policy_trace.dump()),
             updated_at
         );
-        save_reason(final_error);
+        save_reason(service_reason.value_or(final_error));
         AiRunEventData failure{.error = final_error, .provider = selected_provider->id};
         if (final_error_code) failure.error_code = *final_error_code;
         if (plan_output_started) failure.partial = true;
@@ -1778,7 +1795,7 @@ RouteDispatchResult execute_local_post_path(
         updated_at
     );
     const auto error = lookup_error.value_or("All models failed.");
-    save_reason(error);
+    save_reason(lookup_error.value_or(local_failure_reason(model_error)));
     send_event(daemon_events::make_failed, {.error = error, .runner_id = runner_id});
   }
 

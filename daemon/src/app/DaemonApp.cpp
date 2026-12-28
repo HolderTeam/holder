@@ -311,7 +311,7 @@ int run_daemon(int argc, char* argv[]) {
         paths.lock_path().string()
     );
     // holderctl ensure waits for the other one instead of reporting a failure.
-    return 3;
+    return 75;
   }
 
   const auto schema_path = find_schema_sql();

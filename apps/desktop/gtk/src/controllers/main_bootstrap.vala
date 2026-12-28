@@ -21,7 +21,7 @@ internal class MainBootstrapController : Object {
         owner.debug_log_requested("BACKEND_ENSURE running holderctl ensure");
         string failure;
         try {
-            while (true) {
+            for (int tries = 1; true; tries++) {
                 var outcome = yield ((!) starter).ensure();
                 owner.debug_log_requested("BACKEND_ENSURE %s: %s".printf(
                     outcome.state, outcome.details != "" ? outcome.details : "no details"));
@@ -37,7 +37,9 @@ internal class MainBootstrapController : Object {
                 owner.editor_state_changed(
                     "# Still Starting Holder\n\n" +
                     "This is taking longer than usual. The computer may be busy.\n\n" +
-                    "Your projects will open here as soon as Holder is ready.",
+                    "Your projects will open here as soon as Holder is ready." +
+                    // By now something may be wrong, so say what is known.
+                    (tries >= 3 ? "\n\nIf this goes on, restart the computer.\n\n" + outcome.message : ""),
                     false
                 );
             }

@@ -152,10 +152,10 @@ private void test_reports_the_error_message_on_failure() {
 
 private void test_a_timeout_is_told_apart_from_other_failures() {
     var outcome = HolderLinux.BackendEnsure.parse_result(
-        "{\"ok\":false,\"state\":\"failed\",\"error\":{\"code\":\"timeout\",\"message\":\"too slow\"}}", "", 13);
+        "{\"ok\":false,\"state\":\"failed\",\"error\":{\"code\":\"timeout\",\"message\":\"too slow\"},\"log\":\"/tmp/start.log\"}", "", 13);
     assert(!outcome.ok);
     assert(outcome.timed_out);
-    assert(outcome.message == "too slow");
+    assert(outcome.message == "too slow\n\nLog: `/tmp/start.log`");
 }
 
 private void test_a_failure_without_a_message_still_says_something() {

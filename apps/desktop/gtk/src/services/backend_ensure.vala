@@ -124,6 +124,9 @@ public class BackendEnsure : Object, IBackendStarter {
                         message = error.get_string_member("message");
                     }
                     timed_out = error.has_member("code") && error.get_string_member("code") == "timeout";
+                    if (timed_out && object.has_member("log")) {
+                        message += "\n\nLog: `%s`".printf(object.get_string_member("log"));
+                    }
                 }
                 if (!ok && message == "") {
                     message = "holderctl ensure failed (exit status %d)".printf(exit_status);

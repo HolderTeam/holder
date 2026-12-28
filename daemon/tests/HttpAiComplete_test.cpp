@@ -1791,7 +1791,7 @@ TEST_CASE("AiRunPostRoute cloud failure records cooldown for selected model", "[
   REQUIRE(messages[0].meta_json.has_value());
   CHECK(
       nlohmann::json::parse(*messages[0].meta_json) ==
-      nlohmann::json{{"failed", "forced cloud failure"}}
+      nlohmann::json{{"failed", "The service did not answer."}}
   );
 
   boost::system::error_code ec;
@@ -1913,6 +1913,15 @@ TEST_CASE("AiRunPostRoute lets a prompt be sent again at once after credit is ad
   REQUIRE(runs[0].status == "failed");
   CHECK(
       runs[0].error == "This API key's account has no credit left. It said: Insufficient credits."
+  );
+  // The project is shared, so the question keeps only Holder's own words.
+  REQUIRE(runs[0].thread_id.has_value());
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(*runs[0].thread_id);
+  REQUIRE(messages.size() == 1);
+  REQUIRE(messages[0].meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages[0].meta_json) ==
+      nlohmann::json{{"failed", "This API key's account has no credit left."}}
   );
   const auto stored = holder::api::support::read_run_events(runs[0].run_id, "");
   REQUIRE(stored);
@@ -2924,7 +2933,7 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
   REQUIRE(messages[0].meta_json.has_value());
   CHECK(
       nlohmann::json::parse(*messages[0].meta_json) ==
-      nlohmann::json{{"failed", "All models failed."}}
+      nlohmann::json{{"failed", "The local model did not answer."}}
   );
   const auto thread = holder::ai::AiThreadRepo(db).get("thread-1");
   REQUIRE(thread.has_value());
@@ -3963,6 +3972,13 @@ TEST_CASE("AiRunPostRoute ends a run whose summary finds the account empty", "[h
   CHECK(runs[0].status == "failed");
   CHECK(
       runs[0].error == "This API key's account has no credit left. It said: Insufficient credits."
+  );
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  REQUIRE_FALSE(messages.empty());
+  REQUIRE(messages.back().meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages.back().meta_json) ==
+      nlohmann::json{{"failed", "This API key's account has no credit left."}}
   );
   CHECK(trace["result"]["error_code"] == "quota_exceeded");
   CHECK_FALSE(holder::api::support::load_cloud_model_cooldown(db, "switchyard", "compact-model"));
