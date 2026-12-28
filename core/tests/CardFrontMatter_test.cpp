@@ -560,6 +560,7 @@ TEST_CASE("Fields this version doesn't know are kept as they are written", "[car
       "base: &a {x: 1}\n",
       "empty:\n",
       "windows: line\r\n",
+      "# How I felt\n# that day\nmood: calm\n",
       "caf\u00e9: \u00e9t\u00e9\n"
   );
   const bool first = GENERATE(true, false);
@@ -590,6 +591,16 @@ TEST_CASE("Several unknown fields keep their order", "[card_front_matter]") {
   CHECK(parsed.other_fields[0].name == "b");
   CHECK(parsed.other_fields[1].name == "a");
   CHECK(parsed.other_fields[2].text == "c: 3\n");
+}
+
+TEST_CASE("Comments among unknown fields are kept once", "[card_front_matter]") {
+  const std::string fields = "a: 1\n# Between\nb: 2\n# After\n";
+  const auto parsed = holder::core::parse_card_file(
+      "---\n# Top\ncard_id: abcd1234\n" + fields + "title: Hello\n# Last\nc: 3\n---\n"
+  );
+  REQUIRE(parsed.other_fields.size() == 3);
+  CHECK(parsed.other_fields[0].text + parsed.other_fields[1].text == fields);
+  CHECK(parsed.other_fields[2].text == "# Last\nc: 3\n");
 }
 
 TEST_CASE("An unknown field that can't stand alone never spoils the file", "[card_front_matter]") {

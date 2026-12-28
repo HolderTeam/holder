@@ -7,6 +7,7 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <new>
 #include <set>
 #include <string_view>
@@ -96,6 +97,7 @@ std::vector<OtherCardField> read_other_fields(const YAML::Node& fields, std::str
     keys.emplace_back(static_cast<std::size_t>(field.first.Mark().line), field.first);
 
   std::vector<OtherCardField> found;
+  std::size_t copied = 0; // The line after the last one copied.
   for (std::size_t i = 0; i < keys.size(); ++i) {
     const auto& [line, key] = keys[i];
     if (!key.IsScalar() || is_known_field(key.Scalar()) || key.Mark().column != 0) continue;
@@ -105,9 +107,19 @@ std::vector<OtherCardField> read_other_fields(const YAML::Node& fields, std::str
     // "..." ends the YAML, so nothing written after it would be read.
     while (last < next && !line_at(yaml, starts[last]).text.starts_with("..."))
       ++last;
+    // Comments right above a field are about it.
+    auto first = line;
+    const auto above = std::max(copied, i > 0 ? keys[i - 1].first + 1 : 0);
+    while (first > above && line_at(yaml, starts[first - 1]).text.starts_with("#"))
+      --first;
     const auto end = last < starts.size() ? starts[last] : yaml.size();
-    OtherCardField field{key.Scalar(), std::string(yaml.substr(starts[line], end - starts[line]))};
-    if (stands_alone(field)) found.push_back(std::move(field));
+    OtherCardField field{
+        key.Scalar(),
+        std::string(yaml.substr(starts[first], end - starts[first]))
+    };
+    if (!stands_alone(field)) continue;
+    found.push_back(std::move(field));
+    copied = last;
   }
   return found;
 }

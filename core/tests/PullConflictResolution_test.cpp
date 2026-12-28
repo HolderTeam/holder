@@ -664,7 +664,8 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
     )
                             .other_fields;
     REQUIRE(fields.size() == 1);
-    CHECK(fields[0].text == "type: ai\n");
+    // Git may write the file with Windows line endings.
+    CHECK((fields[0].text == "type: ai\n" || fields[0].text == "type: ai\r\n"));
   }
   auto links = holder::card::LinkRepo(local_db).list_outgoing(project_id, child_copy->card_id);
   REQUIRE(links.size() == 2);

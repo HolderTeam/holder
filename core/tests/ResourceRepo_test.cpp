@@ -1012,6 +1012,7 @@ TEST_CASE("A resource stays when a card linking to it can't be read", "[resource
   CHECK(holder::card::LinkRepo(db).list_outgoing(project.project_id, card.card_id).size() == 1);
   std::ifstream after(card_path, std::ios::binary);
   CHECK(std::string(std::istreambuf_iterator<char>(after), {}) == bad);
+  after.close(); // Windows doesn't replace an open file.
 
   // Once it can be read, only the link goes: a field Holder doesn't know stays.
   write_text(
