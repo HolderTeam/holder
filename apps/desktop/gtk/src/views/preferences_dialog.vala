@@ -281,7 +281,7 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         var row = new Adw.SwitchRow();
         row.set_title("Translate with the GPU");
         row.set_subtitle(
-            "Experimental. Reviewed PDF translations can be faster and may make more mistakes. Automatic translations and GPU retries use the CPU."
+            "Experimental. Reviewed PDF translations may be faster and make more mistakes. After a GPU failure, Holder uses the CPU until you turn this off and on again or restart."
         );
         row.set_active(enabled);
         row.notify["active"].connect((object, pspec) => {

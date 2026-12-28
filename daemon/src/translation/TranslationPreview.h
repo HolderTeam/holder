@@ -55,7 +55,8 @@ using TranslateSegments = std::function<EngineResult(
 // Runs one batch on Metal. A retry starts that same batch on CPU from the beginning.
 EngineResult translate_with_cpu_fallback(
     const std::function<EngineResult(bool using_gpu)>& translate,
-    const std::atomic<bool>& stop
+    const std::atomic<bool>& stop,
+    const std::function<void()>& suspend_gpu
 );
 
 std::optional<std::string> translate_document_title(

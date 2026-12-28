@@ -78,16 +78,18 @@ PinnedTranslationSource pin_translation_source(
 
 EngineResult translate_with_cpu_fallback(
     const std::function<EngineResult(bool using_gpu)>& translate,
-    const std::atomic<bool>& stop
+    const std::atomic<bool>& stop,
+    const std::function<void()>& suspend_gpu
 ) {
   if (stop.load()) throw std::runtime_error("Translation cancelled");
   try {
     return translate(true);
   } catch (const SentenceTooLong&) {
     throw;
-  } catch (const std::exception&) {
+  } catch (const std::exception& error) {
     if (stop.load()) throw;
-    spdlog::warn("Metal translation failed. Retrying this batch on CPU.");
+    suspend_gpu();
+    spdlog::warn("Metal translation failed. Retrying on CPU: {}", error.what());
     return translate(false);
   }
 }

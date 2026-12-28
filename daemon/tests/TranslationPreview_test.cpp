@@ -178,6 +178,10 @@ TEST_CASE("Metal fallback retries the full translation batch on CPU", "[translat
   const std::vector<std::string> pages{"first page", "second page"};
   std::vector<std::pair<bool, std::string>> attempts;
   std::atomic<bool> stop{false};
+  int suspensions = 0;
+  const auto suspend_gpu = [&] {
+    ++suspensions;
+  };
   const auto engine = [&](bool using_gpu) -> EngineResult {
     EngineResult result{{}, {using_gpu ? "ctranslate2-mps" : "ctranslate2", "4.9.1", {}, {}, {}}};
     for (const auto& page : pages) {
@@ -189,9 +193,10 @@ TEST_CASE("Metal fallback retries the full translation batch on CPU", "[translat
   };
 
   SECTION("partial GPU output is discarded and the CPU result supplies provenance") {
-    const auto result = translate_with_cpu_fallback(engine, stop);
+    const auto result = translate_with_cpu_fallback(engine, stop, suspend_gpu);
     CHECK(result.text == std::vector<std::string>{"CPU first page", "CPU second page"});
     CHECK(result.provenance.processor == "ctranslate2");
+    CHECK(suspensions == 1);
     CHECK(
         attempts ==
         std::vector<std::pair<bool, std::string>>{
@@ -209,9 +214,11 @@ TEST_CASE("Metal fallback retries the full translation batch on CPU", "[translat
           REQUIRE(using_gpu);
           return {{"Metal first page"}, {"ctranslate2-mps", "4.9.1", {}, {}, {}}};
         },
-        stop
+        stop,
+        suspend_gpu
     );
     CHECK(result.provenance.processor == "ctranslate2-mps");
+    CHECK(suspensions == 0);
   }
 
   SECTION("a cancelled job does not retry on CPU") {
@@ -222,10 +229,12 @@ TEST_CASE("Metal fallback retries the full translation batch on CPU", "[translat
               stop.store(true);
               throw std::runtime_error("Translation cancelled");
             },
-            stop
+            stop,
+            suspend_gpu
         ),
         "Translation cancelled"
     );
+    CHECK(suspensions == 0);
   }
 
   SECTION("a sentence over the input limit does not retry on CPU") {
@@ -235,10 +244,12 @@ TEST_CASE("Metal fallback retries the full translation batch on CPU", "[translat
               REQUIRE(using_gpu);
               throw SentenceTooLong(1, 150);
             },
-            stop
+            stop,
+            suspend_gpu
         ),
         SentenceTooLong
     );
+    CHECK(suspensions == 0);
   }
 }
 

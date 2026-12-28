@@ -7,6 +7,7 @@
 #include <ctranslate2/translator.h>
 #include <nlohmann/json.hpp>
 #include <sentencepiece_processor.h>
+#include <spdlog/spdlog.h>
 #include <unicode/brkiter.h>
 
 #include <fstream>
@@ -222,7 +223,8 @@ bool native_translation_gpu_available() {
   static const bool available = [] {
     try {
       return ctranslate2::get_device_count(ctranslate2::Device::MPS) > 0;
-    } catch (const std::exception&) {
+    } catch (const std::exception& error) {
+      spdlog::warn("Unable to check Metal translation availability: {}", error.what());
       return false;
     }
   }();
@@ -253,8 +255,7 @@ NativeTranslateSegments make_native_translation_engine(
              const std::atomic<bool>& stop,
              bool allow_gpu) {
     check_stop(stop);
-    const bool prefer_gpu = allow_gpu && holder::core::translation_gpu_enabled() &&
-                            native_translation_gpu_available();
+    const auto attempt = allow_gpu ? holder::core::translation_gpu_attempt() : std::nullopt;
     const auto translate = [&](bool using_gpu) {
       {
         std::unique_lock<std::mutex> lock;
@@ -272,7 +273,10 @@ NativeTranslateSegments make_native_translation_engine(
       }
       return cache->model->translate(segments, source, target, stop);
     };
-    return prefer_gpu ? translate_with_cpu_fallback(translate, stop) : translate(false);
+    if (!attempt || !native_translation_gpu_available()) return translate(false);
+    return translate_with_cpu_fallback(translate, stop, [&] {
+      holder::core::suspend_translation_gpu(*attempt);
+    });
   };
 }
 

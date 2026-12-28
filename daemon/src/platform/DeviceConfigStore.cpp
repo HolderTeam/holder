@@ -43,7 +43,16 @@ std::mutex config_mutex;
 std::optional<std::filesystem::path> configured_path;
 std::optional<std::string> primary_language;
 bool translation_gpu = false;
+bool translation_gpu_suspended = false;
+std::size_t translation_gpu_generation = 0;
 std::set<std::string> blocked;
+
+void update_translation_gpu(bool enabled) {
+  if (translation_gpu == enabled) return;
+  translation_gpu = enabled;
+  translation_gpu_suspended = false;
+  ++translation_gpu_generation;
+}
 
 nlohmann::json optional_string_json(const std::optional<std::string>& value) {
   return value.has_value() ? nlohmann::json(*value) : nlohmann::json(nullptr);
@@ -201,7 +210,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   }
   tx.commit();
   primary_language = std::move(language);
-  translation_gpu = gpu_enabled;
+  update_translation_gpu(gpu_enabled);
   blocked = std::move(projects);
 }
 
@@ -213,7 +222,7 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
     restore_unlocked(db, path);
   } else {
     write_snapshot(db, path, std::nullopt, {}, false);
-    translation_gpu = false;
+    update_translation_gpu(false);
     blocked.clear();
     primary_language.reset();
   }
@@ -258,11 +267,22 @@ bool translation_gpu_enabled() {
   return translation_gpu;
 }
 
+std::optional<std::size_t> translation_gpu_attempt() {
+  std::lock_guard lock(config_mutex);
+  if (!translation_gpu || translation_gpu_suspended) return std::nullopt;
+  return translation_gpu_generation;
+}
+
+void suspend_translation_gpu(std::size_t attempt) {
+  std::lock_guard lock(config_mutex);
+  if (translation_gpu && translation_gpu_generation == attempt) translation_gpu_suspended = true;
+}
+
 void set_translation_gpu_enabled(holder::platform::Db& db, bool enabled) {
   std::lock_guard lock(config_mutex);
   if (translation_gpu == enabled) return;
   if (configured_path) write_snapshot(db, *configured_path, primary_language, blocked, enabled);
-  translation_gpu = enabled;
+  update_translation_gpu(enabled);
 }
 
 std::string primary_translation_language() {

@@ -58,7 +58,7 @@ Use the bundled model directory as `HOLDER_TRANSLATION_MODEL_DIR` for both proce
 
 Build the daemon for Apple Silicon with `-DHOLDER_BUILD_CTRANSLATE2_MPS=ON`, or point `ctranslate2_DIR` at a pinned runtime built with `WITH_MPS=ON`. Use the matching desktop build and open **Preferences → Translation**. **Translate with the GPU** appears on macOS when the daemon detects Metal support.
 
-The switch starts off and saves its state on the daemon's device. Enabling the switch requests Metal/FP16 for the page text of reviewed PDF previews. Automatic translations and document titles use CPU/FP32. If Metal fails to open a model or translate a batch, Holder retries the full batch on CPU/FP32. Saved page text records `ctranslate2-mps` for Metal output and `ctranslate2` for CPU output, including a successful CPU retry.
+The switch starts off and saves its state on the daemon's device. Enabling the switch requests Metal/FP16 for the page text of reviewed PDF previews. Automatic translations and document titles use CPU/FP32. If Metal fails to open a model or translate a batch, Holder logs the error and retries the full batch on CPU/FP32. Subsequent jobs use CPU until you turn the switch off and back on or restart the daemon. Saved page text records `ctranslate2-mps` for Metal output and `ctranslate2` for CPU output, including a successful CPU retry.
 
 ### Staged-runtime check
 
