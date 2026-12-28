@@ -2,12 +2,14 @@
 
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "index/FtsIndexer.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
+#include "sync/PullConflictResolution.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -21,6 +23,8 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
+#include <vector>
 
 namespace holder::home {
 namespace {
@@ -31,6 +35,12 @@ using nlohmann::json;
 
 // One field for each key, so that merging two devices' records never drops one.
 constexpr const char* kKeyField = "key:";
+// In what was seen: the project's cards haven't been here yet.
+constexpr const char* kWaiting = "waiting";
+
+bool waits_for_first_sync(const Project& project) {
+  return fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+}
 
 std::optional<std::string> text(const json& body, const std::string& field) {
   const auto value = body.find(field);
@@ -84,7 +94,7 @@ class ProjectList {
     }
     for (const auto& [id, body] : records) {
       // Seen before and gone now: it was taken off this device.
-      if (repo_.get(id) || seen_.contains(id) || id == home_.project_id) continue;
+      if (repo_.get(id) || taken_off(id) || id == home_.project_id) continue;
       attempt(id, [&] {
         open_here(id, body);
       });
@@ -92,7 +102,19 @@ class ProjectList {
     return changes_;
   }
 
+  void forget_waiting(const std::string& id) {
+    read_seen();
+    const auto entry = seen_.find(id);
+    if (entry == seen_.end() || !entry->is_object() || entry->erase(kWaiting) == 0) return;
+    write_seen();
+  }
+
  private:
+  bool taken_off(const std::string& id) const {
+    const auto entry = seen_.find(id);
+    return entry != seen_.end() && !(entry->is_object() && entry->contains(kWaiting));
+  }
+
   template <class Body> void attempt(const std::string& id, const Body& body) {
     try {
       body();
@@ -114,14 +136,18 @@ class ProjectList {
   void saw(
       const std::string& id,
       const std::string& name,
-      const std::optional<std::string>& address
+      const std::optional<std::string>& address,
+      bool waiting
   ) {
     json now = {{"name", name}};
     if (address) now["git_remote_url"] = *address;
+    if (waiting) now[kWaiting] = true;
     if (seen_.value(id, json()) == now) return;
     seen_[id] = std::move(now);
-    holder::core::RealFs().write_file(seen_path_, seen_.dump(2) + '\n');
+    write_seen();
   }
+
+  void write_seen() const { holder::core::RealFs().write_file(seen_path_, seen_.dump(2) + '\n'); }
 
   void settle_one(const Project& project, json record) {
     const auto before = record;
@@ -135,9 +161,13 @@ class ProjectList {
     const auto listed = text(record, "git_remote_url");
     const auto last = text(seen, "git_remote_url");
     bool settled = true;
-    if (here && !same_address(here, listed)) {
-      if (!listed || (seen.contains("name") && !same_address(here, last))) {
+    if (here && here != listed) {
+      // One changed here is written as it is now: the old one may have stopped working, even if it
+      // was for the same repository.
+      if (!listed || (seen.contains("name") && here != last)) {
         record["git_remote_url"] = *here;
+      } else if (same_address(here, listed)) {
+        // Another device connects to it in its own way.
       } else if (seen.contains("name")) {
         follow(project, *listed);
         here = listed;
@@ -167,7 +197,12 @@ class ProjectList {
       put_home_record(git_, home_, kProjectRecords, project.project_id, record);
       ++changes_.recorded;
     }
-    if (settled) saw(project.project_id, project.name, here);
+    if (!settled) return;
+    const bool waiting = waits_for_first_sync(project);
+    if (waiting && here &&
+        holder::project::pending_recovery_id(project.root_path) != project.project_id)
+      holder::project::mark_pending_recovery(project.root_path, project.project_id);
+    saw(project.project_id, project.name, here, waiting && here);
   }
 
   // Another device moved the project to a new address.
@@ -210,25 +245,48 @@ class ProjectList {
       holder::privacy::import_project_key(id, *project.project_key_id, *key);
     }
     // Beside Home, which is where this device keeps its projects.
-    project.root_path = holder::core::unique_project_root(
-        fs::path(home_.root_path).parent_path(),
-        holder::core::slugify(project.name),
-        repo_.list()
-    );
+    const auto folder = waiting_folder(id);
+    project.root_path = folder ? folder->string()
+                               : holder::core::unique_project_root(
+                                     fs::path(home_.root_path).parent_path(),
+                                     holder::core::slugify(project.name),
+                                     repo_.list()
+                                 );
     auto operation = git_.lock_operation(project.root_path);
     git_.open_or_init(project.root_path);
     // The mark comes before the project: without it, a commit made here would start a history
     // unrelated to the one on the server.
-    std::ofstream marker(
-        fs::path(project.root_path) / holder::project::kPendingRecoveryPath,
-        std::ios::app
-    );
-    marker.close();
-    if (!marker) throw std::runtime_error("can't mark it as waiting for its first sync");
+    holder::project::mark_pending_recovery(project.root_path, id);
     git_.set_remote("origin", *address);
     repo_.create(project);
+    if (folder) {
+      // Cards may have been written there while it waited.
+      holder::index::FtsIndexer fts(db_);
+      try {
+        holder::sync::reconcile_index_after_pull(db_, &fts, project);
+      } catch (...) {
+        repo_.remove(id);
+        throw;
+      }
+    }
     ++changes_.opened;
-    saw(id, project.name, address);
+    saw(id, project.name, address, true);
+  }
+
+  // Where the project was already waiting, before it was interrupted or the database was lost.
+  std::optional<fs::path> waiting_folder(const std::string& id) {
+    const auto projects = repo_.list();
+    for (const auto& entry : fs::directory_iterator(fs::path(home_.root_path).parent_path())) {
+      if (entry.is_symlink() || !entry.is_directory() ||
+          holder::project::pending_recovery_id(entry.path()) != id)
+        continue;
+      const bool in_use = std::ranges::any_of(projects, [&](const Project& project) {
+        std::error_code ignored;
+        return fs::equivalent(project.root_path, entry.path(), ignored);
+      });
+      if (!in_use) return entry.path();
+    }
+    return std::nullopt;
   }
 
   holder::platform::Db& db_;
@@ -241,6 +299,19 @@ class ProjectList {
   ProjectListChanges changes_;
 };
 
+// Two at once would each open the same project.
+std::mutex& one_at_a_time() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+// This device's Home, once its list has arrived.
+std::optional<Project> listed_home(const std::vector<Project>& projects) {
+  const auto home = std::ranges::find_if(projects, is_home);
+  if (home == projects.end() || waits_for_first_sync(*home)) return std::nullopt;
+  return *home;
+}
+
 } // namespace
 
 ProjectListChanges settle_project_list(
@@ -248,19 +319,26 @@ ProjectListChanges settle_project_list(
     holder::git::GitOps& git,
     long long now
 ) {
-  // Two at once would each open the same project.
-  static std::mutex one_at_a_time;
-  const std::lock_guard lock(one_at_a_time);
+  const std::lock_guard lock(one_at_a_time());
   try {
     const auto projects = holder::project::ProjectRepo(db).list();
-    const auto home = std::ranges::find_if(projects, is_home);
-    if (home == projects.end() ||
-        fs::exists(fs::path(home->root_path) / holder::project::kPendingRecoveryPath))
-      return {};
+    const auto home = listed_home(projects);
+    if (!home) return {};
     return ProjectList(db, git, *home, now).settle();
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());
     return {};
+  }
+}
+
+void project_is_removed(holder::platform::Db& db, const std::string& project_id) {
+  const std::lock_guard lock(one_at_a_time());
+  try {
+    const auto home = listed_home(holder::project::ProjectRepo(db).list());
+    holder::git::RealGitOps unused;
+    if (home) ProjectList(db, unused, *home, 0).forget_waiting(project_id);
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't note that project {} was removed: {}", project_id, error.what());
   }
 }
 

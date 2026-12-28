@@ -153,6 +153,20 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
   }
 }
 
+void mark_pending_recovery(const std::filesystem::path& root_path, const std::string& project_id) {
+  std::ofstream marker(root_path / kPendingRecoveryPath, std::ios::binary | std::ios::trunc);
+  marker << project_id;
+  marker.close();
+  if (!marker) throw std::runtime_error("can't mark the project as waiting for its first sync");
+}
+
+std::string pending_recovery_id(const std::filesystem::path& root_path) {
+  std::ifstream marker(root_path / kPendingRecoveryPath, std::ios::binary);
+  std::string id;
+  std::getline(marker, id);
+  return id;
+}
+
 holder::model::Project read_project_manifest(const std::filesystem::path& root_path) {
   const auto bootstrap_path = root_path / kProjectBootstrapPath;
   const auto manifest_path = root_path / kProjectManifestPath;

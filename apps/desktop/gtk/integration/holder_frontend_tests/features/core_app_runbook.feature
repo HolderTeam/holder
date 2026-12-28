@@ -152,7 +152,7 @@ Feature: Core app run book
     When I switch to toolbox tool "Terminals"
     Then I should see toolbox content "New Terminal"
     When I switch to toolbox tool "Git Sync"
-    Then I should see toolbox content "Guided (I'm new to this)"
+    Then I should see toolbox content "Keep this project safe"
     When I switch to toolbox tool "Recovery Key"
     Then I should see toolbox content "Email Recovery Key"
     When I switch to toolbox tool "Trash"

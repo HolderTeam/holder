@@ -12,6 +12,8 @@
 #include "home/ProjectList.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
+#include "platform/DatabaseRebuild.h"
+#include "platform/Migrations.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/DefaultProject.h"
 #include "project/ProjectManifest.h"
@@ -116,6 +118,21 @@ struct Device {
       for (const auto& record : home::list_home_records(home(), home::kProjectRecords).records)
         if (record.id == id) return record.body;
       return nullptr;
+    });
+  }
+
+  // As an app removes it.
+  void remove(const std::string& id) {
+    use([&] {
+      home::project_is_removed(db, id);
+    });
+    repo().remove(id);
+  }
+
+  // As if another device had written it.
+  void put(const std::string& id, const nlohmann::json& record) {
+    use([&] {
+      home::put_home_record(git, home(), home::kProjectRecords, id, record);
     });
   }
 
@@ -257,7 +274,7 @@ TEST_CASE("A project taken off one device stays on the others", "[home][project-
   world.open_home_on_phone();
   phone.sync(project.project_id);
 
-  phone.repo().remove(project.project_id);
+  phone.remove(project.project_id);
   CHECK(phone.settle().opened == 0);
   phone.sync(home_id);
   laptop.sync(home_id);
@@ -301,10 +318,109 @@ TEST_CASE("Two ways to reach one repository are both kept", "[home][project-list
   CHECK(
       laptop.listed(project.project_id)["git_remote_url"] == "https://example.com/alice/research"
   );
-  laptop.set_remote(project.project_id, "git@example.com:alice/research.git");
-  const auto changes = laptop.settle();
+  // The one last chosen is what a new device is given.
+  const std::string ssh = "git@example.com:alice/research.git";
+  laptop.set_remote(project.project_id, ssh);
+  auto changes = laptop.settle();
+  CHECK(changes.recorded == 1);
+  CHECK(changes.moved == 0);
+  CHECK(laptop.listed(project.project_id)["git_remote_url"] == ssh);
+
+  // A device that connects the other way goes on doing so.
+  auto record = laptop.listed(project.project_id);
+  record["git_remote_url"] = "https://example.com/alice/research";
+  laptop.put(project.project_id, record);
+  changes = laptop.settle();
   CHECK(changes.recorded == 0);
   CHECK(changes.moved == 0);
+  CHECK(laptop.repo().get(project.project_id)->git_remote_url == ssh);
+}
+
+TEST_CASE("A corrected address reaches the list and the other devices", "[home][project-list]") {
+  World world;
+  auto& laptop = world.laptop;
+  const auto project = laptop.make("Research", "http://nas.example:3000/alice/notes.git");
+  laptop.settle();
+  for (const std::string corrected :
+       {"https://nas.example/alice/notes.git",
+        "ssh://git@nas.example:22/alice/notes.git",
+        "ssh://git@nas.example:2222/alice/notes.git"}) {
+    laptop.set_remote(project.project_id, corrected);
+    CHECK(laptop.settle().recorded == 1);
+    CHECK(laptop.listed(project.project_id)["git_remote_url"] == corrected);
+  }
+  // As if another device had moved it to another port.
+  auto record = laptop.listed(project.project_id);
+  const std::string moved = "ssh://git@nas.example:2200/alice/notes.git";
+  record["git_remote_url"] = moved;
+  laptop.put(project.project_id, record);
+  CHECK(laptop.settle().moved == 1);
+  CHECK(laptop.repo().get(project.project_id)->git_remote_url == moved);
+}
+
+TEST_CASE("A project that can't sync yet survives losing the database", "[home][project-list]") {
+  World world;
+  auto& laptop = world.laptop;
+  const auto id = std::string("aaaaaaaa-0000-4000-8000-000000000001");
+  laptop.put(
+      id,
+      {{"project_id", id},
+       {"name", "Far away"},
+       {"privacy_mode", "plain"},
+       {"id_scheme", "uuid7"},
+       {"git_remote_url", (world.dir / "nowhere.git").string()},
+       {"updated_at", 1}}
+  );
+  CHECK(laptop.settle().opened == 1);
+  const auto opened = *laptop.repo().get(id);
+  const auto card = laptop.write_card(opened, "Written while waiting");
+
+  const auto rebuild = [&] {
+    holder::platform::DatabaseRebuildRequest request;
+    request.database_path = laptop.root / "holder.db";
+    request.backup_root = laptop.root / "backups";
+    std::ifstream schema(SCHEMA_SQL_PATH);
+    request.schema_sql = {std::istreambuf_iterator<char>(schema), std::istreambuf_iterator<char>()};
+    request.expected_schema_version = holder::platform::Migrations::latest_schema_version;
+    request.durable_ownership_ready = true;
+    for (const auto& entry : fs::directory_iterator(laptop.root / "projects"))
+      request.project_roots.push_back(entry.path());
+    laptop.use([&] {
+      return holder::platform::rebuild_database_projection(request);
+    });
+    laptop.db.open(request.database_path);
+  };
+  const auto back_in_its_folder = [&] {
+    CHECK_FALSE(laptop.repo().get(id));
+    CHECK(laptop.settle().opened == 1);
+    CHECK(laptop.repo().get(id)->root_path == opened.root_path);
+    CHECK(laptop.use([&] {
+      return holder::card::CardStore(laptop.db, &laptop.fts, nullptr, &laptop.git).get(card)->title;
+    }) == "Written while waiting");
+  };
+  SECTION("The database is damaged") {
+    laptop.db.close();
+    for (const char* file : {"holder.db", "holder.db-wal", "holder.db-shm"})
+      fs::remove(laptop.root / file);
+    rebuild();
+    CHECK(laptop.home().project_id == world.home_id);
+    back_in_its_folder();
+  }
+  SECTION("The database is rebuilt for another reason") {
+    laptop.db.close();
+    rebuild();
+    back_in_its_folder();
+  }
+  SECTION("Opening it was interrupted before it was stored") {
+    laptop.repo().remove(id);
+    fs::remove(fs::path(laptop.home().root_path) / home::kSeenProjectsPath);
+    back_in_its_folder();
+  }
+  SECTION("It was taken off this device") {
+    laptop.remove(id);
+    CHECK(laptop.settle().opened == 0);
+    CHECK_FALSE(laptop.repo().get(id));
+  }
 }
 
 TEST_CASE(
@@ -366,6 +482,12 @@ TEST_CASE("Addresses of the same repository", "[git][project-list]") {
         "https://token@github.com/alice/notes/",
         "ssh://git@github.com:22/alice/notes.git"})
     CHECK(same_repository(https, other));
+  CHECK(same_repository("git@github.com:alice/notes.git", "ssh://git@github.com/alice/notes"));
+  CHECK(same_repository("https://nas:443/alice/notes", "https://nas/alice/notes"));
+  // Another port or protocol is another server, unless one of them is SSH.
+  CHECK_FALSE(same_repository("ssh://git@nas:22/alice/notes", "ssh://git@nas:2222/alice/notes"));
+  CHECK_FALSE(same_repository("http://nas:3000/alice/notes", "https://nas/alice/notes"));
+  CHECK(same_repository("http://nas:3000/alice/notes", "ssh://git@nas:2222/alice/notes"));
   CHECK_FALSE(same_repository(https, "git@github.com:bob/notes.git"));
   CHECK_FALSE(same_repository(https, "https://gitlab.com/alice/notes.git"));
   CHECK(same_repository("/srv/notes.git", "/srv/notes.git"));
