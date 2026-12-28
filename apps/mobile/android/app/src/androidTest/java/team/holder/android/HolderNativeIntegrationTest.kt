@@ -7,6 +7,10 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -283,6 +287,58 @@ class HolderNativeIntegrationTest {
         HolderNative.retrieveAsset(imported.resourceId, imported.assetId, placement.placementId,
                                    destination.absolutePath)
         assertEquals(source.readText(), destination.readText())
+    }
+
+    @Test
+    fun anUploadInProgressHoldsUpNothingElse() {
+        initialize()
+        val project = HolderNative.createProject("Slow upload", "plain")
+        val card = HolderNative.createCard(project.projectId, "Attachment", "Body")
+        val locationId = UUID.randomUUID().toString()
+        HolderNative.createLocation(locationId, project.projectId, "Drive", "google-drive",
+                                    emptyMap(), System.currentTimeMillis() / 1000)
+        val source = File(dataDir, "slow.txt").apply { writeText("slow bytes") }
+        val uploading = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        val stored = mutableSetOf<String>()
+        StorageHosts.registerStorageProvider(RegisterStorageProviderKind.GOOGLE_DRIVE, object : StorageProvider {
+            override fun put(objectKey: String, stagedFilePath: String, storedSize: Long, storedSha256: String) {
+                uploading.countDown()
+                finish.await(60, TimeUnit.SECONDS)
+                stored += objectKey
+            }
+            override fun get(objectKey: String, destinationFilePath: String) = error("not downloaded here")
+            override fun exists(objectKey: String): Boolean = objectKey in stored
+            override fun remove(objectKey: String) { stored -= objectKey }
+        })
+
+        val threads = Executors.newFixedThreadPool(2)
+        val before = HolderNative.onLocalChange
+        val changes = AtomicInteger()
+        try {
+            val upload = threads.submit<HolderAssetImportResult> {
+                HolderNative.importAsset(project.projectId, card.cardId, locationId, source.absolutePath)
+            }
+            assertTrue(uploading.await(20, TimeUnit.SECONDS))
+            // Sync and history share a lane; saving has its own, but writes to the same project.
+            val meanwhile = threads.submit {
+                HolderNative.listCardHistory(project.projectId, card.cardId)
+                HolderNative.gitSyncNow(project.projectId)
+                HolderNative.createCard(project.projectId, "Saved meanwhile", "Body")
+            }
+            meanwhile.get(20, TimeUnit.SECONDS)
+            assertFalse(upload.isDone)
+            HolderNative.onLocalChange = { changes.incrementAndGet() }
+            finish.countDown()
+            val resourceId = upload.get(20, TimeUnit.SECONDS).resourceId
+            // That sync missed the attachment, so it asks for another.
+            assertEquals(1, changes.get())
+            assertEquals(1, HolderNative.getResource(project.projectId, resourceId).assets.size)
+        } finally {
+            HolderNative.onLocalChange = before
+            finish.countDown()
+            threads.shutdownNow()
+        }
     }
 
     @Test
