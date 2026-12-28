@@ -35,8 +35,9 @@ void RecoveryPeople::add(model::Claim claim) {
 }
 
 void RecoveryPeople::note_person_link(const std::string& id) {
-  if (!identity::is_valid_uuid(id) || id.find_first_of("ABCDEF") != std::string::npos)
-    throw InvalidArgument("invalid identity link target in recovery snapshot: " + id);
+  // A hand-edited card can contain a typo. Leave it out of the ID map so
+  // CardStore skips just that link, without guessing which person was meant.
+  if (!identity::is_valid_uuid(id) || id.find_first_of("ABCDEF") != std::string::npos) return;
   linked_people_.insert(id);
 }
 

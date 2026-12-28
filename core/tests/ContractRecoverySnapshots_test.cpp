@@ -18,6 +18,7 @@
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
+#include "platform/Fs.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetEnvelope.h"
@@ -478,9 +479,9 @@ TEST_CASE("Restoring a letter reconnects every role to the same new person", "[r
   auto bad = json::parse(lines.back());
   bad["card"]["links"][0]["target_project_id"] = "another-project";
   REQUIRE_THROWS_AS(host.restore({bad.dump()}), contract::InvalidArgument);
-  bad["card"]["links"][0].erase("target_project_id");
-  bad["card"]["links"][0]["target_id"] = "invalid-identity";
-  REQUIRE_THROWS_AS(host.restore({bad.dump()}), contract::InvalidArgument);
+  auto bad_person = json::parse(lines.front());
+  bad_person["identity"]["identity_id"] = "invalid-identity";
+  REQUIRE_THROWS_AS(host.restore({bad_person.dump()}), contract::InvalidArgument);
   REQUIRE_THROWS_AS(host.restore({lines.front(), lines.front()}), contract::InvalidArgument);
   CHECK(host.project_count() == before);
   std::reverse(lines.begin(), lines.end());
@@ -507,6 +508,40 @@ TEST_CASE("Restoring a letter reconnects every role to the same new person", "[r
       contract::get_identity(host.context, copy.project_id, person.identity_id),
       contract::NotFound
   );
+}
+
+TEST_CASE("A mistyped person link does not prevent recovery of the card", "[recovery][people]") {
+  Host host;
+  const auto& id = host.project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto author = records.create(id, 1).identity_id;
+  const std::string recipient = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  records.save(id, {{id, recipient, 2, {}}}, {});
+  const auto card = host.card("Letter");
+  host.link(card, contract::NewLinkTargetType::Identity, author, "authored_by");
+  host.link(card, contract::NewLinkTargetType::Identity, recipient, "sent_to");
+
+  // Reproduce a manual edit to the card file before the snapshot is taken.
+  std::string typo;
+  SECTION("a name instead of a UUID") { typo = "alice"; }
+  SECTION("the recipient's UUID in capitals") { typo = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"; }
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  const auto path = std::filesystem::path(project.root_path) / holder::core::card_rel_path(card);
+  holder::core::RealFs files;
+  auto text = files.read_file(path);
+  const auto pos = text.find(recipient);
+  REQUIRE(pos != std::string::npos);
+  files.write_file(path, text.replace(pos, recipient.size(), typo));
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+  REQUIRE(host.by_title(id).at("Letter").links.size() == 2);
+
+  const auto copy = host.restore(host.lines(id, 1)).project_id;
+  const auto restored = host.by_title(copy).at("Letter");
+  REQUIRE(restored.links.size() == 1);
+  CHECK(restored.links.front().kind == "authored_by");
+  CHECK(restored.links.front().target_id != author);
+  CHECK(records.get(copy, restored.links.front().target_id));
+  CHECK(records.list(copy, {}, "", 10).size() == 2);
 }
 
 TEST_CASE("Recovery keeps citations after trash and purge", "[recovery][people]") {

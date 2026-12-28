@@ -33,8 +33,11 @@ storage bindings, credentials, private Home mappings, device preferences,
 Git history, trashed cards or AI conversations.
 
 Restore accepts records in any order. It rejects unknown or mixed versions,
-mixed projects, duplicate records and malformed references. A placement
-still needs its storage location when restoring without bundled files.
+mixed projects, duplicate records and malformed person or claim records.
+If a card's link to a person contains a mistyped ID such as `alice` or an
+uppercase UUID, restore skips just that link. A link to a person in another
+project still fails validation. A placement still needs its storage location
+when restoring without bundled files.
 Failed restores leave no new project. As in version 1, an absent card parent
 makes a root and explicit links to cards in other projects stay external.
 
