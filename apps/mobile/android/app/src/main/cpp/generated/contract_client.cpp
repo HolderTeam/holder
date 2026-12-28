@@ -715,6 +715,83 @@ jobject to_java_holder_history_affected_object_kind(JNIEnv* env, int value) {
   return entry;
 }
 
+// ClaimReferenceObjectType, from its C value, which counts from 1.
+jobject to_java_holder_claim_reference_object_type(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimReferenceObjectType");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimReferenceObjectType;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// ClaimTextKind, from its C value, which counts from 1.
+jobject to_java_holder_claim_text_kind(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimTextKind");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimTextKind;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// ClaimAccountKind, from its C value, which counts from 1.
+jobject to_java_holder_claim_account_kind(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimAccountKind");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimAccountKind;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// ClaimAccountIdentifierType, from its C value, which counts from 1.
+jobject to_java_holder_claim_account_identifier_type(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimAccountIdentifierType");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimAccountIdentifierType;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// ClaimRelationshipKind, from its C value, which counts from 1.
+jobject to_java_holder_claim_relationship_kind(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimRelationshipKind");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimRelationshipKind;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// ClaimFromKind, from its C value, which counts from 1.
+jobject to_java_holder_claim_from_kind(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimFromKind");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimFromKind;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// ClaimUntilKind, from its C value, which counts from 1.
+jobject to_java_holder_claim_until_kind(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimUntilKind");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/ClaimUntilKind;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // TrashItemType, from its C value, which counts from 1.
 jobject to_java_holder_trash_item_type(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/TrashItemType");
@@ -881,6 +958,22 @@ jobject to_java_holder_resource_history_page(JNIEnv* env, const holder_resource_
 jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resource_history_metadata& value);
 jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value);
 jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder_resource_history_restore_result& value);
+jobject to_java_holder_identity(JNIEnv* env, const holder_identity& value);
+jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& value);
+jobject to_java_holder_claim_reference(JNIEnv* env, const holder_claim_reference& value);
+bool from_java_holder_claim_reference(JNIEnv* env, jobject object, holder_claim_reference& out, Keep& keep);
+jobject to_java_holder_claim_text(JNIEnv* env, const holder_claim_text& value);
+bool from_java_holder_claim_text(JNIEnv* env, jobject object, holder_claim_text& out, Keep& keep);
+jobject to_java_holder_claim_account(JNIEnv* env, const holder_claim_account& value);
+bool from_java_holder_claim_account(JNIEnv* env, jobject object, holder_claim_account& out, Keep& keep);
+jobject to_java_holder_claim_relationship(JNIEnv* env, const holder_claim_relationship& value);
+bool from_java_holder_claim_relationship(JNIEnv* env, jobject object, holder_claim_relationship& out, Keep& keep);
+jobject to_java_holder_claim_from(JNIEnv* env, const holder_claim_from& value);
+bool from_java_holder_claim_from(JNIEnv* env, jobject object, holder_claim_from& out, Keep& keep);
+jobject to_java_holder_claim_until(JNIEnv* env, const holder_claim_until& value);
+bool from_java_holder_claim_until(JNIEnv* env, jobject object, holder_claim_until& out, Keep& keep);
+jobject to_java_holder_claim(JNIEnv* env, const holder_claim& value);
+jobject to_java_holder_claim_page(JNIEnv* env, const holder_claim_page& value);
 jobject to_java_holder_trash_item(JNIEnv* env, const holder_trash_item& value);
 jobject to_java_holder_trash_empty_result(JNIEnv* env, const holder_trash_empty_result& value);
 jobject to_java_holder_trash_delete_result(JNIEnv* env, const holder_trash_delete_result& value);
@@ -960,11 +1053,17 @@ bool from_java_holder_conflict_copy_backlink_source(JNIEnv* env, jobject object,
 bool from_java_holder_trash_conflict_copy_request(JNIEnv* env, jobject object, holder_trash_conflict_copy_request& out, Keep& keep);
 bool from_java_holder_push_options(JNIEnv* env, jobject object, holder_push_options& out, Keep& keep);
 bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_test& out, Keep& keep);
+bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep);
+bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& out, Keep& keep);
 bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holder_term_statistics_request& out, Keep& keep);
 bool from_java_holder_card_keyphrases_request(JNIEnv* env, jobject object, holder_card_keyphrases_request& out, Keep& keep);
 bool from_java_holder_similar_cards_request(JNIEnv* env, jobject object, holder_similar_cards_request& out, Keep& keep);
 bool from_java_holder_card_connections_request(JNIEnv* env, jobject object, holder_card_connections_request& out, Keep& keep);
 bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& keep);
+bool from_java_holder_claim_value(JNIEnv* env, jobject object, holder_claim_value& out, Keep& keep);
+jobject to_java_holder_claim_value(JNIEnv* env, const holder_claim_value& value);
+bool from_java_holder_claim_validity(JNIEnv* env, jobject object, holder_claim_validity& out, Keep& keep);
+jobject to_java_holder_claim_validity(JNIEnv* env, const holder_claim_validity& value);
 bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& keep) {
   static const jclass language_sample = global_class(env, "team/holder/android/contract/LanguageSample");
   if (!language_sample) return false;
@@ -1022,6 +1121,83 @@ bool from_java_holder_fact(JNIEnv* env, jobject object, holder_fact& out, Keep& 
   }
   fail(env, "unknown discriminated union variant");
   return false;
+}
+bool from_java_holder_claim_value(JNIEnv* env, jobject object, holder_claim_value& out, Keep& keep) {
+  static const jclass claim_text = global_class(env, "team/holder/android/contract/ClaimText");
+  if (!claim_text) return false;
+  if (env->IsInstanceOf(object, claim_text)) {
+    auto* payload = keep.make<holder_claim_text>();
+    if (!from_java_holder_claim_text(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_CLAIM_VALUE_CLAIM_TEXT;
+    out.value.claim_text = payload;
+    return true;
+  }
+  static const jclass claim_account = global_class(env, "team/holder/android/contract/ClaimAccount");
+  if (!claim_account) return false;
+  if (env->IsInstanceOf(object, claim_account)) {
+    auto* payload = keep.make<holder_claim_account>();
+    if (!from_java_holder_claim_account(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_CLAIM_VALUE_CLAIM_ACCOUNT;
+    out.value.claim_account = payload;
+    return true;
+  }
+  static const jclass claim_relationship = global_class(env, "team/holder/android/contract/ClaimRelationship");
+  if (!claim_relationship) return false;
+  if (env->IsInstanceOf(object, claim_relationship)) {
+    auto* payload = keep.make<holder_claim_relationship>();
+    if (!from_java_holder_claim_relationship(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_CLAIM_VALUE_CLAIM_RELATIONSHIP;
+    out.value.claim_relationship = payload;
+    return true;
+  }
+  fail(env, "unknown discriminated union variant");
+  return false;
+}
+jobject to_java_holder_claim_value(JNIEnv* env, const holder_claim_value& value) {
+  switch (value.tag) {
+  case HOLDER_CLAIM_VALUE_CLAIM_TEXT:
+    return to_java_holder_claim_text(env, *value.value.claim_text);
+  case HOLDER_CLAIM_VALUE_CLAIM_ACCOUNT:
+    return to_java_holder_claim_account(env, *value.value.claim_account);
+  case HOLDER_CLAIM_VALUE_CLAIM_RELATIONSHIP:
+    return to_java_holder_claim_relationship(env, *value.value.claim_relationship);
+  default:
+    fail(env, "unknown discriminated union variant");
+    return nullptr;
+  }
+}
+bool from_java_holder_claim_validity(JNIEnv* env, jobject object, holder_claim_validity& out, Keep& keep) {
+  static const jclass claim_from = global_class(env, "team/holder/android/contract/ClaimFrom");
+  if (!claim_from) return false;
+  if (env->IsInstanceOf(object, claim_from)) {
+    auto* payload = keep.make<holder_claim_from>();
+    if (!from_java_holder_claim_from(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_CLAIM_VALIDITY_CLAIM_FROM;
+    out.value.claim_from = payload;
+    return true;
+  }
+  static const jclass claim_until = global_class(env, "team/holder/android/contract/ClaimUntil");
+  if (!claim_until) return false;
+  if (env->IsInstanceOf(object, claim_until)) {
+    auto* payload = keep.make<holder_claim_until>();
+    if (!from_java_holder_claim_until(env, object, *payload, keep)) return false;
+    out.tag = HOLDER_CLAIM_VALIDITY_CLAIM_UNTIL;
+    out.value.claim_until = payload;
+    return true;
+  }
+  fail(env, "unknown discriminated union variant");
+  return false;
+}
+jobject to_java_holder_claim_validity(JNIEnv* env, const holder_claim_validity& value) {
+  switch (value.tag) {
+  case HOLDER_CLAIM_VALIDITY_CLAIM_FROM:
+    return to_java_holder_claim_from(env, *value.value.claim_from);
+  case HOLDER_CLAIM_VALIDITY_CLAIM_UNTIL:
+    return to_java_holder_claim_until(env, *value.value.claim_until);
+  default:
+    fail(env, "unknown discriminated union variant");
+    return nullptr;
+  }
 }
 
 jobject to_java_holder_core_version(JNIEnv* env, const holder_core_version& value) {
@@ -3253,6 +3429,171 @@ jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_identity(JNIEnv* env, const holder_identity& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Identity");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.identity_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].j = static_cast<jlong>(value.created_at);
+  args[3].l = locals.add(string(env, value.preferred_name_claim_id));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Page");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_list(env, (value.items).items, (value.items).count, [&](const auto& item) -> jobject { return to_java_holder_identity(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_reference(JNIEnv* env, const holder_claim_reference& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimReference");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/ClaimReferenceObjectType;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_holder_claim_reference_object_type(env, static_cast<int>(value.object_type)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.object_id));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_text(JNIEnv* env, const holder_claim_text& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimText");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/ClaimTextKind;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_holder_claim_text_kind(env, static_cast<int>(value.kind)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.text));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_account(JNIEnv* env, const holder_claim_account& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimAccount");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/ClaimAccountKind;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ClaimAccountIdentifierType;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[5] = {};
+  args[0].l = locals.add(to_java_holder_claim_account_kind(env, static_cast<int>(value.kind)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.service));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.host));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_holder_claim_account_identifier_type(env, static_cast<int>(value.identifier_type)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.identifier));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_relationship(JNIEnv* env, const holder_claim_relationship& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimRelationship");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/ClaimRelationshipKind;Lteam/holder/android/contract/ClaimReference;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_holder_claim_relationship_kind(env, static_cast<int>(value.kind)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(to_java_holder_claim_reference(env, value.target));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_from(JNIEnv* env, const holder_claim_from& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimFrom");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/ClaimFromKind;JLjava/lang/Long;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(to_java_holder_claim_from_kind(env, static_cast<int>(value.kind)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].j = static_cast<jlong>(value.valid_from);
+  args[2].l = locals.add((value.duration_seconds ? box_int64(env, *value.duration_seconds) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_until(JNIEnv* env, const holder_claim_until& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimUntil");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/ClaimUntilKind;J)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_holder_claim_until_kind(env, static_cast<int>(value.kind)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].j = static_cast<jlong>(value.valid_until);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim(JNIEnv* env, const holder_claim& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Claim");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/ClaimReference;Ljava/lang/String;Lteam/holder/android/contract/ClaimValue;Lteam/holder/android/contract/ClaimValidity;JLjava/lang/String;Lteam/holder/android/contract/ClaimReference;Ljava/lang/String;Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[11] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.claim_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_holder_claim_reference(env, value.subject));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.property));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(to_java_holder_claim_value(env, value.value));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add((value.validity ? to_java_holder_claim_validity(env, *value.validity) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].j = static_cast<jlong>(value.recorded_at);
+  args[7].l = locals.add(string(env, value.asserted_by));
+  if (env->ExceptionCheck()) return nullptr;
+  args[8].l = locals.add((value.source ? to_java_holder_claim_reference(env, *value.source) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[9].l = locals.add(string(env, value.corrects));
+  if (env->ExceptionCheck()) return nullptr;
+  args[10].z = static_cast<jboolean>(value.withdrawn ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_claim_page(JNIEnv* env, const holder_claim_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Page");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_list(env, (value.items).items, (value.items).count, [&](const auto& item) -> jobject { return to_java_holder_claim(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_trash_item(JNIEnv* env, const holder_trash_item& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/TrashItem");
   if (!type) return nullptr;
@@ -3981,6 +4322,157 @@ bool from_java_holder_device_request(JNIEnv* env, jobject object, holder_device_
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.repository)) return false;
   }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_claim_reference(JNIEnv* env, jobject object, holder_claim_reference& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimReference");
+  if (!type) return false;
+  static const jfieldID field_object_type = env->GetFieldID(type, "objectType", "Lteam/holder/android/contract/ClaimReferenceObjectType;");
+  static const jfieldID field_object_id = env->GetFieldID(type, "objectId", "Ljava/lang/String;");
+  out = holder_claim_reference{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_object_type));
+    if (env->ExceptionCheck()) return false;
+    out.object_type = item ? static_cast<holder_claim_reference_object_type>(ordinal(env, item) + 1) : static_cast<holder_claim_reference_object_type>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_object_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.object_id)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_claim_text(JNIEnv* env, jobject object, holder_claim_text& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimText");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/ClaimTextKind;");
+  static const jfieldID field_text = env->GetFieldID(type, "text", "Ljava/lang/String;");
+  out = holder_claim_text{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_claim_text_kind>(ordinal(env, item) + 1) : static_cast<holder_claim_text_kind>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_text));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.text)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_claim_account(JNIEnv* env, jobject object, holder_claim_account& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimAccount");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/ClaimAccountKind;");
+  static const jfieldID field_service = env->GetFieldID(type, "service", "Ljava/lang/String;");
+  static const jfieldID field_host = env->GetFieldID(type, "host", "Ljava/lang/String;");
+  static const jfieldID field_identifier_type = env->GetFieldID(type, "identifierType", "Lteam/holder/android/contract/ClaimAccountIdentifierType;");
+  static const jfieldID field_identifier = env->GetFieldID(type, "identifier", "Ljava/lang/String;");
+  out = holder_claim_account{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_claim_account_kind>(ordinal(env, item) + 1) : static_cast<holder_claim_account_kind>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_service));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.service)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_host));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.host)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_identifier_type));
+    if (env->ExceptionCheck()) return false;
+    out.identifier_type = item ? static_cast<holder_claim_account_identifier_type>(ordinal(env, item) + 1) : static_cast<holder_claim_account_identifier_type>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_identifier));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.identifier)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_claim_relationship(JNIEnv* env, jobject object, holder_claim_relationship& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimRelationship");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/ClaimRelationshipKind;");
+  static const jfieldID field_target = env->GetFieldID(type, "target", "Lteam/holder/android/contract/ClaimReference;");
+  out = holder_claim_relationship{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_claim_relationship_kind>(ordinal(env, item) + 1) : static_cast<holder_claim_relationship_kind>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_target));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a record is required"); return false; }
+    if (!from_java_holder_claim_reference(env, item, out.target, keep)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_claim_from(JNIEnv* env, jobject object, holder_claim_from& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimFrom");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/ClaimFromKind;");
+  static const jfieldID field_valid_from = env->GetFieldID(type, "validFrom", "J");
+  static const jfieldID field_duration_seconds = env->GetFieldID(type, "durationSeconds", "Ljava/lang/Long;");
+  out = holder_claim_from{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_claim_from_kind>(ordinal(env, item) + 1) : static_cast<holder_claim_from_kind>(0);
+  }
+  out.valid_from = static_cast<decltype(out.valid_from)>(env->GetLongField(object, field_valid_from));
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_duration_seconds));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.duration_seconds)>>>>();
+      *held = unbox_int64(env, item);
+      out.duration_seconds = held;
+    } else {
+      out.duration_seconds = nullptr;
+    }
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_claim_until(JNIEnv* env, jobject object, holder_claim_until& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ClaimUntil");
+  if (!type) return false;
+  static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/ClaimUntilKind;");
+  static const jfieldID field_valid_until = env->GetFieldID(type, "validUntil", "J");
+  out = holder_claim_until{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_kind));
+    if (env->ExceptionCheck()) return false;
+    out.kind = item ? static_cast<holder_claim_until_kind>(ordinal(env, item) + 1) : static_cast<holder_claim_until_kind>(0);
+  }
+  out.valid_until = static_cast<decltype(out.valid_until)>(env->GetLongField(object, field_valid_until));
   return !env->ExceptionCheck();
 }
 
@@ -5941,6 +6433,97 @@ bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_tes
     jobject item = locals.add(env->GetObjectField(object, field_remote_url));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.remote_url)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/PreferredName");
+  if (!type) return false;
+  static const jfieldID field_expected_claim_id = env->GetFieldID(type, "expectedClaimId", "Ljava/lang/String;");
+  static const jfieldID field_claim_id = env->GetFieldID(type, "claimId", "Ljava/lang/String;");
+  out = holder_preferred_name{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_expected_claim_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.expected_claim_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_claim_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.claim_id)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/NewClaim");
+  if (!type) return false;
+  static const jfieldID field_subject = env->GetFieldID(type, "subject", "Lteam/holder/android/contract/ClaimReference;");
+  static const jfieldID field_property = env->GetFieldID(type, "property", "Ljava/lang/String;");
+  static const jfieldID field_value = env->GetFieldID(type, "value", "Lteam/holder/android/contract/ClaimValue;");
+  static const jfieldID field_validity = env->GetFieldID(type, "validity", "Lteam/holder/android/contract/ClaimValidity;");
+  static const jfieldID field_asserted_by = env->GetFieldID(type, "assertedBy", "Ljava/lang/String;");
+  static const jfieldID field_source = env->GetFieldID(type, "source", "Lteam/holder/android/contract/ClaimReference;");
+  static const jfieldID field_corrects = env->GetFieldID(type, "corrects", "Ljava/lang/String;");
+  out = holder_new_claim{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_subject));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a record is required"); return false; }
+    if (!from_java_holder_claim_reference(env, item, out.subject, keep)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_property));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.property)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_value));
+    if (env->ExceptionCheck()) return false;
+    if (!item) { fail(env, "a record is required"); return false; }
+    if (!from_java_holder_claim_value(env, item, out.value, keep)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_validity));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_claim_validity>();
+      if (!from_java_holder_claim_validity(env, item, *held, keep)) return false;
+      out.validity = held;
+    } else {
+      out.validity = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_asserted_by));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.asserted_by)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_source));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_claim_reference>();
+      if (!from_java_holder_claim_reference(env, item, *held, keep)) return false;
+      out.source = held;
+    } else {
+      out.source = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_corrects));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.corrects)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -8519,6 +9102,184 @@ Java_team_holder_android_contract_History_restoreResourceHistorySnapshot(JNIEnv*
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_resource_history_restore_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_createIdentity(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_create_identity(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_identity(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_listIdentities(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_name, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_name = nullptr;
+  if (!c_text(env, a_name, keep, p_name)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_identity_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_identities(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_name,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_identity_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_getIdentity(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_identity_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_identity_id = nullptr;
+  if (!c_text(env, a_identity_id, keep, p_identity_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_identity(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_identity_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_identity(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_setPreferredName(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_identity_id, jobject a_choice) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_identity_id = nullptr;
+  if (!c_text(env, a_identity_id, keep, p_identity_id)) return nullptr;
+  if (!a_choice) { fail(env, "choice is required"); return nullptr; }
+  auto* p_choice = keep.make<holder_preferred_name>();
+  if (!from_java_holder_preferred_name(env, a_choice, *p_choice, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_set_preferred_name(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_identity_id,
+      p_choice,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_identity(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_addClaim(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_claim) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_claim) { fail(env, "claim is required"); return nullptr; }
+  auto* p_claim = keep.make<holder_new_claim>();
+  if (!from_java_holder_new_claim(env, a_claim, *p_claim, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_add_claim(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_claim,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_getClaim(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_claim_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_claim_id = nullptr;
+  if (!c_text(env, a_claim_id, keep, p_claim_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_claim(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_claim_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_listClaims(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_object_type, jstring a_object_id, jobject a_scope, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const holder_list_claims_object_type p_object_type = a_object_type ? static_cast<holder_list_claims_object_type>(ordinal(env, a_object_type) + 1) : static_cast<holder_list_claims_object_type>(0);
+  const char* p_object_id = nullptr;
+  if (!c_text(env, a_object_id, keep, p_object_id)) return nullptr;
+  const holder_list_claims_scope p_scope = a_scope ? static_cast<holder_list_claims_scope>(ordinal(env, a_scope) + 1) : static_cast<holder_list_claims_scope>(0);
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_claims(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_object_type,
+      p_object_id,
+      p_scope,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_withdrawClaim(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_claim_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_claim_id = nullptr;
+  if (!c_text(env, a_claim_id, keep, p_claim_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_withdraw_claim(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_claim_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

@@ -26,6 +26,9 @@ struct TextSegments {
 /// Chinese, Japanese or Thai comes back as one word, which needs a dictionary to divide.
 TextSegments fallback_segments(std::string_view text);
 
+/// Remove only the leading and trailing Unicode whitespace of valid UTF-8 text.
+std::string_view trim_whitespace(std::string_view text);
+
 /// [tokens] of [text] with each keycap within a token, such as 1️⃣, a token of its own, and each
 /// punctuation mark beside it too, as "." in "12.3️⃣". Word segmentation looks past a keycap's
 /// marks, so ICU and core's own segmenter both give "1️⃣2️⃣" and "Running1️⃣RUNS" as one token.

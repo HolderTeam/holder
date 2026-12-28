@@ -26,6 +26,8 @@ def register(contract: Contract) -> None:
                     sse_events={"ready": EventCheckpoint,
                                 "project.changed": ChangeEventData,
                                 "card.changed": ChangeEventData,
+                                "identity.changed": ChangeEventData,
+                                "claim.changed": ChangeEventData,
                                 "resource.changed": ChangeEventData,
                                 "location.changed": ChangeEventData,
                                 "thread.changed": ChangeEventData,
@@ -41,7 +43,7 @@ def register(contract: Contract) -> None:
     ) -> Stream[EventCheckpoint | ChangeEventData | EventResyncData]:
         """Subscribe to committed daemon state changes.
 
-        The stream begins with ready or resync_required, then sends project, card, resource, location, thread,
-        message, and run invalidations. Its opaque event ID supports bounded replay; resync_required calls for a
+        The stream begins with ready or resync_required, then sends project, card, identity, claim, resource,
+        location, thread, message and run invalidations. Its opaque event ID supports bounded replay; resync_required calls for a
         fresh snapshot. Disconnecting does not cancel running work.
         """

@@ -18,6 +18,7 @@ from .git import operations as git_operations
 from .github import operations as github_operations
 from .history import operations as history_operations
 from .history.errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
+from .identities import operations as identity_operations
 from .links import operations as link_operations
 from .locations import operations as location_operations
 from .maintenance import operations as maintenance_operations
@@ -74,6 +75,7 @@ recovery_operations.register(contract)
 message_operations.register(contract)
 git_operations.register(contract)
 history_operations.register(contract)
+identity_operations.register(contract)
 trash_operations.register(contract)
 search_operations.register(contract)
 daemon_operations.register(contract)

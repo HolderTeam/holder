@@ -74,6 +74,7 @@ def test_available_daemon(port, env, card, rest):
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
+        "get_identity", "get_claim", "list_identities", "list_claims",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
         "list_card_reference_candidates", "list_card_resources", "list_cards",
@@ -293,9 +294,25 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/call", "purge-denied", _meta=metadata, name="delete_project_trash_item",
              arguments={"id": "some-card"})
         assert receive(process)["error"]["code"] == -32602
-        for name in ("create_card", "add_card_milestone", "create_translation"):
+        for name in ("create_card", "add_card_milestone", "create_translation", "create_identity", "add_claim"):
             assert tools[name]["annotations"]["readOnlyHint"] is False
             assert tools[name]["annotations"]["idempotentHint"] is False
+        assert tools["withdraw_claim"]["annotations"]["destructiveHint"] is True
+        assert tools["set_preferred_name"]["annotations"]["destructiveHint"] is True
+        send(process, "tools/call", "person", _meta=metadata, name="create_identity", arguments={})
+        person = result(process, "person")["structuredContent"]["data"]
+        assert person["project_id"] == PROJECT
+        send(process, "tools/call", "alias", _meta=metadata, name="add_claim", arguments={"claim": {
+            "subject": {"object_type": "identity", "object_id": person["identity_id"]},
+            "property": "known_as", "value": {"kind": "text", "text": "Alice"},
+        }})
+        claim = result(process, "alias")["structuredContent"]["data"]
+        assert claim["value"] == {"kind": "text", "text": "Alice"}
+        assert tools["list_claims"]["inputSchema"]["properties"]["limit"]["maximum"] == 100
+        send(process, "tools/call", "claims", _meta=metadata, name="list_claims",
+             arguments={"object_type": "identity", "object_id": person["identity_id"], "limit": 1})
+        page = result(process, "claims")["structuredContent"]["data"]
+        assert page == {"items": [claim], "next_cursor": None}
 
         send(process, "tools/call", 2, _meta=metadata, name="create_card",
              arguments={"project_id": "other", "card": {"title": "Denied"}})

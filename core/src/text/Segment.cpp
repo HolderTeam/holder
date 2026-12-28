@@ -263,6 +263,28 @@ std::vector<TextSpan> split_keycaps(std::string_view text, const std::vector<Tex
   return out;
 }
 
+std::string_view trim_whitespace(std::string_view text) {
+  const auto* bytes = reinterpret_cast<const utf8proc_uint8_t*>(text.data());
+  std::size_t first = text.size();
+  std::size_t end = 0;
+  for (std::size_t offset = 0; offset < text.size();) {
+    utf8proc_int32_t code = 0;
+    const auto length = utf8proc_iterate(
+        bytes + offset,
+        static_cast<utf8proc_ssize_t>(text.size() - offset),
+        &code
+    );
+    if (length <= 0) return text;
+    const auto next = offset + static_cast<std::size_t>(length);
+    if (!space({code, offset, next, utf8proc_category(code)})) {
+      first = std::min(first, offset);
+      end = next;
+    }
+    offset = next;
+  }
+  return end == 0 ? std::string_view{} : text.substr(first, end - first);
+}
+
 TextSegments fallback_segments(std::string_view text) {
   const auto all = characters(text);
   return {tokens(all), sentences(all)};

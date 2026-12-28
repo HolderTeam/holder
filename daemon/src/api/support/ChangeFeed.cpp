@@ -56,6 +56,10 @@ struct Query {
 // are detected without relying on updated_at timestamps or HTTP responses.
 const Query kQueries[] = {
     {"project", "SELECT project_id, project_id, * FROM projects ORDER BY project_id"},
+    {"identity",
+     "SELECT identity_id, project_id, record_json FROM identities ORDER BY project_id, identity_id"
+    },
+    {"claim", "SELECT claim_id, project_id, record_json FROM claims ORDER BY project_id, claim_id"},
     {"card", "SELECT card_id, project_id, * FROM cards ORDER BY card_id"},
     {"card", "SELECT card_id, project_id, * FROM cards_fts ORDER BY card_id, rowid"},
     {"card", "SELECT card_id, project_id, * FROM card_tags ORDER BY card_id, tag"},

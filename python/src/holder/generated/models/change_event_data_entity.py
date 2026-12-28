@@ -3,6 +3,8 @@ from enum import StrEnum
 
 class ChangeEventDataEntity(StrEnum):
     CARD = "card"
+    CLAIM = "claim"
+    IDENTITY = "identity"
     LOCATION = "location"
     MESSAGE = "message"
     PROJECT = "project"

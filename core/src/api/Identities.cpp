@@ -1,0 +1,252 @@
+// People and claims for both the embedded and HTTP contracts.
+#include "api/Contract.h"
+
+#include "api/CardAccess.h"
+#include "api/CardCursor.h"
+#include "api/CoreErrors.h"
+#include "identity/IdentityStore.h"
+#include "identity/Uuid.h"
+
+namespace holder::contract {
+namespace {
+
+template <class F> auto with_people(holder_context& context, F operation) {
+  return with_contract_errors([&] {
+    identity::IdentityStore store(context.db, context.git);
+    try {
+      return operation(store);
+    } catch (const identity::NotFound& error) {
+      throw NotFound(error.what());
+    } catch (const std::invalid_argument& error) {
+      throw InvalidArgument(error.what());
+    }
+  });
+}
+
+Identity person(const model::Identity& record) {
+  return {record.project_id, record.identity_id, record.created_at, record.preferred_name_claim_id};
+}
+
+template <class Kind> model::ClaimReference reference(Kind kind, const std::string& id) {
+  switch (kind) {
+  case Kind::Identity:
+    return {"identity", id};
+  case Kind::Card:
+    return {"card", id};
+  case Kind::Resource:
+    return {"resource", id};
+  case Kind::Claim:
+    return {"claim", id};
+  }
+  throw InvalidArgument("unknown claim reference type");
+}
+
+ClaimReference reference(const model::ClaimReference& ref) {
+  using Kind = ClaimReferenceObjectType;
+  if (ref.object_type == "identity") return {Kind::Identity, ref.object_id};
+  if (ref.object_type == "card") return {Kind::Card, ref.object_id};
+  if (ref.object_type == "resource") return {Kind::Resource, ref.object_id};
+  return {Kind::Claim, ref.object_id};
+}
+
+model::Claim assertion(const std::string& project_id, const NewClaim& input) {
+  model::Claim out;
+  out.project_id = project_id;
+  out.recorded_at = now_epoch_seconds();
+  out.subject = reference(input.subject.object_type, input.subject.object_id);
+  out.property = input.property;
+  if (const auto* text = std::get_if<ClaimText>(&input.value))
+    out.value = model::ClaimText{text->text};
+  else if (const auto* account = std::get_if<ClaimAccount>(&input.value))
+    out.value = model::ClaimAccount{
+        account->service,
+        account->host,
+        account->identifier_type == ClaimAccountIdentifierType::Id ? "id" : "login",
+        account->identifier
+    };
+  else {
+    const auto& target = std::get<ClaimRelationship>(input.value).target;
+    out.value = model::ClaimRelationship{reference(target.object_type, target.object_id)};
+  }
+  if (input.validity) {
+    if (const auto* from = std::get_if<ClaimFrom>(&*input.validity))
+      out.validity = model::ClaimFrom{from->valid_from, from->duration_seconds};
+    else
+      out.validity = model::ClaimUntil{std::get<ClaimUntil>(*input.validity).valid_until};
+  }
+  out.asserted_by = input.asserted_by;
+  if (input.source) out.source = reference(input.source->object_type, input.source->object_id);
+  out.corrects = input.corrects;
+  return out;
+}
+
+Claim claim_result(const model::Claim& record) {
+  Claim out;
+  out.project_id = record.project_id;
+  out.claim_id = record.claim_id;
+  out.subject = reference(record.subject);
+  out.property = record.property;
+  if (const auto* text = std::get_if<model::ClaimText>(&record.value))
+    out.value = ClaimText{ClaimTextKind::Text, text->text};
+  else if (const auto* account = std::get_if<model::ClaimAccount>(&record.value))
+    out.value = ClaimAccount{
+        ClaimAccountKind::Account,
+        account->service,
+        account->host,
+        account->identifier_type == "id" ? ClaimAccountIdentifierType::Id
+                                         : ClaimAccountIdentifierType::Login,
+        account->identifier
+    };
+  else
+    out.value = ClaimRelationship{
+        ClaimRelationshipKind::Reference,
+        reference(std::get<model::ClaimRelationship>(record.value).target)
+    };
+  if (record.validity) {
+    if (const auto* from = std::get_if<model::ClaimFrom>(&*record.validity))
+      out.validity = ClaimFrom{ClaimFromKind::From, from->valid_from, from->duration_seconds};
+    else
+      out.validity = ClaimUntil{
+          ClaimUntilKind::Until,
+          std::get<model::ClaimUntil>(*record.validity).valid_until
+      };
+  }
+  out.recorded_at = record.recorded_at;
+  out.asserted_by = record.asserted_by;
+  if (record.source) out.source = reference(*record.source);
+  out.corrects = record.corrects;
+  out.withdrawn = record.withdrawn;
+  return out;
+}
+
+std::string page_after(
+    const std::optional<std::string>& cursor,
+    const nlohmann::json& query,
+    const char* field
+) {
+  if (!cursor) return {};
+  const auto decoded = nlohmann::json::parse(cursor_detail::from_hex(*cursor), nullptr, false);
+  if (!decoded.is_object() || !decoded.contains("query") || decoded.at("query") != query ||
+      !decoded.contains(field) || !decoded.at(field).is_string())
+    throw InvalidArgument("invalid cursor for this query");
+  const auto after = decoded.at(field).get<std::string>();
+  if (!identity::is_valid_uuid(after)) throw InvalidArgument("invalid cursor");
+  return after;
+}
+
+} // namespace
+
+Identity create_identity(holder_context& context, std::string project_id) {
+  return with_people(context, [&](auto& store) {
+    return person(store.create(project_id, now_epoch_seconds()));
+  });
+}
+
+Identity get_identity(holder_context& context, std::string project_id, std::string identity_id) {
+  return with_people(context, [&](auto& store) {
+    const auto record = store.get(project_id, identity_id);
+    if (!record) throw NotFound("identity not found");
+    return person(*record);
+  });
+}
+
+Page<Identity> list_identities(
+    holder_context& context,
+    std::string project_id,
+    std::optional<std::string> name,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {{"project_id", project_id}, {"name", name.value_or("")}};
+  const auto after = page_after(cursor, query, "identity_id");
+  return with_people(context, [&](auto& store) {
+    Page<Identity> page;
+    for (const auto& record : store.list(project_id, name, after, limit + 1)) {
+      if (page.items.size() == static_cast<std::size_t>(limit)) {
+        page.next_cursor = encode_cursor(
+            {{"query", query}, {"identity_id", page.items.back().identity_id}}
+        );
+        break;
+      }
+      page.items.push_back(person(record));
+    }
+    return page;
+  });
+}
+
+Identity set_preferred_name(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    const PreferredName& choice
+) {
+  return with_people(context, [&](auto& store) {
+    return person(
+        store.set_preferred_name(project_id, identity_id, choice.expected_claim_id, choice.claim_id)
+    );
+  });
+}
+
+Claim add_claim(holder_context& context, std::string project_id, const NewClaim& claim) {
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.add_claim(assertion(project_id, claim)));
+  });
+}
+
+Claim get_claim(holder_context& context, std::string project_id, std::string claim_id) {
+  return with_people(context, [&](auto& store) {
+    const auto claim = store.get_claim(project_id, claim_id);
+    if (!claim) throw NotFound("claim not found");
+    return claim_result(*claim);
+  });
+}
+
+Page<Claim> list_claims(
+    holder_context& context,
+    std::string project_id,
+    ListClaimsObjectType object_type,
+    std::string object_id,
+    ListClaimsScope scope,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const auto ref = reference(object_type, object_id);
+  const nlohmann::json query = {
+      {"project_id", project_id},
+      {"object_type", ref.object_type},
+      {"object_id", object_id},
+      {"scope", scope}
+  };
+  const auto after = page_after(cursor, query, "claim_id");
+  return with_people(context, [&](auto& store) {
+    std::vector<model::Claim> records;
+    switch (scope) {
+    case ListClaimsScope::About:
+      records = store.claims_about(project_id, ref, after, limit + 1);
+      break;
+    case ListClaimsScope::Incoming:
+      records = store.claims_to(project_id, ref, after, limit + 1);
+      break;
+    case ListClaimsScope::Relationships:
+      records = store.relationships(project_id, ref, after, limit + 1);
+      break;
+    }
+    Page<Claim> page;
+    if (records.size() > static_cast<std::size_t>(limit)) {
+      records.pop_back();
+      page.next_cursor = encode_cursor({{"query", query}, {"claim_id", records.back().claim_id}});
+    }
+    page.items.reserve(records.size());
+    for (const auto& record : records)
+      page.items.push_back(claim_result(record));
+    return page;
+  });
+}
+
+Claim withdraw_claim(holder_context& context, std::string project_id, std::string claim_id) {
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.withdraw(project_id, claim_id));
+  });
+}
+
+} // namespace holder::contract
