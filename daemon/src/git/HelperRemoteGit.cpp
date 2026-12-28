@@ -16,6 +16,7 @@
 #include <spdlog/spdlog.h>
 
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -103,10 +104,11 @@ class Leftovers {
       if (!ec) found.emplace(path, time);
     };
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(shared_ / "refs" / "remotes" / remote_, ec), end;
-         !ec && it != end;
-         it.increment(ec)) {
-      if (it->path().extension() == ".lock") add(it->path());
+    for (const auto& refs : {shared_ / "refs" / "remotes" / remote_, shared_ / "refs" / "tags"}) {
+      ec.clear();
+      for (fs::recursive_directory_iterator it(refs, ec), end; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() == ".lock") add(it->path());
+      }
     }
     add(git_directory_ / "FETCH_HEAD.lock");
     ec.clear();
@@ -306,18 +308,17 @@ class HelperRemoteGit final : public RemoteGit {
   }
 
   json run(json asked, const RemoteAccess& access) const {
+    if (out_of_time()) throw TransferStoppedError();
     asked["version"] = CARD_SERVER_VERSION;
     Helper helper(program_to_start(settings_.program));
     helper.tell(asked);
     auto heard = Clock::now();
-    std::optional<Clock::time_point> closing;
     while (true) {
       const auto message = helper.next();
-      if (!closing && settings_.stopping()) closing = Clock::now();
+      const bool stop = out_of_time();
       if (!message) {
-        const auto now = Clock::now();
-        if (closing && now - *closing >= settings_.closing_grace) throw TransferStoppedError();
-        if (now - heard >= settings_.stuck_after) throw HelperStuckError();
+        if (stop) throw TransferStoppedError();
+        if (Clock::now() - heard >= settings_.stuck_after) throw HelperStuckError();
         continue;
       }
       if (message->contains("result")) {
@@ -338,6 +339,15 @@ class HelperRemoteGit final : public RemoteGit {
     }
   }
 
+  // Whether Holder has been closing for longer than the grace, which all operations share: one
+  // for each of many projects would add up.
+  bool out_of_time() const {
+    if (!settings_.stopping()) return false;
+    const std::lock_guard lock(closing_mutex_);
+    if (!closing_since_) closing_since_ = Clock::now();
+    return Clock::now() - *closing_since_ >= settings_.closing_grace;
+  }
+
   [[noreturn]] static void rethrow(const json& failure) {
     const auto kind = failure.at("error").get<std::string>();
     const auto message = failure.at("message").get<std::string>();
@@ -347,6 +357,8 @@ class HelperRemoteGit final : public RemoteGit {
   }
 
   GitHelperSettings settings_;
+  mutable std::mutex closing_mutex_;
+  mutable std::optional<Clock::time_point> closing_since_;
 };
 
 } // namespace

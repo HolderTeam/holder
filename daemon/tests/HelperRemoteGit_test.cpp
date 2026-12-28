@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 namespace git = holder::git;
@@ -177,6 +178,30 @@ TEST_CASE("Closing Holder ends a helper that's still waiting", "[git][helper]") 
   });
   CHECK(took < 20s);
 
+  // Several projects that wait on such a server share the time.
+  {
+    const auto shared = git::helper_remote_git(
+        {.program = HOLDER_BIN_PATH,
+         .stopping =
+             [] {
+               return true;
+             },
+         .closing_grace = 1s}
+    );
+    std::vector<std::unique_ptr<Project>> projects;
+    for (int i = 0; i < 6; ++i) {
+      projects.push_back(std::make_unique<Project>());
+      projects.back()->repo.set_remote("origin", silent.url());
+      projects.back()->repo.set_remote_git(shared);
+    }
+    const auto all = time([&] {
+      for (const auto& each : projects)
+        CHECK_THROWS_AS(each->repo.fetch_remote("origin"), git::TransferStoppedError);
+    });
+    CHECK(all >= 1s);
+    CHECK(all < 4s);
+  }
+
   // One that needs no longer than the grace still finishes.
   Project quick(
       {.stopping =
@@ -205,13 +230,14 @@ TEST_CASE("What a crashed helper leaves is cleared, and nothing else", "[git][he
   const auto theirs = project.git_dir() / "refs" / "remotes" / "origin" / "theirs.lock";
   const auto left = project.git_dir() / "refs" / "remotes" / "origin" / "main.lock";
   const auto fetch_head = project.git_dir() / "FETCH_HEAD.lock";
+  const auto tag = project.git_dir() / "refs" / "tags" / "v1.lock";
   const auto pack = project.git_dir() / "objects" / "pack" / "pack_git2_abc123";
   fs::create_directories(theirs.parent_path());
   std::ofstream(theirs) << "";
   {
     std::ofstream out(script);
     out << "#!/bin/sh\n";
-    for (const auto& path : {left, fetch_head, pack})
+    for (const auto& path : {left, fetch_head, tag, pack})
       out << "echo x > '" << path.string() << "'\n";
     out << "kill -9 $$\n";
   }
@@ -220,6 +246,7 @@ TEST_CASE("What a crashed helper leaves is cleared, and nothing else", "[git][he
   CHECK_THROWS(project.repo.fetch_remote("origin"));
   CHECK_FALSE(fs::exists(left));
   CHECK_FALSE(fs::exists(fetch_head));
+  CHECK_FALSE(fs::exists(tag));
   CHECK_FALSE(fs::exists(pack));
   CHECK(fs::exists(theirs));
 

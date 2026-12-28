@@ -20,7 +20,7 @@ struct GitHelperSettings {
   // How long without progress means that the helper is stuck. Longer than libgit2's own limit,
   // which ends most waits itself and leaves nothing to clear up.
   std::chrono::milliseconds stuck_after = kGitStallLimit + std::chrono::seconds(30);
-  // How long an operation may go on once Holder is closing: most need less.
+  // How long operations may go on once Holder is closing, all together: most need less.
   std::chrono::milliseconds closing_grace = std::chrono::seconds(2);
 };
 
