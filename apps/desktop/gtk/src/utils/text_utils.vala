@@ -8,10 +8,10 @@ public class TextUtils : Object {
         if (value.length <= max_len) {
             return value;
         }
-        if (max_len <= 3) {
-            return value.substring(0, max_len);
-        }
-        return value.substring(0, max_len - 3) + "...";
+        // The limit is in bytes, so step back from the middle of a character.
+        var end = max_len <= 3 ? max_len : max_len - 3;
+        while (end > 0 && (value[end] & 0xc0) == 0x80) end--;
+        return max_len <= 3 ? value.substring(0, end) : value.substring(0, end) + "...";
     }
 
     public static string title_from_content(string? text) {

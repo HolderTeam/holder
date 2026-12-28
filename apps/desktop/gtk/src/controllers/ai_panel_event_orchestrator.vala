@@ -44,6 +44,9 @@ internal class AiPanelEventOrchestrator : Object {
         ai_panel.card_decision_requested.connect((proposal, undo) => {
             ai_run_controller.decide_cards.begin(proposal, undo);
         });
+        ai_panel.copy_to_card_requested.connect((reply) => {
+            ai_run_controller.copy_to_card.begin(reply);
+        });
         ai_panel.drafts_dismissed.connect(ai_run_controller.dismiss_proposal);
         ai_run_controller.proposal_changed.connect(ai_panel.show_proposal);
         ai_panel.new_thread_requested.connect(() => {

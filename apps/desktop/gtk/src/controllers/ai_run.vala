@@ -124,6 +124,26 @@ public class AiRunController : Object {
         }
     }
 
+    internal async void copy_to_card(AiTranscriptMessage reply) {
+        var thread = main_controller.get_current_ai_thread();
+        if (thread == null || thread.project_id != main_controller.selected_project_id()) {
+            error_reported("Cannot copy to a card", "Open the conversation's project first.");
+            return;
+        }
+        // A reply with a main heading has its own title. Any other is named after its prompt.
+        var heading = main_heading(reply.text);
+        var title = TextUtils.title_from_content(heading.length > 0 ? heading : reply.prompt);
+        var content = heading.length > 0 ? reply.text : "# %s\n\n%s".printf(title, reply.text);
+        yield main_controller.create_card_from_reply(title, content, reply.message_id, reply.heading);
+    }
+
+    private static string main_heading(string text) {
+        var opening = text.strip();
+        var end = opening.index_of_char('\n');
+        var line = end < 0 ? opening : opening.substring(0, end);
+        return line.has_prefix("# ") ? line.substring(2).replace("*", "").replace("`", "").strip() : "";
+    }
+
     internal AiCardProposal? current_proposal() {
         var thread = main_controller.get_current_ai_thread();
         var project = main_controller.get_current_project();
@@ -663,16 +683,19 @@ public class AiRunController : Object {
 
     private AiTranscript stored_transcript(Gee.List<AiMessage> messages) {
         var result = new AiTranscript();
+        var prompt = "";
         foreach (var message in messages) {
             switch (message.role) {
                 case "user":
+                    prompt = message.content;
                     result.add(AiMessageKind.PROMPT, "", message.content);
                     if (message.failed.length > 0) {
                         result.add(AiMessageKind.NOTE, "", failed_note(message.failed));
                     }
                     break;
                 case "assistant":
-                    result.add(AiMessageKind.REPLY, reply_heading(message.provider, message.model), message.content);
+                    result.add(AiMessageKind.REPLY, reply_heading(message.provider, message.model), message.content,
+                               message.message_id, prompt);
                     if (message.cut_short.length > 0) {
                         result.add(AiMessageKind.NOTE, "", cut_short_note(message.cut_short));
                     }

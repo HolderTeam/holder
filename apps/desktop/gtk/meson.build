@@ -535,6 +535,7 @@ ai_controller_test_exe = executable(
     'src/models/nudges.vala',
     'src/services/core_interfaces.vala',
     'src/controllers/ai_run.vala',
+    'src/utils/text_utils.vala',
     'src/models/ai_card_proposal.vala',
     'tests/ai_run_controller_test.vala',
   ],

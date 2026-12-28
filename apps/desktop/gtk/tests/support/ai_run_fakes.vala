@@ -511,6 +511,10 @@ public class AiRunFakeContext : Object, HolderLinux.IAiRunContext {
     public bool has_unsaved_editor_changes() { return unsaved; }
     public bool is_editor_save_in_flight() { return false; }
     public async void refresh_ai_cards(string project_id, string? edited_id = null) {}
+    public Gee.ArrayList<string> copied = new Gee.ArrayList<string>();
+    public async void create_card_from_reply(string title, string content, string message_id, string source) {
+        copied.add("%s|%s|%s|%s".printf(title, content, message_id, source));
+    }
     public HolderLinux.IHolderApi? api;
     public HolderLinux.Project? project;
     public HolderLinux.CardDetail? card;

@@ -8,6 +8,7 @@ public class AiPanel : Object {
     internal signal void edit_requested();
     internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
     internal signal void drafts_dismissed(AiCardProposal proposal);
+    internal signal void copy_to_card_requested(AiTranscriptMessage reply);
     internal void show_proposal(AiCardProposal? proposal) {}
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
@@ -98,6 +99,10 @@ public class AiRunController : Object {
     internal signal void proposal_changed(AiCardProposal? proposal);
     internal async void decide_cards(AiCardProposal proposal, bool undo) {}
     internal void dismiss_proposal(AiCardProposal proposal) {}
+    public string copied = "";
+    internal async void copy_to_card(AiTranscriptMessage reply) {
+        copied = reply.message_id;
+    }
     public signal void error_reported(string title, string details);
     public signal void toast_requested(string message);
     public signal void activity_requested(string kind,

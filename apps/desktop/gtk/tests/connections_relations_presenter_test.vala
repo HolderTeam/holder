@@ -44,10 +44,13 @@ private void test_outgoing_link_lines_group_by_kind_and_escape_non_card_targets(
     links.add(rel_link("a", "b", "card", "blocks"));
     links.add(rel_link("a", "a", "card", "blocks"));
     links.add(rel_link("a", "r<1>", "resource", "attachment"));
+    links.add(rel_link("a", "message-1", "ai_message", "derived_from"));
+    links.add(new HolderLinux.CardLink("a", "message-2", "ai_message", "derived_from", "phi4 · Local", 0));
     var text = presenter.format_link_lines(links, true, rel_cards());
     // A kind the catalog does not know reads as its capitalised words.
     assert(text == "Blocks: <a href=\"card:b\">Beta</a>, <a href=\"card:a\">Alpha</a>\n"
-                   + "Attachment: r&lt;1&gt;");
+                   + "Attachment: r&lt;1&gt;\n"
+                   + "Derived from: Assistant reply, Assistant reply (phi4 · Local)");
 }
 
 private void test_backlink_lines_use_source_cards() {

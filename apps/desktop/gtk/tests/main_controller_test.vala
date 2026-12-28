@@ -729,6 +729,35 @@ private void test_create_card_with_content_refreshes_and_selects_created_card() 
     assert(controller.selected_card_id() == "c-created");
 }
 
+private void test_create_card_from_reply_links_back_to_it() {
+    var api = new MainControllerFakeApi();
+    api.include_created_card = true;
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+    controller.reload_everything.begin();
+    assert(wait_for_condition(() => controller.get_current_project() != null));
+    string toast = "";
+    controller.toast_requested.connect((message) => { toast = message; });
+
+    controller.create_card_from_reply.begin("Title", "# Title\n\nText", "m1", "phi4 · Local");
+    assert(wait_for_condition(() => toast == "Copied to a new card"));
+    assert(api.last_created_content == "# Title\n\nText");
+    assert(api.last_link_from_card_id == "c-created" && api.last_link_to_card_id == "m1");
+    assert(api.last_link_kind == "derived_from" && api.last_link_to_type == "ai_message");
+    assert(api.last_link_label == "phi4 · Local");
+    assert(controller.selected_card_id() == "c-created");
+
+    // Without its link the card is still worth having.
+    api.fail_create_card_link = true;
+    bool failed = false;
+    controller.error_reported.connect((title, details) => { failed = true; });
+    Test.expect_message(null, LogLevelFlags.LEVEL_WARNING, "*Cannot link a card*");
+    controller.create_card_from_reply.begin("Title", "# Title\n\nText", "m1", "phi4 · Local");
+    assert(wait_for_condition(() => toast.contains("couldn't be linked")));
+    Test.assert_expected_messages();
+    assert(!failed && api.create_card_calls == 2);
+}
+
 private void test_create_card_with_title_empty_emits_error_and_skips_create() {
     var api = new MainControllerFakeApi();
     var scheduler = new TestScheduler();
@@ -3478,6 +3507,10 @@ int main(string[] args) {
     Test.add_func(
         "/main_controller/create_card_with_content_refreshes_and_selects_created_card",
         test_create_card_with_content_refreshes_and_selects_created_card
+    );
+    Test.add_func(
+        "/main_controller/create_card_from_reply_links_back_to_it",
+        test_create_card_from_reply_links_back_to_it
     );
     Test.add_func(
         "/main_controller/create_card_with_title_empty_emits_error_and_skips_create",
