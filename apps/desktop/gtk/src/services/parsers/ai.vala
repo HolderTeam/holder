@@ -269,6 +269,7 @@ public class ApiParsersAi { // LCOV_EXCL_LINE: declaration-only coverage artifac
                     model = item.get_string_member("model");
                 }
             }
+            var meta_json = ApiParsersCommon.string_member_or_empty(item, "meta_json");
             out_list.add(new AiMessage(
                 ApiParsersCommon.string_member_or_empty(item, "message_id"),
                 ApiParsersCommon.string_member_or_empty(item, "thread_id"),
@@ -278,21 +279,22 @@ public class ApiParsersAi { // LCOV_EXCL_LINE: declaration-only coverage artifac
                 model,
                 ApiParsersCommon.string_member_or_empty(item, "content"),
                 item.has_member("created_at") ? item.get_int_member("created_at") : 0,
-                cut_short_reason(ApiParsersCommon.string_member_or_empty(item, "meta_json"))
+                message_detail(meta_json, "cut_short"),
+                message_detail(meta_json, "failed")
             ));
         }
         return out_list;
     }
 
     // Other programs may store anything in a message's details, so unreadable ones are not an error.
-    private static string cut_short_reason(string meta_json) {
+    private static string message_detail(string meta_json, string name) {
         if (meta_json.length == 0) return "";
         try {
             var meta = Json.from_string(meta_json);
             if (meta == null || meta.get_node_type() != Json.NodeType.OBJECT) return "";
-            var reason = meta.get_object().get_member("cut_short");
-            if (reason == null || reason.get_value_type() != typeof(string)) return "";
-            return reason.get_string();
+            var detail = meta.get_object().get_member(name);
+            if (detail == null || detail.get_value_type() != typeof(string)) return "";
+            return detail.get_string();
         } catch (Error e) {
             return "";
         }

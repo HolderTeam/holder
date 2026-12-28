@@ -179,6 +179,8 @@ public class AiMessage : Object {
     public int64 created_at { get; construct; }
     // Why the service stopped before the reply was finished, or empty if it did not.
     public string cut_short { get; construct; }
+    // Why a prompt got no reply, or empty if it did.
+    public string failed { get; construct; }
 
     public AiMessage(string message_id,
                      string thread_id,
@@ -188,7 +190,8 @@ public class AiMessage : Object {
                      string? model,
                      string content,
                      int64 created_at,
-                     string cut_short = "") {
+                     string cut_short = "",
+                     string failed = "") {
         Object(
             message_id: message_id,
             thread_id: thread_id,
@@ -198,7 +201,8 @@ public class AiMessage : Object {
             model: model,
             content: content,
             created_at: created_at,
-            cut_short: cut_short
+            cut_short: cut_short,
+            failed: failed
         );
     }
 }

@@ -23,6 +23,8 @@ public class AiRunController : Object {
     // complete, so this is needed to show the conversation again after looking at another one.
     private string current_run_prompt = "";
     private AiTranscript current_run_output = new AiTranscript();
+    private string? held_fallback = null;
+    private string held_fallback_error = "";
     // A failed run's prompt and output, for a conversation that was still loading when it failed.
     private bool transcript_loading = false;
     private string failed_run_prompt = "";
@@ -476,7 +478,8 @@ public class AiRunController : Object {
             status_changed("AI run complete");
         } catch (Error e) {
             status_changed("AI run failed");
-            append_run_output(AiMessageKind.NOTE, "", "AI run failed: %s".printf(e.message));
+            if (held_fallback_error != e.message) show_held_fallback();
+            append_run_output(AiMessageKind.NOTE, "", failed_note(e.message));
             if (transcript_loading && shown_thread_id == thread_id) {
                 failed_run_prompt = prompt;
                 failed_run_output = current_run_output;
@@ -489,6 +492,13 @@ public class AiRunController : Object {
                 build_current_run_details(false)
             );
             error_reported("AI run failed", e.message);
+            // The daemon has named the thread after its prompt.
+            var project = main_controller.get_current_project();
+            if (failure_message != null && project != null && project.project_id == current_project.project_id) {
+                yield main_controller.reload_ai_threads_for_project(
+                    project.project_id, shown_thread_id == thread_id ? thread_id : null
+                );
+            }
         } finally {
             ai_run_in_flight = false;
             set_send_enabled_requested(true);
@@ -535,6 +545,7 @@ public class AiRunController : Object {
 
     internal void handle_ai_run_event(string event_name, Json.Object data) {
         update_current_run_metadata(data);
+        if (event_name != "failed") show_held_fallback();
         switch (event_name) {
             case "chunk":
                 append_run_chunk(json_string_member_or_empty(data, "delta"));
@@ -556,7 +567,8 @@ public class AiRunController : Object {
                 if (error.length > 0) {
                     detail += ": " + error;
                 }
-                append_run_output(AiMessageKind.NOTE, "", detail);
+                held_fallback = detail;
+                held_fallback_error = error;
                 break;
             case "failed":
                 break;
@@ -586,6 +598,19 @@ public class AiRunController : Object {
             return "";
         }
         return obj.get_string_member(key);
+    }
+
+    // A model's failure is shown once something follows it. When it ends the run, the run's own
+    // failure says the same.
+    private void show_held_fallback() {
+        if (held_fallback == null) return;
+        append_run_output(AiMessageKind.NOTE, "", (!) held_fallback);
+        held_fallback = null;
+        held_fallback_error = "";
+    }
+
+    private static string failed_note(string reason) {
+        return "AI run failed: %s".printf(reason);
     }
 
     private bool is_running_in(string thread_id) {
@@ -625,8 +650,12 @@ public class AiRunController : Object {
         }
         if (output == null) return stored_transcript(messages);
         // The daemon may have stored the prompt already. An earlier, answered one can have the same text.
+        // So can an earlier one that failed, while its retry runs.
         var end = messages.size;
-        if (end > 0 && messages[end - 1].role == "user" && messages[end - 1].content == prompt) end--;
+        if (end > 0 && messages[end - 1].role == "user" && messages[end - 1].content == prompt &&
+            (messages[end - 1].failed.length == 0 || !is_running_in(thread_id))) {
+            end--;
+        }
         var result = stored_transcript(messages.slice(0, end));
         result.messages.add_all(((!) output).messages);
         return result;
@@ -638,6 +667,9 @@ public class AiRunController : Object {
             switch (message.role) {
                 case "user":
                     result.add(AiMessageKind.PROMPT, "", message.content);
+                    if (message.failed.length > 0) {
+                        result.add(AiMessageKind.NOTE, "", failed_note(message.failed));
+                    }
                     break;
                 case "assistant":
                     result.add(AiMessageKind.REPLY, reply_heading(message.provider, message.model), message.content);
@@ -762,6 +794,8 @@ public class AiRunController : Object {
         current_run_prompt_chars = 0;
         current_run_prompt = "";
         current_run_output = new AiTranscript();
+        held_fallback = null;
+        held_fallback_error = "";
     }
 }
 

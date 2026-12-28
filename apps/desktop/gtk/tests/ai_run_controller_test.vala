@@ -306,6 +306,56 @@ private void test_stream_progress_fallback_failed_events_are_rendered() {
     assert(wait_for_condition(() => saw_progress && saw_fallback && saw_failed));
 }
 
+private void test_a_failure_that_ends_the_run_is_shown_once() {
+    var api = new AiRunFakeApi();
+    api.emit_fallback = true;
+    api.emit_failed = true;
+    api.failed_error = "rate limit";
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "Thread 1", 1, 1);
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    string notes = "";
+    controller.append_output_requested.connect((kind, heading, text) => {
+        if (kind == HolderLinux.AiMessageKind.NOTE) notes += text + "|";
+    });
+
+    controller.on_send_clicked("prompt");
+    assert(wait_for_condition(() => ctx.reload_threads_calls == 1));
+    assert(notes == "AI run failed: rate limit|");
+}
+
+private void test_a_stored_failure_is_shown_with_its_prompt() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.transcript_messages.add(
+        new HolderLinux.AiMessage("m1", "t1", "user", "cloud", null, null, "again", 1, "", "no credit"));
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    var shown = new ShownOutput(controller);
+
+    controller.show_selected_thread();
+    assert(wait_for_condition(() => shown.text == "prompt: again\n\nnote: AI run failed: no credit"));
+
+    // While the same question is asked again, the failed one stays.
+    string on_return = "";
+    api.between_chunks = () => {
+        ctx.thread = new HolderLinux.AiThreadSummary("t2", "p1", "Other", 1, 1);
+        controller.show_selected_thread();
+        ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+        controller.show_selected_thread();
+        assert(wait_for_condition(() => shown.text.contains("hello")));
+        on_return = shown.text;
+        return Source.REMOVE;
+    };
+    controller.on_send_clicked("again");
+    assert(wait_for_condition(() => on_return.length > 0));
+    assert(on_return.has_prefix("prompt: again\n\nnote: AI run failed: no credit\n\nprompt: again\n\nreply"));
+}
+
 private void test_stream_failed_without_error_uses_default_message() {
     var api = new AiRunFakeApi();
     api.emit_failed_empty = true;
@@ -1112,7 +1162,8 @@ private void assert_unsuccessful_stream(bool failed, bool empty_error = false) {
     assert(status == "AI run failed");
     assert(error_message == (failed ? (empty_error ? "Run failed." : "bad prompt")
         : "AI run interrupted: the stream closed before the run finished."));
-    assert(ctx.reload_threads_calls == 0);
+    // Only the daemon can have named the thread after the prompt.
+    assert(ctx.reload_threads_calls == (failed ? 1 : 0));
 
     // A subsequent successful run must not inherit the preceding outcome.
     api.emit_failed = false;
@@ -1378,6 +1429,8 @@ int main(string[] args) {
         test_show_selected_thread_loads_only_a_different_thread
     );
     Test.add_func("/ai_run/reply_stays_out_of_another_thread", test_a_reply_stays_out_of_another_thread);
+    Test.add_func("/ai_run/failure_shown_once", test_a_failure_that_ends_the_run_is_shown_once);
+    Test.add_func("/ai_run/stored_failure", test_a_stored_failure_is_shown_with_its_prompt);
     Test.add_func("/ai_run/cut_short_note", test_a_finished_run_says_why_its_reply_was_cut_short);
     Test.add_func("/ai_run/reply_after_note", test_a_reply_after_a_note_gets_its_own_heading);
     Test.add_func("/ai_run/running_reply_shown_on_return", test_a_running_reply_is_shown_again_on_return);

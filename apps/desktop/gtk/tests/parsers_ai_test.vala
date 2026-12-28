@@ -307,7 +307,7 @@ private void test_parse_ai_messages_paths() {
         "{\"message_id\":\"m3\",\"role\":\"assistant\",\"meta_json\":\"not json\"}," +
         "{\"message_id\":\"m4\",\"role\":\"assistant\",\"meta_json\":\"{\\\"cut_short\\\":3}\"}," +
         "{\"message_id\":\"m5\",\"role\":\"assistant\",\"meta_json\":\"{\\\"url\\\":\\\"x\\\"}\"}," +
-        "{\"message_id\":\"m2\",\"thread_id\":\"t1\",\"role\":\"user\",\"source\":\"local\",\"provider\":null,\"model\":null,\"content\":\"Hi\"}" +
+        "{\"message_id\":\"m2\",\"thread_id\":\"t1\",\"role\":\"user\",\"source\":\"local\",\"provider\":null,\"model\":null,\"content\":\"Hi\",\"meta_json\":\"{\\\"failed\\\":\\\"no credit\\\"}\"}" +
         "]}"
     );
 
@@ -323,6 +323,8 @@ private void test_parse_ai_messages_paths() {
     assert(messages[0].model == "gpt-x");
     assert(messages[0].cut_short == "length");
     for (int i = 1; i < messages.size; i++) assert(messages[i].cut_short == "");
+    for (int i = 0; i < 4; i++) assert(messages[i].failed == "");
+    assert(messages[4].failed == "no credit");
     assert(messages[4].provider == null);
     assert(messages[4].model == null);
     assert(messages[4].created_at == 0);

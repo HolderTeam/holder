@@ -1782,6 +1782,18 @@ TEST_CASE("AiRunPostRoute cloud failure records cooldown for selected model", "[
   REQUIRE(cooldown->last_error == "forced cloud failure");
   REQUIRE(cooldown->cooldown_until - cooldown->updated_at == 12);
 
+  // The question keeps the reason, for when its thread is opened again.
+  REQUIRE(runs[0].thread_id.has_value());
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(*runs[0].thread_id);
+  REQUIRE(messages.size() == 1);
+  CHECK(messages[0].role == "user");
+  CHECK(messages[0].content == "cloud prompt");
+  REQUIRE(messages[0].meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages[0].meta_json) ==
+      nlohmann::json{{"failed", "forced cloud failure"}}
+  );
+
   boost::system::error_code ec;
   server_socket.shutdown(tcp::socket::shutdown_both, ec);
   server_socket.close(ec);
@@ -2835,7 +2847,7 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
       repo_dir.string() + "', 'plain', 1, 1);"
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+          "VALUES('thread-1', 'proj-1', 'Thread 1798404948', 1, 1);");
 
   holder::llm::LocalModelRunner runner;
   runner.set_fake_mode(false);
@@ -2906,6 +2918,17 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
   REQUIRE(runs.size() == 1);
   REQUIRE(runs[0].status == "failed");
   REQUIRE(runs[0].error == std::optional<std::string>("no output"));
+
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  REQUIRE(messages.size() == 1);
+  REQUIRE(messages[0].meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages[0].meta_json) ==
+      nlohmann::json{{"failed", "All models failed."}}
+  );
+  const auto thread = holder::ai::AiThreadRepo(db).get("thread-1");
+  REQUIRE(thread.has_value());
+  CHECK(thread->title == "local prompt");
 
   boost::system::error_code ec;
   server_socket.shutdown(tcp::socket::shutdown_both, ec);
