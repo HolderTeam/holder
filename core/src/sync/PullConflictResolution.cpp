@@ -246,15 +246,6 @@ static int resolve_card_conflicts(
       return std::nullopt;
     }
   };
-  const auto render = [](const holder::core::ParsedCardFile& card) {
-    return holder::core::render_card_front_matter(
-               card.card,
-               card.links,
-               card.milestones,
-               card.tags
-           ) +
-           card.body;
-  };
 
   // This device moved a card to Trash while the other device edited it. The merge kept the
   // other device's edited file at the live path and also wrote this device's copy in Trash,
@@ -385,7 +376,7 @@ static int resolve_card_conflicts(
     std::vector<std::string> restored_paths;
     for (auto& restoration : restorations) {
       restoration.card.card.parent_card_id = reachable_parent(restoration.card);
-      const auto plain = render(restoration.card);
+      const auto plain = holder::core::render_card_file(restoration.card);
       git.write_file(
           restoration.path,
           encrypted ? holder::privacy::encrypt_project_blob(
@@ -426,8 +417,9 @@ static int resolve_card_conflicts(
     const auto merged = merge_card_versions(*base, *local, *remote);
     if (!merged) continue;
     handled_paths.insert(path);
-    const auto plain = render(*merged);
-    if (plain == render(*remote)) continue; // The remote version, now checked out, is the result.
+    const auto plain = holder::core::render_card_file(*merged);
+    // The remote version, now checked out, is the result.
+    if (plain == holder::core::render_card_file(*remote)) continue;
     git.write_file(
         path,
         encrypted ? holder::privacy::encrypt_project_blob(
@@ -528,7 +520,8 @@ static int resolve_card_conflicts(
             std::nullopt,
             duplicate.links,
             duplicate.milestones,
-            duplicate.tags
+            duplicate.tags,
+            duplicate.other_fields
         );
         resolved++;
         if (preserved_count) *preserved_count = resolved;

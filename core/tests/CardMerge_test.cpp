@@ -245,6 +245,30 @@ TEST_CASE("merge_card_versions merges tags one by one", "[sync][merge]") {
   }
 }
 
+TEST_CASE("merge_card_versions merges unknown fields one by one", "[sync][merge]") {
+  using Fields = std::vector<holder::core::OtherCardField>;
+  auto base = base_card();
+  base.other_fields = {{"type", "type: ai\n"}, {"mood", "mood: calm\n"}};
+  auto local = base;
+  auto remote = base;
+
+  SECTION("one side changes a field and the other adds one") {
+    local.other_fields[1].text = "mood: glad\n";
+    remote.other_fields.push_back({"place", "place: shed\n"});
+    const auto merged = merge_card_versions(base, local, remote);
+    REQUIRE(merged.has_value());
+    CHECK(
+        merged->other_fields ==
+        Fields{{"type", "type: ai\n"}, {"mood", "mood: glad\n"}, {"place", "place: shed\n"}}
+    );
+  }
+  SECTION("both change one differently") {
+    local.other_fields[1].text = "mood: glad\n";
+    remote.other_fields[1].text = "mood: sad\n";
+    CHECK_FALSE(merge_card_versions(base, local, remote).has_value());
+  }
+}
+
 TEST_CASE("merge_card_versions merges body edits to different lines", "[sync][merge]") {
   auto base = base_card();
   base.body = "Intro.\n\nFirst.\n\nSecond.\n\nThird.\n";

@@ -2656,10 +2656,29 @@ TEST_CASE("CardStore counts a tag both listed and written once", "[cardstore][ta
   CHECK(f.indexed().empty());
 }
 
-TEST_CASE("Every CardStore write keeps a card's listed tags", "[cardstore][tags]") {
+TEST_CASE(
+    "Every CardStore write keeps a card's listed tags and unknown fields",
+    "[cardstore][tags]"
+) {
   TagFixture f("Body");
   REQUIRE(f.add("worms") == holder::card::TagResult::Changed);
+  // Written by a newer version of Holder, or by hand.
+  const std::string unknown = "type: ai # A comment\n";
+  const auto path = f.dir / "project_repo" / f.store.get(kTagged)->rel_path;
+  const auto read = [](const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  auto raw = read(path);
+  raw.insert(4, unknown);
+  std::ofstream(path, std::ios::binary | std::ios::trunc) << raw;
+  const auto has_unknown = [&](const std::filesystem::path& file) {
+    const auto fields = holder::core::parse_card_file(read(file)).other_fields;
+    REQUIRE(fields.size() == 1);
+    CHECK(fields[0].text == unknown);
+  };
   const auto kept = [&] {
+    has_unknown(path);
     CHECK(f.listed() == Tags{"worms"});
     CHECK(f.indexed() == Tags{"worms"});
     CHECK(f.found("worms"));
@@ -2710,6 +2729,7 @@ TEST_CASE("Every CardStore write keeps a card's listed tags", "[cardstore][tags]
   f.store.trash(kTagged, 11);
   CHECK(f.listed() == Tags{"worms"});
   CHECK(f.indexed().empty());
+  has_unknown(f.dir / "project_repo" / holder::core::card_trash_rel_path(kTagged));
   f.store.restore(kTagged, 12);
   kept();
   REQUIRE(f.remove("worms") == holder::card::TagResult::Changed);
