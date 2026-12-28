@@ -1336,6 +1336,15 @@ TEST_CASE(
   CHECK(cards.list_complete_page("home", {}, 10).cards.empty());
   CHECK(cards.list_complete_page("work", {}, 10).cards.empty());
 
+  const auto index_lock = root / "home" / ".git" / "index.lock";
+  std::filesystem::create_directories(index_lock.parent_path());
+  std::ofstream(index_lock) << "busy";
+  const auto blocked = post(decision, 200).at("data");
+  std::filesystem::remove(index_lock);
+  CHECK(blocked.at(0).at("status") == "not_created");
+  CHECK(blocked.at(1).at("status") == "not_created");
+  CHECK(cards.list_complete_page("home", {}, 10).cards.empty());
+
   const auto result = post(decision, 200).at("data");
   REQUIRE(result.size() == 2);
   REQUIRE(result.at(0).at("status") == "created");

@@ -1154,6 +1154,9 @@ private void test_review_requires_explicit_decision_in_original_project() {
     assert(wait_for_condition(() => completed == 1));
     assert(!api.draft_requested && controller.current_proposal() == null);
 
+    api.emit_fallback = true;
+    api.fallback_reply = api.emitted_delta;
+    api.emitted_delta = "## Broken\nHalf a card";
     controller.on_send_clicked("", null, null, true);
     assert(wait_for_condition(() => completed == 2));
     assert(api.draft_requested && api.decisions.is_empty);
@@ -1198,6 +1201,17 @@ private void test_review_requires_explicit_decision_in_original_project() {
     controller.dismiss_proposal(next);
     controller.decide_cards.begin(next, false);
     assert(controller.current_proposal() == null && api.decisions.size == 3);
+
+    controller.on_send_clicked("Try again", null, null, true);
+    assert(wait_for_condition(() => completed == 4));
+    var pending = (!) controller.current_proposal();
+    api.locked = true;
+    controller.decide_cards.begin(pending, false);
+    assert(wait_for_condition(() => pending.retry_pending && !pending.busy));
+    api.locked = false;
+    controller.decide_cards.begin(pending, false);
+    assert(wait_for_condition(() => pending.applied && !pending.busy));
+    assert(api.decisions[3] == api.decisions[4]);
 }
 
 int main(string[] args) {

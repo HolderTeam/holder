@@ -1588,8 +1588,8 @@ private void test_confirmed_results_open_only_in_their_project() {
         }
     });
     ((!) find_button_with_label(panel.widget, "Create 1 card")).clicked();
-    var result = (!) find_label_with_prefix(panel.widget, "Open Seeds");
-    var open = (Gtk.Button) result.get_parent();
+    assert(wait_for_condition(() => find_button_with_label(panel.widget, "Open Seeds") != null));
+    var open = (!) find_button_with_label(panel.widget, "Open Seeds");
     open.clicked();
     assert(opened == "created-id");
     ((!) find_button_with_label(panel.widget, "Undo creation")).clicked();

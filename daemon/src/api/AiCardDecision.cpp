@@ -143,10 +143,13 @@ AiCardDecisionResponse decide_ai_cards(
         {"approved_at", support::now_epoch_seconds()},
         {"items", json::array()}
     };
-    // Record the uncertain slot before entering Core. An interrupted apply
-    // returns existing outcomes on retry and never repeats an uncertain write.
-    for (const auto& draft : request.cards) {
-      auto& items = receipt.at("items");
+  }
+  if (!undo && !receipt.contains("undo_at")) {
+    // Only resume slots that never entered Core or were rolled back under
+    // a repository lock. An uncertain slot is never replayed.
+    auto& items = receipt.at("items");
+    while (items.size() < request.cards.size()) {
+      const auto& draft = request.cards.at(items.size());
       items.push_back({{"card_id", ""}, {"status", "uncertain"}});
       approval.checkpoint(receipt);
       try {
@@ -154,6 +157,10 @@ AiCardDecisionResponse decide_ai_cards(
             contract::create_card(core, project, {draft.title, draft.content, {}, {}, {}, {}});
         auto& outcome = items.back();
         outcome = {{"card_id", card.card_id}, {"revision", card.revision}, {"status", "created"}};
+      } catch (const contract::RepositoryLocked&) {
+        items.erase(items.end() - 1);
+        approval.checkpoint(receipt);
+        break;
       } catch (const contract::Error&) {
         break;
       }
@@ -163,6 +170,7 @@ AiCardDecisionResponse decide_ai_cards(
   if (undo) {
     receipt["undo_by"] = local_approver();
     receipt["undo_at"] = support::now_epoch_seconds();
+    approval.checkpoint(receipt);
     undo_created(core, project, approval, receipt);
   }
   AiCardDecisionResponse response{true, {}};

@@ -369,6 +369,8 @@ public class AiRunController : Object {
                     } else if (event_name == "done") {
                         received_done = true;
                         cut_short = json_string_member_or_empty(data, "cut_short") != "";
+                    } else if (draft_cards && event_name == "fallback") {
+                        draft_text.truncate(0);
                     } else if (draft_cards && event_name == "chunk") {
                         draft_text.append(json_string_member_or_empty(data, "delta"));
                     }

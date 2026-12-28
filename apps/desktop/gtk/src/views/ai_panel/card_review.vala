@@ -23,7 +23,7 @@ internal class AiCardReview : Gtk.Box {
         append(source);
         var rows = new Gtk.Box(Gtk.Orientation.VERTICAL, 12);
         foreach (var draft in proposal.cards) {
-            if (!proposal.applied) rows.append(editor(draft));
+            if (!proposal.applied && !proposal.retry_pending) rows.append(editor(draft));
             else if (draft.included) rows.append(result_row(draft));
         }
         var scroll = new Gtk.ScrolledWindow() {
@@ -78,9 +78,14 @@ internal class AiCardReview : Gtk.Box {
 
     private Gtk.Widget result_row(AiDraftCard draft) {
         if (draft.status == "created" || draft.status == "changed") {
-            var button = new Gtk.Button();
             var text = (draft.status == "created" ? "Open " : "Kept after changes · Open ") + draft.title;
-            button.child = new Gtk.Label(text) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
+            var button = new Gtk.Button.with_label(text);
+            var label = button.child as Gtk.Label;
+            if (label != null) {
+                label.xalign = 0;
+                label.wrap = true;
+                label.wrap_mode = Pango.WrapMode.WORD_CHAR;
+            }
             button.set_data<string>("card-id", draft.card_id);
             button.clicked.connect((source) => open_card(proposal, source.get_data<string>("card-id")));
             return button;
@@ -89,7 +94,11 @@ internal class AiCardReview : Gtk.Box {
         if (draft.status == "undone") detail = "Moved to Trash";
         if (draft.status == "missing") detail = "No longer in this project";
         if (draft.status == "not_created") detail = "Not created";
-        return new Gtk.Label(draft.title + " · " + detail) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
+        var text = draft.title + " · " + detail;
+        if (draft.status == "not_created" || draft.status == "uncertain") text += "\n" + draft.content;
+        return new Gtk.Label(text) {
+            xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true
+        };
     }
 
     private void update_action() {
@@ -110,6 +119,8 @@ internal class AiCardReview : Gtk.Box {
             feedback.label = count > 0 ? "Only checked drafts will be created."
                 : "Select drafts with a title up to 512 bytes and a body up to 32 KiB.";
         }
+        if (proposal.retry_pending)
+            feedback.label = "Some cards could not be saved. If the project is busy, retry when it is free. Only unsaved cards with a known outcome will be retried.";
         if (proposal.problem != "") feedback.label = proposal.problem;
     }
 }

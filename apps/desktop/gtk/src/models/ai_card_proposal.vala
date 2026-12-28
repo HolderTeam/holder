@@ -34,6 +34,7 @@ internal class AiCardProposal : Object {
     public bool busy = false;
     public bool applied = false;
     public bool undone = false;
+    public bool retry_pending = false;
     public string problem = "";
     private Json.Node? selection;
     public bool frozen { get { return selection != null; } }
@@ -133,7 +134,11 @@ internal class AiCardProposal : Object {
             card.card_id = row.get_string_member_with_default("card_id", "");
             card.status = row.get_string_member("status");
         }
-        applied = true;
+        retry_pending = false;
+        foreach (var card in cards) {
+            if (!undo && card.status == "not_created") retry_pending = true;
+        }
+        applied = !retry_pending;
         undone = undo;
     }
 }

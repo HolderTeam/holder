@@ -6,6 +6,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public bool draft_requested = false;
     public string emitted_delta = "hello";
     public bool lose_reply = false;
+    public bool locked = false;
+    public string? fallback_reply;
     public Gee.ArrayList<string> decisions = new Gee.ArrayList<string>();
 
     public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
@@ -20,7 +22,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         foreach (var draft in request.get_array_member("cards").get_elements()) {
             var row = new Json.Object();
             row.set_string_member("card_id", "id-%u".printf(results.get_length()));
-            row.set_string_member("status", undo ? "undone" : "created");
+            row.set_string_member("status", locked ? "not_created" : undo ? "undone" : "created");
             results.add_object_element((owned) row);
         }
         return results;
@@ -411,6 +413,10 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
             }
             fallback_obj.set_string_member("error", "rate limit");
             on_event("fallback", fallback_obj);
+            if (fallback_reply != null) {
+                chunk_obj.set_string_member("delta", (!) fallback_reply);
+                on_event("chunk", chunk_obj);
+            }
         }
         if (emit_fallback_empty) {
             on_event("fallback", new Json.Object());

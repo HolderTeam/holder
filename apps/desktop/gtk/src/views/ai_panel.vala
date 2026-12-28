@@ -214,7 +214,20 @@ public class AiPanel : Object {
 
     internal void show_proposal(AiCardProposal? next) {
         if (next != null && next.project_id != access_project) next = null;
-        bool same = proposal == next;
+        // A decision can complete inside the button's clicked signal. Keep
+        // the sender alive until GTK finishes dispatching the click.
+        if (proposal != null && proposal == next) {
+            if (review != null) review.sensitive = false;
+            Idle.add(() => {
+                if (proposal == next) render_proposal(next, true);
+                return Source.REMOVE;
+            });
+            return;
+        }
+        render_proposal(next, false);
+    }
+
+    private void render_proposal(AiCardProposal? next, bool same) {
         proposal = next;
         if (review != null) {
             transcript_stack.remove((!) review);
