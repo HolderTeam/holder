@@ -4,6 +4,8 @@
 #include "platform/Db.h"
 
 #include <cstddef>
+#include <filesystem>
+#include <string>
 
 namespace holder::ai {
 
@@ -14,6 +16,7 @@ bool persist_thread_compaction_state(
     const holder::api::support::ThreadCompactionState& state
 );
 
+std::filesystem::path thread_compaction_state_rel_path(const std::string& thread_id);
 std::size_t backfill_thread_compaction_states(holder::platform::Db& db);
 std::size_t restore_thread_compaction_states(holder::platform::Db& db);
 bool all_thread_compaction_states_are_durable(holder::platform::Db& db);

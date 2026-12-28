@@ -118,6 +118,8 @@ class GitRepo {
   // Inspect an existing repository before permitting any local config changes.
   void open_existing_without_config_changes(const std::filesystem::path& repo_dir);
   std::optional<std::filesystem::path> working_directory() const;
+  // Refuses a locked repository, for a change that opened it in another way than open_for_writing.
+  void require_unlocked();
 
   // Removes the repository's lock files on request, whatever holds them (GitLocks.h).
   std::vector<std::string> clear_locks();

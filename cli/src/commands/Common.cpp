@@ -216,11 +216,14 @@ DaemonConnection read_secure_daemon_connection(const holder::core::Paths& paths)
   return connection;
 }
 
-HttpJsonResponse http_json_request(
+namespace {
+
+HttpJsonResponse http_request(
     const DaemonConnection& connection,
     boost::beast::http::verb method,
     const std::string& target,
-    std::chrono::seconds timeout,
+    std::chrono::milliseconds timeout,
+    bool limit_answer,
     const std::optional<nlohmann::json>& body
 ) {
   namespace http = boost::beast::http;
@@ -229,10 +232,6 @@ HttpJsonResponse http_json_request(
   boost::asio::io_context ioc;
   tcp::resolver resolver(ioc);
   auto endpoints = resolver.resolve(connection.bind, std::to_string(connection.port));
-
-  boost::beast::tcp_stream stream(ioc);
-  stream.expires_after(timeout);
-  stream.connect(endpoints);
 
   http::request<http::string_body> req{method, target, 11};
   req.set(http::field::host, connection.bind);
@@ -245,17 +244,68 @@ HttpJsonResponse http_json_request(
     req.prepare_payload();
   }
 
-  http::write(stream, req); // NOLINT(bugprone-unused-return-value)
-
+  boost::beast::tcp_stream stream(ioc);
   boost::beast::flat_buffer buffer;
   http::response<http::string_body> res;
-  http::read(stream, buffer, res); // NOLINT(bugprone-unused-return-value)
+  boost::system::error_code result;
+  // The stream's time limit has no effect on blocking calls, so these are not.
+  stream.expires_after(timeout);
+  stream.async_connect(endpoints, [&](boost::system::error_code connect_error, const auto&) {
+    result = connect_error;
+    if (result) return;
+    if (!limit_answer) stream.expires_never();
+    http::async_write(stream, req, [&](boost::system::error_code write_error, std::size_t) {
+      result = write_error;
+      if (result) return;
+      http::async_read(
+          stream,
+          buffer,
+          res,
+          [&](boost::system::error_code read_error, std::size_t) {
+            result = read_error;
+          }
+      );
+    });
+  });
+  ioc.run();
+  if (result == boost::beast::error::timeout) {
+    throw std::runtime_error(
+        "the daemon did not answer within " + std::to_string(timeout.count()) + " ms"
+    );
+  }
+  if (result) throw boost::system::system_error(result);
 
   boost::system::error_code ec;
   ignore_result(stream.socket().shutdown(tcp::socket::shutdown_both, ec)
   ); // NOLINT(bugprone-unused-return-value)
 
   return {.status = res.result(), .payload = nlohmann::json::parse(res.body())};
+}
+
+} // namespace
+
+HttpJsonResponse http_json_request(
+    const DaemonConnection& connection,
+    boost::beast::http::verb method,
+    const std::string& target,
+    std::chrono::seconds timeout,
+    const std::optional<nlohmann::json>& body
+) {
+  return http_request(connection, method, target, timeout, false, body);
+}
+
+HttpJsonResponse http_health_request(
+    const DaemonConnection& connection,
+    std::chrono::milliseconds timeout
+) {
+  return http_request(
+      connection,
+      boost::beast::http::verb::get,
+      "/health",
+      timeout,
+      true,
+      std::nullopt
+  );
 }
 
 } // namespace holder::cli

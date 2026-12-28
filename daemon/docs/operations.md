@@ -80,9 +80,10 @@ preserved database still has those rows for later inspection.
 
 If a rebuild fails, keep the database and sidecars, project roots, registry,
 device configuration, cloud usage ledger, and access to the original key store.
-Correct the reported blocker before retrying. If the error names a stale
-`holder.db.rebuild.tmp` file or a backup that could not be restored, preserve
-the files and inspect the backup before attempting another rebuild.
+Correct the reported blocker before retrying. If the error names a backup that
+could not be restored, preserve the files and inspect the backup before
+attempting another rebuild. A `holder.db.rebuild.tmp` file left by a rebuild
+that was killed is removed by the next one.
 
 ## HTTP request limits
 

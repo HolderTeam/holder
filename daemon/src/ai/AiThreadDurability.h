@@ -19,7 +19,8 @@ void persist_ai_thread(
     const holder::model::AiThread& thread,
     const std::string& commit_message = "Update AI thread metadata"
 );
-void remove_ai_thread_manifest(holder::platform::Db& db, const holder::model::AiThread& thread);
+// Removes every file of a thread: its messages, its saved state and its manifest.
+void remove_ai_thread_files(holder::platform::Db& db, const holder::model::AiThread& thread);
 std::size_t backfill_ai_thread_manifests(holder::platform::Db& db);
 
 } // namespace holder::ai

@@ -1,16 +1,22 @@
+#include "ai/AiMessagePaths.h"
+#include "ai/AiMessageRepo.h"
 #include "ai/AiNudgeDurability.h"
 #include "ai/AiNudgeRepo.h"
 #include "ai/AiThreadDurability.h"
+#include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
 #include "ai/AiThreadStateDurability.h"
 #include "api/AiThreadWrite.h"
 #include "app/Bootstrap.h"
 #include "git/GitRepo.h"
 #include "http_test_helpers.h"
+#include "index/FtsIndexer.h"
+#include "model/GitLockedError.h"
 #include "platform/Fs.h"
 #include "platform/ProjectFileRemoval.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
+#include "project/Rebuilder.h"
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <sqlite3.h>
 
@@ -200,6 +206,90 @@ TEST_CASE("AI thread deletion respects the project root and managed paths", "[du
   }
 }
 
+TEST_CASE("Deleting an AI thread takes all its files and history entries with it", "[durability]") {
+  namespace fs = std::filesystem;
+  DurabilityFixture f;
+  holder::index::FtsIndexer fts(f.db);
+  holder::ai::AiMessageRepo messages(f.db, &fts);
+  const auto thread = holder::ai::AiThreadRepo(f.db).get("thread-one");
+  REQUIRE(thread);
+  holder::ai::persist_ai_thread(f.db, *thread);
+  REQUIRE(holder::ai::persist_thread_compaction_state(f.db, {"thread-one", {}, {}, {}, 13}));
+  holder::model::AiMessage message;
+  message.thread_id = "thread-one";
+  message.role = "user";
+  message.source = "manual";
+  message.content = "findable";
+  message.created_at = 12;
+  for (const auto* id : {"message-live", "message-trash"}) {
+    message.message_id = id;
+    messages.append(message);
+  }
+  messages.trash("message-trash", 20);
+  const fs::path root = f.project.root_path;
+  const std::vector<fs::path> files{
+      root / holder::ai::ai_thread_manifest_rel_path("thread-one"),
+      root / holder::core::ai_message_rel_path("message-live"),
+      root / holder::core::ai_message_trash_rel_path("message-trash"),
+      f.state_path(),
+  };
+  for (const auto& file : files)
+    REQUIRE(fs::is_regular_file(file));
+
+  holder::api::delete_ai_threads_thread_id(f.db, "thread-one");
+
+  for (const auto& file : files)
+    CHECK_FALSE(fs::exists(file));
+  CHECK_FALSE(messages.get("message-live"));
+  // Nothing is left for a rebuild to trip over.
+  const auto stats = holder::store::Rebuilder(f.db, nullptr).rebuild_project(f.project);
+  CHECK(stats.ai_threads == 0);
+  CHECK(stats.ai_messages == 0);
+}
+
+TEST_CASE("Deleting an AI thread is committed even after Git refused it", "[durability]") {
+  namespace fs = std::filesystem;
+  DurabilityFixture f;
+  const auto thread = holder::ai::AiThreadRepo(f.db).get("thread-one");
+  REQUIRE(thread);
+  holder::ai::persist_ai_thread(f.db, *thread);
+  const fs::path root = f.project.root_path;
+  const auto relative = holder::ai::ai_thread_manifest_rel_path("thread-one");
+  const auto committed = [&] {
+    holder::git::GitRepo git;
+    git.open_existing_without_config_changes(root);
+    return git.read_blob_at(git.head_oid().value(), relative).has_value();
+  };
+  REQUIRE(committed());
+
+  SECTION("a locked project keeps its files") {
+    const auto lock = root / ".git/index.lock";
+    std::ofstream(lock) << "busy";
+    CHECK_THROWS_AS(
+        holder::api::delete_ai_threads_thread_id(f.db, "thread-one"),
+        holder::model::GitLockedError
+    );
+    CHECK(fs::is_regular_file(root / relative));
+    CHECK(holder::ai::AiThreadRepo(f.db).get("thread-one").has_value());
+    fs::remove(lock);
+  }
+  SECTION("an earlier attempt removed the files but not from Git") {
+    REQUIRE(fs::remove(root / relative));
+  }
+
+  holder::api::delete_ai_threads_thread_id(f.db, "thread-one");
+  CHECK_FALSE(fs::exists(root / relative));
+  CHECK_FALSE(holder::ai::AiThreadRepo(f.db).get("thread-one"));
+  CHECK_FALSE(committed());
+}
+
+TEST_CASE("The saved state of a deleted AI thread does not stop a rebuild", "[durability]") {
+  DurabilityFixture f;
+  REQUIRE(holder::ai::persist_thread_compaction_state(f.db, {"thread-one", {}, {}, {}, 13}));
+  f.db.exec("DELETE FROM ai_threads");
+  CHECK(holder::ai::restore_thread_compaction_states(f.db) == 0);
+}
+
 TEST_CASE("Managed file removal stays with the directory it opened", "[durability]") {
   namespace fs = std::filesystem;
   const auto root = holder::test::make_temp_dir();
@@ -275,10 +365,6 @@ TEST_CASE(
   SECTION("mismatched filename") {
     state["thread_id"] = "thread-two";
     expected = "does not match";
-  }
-  SECTION("missing thread") {
-    f.db.exec("DELETE FROM ai_threads");
-    expected = "unknown thread";
   }
   SECTION("prepare failure") {
     f.db.exec("DROP TABLE ai_thread_compaction_state");

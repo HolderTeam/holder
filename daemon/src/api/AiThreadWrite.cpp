@@ -1,11 +1,15 @@
 #include "api/AiThreadWrite.h"
 
+#include "ai/AiMessageRepo.h"
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
 #include "api/AiThreadRead.h"
 #include "api/support/Time.h"
 #include "card/CardRepo.h"
+#include "card/LinkRepo.h"
 #include "git/RepoLocks.h"
+#include "index/FtsIndexer.h"
+#include "platform/Tx.h"
 #include "project/ProjectRepo.h"
 
 #include <mutex>
@@ -80,8 +84,18 @@ AiThreadPatchResponse patch_ai_threads_thread_id(
 AiThreadPatchResponse delete_ai_threads_thread_id(holder::platform::Db& db, std::string thread_id) {
   holder::ai::AiThreadRepo repo(db);
   const auto thread = require_thread(repo, thread_id);
-  holder::ai::remove_ai_thread_manifest(db, thread);
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(thread_id);
+  holder::ai::remove_ai_thread_files(db, thread);
+  holder::platform::Tx tx(db);
+  holder::index::FtsIndexer fts(db);
+  holder::card::LinkRepo links(db);
+  for (const auto& message : messages) {
+    fts.delete_message(message.message_id);
+    links.delete_links_from(thread.project_id, message.message_id);
+    links.delete_links_to_typed(thread.project_id, message.message_id, "ai_message");
+  }
   repo.remove(thread_id);
+  tx.commit();
   return {true, {std::move(thread_id)}};
 }
 

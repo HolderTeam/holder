@@ -15,6 +15,7 @@
 #include "resource/ResourcePaths.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 #include <sqlite3.h>
 
 #include <algorithm>
@@ -741,13 +742,18 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   report.quarantined_cards = quarantine_entries.size();
   auto temporary = request.database_path;
   temporary += ".rebuild.tmp";
-  for (const auto& artifact : {
-           temporary,
-           std::filesystem::path(temporary.string() + "-wal"),
-           std::filesystem::path(temporary.string() + "-shm"),
-       }) {
-    if (std::filesystem::exists(artifact)) {
-      throw std::runtime_error("stale rebuild temporary database exists: " + artifact.string());
+  // The caller has the profile to itself, so anything here was left by a rebuild that was killed.
+  // It holds nothing of its own. A leftover journal has to go too: SQLite would apply it to the
+  // new database.
+  for (const auto* suffix : {"-journal", "-wal", "-shm", ""}) {
+    const std::filesystem::path leftover(temporary.string() + suffix);
+    std::error_code ec;
+    if (std::filesystem::remove(leftover, ec))
+      spdlog::warn("Removed {}, left by an interrupted rebuild", leftover.string());
+    if (ec) {
+      throw std::runtime_error(
+          "cannot remove a leftover rebuild file: " + leftover.string() + ": " + ec.message()
+      );
     }
   }
 
@@ -769,7 +775,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     if (request.hooks.restore_before_projects) request.hooks.restore_before_projects(rebuilt);
     holder::index::FtsIndexer fts(rebuilt);
     holder::project::ProjectRepo registry(rebuilt);
-    holder::store::Rebuilder rebuilder(rebuilt, &fts, &files, true, true);
+    holder::store::Rebuilder rebuilder(rebuilt, &fts, &files, true);
     for (const auto& item : projects) {
       Tx tx(rebuilt);
       registry.create(item.project);

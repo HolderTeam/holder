@@ -119,7 +119,7 @@ std::vector<holder::model::Project> recover_project_roots(
   roots.erase(std::unique(roots.begin(), roots.end()), roots.end());
 
   holder::project::ProjectRepo repo(db);
-  holder::store::Rebuilder rebuilder(db, fts, nullptr, true, require_durable_manifest);
+  holder::store::Rebuilder rebuilder(db, fts, nullptr, true);
   for (const auto& root : roots) {
     holder::model::Project project;
     bool project_created = false;
