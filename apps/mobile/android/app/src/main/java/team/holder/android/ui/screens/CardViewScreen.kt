@@ -509,10 +509,7 @@ private fun ConnectionsSummary(
     val links = (state as? LoadState.Success)?.value
 
     if (links == null) return
-    // Excludes "resource" links (a photo attached via the toolbar's structural attachment
-    // record) -- there's no card to navigate to, and the image is already visible inline in
-    // the body via its holder://resource/ reference.
-    val navigableOutgoing = links.outgoing.filter { it.toType != "resource" }
+    val navigableOutgoing = links.outgoingCards
     val isEmpty = links.parent == null && links.children.isEmpty() &&
         navigableOutgoing.isEmpty() && links.backlinks.isEmpty()
     if (isEmpty) return

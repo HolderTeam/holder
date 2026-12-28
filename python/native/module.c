@@ -739,7 +739,7 @@ static PyObject *
 link_record(const holder_link *link)
 {
     static const char *source_types[] = {"", "card", "ai_message"};
-    static const char *target_types[] = {"", "card", "ai_message", "ai_thread", "resource"};
+    static const char *target_types[] = {"", "card", "ai_message", "ai_thread", "resource", "identity"};
     const unsigned source = (unsigned)link->source_type;
     const unsigned target = (unsigned)link->target_type;
     PyObject *record = PyDict_New();
@@ -748,7 +748,7 @@ link_record(const holder_link *link)
         put_text(record, "source_type", source < 3 ? source_types[source] : NULL) < 0 ||
         put_text(record, "source_id", link->source_id) < 0 ||
         put_text(record, "target_project_id", link->target_project_id) < 0 ||
-        put_text(record, "target_type", target < 5 ? target_types[target] : NULL) < 0 ||
+        put_text(record, "target_type", target < sizeof target_types / sizeof target_types[0] ? target_types[target] : NULL) < 0 ||
         put_text(record, "target_id", link->target_id) < 0 ||
         put_text(record, "kind", link->kind) < 0 ||
         put_text(record, "label", link->label) < 0 ||
@@ -3429,6 +3429,7 @@ parse_link_target_type(const char *name)
         {"ai_message", HOLDER_NEW_LINK_TARGET_TYPE_AI_MESSAGE, HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_AI_MESSAGE},
         {"ai_thread", HOLDER_NEW_LINK_TARGET_TYPE_AI_THREAD, HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_AI_THREAD},
         {"resource", HOLDER_NEW_LINK_TARGET_TYPE_RESOURCE, HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_RESOURCE},
+        {"identity", HOLDER_NEW_LINK_TARGET_TYPE_IDENTITY, HOLDER_REMOVE_CARD_LINK_TARGET_TYPE_IDENTITY},
     };
     for (size_t i = 0; i < sizeof targets / sizeof targets[0]; ++i) {
         if (strcmp(name, targets[i].name) == 0) return &targets[i];
