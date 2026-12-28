@@ -7,12 +7,8 @@ BUILD_DIR="${BUILD_DIR:-build}"
 INSTALL_PREFIX="${INSTALL_PREFIX:-out/install/local}"
 CCACHE_BIN=""
 CCACHE_STATE="unchecked"
-CMAKE_CONFIGURE_COMMAND=cmake
-if [ -f ../common/scripts/cmake-homebrew.sh ]; then
-  # shellcheck source-path=SCRIPTDIR
-  source ../common/scripts/cmake-homebrew.sh
-  CMAKE_CONFIGURE_COMMAND=cmake_with_homebrew_refresh
-fi
+# shellcheck source-path=SCRIPTDIR
+source scripts/cmake-homebrew.sh
 
 print_usage() {
   cat <<'EOF'
@@ -100,11 +96,11 @@ prepare_ccache() {
 cmake_configure() {
   prepare_ccache
   if [ "${CCACHE_STATE}" = "enabled" ]; then
-    "${CMAKE_CONFIGURE_COMMAND}" "$@" -DCMAKE_CXX_COMPILER_LAUNCHER="${CCACHE_BIN}"
+    cmake_with_homebrew_refresh "$@" -DCMAKE_CXX_COMPILER_LAUNCHER="${CCACHE_BIN}"
   else
     # Clear a launcher cached by an earlier invocation when caching is now
     # explicitly disabled or ccache is no longer installed.
-    "${CMAKE_CONFIGURE_COMMAND}" "$@" -DCMAKE_CXX_COMPILER_LAUNCHER=
+    cmake_with_homebrew_refresh "$@" -DCMAKE_CXX_COMPILER_LAUNCHER=
   fi
 }
 

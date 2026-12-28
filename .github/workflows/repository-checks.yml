@@ -39,3 +39,5 @@ jobs:
         run: python3 release/scripts/version.py --check
       - name: Check that only contract/ uses the contract's tooling
         run: python3 .github/scripts/check-contract-boundary.py
+      - name: Check that the Homebrew cache refresh helpers match
+        run: diff -u core/scripts/cmake-homebrew.sh common/scripts/cmake-homebrew.sh
