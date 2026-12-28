@@ -167,6 +167,17 @@ std::string pending_recovery_id(const std::filesystem::path& root_path) {
   return id;
 }
 
+bool may_be_project(const std::filesystem::path& root_path, const std::string& project_id) {
+  for (const auto* path : {kProjectBootstrapPath, kProjectManifestPath}) {
+    std::ifstream in(root_path / path, std::ios::binary);
+    if (!in) continue;
+    const auto body = nlohmann::json::parse(in, nullptr, false);
+    const auto id = body.is_object() ? body.find("project_id") : body.end();
+    if (id != body.end() && id->is_string()) return *id == project_id;
+  }
+  return true;
+}
+
 holder::model::Project read_project_manifest(const std::filesystem::path& root_path) {
   const auto bootstrap_path = root_path / kProjectBootstrapPath;
   const auto manifest_path = root_path / kProjectManifestPath;

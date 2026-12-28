@@ -10,7 +10,7 @@ from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, No
 from .devices import ProjectDevice
 from .home import HomeProject
 from .ids import ProjectId
-from .models import NewProject, Project, ProjectCardActivity, ProjectListItem, ProjectUpdate
+from .models import MissingProject, NewProject, Project, ProjectCardActivity, ProjectListItem, ProjectUpdate
 
 
 def register(contract: Contract) -> None:
@@ -65,6 +65,27 @@ def register(contract: Contract) -> None:
 
         For every project on this device: how many live cards it has, and when a card in it last changed. One call
         for a whole project list, so showing the list doesn't ask once per project.
+        """
+
+
+    @contract.route("GET", "/missing-projects", errors=[KeyringUnavailable, KeyMissing, DataCorrupted])
+    def list_missing_projects() -> list[MissingProject]:
+        """List the person's projects whose cards aren't on this device, by name, and why.
+
+        Home lists every project its person has. A device that has a Home opens the ones that have synced by itself, so
+        what is left here needs someone to know about it. On a device without a Home, only projects waiting for their
+        first sync are listed.
+        """
+
+
+    @contract.route("POST", "/missing-projects/{project_id}/open",
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def open_missing_project(project_id: Annotated[ProjectId, Path()]) -> Project:
+        """Open a project from Home's list on this device, such as one that was taken off it.
+
+        A project whose folder is still here comes back with the cards in it, those that never synced included.
+        Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One that is here
+        already, that only another device has, or whose record can't be used, is a Conflict.
         """
 
 

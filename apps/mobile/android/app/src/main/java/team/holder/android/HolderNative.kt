@@ -109,6 +109,7 @@ import team.holder.android.contract.Extraction
 import team.holder.android.contract.AttachmentSummary
 import team.holder.android.contract.Extractions
 import team.holder.android.contract.InvalidArgumentException
+import team.holder.android.contract.MissingProject
 import team.holder.android.contract.NewTranslation
 import team.holder.android.contract.PinnedExtraction
 import team.holder.android.contract.Translation
@@ -851,6 +852,13 @@ object HolderNative {
     fun listProjectActivity(): Map<String, ProjectCardActivity> = readLane.call { context ->
         Projects.listProjectActivity(context).associateBy { it.projectId }
     }
+
+    /** The person's projects whose cards aren't on this device, and why. */
+    fun listMissingProjects(): List<MissingProject> = readLane.call { Projects.listMissingProjects(it) }
+
+    /** Opens a project from Home's list here, such as one deleted from this device. */
+    fun openMissingProject(projectId: String): HolderProject =
+        fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })
 
     internal fun listCardsPage(
         projectId: String,

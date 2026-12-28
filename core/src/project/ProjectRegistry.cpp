@@ -263,6 +263,15 @@ void ProjectRegistry::forget(const holder::model::Project& project) const {
   save_registry(path_, state);
 }
 
+std::vector<std::filesystem::path> ProjectRegistry::removed_roots(const std::string& project_id
+) const {
+  std::lock_guard lock(registry_mutex);
+  const auto state = load_registry(path_);
+  const auto removed = state.removed.find(project_id);
+  if (removed == state.removed.end()) return {};
+  return {removed->second.begin(), removed->second.end()};
+}
+
 void ProjectRegistry::restore(const holder::model::Project& project) const {
   validate_project(project);
   std::lock_guard lock(registry_mutex);

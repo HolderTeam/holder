@@ -3,6 +3,7 @@
 #include "model/Project.h"
 
 #include <filesystem>
+#include <string>
 #include <vector>
 
 namespace holder::core {
@@ -21,6 +22,8 @@ class ProjectRegistry {
   // Ordinary refreshes must not undo a removal using a stale database snapshot.
   void remember(const std::vector<holder::model::Project>& projects) const;
   void forget(const holder::model::Project& project) const;
+  // Where a removed project was. Its files are still there, unless someone deleted them.
+  std::vector<std::filesystem::path> removed_roots(const std::string& project_id) const;
   // Explicit creation/import can register a previously removed identity again.
   void restore(const holder::model::Project& project) const;
 

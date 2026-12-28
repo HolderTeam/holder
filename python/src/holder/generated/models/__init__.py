@@ -347,6 +347,9 @@ from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
 from .milestone_response import MilestoneResponse
 from .milestone_update import MilestoneUpdate
+from .missing_project import MissingProject
+from .missing_project_list_response import MissingProjectListResponse
+from .missing_project_reason import MissingProjectReason
 from .new_card import NewCard
 from .new_claim import NewClaim
 from .new_link import NewLink
@@ -842,6 +845,9 @@ __all__ = (
     "MilestoneListResponse",
     "MilestoneResponse",
     "MilestoneUpdate",
+    "MissingProject",
+    "MissingProjectListResponse",
+    "MissingProjectReason",
     "NewCard",
     "NewClaim",
     "NewLink",

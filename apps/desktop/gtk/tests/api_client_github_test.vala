@@ -24,6 +24,46 @@ private void wait_until(ref bool done) {
     while (!done) MainContext.default().iteration(true);
 }
 
+private void test_missing_projects() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    f.answer("[{\"project_id\":\"p 1\",\"name\":null,\"reason\":\"cannot_open\",\"can_be_opened\":false," +
+             "\"error\":\"its record can't be read\"},{\"project_id\":\"p2\",\"name\":\"Garden\"," +
+             "\"reason\":\"removed_here\",\"can_be_opened\":true,\"error\":null}]");
+    f.client.list_missing_projects.begin((o, r) => {
+        try {
+            var missing = f.client.list_missing_projects.end(r);
+            assert(missing.size == 2);
+            assert(missing[0].project_id == "p 1" && missing[0].name == "" && !missing[0].can_be_opened);
+            assert(missing[0].error == "its record can't be read" && missing[0].needs_attention);
+            assert(missing[1].name == "Garden" && missing[1].can_be_opened && missing[1].error == "");
+        } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("GET", "/missing-projects");
+
+    done = false;
+    f.answer("null");
+    f.client.list_missing_projects.begin((o, r) => {
+        try {
+            f.client.list_missing_projects.end(r);
+            assert_not_reached();
+        } catch (Error e) { assert(e is HolderLinux.ApiError.PROTOCOL); }
+        done = true;
+    });
+    wait_until(ref done);
+
+    done = false;
+    f.answer("{}");
+    f.client.open_missing_project.begin("p 1", (o, r) => {
+        try { f.client.open_missing_project.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/missing-projects/p%201/open");
+}
+
 private void test_account_and_sign_in() {
     var f = new GitHubClientFixture();
     bool done = false;
@@ -191,6 +231,7 @@ private void test_settings_and_errors() {
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/api-client-github/account", test_account_and_sign_in);
+    Test.add_func("/api-client-github/missing_projects", test_missing_projects);
     Test.add_func("/api-client-github/people", test_people);
     Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);
     return Test.run();

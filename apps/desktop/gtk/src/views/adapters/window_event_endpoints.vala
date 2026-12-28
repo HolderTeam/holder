@@ -371,6 +371,10 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.request_import_recovery_key();
     }
 
+    public void on_show_missing_projects_requested() {
+        owner.show_missing_projects();
+    }
+
     public void on_new_card_requested() {
         owner.handle_new_card_action();
     }

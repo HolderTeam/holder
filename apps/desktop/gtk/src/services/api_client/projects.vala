@@ -143,4 +143,30 @@ public class ApiClientProjectsEndpoints : Object { // LCOV_EXCL_BR_LINE: declara
     }
 }
 
+public class ApiClientMissingProjectsEndpoints : Object {
+    public static async Gee.ArrayList<MissingProject> list(ApiClient client) throws Error {
+        var root = yield client.request_json("GET", "/missing-projects", null, null);
+        if (!root.has_member("data") || root.get_member("data").get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PROTOCOL("Missing data for the projects that aren't on this device");
+        }
+        var result = new Gee.ArrayList<MissingProject>();
+        foreach (var node in root.get_array_member("data").get_elements()) {
+            var item = node.get_object();
+            result.add(new MissingProject(
+                ApiParsersCommon.string_member_or_empty(item, "project_id"),
+                ApiParsersCommon.nullable_string_member_or_null(item, "name") ?? "",
+                ApiParsersCommon.string_member_or_empty(item, "reason"),
+                item.get_boolean_member_with_default("can_be_opened", false),
+                ApiParsersCommon.nullable_string_member_or_null(item, "error") ?? ""
+            ));
+        }
+        return result;
+    }
+
+    public static async void open(ApiClient client, string project_id) throws Error {
+        yield client.request_json(
+            "POST", "/missing-projects/%s/open".printf(Uri.escape_string(project_id)), null, null);
+    }
+}
+
 }
