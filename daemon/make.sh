@@ -9,6 +9,15 @@ CASTE_ARCHIVE_URL="https://github.com/zeth/caste/archive/${CASTE_COMMIT}.tar.gz"
 CCACHE_BIN=""
 CCACHE_STATE="unchecked"
 CORE_CMAKE_ARGS=()
+CMAKE_CONFIGURE_COMMAND=cmake
+for helper in ../common/scripts/cmake-homebrew.sh common/scripts/cmake-homebrew.sh; do
+  if [ -f "${helper}" ]; then
+    # shellcheck source-path=SCRIPTDIR source=../common/scripts/cmake-homebrew.sh
+    source "${helper}"
+    CMAKE_CONFIGURE_COMMAND=cmake_with_homebrew_refresh
+    break
+  fi
+done
 
 print_usage() {
   cat <<'EOF'
@@ -144,7 +153,7 @@ build_local_core() {
     platform_args+=(-G Ninja)
   fi
   echo "core: updating separate build ($build_dir)"
-  cmake -S "$core_dir" -B "$build_dir" \
+  "${CMAKE_CONFIGURE_COMMAND}" -S "$core_dir" -B "$build_dir" \
     "-DCMAKE_BUILD_TYPE=$build_type" -DHOLDER_CORE_SDK=OFF \
     "-DCMAKE_CXX_COMPILER_LAUNCHER=${CCACHE_BIN}" \
     "${platform_args[@]}" "${core_args[@]}"
@@ -206,11 +215,11 @@ cmake_configure() {
   prepare_ccache
   prepare_core "$@"
   if [ "${CCACHE_STATE}" = "enabled" ]; then
-    cmake "$@" "${CORE_CMAKE_ARGS[@]}" -DCMAKE_CXX_COMPILER_LAUNCHER="${CCACHE_BIN}"
+    "${CMAKE_CONFIGURE_COMMAND}" "$@" "${CORE_CMAKE_ARGS[@]}" -DCMAKE_CXX_COMPILER_LAUNCHER="${CCACHE_BIN}"
   else
     # Clear a launcher cached by an earlier invocation when caching is now
     # explicitly disabled or ccache is no longer installed.
-    cmake "$@" "${CORE_CMAKE_ARGS[@]}" -DCMAKE_CXX_COMPILER_LAUNCHER=
+    "${CMAKE_CONFIGURE_COMMAND}" "$@" "${CORE_CMAKE_ARGS[@]}" -DCMAKE_CXX_COMPILER_LAUNCHER=
   fi
 }
 
