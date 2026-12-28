@@ -222,7 +222,7 @@ Project update(
 
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
-  holder::home::project_is_removed(context.db, project_id);
+  const auto list_lock = holder::home::project_is_removed(context.db, project_id);
   holder::platform::Tx transaction(context.db);
   holder::project::ProjectRepo(context.db).remove(project_id);
   holder::project::ProjectSyncRepo(context.db).remove(project_id);

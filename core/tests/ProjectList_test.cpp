@@ -25,8 +25,10 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -124,9 +126,9 @@ struct Device {
   // As an app removes it.
   void remove(const std::string& id) {
     use([&] {
-      home::project_is_removed(db, id);
+      const auto list_lock = home::project_is_removed(db, id);
+      repo().remove(id);
     });
-    repo().remove(id);
   }
 
   // As if another device had written it.
@@ -416,6 +418,21 @@ TEST_CASE("A project that can't sync yet survives losing the database", "[home][
     laptop.repo().remove(id);
     fs::remove(fs::path(laptop.home().root_path) / home::kSeenProjectsPath);
     back_in_its_folder();
+  }
+  SECTION("The list is settled while it is being taken off this device") {
+    // Both sides use the test's own keys, so those are set once around the two threads.
+    laptop.use([&] {
+      auto list_lock = home::project_is_removed(laptop.db, id);
+      auto opened_again = std::async(std::launch::async, [&] {
+        return home::settle_project_list(laptop.db, laptop.git, 100).opened;
+      });
+      CHECK(opened_again.wait_for(std::chrono::milliseconds(200)) == std::future_status::timeout);
+      laptop.repo().remove(id);
+      list_lock.unlock();
+      CHECK(opened_again.get() == 0);
+    });
+    CHECK(laptop.settle().opened == 0);
+    CHECK_FALSE(laptop.repo().get(id));
   }
   SECTION("It was taken off this device") {
     laptop.remove(id);

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <vector>
@@ -48,8 +49,13 @@ ProjectListChanges settle_project_list(
 );
 
 // Call before a project is taken off this device, so that one still waiting for its first sync
-// isn't taken for one that was lost with the database. Never throws.
-void project_is_removed(holder::platform::Db& db, const std::string& project_id);
+// isn't taken for one that was lost with the database. The list stays as it is until the result is
+// let go, which must be after the project is gone: settling in between would note it as waiting
+// again.
+[[nodiscard]] std::unique_lock<std::mutex> project_is_removed(
+    holder::platform::Db& db,
+    const std::string& project_id
+);
 
 enum class MissingReason {
   RemovedHere, // Taken off this device, and still in the list.

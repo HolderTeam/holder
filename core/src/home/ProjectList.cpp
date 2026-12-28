@@ -460,8 +460,11 @@ ProjectListChanges settle_project_list(
   }
 }
 
-void project_is_removed(holder::platform::Db& db, const std::string& project_id) {
-  const std::lock_guard lock(one_at_a_time());
+std::unique_lock<std::mutex> project_is_removed(
+    holder::platform::Db& db,
+    const std::string& project_id
+) {
+  std::unique_lock lock(one_at_a_time());
   try {
     const auto home = listed_home(holder::project::ProjectRepo(db).list());
     holder::git::RealGitOps unused;
@@ -469,6 +472,7 @@ void project_is_removed(holder::platform::Db& db, const std::string& project_id)
   } catch (const std::exception& error) {
     spdlog::warn("Can't note that project {} was removed: {}", project_id, error.what());
   }
+  return lock;
 }
 
 std::vector<MissingProject> missing_projects(
