@@ -415,6 +415,13 @@ AiRunListResponse get_ai_runs(
   return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
 }
 
+AiCardDecisionResponse decide_ai_cards(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    std::string, AiCardDecision
+) {
+  return {true, {}};
+}
+
 AiRunGetResponse get_ai_run(holder::platform::Db&, std::string run_id) {
   if (run_id == "missing") throw AiRunNotFound{};
   return {true, {.run_id = std::move(run_id)}};

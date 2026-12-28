@@ -4,6 +4,10 @@ namespace HolderLinux {
 
 public class AiPanel : Object {
     public signal void send_requested();
+    internal signal void draft_requested();
+    internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
+    internal signal void drafts_dismissed(AiCardProposal proposal);
+    internal void show_proposal(AiCardProposal? proposal) {}
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
     public signal void pull_model_requested(string model_tag);
@@ -90,6 +94,9 @@ public class AiPanel : Object {
 
 public class AiRunController : Object {
     public signal void status_changed(string text);
+    internal signal void proposal_changed(AiCardProposal? proposal);
+    internal async void decide_cards(AiCardProposal proposal, bool undo) {}
+    internal void dismiss_proposal(AiCardProposal proposal) {}
     public signal void error_reported(string title, string details);
     public signal void toast_requested(string message);
     public signal void activity_requested(string kind,
@@ -119,7 +126,8 @@ public class AiRunController : Object {
 
     public void on_send_clicked(string prompt_text,
                                 string? selected_runner_id = null,
-                                string? selected_model_name = null) {
+                                string? selected_model_name = null,
+                                bool draft_cards = false) {
         on_send_clicked_calls++;
         last_prompt = prompt_text;
         last_runner_id = selected_runner_id;

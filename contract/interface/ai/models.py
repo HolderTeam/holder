@@ -178,6 +178,48 @@ class AiRunCreateRequest(OpenRecord):
     """The context."""
     runner_id: str | None | MISSING = MISSING
     """The local runner to use; defaults to the automatic local runner."""
+    draft_cards: bool | MISSING = MISSING
+    """Explicitly ask for editable card drafts using up to eight recent messages from this thread. A cloud run shares these messages with the chosen provider. This never creates a card."""
+
+
+class AiCardDraft(Record):
+    """The exact title and body reviewed by the person creating a root card."""
+
+    title: str
+    """A nonblank single line of up to 512 UTF-8 bytes."""
+    content: str
+    """The reviewed Markdown body, up to 32 KiB."""
+
+
+class AiCardDecision(Record):
+    """A local decision on a completed draft run. Only a person reviewing the drafts can submit it."""
+
+    project_id: str
+    """Current project, which must still own the run and thread."""
+    thread_id: str
+    """The conversation being reviewed."""
+    action: Literal["create", "undo"]
+    """Create the selected drafts or move unchanged cards from the same creation to Trash."""
+    cards: list[AiCardDraft]
+    """One to eight selected drafts in review order. Repeat this exact selection for retries and undo."""
+
+
+class AiCardOutcome(Record):
+    """One result in the order of the approved selection."""
+
+    card_id: str
+    """The created card ID, empty if creation could not be confirmed."""
+    status: str
+    """created, undone, changed, missing, uncertain or not_created."""
+
+
+class AiCardDecisionResponse(Record):
+    """The result of applying or undoing a reviewed group of cards."""
+
+    ok: bool
+    """Whether the decision was processed. Check each individual outcome."""
+    data: list[AiCardOutcome]
+    """Outcomes in review order."""
 
 
 class AiThread(OpenRecord):

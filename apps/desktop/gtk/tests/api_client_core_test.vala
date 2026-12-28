@@ -67,7 +67,7 @@ private void test_core_run_ai_stream_delegates_to_ai_stream_runner() {
         },
         null,
         null,
-        (obj, res) => {
+        false, (obj, res) => {
             try {
                 client.run_ai_stream.end(res);
             } catch (Error e) {
@@ -493,8 +493,28 @@ private void test_provider_session_requests() {
     assert(wait_for_condition(() => finished));
 }
 
+private void test_review_uses_the_local_run_endpoint() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":[{\"card_id\":\"c1\",\"status\":\"created\"}]}");
+    var client = make_client(transport);
+    bool done = false;
+    client.decide_ai_cards.begin("r1", "{\"action\":\"create\"}", (obj, res) => {
+        try {
+            var results = client.decide_ai_cards.end(res);
+            assert(results.get_object_element(0).get_string_member("card_id") == "c1");
+        } catch (Error e) {
+            assert_not_reached();
+        }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "POST" && transport.last_auth == "Bearer token-123");
+    assert(transport.last_uri == "http://127.0.0.1:8080/ai/runs/r1/cards");
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/holder/api-client/core/review-cards", test_review_uses_the_local_run_endpoint);
     Test.add_func("/holder/api-client/core/language-packs", test_language_pack_requests);
     Test.add_func("/holder/api-client/core/card-references", test_card_reference_requests);
 

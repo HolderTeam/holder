@@ -5,6 +5,9 @@ public class AiRunController : Object {
     private IScheduler scheduler;
     private bool ai_run_in_flight = false;
     private bool panel_visible = false;
+    private Gee.HashMap<string, AiCardProposal> proposals = new Gee.HashMap<string, AiCardProposal>();
+    private weak IHolderApi? proposal_api;
+    internal signal void proposal_changed(AiCardProposal? proposal);
     private uint ai_poll_id = 0;
     private uint transcript_request_serial = 0;
     private string? shown_thread_id = null;
@@ -94,6 +97,7 @@ public class AiRunController : Object {
         var current_thread = main_controller.get_current_ai_thread();
         var request_serial = ++transcript_request_serial;
         shown_thread_id = current_thread != null ? current_thread.thread_id : null;
+        proposal_changed(current_proposal());
         if (current_thread == null) {
             transcript_loading = false;
             replace_output_requested(new AiTranscript());
@@ -118,15 +122,76 @@ public class AiRunController : Object {
         }
     }
 
+    internal AiCardProposal? current_proposal() {
+        var thread = main_controller.get_current_ai_thread();
+        var project = main_controller.get_current_project();
+        if (thread == null || project == null || thread.project_id != project.project_id
+            || project.project_id != main_controller.selected_project_id()
+            || proposal_api != main_controller.get_api_client()) return null;
+        var proposal = proposals[thread.thread_id];
+        return proposal != null && proposal.project_id == thread.project_id ? proposal : null;
+    }
+
+    internal void dismiss_proposal(AiCardProposal proposal) {
+        if (proposal.busy || current_proposal() != proposal) return;
+        proposals.unset(proposal.thread_id);
+        proposal_changed(null);
+    }
+
+    internal async void decide_cards(AiCardProposal proposal, bool undo) {
+        var api = main_controller.get_api_client() as IAiCardDecisionApi;
+        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone
+            || proposal.applied != undo) return;
+        if (undo && (main_controller.has_unsaved_editor_changes() || main_controller.is_editor_save_in_flight())) {
+            proposal.problem = "Wait for your editor changes to save before undoing.";
+            proposal_changed(proposal);
+            return;
+        }
+        proposal.problem = "";
+        proposal.busy = true;
+        try {
+            var body = proposal.decision_body(undo);
+            proposal_changed(proposal);
+            var results = yield api.decide_ai_cards(proposal.run_id, body);
+            proposal.receive(results, undo);
+            foreach (var card in proposal.cards) {
+                if (!card.included || card.card_id == "") continue;
+                activity_requested("result.ai.card." + card.status,
+                    "Reviewed draft from %s · %s".printf(proposal.assistant, card.status),
+                    proposal.project_id, card.card_id, null);
+            }
+            if (proposal_api == main_controller.get_api_client()
+                && main_controller.selected_project_id() == proposal.project_id)
+                yield main_controller.refresh_ai_cards(proposal.project_id);
+        } catch (Error e) {
+            proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
+        } finally {
+            proposal.busy = false;
+            proposal_changed(current_proposal());
+        }
+    }
+
     public void on_send_clicked(string prompt_text,
                                 string? selected_runner_id = null,
-                                string? selected_model_name = null) {
+                                string? selected_model_name = null,
+                                bool draft_cards = false) {
         if (ai_run_in_flight) {
             status_changed("AI run already in progress...");
             return;
         }
 
+        if (draft_cards && current_proposal() != null) {
+            status_changed("Review or dismiss the existing drafts first.");
+            return;
+        }
         var prompt = prompt_text.strip();
+        if (draft_cards && prompt == "") {
+            if (main_controller.get_current_ai_thread() == null) {
+                error_reported("No conversation selected", "Select a conversation or describe the cards to draft.");
+                return;
+            }
+            prompt = "Turn this conversation into three cards.";
+        }
         if (prompt.length == 0) {
             error_reported("Prompt required", "Type a prompt before sending.");
             return;
@@ -142,12 +207,13 @@ public class AiRunController : Object {
                 "Thread %s".printf(main_controller.now_epoch_seconds().to_string()),
                 prompt,
                 selected_runner_id,
-                selected_model_name
+                selected_model_name,
+                draft_cards
             );
             return;
         }
 
-        send_prompt_to_ai.begin(prompt, current_thread.thread_id, selected_runner_id, selected_model_name);
+        send_prompt_to_ai.begin(prompt, current_thread.thread_id, selected_runner_id, selected_model_name, draft_cards);
     }
 
     public async void create_thread_from_prompt() {
@@ -196,7 +262,8 @@ public class AiRunController : Object {
     private async void create_ai_thread_named(string title,
                                               string? continue_prompt,
                                               string? selected_runner_id = null,
-                                              string? selected_model_name = null) {
+                                              string? selected_model_name = null,
+                                              bool draft_cards = false) {
         var current_project = main_controller.get_current_project();
         if (current_project == null) {
             error_reported("Cannot create thread", "No project/API context.");
@@ -216,7 +283,7 @@ public class AiRunController : Object {
             if (continue_prompt != null && continue_prompt.strip().length > 0) {
                 var selected = main_controller.get_current_project();
                 if (selected == null || selected.project_id != current_project.project_id) return;
-                send_prompt_to_ai.begin(continue_prompt, thread_id, selected_runner_id, selected_model_name);
+                send_prompt_to_ai.begin(continue_prompt, thread_id, selected_runner_id, selected_model_name, draft_cards);
             }
         } catch (Error e) {
             activity_requested(
@@ -233,7 +300,8 @@ public class AiRunController : Object {
     private async void send_prompt_to_ai(string prompt,
                                          string? preferred_thread_id = null,
                                          string? selected_runner_id = null,
-                                         string? selected_model_name = null) {
+                                         string? selected_model_name = null,
+                                         bool draft_cards = false) {
         var api = main_controller.get_api_client();
         var current_project = main_controller.get_current_project();
         var current_ai_thread = main_controller.get_current_ai_thread();
@@ -280,11 +348,13 @@ public class AiRunController : Object {
         set_send_enabled_requested(false);
         status_changed("Running AI...");
         bool received_done = false;
+        bool cut_short = false;
+        var draft_text = new StringBuilder();
         string? failure_message = null;
         try {
             var context_card_id = current_card != null ? current_card.card_id : null;
-            var context_card_title = current_card != null ? current_card.title : null;
-            var context_card_body = current_card != null ? current_card.content : null;
+            var context_card_title = current_card != null && !draft_cards ? current_card.title : null;
+            var context_card_body = current_card != null && !draft_cards ? current_card.content : null;
             yield api.run_ai_stream(
                 prompt,
                 current_project.project_id,
@@ -298,17 +368,35 @@ public class AiRunController : Object {
                         failure_message = message.length > 0 ? message : "Run failed.";
                     } else if (event_name == "done") {
                         received_done = true;
+                        cut_short = json_string_member_or_empty(data, "cut_short") != "";
+                    } else if (draft_cards && event_name == "fallback") {
+                        draft_text.truncate(0);
+                    } else if (draft_cards && event_name == "chunk") {
+                        draft_text.append(json_string_member_or_empty(data, "delta"));
                     }
                     handle_ai_run_event(event_name, data);
                 },
                 selected_runner_id,
-                selected_model_name
+                selected_model_name,
+                draft_cards
             );
             if (failure_message != null) {
                 throw new IOError.FAILED(failure_message);
             }
             if (!received_done) {
                 throw new IOError.FAILED("AI run interrupted: the stream closed before the run finished.");
+            }
+            if (draft_cards && !cut_short && current_run_id != "" && api == main_controller.get_api_client()) {
+                var drafts = new AiCardProposal(current_run_id, current_project, thread_id,
+                    reply_heading(current_run_provider, current_run_model));
+                if (drafts.read_reply(draft_text.str)) {
+                    if (proposal_api != api) proposals.clear();
+                    proposal_api = api;
+                    proposals[thread_id] = drafts;
+                    proposal_changed(current_proposal());
+                } else {
+                    toast_requested("No drafts found. Ask for up to eight cards with ## headings.");
+                }
             }
             activity_requested(
                 "result.ai.run_complete",

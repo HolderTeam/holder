@@ -33,6 +33,15 @@ internal class AiPanelEventOrchestrator : Object {
                 ai_panel.get_selected_model_name()
             );
         });
+        ai_panel.draft_requested.connect(() => {
+            ai_run_controller.on_send_clicked(ai_panel.get_prompt_text(),
+                ai_panel.get_selected_runner_id(), ai_panel.get_selected_model_name(), true);
+        });
+        ai_panel.card_decision_requested.connect((proposal, undo) => {
+            ai_run_controller.decide_cards.begin(proposal, undo);
+        });
+        ai_panel.drafts_dismissed.connect(ai_run_controller.dismiss_proposal);
+        ai_run_controller.proposal_changed.connect(ai_panel.show_proposal);
         ai_panel.new_thread_requested.connect(() => {
             ai_run_controller.create_thread_from_prompt.begin();
         });

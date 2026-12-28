@@ -7,6 +7,8 @@
 
 namespace holder::api {
 
+inline constexpr char kCardDraftMetadata[] = R"({"card_drafts":true})";
+
 struct AiRunsMissingScope : std::invalid_argument {
   AiRunsMissingScope()
       : std::invalid_argument("Missing project_id or thread_id.") {}

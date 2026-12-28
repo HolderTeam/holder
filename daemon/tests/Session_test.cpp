@@ -363,10 +363,11 @@ TEST_CASE("Session prepare_request classifies card writes as save lane", "[sessi
   for (const std::string target :
        {"/projects/project-123/cards/card-123",
         "/projects/project-123/cards",
-        "/projects/project-123/cards/card-123/tags/work"}) {
+        "/projects/project-123/cards/card-123/tags/work",
+        "/ai/runs/run-1/cards"}) {
     CAPTURE(target);
     SocketPair pair;
-    const std::string req = "PATCH " + target +
+    const std::string req = (target.starts_with("/ai/") ? "POST " : "PATCH ") + target +
                             " HTTP/1.1\r\n"
                             "Host: localhost\r\n"
                             "Content-Length: 2\r\n"
