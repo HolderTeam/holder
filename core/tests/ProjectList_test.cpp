@@ -393,7 +393,8 @@ TEST_CASE("A project that can't sync yet survives losing the database", "[home][
   const auto back_in_its_folder = [&] {
     CHECK_FALSE(laptop.repo().get(id));
     CHECK(laptop.settle().opened == 1);
-    CHECK(laptop.repo().get(id)->root_path == opened.root_path);
+    // The same folder, though on a Mac the temporary one has two names.
+    CHECK(fs::equivalent(laptop.repo().get(id)->root_path, opened.root_path));
     CHECK(laptop.use([&] {
       return holder::card::CardStore(laptop.db, &laptop.fts, nullptr, &laptop.git).get(card)->title;
     }) == "Written while waiting");
