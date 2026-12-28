@@ -222,5 +222,21 @@ TEST_CASE("What a crashed helper leaves is cleared, and nothing else", "[git][he
   CHECK_FALSE(fs::exists(fetch_head));
   CHECK_FALSE(fs::exists(pack));
   CHECK(fs::exists(theirs));
+
+  // A linked worktree's locks are with the main one's.
+  git_repository* main = nullptr;
+  git_worktree* made = nullptr;
+  REQUIRE(git_repository_open(&main, project.git_dir().string().c_str()) == 0);
+  const auto linked = (project.dir / "linked").string();
+  REQUIRE(git_worktree_add(&made, main, "linked", linked.c_str(), nullptr) == 0);
+  git_worktree_free(made);
+  git_repository_free(main);
+  git::GitRepo worktree;
+  worktree.open_or_init(linked);
+  worktree.set_remote_git(git::helper_remote_git({.program = script}));
+  CHECK_THROWS(worktree.fetch_remote("origin"));
+  CHECK_FALSE(fs::exists(left));
+  CHECK_FALSE(fs::exists(pack));
+  CHECK(fs::exists(theirs));
 }
 #endif

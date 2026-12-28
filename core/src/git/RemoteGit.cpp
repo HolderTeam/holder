@@ -317,6 +317,8 @@ class InProcessRemoteGit final : public RemoteGit {
  public:
   std::optional<std::string> fetch(const RemoteTransfer& transfer) override {
     const auto repo = open_repository(transfer.git_directory);
+    // Before the remote, which points at it.
+    Connection connection(transfer.access);
     int rc = 0;
     const auto remote = find_remote(repo.get(), transfer, rc);
     if (rc != 0) throw git_err("git_remote_lookup failed", rc);
@@ -324,7 +326,6 @@ class InProcessRemoteGit final : public RemoteGit {
     git_fetch_options options{};
     rc = git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
-    Connection connection(transfer.access);
     options.callbacks = connection.callbacks();
     rc = connect_remote(
         remote.get(),
@@ -354,6 +355,8 @@ class InProcessRemoteGit final : public RemoteGit {
       return result;
     };
 
+    // Before the remote, which points at it.
+    Connection connection(transfer.access);
     int rc = 0;
     const auto remote = find_remote(repo.get(), transfer, rc);
     if (rc == GIT_ENOTFOUND) {
@@ -383,7 +386,6 @@ class InProcessRemoteGit final : public RemoteGit {
     git_push_options options{};
     rc = git_push_options_init(&options, GIT_PUSH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_push_options_init failed", rc); // LCOV_EXCL_LINE
-    Connection connection(transfer.access);
     options.callbacks = connection.push_callbacks();
     rc = connect_remote(
         remote.get(),

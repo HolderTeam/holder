@@ -64,6 +64,7 @@ class Leftovers {
  public:
   Leftovers(const std::string& git_directory, const std::string& remote)
       : git_directory_(std::u8string(git_directory.begin(), git_directory.end())),
+        shared_(shared_directory(git_directory, git_directory_)),
         remote_(remote),
         before_(find()) {}
 
@@ -85,6 +86,15 @@ class Leftovers {
   }
 
  private:
+  // A linked worktree keeps its refs and packs with the main one's.
+  static fs::path shared_directory(const std::string& git_directory, const fs::path& otherwise) {
+    git_repository* repo = nullptr;
+    if (git_repository_open(&repo, git_directory.c_str()) != 0) return otherwise;
+    const std::string shared = git_repository_commondir(repo);
+    git_repository_free(repo);
+    return std::u8string(shared.begin(), shared.end());
+  }
+
   std::map<fs::path, fs::file_time_type> find() const {
     std::map<fs::path, fs::file_time_type> found;
     const auto add = [&](const fs::path& path) {
@@ -93,15 +103,14 @@ class Leftovers {
       if (!ec) found.emplace(path, time);
     };
     std::error_code ec;
-    for (fs::recursive_directory_iterator it(git_directory_ / "refs" / "remotes" / remote_, ec),
-         end;
+    for (fs::recursive_directory_iterator it(shared_ / "refs" / "remotes" / remote_, ec), end;
          !ec && it != end;
          it.increment(ec)) {
       if (it->path().extension() == ".lock") add(it->path());
     }
     add(git_directory_ / "FETCH_HEAD.lock");
     ec.clear();
-    for (fs::directory_iterator it(git_directory_ / "objects" / "pack", ec), end; !ec && it != end;
+    for (fs::directory_iterator it(shared_ / "objects" / "pack", ec), end; !ec && it != end;
          it.increment(ec)) {
       if (it->path().filename().string().starts_with("pack_git2_")) add(it->path());
     }
@@ -109,6 +118,7 @@ class Leftovers {
   }
 
   fs::path git_directory_;
+  fs::path shared_;
   std::string remote_;
   std::map<fs::path, fs::file_time_type> before_;
 };
