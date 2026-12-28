@@ -1782,6 +1782,18 @@ TEST_CASE("AiRunPostRoute cloud failure records cooldown for selected model", "[
   REQUIRE(cooldown->last_error == "forced cloud failure");
   REQUIRE(cooldown->cooldown_until - cooldown->updated_at == 12);
 
+  // The question keeps the reason, for when its thread is opened again.
+  REQUIRE(runs[0].thread_id.has_value());
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(*runs[0].thread_id);
+  REQUIRE(messages.size() == 1);
+  CHECK(messages[0].role == "user");
+  CHECK(messages[0].content == "cloud prompt");
+  REQUIRE(messages[0].meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages[0].meta_json) ==
+      nlohmann::json{{"failed", "The service did not answer."}}
+  );
+
   boost::system::error_code ec;
   server_socket.shutdown(tcp::socket::shutdown_both, ec);
   server_socket.close(ec);
@@ -1901,6 +1913,15 @@ TEST_CASE("AiRunPostRoute lets a prompt be sent again at once after credit is ad
   REQUIRE(runs[0].status == "failed");
   CHECK(
       runs[0].error == "This API key's account has no credit left. It said: Insufficient credits."
+  );
+  // The project is shared, so the question keeps only Holder's own words.
+  REQUIRE(runs[0].thread_id.has_value());
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(*runs[0].thread_id);
+  REQUIRE(messages.size() == 1);
+  REQUIRE(messages[0].meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages[0].meta_json) ==
+      nlohmann::json{{"failed", "This API key's account has no credit left."}}
   );
   const auto stored = holder::api::support::read_run_events(runs[0].run_id, "");
   REQUIRE(stored);
@@ -2835,7 +2856,7 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
       repo_dir.string() + "', 'plain', 1, 1);"
   );
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+          "VALUES('thread-1', 'proj-1', 'Thread 1798404948', 1, 1);");
 
   holder::llm::LocalModelRunner runner;
   runner.set_fake_mode(false);
@@ -2906,6 +2927,17 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
   REQUIRE(runs.size() == 1);
   REQUIRE(runs[0].status == "failed");
   REQUIRE(runs[0].error == std::optional<std::string>("no output"));
+
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  REQUIRE(messages.size() == 1);
+  REQUIRE(messages[0].meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages[0].meta_json) ==
+      nlohmann::json{{"failed", "The local model did not answer."}}
+  );
+  const auto thread = holder::ai::AiThreadRepo(db).get("thread-1");
+  REQUIRE(thread.has_value());
+  CHECK(thread->title == "local prompt");
 
   boost::system::error_code ec;
   server_socket.shutdown(tcp::socket::shutdown_both, ec);
@@ -3940,6 +3972,13 @@ TEST_CASE("AiRunPostRoute ends a run whose summary finds the account empty", "[h
   CHECK(runs[0].status == "failed");
   CHECK(
       runs[0].error == "This API key's account has no credit left. It said: Insufficient credits."
+  );
+  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  REQUIRE_FALSE(messages.empty());
+  REQUIRE(messages.back().meta_json.has_value());
+  CHECK(
+      nlohmann::json::parse(*messages.back().meta_json) ==
+      nlohmann::json{{"failed", "This API key's account has no credit left."}}
   );
   CHECK(trace["result"]["error_code"] == "quota_exceeded");
   CHECK_FALSE(holder::api::support::load_cloud_model_cooldown(db, "switchyard", "compact-model"));

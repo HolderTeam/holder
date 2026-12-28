@@ -41,6 +41,7 @@
 #include <cctype>
 #include <chrono>
 #include <exception>
+#include <functional>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -68,6 +69,7 @@ struct RunStreamCompletion {
   holder::ai::AiRunRepo& repo;
   std::string run_id;
   std::shared_ptr<support::SseStream> channel;
+  std::function<void(const std::string&)> save_reason;
   int exceptions = std::uncaught_exceptions();
   ~RunStreamCompletion() {
     if (std::uncaught_exceptions() > exceptions) {
@@ -83,6 +85,7 @@ struct RunStreamCompletion {
             std::nullopt,
             support::now_epoch_seconds()
         );
+        save_reason(error);
         channel->send(
             support::append_run_event(run_id, daemon_events::make_failed, {.error = error}, true)
         );
@@ -109,6 +112,14 @@ bool is_installed_model(const holder::llm::RunnerStatus& status, const std::stri
          ) != status.models.end();
 }
 
+// A failed local run's reason in Holder's own words, as it is saved in the project.
+std::string local_failure_reason(const std::string& error) {
+  if (error.size() == 8 && error.starts_with("HTTP ") &&
+      error.find_first_not_of("0123456789", 5) == std::string::npos)
+    return "The model server answered with an error (" + error + ").";
+  return "The local model did not answer.";
+}
+
 std::optional<holder::model::AiLocalModelConfig> load_local_model_config(holder::platform::Db& db) {
   try {
     holder::ai::AiLocalModelConfigRepo repo(db);
@@ -132,6 +143,41 @@ void append_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiM
       std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
   }
+}
+
+// Leaves the reason with the question, so that the thread still says why it has no answer, and
+// names the thread after the question. Failing to is no reason to lose the failure itself.
+void keep_failed_question(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const holder::model::AiMessage& question,
+    const std::string& reason
+) {
+  const auto meta = nlohmann::json{{"failed", reason}}.dump();
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (true) {
+    try {
+      if (!holder::ai::AiMessageRepo(db, fts).set_meta(question.message_id, meta)) return;
+      break;
+      // LCOV_EXCL_START: another program has to have the project locked just then.
+    } catch (const holder::model::GitLockedError& ex) {
+      if (std::chrono::steady_clock::now() >= deadline) {
+        spdlog::warn("Cannot save why an AI run failed: {}", ex.what());
+        break;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    } catch (const std::exception& ex) {
+      spdlog::warn("Cannot save why an AI run failed: {}", ex.what());
+      break;
+    }
+    // LCOV_EXCL_STOP
+  }
+  holder::ai::title_thread_from_prompt(
+      db,
+      question.thread_id,
+      question.content,
+      support::now_epoch_seconds()
+  );
 }
 
 struct AiRunPostInput {
@@ -486,7 +532,11 @@ RouteDispatchResult execute_cloud_post_path(
       channel->send(started_event);
       out.streamed = true;
       streaming_started = true;
-      const RunStreamCompletion completion{run_repo, run.run_id, channel};
+      std::optional<holder::model::AiMessage> question;
+      const auto save_reason = [&](const std::string& reason) {
+        if (question) keep_failed_question(db, fts, *question, reason);
+      };
+      const RunStreamCompletion completion{run_repo, run.run_id, channel, save_reason};
       auto send_event = [&](support::RunEventConstructor make, AiRunEventData data) -> bool {
         const auto event =
             support::append_run_event(run.run_id, make, std::move(data), is_terminal(make));
@@ -526,12 +576,19 @@ RouteDispatchResult execute_cloud_post_path(
         user_msg.content = prompt;
         user_msg.created_at = support::now_epoch_seconds();
         msg_repo.append(user_msg);
+        question = std::move(user_msg);
       }
 
       std::optional<std::string> chosen_model_id;
       std::optional<std::string> output;
       long long output_prompt_tokens = 0;
       std::string final_error = "All cloud model attempts failed.";
+      // What to save when final_error has the service's own words.
+      std::optional<std::string> service_reason;
+      const auto own_words = [](const support::CloudCallInfo& info) {
+        return info.error_reason.empty() ? std::string("The service did not answer.")
+                                         : info.error_reason;
+      };
       // Set while no model has been asked: when the first of them may be tried again.
       std::optional<support::CloudModelCooldownState> next_try;
       bool asked_a_model = false;
@@ -743,6 +800,7 @@ RouteDispatchResult execute_cloud_post_path(
                   // The prompt would be refused too, so the run ends with this.
                   account_refused = true;
                   final_error = summary_error;
+                  service_reason = own_words(summary_info);
                   final_error_code = summary_info.error_code;
                   compaction_trace["summary_refresh"] = {
                       {"status", "failed"},
@@ -996,6 +1054,7 @@ RouteDispatchResult execute_cloud_post_path(
           }
         } catch (const holder::ai::LookupError& error) {
           final_error = error.what();
+          service_reason.reset();
           final_error_code = "project_lookup_failed";
           break;
         }
@@ -1016,6 +1075,7 @@ RouteDispatchResult execute_cloud_post_path(
           break;
         }
         final_error = cloud_error.empty() ? "cloud call failed" : cloud_error;
+        service_reason = own_words(call_info);
         final_error_code.reset();
         if (!call_info.error_code.empty()) final_error_code = call_info.error_code;
         if (lookup_started) break;
@@ -1102,6 +1162,7 @@ RouteDispatchResult execute_cloud_post_path(
             std::optional<std::string>(policy_trace.dump()),
             updated_at
         );
+        save_reason(service_reason.value_or(final_error));
         AiRunEventData failure{.error = final_error, .provider = selected_provider->id};
         if (final_error_code) failure.error_code = *final_error_code;
         if (plan_output_started) failure.partial = true;
@@ -1493,7 +1554,11 @@ RouteDispatchResult execute_local_post_path(
   channel->send(started_event);
   out.streamed = true;
   streaming_started = true;
-  const RunStreamCompletion completion{run_repo, run.run_id, channel};
+  std::optional<holder::model::AiMessage> question;
+  const auto save_reason = [&](const std::string& reason) {
+    if (question) keep_failed_question(db, fts, *question, reason);
+  };
+  const RunStreamCompletion completion{run_repo, run.run_id, channel, save_reason};
   auto send_event = [&](support::RunEventConstructor make, AiRunEventData data) -> bool {
     const auto event =
         support::append_run_event(run.run_id, make, std::move(data), is_terminal(make));
@@ -1514,6 +1579,7 @@ RouteDispatchResult execute_local_post_path(
     user_msg.content = prompt;
     user_msg.created_at = support::now_epoch_seconds();
     msg_repo.append(user_msg);
+    question = std::move(user_msg);
   }
 
   if (!forced_model.empty()) {
@@ -1728,10 +1794,9 @@ RouteDispatchResult execute_local_post_path(
         std::nullopt,
         updated_at
     );
-    send_event(
-        daemon_events::make_failed,
-        {.error = lookup_error.value_or("All models failed."), .runner_id = runner_id}
-    );
+    const auto error = lookup_error.value_or("All models failed.");
+    save_reason(lookup_error.value_or(local_failure_reason(model_error)));
+    send_event(daemon_events::make_failed, {.error = error, .runner_id = runner_id});
   }
 
   return out;

@@ -30,6 +30,9 @@ class AiMessageRepo {
   std::vector<holder::model::AiMessage> list_by_thread(const std::string& thread_id) const;
   void update_links(const std::string& message_id);
   void update(const holder::model::AiMessage& message);
+  // Changes only the details of the message as it is now. Returns false, changing nothing, if it
+  // has been deleted.
+  bool set_meta(const std::string& message_id, const std::string& meta_json);
   std::vector<holder::model::AiMessage> list_deleted_by_project(const std::string& project_id
   ) const;
   void trash(const std::string& message_id, long long deleted_at);

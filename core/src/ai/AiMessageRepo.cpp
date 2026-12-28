@@ -254,6 +254,21 @@ void AiMessageRepo::update(const holder::model::AiMessage& message) {
   git_->commit("Update ai message " + message.message_id);
 }
 
+bool AiMessageRepo::set_meta(const std::string& message_id, const std::string& meta_json) {
+  const auto message = get(message_id);
+  const auto thread = message ? thread_repo_.get(message->thread_id) : std::nullopt;
+  const auto project = thread ? project_repo_.get(thread->project_id) : std::nullopt;
+  if (!project) return false;
+
+  // Read again under the lock, so that a change made meanwhile isn't undone.
+  auto operation = git_->lock_operation(project->root_path);
+  auto current = get(message_id);
+  if (!current || current->deleted_at) return false;
+  current->meta_json = meta_json;
+  update(*current);
+  return true;
+}
+
 std::vector<holder::model::AiMessage> AiMessageRepo::list_deleted_by_project(
     const std::string& project_id
 ) const {

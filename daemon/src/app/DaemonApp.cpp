@@ -310,7 +310,8 @@ int run_daemon(int argc, char* argv[]) {
         "Another holder instance appears to be running (lock busy: {}).",
         paths.lock_path().string()
     );
-    return 2;
+    // holderctl ensure waits for the other one instead of reporting a failure.
+    return 75;
   }
 
   const auto schema_path = find_schema_sql();

@@ -12,6 +12,9 @@
 
 namespace holder::cli {
 
+// What holderd exits with when another one is using the same data.
+inline constexpr int kDaemonExitAlreadyRunning = 75;
+
 // Exit codes of `holderctl ensure`. 0 means a compatible daemon is running.
 inline constexpr int kEnsureExitUsage = 2;
 inline constexpr int kEnsureExitApiIncompatible = 10;

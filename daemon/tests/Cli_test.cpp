@@ -547,7 +547,7 @@ TEST_CASE("CLI exits when lock file is busy", "[cli]") {
   REQUIRE(lock.try_acquire());
 
   const std::string bin = HOLDER_BIN_PATH;
-  REQUIRE(run_command("\"" + bin + "\" --reindex") == 2);
+  REQUIRE(run_command("\"" + bin + "\" --reindex") == 75);
 }
 
 #ifndef _WIN32

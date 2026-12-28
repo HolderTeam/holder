@@ -148,6 +148,9 @@ Failure:
 | 14 | `daemon_not_found` | No `holderd` was found. |
 | 15 | `ephemeral` | `holderctl start` only: the running daemon was started with `--idle-exit` and will stop itself. It is left running. |
 
+A `holderd` that finds another one using the same data exits with status 75. `ensure` then waits for the
+other one until `--timeout`, trying again every two seconds in case it was stopping.
+
 ## Notes for client authors
 
 - Run it as a hidden child process and read standard output. On Windows, start the child with

@@ -147,6 +147,15 @@ private void test_reports_the_error_message_on_failure() {
     assert(!outcome.ok);
     assert(outcome.state == "failed");
     assert(outcome.message.contains("older than the minimum"));
+    assert(!outcome.timed_out);
+}
+
+private void test_a_timeout_is_told_apart_from_other_failures() {
+    var outcome = HolderLinux.BackendEnsure.parse_result(
+        "{\"ok\":false,\"state\":\"failed\",\"error\":{\"code\":\"timeout\",\"message\":\"too slow\"},\"log\":\"/tmp/start.log\"}", "", 13);
+    assert(!outcome.ok);
+    assert(outcome.timed_out);
+    assert(outcome.message == "too slow\n\nLog: `/tmp/start.log`");
 }
 
 private void test_a_failure_without_a_message_still_says_something() {
@@ -259,6 +268,7 @@ public static int main(string[] args) {
     Test.init(ref args);
 
     Test.add_func("/backend_ensure/builds_the_command", test_builds_the_command_with_the_api_range_and_idle_exit);
+    Test.add_func("/backend_ensure/timeout", test_a_timeout_is_told_apart_from_other_failures);
     Test.add_func("/backend_ensure/leaves_out_empty_bounds", test_leaves_out_an_empty_api_bound);
     Test.add_func("/backend_ensure/prefers_holderctl_beside_the_program", test_prefers_holderctl_beside_the_program);
     Test.add_func("/backend_ensure/override_wins", test_an_executable_override_wins);

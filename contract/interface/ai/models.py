@@ -299,7 +299,7 @@ class AiMessage(OpenRecord):
     prompt_hash: str | None
     """The prompt hash."""
     meta_json: str | None
-    """A JSON object of further details. cut_short is there when a reply is not a whole answer: length, filtered or other if the service stopped before the reply was finished. declined if the reply is the model's complete explanation for not answering."""
+    """A JSON object of further details. cut_short is there when a reply is not a whole answer: length, filtered or other if the service stopped before the reply was finished. declined if the reply is the model's complete explanation for not answering. failed is there when a prompt got no reply, and says why."""
 
 
 class AiMessageCreateResponseData(OpenRecord):

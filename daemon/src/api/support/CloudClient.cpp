@@ -857,7 +857,10 @@ std::optional<std::string> run_cloud_model(
     if (!transport_ok) {
       spdlog::warn("Cloud request to {} failed: {}", provider.id, transport_error);
       if (error) *error = describe_error("transport_error", {}, {});
-      if (info) info->error_code = "transport_error";
+      if (info) {
+        info->error_code = "transport_error";
+        info->error_reason = describe_error("transport_error", {}, {});
+      }
       return std::nullopt;
     }
 
@@ -915,7 +918,10 @@ std::optional<std::string> run_cloud_model(
         *error =
             describe_error(parsed.error_code, parsed.cut_short, provider_message(response_body));
       }
-      if (info) info->error_code = parsed.error_code;
+      if (info) {
+        info->error_code = parsed.error_code;
+        info->error_reason = describe_error(parsed.error_code, parsed.cut_short, {});
+      }
       return std::nullopt;
     }
     if (info) info->cut_short = parsed.cut_short;

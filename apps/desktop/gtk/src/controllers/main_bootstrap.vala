@@ -21,13 +21,28 @@ internal class MainBootstrapController : Object {
         owner.debug_log_requested("BACKEND_ENSURE running holderctl ensure");
         string failure;
         try {
-            var outcome = yield ((!) starter).ensure();
-            owner.debug_log_requested("BACKEND_ENSURE %s: %s".printf(
-                outcome.state, outcome.details != "" ? outcome.details : "no details"));
-            if (outcome.ok) {
-                return true;
+            for (int tries = 1; true; tries++) {
+                var outcome = yield ((!) starter).ensure();
+                owner.debug_log_requested("BACKEND_ENSURE %s: %s".printf(
+                    outcome.state, outcome.details != "" ? outcome.details : "no details"));
+                if (outcome.ok) {
+                    return true;
+                }
+                if (!outcome.timed_out) {
+                    failure = outcome.message;
+                    break;
+                }
+                // A busy disk can hold the daemon up for minutes.
+                owner.status_changed("Still starting Holder...");
+                owner.editor_state_changed(
+                    "# Still Starting Holder\n\n" +
+                    "This is taking longer than usual. The computer may be busy.\n\n" +
+                    "Your projects will open here as soon as Holder is ready." +
+                    // By now something may be wrong, so say what is known.
+                    (tries >= 3 ? "\n\nIf this goes on, restart the computer.\n\n" + outcome.message : ""),
+                    false
+                );
             }
-            failure = outcome.message;
         } catch (Error e) {
             owner.debug_log_requested("BACKEND_ENSURE could not run holderctl: %s".printf(e.message));
             failure = e.message;

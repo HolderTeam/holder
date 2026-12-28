@@ -348,6 +348,47 @@ TEST_CASE("AiMessageRepo uses project remote and deleted_at paths", "[aimessager
   REQUIRE(git.set_remote_calls >= 1);
 }
 
+TEST_CASE(
+    "AiMessageRepo set_meta keeps other changes and leaves the trash alone",
+    "[aimessagerepo]"
+) {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  apply_schema(db);
+  const auto project_root = dir / "project_repo";
+  create_project(db, "proj-1", project_root.string());
+  create_thread(db, "thread-1", "proj-1");
+  holder::ai::AiMessageRepo repo(db, nullptr);
+
+  holder::model::AiMessage msg;
+  msg.message_id = "msg-meta";
+  msg.thread_id = "thread-1";
+  msg.role = "user";
+  msg.source = "manual";
+  msg.content = "before";
+  msg.created_at = 12;
+  repo.append(msg);
+  msg.content = "after";
+  repo.update(msg);
+
+  REQUIRE(repo.set_meta("msg-meta", R"({"failed":"why"})"));
+  auto saved = repo.get("msg-meta");
+  REQUIRE(saved.has_value());
+  CHECK(saved->content == "after");
+  CHECK(saved->meta_json == R"({"failed":"why"})");
+
+  repo.trash("msg-meta", 100);
+  CHECK_FALSE(repo.set_meta("msg-meta", R"({"failed":"again"})"));
+  saved = repo.get("msg-meta");
+  REQUIRE(saved.has_value());
+  CHECK(saved->meta_json == R"({"failed":"why"})");
+  CHECK_FALSE(std::filesystem::exists(project_root / holder::core::ai_message_rel_path("msg-meta"))
+  );
+
+  CHECK_FALSE(repo.set_meta("no-such-message", "{}"));
+}
+
 TEST_CASE("AiMessageRepo trash restore and remove live file", "[aimessagerepo]") {
   const auto dir = make_temp_dir();
   holder::platform::Db db;

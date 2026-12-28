@@ -25,6 +25,9 @@ struct CloudCallInfo {
   long long input_tokens = 0;
   std::string cut_short; // As in CloudResponseParse.
   std::string error_code;
+  // The error in Holder's own words. The service's can name the account or part of the key, so
+  // only this one may be saved in a project, which others can read.
+  std::string error_reason;
 };
 
 // Usage in the rolling quota windows, including any earlier calls in this run.

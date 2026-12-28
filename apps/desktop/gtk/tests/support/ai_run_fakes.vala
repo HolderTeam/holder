@@ -62,6 +62,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public bool emit_progress_empty = false;
     public bool emit_fallback = false;
     public bool emit_fallback_empty = false;
+    public string failed_error = "bad prompt";
     public bool omit_terminal = false;
     public bool emit_failed = false;
     public bool emit_failed_empty = false;
@@ -445,7 +446,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         }
         if (emit_failed) {
             var failed_obj = new Json.Object();
-            failed_obj.set_string_member("error", "bad prompt");
+            failed_obj.set_string_member("error", failed_error);
             on_event("failed", failed_obj);
         }
         if (emit_failed_empty) {
