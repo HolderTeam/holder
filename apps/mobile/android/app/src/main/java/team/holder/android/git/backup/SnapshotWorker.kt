@@ -122,7 +122,7 @@ class SnapshotWorker(appContext: Context, params: WorkerParameters) : CoroutineW
          * snapshot, so the backup this run produced is incomplete, without that ever surfacing
          * as an error (writeLines stops cleanly at the budget, it doesn't fail). */
         fun snapshotLogMessage(result: SnapshotWriteResult): String {
-            val truncatedNote = if (result.truncated) " (truncated -- some cards did not fit)" else ""
+            val truncatedNote = if (result.truncated) " (truncated -- some records did not fit)" else ""
             return "Backup snapshot: ${result.cardCount} card(s), ${result.compressedBytes / 1024} KB$truncatedNote"
         }
     }

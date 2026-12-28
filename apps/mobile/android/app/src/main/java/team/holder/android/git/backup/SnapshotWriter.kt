@@ -10,6 +10,7 @@ import java.io.File
 import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 /** 20 MiB: Android's Auto Backup app-data quota (25 MiB) minus 5 MiB reserved for
@@ -29,7 +30,7 @@ fun snapshotFile(context: Context): File = File(context.filesDir, "backup/snapsh
 
 /** Comfortably more than a gzip trailer (CRC32 + ISIZE, 8 bytes) plus whatever [GZIPOutputStream]'s
  * own [GZIPOutputStream.finish] emits closing out the deflate stream after the last synced
- * flush -- see [SnapshotWriter.writeLines]'s doc comment for why this exists at all. Not meant
+ * flush -- see [SnapshotWriter.writeEntries]'s doc comment for why this exists at all. Not meant
  * to be exact, just larger than that overhead ever plausibly is. */
 private const val TRAILER_RESERVE_BYTES: Long = 64
 
@@ -37,13 +38,11 @@ private const val TRAILER_RESERVE_BYTES: Long = 64
 data class SnapshotWriteResult(
     val cardCount: Int,
     val compressedBytes: Long,
-    /** True if writing stopped because the budget was reached before there were no more
-     * cards left to write -- i.e. some of the device's cards didn't make it into this
-     * snapshot. */
+    /** The size limit prevented some records from being saved. */
     val truncated: Boolean,
 )
 
-internal data class SnapshotEntry(val text: String, val isCard: Boolean, val requiresMore: Boolean = false)
+internal data class SnapshotEntry(val text: String, val isCard: Boolean)
 
 data class SnapshotFreshness(val maxUpdatedAt: Long?, val hasPeople: Boolean)
 
@@ -90,23 +89,9 @@ object SnapshotWriter {
         writeEntries(lines.map { SnapshotEntry(it, isCard = true) }, destination, budgetBytes)
 
     /**
-     * Streams [lines] one per line into a gzip stream at [destination], stopping before
-     * writing whichever line would push the compressed output over [budgetBytes] -- checked
-     * after every line via a sync-flushing [GZIPOutputStream], not some fixed batch size, so a
-     * handful of huge cards can't overshoot the budget just because they arrived in the same
-     * "batch" as many small ones. A card written right up against the edge of the budget can
-     * still land the file a little under [budgetBytes] rather than exactly at it (the next
-     * card is what proves we're over, and it was never written) -- Auto Backup's own 5 MiB
-     * margin above [SNAPSHOT_BUDGET_BYTES] absorbs that slack, this never needs to be exact.
-     * Never buffers-then-recompresses the whole output to check its size -- that would make
-     * writing a large snapshot quadratic in card count (the mistake avoided when the spike
-     * scripts this reimplements were first written, see backup-spike-2-snapshot.txt).
-     *
-     * Writes to a temp file first, swapping it into place only once complete, so a crash or
-     * low-storage failure mid-write can never leave a half-written (invalid gzip) file where
-     * Auto Backup, or a later restore, would look for a valid one. Leaves any existing
-     * [destination] untouched if [lines] turns out to be empty, rather than deleting a good
-     * previous snapshot just because this run found nothing to write.
+     * Write complete records in order until the budget runs out. Core can restore a prefix
+     * even if the omitted records include a claim's source or a person's preferred name.
+     * Only replace the previous file once a nonempty, readable gzip is ready.
      */
     internal fun writeEntries(
         lines: Sequence<SnapshotEntry>,
@@ -115,70 +100,76 @@ object SnapshotWriter {
     ): SnapshotWriteResult {
         destination.parentFile?.mkdirs()
         val tempFile = File(destination.parentFile, destination.name + ".tmp")
-
+        val prefix = File(destination.parentFile, destination.name + ".prefix.tmp")
+        var recordCount = 0
         var cardCount = 0
-        var wroteRecord = false
-        var requiresMore = false
+        var lastWasCard = false
         var truncated = false
-        val counting = CountingOutputStream(tempFile.outputStream())
-        GZIPOutputStream(counting, /* syncFlush = */ true).use { gzip ->
-            val iterator = lines.iterator()
-            while (iterator.hasNext()) {
-                // Checked against budgetBytes - TRAILER_RESERVE_BYTES, not budgetBytes itself:
-                // counting.bytesWritten reflects the sync-flushed stream so far, but
-                // GZIPOutputStream.close() (below, via .use{}) still has to append the gzip
-                // trailer (CRC32 + ISIZE) after the last line is written, which this check
-                // can't see coming. Reserving a little headroom keeps the *final* file under
-                // budgetBytes, not just the last pre-trailer measurement.
-                if (counting.bytesWritten >= budgetBytes - TRAILER_RESERVE_BYTES) {
-                    truncated = true
-                    break
+        try {
+            val counting = CountingOutputStream(tempFile.outputStream())
+            GZIPOutputStream(counting, /* syncFlush = */ true).use { gzip ->
+                for (entry in lines) {
+                    if (counting.bytesWritten >= budgetBytes - TRAILER_RESERVE_BYTES) {
+                        truncated = true
+                        break
+                    }
+                    gzip.write((entry.text + "\n").toByteArray(Charsets.UTF_8))
+                    gzip.flush()
+                    recordCount++
+                    lastWasCard = entry.isCard
+                    if (entry.isCard) cardCount++
                 }
-                val entry = iterator.next()
-                gzip.write((entry.text + "\n").toByteArray(Charsets.UTF_8))
-                gzip.flush()
-                wroteRecord = true
-                requiresMore = entry.requiresMore
-                if (entry.isCard) cardCount++
             }
-        }
 
-        if (requiresMore && truncated) {
+            // A single large record can jump straight over the limit, even when it is
+            // the final record. Only that case needs a second pass over the local file.
+            val oversize = tempFile.length() > budgetBytes
+            if (oversize && recordCount > 0) {
+                truncated = true
+                recordCount--
+                if (lastWasCard) cardCount--
+            }
+            if (recordCount == 0) return SnapshotWriteResult(0, 0, truncated)
+            val ready = if (oversize) {
+                copyPrefix(tempFile, prefix, recordCount)
+                prefix
+            } else {
+                tempFile
+            }
+            if (!ready.renameTo(destination)) throw IOException("Could not replace backup snapshot")
+            return SnapshotWriteResult(cardCount, destination.length(), truncated)
+        } finally {
             tempFile.delete()
-            throw IOException("Backup budget reached before all people and their references could be saved")
+            prefix.delete()
         }
-        if (!wroteRecord) {
-            tempFile.delete()
-            return SnapshotWriteResult(cardCount = 0, compressedBytes = 0, truncated = false)
-        }
-
-        destination.delete()
-        tempFile.renameTo(destination)
-        return SnapshotWriteResult(
-            cardCount = cardCount,
-            compressedBytes = destination.length(),
-            truncated = truncated,
-        )
     }
 
-    /** A claim can refer to a card on the final page. Only card-only projects are safe to
-     * truncate at an arbitrary record boundary. Core owns the encoding inside each line. */
+    private fun copyPrefix(source: File, destination: File, count: Int) {
+        GZIPInputStream(source.inputStream()).bufferedReader(Charsets.UTF_8).use { reader ->
+            GZIPOutputStream(destination.outputStream(), /* syncFlush = */ true).use { gzip ->
+                repeat(count) {
+                    val line = reader.readLine() ?: throw IOException("Incomplete backup snapshot")
+                    gzip.write((line + "\n").toByteArray(Charsets.UTF_8))
+                    gzip.flush()
+                }
+            }
+        }
+    }
+
+    /** Core places people and claims before the card previews on each page. */
     internal fun projectLines(
         project: HolderProject,
         readPage: (String?) -> RecoverySnapshotPage,
     ): Sequence<SnapshotEntry> = sequence {
         var cursor: String? = null
-        var hasPeople = false
         do {
             val page = readPage(cursor)
             val firstCard = page.lines.size - page.cards.size
-            if (firstCard > 0) hasPeople = true
             cursor = page.nextCursor
             for ((index, line) in page.lines.withIndex()) {
                 val isCard = index >= firstCard
                 val text = snapshotLine(project.projectId, project.name, project.privacyMode, line, isCard)
-                val more = cursor != null || index < page.lines.lastIndex
-                yield(SnapshotEntry(text, isCard, requiresMore = hasPeople && more))
+                yield(SnapshotEntry(text, isCard))
             }
         } while (cursor != null)
     }
