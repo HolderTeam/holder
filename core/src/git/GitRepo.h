@@ -1,6 +1,7 @@
 #pragma once
 #include "git/GitCredentialProvider.h"
 #include "git/PushResult.h"
+#include "git/RemoteGit.h"
 #include "git/RemoteProbe.h"
 
 #include <chrono>
@@ -47,14 +48,6 @@ struct GitHistoryPage {
 // Thrown by pull_remote_ff_only when local and remote have diverged (neither is an ancestor of
 // the other). Carries both OIDs (hex) so a caller that wants to resolve the divergence -- rather
 // than just surface the failure -- doesn't have to re-derive them via its own branch/ref lookup.
-// The remote a fetch or push was bound to isn't what the repository's configuration now names:
-// it was changed after the caller checked it, so nothing was transferred.
-class RemoteChangedError : public std::runtime_error {
- public:
-  RemoteChangedError()
-      : std::runtime_error("The project's remote changed while syncing.") {}
-};
-
 class NonFastForwardPullError : public std::runtime_error {
  public:
   NonFastForwardPullError(std::string local_oid, std::string remote_oid, std::string remote)
@@ -105,6 +98,9 @@ class GitRepo {
   // this only needs to be called to install a different one (e.g. a
   // platform-keystore-backed signer on Android).
   void set_credential_provider(std::shared_ptr<GitCredentialProvider> provider);
+
+  // Who does the network operations, instead of libgit2 in this process.
+  void set_remote_git(std::shared_ptr<RemoteGit> remote_git);
 
   // Open existing or init a new repo at repo_dir (non-bare, has working tree).
   void open_or_init(const std::filesystem::path& repo_dir);
@@ -330,6 +326,10 @@ class GitRepo {
   friend class RevisionReferenceResolver;
 
   void ensure_open() const;
+  RemoteTransfer transfer_with(
+      const std::string& name,
+      const std::optional<std::string>& expected_url
+  ) const;
   void refuse_symlinks_on_checkout();
   void confirm_symlinks_off();
 
@@ -348,6 +348,7 @@ class GitRepo {
   void* repo_ = nullptr; // git_repository*
   std::filesystem::path repo_dir_;
   std::shared_ptr<GitCredentialProvider> credential_provider_;
+  std::shared_ptr<RemoteGit> remote_git_;
   // The default branch each remote advertised at its last fetch_remote, which is only known
   // while connected, for pull_fetched_ff_only.
   std::map<std::string, std::string> fetched_default_branch_;

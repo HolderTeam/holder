@@ -181,6 +181,7 @@ add_executable(holder_core_tests
   GitNetworkLimits_test.cpp
   GitOps_test.cpp
   GitRepo_test.cpp
+  RemoteGit_test.cpp
   IdScheme_test.cpp
   CardHistory_test.cpp
   ProjectHistory_test.cpp

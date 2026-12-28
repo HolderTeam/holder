@@ -3,22 +3,15 @@
 #include "platform/Fs.h"
 
 #include "git/CommitAuthor.h"
-#include "git/GitHubHostTrust.h"
+#include "git/GitErrors.h"
 #include "git/GitLocks.h"
 #include "git/GitSocketStream.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
-#include "model/GitLockedError.h"
 
-#include <exception>
 #include <git2.h>
-#if __has_include(<git2/sys/errors.h>)
-#include <git2/sys/errors.h>
-#endif // Older libgit2 releases have git_error_set_str in the public error header.
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
-#include <cerrno>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -30,27 +23,6 @@
 namespace fs = std::filesystem;
 
 namespace holder::git {
-
-// libgit2 words a TLS connection that reached the time limit as some form of "SSL error: Resource
-// temporarily unavailable".
-static std::string readable(const std::string& message) {
-  static const std::string would_block = std::generic_category().message(EAGAIN);
-  return message.starts_with("SSL error:") && message.ends_with(would_block)
-             ? "The server stopped answering: timed out"
-             : message;
-}
-
-// Always thrown; a locked repository throws its own error from here, so callers can name it.
-static std::runtime_error git_err(const std::string& what, int rc) {
-  const git_error* e = git_error_last();
-  std::string msg = what + " (rc=" + std::to_string(rc) + ")";
-  if (e && e->message) {
-    msg += ": ";
-    msg += readable(e->message);
-  }
-  if (rc == GIT_ELOCKED) throw holder::model::GitLockedError(msg);
-  return std::runtime_error(msg);
-}
 
 static std::string oid_to_hex(const git_oid& oid) { return std::string(git_oid_tostr_s(&oid)); }
 
@@ -188,96 +160,6 @@ static GitHistoryCommit history_commit_from(
   return item;
 }
 
-static std::string git_error_message_or_default(const std::string& fallback) {
-  const git_error* e = git_error_last();
-  if (e && e->message) return readable(e->message);
-  return fallback; // LCOV_EXCL_LINE
-}
-
-static bool contains_icase(const std::string& haystack, const std::string& needle) {
-  std::string h = haystack;
-  std::string n = needle;
-  std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) {
-    return std::tolower(c);
-  });
-  std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) {
-    return std::tolower(c);
-  });
-  return h.find(n) != std::string::npos;
-}
-
-// How Git over HTTPS is refused: GitHub answers 404 for a private repository the account can't see.
-static bool refused_over_http(const std::string& message) {
-  return contains_icase(message, "status code: 401") || contains_icase(message, "status code: 403");
-}
-
-static bool missing_over_http(const std::string& message) {
-  return contains_icase(message, "status code: 404");
-}
-
-static RemoteProbeStatus classify_remote_probe_error(const std::string& message) {
-  if (refused_over_http(message)) return RemoteProbeStatus::AuthFailed;
-  if (missing_over_http(message)) return RemoteProbeStatus::NotFound;
-  if (contains_icase(message, "authentication") || contains_icase(message, "permission denied") ||
-      contains_icase(message, "publickey") || contains_icase(message, "access denied")) {
-    return RemoteProbeStatus::AuthFailed;
-  }
-  if (contains_icase(message, "repository not found") || contains_icase(message, "not found")) {
-    return RemoteProbeStatus::NotFound;
-  }
-  if (contains_icase(message, "unsupported url protocol") ||
-      contains_icase(message, "invalid argument: 'port'") ||
-      contains_icase(message, "invalid url") || contains_icase(message, "malformed")) {
-    return RemoteProbeStatus::InvalidRemoteUrl;
-  }
-  if (contains_icase(message, "could not resolve host") ||
-      contains_icase(message, "failed to resolve address") ||
-      contains_icase(message, "connection refused") ||
-      contains_icase(message, "failed to connect") || contains_icase(message, "timed out") ||
-      contains_icase(message, "timeout") || contains_icase(message, "failed getting banner")) {
-    return RemoteProbeStatus::NetworkError;
-  }
-  return RemoteProbeStatus::UnknownError;
-}
-
-static PushStatus classify_push_error(const std::string& message) {
-  if (refused_over_http(message)) return PushStatus::AuthFailed;
-  if (missing_over_http(message)) return PushStatus::NotFound;
-  if (contains_icase(message, "authentication") || contains_icase(message, "permission denied") ||
-      contains_icase(message, "publickey") || contains_icase(message, "access denied")) {
-    return PushStatus::AuthFailed;
-  }
-  if (contains_icase(message, "repository not found") || contains_icase(message, "not found")) {
-    return PushStatus::NotFound;
-  }
-  if (contains_icase(message, "non-fast-forward") || contains_icase(message, "non fast forward") ||
-      contains_icase(message, "fetch first")) {
-    return PushStatus::NonFastForward;
-  }
-  if (contains_icase(message, "could not resolve host") ||
-      contains_icase(message, "failed to resolve address") ||
-      contains_icase(message, "connection refused") ||
-      contains_icase(message, "failed to connect") || contains_icase(message, "timed out") ||
-      contains_icase(message, "timeout") || contains_icase(message, "failed getting banner")) {
-    return PushStatus::NetworkError;
-  }
-  return PushStatus::UnknownError;
-}
-
-// LCOV_EXCL_START
-static PushResult push_head_error_result(git_remote* remote, const std::string& local_head_commit) {
-  const std::string error = git_error_message_or_default("git_repository_head failed");
-  git_remote_free(remote);
-  return {
-      .status = classify_push_error(error),
-      .ahead_count = 0,
-      .behind_count = 0,
-      .local_head_commit = local_head_commit,
-      .error_message = error,
-  };
-}
-// LCOV_EXCL_STOP
-
 static std::string configured_default_branch_name() {
   const char* env_branch = std::getenv("GIT_DEFAULT_BRANCH");
   if (env_branch && env_branch[0] != '\0') {
@@ -333,132 +215,6 @@ static std::string resolve_branch_name(git_repository* repo, const std::string& 
 
   // Holder fallback branch when no local/default Git branch is discoverable.
   return "cards";
-}
-
-static std::string local_head_commit_or_empty(git_repository* repo) {
-  git_reference* head = nullptr;
-  const int rc = git_repository_head(&head, repo);
-  if (rc != 0 || head == nullptr) {
-    return {};
-  }
-
-  const git_oid* oid = git_reference_target(head);
-  std::string out;
-  if (oid != nullptr) {
-    const char* text = git_oid_tostr_s(oid);
-    if (text != nullptr) {
-      out = text;
-    }
-  }
-  git_reference_free(head);
-  return out;
-}
-
-static int git_credential_acquire_cb(
-    git_credential** out,
-    const char* url,
-    const char* username_from_url,
-    unsigned int allowed_types,
-    void* payload
-) {
-  auto* provider = static_cast<GitCredentialProvider*>(payload);
-  if (provider == nullptr) return GIT_PASSTHROUGH; // LCOV_EXCL_LINE
-
-  return provider->acquire(out, url, username_from_url, allowed_types) ? 0 : GIT_PASSTHROUGH;
-}
-
-static git_remote_callbacks make_remote_callbacks(GitCredentialProvider* provider) {
-  if (provider != nullptr) provider->begin_operation();
-  git_remote_callbacks callbacks{};
-  const int rc = git_remote_init_callbacks(&callbacks, GIT_REMOTE_CALLBACKS_VERSION);
-  if (rc != 0) throw git_err("git_remote_init_callbacks failed", rc); // LCOV_EXCL_LINE
-  callbacks.credentials = git_credential_acquire_cb;
-  callbacks.certificate_check = check_github_host_certificate;
-  callbacks.payload = provider;
-  return callbacks;
-}
-
-struct PushCallbackPayload {
-  GitCredentialProvider* credentials;
-  bool changed = false;
-};
-
-static git_remote_callbacks make_push_callbacks(PushCallbackPayload& payload) {
-  auto callbacks = make_remote_callbacks(payload.credentials);
-  callbacks.payload = &payload;
-  callbacks.credentials =
-      [](git_credential** out, // LCOV_EXCL_START - thin adapter over the covered
-                               // git_credential_acquire_cb; libgit2 only calls it when a push
-                               // transport asks for credentials, which local file remotes never do.
-         const char* url,
-         const char* username,
-         unsigned int allowed_types,
-         void* data) {
-        auto& push = *static_cast<PushCallbackPayload*>(data);
-        return git_credential_acquire_cb(out, url, username, allowed_types, push.credentials);
-      }; // LCOV_EXCL_STOP
-  callbacks.push_negotiation = [](const git_push_update** updates, size_t count, void* data) {
-    auto& push = *static_cast<PushCallbackPayload*>(data);
-    // Negotiation compares actual remote refs with the requested refs, without
-    // a separate fetch or relying on potentially stale remote-tracking refs.
-    for (size_t i = 0; i < count; ++i) {
-      if (!git_oid_equal(&updates[i]->src, &updates[i]->dst)) push.changed = true;
-    }
-    return 0;
-  };
-  return callbacks;
-}
-
-// Connects [remote], first as the person signed in when the provider has an address for that. If
-// they're refused there, it goes on to the remote's own address, as someone's SSH key may still let
-// them in. [callbacks] have to be the ones the transfer then uses: it goes on with this connection.
-static int connect_remote(
-    git_remote* remote,
-    git_direction direction,
-    const git_remote_callbacks& callbacks,
-    GitCredentialProvider* provider
-) {
-  const auto connect = [&] {
-    return git_remote_connect(remote, direction, &callbacks, nullptr, nullptr);
-  };
-  const char* saved = direction == GIT_DIRECTION_PUSH ? git_remote_pushurl(remote) : nullptr;
-  // A push address someone set by hand is theirs to keep.
-  if (provider == nullptr || saved != nullptr || git_remote_url(remote) == nullptr)
-    return connect();
-  const std::string own = git_remote_url(remote);
-  const auto signed_in = provider->signed_in_url(own);
-  if (!signed_in) return connect();
-
-  int rc = git_remote_set_instance_url(remote, signed_in->c_str());
-  if (rc != 0) return rc; // LCOV_EXCL_LINE
-  rc = connect();
-  if (rc == 0) return 0;
-  const auto error = git_error_message_or_default("git_remote_connect failed");
-  const auto status = classify_remote_probe_error(error);
-  if (rc != GIT_EAUTH && status != RemoteProbeStatus::AuthFailed &&
-      status != RemoteProbeStatus::NotFound)
-    return rc;
-  provider->begin_operation();
-  const int restored = git_remote_set_instance_url(remote, own.c_str());
-  if (restored != 0) return restored; // LCOV_EXCL_LINE
-  const int own_rc = connect();
-  if (own_rc != 0) {
-    const auto own_error = git_error_message_or_default("git_remote_connect failed");
-    if (own_rc == GIT_EAUTH ||
-        classify_remote_probe_error(own_error) == RemoteProbeStatus::AuthFailed)
-      git_error_set_str(
-          GIT_ERROR_NET,
-          "access denied: the account signed in here can't reach this repository"
-      );
-  }
-  return own_rc;
-}
-
-static std::string trim_ref_prefix(const std::string& refname, const std::string& prefix) {
-  if (refname.rfind(prefix, 0) == 0) {
-    return refname.substr(prefix.size());
-  }
-  return refname; // LCOV_EXCL_LINE
 }
 
 static bool reference_exists(git_repository* repo, const std::string& refname) {
@@ -724,7 +480,8 @@ void set_git_stall_limit(std::chrono::milliseconds limit) {
 }
 
 GitRepo::GitRepo()
-    : credential_provider_(std::make_shared<SshAgentAndFileCredentialProvider>()) {
+    : credential_provider_(std::make_shared<SshAgentAndFileCredentialProvider>()),
+      remote_git_(in_process_remote_git()) {
   ensure_libgit2_initialized();
 }
 
@@ -737,6 +494,10 @@ GitRepo::~GitRepo() {
 
 void GitRepo::set_credential_provider(std::shared_ptr<GitCredentialProvider> provider) {
   credential_provider_ = std::move(provider);
+}
+
+void GitRepo::set_remote_git(std::shared_ptr<RemoteGit> remote_git) {
+  remote_git_ = std::move(remote_git);
 }
 
 void GitRepo::ensure_open() const {
@@ -1127,44 +888,6 @@ void GitRepo::remove_remote(const std::string& name) {
   spdlog::info("Removed git remote {}", name);
 }
 
-static RemoteProbeResult probe_connection(git_remote* remote, GitCredentialProvider* credentials) {
-  const std::unique_ptr<git_remote, decltype(&git_remote_free)> guard(remote, git_remote_free);
-  auto callbacks = make_remote_callbacks(credentials);
-  const int connect_rc = connect_remote(remote, GIT_DIRECTION_FETCH, callbacks, credentials);
-  if (connect_rc != 0) {
-    const std::string error = git_error_message_or_default("git_remote_connect failed");
-    const auto status = classify_remote_probe_error(error);
-    return {
-        .status = status,
-        .remote_has_head = false,
-        .error_message = error,
-    };
-  }
-
-  const git_remote_head** heads = nullptr;
-  size_t heads_len = 0;
-  const int ls_rc = git_remote_ls(&heads, &heads_len, remote);
-  if (ls_rc !=
-      0) { // LCOV_EXCL_START - transport failure classification needs libgit2 transport injection.
-    const std::string error = git_error_message_or_default("git_remote_ls failed");
-    const auto status = classify_remote_probe_error(error);
-    git_remote_disconnect(remote);
-    return {
-        .status = status,
-        .remote_has_head = false,
-        .error_message = error,
-    };
-  }
-  // LCOV_EXCL_STOP
-
-  git_remote_disconnect(remote);
-  return {
-      .status = RemoteProbeStatus::Reachable,
-      .remote_has_head = heads_len > 0,
-      .error_message = {},
-  };
-}
-
 RemoteProbeResult GitRepo::probe_remote(const std::string& name) {
   ensure_open();
   git_remote* remote = nullptr;
@@ -1180,34 +903,15 @@ RemoteProbeResult GitRepo::probe_remote(const std::string& name) {
         git_error_message_or_default("git_remote_lookup failed")
     };
   } // LCOV_EXCL_STOP
-  return probe_connection(remote, credential_provider_.get());
+  const std::unique_ptr<git_remote, decltype(&git_remote_free)> guard(remote, git_remote_free);
+  const char* url = git_remote_url(remote);
+  return probe_remote_url(url ? url : "");
 }
 
 RemoteProbeResult GitRepo::probe_remote_url(const std::string& url) {
   if (url.empty()) return {RemoteProbeStatus::RemoteUnset, false, "Remote URL is not configured."};
-  git_remote* remote = nullptr;
-  if (git_remote_create_detached(&remote, url.c_str()) !=
-      0) { // LCOV_EXCL_START - libgit2 parser failure needs backend injection.
-    return {
-        RemoteProbeStatus::InvalidRemoteUrl,
-        false,
-        git_error_message_or_default("Invalid remote URL.")
-    };
-  } // LCOV_EXCL_STOP
-  return probe_connection(remote, credential_provider_.get());
+  return remote_git_->probe(url, {credential_provider_});
 }
-
-namespace {
-// Whether [remote], as looked up, still has the address [expected], which the caller took from
-// effective_remote_url: both are after Git's insteadOf rewrites. It's fixed from the lookup on,
-// so a check here holds for the whole transfer. Only the main address is compared: a push
-// address someone set by hand is theirs to keep.
-bool remote_goes_to(const git_remote* remote, const std::optional<std::string>& expected) {
-  if (!expected) return true;
-  const char* url = git_remote_url(remote);
-  return url != nullptr && *expected == url;
-}
-} // namespace
 
 std::optional<std::string> GitRepo::effective_remote_url(const std::string& name) {
   ensure_open();
@@ -1311,115 +1015,42 @@ std::optional<std::string> GitRepo::saved_remote_url(
   return result;
 }
 
+RemoteTransfer GitRepo::transfer_with(
+    const std::string& name,
+    const std::optional<std::string>& expected_url
+) const {
+  ensure_open();
+  return {
+      git_repository_path(reinterpret_cast<git_repository*>(repo_)),
+      name,
+      expected_url,
+      {credential_provider_},
+  };
+}
+
 PushResult GitRepo::push_branch(
     const std::string& name,
     const std::string& branch,
     bool set_upstream,
     const std::optional<std::string>& expected_url
 ) {
-  ensure_open();
+  const auto transfer = transfer_with(name, expected_url);
   auto* repo = reinterpret_cast<git_repository*>(repo_);
-  const auto local_head_commit = local_head_commit_or_empty(repo);
   const auto resolved_branch = resolve_branch_name(repo, branch);
-  if (resolved_branch.empty()) {
-    return {
-        .status = PushStatus::UnknownError,
-        .ahead_count = 0,
-        .behind_count = 0,
-        .local_head_commit = local_head_commit,
-        .error_message =
-            "No branch configured. Set GIT_DEFAULT_BRANCH or git config init.defaultBranch.", // LCOV_EXCL_LINE
-    }; // LCOV_EXCL_LINE
-  }
+  auto result = remote_git_->push(transfer, resolved_branch);
+  const bool sent = result.status == PushStatus::Pushed || result.status == PushStatus::UpToDate;
+  // Without commits there was nothing to send, and there's no branch to set.
+  if (!sent || !set_upstream || result.local_head_commit.empty()) return result;
 
-  git_remote* remote = nullptr;
-  const int lookup = git_remote_lookup(&remote, repo, name.c_str());
-  if (lookup == GIT_ENOTFOUND) {
-    return {
-        .status = PushStatus::RemoteUnset,
-        .ahead_count = 0,
-        .behind_count = 0,
-        .local_head_commit = local_head_commit,
-        .error_message = "Remote not configured: " + name,
-    }; // LCOV_EXCL_LINE - gcov artefact: designated-initializer closer is executed but never
-       // counted.
+  git_reference* local_branch = nullptr;
+  const std::string local_ref_name = "refs/heads/" + resolved_branch;
+  if (git_reference_lookup(&local_branch, repo, local_ref_name.c_str()) == 0) {
+    const std::string upstream = name + "/" + resolved_branch;
+    // Best-effort: ignore failure here; push already succeeded.
+    (void)git_branch_set_upstream(local_branch, upstream.c_str());
+    git_reference_free(local_branch);
   }
-  if (lookup != 0) {
-    return {
-        .status = PushStatus::UnknownError,
-        .ahead_count = 0,
-        .behind_count = 0,
-        .local_head_commit = local_head_commit,
-        .error_message = git_error_message_or_default("git_remote_lookup failed"), // LCOV_EXCL_LINE
-    }; // LCOV_EXCL_LINE
-  }
-  if (!remote_goes_to(remote, expected_url)) {
-    git_remote_free(remote);
-    throw RemoteChangedError();
-  }
-
-  git_reference* head = nullptr;
-  int rc = git_repository_head(&head, repo);
-  if (rc == GIT_EUNBORNBRANCH || rc == GIT_ENOTFOUND) {
-    git_remote_free(remote);
-    return {
-        .status = PushStatus::UpToDate,
-        .ahead_count = 0,
-        .behind_count = 0,
-        .local_head_commit = local_head_commit,
-        .error_message = {},
-    }; // LCOV_EXCL_LINE - gcov artefact: designated-initializer closer is executed but never
-       // counted.
-  }
-  if (rc != 0) {
-    return push_head_error_result(remote, local_head_commit); // LCOV_EXCL_LINE
-  }
-  git_reference_free(head);
-
-  // Push current local HEAD to the resolved remote branch. This avoids failures
-  // when local and remote branch names differ.
-  const std::string refspec_text = "HEAD:refs/heads/" + resolved_branch;
-  char* strings[] = {const_cast<char*>(refspec_text.c_str())};
-  git_strarray refspecs{strings, 1};
-  git_push_options push_opts{};
-  rc = git_push_options_init(&push_opts, GIT_PUSH_OPTIONS_VERSION);
-  if (rc != 0) throw git_err("git_push_options_init failed", rc); // LCOV_EXCL_LINE
-  PushCallbackPayload push_payload{credential_provider_.get()};
-  push_opts.callbacks = make_push_callbacks(push_payload);
-  rc = connect_remote(remote, GIT_DIRECTION_PUSH, push_opts.callbacks, credential_provider_.get());
-  if (rc == 0) rc = git_remote_push(remote, &refspecs, &push_opts);
-  if (rc != 0) {
-    const std::string error = git_error_message_or_default("git_remote_push failed");
-    git_remote_free(remote);
-    return {
-        .status = classify_push_error(error),
-        .ahead_count = 0,
-        .behind_count = 0,
-        .local_head_commit = local_head_commit,
-        .error_message = error,
-    }; // LCOV_EXCL_LINE - gcov artefact: designated-initializer closer is executed but never
-       // counted.
-  }
-
-  if (set_upstream) {
-    git_reference* local_branch = nullptr;
-    const std::string local_ref_name = "refs/heads/" + resolved_branch;
-    if (git_reference_lookup(&local_branch, repo, local_ref_name.c_str()) == 0) {
-      const std::string upstream = name + "/" + resolved_branch;
-      // Best-effort: ignore failure here; push already succeeded.
-      (void)git_branch_set_upstream(local_branch, upstream.c_str());
-      git_reference_free(local_branch);
-    }
-  }
-
-  git_remote_free(remote);
-  return {
-      .status = push_payload.changed ? PushStatus::Pushed : PushStatus::UpToDate,
-      .ahead_count = 0,
-      .behind_count = 0,
-      .local_head_commit = local_head_commit,
-      .error_message = {},
-  }; // LCOV_EXCL_LINE - gcov artefact: designated-initializer closer is executed but never counted.
+  return result;
 }
 
 void GitRepo::pull_remote_ff_only(const std::string& name) {
@@ -1431,39 +1062,10 @@ void GitRepo::fetch_remote(
     const std::string& name,
     const std::optional<std::string>& expected_url
 ) {
-  ensure_open();
-  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  const auto transfer = transfer_with(name, expected_url);
   fetched_default_branch_.erase(name);
-
-  git_remote* remote = nullptr;
-  int rc = git_remote_lookup(&remote, repo, name.c_str());
-  if (rc != 0) throw git_err("git_remote_lookup failed", rc);
-  if (!remote_goes_to(remote, expected_url)) {
-    git_remote_free(remote);
-    throw RemoteChangedError();
-  }
-
-  git_fetch_options fetch_opts{};
-  rc = git_fetch_options_init(&fetch_opts, GIT_FETCH_OPTIONS_VERSION);
-  if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
-  fetch_opts.callbacks = make_remote_callbacks(credential_provider_.get());
-  rc =
-      connect_remote(remote, GIT_DIRECTION_FETCH, fetch_opts.callbacks, credential_provider_.get());
-  if (rc == 0) rc = git_remote_fetch(remote, nullptr, &fetch_opts, nullptr);
-  if (rc != 0) {
-    git_remote_free(remote);
-    throw git_err("git_remote_fetch failed", rc);
-  }
-
-  std::string remote_branch;
-  git_buf default_branch_buf = GIT_BUF_INIT;
-  rc = git_remote_default_branch(&default_branch_buf, remote);
-  if (rc == 0 && default_branch_buf.ptr && default_branch_buf.size > 0) {
-    remote_branch = trim_ref_prefix(default_branch_buf.ptr, "refs/heads/");
-  }
-  git_buf_dispose(&default_branch_buf);
-  git_remote_free(remote);
-  if (!remote_branch.empty()) fetched_default_branch_[name] = remote_branch;
+  const auto default_branch = remote_git_->fetch(transfer);
+  if (default_branch && !default_branch->empty()) fetched_default_branch_[name] = *default_branch;
 }
 
 std::string GitRepo::fetched_remote_branch(const std::string& name) const {
@@ -2273,7 +1875,7 @@ int GitRepo::credential_callback_for_tests(
 ) {
   SshAgentAndFileCredentialProvider provider;
   git_credential* cred = nullptr;
-  const int rc = git_credential_acquire_cb(
+  const int rc = acquire_git_credential(
       &cred,
       "ssh://example.invalid/repo.git",
       username_from_url,
