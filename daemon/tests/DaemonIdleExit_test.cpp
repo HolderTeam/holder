@@ -13,6 +13,8 @@
 
 #ifndef _WIN32
 
+#include <csignal>
+
 #include <boost/asio.hpp>
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
@@ -176,6 +178,47 @@ TEST_CASE("holderd outlives a Git server that hangs up during a push", "[process
     }
     INFO(answer);
     REQUIRE_FALSE(exited(*daemon));
+  }
+}
+
+TEST_CASE("holderd stops cleanly while an added model server never answers", "[process]") {
+  namespace http = boost::beast::http;
+  boost::asio::io_context ioc;
+  // It accepts connections and says nothing.
+  boost::asio::ip::tcp::acceptor silent(ioc, {boost::asio::ip::make_address("127.0.0.1"), 0});
+  const auto port = std::to_string(silent.local_endpoint().port());
+
+  IsolatedHome home;
+  // Added in the first run, and checked when the second starts.
+  for (const bool added : {false, true}) {
+    auto daemon = start_daemon(home, {});
+    REQUIRE(daemon.has_value());
+    home.track(daemon->pid());
+    std::optional<DaemonInfo> info;
+    REQUIRE(holder::test::wait_until(60s, [&] {
+      info = home.daemon_info();
+      return info && info->pid == daemon->pid();
+    }));
+    if (added) {
+      boost::asio::ip::tcp::socket connection(ioc);
+      silent.accept(connection);
+    } else {
+      const auto answer = holder::test::http_request_raw(
+          info->bind,
+          info->port,
+          info->token,
+          http::verb::post,
+          "/ai/runners",
+          {{"name", "Silent"}, {"kind", "ollama"}, {"base_url", "http://127.0.0.1:" + port}}
+      );
+      REQUIRE(answer.status == http::status::created);
+    }
+    REQUIRE(::kill(static_cast<pid_t>(daemon->pid()), SIGTERM) == 0);
+    int code = -1;
+    REQUIRE(holder::test::wait_until(30s, [&] {
+      return exited(*daemon, &code);
+    }));
+    CHECK(code == 0);
   }
 }
 

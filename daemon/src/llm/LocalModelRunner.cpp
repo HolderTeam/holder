@@ -79,6 +79,11 @@ bool cloud_model(std::string_view name) {
   return name.ends_with(":cloud") || name.ends_with("-cloud");
 }
 
+constexpr auto kConnectLimit = std::chrono::seconds(2);
+// A busy server can be slow to describe a model.
+constexpr auto kAnswerLimit = std::chrono::seconds(10);
+constexpr auto kClosingCheck = std::chrono::milliseconds(50);
+
 bool installed_model(const nlohmann::json& info) {
   return !info.contains("remote_model") && !info.contains("remote_host") &&
          info.contains("model_info") && info.at("model_info").is_object() &&
@@ -154,6 +159,7 @@ LocalModelRunner::LocalModelRunner(
 }
 
 LocalModelRunner::~LocalModelRunner() {
+  closing_.store(true);
   {
     std::lock_guard<std::mutex> lock(pull_threads_mu_);
     for (auto& thread : pull_threads_) {
@@ -346,8 +352,6 @@ bool LocalModelRunner::http_json(
     auto endpoints = resolver.resolve(host_, port_);
 
     boost::beast::tcp_stream stream(ioc);
-    stream.expires_after(std::chrono::seconds(2));
-    stream.connect(endpoints);
 
     http::request<http::string_body> req{
         post.empty() ? http::verb::get : http::verb::post,
@@ -362,11 +366,31 @@ bool LocalModelRunner::http_json(
     req.set(http::field::host, host_);
     req.set(http::field::user_agent, "holder/model-runner");
 
-    http::write(stream, req); // NOLINT(bugprone-unused-return-value)
-
     boost::beast::flat_buffer buffer;
     http::response<http::string_body> res;
-    http::read(stream, buffer, res); // NOLINT(bugprone-unused-return-value)
+    boost::system::error_code failure;
+    // The stream's time limits apply only to these asynchronous calls.
+    stream.expires_after(kConnectLimit);
+    stream.async_connect(endpoints, [&](boost::system::error_code connected, const auto&) {
+      if ((failure = connected)) return;
+      stream.expires_after(kAnswerLimit);
+      http::async_write(stream, req, [&](boost::system::error_code written, std::size_t) {
+        if ((failure = written)) return;
+        http::async_read(stream, buffer, res, [&](boost::system::error_code answered, std::size_t) {
+          failure = answered;
+        });
+      });
+    });
+    while (!ioc.stopped()) {
+      if (closing_.load()) {
+        // Let the calls finish before what they write to is gone.
+        stream.close();
+        ioc.run();
+        throw std::runtime_error("The model runner is closing.");
+      }
+      ioc.run_for(kClosingCheck);
+    }
+    if (failure) throw boost::system::system_error(failure);
 
     boost::system::error_code ec;
     ignore_result(stream.socket().shutdown(tcp::socket::shutdown_both, ec)
