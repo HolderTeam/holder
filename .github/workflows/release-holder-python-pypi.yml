@@ -203,6 +203,8 @@ jobs:
             patchelf libssl-dev nlohmann-json3-dev libyaml-cpp-dev libspdlog-dev \
             libsqlite3-dev libsodium-dev libgit2-dev libmd4c-dev libutf8proc-dev libstemmer-dev libsecret-1-dev
           python -m pip install 'auditwheel==6.8.2'
+      - uses: ./.github/actions/linux-libgit2
+        if: matrix.platform == 'linux'
       - name: Install macOS build dependencies
         if: matrix.platform == 'macos'
         run: |

@@ -1,0 +1,51 @@
+Apply libgit2's server time limit to SSH, as 1.9.3 does. Before that, SSH waits without end for a
+server that has stopped answering. From libgit2 1.8.0 (the limit) and 1.9.3 (no more retries).
+
+--- a/src/libgit2/transports/ssh.c
++++ b/src/libgit2/transports/ssh.c
+@@ -20,6 +20,8 @@
+ #include "git2/credential.h"
+ #include "git2/sys/credential.h"
+ 
++extern int git_socket_stream__timeout;
++
+ #ifdef GIT_SSH
+ 
+ #define OWNING_SUBTRANSPORT(s) ((ssh_subtransport *)(s)->parent.subtransport)
+@@ -366,7 +368,7 @@
+ 		default:
+ 			rc = LIBSSH2_ERROR_AUTHENTICATION_FAILED;
+ 		}
+-	} while (LIBSSH2_ERROR_EAGAIN == rc || LIBSSH2_ERROR_TIMEOUT == rc);
++	} while (LIBSSH2_ERROR_EAGAIN == rc);
+ 
+ 	if (rc == LIBSSH2_ERROR_PASSWORD_EXPIRED ||
+ 		rc == LIBSSH2_ERROR_AUTHENTICATION_FAILED ||
+@@ -540,6 +542,9 @@
+ 		return -1;
+ 	}
+ 
++	if (git_socket_stream__timeout > 0)
++		libssh2_session_set_timeout(s, git_socket_stream__timeout);
++
+ 	if ((rc = load_known_hosts(&known_hosts, s)) < 0) {
+ 		ssh_error(s, "error loading known_hosts");
+ 		libssh2_session_free(s);
+@@ -550,7 +555,7 @@
+ 	if (git_str_len(&prefs) > 0) {
+ 		do {
+ 			rc = libssh2_session_method_pref(s, LIBSSH2_METHOD_HOSTKEY, git_str_cstr(&prefs));
+-		} while (LIBSSH2_ERROR_EAGAIN == rc || LIBSSH2_ERROR_TIMEOUT == rc);
++		} while (LIBSSH2_ERROR_EAGAIN == rc);
+ 		if (rc != LIBSSH2_ERROR_NONE) {
+ 			ssh_error(s, "failed to set hostkey preference");
+ 			goto on_error;
+@@ -560,7 +565,7 @@
+ 
+ 	do {
+ 		rc = libssh2_session_handshake(s, socket->s);
+-	} while (LIBSSH2_ERROR_EAGAIN == rc || LIBSSH2_ERROR_TIMEOUT == rc);
++	} while (LIBSSH2_ERROR_EAGAIN == rc);
+ 
+ 	if (rc != LIBSSH2_ERROR_NONE) {
+ 		ssh_error(s, "failed to start SSH session");

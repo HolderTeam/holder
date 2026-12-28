@@ -1,0 +1,11 @@
+name: libgit2 with a time limit over SSH
+description: >-
+  Replace Ubuntu 24.04's libgit2 1.7.2, for what we ship with a copy of it. It waits without end for
+  an SSH server that has stopped answering; libgit2 1.9.3 and later don't. Drop this once we build
+  on an Ubuntu that has one of those.
+runs:
+  using: composite
+  steps:
+    - name: Rebuild and install libgit2
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/install.sh"

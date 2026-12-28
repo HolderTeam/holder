@@ -194,6 +194,8 @@ jobs:
             pkg-config \
             shared-mime-info
 
+      - uses: ./sources/holder-framework/.github/actions/linux-libgit2
+
       - name: Extract and verify component artifacts
         run: |
           set -euo pipefail
@@ -405,6 +407,8 @@ jobs:
           require_executable "${appdir}/usr/bin/holder-desktop"
           require_executable "${appdir}/usr/bin/holderd"
           require_executable "${appdir}/usr/bin/holderctl"
+          timeout 30 python3 sources/holder-framework/.github/actions/linux-libgit2/check-ssh-limit.py \
+            "${appdir}/usr/lib/libgit2.so.1.7"
           require_file "${appdir}/usr/share/glib-2.0/schemas/team.holder.Holder.gschema.xml"
           require_file "${appdir}/usr/share/glib-2.0/schemas/gschemas.compiled"
           require_file "${appdir}/usr/lib/${multiarch}/gio/modules/giomodule.cache"
