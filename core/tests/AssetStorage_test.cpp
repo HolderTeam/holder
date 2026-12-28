@@ -638,7 +638,8 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
   std::filesystem::create_directories((project_root / card.rel_path).parent_path());
   const std::string card_body = "Check the boiler.\n";
   std::ofstream card_file(project_root / card.rel_path, std::ios::binary);
-  card_file << holder::core::render_card_front_matter(card, {}, {}, {}) << card_body;
+  card_file << holder::core::render_card_front_matter(card, {}, {}, {}, {{"type", "type: ai\n"}})
+            << card_body;
   card_file.close();
 
   holder::model::Location location;
@@ -768,6 +769,7 @@ TEST_CASE("Asset import stores, links, deduplicates and retrieves", "[asset]") {
   const auto rewritten = holder::core::parse_card_file(rewritten_text);
   REQUIRE(rewritten.links.empty());
   REQUIRE(rewritten.body == card_body);
+  REQUIRE(rewritten.other_fields.size() == 1); // Kept by both the import and the removal.
   REQUIRE(git.commits.size() == 2);
 
   const std::vector<std::tuple<std::string, std::string, std::string>> formats = {

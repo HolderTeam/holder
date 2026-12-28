@@ -155,11 +155,11 @@ void ResourceStore::remove(const std::string& resource_id) {
     const auto card_path = holder::core::card_rel_path(card->card_id);
     if (card->rel_path != card_path)
       throw std::runtime_error("card rel_path does not match card_id");
-    const auto parsed = holder::core::parse_card_for_change(
+    auto parsed = holder::core::parse_card_for_change(
         decode_manifest(project, fs_->read_file(git_->repo_dir() / card_path)),
         *card
     );
-    auto kept = parsed.links;
+    auto& kept = parsed.links;
     kept.erase(
         std::remove_if(
             kept.begin(),
@@ -170,15 +170,11 @@ void ResourceStore::remove(const std::string& resource_id) {
         ),
         kept.end()
     );
-    auto updated = *card;
-    updated.updated_at = now;
+    parsed.card = *card;
+    parsed.card.updated_at = now;
     writes.emplace_back(
         card_path,
-        encode_manifest(
-            project,
-            holder::core::render_card_front_matter(updated, kept, parsed.milestones, parsed.tags) +
-                parsed.body
-        )
+        encode_manifest(project, holder::core::render_card_file(parsed))
     );
   }
   auto project_changes = [&] {

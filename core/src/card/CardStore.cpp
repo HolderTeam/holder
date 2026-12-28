@@ -53,34 +53,14 @@ const std::string& require_project_key_id(const holder::model::Project& project)
 
 std::string render_card_bytes(
     const holder::model::Project& project,
-    const holder::model::Card& card,
-    const std::vector<holder::model::CardLink>& links,
-    const std::vector<holder::model::Milestone>& milestones,
-    const std::vector<std::string>& tags,
-    const std::string& content
+    const holder::core::ParsedCardFile& file
 ) {
-  const auto plain = holder::core::render_card_front_matter(card, links, milestones, tags) +
-                     content;
+  const auto plain = holder::core::render_card_file(file);
   if (project.privacy_mode == "encrypted_git") {
     const auto& project_key_id = require_project_key_id(project);
     return holder::privacy::encrypt_project_blob(project.project_id, project_key_id, plain);
   }
   return plain;
-}
-
-void write_card_file(
-    holder::git::GitOps& repo,
-    const holder::model::Project& project,
-    const holder::model::Card& card,
-    const std::vector<holder::model::CardLink>& links,
-    const std::vector<holder::model::Milestone>& milestones,
-    const std::vector<std::string>& tags,
-    const std::string& content
-) {
-  repo.write_file(
-      card.rel_path,
-      render_card_bytes(project, card, links, milestones, tags, content)
-  );
 }
 
 // The order create_batch writes items in, each parent before its children, and each item's
@@ -225,7 +205,8 @@ void CardStore::create(
     const std::optional<double>& explicit_sort_key,
     const std::vector<holder::model::CardLink>& links,
     const std::vector<holder::model::Milestone>& milestones,
-    const std::vector<std::string>& tags
+    const std::vector<std::string>& tags,
+    const std::vector<holder::core::OtherCardField>& other_fields
 ) {
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
@@ -262,7 +243,9 @@ void CardStore::create(
   } else {
     const auto placements = append_card_placement(card_repo_, card);
     if (!placements.empty()) {
-      std::vector<CardChange> changes{{std::nullopt, {card, links, milestones, tags, content}}};
+      std::vector<CardChange> changes{
+          {std::nullopt, {card, links, milestones, tags, content, other_fields}}
+      };
       for (const auto& placed : placements) {
         auto change = placement_change(project, placed);
         change.placement_only = true;
@@ -273,7 +256,10 @@ void CardStore::create(
     }
   }
 
-  write_card_file(*git_, project, card, links, milestones, tags, content);
+  git_->write_file(
+      card.rel_path,
+      render_card_bytes(project, {card, links, milestones, tags, content, other_fields})
+  );
 
   git_->stage_path(card.rel_path);
   assert_project_staged_blobs_safe(project, {card.rel_path});
@@ -455,7 +441,10 @@ void CardStore::create_batch(
       milestone_repo_.replace_for_card(project_id, card.card_id, milestones);
     }
     if (write_immediately) {
-      write_card_file(*git_, project, card, links, milestones, item.tags, item.content);
+      git_->write_file(
+          card.rel_path,
+          render_card_bytes(project, {card, links, milestones, item.tags, item.content, {}})
+      );
       staged_paths.push_back(card.rel_path);
     } else {
       prepared_by_id.emplace(card.card_id, prepared.size());
@@ -473,17 +462,7 @@ void CardStore::create_batch(
     for (const auto& [id, placed] : existing_placements) {
       const auto record = placement_change(project, placed).target;
       paths.push_back(placed.rel_path);
-      writes.emplace_back(
-          placed.rel_path,
-          render_card_bytes(
-              project,
-              placed,
-              record.links,
-              record.milestones,
-              record.tags,
-              record.body
-          )
-      );
+      writes.emplace_back(placed.rel_path, render_card_bytes(project, record));
     }
     for (std::size_t i = 0; i < prepared.size(); ++i) {
       const auto& [card, links, milestones] = prepared[i];
@@ -491,7 +470,7 @@ void CardStore::create_batch(
       paths.push_back(card.rel_path);
       writes.emplace_back(
           card.rel_path,
-          render_card_bytes(project, card, links, milestones, item.tags, item.content)
+          render_card_bytes(project, {card, links, milestones, item.tags, item.content, {}})
       );
     }
     commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, commit_message);
@@ -501,7 +480,10 @@ void CardStore::create_batch(
   for (std::size_t i = 0; i < prepared.size(); ++i) {
     const auto& [card, links, milestones] = prepared[i];
     const auto& item = read(order[i]);
-    write_card_file(*git_, project, card, links, milestones, item.tags, item.content);
+    git_->write_file(
+        card.rel_path,
+        render_card_bytes(project, {card, links, milestones, item.tags, item.content, {}})
+    );
     staged_paths.push_back(card.rel_path);
   }
   tx.commit();
@@ -790,13 +772,12 @@ void CardStore::move(
 
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  const auto parsed = holder::core::parse_card_for_change(plain, card);
-  const auto links = link_repo_.list_outgoing(card.project_id, card.card_id);
+  auto parsed = holder::core::parse_card_for_change(plain, card);
+  parsed.links = link_repo_.list_outgoing(card.project_id, card.card_id);
 
   if (!placements.empty()) {
-    std::vector<CardChange> changes{
-        {card, {destination, links, parsed.milestones, parsed.tags, parsed.body}, true}
-    };
+    parsed.card = destination;
+    std::vector<CardChange> changes{{card, std::move(parsed), true}};
     for (const auto& placed : placements) {
       auto change = placement_change(project, placed);
       change.placement_only = true;
@@ -809,16 +790,8 @@ void CardStore::move(
   card.parent_card_id = next_parent;
   card.sort_key = next_sort;
   card.updated_at = updated_at;
-  const auto updated_plain =
-      holder::core::render_card_front_matter(card, links, parsed.milestones, parsed.tags) +
-      parsed.body;
-  const auto updated_raw = (project.privacy_mode == "encrypted_git")
-                               ? holder::privacy::encrypt_project_blob(
-                                     project.project_id,
-                                     require_project_key_id(project),
-                                     updated_plain
-                                 )
-                               : updated_plain;
+  parsed.card = card;
+  const auto updated_raw = render_card_bytes(project, parsed);
 
   if (updated_raw == raw) {
     return;
@@ -905,20 +878,12 @@ void CardStore::update_links(const std::string& card_id, long long updated_at) {
 
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  const auto parsed = holder::core::parse_card_for_change(plain, card);
-  const auto links = link_repo_.list_outgoing(card.project_id, card.card_id);
+  auto parsed = holder::core::parse_card_for_change(plain, card);
+  parsed.links = link_repo_.list_outgoing(card.project_id, card.card_id);
 
   card.updated_at = updated_at;
-  const auto updated_plain =
-      holder::core::render_card_front_matter(card, links, parsed.milestones, parsed.tags) +
-      parsed.body;
-  const auto updated_raw = (project.privacy_mode == "encrypted_git")
-                               ? holder::privacy::encrypt_project_blob(
-                                     project.project_id,
-                                     require_project_key_id(project),
-                                     updated_plain
-                                 )
-                               : updated_plain;
+  parsed.card = card;
+  const auto updated_raw = render_card_bytes(project, parsed);
 
   if (updated_raw == raw) {
     return;
@@ -954,20 +919,12 @@ void CardStore::update_milestones(const std::string& card_id, long long updated_
 
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
-  const auto parsed = holder::core::parse_card_for_change(plain, card);
-  const auto milestones = milestone_repo_.list_for_card(card.project_id, card.card_id);
+  auto parsed = holder::core::parse_card_for_change(plain, card);
+  parsed.milestones = milestone_repo_.list_for_card(card.project_id, card.card_id);
 
   card.updated_at = updated_at;
-  const auto updated_plain =
-      holder::core::render_card_front_matter(card, parsed.links, milestones, parsed.tags) +
-      parsed.body;
-  const auto updated_raw = (project.privacy_mode == "encrypted_git")
-                               ? holder::privacy::encrypt_project_blob(
-                                     project.project_id,
-                                     require_project_key_id(project),
-                                     updated_plain
-                                 )
-                               : updated_plain;
+  parsed.card = card;
+  const auto updated_raw = render_card_bytes(project, parsed);
 
   if (updated_raw == raw) {
     return;
@@ -1251,21 +1208,10 @@ void CardStore::apply_card_changes(
   // Decode and encrypt every affected card before the first file or database write.
   std::vector<std::pair<std::string, std::string>> writes;
   for (const auto& change : changes) {
-    const auto& record = change.target;
-    auto durable_card = record.card;
-    if (durable_card.deleted_at)
-      durable_card.rel_path = holder::core::card_trash_rel_path(durable_card.card_id);
-    writes.emplace_back(
-        durable_card.rel_path,
-        render_card_bytes(
-            project,
-            durable_card,
-            record.links,
-            record.milestones,
-            record.tags,
-            record.body
-        )
-    );
+    auto durable = change.target;
+    if (durable.card.deleted_at)
+      durable.card.rel_path = holder::core::card_trash_rel_path(durable.card.card_id);
+    writes.emplace_back(durable.card.rel_path, render_card_bytes(project, durable));
   }
   holder::platform::Tx tx(db_);
   for (const auto& change : changes) {

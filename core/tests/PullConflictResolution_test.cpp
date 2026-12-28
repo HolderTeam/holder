@@ -564,7 +564,15 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   child.title = "Child";
   child.parent_card_id = parent.card_id;
   holder::card::CardStore(remote_db, &remote_fts, nullptr, &remote_git)
-      .create(child, "child base", std::nullopt, {child_link}, {}, {"worms"});
+      .create(
+          child,
+          "child base",
+          std::nullopt,
+          {child_link},
+          {},
+          {"worms"},
+          {{"type", "type: ai\n"}} // A field from a newer version of Holder.
+      );
 
   holder::git::RealGitOps local_git;
   local_git.open_or_init(local_dir);
@@ -649,6 +657,15 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
       holder::card::TagRepo(local_db).list_tags_for_card(project_id, child_copy->card_id) ==
       std::vector<std::string>{"worms"}
   );
+  for (const auto& id : {child_id, child_copy->card_id}) {
+    std::ifstream file(local_dir / holder::core::card_rel_path(id), std::ios::binary);
+    const auto fields = holder::core::parse_card_file(
+                            std::string(std::istreambuf_iterator<char>(file), {})
+    )
+                            .other_fields;
+    REQUIRE(fields.size() == 1);
+    CHECK(fields[0].text == "type: ai\n");
+  }
   auto links = holder::card::LinkRepo(local_db).list_outgoing(project_id, child_copy->card_id);
   REQUIRE(links.size() == 2);
   CHECK(std::any_of(links.begin(), links.end(), [&](const auto& link) {

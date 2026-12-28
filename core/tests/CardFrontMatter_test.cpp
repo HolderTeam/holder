@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -545,4 +546,82 @@ TEST_CASE("Card front matter keeps every character", "[frontmatter]") {
     CHECK(parsed.milestones[0].kind == text);
     CHECK(parsed.milestones[0].description == text);
   }
+}
+
+TEST_CASE("Fields this version doesn't know are kept as they are written", "[card_front_matter]") {
+  const std::string known = "card_id: abcd1234\nproject_id: proj-1\n";
+  const std::string text = GENERATE(
+      "type: ai\n",
+      "code: \"0123\" # Text, not a number\n",
+      "\"quoted name\": yes\n",
+      "prompt: |\n  Why?\n\n  title: not a field\n",
+      "run:\n  model: gpt\n  steps: [1, 2]\n",
+      "steps:\n- one\n- two\n",
+      "base: &a {x: 1}\n",
+      "empty:\n",
+      "windows: line\r\n",
+      "caf\u00e9: \u00e9t\u00e9\n"
+  );
+  const bool first = GENERATE(true, false);
+  INFO(text);
+  const auto parsed = holder::core::parse_card_file(
+      "---\n" + (first ? text + known : known + text) + "title: Hello\n---\nBody"
+  );
+  REQUIRE(parsed.has_front_matter);
+  CHECK(parsed.card.title == "Hello");
+  REQUIRE(parsed.other_fields.size() == 1);
+  CHECK(parsed.other_fields[0].text == text);
+
+  const auto written = holder::core::render_card_file(parsed);
+  const auto again = holder::core::parse_card_file(written);
+  REQUIRE(again.has_front_matter);
+  CHECK(again.card.card_id == "abcd1234");
+  CHECK(again.card.title == "Hello");
+  CHECK(again.body == "Body");
+  CHECK(again.other_fields == parsed.other_fields);
+  CHECK(holder::core::render_card_file(again) == written);
+}
+
+TEST_CASE("Several unknown fields keep their order", "[card_front_matter]") {
+  const auto parsed = holder::core::parse_card_file(
+      "---\nb: 1\ncard_id: abcd1234\na: 2\nc: 3\n---\n"
+  );
+  REQUIRE(parsed.other_fields.size() == 3);
+  CHECK(parsed.other_fields[0].name == "b");
+  CHECK(parsed.other_fields[1].name == "a");
+  CHECK(parsed.other_fields[2].text == "c: 3\n");
+}
+
+TEST_CASE("An unknown field that can't stand alone never spoils the file", "[card_front_matter]") {
+  // An alias to another field, a field on a shared line, an odd key, and the end of the YAML.
+  const std::string yaml = GENERATE(
+      "card_id: &id abcd1234\ncopy: *id\nnote: kept\n",
+      "{card_id: abcd1234, type: ai}\n",
+      "card_id: abcd1234\n? [a, b]\n: odd\nnote: kept\n",
+      "card_id: abcd1234\n? odd\n: value\nnote: kept\n",
+      "card_id: abcd1234\nnote: kept\n...\nleft over\n"
+  );
+  INFO(yaml);
+  auto parsed = holder::core::parse_card_file("---\n" + yaml + "---\nBody");
+  REQUIRE(parsed.has_front_matter);
+  if (yaml.find("note") != std::string::npos) {
+    REQUIRE(parsed.other_fields.size() == 1);
+    CHECK(parsed.other_fields[0].text == "note: kept\n");
+  } else {
+    CHECK(parsed.other_fields.empty());
+  }
+  parsed.other_fields.push_back({"last", "last: 1\n"});
+  const auto again = holder::core::parse_card_file(holder::core::render_card_file(parsed));
+  REQUIRE(again.has_front_matter);
+  CHECK(again.card.card_id == "abcd1234");
+  CHECK(again.body == "Body");
+  CHECK(again.other_fields == parsed.other_fields);
+}
+
+TEST_CASE("Holder knows every field it writes", "[card_front_matter]") {
+  holder::model::Card card;
+  card.card_id = "abcd1234";
+  card.deleted_at = 3;
+  const auto raw = holder::core::render_card_front_matter(card, {}, {}, {"worms"});
+  CHECK(holder::core::parse_card_file(raw).other_fields.empty());
 }

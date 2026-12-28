@@ -1012,6 +1012,21 @@ TEST_CASE("A resource stays when a card linking to it can't be read", "[resource
   CHECK(holder::card::LinkRepo(db).list_outgoing(project.project_id, card.card_id).size() == 1);
   std::ifstream after(card_path, std::ios::binary);
   CHECK(std::string(std::istreambuf_iterator<char>(after), {}) == bad);
+
+  // Once it can be read, only the link goes: a field Holder doesn't know stays.
+  write_text(
+      card_path,
+      holder::core::render_card_front_matter(card, {link}, {}, {}, {{"type", "type: ai\n"}}) +
+          "Body"
+  );
+  holder::resource::ResourceStore(db, nullptr, &git).remove("resource-1234");
+  std::ifstream changed(card_path, std::ios::binary);
+  const auto parsed = holder::core::parse_card_file(
+      std::string(std::istreambuf_iterator<char>(changed), {})
+  );
+  CHECK(parsed.links.empty());
+  REQUIRE(parsed.other_fields.size() == 1);
+  CHECK(parsed.other_fields[0].text == "type: ai\n");
 }
 
 TEST_CASE(
