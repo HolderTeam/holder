@@ -47,15 +47,37 @@ public class SidebarPane : Object {
         var project_factory = new Gtk.SignalListItemFactory();
         project_factory.setup.connect((item) => {
             var list_item = (Gtk.ListItem) item;
+            var row = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
             var label = new Gtk.Label("") { xalign = 0.0f };
             label.add_css_class("title-4");
-            list_item.set_child(label);
+            row.append(label);
+            var note = new Gtk.Label("Only on this device") { xalign = 0.0f };
+            note.add_css_class("caption");
+            note.add_css_class("dim-label");
+            row.append(note);
+            list_item.set_child(row);
         });
         project_factory.bind.connect((item) => {
             var list_item = (Gtk.ListItem) item;
             var project = list_item.get_item() as Project;
-            var label = list_item.get_child() as Gtk.Label;
+            var row = list_item.get_child() as Gtk.Box;
+            var label = row.get_first_child() as Gtk.Label;
             label.set_text(project != null ? project.label : "");
+            // A quiet note, not a warning: keeping a project here only is fine.
+            var note = label.get_next_sibling();
+            note.set_visible(project != null && ((!) project).is_only_here);
+            if (project != null) {
+                var watch = ((!) project).notify["git-remote-url"].connect((changed, _) => {
+                    note.set_visible(((Project) changed).is_only_here);
+                });
+                list_item.set_data<ulong>("server-watch", watch);
+            }
+        });
+        project_factory.unbind.connect((item) => {
+            var list_item = (Gtk.ListItem) item;
+            var project = list_item.get_item() as Project;
+            var watch = list_item.steal_data<ulong>("server-watch");
+            if (project != null && watch != 0) ((!) project).disconnect(watch);
         });
 
         var project_list = new Gtk.ListView(project_selection, project_factory);

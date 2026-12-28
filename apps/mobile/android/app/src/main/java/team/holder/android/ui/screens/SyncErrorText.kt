@@ -132,8 +132,8 @@ fun syncStatusLine(
 }
 
 /** A project's row in the project list: how many cards, when one last changed, and how its
- * sync stands. [edited] holds the first two, null until they're known. [sync] is null for a
- * project kept on this device only, or until its status is read; [syncNeedsYou] when that part
+ * sync stands. [edited] holds the first two, null until they're known. [sync] is null
+ * until its status is read; [syncNeedsYou] when that part
  * is a problem for the person to look at. */
 data class ProjectActivity(val edited: String?, val sync: String?, val syncNeedsYou: Boolean) {
     /** The line as plain text, its parts joined; empty while nothing is known. */
@@ -143,13 +143,15 @@ data class ProjectActivity(val edited: String?, val sync: String?, val syncNeeds
 /** What the project list says under a project's name, in the Sync page's words, short enough
  * for one line on a phone. [cardCount] is null until the project's activity is read, and then
  * nothing is said about its cards: never "No cards yet" for one not yet counted. An offline
- * failure isn't the person's to fix, so it reads as waiting, not as a problem. */
+ * failure isn't the person's to fix, so it reads as waiting, not as a problem. [onlyHere] is a
+ * project no server has a copy of: said quietly, as keeping one here only is fine. */
 fun projectActivity(
     cardCount: Int?,
     lastCardChangeAt: Long?,
     status: GitSyncStatus?,
     nowSeconds: Long,
     zone: ZoneId = ZoneId.systemDefault(),
+    onlyHere: Boolean = false,
 ): ProjectActivity {
     fun ago(at: Long) = timeAgo(at, nowSeconds, zone, short = true)
     val edited = when {
@@ -161,6 +163,7 @@ fun projectActivity(
             lastCardChangeAt?.let { "Edited ${ago(it)}" },
         ).joinToString(" · ")
     }
+    if (onlyHere) return ProjectActivity(edited, "Only on this device", syncNeedsYou = false)
     if (status == null) return ProjectActivity(edited, null, syncNeedsYou = false)
     val last = listOfNotNull(status.lastPushAt, status.lastPullAt).maxOrNull()
     val waiting = status.uncommittedChangesCount + status.unpushedCommitsCount > 0

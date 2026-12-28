@@ -268,6 +268,8 @@ set(HOLDER_CORE_SOURCES
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
   src/home/Home.cpp
+  src/home/ProjectList.cpp
+  src/git/RemoteAddress.cpp
   src/project/ProjectPaths.cpp
   src/project/ProjectManifest.cpp
   src/project/ProjectImport.cpp

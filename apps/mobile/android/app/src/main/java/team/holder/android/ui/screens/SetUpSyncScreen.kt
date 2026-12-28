@@ -381,6 +381,15 @@ private fun SetUpSyncContent(
     }
 }
 
+/** What is and isn't safe once a project is on a server: the server can't read an encrypted one,
+ * and without its key nor can the person who lost their only device. */
+internal fun whatIsSafe(encrypted: Boolean): String = if (encrypted) {
+    "Your cards are locked before they leave this phone, so GitHub can't read them. Without a key, neither can you: " +
+        "if this is the only device with this project, use \"Export recovery key\" in its settings and keep the key somewhere else."
+} else {
+    "This project isn't encrypted, so anyone who can open its repository can read it."
+}
+
 /** The end of a setup: the project syncs, and the way into it. With [others] projects still kept
  * on this phone only, syncing them is the next thing to do, and opening the project waits. */
 @Composable
@@ -392,6 +401,7 @@ private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit
                 if (others == 0 && doneLabel == null) " Well done. Sync setup is complete. Go create cards and explore your ideas." else "",
             modifier = Modifier.padding(top = 8.dp),
         )
+        Text(whatIsSafe(project.privacyMode == "encrypted_git"), modifier = Modifier.padding(top = 8.dp))
         val open = doneLabel ?: "Open \"${project.name}\""
         if (others > 0) {
             Text(

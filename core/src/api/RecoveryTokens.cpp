@@ -5,6 +5,7 @@
 #include "api/CoreErrors.h"
 #include "capi/Context.h"
 #include "git/GitOps.h"
+#include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "message/HolderMessage.h"
 #include "privacy/ProjectPrivacy.h"
@@ -25,28 +26,6 @@
 
 namespace holder::contract {
 namespace {
-
-// A remote as it may travel in a file: an http(s) remote loses any user and password in it, which
-// could be a token. Other remotes, such as git@github.com:..., name only a user.
-std::optional<std::string> remote_for_sharing(const std::optional<std::string>& url) {
-  if (!url) return url;
-  for (const char* scheme : {"https://", "http://"}) {
-    const std::string prefix = scheme;
-    if (url->size() < prefix.size() ||
-        !std::equal(prefix.begin(), prefix.end(), url->begin(), [](char a, char b) {
-          return std::tolower(static_cast<unsigned char>(a)) ==
-                 std::tolower(static_cast<unsigned char>(b));
-        }))
-      continue;
-    const auto host_start = prefix.size();
-    const auto path_start = url->find('/', host_start);
-    const auto at =
-        url->rfind('@', path_start == std::string::npos ? std::string::npos : path_start);
-    if (at == std::string::npos || at < host_start) return url;
-    return url->substr(0, host_start) + url->substr(at + 1);
-  }
-  return url;
-}
 
 holder::model::Project find_project(holder::platform::Db& db, const std::string& id) {
   auto project = holder::project::ProjectRepo(db).get(id);
@@ -239,7 +218,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
           wrap_recovery_key(holder::privacy::export_plain_project_token(
               project_id,
               project.name,
-              *remote_for_sharing(project.git_remote_url),
+              *holder::git::remote_for_sharing(project.git_remote_url),
               project.id_scheme
           ))
       };
@@ -251,7 +230,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
         *project.project_key_id,
         request.pin,
         project.name,
-        remote_for_sharing(project.git_remote_url),
+        holder::git::remote_for_sharing(project.git_remote_url),
         project.id_scheme
     );
     return ProjectRecoveryTokenExportResult{
@@ -289,7 +268,9 @@ RecoveryTokenGlobalImportResult import_recovery_token_global(
     const RecoveryTokenImportRequest& request
 ) {
   return with_recovery_errors([&] {
-    return import_global(context, request);
+    const auto result = import_global(context, request);
+    holder::capi::settle_project_list(context);
+    return result;
   });
 }
 

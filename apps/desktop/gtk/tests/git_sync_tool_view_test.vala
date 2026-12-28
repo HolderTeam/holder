@@ -158,13 +158,13 @@ private void test_git_sync_tool_view_shows_durable_configured_state() {
     var repository = find_widget_with_name(view.widget, "git-configured-repository") as Gtk.Label;
     var remote = find_widget_with_name(view.widget, "git-configured-remote") as Gtk.Label;
     var success_icon = find_widget_with_name(view.widget, "git-configured-success-icon") as Gtk.Image;
-    var summary = find_widget_with_name(view.widget, "git-configured-summary") as Gtk.Label;
+    var summary = find_widget_with_name(view.widget, "git-what-is-safe") as Gtk.Label;
     assert(repository != null);
     assert(remote != null);
     assert(success_icon != null);
     assert(summary != null);
     assert(((!) success_icon).get_icon_name() == "emblem-ok-symbolic");
-    assert(((!) summary).get_text().contains("Check the sync status"));
+    assert(((!) summary).get_text().contains("the server can't read them"));
     assert(((!) repository).get_text() == "github.com/HolderTeam/runbook");
     assert(((!) remote).get_text() == "git@github.com:HolderTeam/runbook.git");
 
@@ -370,6 +370,7 @@ public static int main(string[] args) {
                   test_git_sync_tool_view_setup_success_becomes_persistent_state);
     register_git_sync_view_state_tests();
     register_git_sync_view_setup_tests();
+    register_git_sync_view_keep_safe_tests();
     register_git_sync_view_guided_tests();
     register_git_sync_view_cli_tests();
     register_git_sync_view_service_cli_tests();

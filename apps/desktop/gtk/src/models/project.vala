@@ -19,6 +19,10 @@ public class Project : Object {
     // This device's Home, whatever it is called. A Home, this one or another device's, is never shared.
     public bool is_home { get; set; default = false; }
     public bool can_be_shared { get; set; default = true; }
+    // No server has a copy, so losing this device loses it.
+    public bool is_only_here {
+        get { return (git_remote_url ?? "").strip() == ""; }
+    }
 
     public Project(string project_id,
                    string name,

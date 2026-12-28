@@ -1,3 +1,4 @@
+#include "api/CardAccess.h"
 #include "api/Contract.h"
 #include "capi/Context.h"
 #include "capi/StorageProviders.h"
@@ -5,6 +6,7 @@
 #include "git/GitHubAccount.h"
 #include "git/GitOps.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
+#include "home/ProjectList.h"
 #include "platform/UserWork.h"
 #include "platform/time_zone/TimeZones.h"
 #include "privacy/PlatformKeyring.h"
@@ -277,6 +279,12 @@ std::shared_ptr<holder::resource::StorageProvider> holder::capi::storage_provide
   if (it == holder::contract::storage_registry().end())
     throw std::runtime_error("no storage provider registered for: " + name);
   return it->second;
+}
+
+void holder::capi::settle_project_list(const holder_context& context) {
+  std::optional<holder::git::RealGitOps> own;
+  auto& git = context.git != nullptr ? *context.git : own.emplace();
+  holder::home::settle_project_list(context.db, git, holder::contract::now_epoch_seconds());
 }
 
 void holder::capi::set_git_credentials(

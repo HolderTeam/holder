@@ -9,6 +9,7 @@
 #include "card/CardRepo.h"
 #include "git/GitOps.h"
 #include "home/Home.h"
+#include "home/ProjectList.h"
 #include "identity/Uuid.h"
 #include "platform/Tx.h"
 #include "project/DefaultProject.h"
@@ -221,6 +222,7 @@ Project update(
 
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
+  holder::home::project_is_removed(context.db, project_id);
   holder::platform::Tx transaction(context.db);
   holder::project::ProjectRepo(context.db).remove(project_id);
   holder::project::ProjectSyncRepo(context.db).remove(project_id);
@@ -315,7 +317,9 @@ Project get_project(holder_context& context, std::string project_id) {
 
 Project create_project(holder_context& context, const NewProject& project) {
   return with_contract_errors([&] {
-    return create(context, project);
+    const auto created = create(context, project);
+    holder::capi::settle_project_list(context);
+    return created;
   });
 }
 
@@ -325,7 +329,9 @@ Project update_project(
     const ProjectUpdate& request
 ) {
   return with_contract_errors([&] {
-    return update(context, project_id, request);
+    const auto updated = update(context, project_id, request);
+    holder::capi::settle_project_list(context);
+    return updated;
   });
 }
 

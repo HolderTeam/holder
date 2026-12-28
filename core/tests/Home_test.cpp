@@ -131,6 +131,8 @@ TEST_CASE("A new Home stays Home when it is renamed", "[home]") {
   holder::project::write_project_manifest(device.git, device.get(made.project_id));
   device.git.commit("Update project metadata");
   const auto other = device.make("Home", 1);
+  // This start adds the other project to Home's list; the next has nothing to do.
+  CHECK_FALSE(device.start());
   const auto before = head(made);
   CHECK_FALSE(device.start());
   CHECK(home::is_home(device.get(made.project_id)));

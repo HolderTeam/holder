@@ -675,11 +675,18 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   };
   std::vector<LockedProject> projects;
   std::set<std::string> project_ids;
+  std::vector<std::string> waiting_ids;
   for (const auto& root : request.project_roots) {
     if (!std::filesystem::is_directory(root)) {
       throw std::runtime_error("registered project root is unavailable: " + root.string());
     }
     if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath)) {
+      // Its files don't say what it is yet. Home's list does, and opens it again in this folder
+      // (home/ProjectList.h). One that can't sync mustn't keep every other project closed.
+      if (auto id = holder::project::pending_recovery_id(root); !id.empty()) {
+        waiting_ids.push_back(std::move(id));
+        continue;
+      }
       throw std::runtime_error(
           "project recovery is waiting for a successful pull: " + root.string()
       );
@@ -712,6 +719,8 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     // Count the source after a prospective quarantine, then roll back. Keep
     // the original rows available in the active database and in any backup.
     Tx preview(old_db);
+    for (const auto& id : waiting_ids)
+      holder::project::ProjectRepo(old_db).remove(id);
     compare_identities = Migrations::read_schema_version(old_db) >= 21;
     quarantine_entries = audit_core_ownership(old_db, compare_identities);
     // A committed save may have added records since SQLite last committed. First audit every

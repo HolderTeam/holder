@@ -18,6 +18,11 @@ inline constexpr const char* kProjectReadmePath = ".holder/README.md";
 std::string project_readme();
 // Device-local marker for a recovery waiting on a remote. It is never tracked by Git.
 inline constexpr const char* kPendingRecoveryPath = ".git/holder-recovery-pending";
+// The marker names the project when Home's list has it, so that its folder can be found and the
+// project opened again if the database is lost first. Empty without a marker, or for one that says
+// nothing: a project opened from a file, which nothing else on this device knows about.
+void mark_pending_recovery(const std::filesystem::path& root_path, const std::string& project_id);
+std::string pending_recovery_id(const std::filesystem::path& root_path);
 
 // The bootstrap is deliberately clear text and contains only what is needed to
 // identify and, when necessary, decrypt a project after the local index is lost.

@@ -5,13 +5,19 @@ public class GitSyncApplyFlowResult : Object {
     public string toast_message { get; construct; }
     public GitSyncNowOutcome? sync_outcome { get; construct; }
     public bool remote_saved { get; construct; }
+    // What testing the address found, such as "reachable"; empty when it wasn't tested.
+    public string test_status { get; construct; }
+    // Why the project isn't in sync with the remote; empty when it is.
+    public string problem { get; construct; }
 
     public GitSyncApplyFlowResult(string summary_text,
                                   string toast_message,
                                   bool remote_saved,
-                                  GitSyncNowOutcome? sync_outcome = null) {
+                                  GitSyncNowOutcome? sync_outcome = null,
+                                  string test_status = "",
+                                  string problem = "") {
         Object(summary_text: summary_text, toast_message: toast_message, remote_saved: remote_saved,
-               sync_outcome: sync_outcome);
+               sync_outcome: sync_outcome, test_status: test_status, problem: problem);
     }
 }
 
@@ -167,6 +173,10 @@ public class GitSyncController : Object {
         return yield service.probe_github_ssh();
     }
 
+    public async GitCommandResult run_command(string[] argv) {
+        return yield service.run_command(argv);
+    }
+
     public async GitCommandResult generate_ssh_key(string email, string key_path) {
         return yield service.generate_ssh_key(email, key_path);
     }
@@ -280,7 +290,17 @@ public class GitSyncController : Object {
         if (apply_result.remote_note != "") {
             lines.append("\n" + apply_result.remote_note);
         }
-        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message, apply_result.remote_saved, sync_outcome);
+        var problem = "";
+        if (sync_outcome != null && sync_outcome.error_title != "") {
+            problem = sync_outcome.error_details.strip();
+        } else if (push_result == null) {
+            problem = test_result?.error_message?.strip() ?? "";
+        } else if (push_result.status != "pushed" && push_result.status != "up_to_date") {
+            problem = push_result.error_message.strip() != "" ? push_result.error_message.strip()
+                                                              : "Push status: %s.".printf(push_result.status);
+        }
+        return new GitSyncApplyFlowResult(lines.str.strip(), toast_message, apply_result.remote_saved, sync_outcome,
+                                          test_result?.status ?? "", problem);
     }
 
     public async GitHubCliAutoSyncFlowResult run_github_cli_auto_sync_flow(IHolderApi api,

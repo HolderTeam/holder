@@ -79,6 +79,10 @@ inline std::filesystem::path rebuild_readiness_path(const std::filesystem::path&
 // signer, or the keys Git finds without one.
 void set_git_credentials(const holder_context& context, holder::git::RealGitOps& git);
 
+// Tells Home's list about a project that was added or changed (home/ProjectList.h). Not while a
+// project is locked.
+void settle_project_list(const holder_context& context);
+
 } // namespace holder::capi
 
 struct holder_error {

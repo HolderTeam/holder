@@ -1,6 +1,26 @@
 # Git Sync
 
-Add some very helpful text. Starting with high level what the tool helps the user to achieve, then work down to explaining how to use the actual features. See connections.md for the idea.
+A project marked **Only on this device** in the project list has no other copy. Git Sync keeps one on a server, so you can lose this device without losing your cards. Nobody else is given access: sharing is a separate step.
+
+## Keep a project safe
+
+Choose where its copy goes:
+
+- **GitHub.** Sign in and press **Keep it on GitHub**. Holder makes a private repository and keeps it in sync.
+- **Another Git server**, such as your own. No GitHub account is needed.
+    1. Make an empty, private repository there.
+    2. Press **Copy the key** and add it to your account there. If this device has no key yet, press **Make a key** first.
+    3. Enter the repository's SSH address, such as `git@example.com:alice/notes.git`, and press **Keep it there**.
+
+The first time this device connects to a server, Holder shows you the server's key. Check it against what the server's own page or its owner says before you press **Trust this server**. If a server's key later changes, Holder doesn't connect: ask whoever runs it.
+
+If you already use Git, **More ways to set this up** has the other options.
+
+## What is and isn't safe
+
+An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, press **Save a recovery file…** and keep the file somewhere else.
+
+A project that isn't encrypted can be read by anyone who can open its repository.
 
 ## When GitHub won't let a project sync
 
