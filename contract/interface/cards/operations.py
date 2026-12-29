@@ -4,7 +4,18 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Field, Int32, McpTool, Parameter, ProjectAuthority
+from authoring import (
+    Contract,
+    Editable,
+    Field,
+    Int32,
+    Listed,
+    McpTool,
+    Parameter,
+    ProjectAuthority,
+    Prompted,
+    Taggable,
+)
 from authoring.routes import ResourceOperation
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
@@ -33,6 +44,34 @@ from .references import (
 
 
 def register(contract: Contract) -> None:
+    contract.resource_type(
+        Card, None,
+        doc="A plain card, which a person writes.",
+        traits=(Editable, Listed, Taggable),
+        without={Prompted: "No prompt produced it."},
+    )
+    contract.resource_type(
+        Card, "ai",
+        doc="A prompt and its reply.",
+        traits=(Prompted,),
+        without={
+            Editable: "It records what the model wrote. Copying it to a plain card is how to build on it.",
+            Listed: "It shows in its conversation, so the bot can't fill the main lists.",
+            Taggable: "The tags in a reply are the model's, not the person's.",
+        },
+    )
+    contract.resource_type(
+        Card, "thread",
+        doc="A conversation, whose AI cards are its children.",
+        traits=(),
+        without={
+            Editable: "Only its title is meant to be changed.",
+            Listed: "The Assistant lists conversations.",
+            Taggable: "It has no text of its own.",
+            Prompted: "Each of its cards has its own prompt.",
+        },
+    )
+
     contract.resource(
         Card,
         "read",

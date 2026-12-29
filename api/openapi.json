@@ -23516,6 +23516,18 @@
             "title": "Deleted At",
             "description": "When the card was moved to the trash; null when it is not in the trash."
           },
+          "card_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Type",
+            "description": "What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent\nof a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,\nbut don't offer to edit it."
+          },
           "content": {
             "type": "string",
             "title": "Content",
@@ -23531,7 +23543,7 @@
             },
             "type": "array",
             "title": "Tags",
-            "description": "The card's normalized tags: those Holder keeps with the card, and those written in its content."
+            "description": "The card's normalized tags: those Holder keeps with the card, and those written in its content. Tags written\nin an AI card's or a thread's content don't count, as nobody chose them."
           },
           "tag_occurrences": {
             "items": {
@@ -23539,7 +23551,7 @@
             },
             "type": "array",
             "title": "Tag Occurrences",
-            "description": "Each tag written in the content, in order."
+            "description": "Each tag written in the content that counts as the card's, in order."
           },
           "removable_tags": {
             "items": {
@@ -23548,6 +23560,17 @@
             "type": "array",
             "title": "Removable Tags",
             "description": "The tags remove_card_tag would take off the card: those not written in its content. A tag written in the\ncontent stays until the content is edited."
+          },
+          "prompted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardPrompt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
           }
         },
         "additionalProperties": false,
@@ -23562,11 +23585,13 @@
           "created_at",
           "updated_at",
           "deleted_at",
+          "card_type",
           "content",
           "revision",
           "tags",
           "tag_occurrences",
-          "removable_tags"
+          "removable_tags",
+          "prompted"
         ],
         "title": "Card",
         "description": "A card, with its content and tags."
@@ -24852,6 +24877,18 @@
             "title": "Deleted At",
             "description": "When the card was moved to the trash; null when it is not in the trash."
           },
+          "card_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Type",
+            "description": "What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent\nof a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,\nbut don't offer to edit it."
+          },
           "child_count": {
             "type": "integer",
             "maximum": 2147483647,
@@ -24881,7 +24918,8 @@
           "sort_key",
           "created_at",
           "updated_at",
-          "deleted_at"
+          "deleted_at",
+          "card_type"
         ],
         "title": "CardListItem",
         "description": "A card in a listing."
@@ -25002,6 +25040,18 @@
             ],
             "title": "Deleted At",
             "description": "When the card was moved to the trash; null when it is not in the trash."
+          },
+          "card_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Type",
+            "description": "What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent\nof a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,\nbut don't offer to edit it."
           }
         },
         "additionalProperties": false,
@@ -25015,7 +25065,8 @@
           "sort_key",
           "created_at",
           "updated_at",
-          "deleted_at"
+          "deleted_at",
+          "card_type"
         ],
         "title": "CardMetadata",
         "description": "Everything about a card except its content."
@@ -25154,6 +25205,74 @@
           "data"
         ],
         "title": "CardNeighboursResponse"
+      },
+      "CardPrompt": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "title": "Prompt",
+            "description": "What was asked."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "The service that answered, or null when it isn't known."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "The model that answered, or null when it isn't known."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "How the run ended: answered; length, filtered or other when the service stopped before the reply was\nfinished; declined when the reply is the model's explanation for not answering; or failed. Null while it runs,\nor if Holder stopped before it ended."
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure",
+            "description": "Why a failed run failed, in Holder's words."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prompt",
+          "provider",
+          "model",
+          "outcome",
+          "failure"
+        ],
+        "title": "CardPrompt",
+        "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
       },
       "CardReferenceCandidate": {
         "properties": {

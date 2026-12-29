@@ -1665,6 +1665,19 @@ typedef struct holder_tag_occurrence_list {
   size_t count;
 } holder_tag_occurrence_list;
 
+/* What an AI card was asked, what answered, and how that ended. The answer is the card's content.
+ */
+typedef struct holder_card_prompt {
+  const char* prompt; /* What was asked. */
+  const char* provider; /* The service that answered, or null when it isn't known. May be NULL. */
+  const char* model; /* The model that answered, or null when it isn't known. May be NULL. */
+  const char* outcome; /* How the run ended: answered; length, filtered or other when the service
+                          stopped before the reply was finished; declined when the reply is the
+                          model's explanation for not answering; or failed. Null while it runs, or
+                          if Holder stopped before it ended. May be NULL. */
+  const char* failure; /* Why a failed run failed, in Holder's words. May be NULL. */
+} holder_card_prompt;
+
 /* A card, with its content and tags. */
 typedef struct holder_card {
   const char* card_id; /* The card's ID. */
@@ -1677,15 +1690,23 @@ typedef struct holder_card {
   int64_t updated_at; /* When the card was last changed. */
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
+  const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
+                            its reply, and thread for the parent of a conversation's cards. It is
+                            set when the card is made. A newer Holder may write others: show such a
+                            card, but don't offer to edit it. May be NULL. */
   const char* content; /* The card's body. */
   const char* revision; /* Which saved state of the card this is. Send it as base_revision when
                            changing the title or content. */
   holder_string_list tags; /* The card's normalized tags: those Holder keeps with the card, and
-                              those written in its content. */
-  holder_tag_occurrence_list tag_occurrences; /* Each tag written in the content, in order. */
+                              those written in its content. Tags written in an AI card's or a
+                              thread's content don't count, as nobody chose them. */
+  holder_tag_occurrence_list
+      tag_occurrences; /* Each tag written in the content that counts as the card's, in order. */
   holder_string_list
       removable_tags; /* The tags remove_card_tag would take off the card: those not written in its
                          content. A tag written in the content stays until the content is edited. */
+  const holder_card_prompt* prompted; /* The prompt behind the card's content; null for a card with
+                                         none, such as a plain one. May be NULL. */
 } holder_card;
 
 /* Everything about a card except its content. */
@@ -1700,6 +1721,10 @@ typedef struct holder_card_metadata {
   int64_t updated_at; /* When the card was last changed. */
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
+  const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
+                            its reply, and thread for the parent of a conversation's cards. It is
+                            set when the card is made. A newer Holder may write others: show such a
+                            card, but don't offer to edit it. May be NULL. */
 } holder_card_metadata;
 
 typedef struct holder_card_metadata_list {
@@ -1805,6 +1830,10 @@ typedef struct holder_card_list_item {
   int64_t updated_at; /* When the card was last changed. */
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
+  const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
+                            its reply, and thread for the parent of a conversation's cards. It is
+                            set when the card is made. A newer Holder may write others: show such a
+                            card, but don't offer to edit it. May be NULL. */
   const int32_t*
       child_count; /* The card's live children; present when asked for. NULL when absent. */
   const char* content; /* The card's body; present when asked for. NULL when absent. */

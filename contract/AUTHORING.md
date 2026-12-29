@@ -175,3 +175,23 @@ The resource's collection supplies the create/list path; read/update/delete appe
 Create/update use the resource's derived input records as the body. `body` preserves an existing parameter name (defaults: `request` for create and `update` for update). `returns` overrides a standard result: the resource for read/create/update/delete, or `list[Resource]` for list. `parameters=(Parameter(name, type, default=...), ...)` appends explicit filters or policies, retaining their FastAPI annotations and order. `core_only=True` registers a core operation, using plain scope/identity/input parameters instead of HTTP markers. Storage locations use it for their distinct core list operation.
 
 Names, errors, documentation, transport availability and custom semantics remain explicit. Card's delete declaration names `trash_card` and retains its `children` policy; its update input still accepts parent and sort-order changes. Move, restore, binding, preference and other custom operations remain ordinary declarations with their existing implementations. No resource or trait metadata is added to the IR by this authoring expansion.
+
+## Types of a resource
+
+A resource can have types, each a named set of its traits. Cards have three: plain cards, AI cards and threads. They share the same record, routes and files, so every type has the traits that give a resource its operations (`Versioned`, `Searchable`, `Linkable`, `Trashable`, `Tree`). The others differ by type:
+
+- `Editable`: apps open it in the editor, and the Assistant can propose changes to it.
+- `Listed`: it shows in the main views.
+- `Taggable`: tags written in its text count as its own.
+- `Prompted`: it keeps the prompt that produced it.
+
+```python
+contract.resource_type(
+    Card, "ai",
+    doc="A prompt and its reply.",
+    traits=(Prompted,),
+    without={Editable: "It records what the model wrote.", Listed: "...", Taggable: "..."},
+)
+```
+
+`None` names the ordinary type, which a card's file doesn't mark. A type lists each of these traits that the resource has, either in `traits` or in `without` with the reason, so a new trait has to be decided for every type. These traits tell Holder and its apps what to do with a card. They don't remove operations: the ordinary card update still works on an AI card. Core's table of them is generated as `core/src/card/CardTypes.h`.

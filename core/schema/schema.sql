@@ -1,4 +1,4 @@
--- schema.sql (schema version 22)
+-- schema.sql (schema version 23)
 -- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS cards (
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL,
   deleted_at     INTEGER NULL,
+  card_type      TEXT NULL,              -- as in the card's file; NULL for a plain card
 
   FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
   FOREIGN KEY(parent_card_id) REFERENCES cards(card_id) ON DELETE SET NULL
@@ -560,10 +561,12 @@ CREATE VIRTUAL TABLE IF NOT EXISTS pdf_pages_fts USING fts5(
 -- How many times each card's search text changed: FtsIndexer raises it on every card upsert and
 -- delete, so a reindex can tell a card saved meanwhile. Rows outlive their cards, so a revision
 -- never repeats. search_row is the card's rowid in cards_fts, which can't look one up by card.
+-- body_start is the bytes that row's body has above the card's own: its prompt, if it has one.
 CREATE TABLE IF NOT EXISTS card_text_revisions (
   card_id    TEXT PRIMARY KEY,
   revision   INTEGER NOT NULL,
-  search_row INTEGER -- NULL without a row there.
+  search_row INTEGER, -- NULL without a row there.
+  body_start INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 
 -- ----------------------------
@@ -623,7 +626,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 22 if empty
+-- Initialize schema version to 23 if empty
 INSERT INTO schema_version(version)
-SELECT 22
+SELECT 23
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

@@ -179,18 +179,20 @@ namespace {
 void bump_text_revision(
     holder::platform::Db& db,
     const std::string& card_id,
-    std::optional<sqlite3_int64> row
+    std::optional<sqlite3_int64> row,
+    std::size_t body_start = 0
 ) {
   static constexpr const char* SQL =
-      "INSERT INTO card_text_revisions(card_id, revision, search_row) VALUES(?, 1, ?) "
-      "ON CONFLICT(card_id) DO UPDATE SET revision = revision + 1, "
-      "search_row = excluded.search_row;";
+      "INSERT INTO card_text_revisions(card_id, revision, search_row, body_start) "
+      "VALUES(?, 1, ?, ?) ON CONFLICT(card_id) DO UPDATE SET revision = revision + 1, "
+      "search_row = excluded.search_row, body_start = excluded.body_start;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db.handle(), "prepare card text revision failed");
   }
   bind_text(stmt, 1, card_id);
   if (row) sqlite3_bind_int64(stmt, 2, *row);
+  sqlite3_bind_int64(stmt, 3, static_cast<sqlite3_int64>(body_start));
   const int rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt);
   if (rc != SQLITE_DONE) {
@@ -251,12 +253,17 @@ std::string tags_text(const std::vector<std::string>& tags) {
   return text;
 }
 
+std::string prompt_text(const std::optional<holder::contract::CardPrompt>& prompted) {
+  return prompted ? prompted->prompt + "\n\n" : std::string();
+}
+
 void FtsIndexer::upsert_card(
     const std::string& card_id,
     const std::string& project_id,
     const std::string& title,
     const std::string& body,
-    const std::vector<std::string>& tags
+    const std::vector<std::string>& tags,
+    const std::optional<holder::contract::CardPrompt>& prompted
 ) {
   CardChange change(db_);
   static constexpr const char* SQL_INSERT =
@@ -272,14 +279,15 @@ void FtsIndexer::upsert_card(
   bind_text(ins, 1, card_id);
   bind_text(ins, 2, project_id);
   bind_text(ins, 3, title);
-  bind_text(ins, 4, body);
+  const auto above = prompt_text(prompted);
+  bind_text(ins, 4, above + body);
   bind_text(ins, 5, tags_text(tags));
   const int rc_ins = sqlite3_step(ins);
   sqlite3_finalize(ins);
   if (rc_ins != SQLITE_DONE) {
     throw_sqlite(db_.handle(), "insert cards_fts failed"); // LCOV_EXCL_LINE
   }
-  bump_text_revision(db_, card_id, sqlite3_last_insert_rowid(db_.handle()));
+  bump_text_revision(db_, card_id, sqlite3_last_insert_rowid(db_.handle()), above.size());
   change.release();
 }
 
@@ -657,7 +665,9 @@ ORDER BY selected.score, selected.resource_id, selected.asset_id, selected.page_
 }
 
 std::optional<std::string> FtsIndexer::get_body(const std::string& card_id) const {
-  static constexpr const char* SQL = "SELECT body FROM cards_fts WHERE card_id = ?;";
+  static constexpr const char* SQL =
+      "SELECT body, (SELECT body_start FROM card_text_revisions WHERE card_id = ?1) "
+      "FROM cards_fts WHERE card_id = ?1;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db_.handle(), "prepare get body failed");
@@ -669,6 +679,7 @@ std::optional<std::string> FtsIndexer::get_body(const std::string& card_id) cons
   if (rc == SQLITE_ROW) {
     const auto* text = sqlite3_column_text(stmt, 0);
     out = text ? std::string(reinterpret_cast<const char*>(text)) : std::string();
+    out->erase(0, static_cast<std::size_t>(sqlite3_column_int64(stmt, 1)));
   } else if (rc != SQLITE_DONE) {
     sqlite3_finalize(stmt); // LCOV_EXCL_LINE
     throw_sqlite(db_.handle(), "get body failed"); // LCOV_EXCL_LINE
