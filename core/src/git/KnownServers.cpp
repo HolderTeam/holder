@@ -1,0 +1,171 @@
+#include "git/KnownServers.h"
+
+#include "git/GitErrors.h"
+#include "message/SshPublicKey.h"
+#include "platform/Fs.h"
+
+#include <git2.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <span>
+#include <sstream>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+namespace holder::git {
+namespace {
+
+namespace fs = std::filesystem;
+
+std::string lowered(std::string text) {
+  std::ranges::transform(text, text.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return text;
+}
+
+std::string name_in_file(const ServerKey& server) {
+  const auto host = lowered(server.host);
+  return server.port == 22 ? host : "[" + host + "]:" + std::to_string(server.port);
+}
+
+std::vector<unsigned char> decoded(const std::string& base64) {
+  std::vector<unsigned char> out(base64.size());
+  const int size = EVP_DecodeBlock(
+      out.data(),
+      reinterpret_cast<const unsigned char*>(base64.data()),
+      static_cast<int>(base64.size())
+  );
+  if (size < 0) return {};
+  const auto padding = std::ranges::count(base64, '=');
+  out.resize(static_cast<std::size_t>(std::max<std::ptrdiff_t>(0, size - padding)));
+  return out;
+}
+
+// ssh can keep names as |1|salt|hash, so that the file doesn't list where someone connects.
+bool is_hash_of(const std::string& hashed, const std::string& name) {
+  const auto middle = hashed.find('|', 3);
+  if (middle == std::string::npos) return false;
+  const auto salt = decoded(hashed.substr(3, middle - 3));
+  const auto expected = decoded(hashed.substr(middle + 1));
+  std::array<unsigned char, EVP_MAX_MD_SIZE> hash{};
+  unsigned int size = 0;
+  if (salt.empty() || HMAC(
+                          EVP_sha1(),
+                          salt.data(),
+                          static_cast<int>(salt.size()),
+                          reinterpret_cast<const unsigned char*>(name.data()),
+                          name.size(),
+                          hash.data(),
+                          &size
+                      ) == nullptr)
+    return false;
+  return std::ranges::equal(expected, std::span(hash.data(), size));
+}
+
+struct Line {
+  std::string names;
+  std::string key;
+
+  bool names_server(const std::string& name) const {
+    std::istringstream each(names);
+    for (std::string one; std::getline(each, one, ',');)
+      if (one.starts_with("|1|") ? is_hash_of(one, name) : lowered(one) == name) return true;
+    return false;
+  }
+};
+
+// Nothing for a comment, or a line with a marker such as @revoked, which libgit2 doesn't use.
+std::optional<Line> parse(const std::string& text) {
+  std::istringstream words(text);
+  std::string names;
+  std::string type;
+  std::string key;
+  if (!(words >> names >> type >> key) || names.starts_with('#') || names.starts_with('@'))
+    return std::nullopt;
+  return Line{names, type + " " + key};
+}
+
+std::vector<std::string> lines_of(const fs::path& file) {
+  std::error_code ec;
+  if (!fs::exists(file, ec)) return {};
+  std::istringstream text(holder::core::RealFs().read_file(file));
+  std::vector<std::string> out;
+  for (std::string line; std::getline(text, line);)
+    out.push_back(std::move(line));
+  return out;
+}
+
+bool is_host(const std::string& host) {
+  return !host.empty() && std::ranges::all_of(host, [](unsigned char c) {
+    return std::isalnum(c) != 0 ||
+           std::string_view(".-_:%").find(static_cast<char>(c)) != std::string_view::npos;
+  });
+}
+
+} // namespace
+
+fs::path known_servers_file() {
+  git_buf home = GIT_BUF_INIT;
+  const int rc = git_libgit2_opts(GIT_OPT_GET_HOMEDIR, &home);
+  const std::string folder = rc == 0 && home.ptr != nullptr ? home.ptr : "";
+  git_buf_dispose(&home);
+  if (rc != 0) throw git_err("finding Git's home folder failed", rc);
+    // It can be a list, of which SSH uses the first.
+#ifdef _WIN32
+  constexpr char separator = ';';
+#else
+  constexpr char separator = ':';
+#endif
+  const auto first = folder.substr(0, folder.find(separator));
+  return fs::path(std::u8string(first.begin(), first.end())) / ".ssh" / "known_hosts";
+}
+
+bool known_by_another_key(const fs::path& file, const ServerKey& server) {
+  const auto name = name_in_file(server);
+  bool another = false;
+  for (const auto& text : lines_of(file)) {
+    const auto line = parse(text);
+    if (!line || !line->names_server(name)) continue;
+    if (line->key == server.key) return false;
+    another = true;
+  }
+  return another;
+}
+
+void trust_server(const fs::path& file, const ServerKey& server) {
+  const auto space = server.key.find(' ');
+  if (!is_host(server.host)) throw std::invalid_argument("not a server's name");
+  if (server.port < 1 || server.port > 65535) throw std::invalid_argument("not a port");
+  if (space == std::string::npos || !holder::message::is_complete_ssh_key(
+                                        std::string_view(server.key).substr(0, space),
+                                        std::string_view(server.key).substr(space + 1)
+                                    ))
+    throw std::invalid_argument("not a server's key");
+
+  const auto name = name_in_file(server);
+  std::string kept;
+  for (const auto& text : lines_of(file)) {
+    const auto line = parse(text);
+    if (line && line->names_server(name)) {
+      // Its other names keep their key.
+      std::string others;
+      std::istringstream each(line->names);
+      for (std::string one; std::getline(each, one, ',');)
+        if (!(one.starts_with("|1|") ? is_hash_of(one, name) : lowered(one) == name))
+          others += (others.empty() ? "" : ",") + one;
+      if (!others.empty()) kept += others + " " + line->key + "\n";
+      continue;
+    }
+    kept += text + "\n";
+  }
+  fs::create_directories(file.parent_path());
+  holder::core::RealFs().write_file(file, kept + name + " " + server.key + "\n");
+}
+
+} // namespace holder::git

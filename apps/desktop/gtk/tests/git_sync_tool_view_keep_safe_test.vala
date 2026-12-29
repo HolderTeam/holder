@@ -125,8 +125,8 @@ private void ks_test_the_key_is_shown_or_made() {
 
 private void ks_test_a_new_server_is_trusted_only_when_asked() {
     var h = ks_harness();
-    h.api.test_project_git_remote_status = "unknown_error";
-    h.api.test_project_git_remote_error = "invalid or unknown remote ssh hostkey";
+    h.api.test_project_git_remote_status = "unknown_server";
+    h.api.test_project_git_remote_error = "nobody has said to trust its key yet";
     h.fake().scan = "# git.example.com:2222 SSH-2.0\n[git.example.com]:2222 ssh-rsa AAAAB3Nz\n[git.example.com]:2222 " + KS_KEY;
     ks_try(h, KS_ADDRESS);
     ks_expect(h, KS_FINGERPRINT);
@@ -152,8 +152,8 @@ private void ks_test_a_new_server_is_trusted_only_when_asked() {
 
 private void ks_test_a_changed_server_is_never_offered() {
     var h = ks_harness();
-    h.api.test_project_git_remote_status = "unknown_error";
-    h.api.test_project_git_remote_error = "invalid or unknown remote ssh hostkey";
+    h.api.test_project_git_remote_status = "unknown_server";
+    h.api.test_project_git_remote_error = "nobody has said to trust its key yet";
     h.fake().known = true;
     h.fake().scan = "[git.example.com]:2222 " + KS_KEY;
     ks_try(h, KS_ADDRESS);
@@ -161,8 +161,8 @@ private void ks_test_a_changed_server_is_never_offered() {
     assert(!h.view.keep_safe.trust_btn.get_visible());
 
     var silent = ks_harness();
-    silent.api.test_project_git_remote_status = "unknown_error";
-    silent.api.test_project_git_remote_error = "invalid or unknown remote ssh hostkey";
+    silent.api.test_project_git_remote_status = "unknown_server";
+    silent.api.test_project_git_remote_error = "nobody has said to trust its key yet";
     ks_try(silent, KS_ADDRESS);
     ks_expect(silent, "couldn't read the server's key");
     assert(!silent.view.keep_safe.trust_btn.get_visible());

@@ -58,7 +58,7 @@ enum class SyncResultStatus(val value: String) {
     FAILED("failed"),
 }
 
-/** What testing the remote found; remote_unset when there was none to test. */
+/** What testing the remote found; remote_unset when there was none to test. unknown_server when this device has no key for the SSH server, and server_changed when the server has a different key from the one it knows. */
 enum class RemoteTestResultStatus(val value: String) {
     REACHABLE("reachable"),
     AUTH_FAILED("auth_failed"),
@@ -67,6 +67,8 @@ enum class RemoteTestResultStatus(val value: String) {
     INVALID_REMOTE_URL("invalid_remote_url"),
     REMOTE_UNSET("remote_unset"),
     UNKNOWN_ERROR("unknown_error"),
+    UNKNOWN_SERVER("unknown_server"),
+    SERVER_CHANGED("server_changed"),
 }
 
 /** What the link points at. */
@@ -314,11 +316,23 @@ data class ClearedGitLocks(
     val removed: List<String>,
 )
 
+/** The SSH key a Git server says it is by. */
+data class GitServerKey(
+    /** The server's name or address. */
+    val host: String,
+    /** The port it was reached on. */
+    val port: Int,
+    /** The key, as OpenSSH writes one: its type and base64. */
+    val key: String,
+    /** The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it. */
+    val fingerprint: String,
+)
+
 /** Whether a Git remote can be reached with this device's credentials. */
 data class RemoteTestResult(
     /** The project. */
     val projectId: String,
-    /** What testing the remote found; remote_unset when there was none to test. */
+    /** What testing the remote found; remote_unset when there was none to test. unknown_server when this device has no key for the SSH server, and server_changed when the server has a different key from the one it knows. */
     val status: RemoteTestResultStatus,
     /** The remote tested; null when there was none. */
     val remoteUrl: String? = null,
@@ -326,6 +340,8 @@ data class RemoteTestResult(
     val remoteHasHead: Boolean,
     /** Why the remote could not be reached; null when it could. */
     val errorMessage: String? = null,
+    /** The key the server showed, for the person to check, with unknown_server and server_changed; null otherwise. */
+    val server: GitServerKey? = null,
 )
 
 /** Title and body to keep on the original card. */

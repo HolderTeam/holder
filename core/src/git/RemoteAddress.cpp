@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <iterator>
 #include <string_view>
 
@@ -101,6 +102,35 @@ bool same_repository(const std::string& a, const std::string& b) {
   if (one.on_web() != other.on_web() && !one.scheme.empty() && !other.scheme.empty())
     return one.host == other.host && one.path == other.path;
   return one == other;
+}
+
+std::optional<std::pair<std::string, int>> ssh_server(const std::string& url) {
+  auto address = parse(url);
+  if (address.scheme != "ssh" && address.scheme != "git+ssh" && address.scheme != "ssh+git")
+    return std::nullopt;
+  if (address.port.empty()) address.port = "22";
+  if (address.host.starts_with('[') && address.host.ends_with(']'))
+    address.host = address.host.substr(1, address.host.size() - 2);
+  int port = 0;
+  const auto* end = address.port.data() + address.port.size();
+  const auto [read, error] = std::from_chars(address.port.data(), end, port);
+  if (address.host.empty() || error != std::errc() || read != end || port < 1 || port > 65535)
+    return std::nullopt;
+  return std::pair{address.host, port};
+}
+
+std::string with_known_name(const std::string& url) {
+  if (!ssh_server(url)) return url;
+  const auto scheme = url.find("://");
+  auto start = scheme == std::string::npos ? 0 : scheme + 3;
+  const auto end = url.find(scheme == std::string::npos ? ':' : '/', start);
+  if (const auto at = url.rfind('@', end); at != std::string::npos && at >= start) start = at + 1;
+  // After it comes the name of a network interface, where capitals matter.
+  const auto stop = std::min(end, url.find('%', start));
+  auto out = url;
+  for (auto i = start; i < stop; ++i)
+    out[i] = lower(out[i]);
+  return out;
 }
 
 } // namespace holder::git

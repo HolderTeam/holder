@@ -192,6 +192,22 @@ fun GitSyncScreen(
         }
     }
 
+    // The server a check found, waiting for the person to say whether to trust it.
+    var untrusted by remember(project.projectId) { mutableStateOf<UntrustedServer?>(null) }
+    untrusted?.let { server ->
+        TrustServerDialog(
+            server,
+            onTrust = {
+                untrusted = null
+                runAction("Sync", syncs = true) {
+                    HolderNative.trustGitServer(server.key)
+                    syncNow()
+                }
+            },
+            onDismiss = { untrusted = null },
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -264,6 +280,21 @@ fun GitSyncScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
                         )
+                    }
+
+                    if (lastErrorKind?.isAboutServer == true) {
+                        Button(
+                            enabled = !isBusy,
+                            modifier = Modifier.padding(top = 8.dp),
+                            onClick = {
+                                runAction("Check", syncs = true) {
+                                    val result = HolderNative.testGitRemote(project.projectId)
+                                    untrusted = untrustedServer(result)
+                                    // Trusted since, or no longer the problem: a sync says what is.
+                                    if (untrusted == null) syncNow() else Output.needsYou(statusText(result.status), result.errorMessage)
+                                }
+                            },
+                        ) { Text(if (busyLabel == "Check") "Checking…" else "Check the server") }
                     }
 
                     // GitHub refused: a sign-in is all it takes, unless this account isn't let in.
