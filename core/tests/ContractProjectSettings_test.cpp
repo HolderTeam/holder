@@ -2,6 +2,7 @@
 // messages are never encrypted, so everybody who can read the repository can read them.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -12,12 +13,15 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "history/FirstPush.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ManifestBody.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSettings.h"
+#include "sync/ProjectSyncOperation.h"
 
+#include <git2.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -109,6 +113,77 @@ bool any_says(const std::vector<std::string>& messages, const std::string& text)
   });
 }
 
+// Everything that names a card, file or storage location in a commit message. Returns their IDs.
+std::vector<std::string> do_everything(Host& host) {
+  auto& context = host.context;
+  const auto& project = host.project_id;
+  const auto crumble = host.add("Rhubarb crumble");
+  const auto pie = host.add("Rhubarb pie");
+  const auto child = host.add("Rhubarb custard", pie);
+  host.rename(crumble, "Rhubarb fool");
+
+  contract::CardMove into{contract::CardMoveIntent::Into, crumble, {}};
+  contract::move_card(context, project, pie, into);
+  contract::add_card_tag(context, project, crumble, "pudding");
+  contract::remove_card_tag(context, project, crumble, "pudding");
+  contract::NewLink link;
+  link.target_type = contract::NewLinkTargetType::Card;
+  link.target_id = child;
+  contract::add_card_link(context, project, crumble, link);
+  contract::remove_card_link(
+      context,
+      project,
+      crumble,
+      contract::RemoveCardLinkTargetType::Card,
+      child,
+      "ref",
+      std::nullopt
+  );
+  contract::NewMilestone milestone;
+  milestone.description = "Rhubarb season";
+  const auto season = contract::add_card_milestone(context, project, crumble, milestone);
+  contract::MilestoneUpdate later;
+  later.dates = {{"due", "2027-04-01", std::nullopt}};
+  contract::update_card_milestone(context, project, crumble, season.milestone_id, later);
+  contract::remove_card_milestone(context, project, crumble, season.milestone_id);
+
+  CHECK(contract::get_card(context, project, crumble).title == "Rhubarb fool");
+  host.rename(crumble, "Rhubarb jam");
+  contract::CardVersionToKeep kept;
+  kept.replaced_revision = contract::get_card(context, project, crumble).revision;
+  kept.title = "Rhubarb gin";
+  kept.content = "Both";
+  const auto copy = contract::keep_both_card_versions(context, project, crumble, kept).copy_card;
+  holder::card::CardStore store(context.db, &context.fts, nullptr, &host.git);
+  store.save_conflict_resolution(project, crumble, "Rhubarb cordial", "Settled", 10);
+  if (copy) store.separate_conflict_copy(project, copy->card_id, "Rhubarb wine", 11);
+
+  contract::NewStorageLocation place;
+  place.project_id = project;
+  place.name = "Rhubarb drive";
+  place.provider = contract::NewStorageLocationProvider::LocalDirectory;
+  const auto location = contract::create_storage_location(context, place).location_id;
+  contract::StorageLocationUpdate renamed_place;
+  renamed_place.name = "Rhubarb backup drive";
+  contract::update_storage_location(context, location, renamed_place);
+  const auto source = host.dir / "Rhubarb recipe.txt";
+  std::ofstream(source) << "Stew it.";
+  const auto file =
+      contract::import_asset_file(context, {project, crumble, location, source.string()});
+  contract::ResourceUpdate relabel;
+  relabel.label = "Rhubarb recipe, 1950";
+  contract::update_resource(context, project, file.resource_id, relabel);
+  contract::delete_resource(context, project, file.resource_id);
+  const auto spare = contract::create_storage_location(context, place).location_id;
+  contract::delete_storage_location(context, spare);
+
+  contract::trash_card(context, project, child, contract::TrashCardChildren::Promote);
+  contract::restore_card(context, project, child);
+  contract::trash_card(context, project, crumble, contract::TrashCardChildren::TrashSubtree);
+  contract::empty_trash(context, project, contract::EmptyTrashType::All);
+  return {crumble, pie, child, location, spare, file.resource_id};
+}
+
 } // namespace
 
 TEST_CASE(
@@ -148,72 +223,7 @@ TEST_CASE(
     "[contract][projects][project-settings]"
 ) {
   Host host;
-  auto& context = host.context;
-  const auto& project = host.project_id;
-  const auto crumble = host.add("Rhubarb crumble");
-  const auto pie = host.add("Rhubarb pie");
-  const auto child = host.add("Rhubarb custard", pie);
-  host.rename(crumble, "Rhubarb fool");
-
-  contract::CardMove into{contract::CardMoveIntent::Into, crumble, {}};
-  contract::move_card(context, project, pie, into);
-  contract::add_card_tag(context, project, crumble, "pudding");
-  contract::remove_card_tag(context, project, crumble, "pudding");
-  contract::NewLink link;
-  link.target_type = contract::NewLinkTargetType::Card;
-  link.target_id = child;
-  contract::add_card_link(context, project, crumble, link);
-  contract::remove_card_link(
-      context,
-      project,
-      crumble,
-      contract::RemoveCardLinkTargetType::Card,
-      child,
-      "ref",
-      std::nullopt
-  );
-  contract::NewMilestone milestone;
-  milestone.description = "Rhubarb season";
-  const auto season = contract::add_card_milestone(context, project, crumble, milestone);
-  contract::MilestoneUpdate later;
-  later.dates = {{"due", "2027-04-01", std::nullopt}};
-  contract::update_card_milestone(context, project, crumble, season.milestone_id, later);
-  contract::remove_card_milestone(context, project, crumble, season.milestone_id);
-
-  const auto before = contract::get_card(context, project, crumble);
-  host.rename(crumble, "Rhubarb jam");
-  contract::CardVersionToKeep kept;
-  kept.replaced_revision = contract::get_card(context, project, crumble).revision;
-  kept.title = "Rhubarb gin";
-  kept.content = "Both";
-  const auto copy = contract::keep_both_card_versions(context, project, crumble, kept).copy_card;
-  holder::card::CardStore store(context.db, &context.fts, nullptr, &host.git);
-  store.save_conflict_resolution(project, crumble, "Rhubarb cordial", "Settled", 10);
-  if (copy) store.separate_conflict_copy(project, copy->card_id, "Rhubarb wine", 11);
-
-  contract::NewStorageLocation place;
-  place.project_id = project;
-  place.name = "Rhubarb drive";
-  place.provider = contract::NewStorageLocationProvider::LocalDirectory;
-  const auto location = contract::create_storage_location(context, place).location_id;
-  contract::StorageLocationUpdate renamed_place;
-  renamed_place.name = "Rhubarb backup drive";
-  contract::update_storage_location(context, location, renamed_place);
-  const auto source = host.dir / "Rhubarb recipe.txt";
-  std::ofstream(source) << "Stew it.";
-  const auto file =
-      contract::import_asset_file(context, {project, crumble, location, source.string()});
-  contract::ResourceUpdate relabel;
-  relabel.label = "Rhubarb recipe, 1950";
-  contract::update_resource(context, project, file.resource_id, relabel);
-  contract::delete_resource(context, project, file.resource_id);
-  const auto spare = contract::create_storage_location(context, place).location_id;
-  contract::delete_storage_location(context, spare);
-
-  contract::trash_card(context, project, child, contract::TrashCardChildren::Promote);
-  contract::restore_card(context, project, child);
-  contract::trash_card(context, project, crumble, contract::TrashCardChildren::TrashSubtree);
-  contract::empty_trash(context, project, contract::EmptyTrashType::All);
+  const auto ids = do_everything(host);
 
   const auto written = host.git_messages();
   for (const auto& message : written) {
@@ -246,7 +256,7 @@ TEST_CASE(
   // Holder itself still says what each was called, also of what is gone.
   const auto shown = host.shown_messages();
   CHECK(shown.size() == written.size());
-  for (const auto& id : {crumble, pie, child, location, spare, file.resource_id}) {
+  for (const auto& id : ids) {
     CAPTURE(id);
     CHECK_FALSE(any_says(shown, id));
   }
@@ -256,7 +266,6 @@ TEST_CASE(
   CHECK(contains(shown, "Attach Rhubarb recipe.txt"));
   CHECK(contains(shown, "Remove resource Rhubarb recipe, 1950"));
   CHECK(any_says(shown, "Permanently delete card Rhubarb"));
-  CHECK(before.title == "Rhubarb fool");
 }
 
 TEST_CASE(
@@ -360,4 +369,178 @@ TEST_CASE(
       contract::Conflict
   );
   CHECK(host.git_messages().size() == commits);
+}
+
+namespace {
+
+// An empty repository on a server.
+std::string new_server(const Host& host, const std::string& name) {
+  const auto path = host.dir / name;
+  git_repository* repo = nullptr;
+  REQUIRE(git_repository_init(&repo, path.string().c_str(), 1) == 0);
+  git_repository_free(repo);
+  return path.string();
+}
+
+void use_server(Host& host, const std::optional<std::string>& address) {
+  contract::ProjectUpdate update;
+  update.git_remote_url = address;
+  contract::update_project(host.context, host.project_id, update);
+}
+
+void sync(Host& host) {
+  const auto result = holder::sync::run_project_sync(
+      host.db,
+      &host.fts,
+      host.git,
+      host.project_id,
+      {.pull = true, .push = true, .branch = "", .now = 100}
+  );
+  INFO(result.pull.error_message.value_or("") + result.push.error_message.value_or(""));
+  REQUIRE(result.succeeded());
+}
+
+std::vector<holder::git::GitHistoryCommit> commits(const std::string& root) {
+  holder::git::GitRepo repo;
+  repo.open_existing(root);
+  return repo.history_all(200, std::nullopt).commits;
+}
+
+// A project from before names stayed out of Git's history: every message has them.
+void as_older_holder_left_it(Host& host) {
+  host.titles_in_history(true);
+  do_everything(host);
+  host.titles_in_history(false);
+}
+
+} // namespace
+
+TEST_CASE("The first push takes names out of older commits", "[projects][first-push]") {
+  Host host;
+  as_older_holder_left_it(host);
+  const auto root = host.project().root_path;
+  REQUIRE(any_says(host.git_messages(), kSecret));
+  const auto shown = host.shown_messages();
+  const auto before = commits(root);
+
+  use_server(host, new_server(host, "server.git"));
+  sync(host);
+  for (const auto& message : host.git_messages()) {
+    CAPTURE(message);
+    CHECK(message.find(kSecret) == std::string::npos);
+    CHECK(message.find("(unknown)") == std::string::npos);
+  }
+  // Setting the server was a commit of its own.
+  auto after = commits(root);
+  REQUIRE(after.size() == before.size() + 1);
+  after.erase(after.begin());
+  for (std::size_t i = 0; i < before.size(); ++i) {
+    CAPTURE(before[i].message, after[i].message);
+    CHECK(after[i].author_name == before[i].author_name);
+    CHECK(after[i].author_email == before[i].author_email);
+    CHECK(after[i].authored_at == before[i].authored_at);
+    CHECK(after[i].committed_at == before[i].committed_at);
+    CHECK(after[i].changed_paths == before[i].changed_paths);
+    CHECK(after[i].parent_oids.size() == before[i].parent_oids.size());
+  }
+  // Holder shows what it did before.
+  auto shown_now = host.shown_messages();
+  shown_now.erase(shown_now.begin());
+  CHECK(shown_now == shown);
+
+  // Only once: the next sync leaves the commits alone.
+  const auto head = commits(root).front().oid;
+  sync(host);
+  CHECK(commits(root).front().oid == head);
+  CHECK(holder::history::may_be_shared(root));
+}
+
+TEST_CASE("Commits another copy may have are never reworded", "[projects][first-push]") {
+  Host host;
+  as_older_holder_left_it(host);
+  const auto root = fs::path(host.project().root_path);
+  // As an older Holder pushed it, names and all.
+  host.titles_in_history(true);
+  use_server(host, new_server(host, "first.git"));
+  sync(host);
+  sync(host);
+  host.titles_in_history(false);
+  const auto old = commits(root.string()).size();
+  const auto oldest = commits(root.string())[old - 5].oid;
+
+  // An older Holder left no note.
+  fs::remove(root / ".git" / "holder-shared");
+  SECTION("while it has its server") {}
+  SECTION("after moving to a new, empty one") {
+    use_server(host, new_server(host, "second.git"));
+    sync(host);
+  }
+  SECTION("after an older Holder removed its server") {
+    host.git.open_or_init(root);
+    host.git.remove_remote("origin");
+    fs::remove(root / ".git" / "holder-shared");
+    use_server(host, new_server(host, "second.git"));
+    sync(host);
+  }
+  CHECK(holder::history::reword_before_first_push(host.project()) == 0);
+  const auto now = commits(root.string());
+  CHECK(now[now.size() - 5].oid == oldest);
+  CHECK(any_says(host.git_messages(), kSecret));
+}
+
+TEST_CASE("Names stay where people chose them or the files have them", "[projects][first-push]") {
+  Host host(GENERATE(true, false));
+  if (host.project().privacy_mode == "encrypted_git") host.titles_in_history(true);
+  host.add("Rhubarb crumble");
+  CHECK(holder::history::reword_before_first_push(host.project()) == 0);
+  CHECK(any_says(host.git_messages(), kSecret));
+}
+
+TEST_CASE("Older wordings lose their names too", "[projects][first-push]") {
+  Host host;
+  const auto project = host.project();
+  const auto card = host.add("Rhubarb crumble");
+  const auto commit = [&](const std::string& message) {
+    auto operation = host.git.lock_operation(project.root_path);
+    host.git.open_for_writing(project.root_path);
+    host.git.commit(message);
+  };
+  const auto unchanged = host.git_messages();
+  commit("Record device Rhubarb's phone");
+  commit("Remove device record Rhubarb's phone");
+  commit("Merge project Rhubarb changed on two devices");
+  commit("Merge project files changed on two devices");
+  commit("Keep Rhubarb edited on another device out of Trash");
+  commit("Merge changes to 3 cards made on two devices");
+  commit("Update card Rhubarb and 3 more"); // Nothing says which card it was.
+  commit("Tidy up by hand");
+  CHECK(holder::history::reword_before_first_push(project) == 5);
+  auto now = host.git_messages();
+  const std::vector<std::string> newest(now.begin(), now.begin() + 8);
+  CHECK(
+      newest ==
+      std::vector<std::string>{
+          "Tidy up by hand",
+          "Update card (unknown) and 3 more",
+          "Merge changes to 3 cards made on two devices",
+          "Keep 1 card edited on another device out of Trash",
+          "Merge project files changed on two devices",
+          "Merge project settings changed on two devices",
+          "Remove a device record",
+          "Record a device"
+      }
+  );
+  CHECK(std::vector<std::string>(now.begin() + 8, now.end()) == unchanged);
+  CHECK(holder::history::reword_before_first_push(project) == 0);
+}
+
+TEST_CASE("Two copies of a project reword alike", "[projects][first-push]") {
+  Host host;
+  as_older_holder_left_it(host);
+  auto copy = host.project();
+  copy.root_path = (host.dir / "copy").string();
+  fs::copy(host.project().root_path, copy.root_path, fs::copy_options::recursive);
+  CHECK(holder::history::reword_before_first_push(host.project()) > 10);
+  CHECK(holder::history::reword_before_first_push(copy) > 10);
+  CHECK(commits(copy.root_path).front().oid == commits(host.project().root_path).front().oid);
 }

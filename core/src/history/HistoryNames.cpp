@@ -17,6 +17,8 @@ namespace {
 
 constexpr std::size_t kUuidLength = 36;
 
+} // namespace
+
 std::optional<std::string> name_at(
     holder::git::GitRepo& repo,
     const holder::model::Project& project,
@@ -46,8 +48,6 @@ std::optional<std::string> name_at(
   }
   return std::nullopt;
 }
-
-} // namespace
 
 std::string message_with_names(
     holder::git::GitRepo& repo,
