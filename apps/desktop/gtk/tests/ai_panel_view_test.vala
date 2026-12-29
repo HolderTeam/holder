@@ -1655,6 +1655,15 @@ private void test_review_preserves_code_and_manual_fences() {
     } catch (Error e) {
         assert_not_reached();
     }
+    card.content = "Example\n```vala\nint i;\n```";
+    var example = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
+    var edited = "Example\n```vala\nint j;\n```\n\n~~~python\nprint(1)\n~~~";
+    assert(example.read_reply("```markdown\n" + edited + "\n```"));
+    assert(example.cards[0].content == edited);
+    var incomplete = "```markdown\nExample\n```vala\nint j;\n```";
+    var partial = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
+    assert(partial.read_reply(incomplete) && partial.cards[0].content == incomplete);
+
     card.content = "```markdown\nOld example\n```";
     var code = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card));
     assert(code.read_reply(sample) && code.cards[0].content == sample);
