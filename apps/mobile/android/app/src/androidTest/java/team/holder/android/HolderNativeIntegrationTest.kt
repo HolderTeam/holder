@@ -1039,6 +1039,38 @@ class HolderNativeIntegrationTest {
         assertTrue(HolderNative.encryptionCheck(project.projectId).ok)
     }
 
+    /** #994: the folder a deleted project leaves behind stopped Holder from opening. */
+    @Test
+    fun deletedProject_staysDeletedAfterAnAppUpdateOrALostDatabase() {
+        initialize()
+        val kept = HolderNative.createProject("Kept")
+        val card = HolderNative.createCard(kept.projectId, "Kept card", "Still here.")
+        val before = dataDir.resolve("projects").listFiles().orEmpty().toSet()
+        val deleted = HolderNative.createProject("Deleted")
+        val folder = (dataDir.resolve("projects").listFiles().orEmpty().toSet() - before).single()
+        HolderNative.deleteProject(deleted.projectId)
+        assertTrue(folder.isDirectory)
+        val expected = HolderNative.listProjects().map { it.projectId }.toSet()
+
+        fun reopenAfter(change: () -> Unit) {
+            HolderNative.close()
+            change()
+            initialize()
+            assertEquals(expected, HolderNative.listProjects().map { it.projectId }.toSet())
+            assertEquals("Still here.", HolderNative.getCardContent(kept.projectId, card.cardId))
+            assertTrue(folder.isDirectory)
+        }
+        reopenAfter {
+            android.database.sqlite.SQLiteDatabase.openDatabase(
+                dataDir.resolve("server/holder.db").path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+            ).use { it.execSQL("UPDATE schema_version SET version = version - 1") }
+        }
+        reopenAfter {
+            dataDir.resolve("server").listFiles { f -> f.name.startsWith("holder.db") }?.forEach { it.delete() }
+        }
+    }
+
     @Test
     fun deletingMissingCard_returnsNativeErrorThroughKotlinBoundary() {
         initialize()
