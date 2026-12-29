@@ -156,6 +156,42 @@ void require_writable_home(const Project& home) {
   if (waits_for_first_pull(home)) throw std::runtime_error("Home hasn't pulled yet");
 }
 
+std::optional<json> read_record(const Project& home, const std::string& path) {
+  if (!encrypted(home)) throw std::invalid_argument("Home has to be encrypted");
+  holder::core::require_no_link_below(home.root_path, path);
+  const auto file = fs::path(home.root_path) / path;
+  if (!fs::exists(file)) return std::nullopt;
+  const auto raw = read(file);
+  auto body = raw ? decode(home, *raw) : std::nullopt;
+  if (!body)
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
+        "Home record can't be read"
+    );
+  return body;
+}
+
+void write_record(
+    holder::git::GitOps& git,
+    const Project& home,
+    const std::string& path,
+    json body
+) {
+  if (!body.is_object()) throw std::invalid_argument("a record in Home is an object");
+  auto operation = git.lock_operation(home.root_path);
+  require_writable_home(home);
+  if (!body.contains("version")) body["version"] = 1;
+  holder::core::require_no_link_below(home.root_path, path);
+  if (const auto raw = read(fs::path(home.root_path) / path); raw && decode(home, *raw) == body)
+    return;
+  const auto bytes = encode(home, body);
+  git.open_for_writing(home.root_path);
+  git.write_file(path, bytes);
+  git.stage_path(path);
+  holder::privacy::assert_encryption_index_paths_safe(home.root_path, {path});
+  git.commit("Update Home");
+}
+
 } // namespace
 
 bool is_home_path(const std::string& relative_path) {
@@ -259,19 +295,7 @@ std::optional<json> get_home_record(
     const std::string& kind,
     const std::string& id
 ) {
-  if (!encrypted(home)) throw std::invalid_argument("Home has to be encrypted");
-  const auto path = record_path(kind, id);
-  holder::core::require_no_link_below(home.root_path, path);
-  const auto file = fs::path(home.root_path) / path;
-  if (!fs::exists(file)) return std::nullopt;
-  const auto raw = read(file);
-  auto body = raw ? decode(home, *raw) : std::nullopt;
-  if (!body)
-    throw holder::privacy::PrivacyError(
-        holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
-        "Home record can't be read"
-    );
-  return body;
+  return read_record(home, record_path(kind, id));
 }
 
 void put_home_record(
@@ -281,20 +305,23 @@ void put_home_record(
     const std::string& id,
     json body
 ) {
-  const auto path = record_path(kind, id);
-  if (!body.is_object()) throw std::invalid_argument("a record in Home is an object");
-  auto operation = git.lock_operation(home.root_path);
-  require_writable_home(home);
-  if (!body.contains("version")) body["version"] = 1;
-  holder::core::require_no_link_below(home.root_path, path);
-  if (const auto raw = read(fs::path(home.root_path) / path); raw && decode(home, *raw) == body)
-    return;
-  const auto bytes = encode(home, body);
-  git.open_for_writing(home.root_path);
-  git.write_file(path, bytes);
-  git.stage_path(path);
-  holder::privacy::assert_encryption_index_paths_safe(home.root_path, {path});
-  git.commit("Update Home");
+  write_record(git, home, record_path(kind, id), std::move(body));
+}
+
+json home_mark(const Project& home) {
+  auto mark = read_record(home, kHomeMarkPath);
+  if (!mark || mark->value("project_id", json()) != home.project_id)
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::EnvelopeMetadataMismatch,
+        "invalid Home mark"
+    );
+  return std::move(*mark);
+}
+
+void update_home_mark(holder::git::GitOps& git, const Project& home, json body) {
+  if (body.value("project_id", json()) != home.project_id)
+    throw std::invalid_argument("mark names another Home");
+  write_record(git, home, kHomeMarkPath, std::move(body));
 }
 
 bool remove_home_record(

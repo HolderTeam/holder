@@ -59,7 +59,9 @@ record lives alongside everyone else's. Choosing an existing person leaves
 the shared project untouched. The private `my_identity_id` lives in Home's
 encrypted `.holder/home/projects/<project_id>.json` beside that project's
 other details. An explicit null records a clear. Home has no entry in its
-own list, so its choice goes in `.holder/home/preferences/<project_id>.json`.
+own list, so its choice goes in its encrypted mark, `.holder/home/home.json`.
+When Home's people move to another Home, the destination keeps its own choice
+or clear. If it has neither, it takes the choice alongside the people.
 
 Before Home is ready, the device secret store keeps the choice under
 `org.holder.PendingIdentity` for that project. When the project list settles,

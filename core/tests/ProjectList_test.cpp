@@ -369,6 +369,41 @@ TEST_CASE("Home can have a choice without listing its own key", "[home][project-
   });
 }
 
+TEST_CASE("Taking over a Home keeps its choice with its people", "[home][project-list]") {
+  World world;
+  auto& laptop = world.laptop;
+  const auto from = laptop.home();
+  const auto to = laptop.make("Other Home");
+  const auto person = laptop.as_owner([&](auto& context) {
+    const auto id = contract::create_identity(context, from.project_id).identity_id;
+    contract::set_my_identity(context, from.project_id, {std::nullopt, id});
+    return id;
+  });
+  laptop.use([&] {
+    home::make_home(laptop.git, to);
+    auto mark = home::home_mark(to);
+    mark["future"] = 42;
+    nlohmann::json expected = person;
+    SECTION("The destination has never chosen") {}
+    SECTION("The destination has its own choice") {
+      expected = holder::identity::uuid_v4();
+      mark["my_identity_id"] = expected;
+    }
+    SECTION("The destination has cleared its choice") {
+      expected = nullptr;
+      mark["my_identity_id"] = nullptr;
+    }
+    home::update_home_mark(laptop.git, to, mark);
+    const auto lock = home::hold_project_list();
+    home::carry_over_project_list(laptop.db, laptop.git, from, to, ++laptop.now);
+    const auto result = home::home_mark(to);
+    CHECK(result.at("my_identity_id") == expected);
+    CHECK(result.at("project_id") == to.project_id);
+    CHECK(result.at("future") == 42);
+    CHECK(home::home_mark(from).at("my_identity_id") == person);
+  });
+}
+
 TEST_CASE(
     "My choice preserves the rest of the list and refuses damaged records",
     "[home][project-list]"

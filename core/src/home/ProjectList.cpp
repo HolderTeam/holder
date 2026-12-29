@@ -105,14 +105,16 @@ std::optional<std::string> chosen_person(const json& record) {
   return id;
 }
 
-// Home has no entry in its own list. Its choice needs no address or key.
-std::string record_kind(const Project& project) {
-  return is_any_home(project) ? "preferences" : kProjectRecords;
+// A Home opened from a file must not receive any private information until the
+// owner actually adopts it. Keep the preference on this device in the meantime.
+bool awaiting_adoption(const Project& home, const Project& project) {
+  return home.project_id != project.project_id && is_any_home(project);
 }
 
-json project_record(const Project& home, const Project& project, const std::string& kind) {
+json project_record(const Project& home, const Project& project) {
   require_key(home);
-  auto record = get_home_record(home, kind, project.project_id);
+  if (home.project_id == project.project_id) return home_mark(home);
+  auto record = get_home_record(home, kProjectRecords, project.project_id);
   if (!record) return json::object();
   if (text(*record, "project_id") != project.project_id)
     throw holder::privacy::PrivacyError(
@@ -126,18 +128,14 @@ void remember(
     holder::git::GitOps& git,
     const Project& home,
     const Project& project,
-    const std::string& kind,
     json record,
     const std::optional<std::string>& person,
     long long now
 ) {
   if (record.empty()) {
-    record["project_id"] = project.project_id;
-    if (kind == kProjectRecords) {
-      describe_project(project, record);
-      record["name"] = project.name;
-      if (auto address = address_of(project)) record["git_remote_url"] = *address;
-    }
+    describe_project(project, record);
+    record["name"] = project.name;
+    if (auto address = address_of(project)) record["git_remote_url"] = *address;
   }
   if (person && !holder::identity::is_valid_uuid(*person))
     throw holder::privacy::PrivacyError(
@@ -147,7 +145,10 @@ void remember(
   // An explicit clear survives a move from a device still holding an older choice.
   record[kMyIdentity] = person ? json(*person) : json(nullptr);
   record["updated_at"] = now;
-  put_home_record(git, home, kind, project.project_id, std::move(record));
+  if (home.project_id == project.project_id)
+    update_home_mark(git, home, std::move(record));
+  else
+    put_home_record(git, home, kProjectRecords, project.project_id, std::move(record));
 }
 
 class ProjectList {
@@ -225,15 +226,7 @@ class ProjectList {
             put_home_record(git_, home_, kProjectRecords, record.id, std::move(body));
           }
         } else if (!is_any_home(*project)) {
-          remember(
-              git_,
-              home_,
-              *project,
-              kProjectRecords,
-              json::object(),
-              chosen_person(record.body),
-              now_
-          );
+          remember(git_, home_, *project, json::object(), chosen_person(record.body), now_);
         }
       }
       if (project) continue;
@@ -244,6 +237,14 @@ class ProjectList {
         seen_[record.id] = *seen;
     }
     write_seen();
+    // When the old Home's people move here they keep their IDs. Only carry the
+    // choice, never its mark or its project ID. An explicit clear here counts too.
+    const auto from = home_mark(other.home_);
+    if (from.contains(kMyIdentity)) {
+      auto to = home_mark(home_);
+      if (!to.contains(kMyIdentity))
+        remember(git_, home_, home_, std::move(to), chosen_person(from), now_);
+    }
   }
 
   void is_removed(const Project& project) {
@@ -263,14 +264,13 @@ class ProjectList {
     for (const auto& item : pending->list(kPendingIdentity)) {
       attempt(item.account, [&] {
         const auto project = repo_.get(item.account);
-        if (!project) return;
+        if (!project || awaiting_adoption(home_, *project)) return;
         auto operation = git_.lock_operation(home_.root_path);
-        const auto kind = record_kind(*project);
-        auto record = project_record(home_, *project, kind);
+        auto record = project_record(home_, *project);
         if (!record.contains(kMyIdentity)) {
           const auto local = pending->get(kPendingIdentity, item.account);
           if (!local) return;
-          remember(git_, home_, *project, kind, record, local->secret, now_);
+          remember(git_, home_, *project, std::move(record), local->secret, now_);
           ++changes_.recorded;
         } else {
           (void)chosen_person(record);
@@ -680,7 +680,7 @@ std::optional<std::string> my_identity(
     if (local) return local->secret;
     return std::nullopt;
   };
-  if (!home) {
+  if (!home || awaiting_adoption(*home, project)) {
     const auto current = local_choice();
     if (!check(current)) return current;
     if (change->selected)
@@ -690,11 +690,10 @@ std::optional<std::string> my_identity(
     return change->selected;
   }
   auto operation = git.lock_operation(home->root_path);
-  const auto kind = record_kind(project);
-  auto record = project_record(*home, project, kind);
+  auto record = project_record(*home, project);
   const auto current = record.contains(kMyIdentity) ? chosen_person(record) : local_choice();
   if (!check(current)) return current;
-  remember(git, *home, project, kind, record, change->selected, now);
+  remember(git, *home, project, std::move(record), change->selected, now);
   return change->selected;
 }
 

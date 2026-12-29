@@ -41,6 +41,14 @@ bool is_marked_home(const holder::model::Project& project);
 // Makes an encrypted project this device's Home: commits the mark, then leaves the device's note.
 void make_home(holder::git::GitOps& git, const holder::model::Project& project);
 
+// The encrypted mark also holds preferences that belong to Home itself.
+nlohmann::json home_mark(const holder::model::Project& home);
+void update_home_mark(
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    nlohmann::json body
+);
+
 // Run at startup, on a device that has projects. An existing Home gets the mark if it lost it. A
 // device from before there was a mark gives it to the project called "Home", but only one that is
 // encrypted and that nobody else can have: never synced, no other devices, not opened from a file.
