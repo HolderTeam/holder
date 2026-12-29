@@ -230,6 +230,7 @@ sources = [
   'src/views/editor_whitespace_cleaner.vala',
   'src/views/editor_text_merger.vala',
   'src/views/inline_resource_image_renderer.vala',
+  'src/views/settings_dialog.vala',
   'src/views/preferences_dialog.vala',
   'src/views/search.vala',
   'src/views/flowboard_pane.vala',
@@ -271,7 +272,7 @@ sources = [
   'src/views/ai_panel/config.vala',
   'src/views/ai_panel/narrow_layout.vala',
   'src/views/ai_panel/provider_plan.vala',
-  'src/views/ai_panel/languages.vala',
+  'src/views/languages_settings.vala',
   'src/views/toolbox/debug_tool_view.vala',
   'src/views/toolbox/flowboard_tool_view.vala',
   'src/services/server_identity.vala',
@@ -5298,6 +5299,7 @@ preferences_dialog_test_exe = executable(
     'src/services/editor_font_style.vala',
     'src/controllers/editor_spellcheck.vala',
     'src/views/adapters/font_picker.vala',
+    'src/views/settings_dialog.vala',
     'src/views/preferences_dialog.vala',
     'tests/preferences_dialog_test.vala',
   ],
@@ -5318,6 +5320,40 @@ preferences_dialog_test_exe = executable(
 
 test('holder-gtk-preferences-dialog-tests', preferences_dialog_test_exe)
 
+languages_settings_test_exe = executable(
+  'holder-gtk-languages-settings-tests',
+  [
+    'tests/support/test_utils.vala',
+    'src/models/server.vala',
+    'src/models/project.vala',
+    'src/models/card.vala',
+    'src/models/flowboard.vala',
+    'src/models/ai.vala',
+    'src/models/git.vala',
+    'src/models/recovery.vala',
+    'src/models/card_context.vala',
+    'src/models/activity_details.vala',
+    'src/models/nudges.vala',
+    'src/services/core_interfaces.vala',
+    'src/views/languages_settings.vala',
+    'tests/languages_settings_test.vala',
+  ],
+  dependencies: [
+    dependency('gtk4'),
+    dependency('libadwaita-1'),
+    dependency('gio-2.0'),
+    dependency('gee-0.8'),
+    dependency('json-glib-1.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-languages-settings-tests', languages_settings_test_exe)
+
 window_actions_test_exe = executable(
   'holder-gtk-window-actions-tests',
   [
@@ -5326,6 +5362,7 @@ window_actions_test_exe = executable(
     'src/services/editor_font_style.vala',
     'src/controllers/editor_spellcheck.vala',
     'src/views/adapters/font_picker.vala',
+    'src/views/settings_dialog.vala',
     'src/views/preferences_dialog.vala',
     'src/views/adapters/window_actions.vala',
     'tests/window_actions_test.vala',
@@ -5459,7 +5496,6 @@ ai_panel_view_test_exe = executable(
     'src/views/ai_panel.vala',
     'src/views/ai_panel/card_review.vala',
     'src/views/editor_text_merger.vala',
-    'src/views/ai_panel/languages.vala',
     'tests/ai_panel_view_test.vala',
   ],
   dependencies: [

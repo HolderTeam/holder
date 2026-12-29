@@ -38,6 +38,7 @@ public class WorkspacePane : Object {
     public Gtk.ListView search_list { get; private set; }
     public Gtk.Paned ai_split { get; private set; }
     public AiPanel ai_panel { get; private set; }
+    internal LanguagesSettings languages { get; private set; default = new LanguagesSettings(); }
     public AssetPreviewPane asset_preview { get; private set; }
     public InlineResourceImageRenderer inline_resource_images { get; private set; }
     public ToolboxPane toolbox { get; private set; }
@@ -237,11 +238,6 @@ public class WorkspacePane : Object {
     internal void show_ai_assistant() {
         ai_toggle_btn.set_active(true);
         ai_panel.show_assistant();
-    }
-
-    internal void show_ai_languages(string? language) {
-        ai_toggle_btn.set_active(true);
-        ai_panel.show_languages(language);
     }
 
     public bool is_ai_panel_visible() {
@@ -706,13 +702,14 @@ public class WorkspacePane : Object {
             );
         });
 
+        languages.offers_gpu = PLATFORM == "darwin";
         ai_panel = new AiPanel();
         ai_panel.follow_scheme_of(editor_buffer);
-        ai_panel.languages.translations_updated.connect(asset_preview.update_translation_languages);
-        ai_panel.languages.automatic_translation_settings_changed.connect(() => {
+        languages.translations_updated.connect(asset_preview.update_translation_languages);
+        languages.automatic_translation_settings_changed.connect(() => {
             automatic_translation_settings_changed();
         });
-        asset_preview.translation_picker_visible.connect(ai_panel.languages.set_preview_visible);
+        asset_preview.translation_picker_visible.connect(languages.set_preview_visible);
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(asset_split);
         ai_split.set_end_child(ai_panel.widget);

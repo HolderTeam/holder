@@ -1430,13 +1430,24 @@ private void test_translate_saved_pdf_text() {
     assert(api.translation_starts == 1 && api.translation_source == "de");
     assert(f.shows_label("Install the German translation model."));
     preview_button(pane, "Add languages").clicked();
-    assert(workspace.is_ai_panel_visible());
-    var chooser = (Gtk.MenuButton) workspace.ai_panel.languages.widget.get_first_child();
-    var add = (Gtk.Button) chooser.get_popover().get_child().get_last_child();
-    assert(wait_for_condition(() => add.label == "Add German" && add.sensitive));
-    add.clicked();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var preferences = (HolderLinux.PreferencesDialog) (!) w.get_visible_dialog();
+    assert(preferences.shown_category() == "languages");
+    // Asking again keeps the dialog that is already open.
+    w.show_language_preferences("de");
+    assert(w.get_visible_dialog() == preferences);
+    Adw.ActionRow? german = null;
+    assert(wait_for_condition(() => {
+        foreach (var widget in av_descendants(workspace.languages.page)) {
+            if (widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "German") german = (Adw.ActionRow) widget;
+        }
+        return german != null;
+    }));
+    foreach (var widget in av_descendants((!) german)) {
+        if (widget is Gtk.Button) ((Gtk.Button) widget).clicked();
+    }
     assert(wait_for_condition(() => f.shows_label("Downloading German…")));
-    workspace.set_ai_panel_visible(false);
+    preferences.force_close();
     assert(wait_for_condition(() => f.shows_label("German is ready to translate."), 4000));
     assert(!preview_button(pane, "Add languages").get_visible());
     assert(language.get_selected() == 2 && reader.buffer.text == "Texte français 2");
@@ -1791,15 +1802,17 @@ private void test_threads_the_app_selects_show_their_conversation() {
     f.destroy();
 }
 
-private bool assistant_is_open(WindowFixture f) {
+private Gtk.Stack intelligence_pages(WindowFixture f) {
     foreach (var widget in av_descendants(f.window.workspace_for_tests.ai_panel.widget)) {
         var stack = widget as Gtk.Stack;
-        if (stack != null && ((!) stack).get_child_by_name("assistant") != null) {
-            return f.window.workspace_for_tests.is_ai_panel_visible() &&
-                ((!) stack).get_visible_child_name() == "assistant";
-        }
+        if (stack != null && ((!) stack).get_child_by_name("assistant") != null) return (!) stack;
     }
     assert_not_reached();
+}
+
+private bool assistant_is_open(WindowFixture f) {
+    return f.window.workspace_for_tests.is_ai_panel_visible() &&
+        intelligence_pages(f).get_visible_child_name() == "assistant";
 }
 
 private void test_clicking_a_thread_opens_the_assistant() {
@@ -1822,7 +1835,7 @@ private void test_clicking_a_thread_opens_the_assistant() {
     }
     assert(assistant_is_open(f));
 
-    f.window.workspace_for_tests.show_ai_languages(null);
+    intelligence_pages(f).set_visible_child_name("config");
     assert(!assistant_is_open(f));
     f.window.select_ai_thread_from_history("t1");
     assert(assistant_is_open(f));
@@ -2778,7 +2791,7 @@ private void test_a_newer_release_is_offered_once() {
 private void test_saved_preferences_are_applied_at_startup() {
     var f = new WindowFixture();
     f.settings.set_string(HolderLinux.AppSettings.KEY_STYLE_SCHEME_ID, "classic");
-    f.settings.set_boolean(HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS, false);
+    f.settings.set_boolean(HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS, true);
     f.open_loaded();
 
     var workspace = f.window.workspace_for_tests;
