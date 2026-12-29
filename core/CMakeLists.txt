@@ -274,6 +274,7 @@ set(HOLDER_CORE_SOURCES
   src/project/DefaultProject.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
+  src/home/MergeHome.cpp
   src/home/UseHome.cpp
   src/git/KnownServers.cpp
   src/git/RemoteAddress.cpp

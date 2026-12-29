@@ -4956,10 +4956,11 @@ int holder_open_missing_project(
  * this Home is then given every project on this device, with its key. The person's other projects
  * follow from its list.
  *
- * The Home this device made when it first started goes, if nobody has used it. If it holds anything
- * of the person's own, that is a Conflict and nothing changes. So is a Home that hasn't been
- * fetched yet. A project that isn't a Home is InvalidArgument. Doing it again changes nothing.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * The Home this device made when it first started goes. Anything the person put in it moves into
+ * the other first, and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder
+ * doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
+ * A project that isn't a Home is InvalidArgument. Doing it again changes nothing. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
  * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_use_project_as_home(

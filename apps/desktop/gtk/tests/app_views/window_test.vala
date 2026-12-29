@@ -3754,7 +3754,7 @@ private void test_the_home_a_person_already_has_is_taken_on() {
     api.own_home_was_used = true;
     choose_my_home(f);
     assert(wait_for_condition(() =>
-        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.NOT_MERGED)));
     assert(api.home == null && api.removed.size == 1 && api.removed[0] == "p1");
 
     // A file from a Home that doesn't sync yet can't be used, and doesn't stay to confuse.
@@ -3771,7 +3771,7 @@ private void test_the_home_a_person_already_has_is_taken_on() {
     api.removed.clear();
     choose_my_home(f);
     assert(wait_for_condition(() =>
-        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.NOT_MERGED)));
     assert(api.removed.size == 0);
     f.destroy();
 }

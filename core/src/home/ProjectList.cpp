@@ -2,6 +2,7 @@
 
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "model/ConflictError.h"
@@ -738,6 +739,7 @@ ProjectListChanges settle_project_list(
     const auto projects = holder::project::ProjectRepo(db).list();
     const auto home = listed_home(projects);
     if (!home) return {};
+    settle_home_keys(*home);
     return ProjectList(db, git, *home, now).settle();
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());

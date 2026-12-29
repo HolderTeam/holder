@@ -30,7 +30,7 @@ If you already use Holder somewhere else, your new device can take on the same H
 2. There, open Home's **Recovery key** tool, choose a password and save the file.
 3. On the new device, choose **I Already Use Holder…** in the ☰ menu, and choose that file.
 
-Only do this with a file you made yourself. If you've already written something in the new device's own Home, nothing is changed: Holder can't merge two Homes yet.
+Only do this with a file you made yourself. Anything you've already written in the new device's own Home moves into it. Holder can't do that yet if the new device's Home already syncs, and then nothing is changed.
 
 ## Projects that aren't on this device
 
