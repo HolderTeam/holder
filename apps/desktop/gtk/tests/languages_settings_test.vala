@@ -154,8 +154,7 @@ private Adw.ActionRow wait_for_row(HolderLinux.LanguagesSettings view, string gr
     return (!) find_row(languages, name);
 }
 
-private const string TRANSLATED = "Translation Languages";
-private const string SCANNED = "Scanned Text";
+private const string LANGUAGES = "Languages";
 
 private void test_primary_language_loads_and_saves() {
     var api = new PrimaryLanguageApi();
@@ -206,28 +205,52 @@ private void test_gpu_is_offered_only_where_it_works() {
     view.set_active(false);
 }
 
-private void test_each_download_is_asked_for_and_can_be_retried() {
+private void test_adding_a_language_gets_everything_it_needs() {
     var api = new GermanLanguageApi();
     var view = open_view(api);
-    var translation = wait_for_row(view, TRANSLATED, "German");
-    var scan = wait_for_row(view, SCANNED, "German");
-    assert("200" in translation.subtitle && "100" in scan.subtitle);
-    assert(api.scan_installs == 0 && api.translation_installs == 0);
+    var german = wait_for_row(view, LANGUAGES, "German");
+    // One language and one size, for reading its scans and for translating it.
+    assert(wait_for_condition(() => "300" in german.subtitle && button(german).label == "Add"));
+    int rows = 0;
+    foreach (var widget in descendants(view.page)) {
+        if (widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "German") rows++;
+    }
+    assert(rows == 1 && api.scan_installs == 0 && api.translation_installs == 0);
 
-    button(scan).clicked();
-    assert(wait_for_condition(() => scan.subtitle == "Ready"));
-    assert(!button(scan).visible);
-    assert(api.scan_installs == 1 && api.translation_installs == 0);
-
-    button(translation).clicked();
-    assert(wait_for_condition(() => translation.subtitle == "Download failed"));
-    assert(button(translation).label == "Try again");
-    button(translation).clicked();
-    assert(!button(translation).visible);
-    assert(wait_for_condition(() => translation.subtitle == "Downloading… 50%"));
-    assert(wait_for_condition(() => translation.subtitle == "Ready"));
+    button(german).clicked();
+    assert(!button(german).visible && german.subtitle == "Downloading…");
+    assert(wait_for_condition(() => german.subtitle == "Download failed"));
+    assert(api.scan_installs == 1 && api.translation_installs == 1);
+    // Only what failed is fetched again.
+    assert(button(german).label == "Try Again");
+    button(german).clicked();
+    assert(wait_for_condition(() => german.subtitle == "Downloading… 50%"));
+    assert(wait_for_condition(() => german.subtitle == "Ready"));
+    assert(!button(german).visible);
     assert(api.scan_installs == 1 && api.translation_installs == 2);
     view.set_active(false);
+}
+
+private void test_a_language_can_be_partly_there() {
+    // The system can already read German scans.
+    var api = new GermanLanguageApi() { scans_ready = true, fail_first_translation_install = false };
+    var view = open_view(api);
+    var german = wait_for_row(view, LANGUAGES, "German");
+    assert(wait_for_condition(() => german.subtitle.has_prefix("Partly added.") && "200" in german.subtitle));
+    button(german).clicked();
+    assert(wait_for_condition(() => german.subtitle == "Ready"));
+    assert(api.scan_installs == 0 && api.translation_installs == 1);
+    view.set_active(false);
+
+    // It can be read in scans, but not translated.
+    var other = new GermanLanguageApi() { translation_supported = false };
+    var scans_only = open_view(other);
+    var row = wait_for_row(scans_only, LANGUAGES, "German");
+    assert("100" in row.subtitle);
+    button(row).clicked();
+    assert(wait_for_condition(() => row.subtitle == "Ready"));
+    assert(other.scan_installs == 1 && other.translation_installs == 0);
+    scans_only.set_active(false);
 }
 
 private void test_a_document_finds_the_language_it_needs() {
@@ -254,8 +277,8 @@ private void test_download_during_progress_poll() {
     api.offer_italian = true;
     api.fail_first_translation_install = false;
     var view = open_view(api);
-    var german = wait_for_row(view, TRANSLATED, "German");
-    var italian = wait_for_row(view, TRANSLATED, "Italian");
+    var german = wait_for_row(view, LANGUAGES, "German");
+    var italian = wait_for_row(view, LANGUAGES, "Italian");
     button(german).clicked();
     assert(wait_for_condition(() => german.subtitle == "Downloading… 50%"));
     api.delay_poll = true;
@@ -279,8 +302,8 @@ private void test_download_recovers_after_a_status_timeout() {
     api.fail_first_translation_install = false;
     api.timeout_first_translation_poll = true;
     var view = open_view(api);
-    var row = wait_for_row(view, TRANSLATED, "German");
-    var languages = group(view, TRANSLATED);
+    var row = wait_for_row(view, LANGUAGES, "German");
+    var languages = group(view, LANGUAGES);
     var normal = languages.description;
     button(row).clicked();
     assert(wait_for_condition(() => "Couldn’t check download progress." in languages.description, 8000));
@@ -291,14 +314,51 @@ private void test_download_recovers_after_a_status_timeout() {
     view.set_active(false);
 }
 
+private void test_languages_load_before_their_page_is_shown() {
+    var api = new PrimaryLanguageApi();
+    var view = new HolderLinux.LanguagesSettings() { offers_gpu = true };
+    int changes = 0;
+    view.rows_changed.connect(() => changes++);
+    view.set_api_client(api);
+    settle();
+    assert(find_row(view.page, "German") == null && changes == 0);
+
+    view.load();
+    wait_for_row(view, LANGUAGES, "German");
+    assert(wait_for_condition(() => view.gpu_row.visible && group(view, "Translation").visible));
+    settle();
+    assert(changes > 0);
+    // The same rows again don't restart a search.
+    changes = 0;
+    view.load();
+    settle();
+    assert(changes == 0);
+    view.set_api_client(null);
+    assert(changes > 0);
+}
+
+private void test_a_download_is_followed_after_the_page_closes() {
+    var api = new GermanLanguageApi() { fail_first_translation_install = false };
+    var view = open_view(api);
+    int finished = 0;
+    view.automatic_translation_settings_changed.connect(() => finished++);
+    var row = wait_for_row(view, LANGUAGES, "German");
+    button(row).clicked();
+    assert(wait_for_condition(() => row.subtitle == "Downloading… 50%"));
+    view.set_active(false);
+    assert(finished == 0);
+    assert(wait_for_condition(() => finished == 1, 4000));
+    assert(row.subtitle == "Ready");
+}
+
 private void test_disconnecting_clears_the_languages() {
     var view = open_view(new PrimaryLanguageApi());
-    wait_for_row(view, TRANSLATED, "German");
+    wait_for_row(view, LANGUAGES, "German");
     assert(wait_for_condition(() => group(view, "Translation").visible));
     view.set_api_client(null);
     assert(find_row(view.page, "German") == null);
     assert(!group(view, "Translation").visible);
-    assert("once Holder is connected" in group(view, TRANSLATED).description);
+    assert("once Holder is connected" in group(view, LANGUAGES).description);
     view.set_active(false);
 }
 
@@ -318,10 +378,13 @@ public static int main(string[] args) {
         assert(HolderLinux.primary_language_from_locales({ "de_DE", "C" }, supported) == null);
     });
     Test.add_func("/languages-settings/gpu", test_gpu_is_offered_only_where_it_works);
-    Test.add_func("/languages-settings/downloads", test_each_download_is_asked_for_and_can_be_retried);
+    Test.add_func("/languages-settings/add", test_adding_a_language_gets_everything_it_needs);
+    Test.add_func("/languages-settings/partly-there", test_a_language_can_be_partly_there);
     Test.add_func("/languages-settings/find", test_a_document_finds_the_language_it_needs);
     Test.add_func("/languages-settings/download-during-poll", test_download_during_progress_poll);
     Test.add_func("/languages-settings/status-timeout", test_download_recovers_after_a_status_timeout);
+    Test.add_func("/languages-settings/load-before-shown", test_languages_load_before_their_page_is_shown);
+    Test.add_func("/languages-settings/download-after-closing", test_a_download_is_followed_after_the_page_closes);
     Test.add_func("/languages-settings/disconnected", test_disconnecting_clears_the_languages);
 
     return Test.run();

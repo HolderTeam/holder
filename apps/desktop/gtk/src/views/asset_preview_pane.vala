@@ -142,7 +142,6 @@ public class AssetPreviewPane : Object {
     internal signal void saved_translation_requested(SavedPdfTranslation? choice);
     internal signal void translation_save_requested(PdfTranslation preview);
     internal signal void translation_catalog_requested();
-    internal signal void translation_picker_visible(bool visible);
     internal signal void translation_languages_requested(string? language);
     public signal void attach_requested();
     public signal void close_requested();
@@ -686,8 +685,6 @@ public class AssetPreviewPane : Object {
             update_pdf_view();
             translation_catalog_requested();
         });
-        translation_language.map.connect(() => translation_picker_visible(true));
-        translation_language.unmap.connect(() => translation_picker_visible(false));
         translation_language.notify["selected"].connect(render_translation_language);
         preview_translation_button.clicked.connect(() => {
             var pack = selected_translation_language();

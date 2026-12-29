@@ -1430,7 +1430,7 @@ private void test_translate_saved_pdf_text() {
         foreach (var widget in av_descendants(workspace.languages.page)) {
             if (widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "German") german = (Adw.ActionRow) widget;
         }
-        return german != null;
+        return german != null && ((!) german).get_mapped();
     }));
     foreach (var widget in av_descendants((!) german)) {
         if (widget is Gtk.Button) ((Gtk.Button) widget).clicked();
@@ -3693,6 +3693,28 @@ private void test_the_recovery_file_is_always_homes() {
     f.destroy();
 }
 
+private void test_searching_the_preferences_finds_a_language() {
+    var f = new WindowFixture();
+    f.api = new WindowTranslationApi();
+    f.open_loaded();
+    var w = f.window;
+    w.handle_show_preferences_action();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var dialog = (HolderLinux.PreferencesDialog) (!) w.get_visible_dialog();
+    // Languages hasn't been opened, and its languages may still be on their way.
+    dialog.search.text = "Italian";
+    dialog.search.search_changed();
+    assert(wait_for_condition(() => {
+        foreach (var widget in av_descendants(dialog.search.get_next_sibling())) {
+            if (widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Italian") return true;
+        }
+        return false;
+    }));
+    assert(dialog.shown_category() == "appearance");
+    dialog.force_close();
+    f.destroy();
+}
+
 private void test_recovery_keys_need_a_project_and_a_daemon() {
     // With no Home, there is nothing to save.
     var f = new WindowFixture();
@@ -4119,6 +4141,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
     av_add_test("/app_views/window/safety_line", test_the_window_mentions_cards_that_are_only_here);
     av_add_test("/app_views/window/home_recovery_file", test_the_recovery_file_is_always_homes);
+    av_add_test("/app_views/window/preferences_language_search", test_searching_the_preferences_finds_a_language);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
     av_add_test("/app_views/window/missing_projects",
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);

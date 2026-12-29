@@ -712,7 +712,6 @@ public class WorkspacePane : Object {
         languages.automatic_translation_settings_changed.connect(() => {
             automatic_translation_settings_changed();
         });
-        asset_preview.translation_picker_visible.connect(languages.set_preview_visible);
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(asset_split);
         ai_split.set_end_child(ai_panel.widget);
