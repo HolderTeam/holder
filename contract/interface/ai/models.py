@@ -182,6 +182,38 @@ class AiRunCreateRequest(OpenRecord):
     """Explicitly ask for editable card drafts using up to eight recent messages from this thread. A cloud run shares these messages with the chosen provider. This never creates a card."""
     edit_revision: str | MISSING = MISSING
     """Request a proposed replacement body for context.card_id at this revision. Shares the saved title and body (up to 8 KiB of body text) with the selected assistant. Cannot be combined with draft_cards. Never applies an edit."""
+    connections_revision: str | MISSING = MISSING
+    """Suggest tags and outgoing links for the saved context.card_id at this revision. Shares its title, body and tags and a bounded set of relevant tag names and card titles with the chosen assistant. Read-only and exclusive of draft_cards and edit_revision."""
+
+
+class AiConnectionAddition(Record):
+    """One addition chosen in the local review. The model cannot approve it."""
+
+    kind: Literal["tag", "link"]
+    """An explicit tag or a directed reference to another live card in the same project."""
+    value: str
+    """The tag without #, or the full stable target card ID. No title resolution."""
+    target_revision: str
+    """The reviewed revision of the link target. Empty for tags."""
+
+
+class AiConnectionDecision(Record):
+    """Apply or undo a reviewed subset of the suggestions for one saved card."""
+
+    project_id: str
+    """The project that owns every card, the conversation and the run."""
+    thread_id: str
+    """The thread containing the completed reply."""
+    action: Literal["apply", "undo"]
+    """Apply once or undo only confirmed additions from this batch."""
+    card_id: str
+    """The stable ID of the source card."""
+    source_revision: str
+    """The revision used for the suggestion run."""
+    base_revision: str
+    """The latest explicitly reviewed source revision."""
+    additions: list[AiConnectionAddition]
+    """One to eight selected additions in review order. Repeat exactly on retry and undo."""
 
 
 class AiCardEditDecision(Record):
@@ -233,11 +265,11 @@ class AiCardOutcome(Record):
     card_id: str
     """The target or created card ID, empty if creation could not be confirmed."""
     status: str
-    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created."""
+    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier save could not be confirmed)."""
 
 
 class AiCardDecisionResponse(Record):
-    """The result of applying or undoing a reviewed creation or edit."""
+    """The result of applying or undoing a reviewed creation, edit or connection batch."""
 
     ok: bool
     """Whether the decision was processed. Check each individual outcome."""

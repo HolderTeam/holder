@@ -12,6 +12,7 @@
 #include "api/support/StreamServer.h"
 #include "api/support/Time.h"
 #include "auth/chadjeopardy/SessionManager.h"
+#include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
 #include "http_test_helpers.h"
@@ -984,9 +985,19 @@ TEST_CASE(
         ");"
     );
   }
-  const auto mode = GENERATE(0, 1, 2);
+  const auto mode = GENERATE(0, 1, 2, 3);
   const bool draft = mode == 1;
   const bool edit = mode == 2;
+  const bool connections = mode == 3;
+  if (connections)
+    holder::test::create_card_fixture(
+        cards,
+        "target",
+        "home",
+        "Lighthouse",
+        "Private target text",
+        15
+    );
   const auto source = cards.get_text(*cards.get("north"))->revision;
   const bool loop = GENERATE(false, true);
   int turns = 0;
@@ -1002,8 +1013,10 @@ TEST_CASE(
     }
     const Json request = Json::parse(*body);
     CHECK(request.at("store") == false);
-    if (edit) {
+    if (edit || connections) {
       CHECK_FALSE(request.contains("tools"));
+      CHECK(body->find("Private target text") == std::string::npos);
+      CHECK((body->find("LINK | exact card title") != std::string::npos) == connections);
       CHECK(body->find("Built in 1843") != std::string::npos);
       CHECK(body->find("Recent conversation text") == std::string::npos);
       CHECK(body->find("Secret from work") == std::string::npos);
@@ -1103,7 +1116,8 @@ TEST_CASE(
       .thread_id = "home-thread",
       .context = Json{{"card_id", "north"}},
       .draft_cards = draft,
-      .edit_revision = edit ? std::optional(source) : std::nullopt
+      .edit_revision = edit ? std::optional(source) : std::nullopt,
+      .connections_revision = connections ? std::optional(source) : std::nullopt
   };
   int id = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
@@ -1131,8 +1145,14 @@ TEST_CASE(
   REQUIRE(reply);
   CHECK((reply->meta_json == kCardDraftMetadata) == draft);
   CHECK(runs.front().prompt == request.prompt);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 1);
+  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == (connections ? 2 : 1));
   CHECK(cards.get("north").has_value());
+  if (connections) {
+    CHECK(turns == 1);
+    CHECK(reply->meta_json == connections_metadata("north", source));
+    CHECK(cards.get_text(*cards.get("north"))->revision == source);
+    return;
+  }
   if (edit) {
     CHECK(turns == 1);
     CHECK(reply->meta_json == edit_metadata("north", source));
@@ -1405,6 +1425,183 @@ TEST_CASE(
   CHECK(post(decision, 200).at("data") == undo);
   CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
   set_ai_project_access(db, {"home", true});
+}
+
+TEST_CASE(
+    "Reviewed tags and links keep independent additions across retry and undo",
+    "[card-connections][http]"
+) {
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::test::create_project(db, "work", (root / "work").string());
+  holder::index::FtsIndexer fts(db);
+  holder_context core(db, fts);
+  holder::card::CardStore cards(db, &fts);
+  holder::test::create_card_fixture(cards, "source", "home", "Planting", "See Roses. #garden", 1);
+  holder::test::create_card_fixture(cards, "rose-one", "home", "Roses", "Old garden", 2);
+  holder::test::create_card_fixture(cards, "rose-two", "home", "Roses", "New garden", 3);
+  holder::test::create_card_fixture(cards, "away", "work", "Roses", "Other project", 4);
+  const auto card = [&]() {
+    return holder::contract::get_card(core, "home", "source");
+  };
+  const auto links = [&]() {
+    return holder::contract::list_card_links(core, "home", "source", true);
+  };
+  const auto revision = card().revision;
+  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
+          "('t','home','Review',1,1);");
+  db.exec(
+      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
+      "('reply','t','assistant','local','LINK | Roses | A related card',2,'" +
+      connections_metadata("source", revision) + "');"
+  );
+  db.exec(
+      "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
+      "VALUES('r','home','t','reply','model','Suggest','local::sample','completed',1,2);"
+  );
+  const auto post = [&](const Json& body, int expected = 200) {
+    GeneratedRequest req{http::verb::post, "/ai/runs/r/connections", 11};
+    CHECK_FALSE(is_public_generated_route(req));
+    req.set(http::field::content_type, "application/json");
+    req.body() = body.dump();
+    req.prepare_payload();
+    GeneratedResponse res;
+    REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+    INFO(res.body());
+    REQUIRE(res.result_int() == expected);
+    Json results = Json::array();
+    if (expected == 200) {
+      auto data = Json::parse(res.body()).at("data");
+      for (const auto& row : data) {
+        CHECK(row.at("card_id") == "source");
+        results.push_back(row.at("status"));
+      }
+    }
+    return results;
+  };
+  const auto tag = [](const std::string& name) {
+    return Json{{"kind", "tag"}, {"value", name}, {"target_revision", ""}};
+  };
+  const auto link = [&](const std::string& id) {
+    return Json{
+        {"kind", "link"},
+        {"value", id},
+        {"target_revision", cards.get_text(*cards.get(id))->revision}
+    };
+  };
+  Json decision = {
+      {"project_id", "home"},
+      {"action", "apply"},
+      {"thread_id", "t"},
+      {"card_id", "source"},
+      {"source_revision", revision},
+      {"base_revision", revision},
+      {"additions",
+       {tag("Garden"),
+        tag("summer"),
+        tag("SUMMER"),
+        link("rose-two"),
+        link("rose-two"),
+        link("rose-one")}}
+  };
+  for (const auto& patch :
+       {Json{{"project_id", "work"}},
+        Json{{"card_id", "rose-one"}},
+        Json{{"action", "undo"}},
+        Json{{"source_revision", "fake"}},
+        Json{{"thread_id", "wrong"}},
+        Json{{"additions", Json::array()}}}) {
+    auto invalid = decision;
+    invalid.update(patch);
+    post(invalid, 400);
+  }
+  CHECK(card().revision == revision);
+  SECTION("Missing and cross-project destinations cannot turn into title matches") {
+    decision["additions"] =
+        {link("rose-one"), link("rose-two"), link("away"), link("source"), tag("bad tag")};
+    cards.trash("rose-one", 10);
+    REQUIRE(cards.save_text("home", "rose-two", {.content = "Changed", .updated_at = 11}));
+    CHECK(post(decision) == Json{"missing", "target_changed", "missing", "invalid", "invalid"});
+    CHECK(links().empty());
+    CHECK(card().revision == revision);
+  }
+  SECTION("A retry after an interrupted save leaves later additions unattempted") {
+    decision["additions"] = Json::array({link("rose-two"), tag("summer")});
+    // Interrupt the save after its checkpoint, before Core can confirm the write.
+    db.exec("CREATE TRIGGER interrupt_link BEFORE INSERT ON card_links "
+            "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+    post(decision, 500);
+    db.exec("DROP TRIGGER interrupt_link");
+    CHECK(post(decision) == Json{"uncertain", "not_attempted"});
+    CHECK(post(decision) == Json{"uncertain", "not_attempted"});
+    CHECK(links().empty());
+    CHECK(card().revision == revision);
+  }
+  SECTION("A later source change stops undo and is never overwritten") {
+    decision["additions"] = Json::array({tag("summer")});
+    CHECK(post(decision) == Json{"added"});
+    REQUIRE(cards.save_text("home", "source", {.content = "Later edit", .updated_at = 13}));
+    decision["action"] = "undo";
+    CHECK(post(decision) == Json{"changed"});
+    CHECK(card().content == "Later edit");
+  }
+  SECTION("A locked project can retry the same selection") {
+    decision["additions"] = {tag("summer"), link("rose-two")};
+    const auto lock = root / "home" / ".git" / "index.lock";
+    std::ofstream(lock) << "busy";
+    CHECK(post(decision) == Json{"locked", "locked"});
+    std::filesystem::remove(lock);
+    CHECK(post(decision) == Json{"added", "added"});
+    decision["action"] = "undo";
+    std::ofstream(lock) << "busy";
+    CHECK(post(decision) == Json{"locked", "locked"});
+    std::filesystem::remove(lock);
+    CHECK(post(decision) == Json{"undone", "undone"});
+  }
+  SECTION("Recheck the source and keep the independent link through undo") {
+    holder::contract::NewLink other{};
+    other.target_type = holder::contract::NewLinkTargetType::Card;
+    other.target_id = "rose-one";
+    other.label = "Independent";
+    holder::contract::add_card_link(core, "home", "source", other);
+    const auto changed = card().revision;
+    CHECK(
+        post(decision) == Json{"existing", "stale", "duplicate", "stale", "duplicate", "existing"}
+    );
+    CHECK(card().revision == changed);
+    decision["base_revision"] = changed;
+    const Json applied{"existing", "added", "duplicate", "added", "duplicate", "existing"};
+    CHECK(post(decision) == applied);
+    const auto after = card();
+    CHECK(after.removable_tags == std::vector<std::string>{"summer"});
+    std::ifstream ledger(root / "assistant-approvals.db", std::ios::binary);
+    const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
+    CHECK(audit.find(after.revision) != std::string::npos);
+    CHECK(audit.find("rose-two") != std::string::npos);
+    CHECK(audit.find("rose-one") == std::string::npos);
+    CHECK(audit.find("summer") == std::string::npos);
+    REQUIRE(links().size() == 2);
+    CHECK(post(decision) == applied);
+    CHECK(card().revision == after.revision);
+    auto swapped = decision;
+    swapped["additions"][1] = tag("different");
+    post(swapped, 400);
+    decision["action"] = "undo";
+    const Json undone{"existing", "undone", "duplicate", "undone", "duplicate", "existing"};
+    CHECK(post(decision) == undone);
+    CHECK(card().tags == std::vector<std::string>{"garden"});
+    const auto kept = links();
+    REQUIRE(kept.size() == 1);
+    CHECK(kept[0].target_id == "rose-one");
+    CHECK(kept[0].label == "Independent");
+    CHECK(post(decision) == undone);
+    decision["action"] = "apply";
+    CHECK(post(decision) == undone);
+    CHECK(links().size() == 1);
+  }
 }
 
 TEST_CASE(

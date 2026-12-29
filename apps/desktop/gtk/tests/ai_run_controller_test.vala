@@ -1315,6 +1315,74 @@ private void test_review_requires_explicit_decision_in_original_project() {
     assert(api.decisions[3] == api.decisions[4]);
 }
 
+private void test_connections_are_local_until_selected_and_approved() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.card = new HolderLinux.CardDetail("source", "p1", "Planting", "Original", 1);
+    ctx.card.revision = "first";
+    foreach (var id in new string[] { "one", "two", "away", "prefix", "new" }) {
+        string project = id == "away" ? "p2" : "p1";
+        string name = id == "new" ? "Before | After" : id == "prefix" ? "Before" : "Roses";
+        api.candidates.add(new HolderLinux.CardSummary(id, project, name, "", 0, null, 1, 1));
+        var detail = new HolderLinux.CardDetail(id, project, name, "Private text " + id, 1);
+        detail.revision = id + "-rev";
+        api.targets[id] = detail;
+    }
+    api.emitted_delta = "TAG | #garden | For gardeners\nLINK | Roses | Two titles\n"
+        + "LINK | Gone | Deleted\nLINK | Before | After | Plan ahead\nDELETE | one | Untrusted\n"
+        + "TAG | water - irrigation | Hydration";
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    ctx.unsaved = true;
+    controller.on_send_clicked("", null, null, false, false, true);
+    assert(api.run_calls == 0);
+    ctx.unsaved = false;
+    controller.on_send_clicked("", null, null, false, false, true);
+    assert(wait_for_condition(() => controller.current_proposal() != null));
+    var proposal = (!) controller.current_proposal();
+    var batch = (!) proposal.connections;
+    assert(api.connections_revision == "first" && api.edit_revision == null);
+    assert(api.edit_id == "source" && api.decisions.is_empty);
+    assert(batch.items.size == 5 && !batch.items[4].included && proposal.selected_count() == 2);
+    var roses = batch.items[1];
+    assert(roses.target == null && roses.choices.size == 2);
+    assert(batch.items[2].status == "missing" && batch.items[3].target.card_id == "new");
+    assert(batch.items[3].name == "Before | After" && batch.items[3].reason == "Plan ahead");
+    roses.target = roses.choices[1];
+    roses.included = true;
+    batch.items[3].included = false;
+    assert(proposal.selected_count() == 2);
+    ctx.unsaved = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(api.decisions.is_empty);
+    ctx.unsaved = false;
+    api.latest_card = new HolderLinux.CardDetail("source", "p1", "Planting", "Current", 2);
+    api.latest_card.revision = "second";
+    api.edit_status = "stale";
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => !proposal.busy && proposal.edit.base_revision == "second"));
+    assert(!proposal.frozen && !proposal.applied && api.decisions.size == 1);
+    assert(proposal.edit.before == "Current" && roses.target.card_id == "two");
+    api.lose_reply = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.frozen && !proposal.busy));
+    var body = api.decisions[1];
+    assert(body.contains("\"base_revision\":\"second\"") && body.contains("\"value\":\"garden\""));
+    assert(body.contains("\"value\":\"two\"") && body.contains("\"target_revision\":\"two-rev\""));
+    assert(!body.contains("new-rev") && !body.contains("one-rev") && !body.contains("Private text"));
+    api.lose_reply = false;
+    api.edit_status = "added";
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.applied && !proposal.busy));
+    assert(api.decisions[2] == body && batch.added == 2);
+    api.edit_status = "undone";
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.undone && !proposal.busy));
+    assert(api.decisions[3] == body.replace("\"apply\"", "\"undo\"") && api.run_calls == 1);
+}
+
 private void test_rewriting_one_card_needs_a_fresh_decision_after_a_change() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -1401,6 +1469,7 @@ private void test_rewriting_one_card_needs_a_fresh_decision_after_a_change() {
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/ai_run/a_stored_reply_can_be_copied_to_a_card", test_a_stored_reply_can_be_copied_to_a_card);
+    Test.add_func("/holder/ai-run/connection-review", test_connections_are_local_until_selected_and_approved);
     Test.add_func("/holder/ai-run/edit-review", test_rewriting_one_card_needs_a_fresh_decision_after_a_change);
     Test.add_func("/holder/ai-run/card-review", test_review_requires_explicit_decision_in_original_project);
     Test.add_func("/ai_run/failed_stream_reports_failure", test_failed_stream_reports_failure);

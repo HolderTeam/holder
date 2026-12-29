@@ -1821,6 +1821,44 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/runs/{run_id}/connections:
+    post:
+      summary: Apply or undo explicitly reviewed tags and outgoing links without calling a provider.
+      description: 'Outcomes follow selection order. Existing and duplicate relationships are skipped.
+        Only
+
+        additions recorded for this run can be undone. Never exposed to assistants or MCP.'
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema: {type: string, title: Run Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiConnectionDecision'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiCardDecisionResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/runs/{run_id}/edit:
     post:
       summary: Apply or undo an explicitly reviewed replacement body without calling a provider.
@@ -10815,7 +10853,7 @@ components:
       type: object
       required: [ok, data]
       title: AiCardDecisionResponse
-      description: The result of applying or undoing a reviewed creation or edit.
+      description: The result of applying or undoing a reviewed creation, edit or connection batch.
     AiCardDraft:
       properties:
         title: {type: string, title: Title, description: A nonblank single line of up to 512 UTF-8 bytes.}
@@ -10856,12 +10894,55 @@ components:
         card_id: {type: string, title: Card Id, description: 'The target or created card ID, empty if
             creation could not be confirmed.'}
         status: {type: string, title: Status, description: 'created, updated, stale (review the latest
-            version), undone, changed, missing, uncertain, locked or not_created.'}
+            version), undone, changed, missing, uncertain, locked or not_created. Connection decisions
+            may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier
+            save could not be confirmed).'}
       additionalProperties: false
       type: object
       required: [card_id, status]
       title: AiCardOutcome
       description: One result in the order of the approved selection.
+    AiConnectionAddition:
+      properties:
+        kind:
+          type: string
+          enum: [tag, link]
+          title: Kind
+          description: An explicit tag or a directed reference to another live card in the same project.
+        value: {type: string, title: Value, description: 'The tag without #, or the full stable target
+            card ID. No title resolution.'}
+        target_revision: {type: string, title: Target Revision, description: The reviewed revision of
+            the link target. Empty for tags.}
+      additionalProperties: false
+      type: object
+      required: [kind, value, target_revision]
+      title: AiConnectionAddition
+      description: One addition chosen in the local review. The model cannot approve it.
+    AiConnectionDecision:
+      properties:
+        project_id: {type: string, title: Project Id, description: 'The project that owns every card,
+            the conversation and the run.'}
+        thread_id: {type: string, title: Thread Id, description: The thread containing the completed reply.}
+        action:
+          type: string
+          enum: [apply, undo]
+          title: Action
+          description: Apply once or undo only confirmed additions from this batch.
+        card_id: {type: string, title: Card Id, description: The stable ID of the source card.}
+        source_revision: {type: string, title: Source Revision, description: The revision used for the
+            suggestion run.}
+        base_revision: {type: string, title: Base Revision, description: The latest explicitly reviewed
+            source revision.}
+        additions:
+          items: {$ref: '#/components/schemas/AiConnectionAddition'}
+          type: array
+          title: Additions
+          description: One to eight selected additions in review order. Repeat exactly on retry and undo.
+      additionalProperties: false
+      type: object
+      required: [project_id, thread_id, action, card_id, source_revision, base_revision, additions]
+      title: AiConnectionDecision
+      description: Apply or undo a reviewed subset of the suggestions for one saved card.
     AiLocalModelConfigData:
       properties:
         fast_model:
@@ -11808,6 +11889,10 @@ components:
             body for context.card_id at this revision. Shares the saved title and body (up to 8 KiB of
             body text) with the selected assistant. Cannot be combined with draft_cards. Never applies
             an edit.}
+        connections_revision: {type: string, title: Connections Revision, description: 'Suggest tags and
+            outgoing links for the saved context.card_id at this revision. Shares its title, body and
+            tags and a bounded set of relevant tag names and card titles with the chosen assistant. Read-only
+            and exclusive of draft_cards and edit_revision.'}
       type: object
       required: [prompt]
       title: AiRunCreateRequest

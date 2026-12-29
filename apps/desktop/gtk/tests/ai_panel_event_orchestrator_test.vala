@@ -6,6 +6,7 @@ public class AiPanel : Object {
     public signal void send_requested();
     internal signal void draft_requested();
     internal signal void edit_requested();
+    internal signal void connections_requested();
     internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
     internal signal void drafts_dismissed(AiCardProposal proposal);
     internal signal void copy_to_card_requested(AiTranscriptMessage reply);
@@ -134,7 +135,8 @@ public class AiRunController : Object {
                                 string? selected_runner_id = null,
                                 string? selected_model_name = null,
                                 bool draft_cards = false,
-                                bool edit_card = false) {
+                                bool edit_card = false,
+                                bool connections = false) {
         on_send_clicked_calls++;
         last_prompt = prompt_text;
         last_runner_id = selected_runner_id;

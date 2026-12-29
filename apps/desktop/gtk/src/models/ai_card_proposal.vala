@@ -34,7 +34,10 @@ internal class AiCardEdit : Object {
     public string title { get; private set; }
     public string before { get; private set; }
 
-    public AiCardEdit(CardDetail card) {
+    public bool suggest_connections { get; private set; }
+
+    public AiCardEdit(CardDetail card, bool suggest_connections = false) {
+        this.suggest_connections = suggest_connections;
         card_id = card.card_id;
         project_id = card.project_id;
         source_revision = base_revision = card.revision;
@@ -53,6 +56,7 @@ internal class AiCardEdit : Object {
 
 internal class AiCardProposal : Object {
     public AiCardEdit? edit { get; private set; }
+    public AiConnectionBatch? connections { get; private set; }
     public string run_id;
     public string project_id;
     public string project_label;
@@ -70,6 +74,7 @@ internal class AiCardProposal : Object {
     public AiCardProposal(string run_id, Project project, string thread_id, string assistant,
                           AiCardEdit? edit = null) {
         this.edit = edit;
+        if (edit != null && edit.suggest_connections) connections = new AiConnectionBatch();
         this.run_id = run_id;
         project_id = project.project_id;
         project_label = project.label;
@@ -106,6 +111,7 @@ internal class AiCardProposal : Object {
 
     // A level-two Markdown heading separates drafts. Keep code examples intact.
     public bool read_reply(string text) {
+        if (connections != null) return connections.read_reply(text);
         if (edit != null) {
             var replacement = proposed_body(edit.before, text);
             if (replacement.strip() == "") return false;
@@ -138,6 +144,7 @@ internal class AiCardProposal : Object {
     }
 
     public int selected_count() {
+        if (connections != null) return connections.selected_count();
         if (edit != null) {
             var card = cards[0];
             return card.status != "missing" && card.status != "uncertain"
@@ -157,9 +164,12 @@ internal class AiCardProposal : Object {
     // Even a lost HTTP response must leave a retry bound to the same selection.
     public string decision_body(bool undo) throws Error {
         if (selection == null) {
+            if (connections != null && connections.invalid_selection())
+                throw new IOError.INVALID_ARGUMENT("Correct or uncheck invalid tags.");
             if (undo || selected_count() == 0) throw new IOError.INVALID_ARGUMENT("Choose valid drafts first.");
             var selected = new Json.Builder();
             selected.begin_array();
+            if (connections != null) connections.append_selection(selected);
             foreach (var card in cards) {
                 if (!card.included) continue;
                 selected.begin_object();
@@ -190,10 +200,15 @@ internal class AiCardProposal : Object {
             request.add_string_value(edit.source_revision);
             request.set_member_name("base_revision");
             request.add_string_value(edit.base_revision);
-            request.set_member_name("before");
-            request.add_string_value(edit.before);
-            request.set_member_name("after");
-            request.add_string_value(((!) selection).get_array().get_object_element(0).get_string_member("content"));
+            if (connections != null) {
+                request.set_member_name("additions");
+                request.add_value(((!) selection).copy());
+            } else {
+                request.set_member_name("before");
+                request.add_string_value(edit.before);
+                request.set_member_name("after");
+                request.add_string_value(((!) selection).get_array().get_object_element(0).get_string_member("content"));
+            }
         }
         request.end_object();
         return Json.to_string(request.get_root(), false);
@@ -202,6 +217,16 @@ internal class AiCardProposal : Object {
     // A stale POST never wrote anything. Preserve the person's proposed
     // replacement, show the new base and wait for an explicit second click.
     public void refresh_comparison(CardDetail latest) throws Error {
+        if (connections != null && connections.stale && edit != null && edit.refresh(latest)) {
+            foreach (var item in connections.items) {
+                if (item.status == "stale") item.status = "";
+                else if (item.status != "") item.included = false;
+            }
+            selection = null;
+            connections.stale = false;
+            problem = "The source changed. Inspect its latest text and confirm the selection again.";
+            return;
+        }
         if (edit == null || cards[0].status != "stale" || !edit.refresh(latest))
             throw new IOError.INVALID_DATA("The original card is unavailable.");
         cards[0].title = edit.title;
@@ -231,6 +256,12 @@ internal class AiCardProposal : Object {
     public void receive(Json.Array results, bool undo) throws Error {
         if (selection == null || results.get_length() != ((!) selection).get_array().get_length())
             throw new IOError.INVALID_DATA("Unexpected number of card results.");
+        if (connections != null) {
+            connections.receive(results, edit.card_id);
+            applied = undo || (!connections.stale && !connections.locked);
+            undone = undo && !connections.locked;
+            return;
+        }
         if (edit != null) {
             if (results.get_element(0).get_node_type() != Json.NodeType.OBJECT)
                 throw new IOError.INVALID_DATA("Invalid edit result.");

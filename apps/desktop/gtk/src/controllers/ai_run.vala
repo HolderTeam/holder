@@ -198,12 +198,14 @@ public class AiRunController : Object {
             var body = proposal.decision_body(undo);
             proposal_changed(proposal);
             Json.Array results;
-            if (edit != null) results = yield api.decide_ai_edit(proposal.run_id, body);
+            if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
+            else if (edit != null) results = yield api.decide_ai_edit(proposal.run_id, body);
             else results = yield api.decide_ai_cards(proposal.run_id, body);
             proposal.receive(results, undo);
             if (edit != null) {
-                var status = proposal.cards[0].status;
-                if (status == "stale") {
+                var batch = proposal.connections;
+                var status = batch == null ? proposal.cards[0].status : "";
+                if (status == "stale" || (batch != null && batch.stale)) {
                     try {
                         var latest = yield ((IHolderApi) api).get_card(edit.project_id, edit.card_id);
                         proposal.refresh_comparison(latest);
@@ -212,7 +214,14 @@ public class AiRunController : Object {
                     }
                     return;
                 }
-                if (status != "updated" && status != "undone") return;
+                if (batch != null) {
+                    foreach (var item in batch.items) {
+                        if (!item.changed_now) continue;
+                        var kind = item.link ? "card link" : "tag";
+                        activity_requested("result.ai.connection." + item.status,
+                            item.outcome() + " · " + kind, proposal.project_id, edit.card_id, null);
+                    }
+                } else if (status != "updated" && status != "undone") return;
             }
             foreach (var card in proposal.cards) {
                 if (!card.included || card.card_id == "") continue;
@@ -231,6 +240,51 @@ public class AiRunController : Object {
         }
     }
 
+    // Read all pages of live titles locally, including nested cards. A partial
+    // result must never make two same-titled cards look like one unique match.
+    private async void resolve_connections(IHolderApi api, AiCardEdit source, AiConnectionBatch batch) {
+        Gee.ArrayList<CardSummary>? cards = null;
+        var snapshots = new Gee.HashMap<string, AiCardEdit>();
+        foreach (var item in batch.items) {
+            if (!item.link) continue;
+            var title = item.name.casefold();
+            if (cards == null) {
+                try {
+                    cards = yield api.list_cards(source.project_id, "all");
+                } catch (Error e) {
+                    cards = new Gee.ArrayList<CardSummary>();
+                    batch.incomplete = true;
+                }
+            }
+            bool ambiguous = false;
+            foreach (var card in cards) {
+                if (card.project_id != source.project_id || card.card_id == source.card_id
+                    || card.title.strip().casefold() != title) continue;
+                if (item.choices.size > 0) ambiguous = true;
+                if (snapshots.has_key(card.card_id)) {
+                    item.choices.add(snapshots[card.card_id]);
+                    continue;
+                }
+                try {
+                    var detail = yield api.get_card(source.project_id, card.card_id);
+                    if (detail.project_id != source.project_id || detail.card_id != card.card_id
+                        || detail.title != card.title || detail.revision == "") {
+                        ambiguous = true;
+                        continue;
+                    }
+                    var snapshot = new AiCardEdit(detail);
+                    snapshots[card.card_id] = snapshot;
+                    item.choices.add(snapshot);
+                } catch (Error e) {
+                    ambiguous = true;
+                }
+            }
+            if (!ambiguous && item.choices.size == 1) item.target = item.choices[0];
+            else item.included = false;
+            if (item.choices.is_empty) item.status = "missing";
+        }
+    }
+
     private bool editor_busy() {
         return main_controller.has_unsaved_editor_changes() || main_controller.is_editor_save_in_flight();
     }
@@ -245,19 +299,20 @@ public class AiRunController : Object {
                                 string? selected_runner_id = null,
                                 string? selected_model_name = null,
                                 bool draft_cards = false,
-                                bool edit_card = false) {
+                                bool edit_card = false,
+                                bool connections = false) {
         if (ai_run_in_flight) {
             status_changed("AI run already in progress...");
             return;
         }
 
-        if ((draft_cards || edit_card) && current_proposal() != null) {
+        if ((draft_cards || edit_card || connections) && current_proposal() != null) {
             status_changed("Review or dismiss the existing drafts first.");
             return;
         }
         var prompt = prompt_text.strip();
         AiCardEdit? edit = null;
-        if (edit_card) {
+        if (edit_card || connections) {
             var card = main_controller.get_current_card();
             if (card == null || card.project_id != main_controller.selected_project_id()
                 || card.revision == "" || editor_busy()) {
@@ -265,11 +320,12 @@ public class AiRunController : Object {
                 return;
             }
             if (card.content.length > 8192) {
-                error_reported("Card too long", "The body exceeds the 8 KiB limit for Assistant edits.");
+                error_reported("Card too long", "The body exceeds the 8 KiB limit for Assistant proposals.");
                 return;
             }
-            edit = new AiCardEdit(card);
-            if (prompt == "") prompt = "Rewrite this card for clarity.";
+            edit = new AiCardEdit(card, connections);
+            if (prompt == "") prompt = connections ? "Suggest missing tags and links to related cards."
+                                                   : "Rewrite this card for clarity.";
         }
         if (draft_cards && prompt == "") {
             if (main_controller.get_current_ai_thread() == null) {
@@ -475,7 +531,8 @@ public class AiRunController : Object {
                 selected_runner_id,
                 selected_model_name,
                 draft_cards,
-                edit != null ? edit.source_revision : null
+                edit != null && !edit.suggest_connections ? edit.source_revision : null,
+                edit != null && edit.suggest_connections ? edit.source_revision : null
             );
             if (failure_message != null) {
                 throw new IOError.FAILED(failure_message);
@@ -487,12 +544,16 @@ public class AiRunController : Object {
                 var drafts = new AiCardProposal(current_run_id, current_project, thread_id,
                     reply_heading(current_run_provider, current_run_model), edit);
                 if (drafts.read_reply(draft_text.str)) {
+                    if (drafts.connections != null)
+                        yield resolve_connections(api, (!) edit, drafts.connections);
+                    if (api != main_controller.get_api_client()) return;
                     if (proposal_api != api) proposals.clear();
                     proposal_api = api;
                     proposals[thread_id] = drafts;
                     proposal_changed(current_proposal());
                 } else {
-                    toast_requested(edit != null ? "The assistant did not return an edit."
+                    toast_requested(drafts.connections != null ? "No tag or link suggestions were returned."
+                        : edit != null ? "The assistant did not return an edit."
                         : "No drafts found. Ask for up to eight cards with ## headings.");
                 }
             }

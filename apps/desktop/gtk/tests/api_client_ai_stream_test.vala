@@ -42,7 +42,7 @@ private void test_run_ai_stream_parses_sse_and_raw_data() {
         },
         null,
         null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {
@@ -84,7 +84,7 @@ private void test_run_ai_stream_http_error() {
         (event_name, payload) => {},
         null,
         null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {
@@ -117,7 +117,7 @@ private void test_run_ai_stream_transport_error() {
         (event_name, payload) => {},
         null,
         null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {
@@ -151,7 +151,7 @@ private void test_run_ai_stream_sse_read_error_maps_to_transport() {
         (event_name, payload) => {},
         null,
         null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {
@@ -191,7 +191,7 @@ private void test_run_ai_stream_eof_without_blank_line_emits_last_event() {
         },
         null,
         null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {
@@ -244,6 +244,12 @@ private void test_cloud_runs_send_only_the_open_card_reference() {
         );
         assert(edit.contains("\"edit_revision\":\"v1\"") && edit.contains("\"card_id\":\"card-1\""));
         assert(!edit.contains("Private title") && !edit.contains("Unsaved") && !edit.contains("draft_cards"));
+        var suggestions = HolderLinux.ApiClientAiStream.build_request_body_text(
+            "Organise", "project", "thread", "card-1", "Private title", "Unsaved", runner, null, false, null, "v2"
+        );
+        assert(suggestions.contains("\"connections_revision\":\"v2\""));
+        assert(suggestions.contains("\"card_id\":\"card-1\"") && !suggestions.contains("edit_revision"));
+        assert(!suggestions.contains("Unsaved") && !suggestions.contains("Private title"));
     }
 }
 
@@ -274,7 +280,7 @@ private void test_run_ai_stream_reports_why_a_run_was_refused() {
     HolderLinux.ApiClientAiStream.run.begin(
         transport, "http://127.0.0.1:8080", "token-123", "hello", null, null, null, null, null,
         (event_name, payload) => {}, HolderLinux.AiRunTarget.CHATGPT_PLAN, null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {
@@ -303,7 +309,7 @@ private void test_sse_preserves_field_whitespace() {
         (name, payload) => {
             names.add(name);
             values.add(payload.get_string_member("raw"));
-        }, null, null, false, null, (obj, res) => {
+        }, null, null, false, null, null, (obj, res) => {
             try {
                 HolderLinux.ApiClientAiStream.run.end(res);
             } catch (Error e) {

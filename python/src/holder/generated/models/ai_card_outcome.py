@@ -16,7 +16,8 @@ class AiCardOutcome:
     Attributes:
         card_id (str): The target or created card ID, empty if creation could not be confirmed.
         status (str): created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked
-            or not_created.
+            or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or
+            not_attempted (an earlier save could not be confirmed).
     """
 
     card_id: str

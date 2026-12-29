@@ -134,6 +134,35 @@ Apply, retry and undo use the authenticated daemon without making any
 further model requests. As with new cards, dismissing the review or closing
 the window ends the review session.
 
+### Suggest tags and links
+
+Open a saved card, choose an assistant and select **Suggest tags and links**.
+You can add a request such as “Link to the watering schedule and suggest
+missing garden tags.” The card is the source of every addition. Links point
+from this card to another live card in the same project.
+
+The chosen assistant receives your request, the saved title, body (up to
+8 KiB) and tags, and up to six relevant titles and six suggested tag names
+from Holder’s local matching. The project’s cloud block applies. The
+suggestion run has no lookup or write tools. Destination previews are read
+locally for review. They are never sent to the provider by this action.
+
+Review up to eight suggestions and their reasons. You can edit tag names.
+Invalid tags start unchecked. Inspect the source and destinations, choose
+between same-titled cards by their IDs and contents, and uncheck anything
+you want to leave out. **Apply selected** sends one
+decision to the local daemon. **Discard** saves nothing.
+
+Holder checks saved revisions again. If the source changed, inspect the
+updated source before confirming again. Missing or changed destinations,
+duplicates and existing additions are skipped. Each row shows the result.
+A retry uses the original selection. If Holder cannot confirm a save, check
+the card. Holder leaves the remaining additions unattempted even on retry.
+**Undo additions** removes only what this batch added, while the source is
+still at the recorded revision.
+Later changes are kept. As with edits, undo is available until you dismiss
+the review or close the window. Local MCP grants are independent.
+
 ## Dedicated project grants
 
 Set `HOLDER_MCP_PROJECT` to one project ID and `HOLDER_MCP_TOKEN` to a

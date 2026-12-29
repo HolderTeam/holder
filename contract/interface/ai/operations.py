@@ -12,6 +12,7 @@ from .models import (
     AiCardDecision,
     AiCardDecisionResponse,
     AiCardEditDecision,
+    AiConnectionDecision,
     AiLocalModelConfigResponse,
     AiLocalModelConfigUpdateRequest,
     AiMessageCaptureRequest,
@@ -347,6 +348,17 @@ def register(contract: Contract) -> None:
         drafts returns the original IDs. Changing the selection after approval is rejected.
         Undo targets only those IDs and skips cards that have changed. This operation is never
         available as an assistant lookup or external MCP tool."""
+
+
+    @contract.route("POST", "/ai/runs/{run_id}/connections", core=False, raw_media_type="application/json")
+    def decide_ai_connections(
+        run_id: Annotated[str, Path()],
+        request: Annotated[AiConnectionDecision, Body()],
+    ) -> AiCardDecisionResponse:
+        """Apply or undo explicitly reviewed tags and outgoing links without calling a provider.
+
+        Outcomes follow selection order. Existing and duplicate relationships are skipped. Only
+        additions recorded for this run can be undone. Never exposed to assistants or MCP."""
 
 
     @contract.route("POST", "/ai/runs/{run_id}/edit", core=False, raw_media_type="application/json")
