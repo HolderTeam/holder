@@ -33,6 +33,17 @@ command_capture_lib = static_library(
   install: false,
 )
 
+# Says where a GTK test's startup is stuck. Only Windows reports anything.
+startup_watch_lib = static_library(
+  'holder-test-startup-watch',
+  'tests/support/startup_watch.c',
+  dependencies: [
+    dependency('glib-2.0'),
+    cc.find_library('dbghelp', required: host_machine.system() == 'windows'),
+  ],
+  build_by_default: false,
+)
+
 if get_option('tests')
   command_capture_portability_test = executable(
     'holder-command-capture-portability-tests',
@@ -54,6 +65,15 @@ if host_machine.system() == 'windows' and get_option('tests')
     install: false,
   )
   test('holder-windows-command-capture-tests', command_capture_test)
+
+  startup_watch_test = executable(
+    'holder-windows-startup-watch-tests',
+    'tests/windows_startup_watch_test.c',
+    dependencies: [dependency('glib-2.0')],
+    link_with: [startup_watch_lib],
+    install: false,
+  )
+  test('holder-windows-startup-watch-tests', startup_watch_test)
 endif
 
 config_data = configuration_data()
@@ -1028,6 +1048,7 @@ connections_tool_view_test_exe = executable(
   'holder-gtk-connections-tool-view-tests',
   [
     'tests/support/test_utils.vala',
+    'tests/support/startup_watch.vala',
     'tests/support/main_controller_fakes.vala',
     'src/services/editor_recovery_draft_service.vala',
     'src/models/server.vala',
@@ -1076,6 +1097,7 @@ connections_tool_view_test_exe = executable(
     '--target-glib=2.70',
   ],
   c_args: vala_generated_c_args,
+  link_with: [startup_watch_lib],
   install: false,
 )
 
@@ -1352,6 +1374,7 @@ windows_terminal_tool_view_test_exe = executable(
   'holder-gtk-windows-terminal-tool-view-tests',
   [
     'tests/support/test_utils.vala',
+    'tests/support/startup_watch.vala',
     'src/services/editor_recovery_draft_service.vala',
     'src/models/server.vala',
     'src/models/project.vala',
@@ -1389,7 +1412,7 @@ windows_terminal_tool_view_test_exe = executable(
     '--target-glib=2.70',
   ],
   c_args: vala_generated_c_args,
-  link_with: [hidden_process_lib],
+  link_with: [hidden_process_lib, startup_watch_lib],
   install: false,
 )
 
