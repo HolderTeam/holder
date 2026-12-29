@@ -298,7 +298,8 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                     string? runner_id = null,
                                     string? model = null,
                                     bool draft_cards = false,
-                                    string? edit_revision = null) throws Error {
+                                    string? edit_revision = null,
+                                    string? connections_revision = null) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async string create_card(string project_id,

@@ -203,6 +203,7 @@ sources = [
   'src/views/components/markdown_highlighting.vala',
   'src/views/ai_panel/conversation_view.vala',
   'src/models/ai_card_proposal.vala',
+  'src/models/ai_connection_proposal.vala',
   'src/views/ai_panel.vala',
   'src/views/ai_panel/card_review.vala',
   'src/views/asset_preview_pane.vala',
@@ -539,6 +540,7 @@ ai_controller_test_exe = executable(
     'src/controllers/ai_run.vala',
     'src/utils/text_utils.vala',
     'src/models/ai_card_proposal.vala',
+    'src/models/ai_connection_proposal.vala',
     'tests/ai_run_controller_test.vala',
   ],
   dependencies: [
@@ -3398,6 +3400,7 @@ ai_panel_event_orchestrator_test_exe = executable(
     'src/models/nudges.vala',
     'src/controllers/ai_panel_event_orchestrator.vala',
     'src/models/ai_card_proposal.vala',
+    'src/models/ai_connection_proposal.vala',
     'tests/ai_panel_event_orchestrator_test.vala',
   ],
   dependencies: [
@@ -5429,6 +5432,7 @@ ai_panel_view_test_exe = executable(
     'src/controllers/markdown_links.vala',
     'src/views/ai_panel/conversation_view.vala',
     'src/models/ai_card_proposal.vala',
+    'src/models/ai_connection_proposal.vala',
     'src/views/ai_panel.vala',
     'src/views/ai_panel/card_review.vala',
     'src/views/editor_text_merger.vala',

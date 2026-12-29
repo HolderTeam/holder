@@ -44,6 +44,9 @@ class AiRunCreateRequest:
         edit_revision (str | Unset): Request a proposed replacement body for context.card_id at this revision. Shares
             the saved title and body (up to 8 KiB of body text) with the selected assistant. Cannot be combined with
             draft_cards. Never applies an edit.
+        connections_revision (str | Unset): Suggest tags and outgoing links for the saved context.card_id at this
+            revision. Shares its title, body and tags and a bounded set of relevant tag names and card titles with the
+            chosen assistant. Read-only and exclusive of draft_cards and edit_revision.
     """
 
     prompt: str
@@ -57,6 +60,7 @@ class AiRunCreateRequest:
     runner_id: None | str | Unset = UNSET
     draft_cards: bool | Unset = UNSET
     edit_revision: str | Unset = UNSET
+    connections_revision: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -122,6 +126,8 @@ class AiRunCreateRequest:
 
         edit_revision = self.edit_revision
 
+        connections_revision = self.connections_revision
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -149,6 +155,8 @@ class AiRunCreateRequest:
             field_dict["draft_cards"] = draft_cards
         if edit_revision is not UNSET:
             field_dict["edit_revision"] = edit_revision
+        if connections_revision is not UNSET:
+            field_dict["connections_revision"] = connections_revision
 
         return field_dict
 
@@ -257,6 +265,8 @@ class AiRunCreateRequest:
 
         edit_revision = d.pop("edit_revision", UNSET)
 
+        connections_revision = d.pop("connections_revision", UNSET)
+
         ai_run_create_request = cls(
             prompt=prompt,
             mode=mode,
@@ -269,6 +279,7 @@ class AiRunCreateRequest:
             runner_id=runner_id,
             draft_cards=draft_cards,
             edit_revision=edit_revision,
+            connections_revision=connections_revision,
         )
 
         ai_run_create_request.additional_properties = d

@@ -18,6 +18,7 @@ internal class AiCardReview : Gtk.Box {
         this.proposal = proposal;
         var heading = proposal.edit == null ? "New cards in " + proposal.project_label
             : "Edit in " + proposal.project_label + " · " + proposal.edit.title;
+        if (proposal.connections != null) heading = "Tags and links in " + proposal.project_label;
         var title = new Gtk.Label(heading) {
             xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true
         };
@@ -27,7 +28,9 @@ internal class AiCardReview : Gtk.Box {
         source.add_css_class("dim-label");
         append(source);
         var rows = new Gtk.Box(Gtk.Orientation.VERTICAL, 12);
-        if (proposal.edit != null) {
+        if (proposal.connections != null) {
+            build_connections(rows, (!) proposal.edit, proposal.connections);
+        } else if (proposal.edit != null) {
             build_comparison(rows, proposal.edit, proposal.cards[0]);
         } else {
             foreach (var draft in proposal.cards) {
@@ -54,6 +57,81 @@ internal class AiCardReview : Gtk.Box {
         actions.append(discard);
         append(actions);
         update_action();
+    }
+
+    private static Gtk.Label wrapped(string text) {
+        return new Gtk.Label(text) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
+    }
+
+    private Gtk.Expander inspect(AiCardEdit card, string caption) {
+        var details = new Gtk.Expander(caption);
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        var id = wrapped("Card " + card.card_id);
+        id.selectable = true;
+        id.add_css_class("dim-label");
+        box.append(id);
+        var text = wrapped(card.before);
+        text.selectable = true;
+        box.append(text);
+        details.child = box;
+        return details;
+    }
+
+    private void build_connections(Gtk.Box rows, AiCardEdit source, AiConnectionBatch batch) {
+        var heading = wrapped("From " + source.title);
+        heading.add_css_class("heading");
+        rows.append(heading);
+        rows.append(inspect(source, "Inspect source"));
+        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be shown. Review up to eight at a time."));
+        foreach (var item in batch.items) {
+            if (proposal.frozen && !item.selected()) continue;
+            var section = new Gtk.Box(Gtk.Orientation.VERTICAL, 5);
+            section.append(new Gtk.Separator(Gtk.Orientation.HORIZONTAL));
+            string title = "#" + item.name;
+            if (item.link) title = source.title + " → " + item.name;
+            var check = new Gtk.CheckButton() { child = wrapped(title) };
+            check.sensitive = !proposal.frozen && item.status == "" && (!item.link || item.target != null);
+            item.bind_property("included", check, "active", BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE);
+            item.notify["included"].connect(update_action);
+            item.notify["target"].connect(update_action);
+            section.append(check);
+            section.append(wrapped(item.reason));
+            if (item.status != "") {
+                var note = wrapped(item.outcome());
+                note.add_css_class("heading");
+                section.append(note);
+            }
+            if (item.link && item.status == "" && !proposal.frozen &&
+                (item.choices.size > 1 || (item.target == null && !item.choices.is_empty))) {
+                section.append(wrapped("Choose the destination before including this link."));
+                Gtk.CheckButton? group = null;
+                foreach (var choice in item.choices) {
+                    var pick = destination(item, choice, check);
+                    if (group == null) group = pick;
+                    else pick.group = group;
+                    section.append(pick);
+                    section.append(inspect(choice, "Inspect destination"));
+                }
+            } else if (item.target != null) {
+                section.append(wrapped("To " + item.target.title + " · " + item.target.card_id));
+                section.append(inspect(item.target, "Inspect destination"));
+            }
+            rows.append(section);
+        }
+    }
+
+    private static Gtk.CheckButton destination(AiConnectionSuggestion item, AiCardEdit card,
+                                                Gtk.CheckButton include) {
+        var choice = new Gtk.CheckButton() {
+            child = wrapped(card.title + " · " + card.card_id), active = item.target == card
+        };
+        choice.toggled.connect((button) => {
+            if (!button.active) return;
+            item.target = card;
+            include.sensitive = true;
+            item.included = true;
+        });
+        return choice;
     }
 
     private void build_comparison(Gtk.Box rows, AiCardEdit edit, AiDraftCard draft) {
@@ -166,6 +244,20 @@ internal class AiCardReview : Gtk.Box {
 
     private void update_action() {
         int count = proposal.selected_count();
+        if (proposal.connections != null) {
+            var batch = proposal.connections;
+            if (proposal.applied) decide.label = "Undo additions";
+            else if (proposal.frozen) decide.label = "Retry additions";
+            else decide.label = "Apply selected (%d)".printf(count);
+            decide.visible = !proposal.undone && (!proposal.applied || batch.added > 0 || batch.locked);
+            decide.sensitive = !proposal.busy && count > 0;
+            if (batch.locked) feedback.label = "The project is busy. Retry when it is free.";
+            else if (proposal.undone) feedback.label = "Undo complete. Check each result above.";
+            else if (proposal.applied) feedback.label = "%d added. Check each result above.".printf(batch.added);
+            else feedback.label = "Only checked additions will be saved.";
+            if (proposal.problem != "") feedback.label = proposal.problem;
+            return;
+        }
         if (proposal.edit != null) {
             decide.label = proposal.applied ? "Undo edit" : proposal.frozen ? "Retry edit" : "Apply edit";
             decide.sensitive = !proposal.busy && (proposal.applied || count > 0);

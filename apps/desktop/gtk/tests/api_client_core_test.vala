@@ -67,7 +67,7 @@ private void test_core_run_ai_stream_delegates_to_ai_stream_runner() {
         },
         null,
         null,
-        false, null, (obj, res) => {
+        false, null, null, (obj, res) => {
             try {
                 client.run_ai_stream.end(res);
             } catch (Error e) {

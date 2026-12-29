@@ -434,7 +434,8 @@ public interface IHolderApi : Object {
                                              string? runner_id = null,
                                              string? model = null,
                                              bool draft_cards = false,
-                                             string? edit_revision = null) throws Error;
+                                             string? edit_revision = null,
+                                             string? connections_revision = null) throws Error;
     public abstract async string create_card(string project_id,
                                              string title,
                                              string content,
@@ -472,6 +473,7 @@ public interface IHolderApi : Object {
 
 public interface IAiCardDecisionApi : Object {
     public abstract async Json.Array decide_ai_cards(string run_id, string body) throws Error;
+    public abstract async Json.Array decide_ai_connections(string run_id, string body) throws Error;
     public abstract async Json.Array decide_ai_edit(string run_id, string body) throws Error;
 }
 

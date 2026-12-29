@@ -677,7 +677,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                     string? runner_id = null,
                                     string? model = null,
                                     bool draft_cards = false,
-                                    string? edit_revision = null) throws Error {
+                                    string? edit_revision = null,
+                                    string? connections_revision = null) throws Error {
         yield ApiClientAiStream.run(
             transport,
             base_url,
@@ -692,12 +693,17 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             runner_id,
             model,
             draft_cards,
-            edit_revision
+            edit_revision,
+            connections_revision
         );
     }
 
     public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
         return yield send_card_decision(run_id, "cards", body);
+    }
+
+    public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
+        return yield send_card_decision(run_id, "connections", body);
     }
 
     public async Json.Array decide_ai_edit(string run_id, string body) throws Error {

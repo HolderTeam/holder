@@ -11,9 +11,29 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public Gee.ArrayList<string> decisions = new Gee.ArrayList<string>();
 
     public string? edit_revision;
+    public string? connections_revision;
+    public Gee.ArrayList<HolderLinux.CardSummary> candidates = new Gee.ArrayList<HolderLinux.CardSummary>();
+    public Gee.HashMap<string, HolderLinux.CardDetail> targets = new Gee.HashMap<string, HolderLinux.CardDetail>();
     public string? edit_id;
     public string edit_status = "updated";
     public HolderLinux.CardDetail? latest_card;
+
+    public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
+        assert(run_id == emitted_run_id);
+        decisions.add(body);
+        if (lose_reply) throw new IOError.FAILED("Connection lost");
+        var parser = new Json.Parser();
+        parser.load_from_data(body);
+        var request = parser.get_root().get_object();
+        var results = new Json.Array();
+        foreach (var addition in request.get_array_member("additions").get_elements()) {
+            var row = new Json.Object();
+            row.set_string_member("card_id", request.get_string_member("card_id"));
+            row.set_string_member("status", edit_status);
+            results.add_object_element((owned) row);
+        }
+        return results;
+    }
 
     public async Json.Array decide_ai_edit(string run_id, string body) throws Error {
         assert(run_id == emitted_run_id);
@@ -122,7 +142,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
                                                                     string view = "tree",
                                                                     string? parent_card_id = null,
                                                                     int limit = 0) throws Error {
-        return new Gee.ArrayList<HolderLinux.CardSummary>();
+        return candidates;
     }
     public async HolderLinux.CardContextData get_card_context(string project_id,
                                                               string? parent_card_id = null) throws Error {
@@ -134,6 +154,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         );
     }
     public async HolderLinux.CardDetail get_card(string project_id, string card_id) throws Error {
+        if (targets.has_key(card_id)) return targets[card_id];
         if (latest_card != null) return (!) latest_card;
         return new HolderLinux.CardDetail(card_id, "p1", "T", "C", 1);
     }
@@ -360,13 +381,15 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
                                     string? runner_id = null,
                                     string? model = null,
                                     bool draft_cards = false,
-                                    string? edit_revision = null) throws Error {
+                                    string? edit_revision = null,
+                                    string? connections_revision = null) throws Error {
         if (fail_stream) {
             throw new IOError.FAILED("stream failed");
         }
         run_calls++;
         draft_requested = draft_cards;
         this.edit_revision = edit_revision;
+        this.connections_revision = connections_revision;
         edit_id = context_card_id;
         last_thread_id = thread_id;
         last_run_runner_id = runner_id;

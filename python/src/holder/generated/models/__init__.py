@@ -7,6 +7,10 @@ from .ai_card_draft import AiCardDraft
 from .ai_card_edit_decision import AiCardEditDecision
 from .ai_card_edit_decision_action import AiCardEditDecisionAction
 from .ai_card_outcome import AiCardOutcome
+from .ai_connection_addition import AiConnectionAddition
+from .ai_connection_addition_kind import AiConnectionAdditionKind
+from .ai_connection_decision import AiConnectionDecision
+from .ai_connection_decision_action import AiConnectionDecisionAction
 from .ai_local_model_config_data import AiLocalModelConfigData
 from .ai_local_model_config_response import AiLocalModelConfigResponse
 from .ai_local_model_config_update_request import AiLocalModelConfigUpdateRequest
@@ -532,6 +536,10 @@ __all__ = (
     "AiCardEditDecision",
     "AiCardEditDecisionAction",
     "AiCardOutcome",
+    "AiConnectionAddition",
+    "AiConnectionAdditionKind",
+    "AiConnectionDecision",
+    "AiConnectionDecisionAction",
     "AiLocalModelConfigData",
     "AiLocalModelConfigResponse",
     "AiLocalModelConfigUpdateRequest",
