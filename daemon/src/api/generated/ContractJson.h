@@ -10816,6 +10816,7 @@ inline json codec<holder::contract::IdentityNameMatch>::encode(
   result["claim_id"] = codec<std::string>::encode(value.claim_id);
   result["name"] = codec<std::string>::encode(value.name);
   result["preferred"] = codec<bool>::encode(value.preferred);
+  result["spelling_variant"] = codec<bool>::encode(value.spelling_variant);
   return result;
 }
 inline holder::contract::IdentityNameMatch codec<holder::contract::IdentityNameMatch>::decode(
@@ -10823,7 +10824,8 @@ inline holder::contract::IdentityNameMatch codec<holder::contract::IdentityNameM
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a IdentityNameMatch object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "claim_id" && it.key() != "name" && it.key() != "preferred")
+    if (it.key() != "claim_id" && it.key() != "name" && it.key() != "preferred" &&
+        it.key() != "spelling_variant")
       throw std::invalid_argument("IdentityNameMatch has no field " + it.key());
   holder::contract::IdentityNameMatch out;
   if (value.contains("claim_id") && !value.at("claim_id").is_null()) {
@@ -10853,6 +10855,12 @@ inline holder::contract::IdentityNameMatch codec<holder::contract::IdentityNameM
     out.preferred = decode_field<bool>(item, "preferred");
   } else {
     throw std::invalid_argument("preferred is required and must not be null");
+  }
+  if (value.contains("spelling_variant") && !value.at("spelling_variant").is_null()) {
+    const auto& item = value.at("spelling_variant");
+    out.spelling_variant = decode_field<bool>(item, "spelling_variant");
+  } else {
+    throw std::invalid_argument("spelling_variant is required and must not be null");
   }
   return out;
 }

@@ -3547,15 +3547,16 @@ jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& va
 jobject to_java_holder_identity_name_match(JNIEnv* env, const holder_identity_name_match& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/IdentityNameMatch");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Z)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;ZZ)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[3] = {};
+  jvalue args[4] = {};
   args[0].l = locals.add(string(env, value.claim_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.name));
   if (env->ExceptionCheck()) return nullptr;
   args[2].z = static_cast<jboolean>(value.preferred ? JNI_TRUE : JNI_FALSE);
+  args[3].z = static_cast<jboolean>(value.spelling_variant ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 

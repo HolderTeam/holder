@@ -36,6 +36,8 @@ class IdentityNameMatch(Record):
     """The spelling as recorded."""
     preferred: bool
     """Whether this is the selected name claim."""
+    spelling_variant: bool
+    """True if matching required ignoring Latin accents or treating straight and curly apostrophes alike."""
 
 
 class IdentityCardMatch(Record):
