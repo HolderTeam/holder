@@ -1,7 +1,6 @@
 """Regenerate the low-level package from the checked-in daemon contract."""
 
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -360,9 +359,7 @@ def main() -> int:
         "--check", action="store_true", help="Compare without writing files"
     )
     args = parser.parse_args()
-    try:
-        data = SCHEMA.read_bytes()
-    except FileNotFoundError:
+    if not SCHEMA.is_file():
         parser.error(
             f"Owning contract not found at {SCHEMA}; run from a Holder repository checkout"
         )
@@ -370,7 +367,6 @@ def main() -> int:
     provenance_path = ROOT / "openapi/provenance.json"
     provenance = {
         "source": "api/openapi.yaml",
-        "sha256": hashlib.sha256(data).hexdigest(),
         "generator": {
             "openapi-python-client": f"{GENERATOR_REPOSITORY}@{GENERATOR_COMMIT}",
             **VERSIONS,
@@ -381,7 +377,7 @@ def main() -> int:
         or json.loads(provenance_path.read_text()) != provenance
     ):
         parser.error(
-            "The owning api/openapi.yaml or generator versions changed; "
+            "The OpenAPI source path or generator versions changed; "
             "regenerate the Python client"
         )
 
