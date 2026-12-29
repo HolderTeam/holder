@@ -13,6 +13,8 @@
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/StorageProvider.h"
 
+#include <spdlog/spdlog.h>
+
 #include <array>
 #include <cstdlib>
 #include <cstring>
@@ -56,9 +58,29 @@ std::vector<std::filesystem::path> discover_managed_project_roots(
   const auto projects_dir = data_dir / "projects";
   if (!std::filesystem::is_directory(projects_dir)) return roots;
   for (const auto& entry : std::filesystem::directory_iterator(projects_dir)) {
-    if (looks_like_project(entry.path())) roots.push_back(entry.path());
+    if (looks_like_project(entry.path()) && !holder::project::is_deleted_here(entry.path()))
+      roots.push_back(entry.path());
   }
   return roots;
+}
+
+// While the old database can still be read, it says which folders are projects. Any other was left
+// behind, and mustn't stop the rest from opening (#994).
+std::vector<std::filesystem::path> listed_project_roots(
+    const std::filesystem::path& database_path,
+    std::vector<std::filesystem::path> found
+) {
+  if (holder::platform::inspect_database_health(database_path).health !=
+      holder::platform::DatabaseHealth::Healthy)
+    return found;
+  holder::platform::Db db;
+  db.open(database_path, holder::platform::DbOpen::ExistingOnly);
+  std::vector<std::filesystem::path> listed;
+  for (const auto& project : holder::project::ProjectRepo(db).list())
+    listed.emplace_back(project.root_path);
+  if (listed.size() < found.size())
+    spdlog::warn("Left {} folders alone that aren't projects here", found.size() - listed.size());
+  return listed;
 }
 
 holder::platform::DatabaseRebuildReport rebuild_managed_database(
@@ -71,7 +93,8 @@ holder::platform::DatabaseRebuildReport rebuild_managed_database(
   request.backup_root = data_dir / "server" / "database-backups";
   request.schema_sql = schema_sql;
   request.expected_schema_version = holder::platform::Migrations::latest_schema_version;
-  request.project_roots = discover_managed_project_roots(data_dir);
+  request.project_roots =
+      listed_project_roots(request.database_path, discover_managed_project_roots(data_dir));
   request.durable_ownership_ready = holder::platform::database_rebuild_is_ready(
       rebuild_readiness_path(data_dir)
   );
@@ -163,8 +186,10 @@ holder_context* holder::contract::context_open(
     context->db.exec(*schema_sql);
   }
   try {
-    if (holder::project::ProjectRepo(context->db).list().size() != roots.size()) {
-      throw std::runtime_error("not every project is under the managed project directory");
+    const auto managed = std::filesystem::weakly_canonical(context->projects_root);
+    for (const auto& project : holder::project::ProjectRepo(context->db).list()) {
+      if (std::filesystem::weakly_canonical(project.root_path).parent_path() != managed)
+        throw std::runtime_error("not every project is under the managed project directory");
     }
     holder::platform::audit_core_durable_ownership(
         context->db,

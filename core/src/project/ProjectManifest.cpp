@@ -2,10 +2,12 @@
 
 #include "git/GitRepo.h"
 #include "home/Home.h"
+#include "platform/Fs.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <fstream>
 #include <optional>
@@ -165,6 +167,73 @@ std::string pending_recovery_id(const std::filesystem::path& root_path) {
   std::string id;
   std::getline(marker, id);
   return id;
+}
+
+void mark_import_waiting(const holder::model::Project& project) {
+  // One that Home brings back needs nothing more.
+  if (!pending_recovery_id(project.root_path).empty()) return;
+  nlohmann::json record{
+      {"project_id", project.project_id},
+      {"name", project.name},
+      {"privacy_mode", project.privacy_mode},
+      {"id_scheme", holder::model::to_string(project.id_scheme)},
+      {"created_at", project.created_at},
+      {"updated_at", project.updated_at}
+  };
+  if (project.git_remote_url) record["git_remote_url"] = *project.git_remote_url;
+  if (project.git_provider) record["git_provider"] = *project.git_provider;
+  if (project.project_key_id) record["project_key_id"] = *project.project_key_id;
+  // The first line is empty, as Home doesn't bring this one back.
+  holder::core::RealFs().write_file(
+      std::filesystem::path(project.root_path) / kPendingRecoveryPath,
+      "\n" + record.dump() + "\n"
+  );
+}
+
+std::optional<holder::model::Project> waiting_import(const std::filesystem::path& root_path) {
+  std::ifstream marker(root_path / kPendingRecoveryPath, std::ios::binary);
+  std::string line;
+  if (!std::getline(marker, line) || !line.empty() || !std::getline(marker, line))
+    return std::nullopt;
+  try {
+    const auto record = nlohmann::json::parse(line);
+    const auto optional = [&](const char* field) {
+      return record.contains(field) ? std::optional(record[field].get<std::string>())
+                                    : std::nullopt;
+    };
+    holder::model::Project project;
+    project.project_id = record.at("project_id").get<std::string>();
+    project.name = record.at("name").get<std::string>();
+    project.root_path = root_path.string();
+    project.git_remote_url = optional("git_remote_url");
+    project.git_provider = optional("git_provider");
+    project.privacy_mode = record.at("privacy_mode").get<std::string>();
+    project.project_key_id = optional("project_key_id");
+    project.id_scheme =
+        holder::model::id_scheme_from_string(record.at("id_scheme").get<std::string>()).value();
+    project.created_at = record.at("created_at").get<long long>();
+    project.updated_at = record.at("updated_at").get<long long>();
+    return project;
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't read what is waiting in {}: {}", root_path.string(), error.what());
+    return std::nullopt;
+  }
+}
+
+void mark_deleted_here(const std::filesystem::path& root_path) {
+  std::error_code ec;
+  if (!std::filesystem::is_directory(root_path / ".git", ec)) return;
+  holder::core::RealFs().write_file(root_path / kDeletedHerePath, "");
+}
+
+bool is_deleted_here(const std::filesystem::path& root_path) {
+  std::error_code ec;
+  return std::filesystem::exists(root_path / kDeletedHerePath, ec);
+}
+
+void clear_deleted_here(const std::filesystem::path& root_path) {
+  std::error_code ec;
+  std::filesystem::remove(root_path / kDeletedHerePath, ec);
 }
 
 bool may_be_project(const std::filesystem::path& root_path, const std::string& project_id) {
