@@ -42,7 +42,7 @@ public class SettingsDialog : Adw.Dialog {
     internal Gtk.SearchEntry search { get; private set; }
 
     public SettingsDialog(string title) {
-        Object(title: title, content_width: 860, content_height: 640, width_request: 340, height_request: 300);
+        Object(title: title, content_width: 860, content_height: 760, width_request: 340, height_request: 300);
 
         search = new Gtk.SearchEntry() {
             placeholder_text = "Search settings", margin_start = 8, margin_end = 8, margin_bottom = 6
