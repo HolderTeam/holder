@@ -3,6 +3,13 @@ namespace HolderLinux {
 // Draws a bubble behind each prompt. Drawing them under one text view, instead of making a widget for
 // each message, lets a selection run across messages.
 internal class AiConversationTextView : GtkSource.View {
+    // Deprecated, but Adwaita's own accent colour getter needs libadwaita 1.6.
+    [CCode(cname = "gtk_widget_get_style_context", cheader_filename = "gtk/gtk.h")]
+    private static extern void* gtk_widget_get_style_context(Gtk.Widget widget);
+
+    [CCode(cname = "gtk_style_context_lookup_color", cheader_filename = "gtk/gtk.h")]
+    private static extern bool gtk_style_context_lookup_color(void* context, string name, out Gdk.RGBA color);
+
     private const int EDGE = 8;
     private const int INDENT = 32; // A prompt starts further in than a reply.
     private const int PADDING_X = 10;
@@ -146,7 +153,9 @@ internal class AiConversationTextView : GtkSource.View {
         if (start.has_tag(prompt) && !start.starts_tag(prompt)) start.backward_to_tag_toggle(prompt);
 
         Gdk.RGBA color;
-        if (!get_style_context().lookup_color("accent_color", out color)) color = get_color();
+        if (!gtk_style_context_lookup_color(gtk_widget_get_style_context(this), "accent_color", out color)) {
+            color = get_color();
+        }
         color.alpha = Adw.StyleManager.get_default().high_contrast ? 0.35f : 0.16f;
         while (start.starts_tag(prompt) || start.forward_to_tag_toggle(prompt)) {
             var end = start;
@@ -177,6 +186,13 @@ internal class AiConversationTextView : GtkSource.View {
 // Each reply is highlighted by itself in a hidden buffer, and its styles are copied over. In one
 // highlighted buffer, a code block left open would turn every later message into code.
 internal class AiConversationView : Object {
+    [CCode(cname = "gtk_style_context_add_provider_for_display", cheader_filename = "gtk/gtk.h")]
+    private static extern void gtk_style_context_add_provider_for_display(
+        Gdk.Display display,
+        Gtk.StyleProvider provider,
+        uint priority
+    );
+
     private const string CONTEXT_CLASS_PREFIX = "gtksourceview:context-classes:";
     private GtkSource.Buffer shown;
     private GtkSource.Buffer reply;
@@ -207,7 +223,7 @@ internal class AiConversationView : Object {
         if (inline_action_style == null) {
             inline_action_style = new Gtk.CssProvider();
             ((!) inline_action_style).load_from_string(INLINE_ACTION_CSS);
-            Gtk.StyleContext.add_provider_for_display(
+            gtk_style_context_add_provider_for_display(
                 (!) Gdk.Display.get_default(), (!) inline_action_style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             );
         }
