@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -226,7 +227,12 @@ void sync_directory(const std::filesystem::path& path) {
 #endif
 }
 
-void require_file_rows(Db& db, const std::string& label, const std::string& sql) {
+void require_file_rows(
+    Db& db,
+    const std::string& label,
+    const std::string& sql,
+    bool except_waiting_projects = false
+) {
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
     throw std::runtime_error("prepare durable ownership audit failed for " + label);
@@ -234,6 +240,11 @@ void require_file_rows(Db& db, const std::string& label, const std::string& sql)
   while (sqlite3_step(stmt) == SQLITE_ROW) {
     const auto* root_text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
     const auto* rel_text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+    if (except_waiting_projects && root_text &&
+        std::filesystem::exists(
+            std::filesystem::path(root_text) / holder::project::kPendingRecoveryPath
+        ))
+      continue;
     if (!root_text || !rel_text ||
         !std::filesystem::is_regular_file(std::filesystem::path(root_text) / rel_text)) {
       sqlite3_finalize(stmt);
@@ -506,11 +517,13 @@ static nlohmann::json quarantine_cards_with_missing_files(Db& db) {
 }
 
 static nlohmann::json audit_core_ownership(Db& db, bool include_identities) {
+  // One waiting for its first pull gets these files from it.
   require_file_rows(
       db,
       "project metadata",
       "SELECT root_path, '.holder/privacy.json' FROM projects "
-      "UNION ALL SELECT root_path, '.holder/project.json' FROM projects;"
+      "UNION ALL SELECT root_path, '.holder/project.json' FROM projects;",
+      true
   );
   if (include_identities) {
     require_file_rows(
@@ -668,11 +681,30 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     holder::model::Project project;
     bool pending;
 
-    explicit LockedProject(const std::filesystem::path& root)
+    LockedProject(
+        const std::filesystem::path& root,
+        const std::optional<holder::model::Project>& waiting
+    )
         : mutex(holder::git::repo_mutex_for(root)),
           lock(*mutex),
-          project(holder::project::read_project_manifest(root)),
+          project(waiting ? *waiting : holder::project::read_project_manifest(root)),
           pending(holder::card::CardMutation::pending(root)) {}
+  };
+  // A project that hasn't had its first pull, and what is known of it: the old database's record,
+  // which the person may have changed since importing it, or what the import kept.
+  const auto known_import = [&](const std::filesystem::path& root) {
+    auto known = holder::project::waiting_import(root);
+    if (health.health != DatabaseHealth::Healthy) return known;
+    Db old_db;
+    old_db.open(request.database_path);
+    for (auto& listed : holder::project::ProjectRepo(old_db).list())
+      if (std::filesystem::path(listed.root_path).lexically_normal() == root.lexically_normal() ||
+          (known && known->project_id == listed.project_id)) {
+        known = std::move(listed);
+        known->root_path = root.string();
+        break;
+      }
+    return known;
   };
   std::vector<LockedProject> projects;
   std::set<std::string> project_ids;
@@ -681,6 +713,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     if (!std::filesystem::is_directory(root)) {
       throw std::runtime_error("registered project root is unavailable: " + root.string());
     }
+    std::optional<holder::model::Project> waiting;
     if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath)) {
       // Its files don't say what it is yet. Home's list does, and opens it again in this folder
       // (home/ProjectList.h). One that can't sync mustn't keep every other project closed.
@@ -688,11 +721,17 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
         waiting_ids.push_back(std::move(id));
         continue;
       }
-      throw std::runtime_error(
-          "project recovery is waiting for a successful pull: " + root.string()
-      );
+      waiting = known_import(root);
+      if (!waiting) {
+        // The import itself was interrupted. Importing the file again starts afresh.
+        spdlog::error(
+            "Nothing says what project is waiting in {}, so it's left out",
+            root.string()
+        );
+        continue;
+      }
     }
-    const auto& item = projects.emplace_back(root);
+    const auto& item = projects.emplace_back(root, waiting);
     if (request.dry_run && item.pending) {
       throw std::runtime_error(
           "project has an interrupted card change to recover: " + root.string()

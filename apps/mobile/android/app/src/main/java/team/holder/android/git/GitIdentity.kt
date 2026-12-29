@@ -27,8 +27,8 @@ private const val DEFAULT_KEY_ALIAS = "holder-git-identity"
  * "trust this host" step or blindly accepting whatever key answers first (trust-on-first-use).
  * These are each provider's own long-lived, publicly documented host keys, not secrets:
  * github.com's from its own https://api.github.com/meta `ssh_keys`; gitlab.com's and
- * bitbucket.org's from their published SSH host key fingerprint docs. A remote on any other
- * host still has no trust path yet -- this only covers the common case.
+ * bitbucket.org's from their published SSH host key fingerprint docs. For any other host, the
+ * person is asked once: see [team.holder.android.HolderNative.trustGitServer].
  */
 internal val BUNDLED_KNOWN_HOSTS = listOf(
     "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
@@ -112,8 +112,8 @@ object GitIdentity {
     }
 
     /** Makes sure BUNDLED_KNOWN_HOSTS' entries are present in filesDir/.ssh/known_hosts,
-     * without disturbing anything else already there (e.g. a future "trust this custom host"
-     * feature's own entries) -- appends only the ones missing, or creates the file fresh on a
+     * without disturbing anything else already there (e.g. a server the person
+     * chose to trust) -- appends only the ones missing, or creates the file fresh on a
      * brand-new install. Internal rather than private so GitIdentityTest can exercise it
      * directly with a plain temp directory, without needing AndroidKeyStore. */
     internal fun ensureKnownHosts(filesDir: File) {

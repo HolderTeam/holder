@@ -68,6 +68,7 @@ def test_git_operations_use_scoped_routes_and_preserve_phase_failures():
                     "remote_has_head": True,
                     "remote_url": "https://example.test/repo.git",
                     "error_message": None,
+                    "server": None,
                 }
             )
         if path.endswith("/git/sync-status"):

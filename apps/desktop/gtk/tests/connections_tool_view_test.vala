@@ -431,11 +431,15 @@ private void test_the_default_relations_split_waits_for_a_width_and_is_applied_o
 
 public static int main(string[] args) {
     Test.init(ref args);
+    startup_step("Gtk.init_check");
     if (!Gtk.init_check()) {
         stdout.printf("Skipping connections tool view tests: GTK display is unavailable.\n");
+        startup_done();
         return 0;
     }
+    startup_step("Adw.init");
     Adw.init();
+    startup_step("adding tests");
 
     register_connections_view_relations_tests();
     register_connections_view_addlink_tests();
@@ -457,6 +461,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/connections-tool-view/debug-logs-cover-refresh-scheduler-decisions",
                   test_debug_logs_cover_skipped_suppressed_stale_and_coalesced_refreshes);
 
+    startup_done();
     return Test.run();
 }
 

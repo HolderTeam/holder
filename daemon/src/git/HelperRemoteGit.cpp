@@ -274,11 +274,18 @@ class HelperRemoteGit final : public RemoteGit {
   RemoteProbeResult probe(const std::string& url, const RemoteAccess& access) override {
     try {
       const auto result = run({{"operation", "probe"}, {"url", url}}, access);
-      return {
+      RemoteProbeResult probed{
           static_cast<RemoteProbeStatus>(result.at("status").get<int>()),
           result.at("remote_has_head").get<bool>(),
           result.at("message").get<std::string>()
       };
+      if (const auto shown = result.find("server"); shown != result.end())
+        probed.server = ServerKey{
+            shown->at("host").get<std::string>(),
+            shown->at("port").get<int>(),
+            shown->at("key").get<std::string>()
+        };
+      return probed;
     } catch (const HelperStuckError& stuck) {
       return {RemoteProbeStatus::NetworkError, false, stuck.what()};
     } catch (const std::exception& error) {

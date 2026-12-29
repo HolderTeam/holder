@@ -21,6 +21,8 @@
 #include "project/ProjectStore.h"
 #include "project/ProjectSyncRepo.h"
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -215,6 +217,8 @@ Project update(
       )) {
     holder::project::write_project_manifest(git, updated);
     git.commit("Update project metadata");
+  } else {
+    holder::project::mark_import_waiting(updated);
   }
   if (!context.registry_path.empty())
     holder::core::ProjectRegistry(context.registry_path).remember(repo.list());
@@ -235,6 +239,14 @@ Project remove(holder_context& context, const std::string& project_id) {
   } catch (...) {
     if (registry) registry->restore(project);
     throw;
+  }
+  if (!registry) {
+    try {
+      holder::project::mark_deleted_here(project.root_path);
+    } catch (const std::exception& error) {
+      // It is deleted all the same. Only losing the database would bring it back.
+      spdlog::warn("Can't note that {} was deleted: {}", project.root_path, error.what());
+    }
   }
   return to_project(project);
 }

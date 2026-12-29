@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from authoring import Bytes, Contract, Field
+from authoring import Bytes, Contract, Field, Int32
 
 from ..locations.models import HostedStorageProvider
 from .hosts import GitSignIn, KeyringProvider, SshSigner, StorageProvider, TimeZoneProvider, UserWork
@@ -90,6 +90,15 @@ def register(contract: Contract) -> None:
         For a system whose own list Git can't find, as on Android; without it Git refuses every HTTPS
         server there. Call once before Git work starts. Desktop systems need no override, and macOS and
         Windows, which check with the system itself, refuse one.
+        """
+
+    @contract.runtime_operation(context="none")
+    def trust_git_server(host: Annotated[str, Field(min_length=1)], port: Annotated[Int32, Field(ge=1, le=65535)],
+                         key: Annotated[str, Field(min_length=1)]) -> None:
+        """Trust an SSH server's key from now on, as RemoteTestResult's server gives it.
+
+        Call it only after the person has seen the key's fingerprint and said so. It replaces any other key this
+        device has for that host and port, in the known_hosts file SSH uses. Holder never does either by itself.
         """
 
     @contract.runtime_operation(context="opens")
