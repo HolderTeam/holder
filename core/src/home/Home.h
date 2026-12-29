@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,12 @@ struct HomeRecords {
 // keeps the fields it doesn't know, with an "updated_at". Both names are visible on a Git server;
 // the text isn't. They are lowercase letters, digits and hyphens.
 HomeRecords list_home_records(const holder::model::Project& home, const std::string& kind);
+// None only if absent. A damaged record must never be mistaken for a new one.
+std::optional<nlohmann::json> get_home_record(
+    const holder::model::Project& home,
+    const std::string& kind,
+    const std::string& id
+);
 // Only for this device's Home, once it has pulled. Commits, unless nothing changes.
 void put_home_record(
     holder::git::GitOps& git,

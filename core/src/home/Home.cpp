@@ -2,6 +2,7 @@
 
 #include "api/Contract.h"
 #include "platform/Fs.h"
+#include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
@@ -251,6 +252,26 @@ HomeRecords list_home_records(const Project& home, const std::string& kind) {
   std::ranges::sort(out.records, {}, &HomeRecord::id);
   std::ranges::sort(out.unreadable);
   return out;
+}
+
+std::optional<json> get_home_record(
+    const Project& home,
+    const std::string& kind,
+    const std::string& id
+) {
+  if (!encrypted(home)) throw std::invalid_argument("Home has to be encrypted");
+  const auto path = record_path(kind, id);
+  holder::core::require_no_link_below(home.root_path, path);
+  const auto file = fs::path(home.root_path) / path;
+  if (!fs::exists(file)) return std::nullopt;
+  const auto raw = read(file);
+  auto body = raw ? decode(home, *raw) : std::nullopt;
+  if (!body)
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
+        "Home record can't be read"
+    );
+  return body;
 }
 
 void put_home_record(
