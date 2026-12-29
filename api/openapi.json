@@ -17771,7 +17771,7 @@
     "/search/identities": {
       "get": {
         "summary": "Find people by name, alias or the subject of a linked card.",
-        "description": "Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags\nas a phrase. Whole names come first, then name prefixes, then people found only through\ncards by best card relevance. Ties use identity ID. A mention does not establish expertise.",
+        "description": "Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags\nas a phrase. Whole names come first, then prefixes at the start of a name, then prefixes\nstarting at later words. People found only through cards follow by best card relevance.\nTies use identity ID. A mention does not establish expertise.",
         "parameters": [
           {
             "name": "project_id",
@@ -17791,10 +17791,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256,
-              "description": "A name prefix or literal phrase in a linked card.",
+              "description": "The start of any word in a name or alias, or a literal phrase in a linked card.",
               "title": "Q"
             },
-            "description": "A name prefix or literal phrase in a linked card."
+            "description": "The start of any word in a name or alias, or a literal phrase in a linked card."
           },
           {
             "name": "limit",
@@ -28485,7 +28485,7 @@
                 "type": "null"
               }
             ],
-            "description": "The first matching name by folded spelling then claim ID, or null for a card-only match."
+            "description": "The highest-ranked matching name, breaking ties by folded spelling then claim ID, or null for a card-only match."
           },
           "cards": {
             "items": {

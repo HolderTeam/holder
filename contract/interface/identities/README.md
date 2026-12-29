@@ -30,7 +30,8 @@ document survive a change of display name.
 ## Finding someone
 
 Use `list_identities` for an exact name or to browse. Use `search_identities`
-when you remember only the beginning of a name or a phrase from a card.
+when you remember the start of any word in a name or alias, or a phrase from
+a card. For example, `Smi` finds both Alice Smith and Smith Alice.
 Each result gives the person's ID, the matching spelling if any and evidence
 from live cards linked to that ID. The recorded roles explain the association.
 Use `list_identity_backlinks` to continue to other cards about that person.

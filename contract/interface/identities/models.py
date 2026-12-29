@@ -61,7 +61,7 @@ class IdentitySearchHit(Record):
     preferred_name: str | None
     """The selected live spelling, or null if none is available."""
     matched_name: IdentityNameMatch | None
-    """The first matching name by folded spelling then claim ID, or null for a card-only match."""
+    """The highest-ranked matching name, breaking ties by folded spelling then claim ID, or null for a card-only match."""
     cards: list[IdentityCardMatch]
     """Up to three matching cards by relevance, breaking ties by card ID."""
     matching_card_count: Int64

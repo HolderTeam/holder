@@ -4,6 +4,7 @@
 #include "identity/IdentityManifest.h"
 #include "identity/Uuid.h"
 #include "model/ConflictError.h"
+#include "platform/Migrations.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -36,6 +37,8 @@ class Statement {
   ~Statement() { sqlite3_finalize(statement_); }
   Statement(const Statement&) = delete;
   Statement& operator=(const Statement&) = delete;
+
+  void reset() { check(sqlite3_reset(statement_)); }
 
   void bind(int index, int value) { check(sqlite3_bind_int(statement_, index, value)); }
   void bind(int index, double value) { check(sqlite3_bind_double(statement_, index, value)); }
@@ -92,7 +95,35 @@ void index_person(Db& db, const Identity& person, const std::string& json) {
   stmt.next();
 }
 
-void index_claim(Db& db, const Claim& claim, const std::string& json) {
+// The full name already indexes the first word. Store each later word once per
+// occurrence, with its byte offset for queries that continue into another word.
+void index_name_words(
+    Db& db,
+    const std::string& project_id,
+    const std::string& claim_id,
+    const std::string& key
+) {
+  const auto segments = text::fallback_segments(key);
+  Statement insert(
+      db,
+      "INSERT INTO claim_name_words(project_id,claim_id,start_byte,word_key) "
+      "VALUES(?1,?2,?3,?4);"
+  );
+  insert.bind(1, project_id);
+  insert.bind(2, claim_id);
+  for (const auto& token : segments.tokens) {
+    if (token.start == 0) continue;
+    const auto word = key.substr(token.start, token.end - token.start);
+    const auto kind = text::token_kind(word);
+    if (kind != text::TokenKind::Word && kind != text::TokenKind::Number) continue;
+    insert.bind(3, static_cast<int>(token.start));
+    insert.bind(4, word);
+    insert.next();
+    insert.reset();
+  }
+}
+
+void index_claim(Db& db, const Claim& claim, const std::string& json, bool include_words = true) {
   Statement stmt(
       db,
       "INSERT INTO claims(project_id,claim_id,subject_type,subject_id,property,"
@@ -109,14 +140,30 @@ void index_claim(Db& db, const Claim& claim, const std::string& json) {
     stmt.bind(6, link->target.object_type);
     stmt.bind(7, link->target.object_id);
   }
-  if (!claim.withdrawn && claim.subject.object_type == "identity" && claim.property == "known_as") {
+  std::string key;
+  const bool is_name = claim.subject.object_type == "identity" && claim.property == "known_as";
+  if (is_name && !claim.withdrawn) {
     if (const auto* name = std::get_if<ClaimText>(&claim.value)) {
       const auto spelling = text::trim_whitespace(name->text);
-      if (!spelling.empty()) stmt.bind(8, text::caseless_key(spelling));
+      if (!spelling.empty()) {
+        key = text::caseless_key(spelling);
+        stmt.bind(8, key);
+      }
     }
   }
   stmt.bind(9, json);
   stmt.next();
+  if (!include_words || !is_name) return;
+  // A claim is immutable except for withdrawal. Rebuilds first delete the claims,
+  // which also deletes their words via the composite foreign key.
+  if (claim.withdrawn) {
+    Statement remove(db, "DELETE FROM claim_name_words WHERE project_id=? AND claim_id=?;");
+    remove.bind(1, claim.project_id);
+    remove.bind(2, claim.claim_id);
+    remove.next();
+  } else if (!key.empty()) {
+    index_name_words(db, claim.project_id, claim.claim_id, key);
+  }
 }
 
 // A parser failure here concerns a stored file or index row, never the caller's new input.
@@ -360,15 +407,28 @@ std::vector<PersonMatch> IdentityStore::search(
   }
   phrase += '"';
 
-  // Use the binary name index for the prefix range (FF exceeds every UTF-8 suffix).
+  // Both prefix ranges use binary indexes (FF exceeds every UTF-8 suffix). Seek by
+  // the first word, then check the whole query at that byte offset in the folded name.
+  // This also handles "Louise Sm" without storing a copy of every name suffix.
+  const auto key = text::caseless_key(query);
+  const auto tokens = text::fallback_segments(key).tokens;
   // Start the other branch at FTS matches and look up their outgoing links. Deduplicate
   // cards before counting or ranking them, then fetch excerpts and roles only for the page.
   Statement stmt(db_, R"sql(
-WITH names AS (
-  SELECT subject_id AS person, claim_id, CASE WHEN name_key = ?2 THEN 0 ELSE 1 END AS tier,
-         row_number() OVER (PARTITION BY subject_id ORDER BY name_key, claim_id) AS position
+WITH name_matches AS (
+  SELECT subject_id AS person, claim_id, name_key, CASE WHEN name_key = ?2 THEN 0 ELSE 1 END AS tier
   FROM claims
   WHERE project_id = ?1 AND name_key >= ?2 AND name_key < (?2 || X'FF')
+  UNION ALL
+  SELECT c.subject_id, c.claim_id, c.name_key, 2
+  FROM claim_name_words w
+  CROSS JOIN claims c ON c.project_id = w.project_id AND c.claim_id = w.claim_id
+  WHERE w.project_id = ?1 AND w.word_key >= ?8 AND w.word_key < (?8 || X'FF')
+    AND substr(CAST(c.name_key AS BLOB), w.start_byte + 1, length(CAST(?2 AS BLOB))) = CAST(?2 AS BLOB)
+), names AS (
+  SELECT person, claim_id, tier,
+         row_number() OVER (PARTITION BY person ORDER BY tier, name_key, claim_id) AS position
+  FROM name_matches
 ), hits AS MATERIALIZED (
   SELECT DISTINCT l.to_card_id AS person, c.card_id, cards_fts.rowid AS doc,
          bm25(cards_fts) AS score
@@ -380,9 +440,9 @@ WITH names AS (
 ), candidates AS (
   SELECT person, tier, 0.0 AS score, claim_id FROM names WHERE position = 1
   UNION ALL
-  SELECT person, 2, min(score), NULL FROM hits GROUP BY person
+  SELECT person, 3, min(score), NULL FROM hits GROUP BY person
 ), best AS (
-  SELECT person, min(tier) AS tier, CASE WHEN min(tier) = 2 THEN min(score) ELSE 0.0 END AS score,
+  SELECT person, min(tier) AS tier, CASE WHEN min(tier) = 3 THEN min(score) ELSE 0.0 END AS score,
          max(claim_id) AS claim_id
   FROM candidates GROUP BY person
 ), page AS MATERIALIZED (
@@ -417,12 +477,13 @@ LEFT JOIN roles r ON r.person = p.person AND r.card_id = c.card_id AND r.positio
 ORDER BY p.tier, p.score, p.person, c.position, r.position
 )sql");
   stmt.bind(1, project_id);
-  stmt.bind(2, text::caseless_key(query));
+  stmt.bind(2, key);
   stmt.bind(3, phrase);
   stmt.bind(4, after.tier);
   stmt.bind(5, after.score);
   stmt.bind(6, after.identity_id);
   stmt.bind(7, limit);
+  stmt.bind(8, tokens.empty() ? key : key.substr(0, tokens.front().end));
 
   std::vector<PersonMatch> results;
   while (stmt.next()) {
@@ -704,6 +765,15 @@ void IdentityStore::save_locked(
   );
 }
 
+void backfill_name_words(Db& db) {
+  Statement names(
+      db,
+      "SELECT project_id,claim_id,name_key FROM claims WHERE name_key IS NOT NULL;"
+  );
+  while (names.next())
+    index_name_words(db, names.record(0), names.record(1), names.record(2));
+}
+
 bool needs_identity_index(Db& db, const Project& project) {
   Statement existing(
       db,
@@ -735,6 +805,8 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
   }
   const fs::path root = project.root_path;
   // Index all assertions first so checking a preferred name never depends on traversal order.
+  // Offline recovery can preview an unupgraded v21 database in a rollback-only transaction.
+  const bool include_words = platform::Migrations::read_schema_version(db) >= 22;
   for (const std::string directory : {"claims", "identities"}) {
     core::require_no_link_below(root, directory);
     if (!files.exists(root / directory)) continue;
@@ -749,7 +821,7 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
           const auto claim = parse_claim(json);
           if (claim.project_id != project.project_id || claim_rel_path(claim.claim_id) != path)
             throw std::invalid_argument("claim project or path mismatch");
-          index_claim(db, claim, json);
+          index_claim(db, claim, json, include_words);
         } else {
           const auto person = parse_identity(json);
           if (person.project_id != project.project_id ||

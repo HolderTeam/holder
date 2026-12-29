@@ -110,12 +110,13 @@ def sync_detailed(
     """Find people by name, alias or the subject of a linked card.
 
      Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then name prefixes, then people found only through
-    cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+    starting at later words. People found only through cards follow by best card relevance.
+    Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): A name prefix or literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 
@@ -152,12 +153,13 @@ def sync(
     """Find people by name, alias or the subject of a linked card.
 
      Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then name prefixes, then people found only through
-    cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+    starting at later words. People found only through cards follow by best card relevance.
+    Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): A name prefix or literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 
@@ -189,12 +191,13 @@ async def asyncio_detailed(
     """Find people by name, alias or the subject of a linked card.
 
      Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then name prefixes, then people found only through
-    cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+    starting at later words. People found only through cards follow by best card relevance.
+    Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): A name prefix or literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 
@@ -229,12 +232,13 @@ async def asyncio(
     """Find people by name, alias or the subject of a linked card.
 
      Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then name prefixes, then people found only through
-    cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+    starting at later words. People found only through cards follow by best card relevance.
+    Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): A name prefix or literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 

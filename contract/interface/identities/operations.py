@@ -43,15 +43,16 @@ def register(contract: Contract) -> None:
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def search_identities(
         project_id: Annotated[ProjectId, Query(description="The project to search.")],
-        q: Annotated[str, Query(min_length=1, max_length=256, description="A name prefix or literal phrase in a linked card.")],
+        q: Annotated[str, Query(min_length=1, max_length=256, description="The start of any word in a name or alias, or a literal phrase in a linked card.")],
         limit: Annotated[Int32, Query(ge=1, le=100)] = 20,
         cursor: Annotated[str | None, Query(min_length=1, max_length=8192, description="Continue the same project and query.")] = None,
     ) -> Page[IdentitySearchHit]:
         """Find people by name, alias or the subject of a linked card.
 
         Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-        as a phrase. Whole names come first, then name prefixes, then people found only through
-        cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+        as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+        starting at later words. People found only through cards follow by best card relevance.
+        Ties use identity ID. A mention does not establish expertise.
         """
 
     @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),

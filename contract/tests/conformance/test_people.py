@@ -316,6 +316,72 @@ def test_identity_search_ranking_and_paging(transport, call):
     assert next(h for h in search()["items"] if h["identity_id"] == exact["identity_id"])["preferred_name"] is None
 
 
+def test_search_by_any_name_word(transport, call):
+    exact = named(call, "Smith")
+    initial = named(call, "Smith Alice")
+    alice = named(call, "Alice Louise Smith")
+    other = named(call, "Alice Louise Smith")
+    alias = named(call, "A. Jones")
+    old = call("add_claim", claim=name(alias, "Jo Smith", validity={"kind": "until", "valid_until": -100}))
+    # An earlier folded spelling at a later word must not displace the better match.
+    call("add_claim", claim=name(initial, "A Smith"))
+    call("add_claim", claim=name(exact, "Smith John"))
+    named(call, "Alice Goldsmith")
+    by_card = call("create_identity")
+    source = call("create_card", card={"title": "Smith papers"})["card_id"]
+    for person in (alice, by_card):
+        call("add_card_link", card_id=source, link=person_link(person))
+    outside = transport.create_project("Other people")
+    foreign = transport.call("create_identity", project_id=outside)
+    transport.call("add_claim", project_id=outside, claim=name(foreign, "John Smith"))
+
+    def search(q, **options):
+        return call("search_identities", q=q, **options)
+
+    later = sorted(p["identity_id"] for p in (alice, other, alias))
+    expected = [exact["identity_id"], initial["identity_id"], *later, by_card["identity_id"]]
+    people = search("Smith")["items"]
+    assert [hit["identity_id"] for hit in people] == expected
+    assert [hit["matched_name"]["name"] for hit in people[:2]] == ["Smith", "Smith Alice"]
+    assert people[expected.index(alice["identity_id"])]["cards"][0]["card_id"] == source
+    match = people[expected.index(alias["identity_id"])]
+    assert match["preferred_name"] == "A. Jones"
+    assert match["matched_name"] == {"claim_id": old["claim_id"], "name": "Jo Smith", "preferred": False}
+    assert people[-1]["matched_name"] is None
+    page = search("Smith", limit=1)
+    for index, hit in enumerate(people):
+        assert page["items"] == [hit]
+        if index + 1 < len(people):
+            assert page["next_cursor"]
+            page = search("Smith", limit=1, cursor=page["next_cursor"])
+    assert page["next_cursor"] is None
+
+    assert [h["identity_id"] for h in search(" Smi ")["items"]] == sorted(expected[:2]) + later
+    for q in ("lou", "LOUISE sm"):
+        assert {h["identity_id"] for h in search(q)["items"]} == {p["identity_id"] for p in (alice, other)}
+    assert search("mith")["items"] == []
+    assert call("list_identities", name="Smith")["items"] == [exact]
+
+    call("withdraw_claim", claim_id=old["claim_id"])
+    remaining = [h for h in people if h != match]
+    assert search("Smith")["items"] == remaining
+    transport.call("rebuild_project", request={"project_id": alice["project_id"]})
+    assert search("Smith")["items"] == remaining
+
+
+def test_name_word_boundaries(call):
+    for spelling, query in (("Zoë de la Cruz", "de la cr"), ("Zoë de la Cruz", "Cruz"),
+                            ("Renée\u2003Straße", "STRASSE"), ("Alice Marie-José", "JOSE\u0301"),
+                            ("李 明", "明"), ("Maeve O’Neill", "o’ne"), ("Jean Jean Smith", "Jean Sm")):
+        person = named(call, spelling)
+        hit, = call("search_identities", q=query)["items"]
+        assert hit["identity_id"] == person["identity_id"]
+        assert hit["matched_name"]["name"] == spelling
+        call("withdraw_claim", claim_id=person["preferred_name_claim_id"])
+        assert call("search_identities", q=query)["items"] == []
+
+
+
 def test_identity_search_uses_best_card_relevance(call):
     # Put the stronger match last by ID so the test distinguishes relevance from ID order.
     weak, strong = sorted([call("create_identity") for _ in range(2)], key=lambda p: p["identity_id"])

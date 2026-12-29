@@ -2305,8 +2305,9 @@ struct IdentitySearchHit {
   std::string identity_id; ///< Use this ID for the person and their backlinks.
   std::optional<std::string>
       preferred_name; ///< The selected live spelling, or null if none is available.
-  std::optional<IdentityNameMatch> matched_name; ///< The first matching name by folded spelling
-                                                 ///< then claim ID, or null for a card-only match.
+  std::optional<IdentityNameMatch>
+      matched_name; ///< The highest-ranked matching name, breaking ties by folded spelling then
+                    ///< claim ID, or null for a card-only match.
   std::vector<IdentityCardMatch>
       cards; ///< Up to three matching cards by relevance, breaking ties by card ID.
   long long matching_card_count{
@@ -3969,10 +3970,11 @@ Page<Identity> list_identities(
 
 /// Find people by name, alias or the subject of a linked card.
 /// Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-/// as a phrase. Whole names come first, then name prefixes, then people found only through
-/// cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+/// as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+/// starting at later words. People found only through cards follow by best card relevance.
+/// Ties use identity ID. A mention does not establish expertise.
 /// @param project_id The project to search.
-/// @param q A name prefix or literal phrase in a linked card.
+/// @param q The start of any word in a name or alias, or a literal phrase in a linked card.
 /// @param cursor Continue the same project and query.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<IdentitySearchHit> search_identities(

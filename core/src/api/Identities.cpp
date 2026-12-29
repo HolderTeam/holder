@@ -194,7 +194,7 @@ Page<IdentitySearchHit> search_identities(
   if (q.empty() || q.find('\0') != std::string::npos)
     throw InvalidArgument("a search needs non-blank text without NUL");
   if (limit < 1 || limit > 100) throw InvalidArgument("invalid search limit");
-  const nlohmann::json query = {{"project_id", project_id}, {"q", q}};
+  const nlohmann::json query = {{"project_id", project_id}, {"q", q}, {"order", "name_words"}};
   identity::SearchPosition after;
   if (cursor) {
     const auto decoded = decode_page(*cursor, query, "identity_id");
@@ -202,7 +202,7 @@ Page<IdentitySearchHit> search_identities(
       throw InvalidArgument("invalid search cursor");
     const auto tier = cursor_detail::integer(decoded.at("tier"));
     const auto score = decoded.at("score").get<double>();
-    if (tier < 0 || tier > 2 || score > 0 || (tier != 2 && score != 0))
+    if (tier < 0 || tier > 3 || score > 0 || (tier != 3 && score != 0))
       throw InvalidArgument("invalid search cursor");
     after = {static_cast<int>(tier), score, decoded.at("identity_id").get<std::string>()};
   }

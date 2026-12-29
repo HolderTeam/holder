@@ -9945,9 +9945,11 @@ paths:
       description: 'Ignore case and surrounding whitespace for names. Search live card titles, bodies
         and tags
 
-        as a phrase. Whole names come first, then name prefixes, then people found only through
+        as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
 
-        cards by best card relevance. Ties use identity ID. A mention does not establish expertise.'
+        starting at later words. People found only through cards follow by best card relevance.
+
+        Ties use identity ID. A mention does not establish expertise.'
       parameters:
       - name: project_id
         in: query
@@ -9957,9 +9959,9 @@ paths:
       - name: q
         in: query
         required: true
-        schema: {type: string, minLength: 1, maxLength: 256, description: A name prefix or literal phrase
-            in a linked card., title: Q}
-        description: A name prefix or literal phrase in a linked card.
+        schema: {type: string, minLength: 1, maxLength: 256, description: 'The start of any word in a
+            name or alias, or a literal phrase in a linked card.', title: Q}
+        description: The start of any word in a name or alias, or a literal phrase in a linked card.
       - name: limit
         in: query
         required: false
@@ -14894,8 +14896,8 @@ components:
           anyOf:
           - {$ref: '#/components/schemas/IdentityNameMatch'}
           - {type: 'null'}
-          description: The first matching name by folded spelling then claim ID, or null for a card-only
-            match.
+          description: The highest-ranked matching name, breaking ties by folded spelling then claim ID,
+            or null for a card-only match.
         cards:
           items: {$ref: '#/components/schemas/IdentityCardMatch'}
           type: array

@@ -3226,8 +3226,8 @@ typedef struct holder_identity_search_hit {
   const char*
       preferred_name; /* The selected live spelling, or null if none is available. May be NULL. */
   const holder_identity_name_match*
-      matched_name; /* The first matching name by folded spelling then claim ID, or null for a
-                       card-only match. May be NULL. */
+      matched_name; /* The highest-ranked matching name, breaking ties by folded spelling then claim
+                       ID, or null for a card-only match. May be NULL. */
   holder_identity_card_match_list
       cards; /* Up to three matching cards by relevance, breaking ties by card ID. */
   int64_t matching_card_count; /* The total number of distinct live cards matching this query for
@@ -5601,10 +5601,11 @@ int holder_list_identities(
 
 /* Find people by name, alias or the subject of a linked card.
  * Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
- * as a phrase. Whole names come first, then name prefixes, then people found only through
- * cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+ * as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+ * starting at later words. People found only through cards follow by best card relevance.
+ * Ties use identity ID. A mention does not establish expertise.
  * project_id: The project to search.
- * q: A name prefix or literal phrase in a linked card.
+ * q: The start of any word in a name or alias, or a literal phrase in a linked card.
  * limit: NULL for 20.
  * cursor: Continue the same project and query. May be NULL.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,

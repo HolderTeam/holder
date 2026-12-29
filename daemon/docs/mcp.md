@@ -165,8 +165,9 @@ Use `list_identities` to page through people or match a name or alias. Use
 `list_claims` returns assertions about an object or relationships involving it.
 Both lists return at most 100 items per call. Pass a smaller `limit` to read less,
 then supply `next_cursor` as `cursor` with the same filters to continue.
-Use `search_identities` with `q` to find a person by name, alias, prefix or
-a phrase from a linked card. It returns up to 20 people by default, with up
+Use `search_identities` with `q` to find a person by the start of any word
+in a name or alias, or by a phrase from a linked card. For example, `Smi`
+finds Alice Smith. It returns up to 20 people by default, with up
 to three matching cards per person. Check the excerpts and roles before
 choosing a person. A mention alone does not establish expertise.
 Use `list_identity_backlinks` to find the live cards that refer to a person.
