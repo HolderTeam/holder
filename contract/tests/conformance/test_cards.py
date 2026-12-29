@@ -1357,7 +1357,7 @@ class Cards(RuleBasedStateMachine):
         if result is not None:
             self.conforms("test_project_remote", result)
             assert result == {"project_id": project_id, "status": "remote_unset", "remote_url": None,
-                              "remote_has_head": False, "error_message": result["error_message"]}
+                              "remote_has_head": False, "error_message": result["error_message"], "server": None}
 
     # ---- tags -------------------------------------------------------------------------------------
 

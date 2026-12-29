@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace holder::git {
 
@@ -13,5 +14,12 @@ std::optional<std::string> remote_for_sharing(const std::optional<std::string>& 
 // device and the web on another, when only the host and the path count. Another port is another
 // server, and so is http in place of https.
 bool same_repository(const std::string& a, const std::string& b);
+
+// Where an SSH remote connects: its host, in lower case and without brackets, and its port.
+// Nothing for any other kind of remote.
+std::optional<std::pair<std::string, int>> ssh_server(const std::string& url);
+// An SSH address with its server's name in lower case, as known_hosts has it: libgit2 looks for the
+// name exactly as written. Any other address is unchanged.
+std::string with_known_name(const std::string& url);
 
 } // namespace holder::git

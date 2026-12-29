@@ -14828,6 +14828,19 @@ components:
       type: string
       enum: [pending, connected, cancelled, declined, expired, failed]
     GitRemoteUrl: {type: string, minLength: 1}
+    GitServerKey:
+      properties:
+        host: {type: string, title: Host, description: The server's name or address.}
+        port: {type: integer, maximum: 65535, minimum: 1, format: int32, title: Port, description: The
+            port it was reached on.}
+        key: {type: string, title: Key, description: 'The key, as OpenSSH writes one: its type and base64.'}
+        fingerprint: {type: string, title: Fingerprint, description: 'The key''s fingerprint, SHA256:...,
+            as ssh and Git servers'' own pages show it.'}
+      additionalProperties: false
+      type: object
+      required: [host, port, key, fingerprint]
+      title: GitServerKey
+      description: The SSH key a Git server says it is by.
     GoogleDriveAuthorization:
       properties:
         authorization_url: {type: string, title: Authorization Url, description: The Google authorization
@@ -16668,9 +16681,14 @@ components:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project.}
         status:
           type: string
-          enum: [reachable, auth_failed, not_found, network_error, invalid_remote_url, remote_unset, unknown_error]
+          enum: [reachable, auth_failed, not_found, network_error, invalid_remote_url, remote_unset, unknown_error,
+            unknown_server, server_changed]
           title: Status
-          description: What testing the remote found; remote_unset when there was none to test.
+          description: 'What testing the remote found; remote_unset when there was none to test. unknown_server
+            when this device has
+
+            no key for the SSH server, and server_changed when the server has a different key from the
+            one it knows.'
         remote_url:
           anyOf:
           - {$ref: '#/components/schemas/GitRemoteUrl'}
@@ -16684,9 +16702,15 @@ components:
           - {type: 'null'}
           title: Error Message
           description: Why the remote could not be reached; null when it could.
+        server:
+          anyOf:
+          - {$ref: '#/components/schemas/GitServerKey'}
+          - {type: 'null'}
+          description: The key the server showed, for the person to check, with unknown_server and server_changed;
+            null otherwise.
       additionalProperties: false
       type: object
-      required: [project_id, status, remote_url, remote_has_head, error_message]
+      required: [project_id, status, remote_url, remote_has_head, error_message, server]
       title: RemoteTestResult
       description: Whether a Git remote can be reached with this device's credentials.
     RemoteTestResultResponse:

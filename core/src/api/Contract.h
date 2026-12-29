@@ -2093,7 +2093,18 @@ struct ClearedGitLocks {
                                     ///< directory. Empty when there were none.
 };
 
-/// What testing the remote found; remote_unset when there was none to test.
+/// The SSH key a Git server says it is by.
+struct GitServerKey {
+  std::string host; ///< The server's name or address.
+  std::int32_t port{}; ///< The port it was reached on.
+  std::string key; ///< The key, as OpenSSH writes one: its type and base64.
+  std::string fingerprint; ///< The key's fingerprint, SHA256:..., as ssh and Git servers' own pages
+                           ///< show it.
+};
+
+/// What testing the remote found; remote_unset when there was none to test. unknown_server when
+/// this device has no key for the SSH server, and server_changed when the server has a different
+/// key from the one it knows.
 enum class RemoteTestResultStatus {
   Reachable,
   AuthFailed,
@@ -2101,7 +2112,9 @@ enum class RemoteTestResultStatus {
   NetworkError,
   InvalidRemoteUrl,
   RemoteUnset,
-  UnknownError
+  UnknownError,
+  UnknownServer,
+  ServerChanged
 };
 
 /// Whether a Git remote can be reached with this device's credentials.
@@ -2109,10 +2122,14 @@ struct RemoteTestResult {
   std::string project_id; ///< The project.
   RemoteTestResultStatus
       status; ///< What testing the remote found; remote_unset when there was none to test.
+              ///< unknown_server when this device has no key for the SSH server, and server_changed
+              ///< when the server has a different key from the one it knows.
   std::optional<std::string> remote_url; ///< The remote tested; null when there was none.
   bool remote_has_head{}; ///< Whether the remote has any commits.
   std::optional<std::string>
       error_message; ///< Why the remote could not be reached; null when it could.
+  std::optional<GitServerKey> server; ///< The key the server showed, for the person to check, with
+                                      ///< unknown_server and server_changed; null otherwise.
 };
 
 /// The author recorded on a Git commit.
@@ -2762,6 +2779,12 @@ void configure_git_home(std::string path);
 /// server there. Call once before Git work starts. Desktop systems need no override, and macOS and
 /// Windows, which check with the system itself, refuse one.
 void configure_git_certificates(std::string path);
+
+/// Trust an SSH server's key from now on, as RemoteTestResult's server gives it.
+/// Call it only after the person has seen the key's fingerprint and said so. It replaces any other
+/// key this device has for that host and port, in the known_hosts file SSH uses. Holder never does
+/// either by itself.
+void trust_git_server(std::string host, std::int32_t port, std::string key);
 
 /// Open a context on a data directory: the handle every other operation works through.
 /// Opening makes the directory's database, or rebuilds it from the project files when it is

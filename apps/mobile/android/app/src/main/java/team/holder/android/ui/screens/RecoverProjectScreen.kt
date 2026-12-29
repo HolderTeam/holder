@@ -417,6 +417,7 @@ fun RecoverProjectScreen(
                 }
                 val called = name?.let { "\"$it\"" } ?: "The project"
                 val synced = pullStatus == "succeeded"
+                val serverToCheck = !synced && pullError?.let(::syncErrorKind)?.isAboutServer == true
                 val home = homeOutcome
                 if (asHome && (synced || home != null)) {
                     HomeOutcome(home, onDone = onBack)
@@ -433,6 +434,8 @@ fun RecoverProjectScreen(
                             synced -> "Its cards are here, and it syncs."
                             githubOwnerRepo != null && r.projectCreated -> "Its cards are on GitHub. One more step, below, and they're here."
                             githubOwnerRepo != null -> "It syncs again once you're signed in. See below."
+                            serverToCheck -> "Its cards aren't here yet, as this phone doesn't know its Git server. Open the project, then Project Sync, to check the server." +
+                                if (asHome) " Then import this file again to make it your Home." else ""
                             else -> "It couldn't sync yet."
                         }
                     summary?.let {
@@ -454,7 +457,7 @@ fun RecoverProjectScreen(
                     }
                     // A project new to this phone opens once its cards are here; one already here can open now.
                     // A pull that succeeded is enough on its own, even if the project couldn't be read.
-                    if (synced || (hasRemote != null && (hasRemote == false || !r.remoteHintPresent || !r.projectCreated))) {
+                    if (synced || serverToCheck || (hasRemote != null && (hasRemote == false || !r.remoteHintPresent || !r.projectCreated))) {
                         Button(onClick = { onOpenProject(r.projectId) }, modifier = Modifier.padding(top = 12.dp)) {
                             Text(name?.let { "Open \"$it\"" } ?: "Open project")
                         }

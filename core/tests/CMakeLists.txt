@@ -215,6 +215,7 @@ add_executable(holder_core_tests
   CardConnections_test.cpp
   SimilarCards_test.cpp
   RemoteProbe_test.cpp
+  KnownServers_test.cpp
   GitHubHostTrust_test.cpp
   RepoSyncMetrics_test.cpp
   RevisionReferenceResolver_test.cpp

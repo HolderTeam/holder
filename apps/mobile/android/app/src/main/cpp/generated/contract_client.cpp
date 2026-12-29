@@ -952,6 +952,7 @@ jobject to_java_holder_push_phase(JNIEnv* env, const holder_push_phase& value);
 jobject to_java_holder_sync_result(JNIEnv* env, const holder_sync_result& value);
 jobject to_java_holder_due_sync_result(JNIEnv* env, const holder_due_sync_result& value);
 jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_locks& value);
+jobject to_java_holder_git_server_key(JNIEnv* env, const holder_git_server_key& value);
 jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_result& value);
 jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value);
 jobject to_java_holder_history_affected_path(JNIEnv* env, const holder_history_affected_path& value);
@@ -3138,13 +3139,30 @@ jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_l
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_git_server_key(JNIEnv* env, const holder_git_server_key& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GitServerKey");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.host));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].i = static_cast<jint>(value.port);
+  args[2].l = locals.add(string(env, value.key));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.fingerprint));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_result& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RemoteTestResult");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/RemoteTestResultStatus;Ljava/lang/String;ZLjava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/RemoteTestResultStatus;Ljava/lang/String;ZLjava/lang/String;Lteam/holder/android/contract/GitServerKey;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].l = locals.add(string(env, value.project_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_holder_remote_test_result_status(env, static_cast<int>(value.status)));
@@ -3153,6 +3171,8 @@ jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_
   if (env->ExceptionCheck()) return nullptr;
   args[3].z = static_cast<jboolean>(value.remote_has_head ? JNI_TRUE : JNI_FALSE);
   args[4].l = locals.add(string(env, value.error_message));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add((value.server ? to_java_holder_git_server_key(env, *value.server) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -6857,6 +6877,23 @@ Java_team_holder_android_contract_Runtime_configureGitCertificates(JNIEnv* env, 
   holder_error* error = nullptr;
   const int status = holder_configure_git_certificates(
       p_path,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Runtime_trustGitServer(JNIEnv* env, jobject, jstring a_host, jint a_port, jstring a_key) {
+  Keep keep;
+  const char* p_host = nullptr;
+  if (!c_text(env, a_host, keep, p_host)) return ;
+  const int32_t p_port = static_cast<int32_t>(a_port);
+  const char* p_key = nullptr;
+  if (!c_text(env, a_key, keep, p_key)) return ;
+  holder_error* error = nullptr;
+  const int status = holder_trust_git_server(
+      p_host,
+      p_port,
+      p_key,
       &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
 }

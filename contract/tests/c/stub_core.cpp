@@ -585,6 +585,7 @@ CoreVersion version() { return {"0.0.0-stub", 0, 0, 0}; }
 
 void configure_git_home(std::string) {}
 void configure_git_certificates(std::string) {}
+void trust_git_server(std::string, std::int32_t, std::string) {}
 
 holder_context* context_open(std::string data_dir, std::optional<std::string> schema_sql) {
   (void)data_dir, (void)schema_sql;
@@ -738,7 +739,7 @@ DueSyncResult sync_project_if_due(holder_context& context, std::string project_i
 
 RemoteTestResult test_project_remote(holder_context& context, std::string project_id, const RemoteTest& remote) {
   project_named(context, project_id);
-  return {project_id, RemoteTestResultStatus::RemoteUnset, remote.remote_url, false, std::nullopt};
+  return {project_id, RemoteTestResultStatus::RemoteUnset, remote.remote_url, false, std::nullopt, std::nullopt};
 }
 
 ProjectHistoryPage list_project_history(holder_context& context, std::string project_id, std::int32_t limit,

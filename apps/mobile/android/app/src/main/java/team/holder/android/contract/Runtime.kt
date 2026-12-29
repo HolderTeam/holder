@@ -70,6 +70,17 @@ object Runtime {
     )
 
     /**
+     * Trust an SSH server's key from now on, as RemoteTestResult's server gives it.
+     * Call it only after the person has seen the key's fingerprint and said so. It replaces any other key this
+     * device has for that host and port, in the known_hosts file SSH uses. Holder never does either by itself.
+     */
+    external fun trustGitServer(
+        host: String,
+        port: Int,
+        key: String,
+    )
+
+    /**
      * Open a context on a data directory: the handle every other operation works through.
      * Opening makes the directory's database, or rebuilds it from the project files when it is
      * missing, damaged or from an older schema; that needs schema_sql. A context holds one database

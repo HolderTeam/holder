@@ -766,6 +766,10 @@ holder_remote_test_result_status to_c_enum(contract::RemoteTestResultStatus valu
     return HOLDER_REMOTE_TEST_RESULT_STATUS_REMOTE_UNSET;
   case contract::RemoteTestResultStatus::UnknownError:
     return HOLDER_REMOTE_TEST_RESULT_STATUS_UNKNOWN_ERROR;
+  case contract::RemoteTestResultStatus::UnknownServer:
+    return HOLDER_REMOTE_TEST_RESULT_STATUS_UNKNOWN_SERVER;
+  case contract::RemoteTestResultStatus::ServerChanged:
+    return HOLDER_REMOTE_TEST_RESULT_STATUS_SERVER_CHANGED;
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::RemoteTestResultStatus value");
@@ -1347,6 +1351,7 @@ holder_push_phase to_c(holder_arena* arena, const contract::PushPhase& value);
 holder_sync_result to_c(holder_arena* arena, const contract::SyncResult& value);
 holder_due_sync_result to_c(holder_arena* arena, const contract::DueSyncResult& value);
 holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLocks& value);
+holder_git_server_key to_c(holder_arena* arena, const contract::GitServerKey& value);
 holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestResult& value);
 holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& value);
 holder_history_affected_path to_c(holder_arena* arena, const contract::HistoryAffectedPath& value);
@@ -3080,6 +3085,15 @@ holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLoc
   return out;
 }
 
+holder_git_server_key to_c(holder_arena* arena, const contract::GitServerKey& value) {
+  holder_git_server_key out{};
+  out.host = copy(arena, value.host);
+  out.port = value.port;
+  out.key = copy(arena, value.key);
+  out.fingerprint = copy(arena, value.fingerprint);
+  return out;
+}
+
 holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestResult& value) {
   holder_remote_test_result out{};
   out.project_id = copy(arena, value.project_id);
@@ -3087,6 +3101,9 @@ holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestRe
   out.remote_url = copy_text(arena, value.remote_url);
   out.remote_has_head = value.remote_has_head;
   out.error_message = copy_text(arena, value.error_message);
+  out.server = copy_optional<holder_git_server_key>(arena, value.server, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -5434,6 +5451,20 @@ int holder_configure_git_certificates(const char* path, holder_error** out_error
   return run_guarded(out_error, [&] {
     const auto path_value = text(path, "path", 1, SIZE_MAX);
     contract::configure_git_certificates(path_value);
+  });
+}
+
+int holder_trust_git_server(
+    const char* host,
+    int32_t port,
+    const char* key,
+    holder_error** out_error
+) {
+  return run_guarded(out_error, [&] {
+    const auto host_value = text(host, "host", 1, SIZE_MAX);
+    const auto port_value = in_range<std::int32_t>(port, "port", 1, 65535);
+    const auto key_value = text(key, "key", 1, SIZE_MAX);
+    contract::trust_git_server(host_value, port_value, key_value);
   });
 }
 

@@ -1,0 +1,29 @@
+#pragma once
+
+#include <filesystem>
+#include <optional>
+#include <string>
+
+namespace holder::git {
+
+// A Git server as SSH recognises it: by the key it proves it has.
+struct ServerKey {
+  std::string host;
+  int port = 22;
+  std::string key; // "ssh-ed25519 AAAA..."
+
+  bool operator==(const ServerKey&) const = default;
+};
+
+// The file libgit2 looks for servers' keys in: ~/.ssh/known_hosts, or the same under the folder
+// configure_git_home set.
+std::filesystem::path known_servers_file();
+
+// Whether [file] has a different key for the server, and not this one.
+bool known_by_another_key(const std::filesystem::path& file, const ServerKey& server);
+
+// Trusts the server's key from now on, in place of any others in [file] for that host and port.
+// Throws std::invalid_argument for what isn't a host, a port or a whole key.
+void trust_server(const std::filesystem::path& file, const ServerKey& server);
+
+} // namespace holder::git
