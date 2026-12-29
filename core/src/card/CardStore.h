@@ -33,7 +33,7 @@ struct CardText {
   std::string title; // Empty when the file gives none.
   std::string revision; // The Git blob ID of the file's exact bytes.
   std::optional<std::string> card_type;
-  std::optional<holder::contract::CardPrompt> prompted;
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
 };
 
 // New text for a card, saved by CardStore::save_text.

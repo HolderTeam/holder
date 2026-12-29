@@ -31,7 +31,7 @@ struct ParsedCardFile {
   // alone, as when it refers to an anchor in another field.
   std::vector<OtherCardField> other_fields;
   // An AI card's prompt and how its run went, kept as one field, "prompted".
-  std::optional<holder::contract::CardPrompt> prompted;
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
   bool has_front_matter = false;
   // The file opens with front matter that can't be read, so the body holds it. Not set for a
   // Markdown divider: "---" and then a blank line, with no line giving the card's ID before the

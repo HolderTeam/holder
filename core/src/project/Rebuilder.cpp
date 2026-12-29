@@ -144,7 +144,7 @@ struct CardRecord {
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
   std::vector<std::string> tags;
-  std::optional<holder::contract::CardPrompt> prompted;
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
 };
 
 bool is_sha256(const std::string& value) {

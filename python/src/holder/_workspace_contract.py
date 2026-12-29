@@ -60,6 +60,19 @@ class TagOccurrence(TypedDict):
     byte_end: int
 
 
+class CardPrompt(TypedDict):
+    """
+    What an AI card was asked, what answered, and how that ended. The answer is the
+    card's content.
+    """
+
+    prompt: str
+    provider: str | None
+    model: str | None
+    outcome: str | None
+    failure: str | None
+
+
 class CardListItem(CardMetadata):
     """A card in a listing."""
 

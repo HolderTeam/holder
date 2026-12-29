@@ -371,7 +371,8 @@ class Cards(RuleBasedStateMachine):
         if metadata is not None:
             self.conforms("get_card_metadata", metadata)
             assert metadata == {key: value for key, value in self.cards[card_id].items()
-                                if key not in {"content", "revision", "tags", "tag_occurrences", "removable_tags"}}
+                                if key not in {"content", "revision", "tags", "tag_occurrences", "removable_tags",
+                                               "prompted"}}
 
     @rule(data=st.data())
     def list_cards(self, data):
