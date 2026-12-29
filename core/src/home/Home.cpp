@@ -238,6 +238,7 @@ HomeRecords list_home_records(const Project& home, const std::string& kind) {
   for (const auto& entry : fs::directory_iterator(folder)) {
     if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".json")
       continue;
+    if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
     const auto id = entry.path().stem().string();
     const auto raw = read(entry.path());
     auto body = raw ? decode(home, *raw) : std::nullopt;

@@ -8,6 +8,7 @@
 #include "git/GitSocketStream.h"
 #include "git/InterruptedPull.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
+#include "privacy/ProjectPrivacy.h"
 
 #include <git2.h>
 #include <spdlog/spdlog.h>
@@ -262,11 +263,23 @@ static git_oid remote_branch_target_oid_or_throw(
   return out;
 }
 
+// An untracked file such as .DS_Store. Holder never commits these, so there is nothing to lose.
+static bool is_untracked_system_file(const git_status_entry& entry) {
+  return entry.status == GIT_STATUS_WT_NEW &&
+         holder::privacy::left_by_the_system(
+             fs::path(entry.index_to_workdir->new_file.path).filename().string()
+         );
+}
+
 static void check_pull_worktree(git_repository* repo, bool diverged = false) {
   git_status_options options{};
   int rc = git_status_options_init(&options, GIT_STATUS_OPTIONS_VERSION);
   if (rc != 0) throw git_err("git_status_options_init failed", rc); // LCOV_EXCL_LINE
-  options.flags = diverged ? GIT_STATUS_OPT_INCLUDE_UNTRACKED : 0;
+  options.flags = 0;
+  if (diverged) {
+    // Without recursing, Git gives only the name of a folder that has no tracked files.
+    options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+  }
   git_status_list* list = nullptr;
   rc = git_status_list_new(&list, repo, &options);
   if (rc != 0) throw git_err("git_status_list_new failed", rc);
@@ -278,7 +291,9 @@ static void check_pull_worktree(git_repository* repo, bool diverged = false) {
                                 GIT_STATUS_INDEX_DELETED | GIT_STATUS_INDEX_RENAMED |
                                 GIT_STATUS_INDEX_TYPECHANGE | GIT_STATUS_CONFLICTED;
   for (std::size_t i = 0; i < git_status_list_entrycount(list); ++i) {
-    const auto status = git_status_byindex(list, i)->status;
+    const auto& entry = *git_status_byindex(list, i);
+    if (is_untracked_system_file(entry)) continue;
+    const auto status = entry.status;
     if (status & index_changes) {
       throw PullBlockedByLocalChanges(
           "Pull blocked by staged or unresolved Git changes. Finish or unstage them before retrying."

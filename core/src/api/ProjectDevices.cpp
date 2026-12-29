@@ -150,6 +150,7 @@ std::vector<ProjectDevice> list_project_devices(holder_context& context, std::st
     const auto dir = std::filesystem::path(project.root_path) / kDevicesDir;
     if (!std::filesystem::is_directory(dir)) return out;
     for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
       if (entry.is_regular_file() && entry.path().extension() == ".json")
         out.push_back(parse(project, entry.path()));
     }

@@ -276,12 +276,14 @@ TEST_CASE("Home keeps records, one encrypted file each", "[home]") {
   home::put_home_record(device.git, made, "projects", "a", {{"new", "field"}});
   const auto path = std::filesystem::path(made.root_path) / ".holder/home/projects/b.json";
   CHECK(read(path).find("secret") == std::string::npos);
+  std::ofstream(path.parent_path() / "._b.json") << "left by macOS";
 
   auto found = home::list_home_records(made, "projects");
   REQUIRE(found.records.size() == 2);
   CHECK(found.records[0].id == "a");
   CHECK(found.records[0].body == nlohmann::json{{"new", "field"}, {"version", 1}});
   CHECK(found.records[1].body.at("key") == "secret");
+  CHECK(found.unreadable.empty());
 
   const auto before = head(made);
   home::put_home_record(device.git, made, "projects", "a", {{"new", "field"}});

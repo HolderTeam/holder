@@ -263,6 +263,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     for (const auto& entry : std::filesystem::recursive_directory_iterator(base)) {
       if (!entry.is_regular_file()) continue;
       if (entry.path().extension() != extension) continue;
+      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
       out.push_back(entry.path());
     }
     return out;

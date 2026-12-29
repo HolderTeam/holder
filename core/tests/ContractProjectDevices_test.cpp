@@ -108,6 +108,7 @@ TEST_CASE("A recorded device is committed in the project and listed back", "[con
   const auto project = host.make(contract::NewProjectPrivacyMode::Plain);
 
   contract::record_project_device(host.context, project.project_id, pixel());
+  std::ofstream(record_file(project, 101).parent_path() / "._101.json") << "left by macOS";
 
   const auto devices = contract::list_project_devices(host.context, project.project_id);
   REQUIRE(devices.size() == 1);

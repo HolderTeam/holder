@@ -251,6 +251,7 @@ std::size_t restore_nudge_dismissals(holder::platform::Db& db) {
     if (!std::filesystem::exists(root)) continue;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
       if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
       std::ifstream in(entry.path(), std::ios::binary);
       if (!in) throw std::runtime_error("failed to open nudge dismissal: " + entry.path().string());
       std::ostringstream raw;

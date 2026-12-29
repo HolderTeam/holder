@@ -331,6 +331,7 @@ TEST_CASE("AI durable state backfills and restores optional fields", "[durabilit
   CHECK(holder::ai::all_thread_compaction_states_are_durable(f.db));
   CHECK(holder::ai::backfill_thread_compaction_states(f.db) == 0);
   f.db.exec("DELETE FROM ai_thread_compaction_state");
+  std::ofstream(f.state_path().parent_path() / "._thread-one.json") << "left by macOS";
   CHECK(holder::ai::restore_thread_compaction_states(f.db) == 1);
   const auto restored = holder::api::support::load_thread_compaction_state(f.db, "thread-one");
   REQUIRE(restored.has_value());
@@ -420,6 +421,9 @@ TEST_CASE("AI nudge dismissals backfill and restore encrypted and plain metadata
   CHECK(holder::ai::all_nudge_dismissals_are_durable(f.db));
   CHECK(holder::ai::backfill_nudge_dismissals(f.db) == 0);
   f.db.exec("DELETE FROM ai_nudges");
+  std::ofstream(
+      std::filesystem::path(f.project.root_path) / "ai_nudge_dismissals/nu/dg/._nudge-one.json"
+  ) << "left by macOS";
   CHECK(holder::ai::restore_nudge_dismissals(f.db) == 1);
   const auto restored = holder::ai::AiNudgeRepo(f.db).find_by_id("nudge-one");
   REQUIRE(restored.has_value());

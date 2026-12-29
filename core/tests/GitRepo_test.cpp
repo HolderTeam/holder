@@ -657,6 +657,74 @@ TEST_CASE(
   CHECK(read("unrelated.txt") == "unrelated local work\n");
 }
 
+TEST_CASE("Files left by the system don't stop a diverged pull", "[git][checkout-failure]") {
+  const auto dir = make_temp_dir();
+  const auto remote_dir = dir / "remote";
+  const auto local_dir = dir / "local";
+  holder::git::GitRepo remote;
+  remote.open_or_init(remote_dir);
+  remote.write_file("cards/a.md", "base a\n");
+  remote.write_file("cards/b.md", "base b\n");
+  remote.stage_paths({"cards/a.md", "cards/b.md"});
+  remote.commit("Base");
+  holder::git::GitRepo local;
+  local.open_or_init(local_dir);
+  local.set_remote("origin", remote_dir.string());
+  local.pull_remote_ff_only("origin");
+  remote.write_file("cards/a.md", "remote a\n");
+  remote.stage_path("cards/a.md");
+  remote.commit("Remote edit");
+  local.write_file("cards/b.md", "local b\n");
+  local.stage_path("cards/b.md");
+  local.commit("Local edit");
+  const auto local_head = local.head_oid();
+  const auto remote_head = remote.head_oid();
+  REQUIRE(local_head.has_value());
+  REQUIRE(remote_head.has_value());
+  REQUIRE_THROWS_AS(local.pull_remote_ff_only("origin"), holder::git::NonFastForwardPullError);
+
+  // Git reports a folder with no tracked files by its own name, not by what is in it.
+  const std::vector<std::string> system_files{
+      ".DS_Store",
+      "cards/.DS_Store",
+      "cards/._a.md",
+      "resources/new/Thumbs.db"
+  };
+  for (const auto& path : system_files)
+    local.write_file(path, "left by the system");
+  const auto merge = [&] {
+    return local.merge_remote_taking_theirs_for_conflicts("origin", *local_head, *remote_head);
+  };
+
+  SECTION("they are left alone and not committed") {
+    REQUIRE_NOTHROW(merge());
+    const auto merged = local.head_oid();
+    REQUIRE(merged.has_value());
+    CHECK(local.read_blob_at(*merged, "cards/a.md") == "remote a\n");
+    CHECK(local.read_blob_at(*merged, "cards/b.md") == "local b\n");
+    for (const auto& path : system_files) {
+      INFO(path);
+      CHECK(std::filesystem::exists(local_dir / path));
+      CHECK_FALSE(local.read_blob_at(*merged, path).has_value());
+    }
+  }
+  SECTION("someone's own file beside them still stops the pull") {
+    local.write_file("resources/new/draft.txt", "not saved anywhere else\n");
+    REQUIRE_THROWS_AS(merge(), holder::git::PullBlockedByLocalChanges);
+    CHECK(local.head_oid() == local_head);
+    CHECK(std::filesystem::exists(local_dir / "resources/new/draft.txt"));
+  }
+  SECTION("a change to one that is in the project still stops the pull") {
+    local.stage_path("cards/.DS_Store");
+    local.commit("Track a system file");
+    local.write_file("cards/.DS_Store", "changed");
+    REQUIRE_THROWS_AS(
+        local.merge_remote_taking_theirs_for_conflicts("origin", *local.head_oid(), *remote_head),
+        holder::git::PullBlockedByLocalChanges
+    );
+  }
+}
+
 TEST_CASE(
     "GitRepo push_branch distinguishes changed and unchanged remote refs",
     "[git][push-result]"
