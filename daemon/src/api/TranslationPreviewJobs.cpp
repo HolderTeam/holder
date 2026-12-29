@@ -68,14 +68,14 @@ TranslationPreviewJobs::TranslationPreviewJobs(
     holder::translation::TranslateSegments engine,
     std::unique_ptr<TranslationPackService> packs,
     bool manual_model,
-    bool (*gpu_available)(),
+    bool (*gpu_probe)(),
     holder::translation::TranslateSegments reviewed_engine
 )
     : engine_(std::move(engine)),
       reviewed_engine_(std::move(reviewed_engine)),
       packs_(std::move(packs)),
       manual_model_(manual_model),
-      gpu_available_(gpu_available) {
+      gpu_available_(gpu_probe) {
   if (!engine_) throw std::invalid_argument("A translation engine is required");
 }
 
