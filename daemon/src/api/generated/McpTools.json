@@ -13389,6 +13389,251 @@
       }
     },
     {
+      "name": "search_identities",
+      "description": "Find people by name, alias or the subject of a linked card.\n\nIgnore case and surrounding whitespace for names. Search live card titles, bodies and tags\nas a phrase. Whole names come first, then name prefixes, then people found only through\ncards by best card relevance. Ties use identity ID. A mention does not establish expertise.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "A name prefix or literal phrase in a linked card.",
+            "title": "Q"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "default": 20,
+            "title": "Limit"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continue the same project and query.",
+            "title": "Cursor"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/IdentitySearchHitPage"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "IdentitySearchHitPage": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/IdentitySearchHit"
+                },
+                "type": "array",
+                "title": "Items",
+                "description": "The page's items."
+              },
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Next Cursor",
+                "description": "Pass back to get the next page; null on the last page."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "items",
+              "next_cursor"
+            ],
+            "title": "IdentitySearchHitPage"
+          },
+          "IdentitySearchHit": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "Use this ID for the person and their backlinks."
+              },
+              "preferred_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Preferred Name",
+                "description": "The selected live spelling, or null if none is available."
+              },
+              "matched_name": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/IdentityNameMatch"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The first matching name by folded spelling then claim ID, or null for a card-only match."
+              },
+              "cards": {
+                "items": {
+                  "$ref": "#/$defs/IdentityCardMatch"
+                },
+                "type": "array",
+                "title": "Cards",
+                "description": "Up to three matching cards by relevance, breaking ties by card ID."
+              },
+              "matching_card_count": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Matching Card Count",
+                "description": "The total number of distinct live cards matching this query for this person."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "preferred_name",
+              "matched_name",
+              "cards",
+              "matching_card_count"
+            ],
+            "title": "IdentitySearchHit",
+            "description": "One person and the reasons they matched, even when someone else shares their name."
+          },
+          "IdentityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "IdentityNameMatch": {
+            "properties": {
+              "claim_id": {
+                "$ref": "#/$defs/ClaimId",
+                "description": "Open this claim to see the evidence for the name."
+              },
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "description": "The spelling as recorded."
+              },
+              "preferred": {
+                "type": "boolean",
+                "title": "Preferred",
+                "description": "Whether this is the selected name claim."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "claim_id",
+              "name",
+              "preferred"
+            ],
+            "title": "IdentityNameMatch",
+            "description": "The best matching live name or alias, with its original spelling."
+          },
+          "ClaimId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "IdentityCardMatch": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "Open this card in the searched project."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card title."
+              },
+              "excerpt": {
+                "type": "string",
+                "title": "Excerpt",
+                "description": "Matching text from the title, body or tags, with matches in square brackets."
+              },
+              "roles": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "title": "Roles",
+                "description": "Up to three recorded link kinds, in lexical order. A mention alone says nothing about expertise."
+              },
+              "role_count": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Role Count",
+                "description": "How many roles the person has on this card, including any omitted above."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "excerpt",
+              "roles",
+              "role_count"
+            ],
+            "title": "IdentityCardMatch",
+            "description": "One matching live card explicitly linked to this person."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "search_pdf_pages",
       "description": "Search extracted and translated PDF pages in a project, ordered by relevance, best first.",
       "annotations": {

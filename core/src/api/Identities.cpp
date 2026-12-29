@@ -6,6 +6,7 @@
 #include "api/CoreErrors.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
+#include "text/Segment.h"
 
 namespace holder::contract {
 namespace {
@@ -119,19 +120,27 @@ Claim claim_result(const model::Claim& record) {
   return out;
 }
 
+nlohmann::json decode_page(
+    const std::string& cursor,
+    const nlohmann::json& query,
+    const char* field
+) {
+  const auto decoded = nlohmann::json::parse(cursor_detail::from_hex(cursor), nullptr, false);
+  if (!decoded.is_object() || !decoded.contains("query") || decoded.at("query") != query ||
+      !decoded.contains(field) || !decoded.at(field).is_string())
+    throw InvalidArgument("invalid cursor for this query");
+  const auto after = decoded.at(field).get<std::string>();
+  if (!identity::is_valid_uuid(after)) throw InvalidArgument("invalid cursor");
+  return decoded;
+}
+
 std::string page_after(
     const std::optional<std::string>& cursor,
     const nlohmann::json& query,
     const char* field
 ) {
   if (!cursor) return {};
-  const auto decoded = nlohmann::json::parse(cursor_detail::from_hex(*cursor), nullptr, false);
-  if (!decoded.is_object() || !decoded.contains("query") || decoded.at("query") != query ||
-      !decoded.contains(field) || !decoded.at(field).is_string())
-    throw InvalidArgument("invalid cursor for this query");
-  const auto after = decoded.at(field).get<std::string>();
-  if (!identity::is_valid_uuid(after)) throw InvalidArgument("invalid cursor");
-  return after;
+  return decode_page(*cursor, query, field).at(field).get<std::string>();
 }
 
 } // namespace
@@ -169,6 +178,66 @@ Page<Identity> list_identities(
         break;
       }
       page.items.push_back(person(record));
+    }
+    return page;
+  });
+}
+
+Page<IdentitySearchHit> search_identities(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  q = std::string(text::trim_whitespace(q));
+  if (q.empty() || q.find('\0') != std::string::npos)
+    throw InvalidArgument("a search needs non-blank text without NUL");
+  if (limit < 1 || limit > 100) throw InvalidArgument("invalid search limit");
+  const nlohmann::json query = {{"project_id", project_id}, {"q", q}};
+  identity::SearchPosition after;
+  if (cursor) {
+    const auto decoded = decode_page(*cursor, query, "identity_id");
+    if (!decoded.contains("tier") || !decoded.contains("score") || !decoded.at("score").is_number())
+      throw InvalidArgument("invalid search cursor");
+    const auto tier = cursor_detail::integer(decoded.at("tier"));
+    const auto score = decoded.at("score").get<double>();
+    if (tier < 0 || tier > 2 || score > 0 || (tier != 2 && score != 0))
+      throw InvalidArgument("invalid search cursor");
+    after = {static_cast<int>(tier), score, decoded.at("identity_id").get<std::string>()};
+  }
+  return with_people(context, [&](auto& store) {
+    Page<IdentitySearchHit> page;
+    auto rows = store.search(project_id, q, after, limit + 1);
+    if (rows.size() > static_cast<std::size_t>(limit)) {
+      rows.pop_back();
+      const auto& last = rows.back().position;
+      page.next_cursor = encode_cursor(
+          {{"query", query},
+           {"tier", last.tier},
+           {"score", last.score},
+           {"identity_id", last.identity_id}}
+      );
+    }
+    for (auto& row : rows) {
+      auto& hit = page.items.emplace_back();
+      hit.identity_id = std::move(row.position.identity_id);
+      hit.preferred_name = std::move(row.preferred_name);
+      if (row.matched_name)
+        hit.matched_name = IdentityNameMatch{
+            row.matched_name->claim_id,
+            std::get<model::ClaimText>(row.matched_name->value).text,
+            row.preferred
+        };
+      hit.matching_card_count = row.card_count;
+      for (auto& card : row.cards)
+        hit.cards.push_back(
+            {std::move(card.card_id),
+             std::move(card.title),
+             std::move(card.excerpt),
+             std::move(card.roles),
+             card.role_count}
+        );
     }
     return page;
   });

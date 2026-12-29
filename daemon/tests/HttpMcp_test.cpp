@@ -86,7 +86,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
   const auto& tools = listed.at("tools");
-  CHECK(tools.size() == 48);
+  CHECK(tools.size() == 49);
   const auto tool_named = [&](std::string_view name) {
     return std::ranges::find_if(tools, [name](const json& tool) {
       return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
@@ -101,6 +101,9 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   const auto reference_candidates = tool_named("list_card_reference_candidates");
   REQUIRE(reference_candidates != tools.end());
   CHECK(reference_candidates->at("annotations").at("readOnlyHint") == true);
+  const auto people = tool_named("search_identities");
+  REQUIRE(people != tools.end());
+  CHECK(people->at("annotations").at("readOnlyHint") == true);
   CHECK(tool_named("create_translation") == tools.end());
   CHECK(tool_named("create_identity") == tools.end());
   CHECK(tool_named("add_claim") == tools.end());
@@ -264,6 +267,10 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   };
   const auto selection = json{{"project_id", "allowed"}, {"card_id", "card-1"}};
   CHECK(query_card("list_identities", {{"project_id", "other"}}).at("isError") == true);
+  CHECK(
+      query_card("search_identities", {{"project_id", "other"}, {"q", "alice"}}).at("isError") ==
+      true
+  );
   CHECK(query_card("list_identities", {{"project_id", "allowed"}})
             .at("structuredContent")
             .at("data")

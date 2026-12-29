@@ -69,6 +69,44 @@ data class Identity(
     val preferredNameClaimId: String? = null,
 )
 
+/** The best matching live name or alias, with its original spelling. */
+data class IdentityNameMatch(
+    /** Open this claim to see the evidence for the name. */
+    val claimId: String,
+    /** The spelling as recorded. */
+    val name: String,
+    /** Whether this is the selected name claim. */
+    val preferred: Boolean,
+)
+
+/** One matching live card explicitly linked to this person. */
+data class IdentityCardMatch(
+    /** Open this card in the searched project. */
+    val cardId: String,
+    /** The card title. */
+    val title: String,
+    /** Matching text from the title, body or tags, with matches in square brackets. */
+    val excerpt: String,
+    /** Up to three recorded link kinds, in lexical order. A mention alone says nothing about expertise. */
+    val roles: List<String>,
+    /** How many roles the person has on this card, including any omitted above. */
+    val roleCount: Long,
+)
+
+/** One person and the reasons they matched, even when someone else shares their name. */
+data class IdentitySearchHit(
+    /** Use this ID for the person and their backlinks. */
+    val identityId: String,
+    /** The selected live spelling, or null if none is available. */
+    val preferredName: String? = null,
+    /** The first matching name by folded spelling then claim ID, or null for a card-only match. */
+    val matchedName: IdentityNameMatch? = null,
+    /** Up to three matching cards by relevance, breaking ties by card ID. */
+    val cards: List<IdentityCardMatch>,
+    /** The total number of distinct live cards matching this query for this person. */
+    val matchingCardCount: Long,
+)
+
 /** An object in the enclosing claim's project. Its kind and ID together identify it there. */
 data class ClaimReference(
     /** The kind of object being referenced. */
@@ -203,6 +241,20 @@ object Identities {
         limit: Int = 100,
         cursor: String? = null,
     ): Page<Identity>
+
+    /**
+     * Find people by name, alias or the subject of a linked card.
+     * Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
+     * as a phrase. Whole names come first, then name prefixes, then people found only through
+     * cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+     */
+    external fun searchIdentities(
+        contextHandle: Long,
+        projectId: String,
+        q: String,
+        limit: Int = 20,
+        cursor: String? = null,
+    ): Page<IdentitySearchHit>
 
     /** Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name. */
     external fun getIdentity(

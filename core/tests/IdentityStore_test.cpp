@@ -669,6 +669,27 @@ TEST_CASE("The C API keeps names and citations through project rebuilds", "[iden
   );
   REQUIRE(page->items.count == 1);
   CHECK(std::string(page->items.items[0].identity_id) == id);
+  const holder_identity_search_hit_page* matches = nullptr;
+  const auto search = [&] {
+    return holder_search_identities(
+        &context,
+        project,
+        " ALi ",
+        nullptr,
+        nullptr,
+        arena,
+        &matches,
+        nullptr
+    );
+  };
+  REQUIRE(search() == HOLDER_OK);
+  REQUIRE(matches->items.count == 1);
+  const auto& hit = matches->items.items[0];
+  CHECK(std::string(hit.identity_id) == id);
+  REQUIRE(hit.matched_name);
+  CHECK(std::string(hit.matched_name->claim_id) == name_id);
+  CHECK(hit.matched_name->preferred);
+  CHECK(hit.cards.count == 0);
   REQUIRE(holder_withdraw_claim(&context, project, name_id, arena, &claim, nullptr) == HOLDER_OK);
   head = f.head();
   REQUIRE(holder_withdraw_claim(&context, project, name_id, arena, &claim, nullptr) == HOLDER_OK);
@@ -702,5 +723,7 @@ TEST_CASE("The C API keeps names and citations through project rebuilds", "[iden
       HOLDER_OK
   );
   CHECK(page->items.count == 0);
+  REQUIRE(search() == HOLDER_OK);
+  CHECK(matches->items.count == 0);
 }
 } // namespace

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from authoring import Field, Int64, Record, Timestamp
 
+from ..cards.models import CardId
 from ..projects.ids import ProjectId
 
 type IdentityId = Annotated[str, Field(min_length=1)]
@@ -24,6 +25,47 @@ class Identity(Record):
     """When the project created this record."""
     preferred_name_claim_id: ClaimId | None
     """The chosen known_as claim for this person, or null if none is chosen. Other names are aliases."""
+
+
+class IdentityNameMatch(Record):
+    """The best matching live name or alias, with its original spelling."""
+
+    claim_id: ClaimId
+    """Open this claim to see the evidence for the name."""
+    name: str
+    """The spelling as recorded."""
+    preferred: bool
+    """Whether this is the selected name claim."""
+
+
+class IdentityCardMatch(Record):
+    """One matching live card explicitly linked to this person."""
+
+    card_id: CardId
+    """Open this card in the searched project."""
+    title: str
+    """The card title."""
+    excerpt: str
+    """Matching text from the title, body or tags, with matches in square brackets."""
+    roles: list[str]
+    """Up to three recorded link kinds, in lexical order. A mention alone says nothing about expertise."""
+    role_count: Int64
+    """How many roles the person has on this card, including any omitted above."""
+
+
+class IdentitySearchHit(Record):
+    """One person and the reasons they matched, even when someone else shares their name."""
+
+    identity_id: IdentityId
+    """Use this ID for the person and their backlinks."""
+    preferred_name: str | None
+    """The selected live spelling, or null if none is available."""
+    matched_name: IdentityNameMatch | None
+    """The first matching name by folded spelling then claim ID, or null for a card-only match."""
+    cards: list[IdentityCardMatch]
+    """Up to three matching cards by relevance, breaking ties by card ID."""
+    matching_card_count: Int64
+    """The total number of distinct live cards matching this query for this person."""
 
 
 class ClaimReference(Record):

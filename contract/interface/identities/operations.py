@@ -11,7 +11,7 @@ from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, No
 from ..links.models import Link
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
-from .models import Claim, ClaimId, Identity, IdentityId, NewClaim, PreferredName
+from .models import Claim, ClaimId, Identity, IdentityId, IdentitySearchHit, NewClaim, PreferredName
 
 
 def register(contract: Contract) -> None:
@@ -36,6 +36,22 @@ def register(contract: Contract) -> None:
         """List people by ID, optionally matching a whole name.
 
         Each person appears once. Omit the filter to include unnamed people. A blank filter is invalid.
+        """
+
+    @contract.route("GET", "/search/identities", authority=ProjectAuthority("read"),
+                    mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def search_identities(
+        project_id: Annotated[ProjectId, Query(description="The project to search.")],
+        q: Annotated[str, Query(min_length=1, max_length=256, description="A name prefix or literal phrase in a linked card.")],
+        limit: Annotated[Int32, Query(ge=1, le=100)] = 20,
+        cursor: Annotated[str | None, Query(min_length=1, max_length=8192, description="Continue the same project and query.")] = None,
+    ) -> Page[IdentitySearchHit]:
+        """Find people by name, alias or the subject of a linked card.
+
+        Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
+        as a phrase. Whole names come first, then name prefixes, then people found only through
+        cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
         """
 
     @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),

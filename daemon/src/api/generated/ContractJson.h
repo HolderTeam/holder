@@ -2087,6 +2087,22 @@ template <> struct codec<holder::contract::Page<holder::contract::Identity>> {
   static json encode(const holder::contract::Page<holder::contract::Identity>& value);
   static holder::contract::Page<holder::contract::Identity> decode(const json& value);
 };
+template <> struct codec<holder::contract::IdentityNameMatch> {
+  static json encode(const holder::contract::IdentityNameMatch& value);
+  static holder::contract::IdentityNameMatch decode(const json& value);
+};
+template <> struct codec<holder::contract::IdentityCardMatch> {
+  static json encode(const holder::contract::IdentityCardMatch& value);
+  static holder::contract::IdentityCardMatch decode(const json& value);
+};
+template <> struct codec<holder::contract::IdentitySearchHit> {
+  static json encode(const holder::contract::IdentitySearchHit& value);
+  static holder::contract::IdentitySearchHit decode(const json& value);
+};
+template <> struct codec<holder::contract::Page<holder::contract::IdentitySearchHit>> {
+  static json encode(const holder::contract::Page<holder::contract::IdentitySearchHit>& value);
+  static holder::contract::Page<holder::contract::IdentitySearchHit> decode(const json& value);
+};
 template <> struct codec<holder::contract::ClaimReference> {
   static json encode(const holder::contract::ClaimReference& value);
   static holder::contract::ClaimReference decode(const json& value);
@@ -10569,6 +10585,226 @@ inline holder::contract::Page<holder::contract::Identity> codec<
   if (value.contains("items") && !value.at("items").is_null()) {
     const auto& item = value.at("items");
     out.items = decode_field<std::vector<holder::contract::Identity>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentityNameMatch>::encode(
+    const holder::contract::IdentityNameMatch& value
+) {
+  json result = json::object();
+  result["claim_id"] = codec<std::string>::encode(value.claim_id);
+  result["name"] = codec<std::string>::encode(value.name);
+  result["preferred"] = codec<bool>::encode(value.preferred);
+  return result;
+}
+inline holder::contract::IdentityNameMatch codec<holder::contract::IdentityNameMatch>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityNameMatch object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "claim_id" && it.key() != "name" && it.key() != "preferred")
+      throw std::invalid_argument("IdentityNameMatch has no field " + it.key());
+  holder::contract::IdentityNameMatch out;
+  if (value.contains("claim_id") && !value.at("claim_id").is_null()) {
+    const auto& item = value.at("claim_id");
+    out.claim_id = check_text(
+        decode_field<std::string>(item, "claim_id"),
+        "claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("claim_id is required and must not be null");
+  }
+  if (value.contains("name") && !value.at("name").is_null()) {
+    const auto& item = value.at("name");
+    out.name = check_text(
+        decode_field<std::string>(item, "name"),
+        "name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("name is required and must not be null");
+  }
+  if (value.contains("preferred") && !value.at("preferred").is_null()) {
+    const auto& item = value.at("preferred");
+    out.preferred = decode_field<bool>(item, "preferred");
+  } else {
+    throw std::invalid_argument("preferred is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentityCardMatch>::encode(
+    const holder::contract::IdentityCardMatch& value
+) {
+  json result = json::object();
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["excerpt"] = codec<std::string>::encode(value.excerpt);
+  result["roles"] = codec<std::vector<std::string>>::encode(value.roles);
+  result["role_count"] = codec<long long>::encode(value.role_count);
+  return result;
+}
+inline holder::contract::IdentityCardMatch codec<holder::contract::IdentityCardMatch>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityCardMatch object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_id" && it.key() != "title" && it.key() != "excerpt" &&
+        it.key() != "roles" && it.key() != "role_count")
+      throw std::invalid_argument("IdentityCardMatch has no field " + it.key());
+  holder::contract::IdentityCardMatch out;
+  if (value.contains("card_id") && !value.at("card_id").is_null()) {
+    const auto& item = value.at("card_id");
+    out.card_id = check_text(
+        decode_field<std::string>(item, "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("card_id is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("title is required and must not be null");
+  }
+  if (value.contains("excerpt") && !value.at("excerpt").is_null()) {
+    const auto& item = value.at("excerpt");
+    out.excerpt = check_text(
+        decode_field<std::string>(item, "excerpt"),
+        "excerpt",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("excerpt is required and must not be null");
+  }
+  if (value.contains("roles") && !value.at("roles").is_null()) {
+    const auto& item = value.at("roles");
+    out.roles = check_text_items(decode_field<std::vector<std::string>>(item, "roles"), "roles");
+  } else {
+    throw std::invalid_argument("roles is required and must not be null");
+  }
+  if (value.contains("role_count") && !value.at("role_count").is_null()) {
+    const auto& item = value.at("role_count");
+    out.role_count = decode_field<long long>(item, "role_count");
+  } else {
+    throw std::invalid_argument("role_count is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentitySearchHit>::encode(
+    const holder::contract::IdentitySearchHit& value
+) {
+  json result = json::object();
+  result["identity_id"] = codec<std::string>::encode(value.identity_id);
+  result["preferred_name"] = value.preferred_name
+                                 ? codec<std::string>::encode(*value.preferred_name)
+                                 : json(nullptr);
+  result["matched_name"] = value.matched_name ? codec<holder::contract::IdentityNameMatch>::encode(
+                                                    *value.matched_name
+                                                )
+                                              : json(nullptr);
+  result["cards"] = codec<std::vector<holder::contract::IdentityCardMatch>>::encode(value.cards);
+  result["matching_card_count"] = codec<long long>::encode(value.matching_card_count);
+  return result;
+}
+inline holder::contract::IdentitySearchHit codec<holder::contract::IdentitySearchHit>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentitySearchHit object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "identity_id" && it.key() != "preferred_name" && it.key() != "matched_name" &&
+        it.key() != "cards" && it.key() != "matching_card_count")
+      throw std::invalid_argument("IdentitySearchHit has no field " + it.key());
+  holder::contract::IdentitySearchHit out;
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identity_id is required and must not be null");
+  }
+  if (value.contains("preferred_name") && !value.at("preferred_name").is_null()) {
+    const auto& item = value.at("preferred_name");
+    out.preferred_name = check_text(
+        decode_field<std::string>(item, "preferred_name"),
+        "preferred_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("preferred_name")) {
+    throw std::invalid_argument("preferred_name is required");
+  }
+  if (value.contains("matched_name") && !value.at("matched_name").is_null()) {
+    const auto& item = value.at("matched_name");
+    out.matched_name = codec<holder::contract::IdentityNameMatch>::decode(item);
+  } else if (!value.contains("matched_name")) {
+    throw std::invalid_argument("matched_name is required");
+  }
+  if (value.contains("cards") && !value.at("cards").is_null()) {
+    const auto& item = value.at("cards");
+    out.cards = decode_field<std::vector<holder::contract::IdentityCardMatch>>(item, "cards");
+  } else {
+    throw std::invalid_argument("cards is required and must not be null");
+  }
+  if (value.contains("matching_card_count") && !value.at("matching_card_count").is_null()) {
+    const auto& item = value.at("matching_card_count");
+    out.matching_card_count = decode_field<long long>(item, "matching_card_count");
+  } else {
+    throw std::invalid_argument("matching_card_count is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Page<holder::contract::IdentitySearchHit>>::encode(
+    const holder::contract::Page<holder::contract::IdentitySearchHit>& value
+) {
+  json result = json::object();
+  result["items"] = codec<std::vector<holder::contract::IdentitySearchHit>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Page<holder::contract::IdentitySearchHit> codec<
+    holder::contract::Page<holder::contract::IdentitySearchHit>>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Page object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("Page has no field " + it.key());
+  holder::contract::Page<holder::contract::IdentitySearchHit> out;
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::IdentitySearchHit>>(item, "items");
   } else {
     throw std::invalid_argument("items is required and must not be null");
   }

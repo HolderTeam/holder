@@ -591,6 +591,11 @@ list_identities(holder_context& context, std::string, std::optional<std::string>
   context.invoke("list_identities");
   return {};
 }
+Page<IdentitySearchHit>
+search_identities(holder_context& context, std::string, std::string, std::int32_t, std::optional<std::string>) {
+  context.invoke("search_identities");
+  return {};
+}
 Identity
 set_preferred_name(holder_context& context, std::string, std::string, const PreferredName&) {
   context.invoke("set_preferred_name");
@@ -676,6 +681,11 @@ TEST_CASE(
        "",
        identity_read},
       {"list_identities", "GET", "/projects/a/identities?limit=1&name=Alice", "", identity_read},
+      {"search_identities",
+       "GET",
+       "/search/identities?project_id=a&q=Alice&limit=1",
+       "",
+       identity_read},
       {"set_preferred_name",
        "PUT",
        "/projects/a/identities/i/preferred-name",

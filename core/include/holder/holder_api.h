@@ -3197,6 +3197,54 @@ typedef struct holder_identity_page {
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_identity_page;
 
+/* The best matching live name or alias, with its original spelling. */
+typedef struct holder_identity_name_match {
+  const char* claim_id; /* Open this claim to see the evidence for the name. */
+  const char* name; /* The spelling as recorded. */
+  bool preferred; /* Whether this is the selected name claim. */
+} holder_identity_name_match;
+
+/* One matching live card explicitly linked to this person. */
+typedef struct holder_identity_card_match {
+  const char* card_id; /* Open this card in the searched project. */
+  const char* title; /* The card title. */
+  const char*
+      excerpt; /* Matching text from the title, body or tags, with matches in square brackets. */
+  holder_string_list roles; /* Up to three recorded link kinds, in lexical order. A mention alone
+                               says nothing about expertise. */
+  int64_t role_count; /* How many roles the person has on this card, including any omitted above. */
+} holder_identity_card_match;
+
+typedef struct holder_identity_card_match_list {
+  const holder_identity_card_match* items;
+  size_t count;
+} holder_identity_card_match_list;
+
+/* One person and the reasons they matched, even when someone else shares their name. */
+typedef struct holder_identity_search_hit {
+  const char* identity_id; /* Use this ID for the person and their backlinks. */
+  const char*
+      preferred_name; /* The selected live spelling, or null if none is available. May be NULL. */
+  const holder_identity_name_match*
+      matched_name; /* The first matching name by folded spelling then claim ID, or null for a
+                       card-only match. May be NULL. */
+  holder_identity_card_match_list
+      cards; /* Up to three matching cards by relevance, breaking ties by card ID. */
+  int64_t matching_card_count; /* The total number of distinct live cards matching this query for
+                                  this person. */
+} holder_identity_search_hit;
+
+typedef struct holder_identity_search_hit_list {
+  const holder_identity_search_hit* items;
+  size_t count;
+} holder_identity_search_hit_list;
+
+/* One page of a listing. */
+typedef struct holder_identity_search_hit_page {
+  holder_identity_search_hit_list items; /* The page's items. */
+  const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
+} holder_identity_search_hit_page;
+
 /* One assertion. Independent assertions keep distinct IDs even when their contents agree. */
 typedef struct holder_claim {
   const char*
@@ -5548,6 +5596,28 @@ int holder_list_identities(
     const char* cursor,
     holder_arena* arena,
     const holder_identity_page** out_page,
+    holder_error** out_error
+);
+
+/* Find people by name, alias or the subject of a linked card.
+ * Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
+ * as a phrase. Whole names come first, then name prefixes, then people found only through
+ * cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+ * project_id: The project to search.
+ * q: A name prefix or literal phrase in a linked card.
+ * limit: NULL for 20.
+ * cursor: Continue the same project and query. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_search_identities(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_identity_search_hit_page** out_page,
     holder_error** out_error
 );
 

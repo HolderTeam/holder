@@ -146,10 +146,37 @@ name. The words of the letter stay as written.
   unresolved ID in the copy. The same rule keeps historical citations to
   unavailable cards, resources and claims together.
 
+## Finding someone from a conversation
+
+If all you remember is a conversation about manuscripts, try
+`GET /search/identities?project_id=PROJECT_ID&q=manuscripts` or
+`holder_search_identities`. Look for the conference in the matching cards.
+Then use the person's `identity_id` with `list_identity_backlinks` to find
+other notes, including a promise that never mentions manuscripts.
+
+- Supply 1 to 256 characters of non-blank text. Names use the same folded
+  spellings as `list_identities` and also match prefixes. The card search
+  treats the words as a literal phrase in the title, body or tags.
+- Each person appears once. Whole names and aliases rank first, then prefixes,
+  then people found only through cards, by their best card's BM25 score.
+  Identity ID breaks ties. `matched_name` identifies the first matching claim
+  by folded spelling and then claim ID. `preferred_name` can be different or
+  absent. A name match can also have matching cards.
+- Only explicit links from live cards in this project count. A `mentions`
+  link alone tells you nothing about expertise. Each result shows up to three
+  cards by relevance then card ID, with matching text in brackets. Each card
+  shows up to three roles in lexical order. `matching_card_count` and
+  `role_count` include any further evidence.
+- The default page contains up to 20 people. Set `limit` from 1 to 100 and
+  pass `next_cursor` as `cursor` with the same project and query until null.
+  Pages read the current index. Restart the search after changes that could
+  affect the order.
+
 ## Working with people from a script
 
 With a local daemon running, use a **disposable project** for this example.
-Each run adds a person, a conference card and several claims to its Git history.
+Each run adds two people, two cards and several claims to its Git history,
+then rebuilds this project's local index from its files.
 It uses Python 3 and the standard library. Run it from the repository root,
 substituting the ID of your test project.
 
@@ -158,10 +185,10 @@ python3 api/examples/people.py PROJECT_ID
 ```
 
 The [script](../../api/examples/people.py) reads the daemon's local server file.
-Use `--server-file PATH` if it is elsewhere. It introduces Alice Jones, who now
-uses Alice Smith, and corrects a mistake about where you met. Looking up either
-name still finds Alice. The example follows a backlink to the conference
-note to recover what you promised her. The mistaken city stays available for citation.
+Use `--server-file PATH` if it is elsewhere. The script creates two people
+named Alice, finds the one from Birmingham by searching for `manuscripts` and
+follows a backlink to a promise. Watch the same ID appear after Alice takes
+the name Alice Smith, her role is corrected and the index is rebuilt.
 
 The [contract](../../contract/interface/identities/operations.py) defines the
 same operations for the C API and HTTP. The C functions take the prefix
