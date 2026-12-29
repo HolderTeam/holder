@@ -46,7 +46,8 @@ public class RecoveryKeyToolView : Object, IToolShellAdapter {
 
         var info = new Gtk.Label(
             "Keep a copy of your recovery key somewhere safe in case your computer is lost or damaged. " +
-            "Email it to yourself, or store it on a USB stick."
+            "Email it to yourself, or store it on a USB stick.\n\n" +
+            "You usually need only Home's: it also brings back your other projects that sync. To save it, choose Save Recovery File… in the ☰ menu."
         ) { xalign = 0.0f };
         info.set_wrap(true);
         info.set_wrap_mode(Pango.WrapMode.WORD_CHAR);

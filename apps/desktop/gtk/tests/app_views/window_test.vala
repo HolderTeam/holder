@@ -3655,6 +3655,31 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     f.destroy();
 }
 
+private void test_the_recovery_file_is_always_homes() {
+    var f = new WindowFixture();
+    var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.open_loaded();
+    f.api.home_project = home;
+    f.controller().reload_everything.begin();
+    av_settle();
+    assert(f.controller().get_current_project().project_id != "h1");
+    // Nothing to bring back yet, so it says what comes first.
+    f.window.activate_action("save-recovery-file", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    assert(wait_for_condition(() => f.shows_label("A recovery file brings back what's online, so set that up first.")));
+    ((!) f.window.get_visible_dialog()).force_close();
+
+    home.git_remote_url = "git@github.com:alice/home.git";
+    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    ((HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog()).recovery_file_btn.clicked();
+    f.enter_pin("four unrelated words");
+    assert(wait_for_condition(() => f.has_toast("Saved recovery key.")));
+    assert(f.api.last_exported_project_id == "h1");
+    f.destroy();
+}
+
 private void test_recovery_keys_need_a_project_and_a_daemon() {
     // With no project, there is nothing to export.
     var f = new WindowFixture();
@@ -4080,6 +4105,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
     av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
+    av_add_test("/app_views/window/home_recovery_file", test_the_recovery_file_is_always_homes);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
     av_add_test("/app_views/window/missing_projects",
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);

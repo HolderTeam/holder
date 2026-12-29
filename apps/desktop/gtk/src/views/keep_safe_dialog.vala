@@ -95,6 +95,12 @@ public class KeepSafeDialog : Adw.Dialog {
         if (setup.running) pages.replace({ build_run() });
     }
 
+    // Why it opened, for someone who asked for something else.
+    public void say_why(string reason) {
+        start_note.label = reason;
+        start_note.visible = true;
+    }
+
     internal string shown_page() {
         return pages.visible_page.tag;
     }
@@ -153,7 +159,7 @@ public class KeepSafeDialog : Adw.Dialog {
             heading("Your cards are only on this computer. If it's lost or broken, so are they."),
             text_label("Holder can keep a private copy of every project online, and keep it up to date as you write. " +
                        "Nobody else is given access. Sharing is a separate step, if you ever want it."),
-            card, others, start_note
+            start_note, card, others
         }, {});
     }
 
@@ -340,7 +346,8 @@ public class KeepSafeDialog : Adw.Dialog {
             heading("Without a recovery file, you could be locked out."),
             text_label("The copies are locked, and the key is on this computer. If you lost it and had no other device " +
                        "with your projects, you'd have the copies but couldn't read them."),
-            text_label("Save a recovery file and keep it somewhere else, such as a USB stick or a password manager. " +
+            text_label("This one file brings back all your synced projects. Keep it somewhere else, such as a USB stick " +
+                       "or a password manager. " +
                        "Anyone who has both the file and its password can open your cards.")
         }, { recovery_btn, later });
     }
@@ -367,8 +374,8 @@ public class KeepSafeDialog : Adw.Dialog {
             details = "To get them back, install Holder, choose “I already use Holder” and open your recovery file.";
         } else if (setup.home_is_safe) {
             title = "Your cards are synced, but you have no recovery file.";
-            details = "If this is your only device and you lose it, you lose your cards. Come back here from " +
-                "Preferences, under Sync, to save one.";
+            details = "If this is your only device and you lose it, you lose your cards. You can save one " +
+                "at any time: Save Recovery File… is in the ☰ menu.";
         } else {
             title = "Home isn't synced yet.";
             details = "It holds the keys to your other projects, so don't rely on the copies until it is. Come back " +

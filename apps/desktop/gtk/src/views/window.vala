@@ -2657,16 +2657,34 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.inline_image_previews_changed.connect((enabled) => {
             set_inline_image_previews_enabled(enabled);
         });
-        dialog.keep_safe_requested.connect(show_keep_safe);
+        dialog.keep_safe_requested.connect(() => { show_keep_safe(); });
+        dialog.recovery_file_requested.connect(save_home_recovery_file);
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
         return dialog;
     }
 
-    internal void show_keep_safe() {
+    // Home's file opens every project that syncs, so it's the one to have.
+    internal void save_home_recovery_file() {
+        Project? home = null;
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (project.is_home) home = project;
+        }
+        if (home == null) {
+            add_toast("Home isn't ready yet.");
+        } else if (((!) home).is_only_here) {
+            show_keep_safe("A recovery file brings back what's online, so set that up first.");
+        } else {
+            request_save_recovery_file(home, false);
+        }
+    }
+
+    internal void show_keep_safe(string reason = "") {
         var dialog = new KeepSafeDialog(guided_setup, guided_setup_account, new AppInfoUriLauncher(), new GtkTextClipboard());
         dialog.recovery_file_requested.connect((home) => { request_save_recovery_file(home, true); });
         dialog.other_server_requested.connect(show_git_sync_tool);
+        if (reason != "") dialog.say_why(reason);
         dialog.present(this);
     }
 

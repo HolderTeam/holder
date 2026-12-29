@@ -452,6 +452,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         if (list_projects_empty) {
             return projects;
         }
+        if (home_project != null) projects.add((!) home_project);
         if (include_home_project) {
             projects.add(new HolderLinux.Project("p-home", "Home", "encrypted_git", "/tmp/home", 11, 11));
         }
@@ -495,7 +496,9 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return "p-created";
     }
 
+    public HolderLinux.Project? home_project = null;
     public string? last_export_pin = null;
+    public string? last_exported_project_id = null;
     public string? last_import_pin = null;
     public string import_pull_status = "not_attempted";
     public string? export_failure = null;
@@ -506,6 +509,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         string purpose
     ) throws Error {
         last_export_pin = pin;
+        last_exported_project_id = project_id;
         if (export_failure != null) throw new IOError.FAILED((!) export_failure);
         return new HolderLinux.ProjectRecoveryTokenExport(project_id, "key-1", "{\"token\":\"fake\"}");
     }

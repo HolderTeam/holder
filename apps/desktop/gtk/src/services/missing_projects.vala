@@ -35,8 +35,8 @@ public interface IMissingProjectsApi : Object {
 public class UseMyHomeText : Object {
     public const string TITLE = "Import My Existing Data";
     public const string HELP =
-        "On your other device, make sure Home syncs. Then open Home's Recovery Key in the toolbox, choose a password " +
-        "and save the file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
+        "On your other device, make sure Home syncs. Then choose Save Recovery File… in the ☰ menu, choose a " +
+        "password and save the file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
         "device's Home.";
     public const string DONE = "Your Home is here. Your other projects are on their way.";
     public const string ALREADY_USED =

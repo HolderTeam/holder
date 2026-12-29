@@ -152,6 +152,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_open_shared_project_requested();
     public abstract void on_show_missing_projects_requested();
     public abstract void on_use_my_home_requested();
+    public abstract void on_save_recovery_file_requested();
     public abstract void on_new_card_requested();
     public abstract void on_flowboard_new_child_card_requested();
     public abstract void on_move_selected_card_to_trash_requested();
@@ -753,6 +754,10 @@ public class MainWindow : Object {
         show_missing_projects_calls++;
     }
 
+    public int save_home_recovery_file_calls = 0;
+    public void save_home_recovery_file() {
+        save_home_recovery_file_calls++;
+    }
     public int show_use_my_home_calls = 0;
     public void show_use_my_home() {
         show_use_my_home_calls++;
@@ -1548,6 +1553,8 @@ private void test_window_action_sink_forwards_every_action() {
 
     sink.on_show_missing_projects_requested();
     assert(mw.show_missing_projects_calls == 1);
+    sink.on_save_recovery_file_requested();
+    assert(mw.save_home_recovery_file_calls == 1);
     sink.on_use_my_home_requested();
     assert(mw.show_use_my_home_calls == 1);
 

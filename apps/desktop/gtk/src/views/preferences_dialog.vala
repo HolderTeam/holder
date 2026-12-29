@@ -16,9 +16,11 @@ public class PreferencesDialog : SettingsDialog {
     internal Adw.SwitchRow conflict_markers_row { get; private set; }
 
     internal Gtk.Button keep_safe_btn { get; private set; }
+    internal Gtk.Button recovery_file_btn { get; private set; }
 
     public signal void inline_image_previews_changed(bool enabled);
     public signal void keep_safe_requested();
+    public signal void recovery_file_requested();
 
     public PreferencesDialog(GtkSource.Buffer editor_buffer,
                              GtkSource.View editor_view,
@@ -275,6 +277,15 @@ public class PreferencesDialog : SettingsDialog {
         safe_row.add_suffix(keep_safe_btn);
         safe_row.activatable_widget = keep_safe_btn;
         safe_group.add(safe_row);
+        var recovery_row = new Adw.ActionRow() {
+            title = "Recovery file",
+            subtitle = "One file that brings back all your synced projects on a new computer. Keep it somewhere else."
+        };
+        recovery_file_btn = new Gtk.Button.with_label("Save…") { valign = Gtk.Align.CENTER };
+        recovery_file_btn.clicked.connect(() => { recovery_file_requested(); });
+        recovery_row.add_suffix(recovery_file_btn);
+        recovery_row.activatable_widget = recovery_file_btn;
+        safe_group.add(recovery_row);
         page.add(safe_group);
 
         var sync_group = new Adw.PreferencesGroup();

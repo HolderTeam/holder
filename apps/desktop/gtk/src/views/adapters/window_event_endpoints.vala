@@ -375,6 +375,10 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.show_missing_projects();
     }
 
+    public void on_save_recovery_file_requested() {
+        owner.save_home_recovery_file();
+    }
+
     public void on_use_my_home_requested() {
         owner.show_use_my_home();
     }
