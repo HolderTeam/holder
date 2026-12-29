@@ -655,6 +655,8 @@ public class MainWindow : Adw.ApplicationWindow {
                 ai_panel.refresh_nudges(project_id, controller.selected_card_id());
             }
         });
+        project_store.items_changed.connect(() => update_use_my_home_offer());
+        card_store.items_changed.connect(() => update_use_my_home_offer());
         controller.bootstrap.begin();
         queue_update_check();
     }
@@ -2737,7 +2739,57 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
-    private async void import_recovery_key_payload(string pin, string recovery_token) {
+    private void update_use_my_home_offer() {
+        sidebar.set_use_my_home_offered(UseMyHomeText.offered(project_store, card_store.get_n_items()));
+    }
+
+    internal void show_use_my_home() {
+        var dialog = new Adw.AlertDialog(UseMyHomeText.TITLE, UseMyHomeText.HELP);
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("choose", "Choose File…");
+        dialog.set_response_appearance("choose", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("choose");
+        dialog.set_close_response("cancel");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response != "choose") return;
+            recovery_dialog_adapter.open_import_dialog((pin, recovery_token) => {
+                import_recovery_key_payload.begin(pin, recovery_token, true);
+            });
+        }));
+        dialog.present(this);
+    }
+
+    private async void take_off_again(Project project) {
+        var api = controller.get_api_client() as IMissingProjectsApi;
+        if (api == null) return;
+        try {
+            yield ((!) api).remove_project_from_device(project.project_id);
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not take the other Home off: %s".printf(e.message));
+        }
+        yield controller.reload_everything_with_selection(null, null);
+    }
+
+    private async void take_on_home(Project project, bool was_new) {
+        var api = controller.get_api_client() as IMissingProjectsApi;
+        if (api == null) return;
+        try {
+            yield ((!) api).use_project_as_home(project.project_id);
+            yield controller.reload_everything_with_selection(project.project_id, null);
+            refresh_missing_projects.begin();
+            add_toast(UseMyHomeText.DONE);
+            return;
+        } catch (ApiError.CONFLICT e) {
+            // Left as it was found: a second Home among the projects would only confuse.
+            if (was_new) yield take_off_again(project);
+            show_error("Your Home wasn't imported", UseMyHomeText.ALREADY_USED);
+        } catch (Error e) {
+            show_error("Couldn't switch to your Home", e.message);
+        }
+    }
+
+    private async void import_recovery_key_payload(string pin, string recovery_token, bool as_home = false) {
         var result = yield recovery_ui_controller.import_payload(pin, recovery_token);
         if (result == null) {
             return;
@@ -2751,7 +2803,17 @@ public class MainWindow : Adw.ApplicationWindow {
         if (opened != null && api != null && github != null && GitSyncPresenter.web_url_from_remote(
                 ((!) opened).git_remote_url ?? "").has_prefix("https://github.com/") &&
             (!has_cards || ProjectFile.names_invitation(recovery_token))) {
-            open_join_dialog((!) api, (!) github, (!) opened, recovery_token);
+            open_join_dialog((!) api, (!) github, (!) opened, recovery_token, as_home, ((!) result).project_created);
+            return;
+        }
+        if (has_cards && opened != null && as_home) {
+            yield take_on_home((!) opened, ((!) result).project_created);
+            return;
+        }
+        if (as_home && opened != null && !((!) result).remote_hint_present) {
+            // Kept, it would only be in the way of the file that works.
+            if (((!) result).project_created) yield take_off_again((!) opened);
+            show_error("Your Home wasn't imported", UseMyHomeText.DOESNT_SYNC);
             return;
         }
         if (has_cards && opened != null) {
@@ -2771,7 +2833,8 @@ public class MainWindow : Adw.ApplicationWindow {
         return null;
     }
 
-    private void open_join_dialog(IHolderApi api, IGitHubSharingApi github, Project project, string file) {
+    private void open_join_dialog(IHolderApi api, IGitHubSharingApi github, Project project, string file,
+                                  bool as_home, bool was_new) {
         var dialog = new Adw.Dialog() { title = "Open “%s”".printf(project.name), content_width = 460 };
         var content = new Adw.ToolbarView();
         content.add_top_bar(new Adw.HeaderBar());
@@ -2783,7 +2846,8 @@ public class MainWindow : Adw.ApplicationWindow {
         handlers.add(join, join.finished.connect((note) => {
             done = true;
             dialog.close();
-            show_opened_project(project, note);
+            if (as_home) take_on_home.begin(project, was_new);
+            else show_opened_project(project, note);
         }));
         handlers.add(dialog, dialog.closed.connect(() => {
             join.close();

@@ -22,6 +22,16 @@ An encrypted project's cards are locked before they leave this device, so the se
 
 A project that isn't encrypted can be read by anyone who can open its repository.
 
+## Using Holder on another device
+
+If you already use Holder somewhere else, your new device can take on the same Home, and your projects follow:
+
+1. On the device you already use, make sure Home syncs.
+2. There, open Home's **Recovery key** tool, choose a password and save the file.
+3. On the new device, choose **I Already Use Holder…** in the ☰ menu, and choose that file.
+
+Only do this with a file you made yourself. If you've already written something in the new device's own Home, nothing is changed: Holder can't merge two Homes yet.
+
 ## Projects that aren't on this device
 
 Home remembers all your projects, so another device that has your Home gets them by itself. **Projects Not on This Device…** in the ☰ menu lists any that aren't here, and why:

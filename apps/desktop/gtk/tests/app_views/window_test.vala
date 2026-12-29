@@ -3715,6 +3715,84 @@ private void test_projects_from_another_device_appear_and_missing_ones_are_menti
     f.destroy();
 }
 
+private void choose_my_home(WindowFixture f) {
+    f.window.activate_action("use-my-home", null);
+    var about = f.wait_for_dialog();
+    assert(about.get_heading() == HolderLinux.UseMyHomeText.TITLE);
+    av_answer(about, "choose");
+    f.enter_pin("2468");
+}
+
+private void test_the_home_a_person_already_has_is_taken_on() {
+    var f = new WindowFixture();
+    var api = new FakeMissingProjectsApi();
+    api.import_pull_status = "succeeded";
+    api.import_project_created = true;
+    f.api = api;
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "Home.holder");
+    try {
+        FileUtils.set_contents(path, "{\"token\":\"fake\"}");
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+
+    choose_my_home(f);
+    assert(wait_for_condition(() => f.has_toast(HolderLinux.UseMyHomeText.DONE)));
+    assert(api.home == "p1" && api.removed.size == 0);
+
+    // An ordinary import never does this.
+    api.home = null;
+    var reloads = api.list_projects_calls;
+    f.window.request_import_recovery_key();
+    f.enter_pin("2468");
+    assert(wait_for_condition(() => api.list_projects_calls >= reloads + 2));
+    assert(api.home == null);
+
+    // This device's own Home has something in it: the other one is taken off again.
+    api.own_home_was_used = true;
+    choose_my_home(f);
+    assert(wait_for_condition(() =>
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
+    assert(api.home == null && api.removed.size == 1 && api.removed[0] == "p1");
+
+    // A file from a Home that doesn't sync yet can't be used, and doesn't stay to confuse.
+    api.removed.clear();
+    api.import_pull_status = "not_attempted";
+    choose_my_home(f);
+    assert(wait_for_condition(() =>
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.DOESNT_SYNC)));
+    assert(api.removed.size == 1 && api.removed[0] == "p1");
+    api.import_pull_status = "succeeded";
+
+    // One that was here before the import stays.
+    api.import_project_created = false;
+    api.removed.clear();
+    choose_my_home(f);
+    assert(wait_for_condition(() =>
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
+    assert(api.removed.size == 0);
+    f.destroy();
+}
+
+private void test_my_home_is_offered_only_while_nothing_was_made() {
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    assert(!HolderLinux.UseMyHomeText.offered(projects, 1));
+    var home = new HolderLinux.Project("h", "Home", "encrypted_git", "/tmp/h", 1, 1);
+    projects.append(home);
+    assert(!HolderLinux.UseMyHomeText.offered(projects, 1));
+    home.is_home = true;
+    assert(HolderLinux.UseMyHomeText.offered(projects, 1));
+    assert(!HolderLinux.UseMyHomeText.offered(projects, 0));
+    assert(!HolderLinux.UseMyHomeText.offered(projects, 2));
+    home.git_remote_url = "git@example.com:a/b.git";
+    assert(!HolderLinux.UseMyHomeText.offered(projects, 1));
+    home.git_remote_url = null;
+    projects.append(new HolderLinux.Project("p", "Garden", "encrypted_git", "/tmp/p", 1, 1));
+    assert(!HolderLinux.UseMyHomeText.offered(projects, 1));
+}
+
 private void test_a_background_pull_is_announced_once_with_its_copy_to_compare() {
     Gtk.Settings.get_default().gtk_enable_animations = false;
     var f = new WindowFixture();
@@ -3969,6 +4047,8 @@ internal void register_window_tests() {
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
+    av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);
+    av_add_test("/app_views/window/use_my_home_offer", test_my_home_is_offered_only_while_nothing_was_made);
     av_add_test("/app_views/window/dispose", test_disposing_the_window_stops_intelligence_runs);
 }
 

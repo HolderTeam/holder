@@ -165,6 +165,16 @@ bool is_home(const Project& project) { return encrypted(project) && noted(projec
 
 bool is_any_home(const Project& project) { return noted(project) || marked(project); }
 
+bool is_marked_home(const Project& project) {
+  if (!encrypted(project)) return false;
+  const auto path = fs::path(project.root_path) / kHomeMarkPath;
+  std::error_code ignored;
+  if (fs::symlink_status(path, ignored).type() != fs::file_type::regular) return false;
+  const auto raw = read(path);
+  const auto body = raw ? decode(project, *raw) : std::nullopt;
+  return body && body->value("project_id", json()) == project.project_id;
+}
+
 void make_home(holder::git::GitOps& git, const Project& project) {
   if (!encrypted(project)) throw std::invalid_argument("Home has to be encrypted");
   if (!marked(project)) write_mark(git, project);

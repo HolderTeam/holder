@@ -96,6 +96,7 @@ fun ProjectListScreen(
     onShareProjectClick: (HolderProject) -> Unit,
     onProjectSettingsClick: (HolderProject) -> Unit,
     onRecoverProjectClick: () -> Unit,
+    onUseMyHomeClick: () -> Unit,
     onSettingsClick: () -> Unit,
     /** Search across every project, as from the start screen. */
     onSearchClick: () -> Unit = {},
@@ -412,6 +413,16 @@ fun ProjectListScreen(
                                                 modifier = Modifier.padding(end = 8.dp),
                                             )
                                             Text("Import a project")
+                                        }
+                                        val homeCards = current.value.singleOrNull()?.let { activityByProject[it.projectId]?.cardCount }
+                                        if (offersMyHome(current.value, homeCards)) {
+                                            TextButton(onClick = onUseMyHomeClick) {
+                                                Text(
+                                                    USE_MY_HOME_LABEL,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                         }
                                     }
                                 }

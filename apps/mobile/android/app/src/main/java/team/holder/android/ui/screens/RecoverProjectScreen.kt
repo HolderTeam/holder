@@ -69,12 +69,16 @@ import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.OpenedFile
+import team.holder.android.contract.ConflictException
 import team.holder.android.contract.RecoveryTokenInvalidException
 import team.holder.android.readSmallTextFile
+import team.holder.android.sync.syncNow
 import team.holder.android.ui.GitHubBackfillDialog
+import team.holder.android.ui.LocalNetworkPermissionDialog
 import team.holder.android.ui.githubCheckFailureReason
 import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.openUrlExternally
+import team.holder.android.ui.rememberLocalNetworkPermission
 import team.holder.android.ui.rememberSyncNotificationPermissionRequest
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -84,6 +88,8 @@ fun RecoverProjectScreen(
     browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
     initialToken: String? = null,
     onOpenProject: (String) -> Unit = {},
+    // "I already use Holder": the file is for the person's own Home, which becomes this phone's.
+    asHome: Boolean = false,
 ) {
     val context = LocalContext.current
     val showDetails by HolderSettings.showSyncDetails(context).collectAsState(initial = false)
@@ -155,6 +161,31 @@ fun RecoverProjectScreen(
     }
 
     val scope = rememberCoroutineScope()
+
+    // Null until the imported Home has its cards and could be tried.
+    var homeOutcome by remember { mutableStateOf<Result<Unit>?>(null) }
+    val localNetwork = rememberLocalNetworkPermission()
+    LocalNetworkPermissionDialog(localNetwork)
+    LaunchedEffect(result, pullStatus) {
+        val imported = result ?: return@LaunchedEffect
+        if (!asHome || pullStatus != "succeeded") return@LaunchedEffect
+        val used = runCatching {
+            withContext(Dispatchers.IO) {
+                try {
+                    HolderNative.useProjectAsHome(imported.projectId)
+                } catch (used: ConflictException) {
+                    // Left as it was found: a second Home among the projects would only confuse.
+                    if (imported.projectCreated) HolderNative.deleteProject(imported.projectId)
+                    throw used
+                }
+            }
+        }
+        homeOutcome = used.map { }
+        if (used.isSuccess) {
+            val projects = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrDefault(emptyList())
+            syncNow(projects, localNetwork)
+        }
+    }
 
     val requestNotificationPermission = rememberSyncNotificationPermissionRequest()
 
@@ -234,7 +265,7 @@ fun RecoverProjectScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Import Project") },
+                title = { Text(if (asHome) "Import My Data" else "Import Project") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -253,7 +284,7 @@ fun RecoverProjectScreen(
                 .padding(16.dp),
         ) {
             Text(
-                "A recovery key allows you to open a project you created on another device, " +
+                if (asHome) USE_MY_HOME_HELP else "A recovery key allows you to open a project you created on another device, " +
                     "recover a project after losing or replacing a device, or open a project " +
                     "that someone has shared with you.",
                 style = MaterialTheme.typography.bodySmall,
@@ -312,6 +343,7 @@ fun RecoverProjectScreen(
                         keyboard?.hide()
                         error = null
                         result = null
+                        homeOutcome = null
                         githubOwnerRepo = null
                         githubStatus = null
                         githubError = null
@@ -322,6 +354,13 @@ fun RecoverProjectScreen(
                                 }
                             }.fold(
                                 onSuccess = { imported ->
+                                    if (asHome && !imported.remoteHintPresent) {
+                                        // Kept, it would only be in the way of the file that works.
+                                        if (imported.projectCreated) runCatching {
+                                            withContext(Dispatchers.IO) { HolderNative.deleteProject(imported.projectId) }
+                                        }
+                                        homeOutcome = Result.failure(HomeDoesNotSyncException())
+                                    }
                                     result = imported
                                     pullStatus = imported.pullStatus
                                     pullError = imported.pullError
@@ -378,7 +417,10 @@ fun RecoverProjectScreen(
                 }
                 val called = name?.let { "\"$it\"" } ?: "The project"
                 val synced = pullStatus == "succeeded"
-                Column(modifier = Modifier.padding(top = 16.dp)) {
+                val home = homeOutcome
+                if (asHome && (synced || home != null)) {
+                    HomeOutcome(home, onDone = onBack)
+                } else Column(modifier = Modifier.padding(top = 16.dp)) {
                     Text(
                         if (r.projectCreated) "$called is on this phone." else "The key for ${name?.let { "\"$it\"" } ?: "this project"} was imported again.",
                         style = MaterialTheme.typography.titleMedium,
@@ -465,6 +507,21 @@ fun RecoverProjectScreen(
             }
         }
     }
+}
+
+@Composable
+private fun HomeOutcome(outcome: Result<Unit>?, onDone: () -> Unit) {
+    if (outcome == null) {
+        CircularProgressIndicator(modifier = Modifier.padding(top = 16.dp))
+        return
+    }
+    val error = outcome.exceptionOrNull()
+    Text(
+        error?.let(::homeNotUsedText) ?: HOME_IS_HERE,
+        color = if (error != null) MaterialTheme.colorScheme.error else Color.Unspecified,
+        modifier = Modifier.padding(top = 16.dp),
+    )
+    Button(onClick = onDone, modifier = Modifier.padding(top = 12.dp)) { Text("Done") }
 }
 
 /** Gets someone from an imported project to its cards on GitHub: sign in, and the rest happens

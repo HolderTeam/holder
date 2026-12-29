@@ -84,6 +84,14 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         yield ApiClientMissingProjectsEndpoints.open(this, project_id);
     }
 
+    public async void use_project_as_home(string project_id) throws Error {
+        yield ApiClientMissingProjectsEndpoints.use_as_home(this, project_id);
+    }
+
+    public async void remove_project_from_device(string project_id) throws Error {
+        yield ApiClientMissingProjectsEndpoints.remove(this, project_id);
+    }
+
     // Sharing over GitHub
     public async GitHubAccountState get_github_account() throws Error {
         return yield ApiClientGitHubEndpoints.get_account(this);

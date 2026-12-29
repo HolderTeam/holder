@@ -167,6 +167,15 @@ public class ApiClientMissingProjectsEndpoints : Object {
         yield client.request_json(
             "POST", "/missing-projects/%s/open".printf(Uri.escape_string(project_id)), null, null);
     }
+
+    public static async void use_as_home(ApiClient client, string project_id) throws Error {
+        yield client.request_json(
+            "POST", "/projects/%s/use-as-home".printf(Uri.escape_string(project_id)), null, null);
+    }
+
+    public static async void remove(ApiClient client, string project_id) throws Error {
+        yield client.request_json("DELETE", "/projects/%s".printf(Uri.escape_string(project_id)), null, null);
+    }
 }
 
 }

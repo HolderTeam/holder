@@ -198,6 +198,10 @@ NATIVE = {
         "C", "core/tests/ContractMissingProjects_test.cpp",
         "A project taken off this device can be brought back with its cards",
     ),
+    "use_project_as_home": (
+        "C", "core/tests/ContractUseHome_test.cpp",
+        "The Home a person already has takes the place of an unused one",
+    ),
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),
@@ -418,6 +422,7 @@ OTHER_TRANSPORT_GAPS = {
     "list_project_activity": "Exercise card counts and last changes, trashing included, through live HTTP conformance.",
     "list_missing_projects": "List a removed project through live HTTP conformance.",
     "open_missing_project": "Bring a removed project back through live HTTP conformance.",
+    "use_project_as_home": "Refuse a project that isn't a Home through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
     "trash_conflict_copy": "Exercise guarded cleanup of a seeded conflict through live HTTP conformance.",
     "separate_conflict_copy": "Exercise keeping a seeded conflict copy as its own card over HTTP.",

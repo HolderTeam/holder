@@ -860,6 +860,10 @@ object HolderNative {
     fun openMissingProject(projectId: String): HolderProject =
         fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })
 
+    /** Makes the Home its person already has this phone's Home too. See UseMyHome.kt. */
+    fun useProjectAsHome(projectId: String): HolderProject =
+        fromContractProject(saveLane.call { Projects.useProjectAsHome(it, projectId) })
+
     internal fun listCardsPage(
         projectId: String,
         parent: ListCardsParent? = null,

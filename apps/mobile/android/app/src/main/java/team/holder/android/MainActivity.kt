@@ -974,6 +974,7 @@ private fun HolderNavHost(
                     openedRecoveryToken = null
                     navController.navigate("recover-project")
                 },
+                onUseMyHomeClick = { navController.navigate("use-my-home") },
                 onSettingsClick = { navController.navigate("settings") },
                 onSearchClick = { navController.navigate("search") },
             )
@@ -994,6 +995,7 @@ private fun HolderNavHost(
                     openedRecoveryToken = null
                     navController.navigate("recover-project")
                 },
+                onUseMyHomeClick = { navController.navigate("use-my-home") },
             )
         }
         composable("settings/appearance") {
@@ -1040,6 +1042,13 @@ private fun HolderNavHost(
         }
         composable("restore-backup") {
             RestoreBackupScreen(onBack = { navController.popBackStack() })
+        }
+        composable("use-my-home") {
+            RecoverProjectScreen(
+                onBack = { navController.popBackStack() },
+                browserLauncher = githubBrowserLauncher,
+                asHome = true,
+            )
         }
         composable("recover-project") {
             RecoverProjectScreen(

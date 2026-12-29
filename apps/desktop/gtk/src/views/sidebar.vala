@@ -5,6 +5,7 @@ public class SidebarPane : Object {
     private Gtk.Label threads_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow thread_scroll; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button missing_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button use_my_home_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     // Someone clicked a thread, even if it was already the selected one.
     public signal void ai_thread_opened();
     public signal void card_move_to_trash_requested(string card_id);
@@ -97,6 +98,16 @@ public class SidebarPane : Object {
         missing_btn.add_css_class("caption");
         missing_btn.set_action_name("win.show-missing-projects");
         box.append(missing_btn);
+
+        // Shown only while nothing was made here: someone new has no use for it.
+        use_my_home_btn = new Gtk.Button.with_label("I already use Holder…") {
+            visible = false, halign = Gtk.Align.START, tooltip_text = "Import my existing data"
+        };
+        use_my_home_btn.add_css_class("flat");
+        use_my_home_btn.add_css_class("caption");
+        use_my_home_btn.add_css_class("dim-label");
+        use_my_home_btn.set_action_name("win.use-my-home");
+        box.append(use_my_home_btn);
 
         threads_title = new Gtk.Label("AI Threads") { xalign = 0.0f };
         threads_title.add_css_class("heading");
@@ -234,6 +245,10 @@ public class SidebarPane : Object {
     public void set_missing_projects_summary(string summary) {
         missing_btn.set_label(summary);
         missing_btn.set_visible(summary != "");
+    }
+
+    public void set_use_my_home_offered(bool offered) {
+        use_my_home_btn.set_visible(offered);
     }
 
     private void update_ai_threads_visibility(Gtk.SelectionModel ai_thread_selection) {

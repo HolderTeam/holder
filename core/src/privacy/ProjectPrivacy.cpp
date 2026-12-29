@@ -593,8 +593,7 @@ RecoveryTokenMetadata inspect_recovery_token(
   }
 }
 
-// What a file manager leaves in a folder someone opened. Holder never commits these.
-static bool left_by_the_system(const std::string& name) {
+bool left_by_the_system(const std::string& name) {
   return name == ".DS_Store" || name.starts_with("._") || name == "Thumbs.db" ||
          name == "desktop.ini";
 }

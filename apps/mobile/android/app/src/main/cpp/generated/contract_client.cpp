@@ -8319,6 +8319,23 @@ Java_team_holder_android_contract_Projects_openMissingProject(JNIEnv* env, jobje
 }
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_useProjectAsHome(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_project* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_use_project_as_home(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_project(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_team_holder_android_contract_Projects_getProject(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
