@@ -43,6 +43,7 @@
 #include "privacy/SecretStore.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
 #include "project/StartupRecovery.h"
 #include "sync/ProjectSyncWorker.h"
 #include "text/IcuTextSegmenter.h"
@@ -117,7 +118,12 @@ std::filesystem::path find_schema_sql() {
   ); // LCOV_EXCL_LINE
 } // LCOV_EXCL_LINE: schema lookup cleanup after the covered startup validation throw.
 
-void backfill_card_tags(holder::platform::Db& db, holder::card::CardStore& card_store) {
+// Reads what a schema change added from the cards' files.
+void backfill_cards(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer& fts,
+    holder::card::CardStore& card_store
+) {
   holder::project::ProjectRepo project_repo(db);
   holder::card::CardRepo card_repo(db);
   holder::card::TagRepo tag_repo(db);
@@ -125,9 +131,8 @@ void backfill_card_tags(holder::platform::Db& db, holder::card::CardStore& card_
   std::size_t indexed_tags = 0;
 
   for (const auto& project : project_repo.list()) {
+    bool other_types = false;
     for (const auto& card : card_repo.list_all(project.project_id)) {
-      if (card.deleted_at.has_value()) continue;
-
       try {
         const auto text = card_store.get_text(card);
         // LCOV_EXCL_START: requires the card file to disappear after the projection scan.
@@ -136,7 +141,9 @@ void backfill_card_tags(holder::platform::Db& db, holder::card::CardStore& card_
           continue;
         }
         // LCOV_EXCL_STOP
-        const auto tags = holder::core::card_tags(text->tags, text->content);
+        if (text->card_type != card.card_type) other_types = true;
+        if (card.deleted_at) continue;
+        const auto tags = holder::core::card_tags(text->card_type, text->tags, text->content);
         tag_repo.set_tags_for_card(project.project_id, card.card_id, tags, card.updated_at);
         ++indexed_cards;
         indexed_tags += tags.size();
@@ -146,6 +153,15 @@ void backfill_card_tags(holder::platform::Db& db, holder::card::CardStore& card_
       }
       // LCOV_EXCL_STOP
     }
+    if (!other_types) continue;
+    // A newer Holder synced cards of a type that the older one here had nowhere to keep.
+    try {
+      holder::store::Rebuilder(db, &fts).rebuild_project(project);
+      // LCOV_EXCL_START: a project that can't be rebuilt is logged so startup can continue.
+    } catch (const std::exception& ex) {
+      spdlog::warn("Skipping card types for project {}: {}", project.project_id, ex.what());
+    }
+    // LCOV_EXCL_STOP
   }
 
   spdlog::info("Tag index backfill complete: {} cards, {} tags.", indexed_cards, indexed_tags);
@@ -426,7 +442,7 @@ int run_daemon(int argc, char* argv[]) {
   holder::card::CardStore card_store(db, &fts);
   if (schema_migrated) {
     spdlog::info("Rebuilding the tag index after schema migration...");
-    backfill_card_tags(db, card_store);
+    backfill_cards(db, fts, card_store);
   }
   if (reindex_only) {
     spdlog::info("Running full reindex...");

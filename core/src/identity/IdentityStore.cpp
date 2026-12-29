@@ -11,6 +11,7 @@
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "text/Segment.h"
+#include "text/Tokenize.h"
 #include "text/Unicode.h"
 
 #include <sqlite3.h>
@@ -95,8 +96,8 @@ void index_person(Db& db, const Identity& person, const std::string& json) {
   stmt.next();
 }
 
-// The full name already indexes the first word. Store each later word once per
-// occurrence, with its byte offset for queries that continue into another word.
+// Keep a single copy of the full search spelling at offset zero. The bytes before
+// a word can shrink (e.g. José -> Jose), so record its position in both spellings.
 void index_name_words(
     Db& db,
     const std::string& project_id,
@@ -106,21 +107,34 @@ void index_name_words(
   const auto segments = text::fallback_segments(key);
   Statement insert(
       db,
-      "INSERT INTO claim_name_words(project_id,claim_id,start_byte,word_key) "
-      "VALUES(?1,?2,?3,?4);"
+      "INSERT INTO claim_name_words(project_id,claim_id,start_byte,search_byte,word_key) "
+      "VALUES(?1,?2,?3,?4,?5);"
   );
   insert.bind(1, project_id);
   insert.bind(2, claim_id);
-  for (const auto& token : segments.tokens) {
-    if (token.start == 0) continue;
-    const auto word = key.substr(token.start, token.end - token.start);
-    const auto kind = text::token_kind(word);
-    if (kind != text::TokenKind::Word && kind != text::TokenKind::Number) continue;
-    insert.bind(3, static_cast<int>(token.start));
-    insert.bind(4, word);
+  const auto add = [&](std::size_t start, std::size_t search_start, const std::string& word) {
+    insert.bind(3, static_cast<int>(start));
+    insert.bind(4, static_cast<int>(search_start));
+    insert.bind(5, word);
     insert.next();
     insert.reset();
+  };
+  std::string search;
+  std::size_t previous = 0;
+  for (const auto& token : segments.tokens) {
+    search.append(key, previous, token.start - previous);
+    const auto original = std::string_view(key).substr(token.start, token.end - token.start);
+    const auto word = text::name_search_key(original);
+    if (token.start != 0) {
+      const auto kind = text::token_kind(original);
+      if (kind == text::TokenKind::Word || kind == text::TokenKind::Number)
+        add(token.start, search.size(), word);
+    }
+    search += word;
+    previous = token.end;
   }
+  search.append(key, previous);
+  add(0, 0, search);
 }
 
 void index_claim(Db& db, const Claim& claim, const std::string& json, bool include_words = true) {
@@ -301,6 +315,29 @@ void require_reference(Db& db, const std::string& project_id, const ClaimReferen
   if (!stmt.next()) throw NotFound("claim reference not found in this project");
 }
 
+// Quote both whole phrases and individual words. Only Holder supplies FTS operators.
+std::string literal_phrase(std::string_view text) {
+  std::string phrase = "\"";
+  for (const char ch : text) {
+    if (ch == '"') phrase += '"';
+    phrase += ch;
+  }
+  phrase += '"';
+  return phrase;
+}
+
+std::string all_words(std::string_view query) {
+  // Use the card index's own word boundaries, including for punctuation and accents.
+  std::set<std::string> seen;
+  std::string expression;
+  for (const auto& token : text::index_tokens(query)) {
+    if (!seen.insert(token.normalized).second) continue;
+    if (!expression.empty()) expression += " AND ";
+    expression += literal_phrase(query.substr(token.start, token.end - token.start));
+  }
+  return seen.size() > 1 ? expression : std::string{};
+}
+
 } // namespace
 
 // Scope the lock and the key to one operation, including reads from the local projection.
@@ -399,51 +436,64 @@ std::vector<PersonMatch> IdentityStore::search(
     int limit
 ) {
   Access access(*this, project_id);
-  // The same input can be a person's name or a phrase. Quote it as data even when it
-  // contains FTS operators, punctuation or a literal double quote.
-  std::string phrase = "\"";
-  for (const char ch : query) {
-    if (ch == '"') phrase += '"';
-    phrase += ch;
-  }
-  phrase += '"';
-
-  // Both prefix ranges use binary indexes (FF exceeds every UTF-8 suffix). Seek by
-  // the first word, then check the whole query at that byte offset in the folded name.
-  // This also handles "Louise Sm" without storing a copy of every name suffix.
+  // Seek by the broader spelling, then rank the original folded spelling first.
+  // Binary ranges use FF as a bound above every UTF-8 suffix. For later words,
+  // verify the entire phrase at the indexed offset, including any following words.
   const auto key = text::caseless_key(query);
-  const auto tokens = text::fallback_segments(key).tokens;
-  // Start the other branch at FTS matches and look up their outgoing links. Deduplicate
-  // cards before counting or ranking them, then fetch excerpts and roles only for the page.
+  const auto search = text::name_search_key(key);
+  const auto tokens = text::fallback_segments(search).tokens;
+  // Choose one card query for the entire project before paging. Only a phrase on a live
+  // card linked to an existing person can rule out the fallback. Keep both lookups driven
+  // by FTS and use that same expression for scoring and highlighting.
   Statement stmt(db_, R"sql(
 WITH name_matches AS (
-  SELECT subject_id AS person, claim_id, name_key, CASE WHEN name_key = ?2 THEN 0 ELSE 1 END AS tier
-  FROM claims
-  WHERE project_id = ?1 AND name_key >= ?2 AND name_key < (?2 || X'FF')
-  UNION ALL
-  SELECT c.subject_id, c.claim_id, c.name_key, 2
+  SELECT c.subject_id AS person, c.claim_id, c.name_key,
+         CASE WHEN c.name_key = ?2 THEN 0
+              WHEN c.name_key >= ?2 AND c.name_key < (?2 || X'FF') THEN 1
+              WHEN w.word_key = ?9 THEN 3 ELSE 4 END AS tier
   FROM claim_name_words w
   CROSS JOIN claims c ON c.project_id = w.project_id AND c.claim_id = w.claim_id
-  WHERE w.project_id = ?1 AND w.word_key >= ?8 AND w.word_key < (?8 || X'FF')
-    AND substr(CAST(c.name_key AS BLOB), w.start_byte + 1, length(CAST(?2 AS BLOB))) = CAST(?2 AS BLOB)
+  WHERE w.project_id = ?1 AND w.start_byte = 0
+    AND w.word_key >= ?9 AND w.word_key < (?9 || X'FF')
+  UNION ALL
+  SELECT c.subject_id, c.claim_id, c.name_key,
+         CASE WHEN substr(CAST(c.name_key AS BLOB), w.start_byte + 1, length(CAST(?2 AS BLOB)))
+                        = CAST(?2 AS BLOB) THEN 2 ELSE 5 END
+  FROM claim_name_words w
+  CROSS JOIN claim_name_words f ON f.project_id = w.project_id AND f.claim_id = w.claim_id
+                              AND f.start_byte = 0
+  CROSS JOIN claims c ON c.project_id = w.project_id AND c.claim_id = w.claim_id
+  WHERE w.project_id = ?1 AND w.start_byte > 0
+    AND w.word_key >= ?8 AND w.word_key < (?8 || X'FF')
+    AND substr(CAST(f.word_key AS BLOB), w.search_byte + 1, length(CAST(?9 AS BLOB))) = CAST(?9 AS BLOB)
 ), names AS (
   SELECT person, claim_id, tier,
          row_number() OVER (PARTITION BY person ORDER BY tier, name_key, claim_id) AS position
   FROM name_matches
-), hits AS MATERIALIZED (
-  SELECT DISTINCT l.to_card_id AS person, c.card_id, cards_fts.rowid AS doc,
-         bm25(cards_fts) AS score
-  FROM cards_fts
-  CROSS JOIN cards c ON c.card_id = cards_fts.card_id AND c.project_id = ?1
+), linked AS NOT MATERIALIZED (
+  SELECT c.card_id, l.to_card_id AS person
+  FROM cards c
   CROSS JOIN card_links l ON l.project_id = ?1 AND l.from_card_id = c.card_id
-  WHERE cards_fts MATCH ?3 AND cards_fts.project_id = ?1 AND c.deleted_at IS NULL
+  WHERE c.project_id = ?1 AND c.deleted_at IS NULL
     AND l.to_type = 'identity' AND (l.target_project_id IS NULL OR l.target_project_id = ?1)
+), card_query AS MATERIALIZED (
+  SELECT CASE WHEN ?10 = '' OR EXISTS (
+    SELECT 1 FROM cards_fts
+    CROSS JOIN linked l ON l.card_id = cards_fts.card_id
+    CROSS JOIN identities i ON i.project_id = ?1 AND i.identity_id = l.person
+    WHERE cards_fts.project_id = ?1 AND cards_fts MATCH ?3
+  ) THEN ?3 ELSE ?10 END AS pattern
+), hits AS MATERIALIZED (
+  SELECT DISTINCT l.person, l.card_id, cards_fts.rowid AS doc, bm25(cards_fts) AS score
+  FROM card_query q CROSS JOIN cards_fts
+  CROSS JOIN linked l ON l.card_id = cards_fts.card_id
+  WHERE cards_fts.project_id = ?1 AND cards_fts MATCH q.pattern
 ), candidates AS (
   SELECT person, tier, 0.0 AS score, claim_id FROM names WHERE position = 1
   UNION ALL
-  SELECT person, 3, min(score), NULL FROM hits GROUP BY person
+  SELECT person, 6, min(score), NULL FROM hits GROUP BY person
 ), best AS (
-  SELECT person, min(tier) AS tier, CASE WHEN min(tier) = 3 THEN min(score) ELSE 0.0 END AS score,
+  SELECT person, min(tier) AS tier, CASE WHEN min(tier) = 6 THEN min(score) ELSE 0.0 END AS score,
          max(claim_id) AS claim_id
   FROM candidates GROUP BY person
 ), page AS MATERIALIZED (
@@ -456,10 +506,11 @@ WITH name_matches AS (
          row_number() OVER (PARTITION BY person ORDER BY score, card_id) AS position
   FROM hits h WHERE person IN (SELECT person FROM page)
 ), selected_cards AS MATERIALIZED (
-  SELECT r.*, c.title,
+  SELECT r.*, c.title, q.pattern = ?3 AS phrase_match,
          (SELECT snippet(cards_fts, -1, '[', ']', '...', 16)
-          FROM cards_fts WHERE rowid = r.doc AND cards_fts MATCH ?3) AS excerpt
+          FROM cards_fts WHERE rowid = r.doc AND cards_fts MATCH q.pattern) AS excerpt
   FROM ranked r CROSS JOIN cards c ON c.card_id = r.card_id AND c.project_id = ?1
+  CROSS JOIN card_query q
   WHERE r.position <= 3
 ), roles AS (
   SELECT c.person, c.card_id, l.kind,
@@ -470,7 +521,7 @@ WITH name_matches AS (
   WHERE l.to_type = 'identity' AND (l.target_project_id IS NULL OR l.target_project_id = ?1)
 )
 SELECT p.person, p.tier, p.score, i.record_json, n.record_json,
-       c.card_count, c.card_id, c.title, c.excerpt, r.kind, r.role_count
+       c.card_count, c.card_id, c.title, c.excerpt, r.kind, r.role_count, c.phrase_match
 FROM page p CROSS JOIN identities i ON i.project_id = ?1 AND i.identity_id = p.person
 LEFT JOIN claims n ON n.project_id = ?1 AND n.claim_id = p.claim_id
 LEFT JOIN selected_cards c ON c.person = p.person
@@ -479,12 +530,14 @@ ORDER BY p.tier, p.score, p.person, c.position, r.position
 )sql");
   stmt.bind(1, project_id);
   stmt.bind(2, key);
-  stmt.bind(3, phrase);
+  stmt.bind(3, literal_phrase(query));
   stmt.bind(4, after.tier);
   stmt.bind(5, after.score);
   stmt.bind(6, after.identity_id);
   stmt.bind(7, limit);
-  stmt.bind(8, tokens.empty() ? key : key.substr(0, tokens.front().end));
+  stmt.bind(8, tokens.empty() ? search : search.substr(0, tokens.front().end));
+  stmt.bind(9, search);
+  stmt.bind(10, all_words(query));
 
   std::vector<PersonMatch> results;
   while (stmt.next()) {
@@ -517,7 +570,14 @@ ORDER BY p.tier, p.score, p.person, c.position, r.position
     if (stmt.missing(6)) continue;
     auto& cards = results.back().cards;
     if (cards.empty() || cards.back().card_id != stmt.record(6))
-      cards.push_back({stmt.record(6), stmt.record(7), stmt.record(8), {}, stmt.integer(10)});
+      cards.push_back(
+          {stmt.record(6),
+           stmt.record(7),
+           stmt.record(8),
+           {},
+           stmt.integer(10),
+           stmt.integer(11) != 0}
+      );
     cards.back().roles.push_back(stmt.record(9));
   }
   return results;
@@ -806,8 +866,8 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
   }
   const fs::path root = project.root_path;
   // Index all assertions first so checking a preferred name never depends on traversal order.
-  // Offline recovery can preview an unupgraded v21 database in a rollback-only transaction.
-  const bool include_words = platform::Migrations::read_schema_version(db) >= 22;
+  // Offline recovery can preview a v21–v23 database before the new word index exists.
+  const bool include_words = platform::Migrations::read_schema_version(db) >= 24;
   for (const std::string directory : {"claims", "identities"}) {
     core::require_no_link_below(root, directory);
     if (!files.exists(root / directory)) continue;

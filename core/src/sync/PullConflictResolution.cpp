@@ -528,7 +528,8 @@ static int resolve_card_conflicts(
             duplicate.links,
             duplicate.milestones,
             duplicate.tags,
-            duplicate.other_fields
+            duplicate.other_fields,
+            duplicate.prompted
         );
         resolved++;
         if (preserved_count) *preserved_count = resolved;

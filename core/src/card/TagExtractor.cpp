@@ -1,5 +1,7 @@
 #include "card/TagExtractor.h"
 
+#include "card/CardTypes.h"
+
 #include <md4c.h>
 
 #include <algorithm>
@@ -207,12 +209,15 @@ std::vector<std::string> normalize_tags(const std::vector<std::string>& tags) {
 }
 
 std::vector<std::string> card_tags(
+    const std::optional<std::string>& card_type,
     const std::vector<std::string>& listed,
     const std::string& markdown_body
 ) {
   auto tags = listed;
-  for (auto& tag : extract_tags(markdown_body))
-    tags.push_back(std::move(tag));
+  if (holder::card::has_trait(card_type, holder::card::CardTrait::Taggable)) {
+    for (auto& tag : extract_tags(markdown_body))
+      tags.push_back(std::move(tag));
+  }
   return normalize_tags(tags);
 }
 

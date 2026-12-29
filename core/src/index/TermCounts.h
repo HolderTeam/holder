@@ -91,9 +91,11 @@ class TermCounts {
   std::size_t chunk_terms_;
 };
 
-/// A card's title and body as search indexes them.
+/// A card's title, prompt and body as search indexes them.
 struct IndexedCardText {
   std::string title;
+  std::optional<std::string> card_type;
+  std::string prompt; ///< Empty without one.
   std::string body;
   std::int64_t revision = 0; ///< The text's revision, as term counts record it.
 };

@@ -109,14 +109,18 @@ def sync_detailed(
 ) -> Response[ErrorResponse | IdentitySearchHitPageResponse]:
     """Find people by name, alias or the subject of a linked card.
 
-     Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-    starting at later words. People found only through cards follow by best card relevance.
-    Ties use identity ID. A mention does not establish expertise.
+     Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+    the start of a name, then prefixes starting at later words. Repeat that order for spelling
+    variants ignoring Latin accents and matching straight and curly apostrophes.
+
+    Search titles, bodies and tags for the phrase. If no live card linked to a person in
+    this project matches it, try all the words in any order on one card. Quotes and words
+    like OR never act as operators. People found only through cards follow by best card
+    relevance. Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or words remembered from a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 
@@ -152,14 +156,18 @@ def sync(
 ) -> ErrorResponse | IdentitySearchHitPageResponse | None:
     """Find people by name, alias or the subject of a linked card.
 
-     Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-    starting at later words. People found only through cards follow by best card relevance.
-    Ties use identity ID. A mention does not establish expertise.
+     Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+    the start of a name, then prefixes starting at later words. Repeat that order for spelling
+    variants ignoring Latin accents and matching straight and curly apostrophes.
+
+    Search titles, bodies and tags for the phrase. If no live card linked to a person in
+    this project matches it, try all the words in any order on one card. Quotes and words
+    like OR never act as operators. People found only through cards follow by best card
+    relevance. Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or words remembered from a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 
@@ -190,14 +198,18 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | IdentitySearchHitPageResponse]:
     """Find people by name, alias or the subject of a linked card.
 
-     Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-    starting at later words. People found only through cards follow by best card relevance.
-    Ties use identity ID. A mention does not establish expertise.
+     Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+    the start of a name, then prefixes starting at later words. Repeat that order for spelling
+    variants ignoring Latin accents and matching straight and curly apostrophes.
+
+    Search titles, bodies and tags for the phrase. If no live card linked to a person in
+    this project matches it, try all the words in any order on one card. Quotes and words
+    like OR never act as operators. People found only through cards follow by best card
+    relevance. Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or words remembered from a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 
@@ -231,14 +243,18 @@ async def asyncio(
 ) -> ErrorResponse | IdentitySearchHitPageResponse | None:
     """Find people by name, alias or the subject of a linked card.
 
-     Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-    as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-    starting at later words. People found only through cards follow by best card relevance.
-    Ties use identity ID. A mention does not establish expertise.
+     Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+    the start of a name, then prefixes starting at later words. Repeat that order for spelling
+    variants ignoring Latin accents and matching straight and curly apostrophes.
+
+    Search titles, bodies and tags for the phrase. If no live card linked to a person in
+    this project matches it, try all the words in any order on one card. Quotes and words
+    like OR never act as operators. People found only through cards follow by best card
+    relevance. Ties use identity ID. A mention does not establish expertise.
 
     Args:
         project_id (str):
-        q (str): The start of any word in a name or alias, or a literal phrase in a linked card.
+        q (str): The start of any word in a name or alias, or words remembered from a linked card.
         limit (int | Unset):  Default: 20.
         cursor (None | str | Unset): Continue the same project and query.
 

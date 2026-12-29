@@ -30,8 +30,20 @@ document survive a change of display name.
 ## Finding someone
 
 Use `list_identities` for an exact name or to browse. Use `search_identities`
-when you remember the start of any word in a name or alias, or a phrase from
+when you remember the start of any word in a name or alias, or words from
 a card. For example, `Smi` finds both Alice Smith and Smith Alice.
+Searching for `Sean O'Neill` also finds Seán O’Neill. Matches that need
+accent or apostrophe substitution come after those that preserve the typed
+spelling. They have `matched_name.spelling_variant` set to true. This search
+preference leaves name claims and exact name listings unchanged.
+
+For `digitised manuscripts`, Holder first looks for the phrase on live cards
+linked to people in this project. If none matches, a note about “manuscripts
+digitised in Birmingham” qualifies too. All the words must occur on one card,
+across its title, body and tags. Each card has `phrase_match` set to false
+when this broader search was needed. This choice applies across pages and
+is independent of name matches. Name and alias words still stay in order.
+
 Each result gives the person's ID, the matching spelling if any and evidence
 from live cards linked to that ID. The recorded roles explain the association.
 Use `list_identity_backlinks` to continue to other cards about that person.

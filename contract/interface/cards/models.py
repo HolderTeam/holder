@@ -4,16 +4,20 @@ from typing import Annotated, Literal
 
 from authoring import (
     MISSING,
+    Editable,
     Field,
     Float64,
     Input,
     Int32,
     Int64,
     Linkable,
+    Listed,
+    Prompted,
     Record,
     Resource,
     ResourceField,
     Searchable,
+    Taggable,
     Timestamp,
     Trashable,
     Tree,
@@ -117,6 +121,27 @@ class CardMetadata(Resource):
     """When the card was last changed."""
     deleted_at: Timestamp | None
     """When the card was moved to the trash; null when it is not in the trash."""
+    card_type: str | None
+    """What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent
+    of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,
+    but don't offer to edit it."""
+
+
+class CardPrompt(Record):
+    """What an AI card was asked, what answered, and how that ended. The answer is the card's content."""
+
+    prompt: str
+    """What was asked."""
+    provider: str | None
+    """The service that answered, or null when it isn't known."""
+    model: str | None
+    """The model that answered, or null when it isn't known."""
+    outcome: str | None
+    """How the run ended: answered; length, filtered or other when the service stopped before the reply was
+    finished; declined when the reply is the model's explanation for not answering; or failed. Null while it runs,
+    or if Holder stopped before it ended."""
+    failure: str | None
+    """Why a failed run failed, in Holder's words."""
 
 
 class CardListItem(CardMetadata):
@@ -148,6 +173,10 @@ class Card(
     Searchable,
     Trashable,
     Tree,
+    Editable,
+    Listed,
+    Taggable,
+    Prompted,
     collection="/projects/{project_id}/cards",
     identity="card_id",
     project_authority=True,
@@ -159,12 +188,15 @@ class Card(
     revision: CardRevision
     """Which saved state of the card this is. Send it as base_revision when changing the title or content."""
     tags: list[str]
-    """The card's normalized tags: those Holder keeps with the card, and those written in its content."""
+    """The card's normalized tags: those Holder keeps with the card, and those written in its content. Tags written
+    in an AI card's or a thread's content don't count, as nobody chose them."""
     tag_occurrences: list[TagOccurrence]
-    """Each tag written in the content, in order."""
+    """Each tag written in the content that counts as the card's, in order."""
     removable_tags: list[str]
     """The tags remove_card_tag would take off the card: those not written in its content. A tag written in the
     content stays until the content is edited."""
+    prompted: CardPrompt | None
+    """The prompt behind the card's content; null for a card with none, such as a plain one."""
 
 
 NewCard = Card.create_record(

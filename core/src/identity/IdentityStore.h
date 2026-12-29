@@ -20,6 +20,9 @@ struct NotFound : std::runtime_error {
 };
 
 struct SearchPosition {
+  // Whole name, leading prefix and later word, repeated for spelling variants.
+  static constexpr int first_variant = 3;
+  static constexpr int cards_only = 6;
   int tier = -1;
   double score = 0;
   std::string identity_id;
@@ -31,6 +34,7 @@ struct CardEvidence {
   std::string excerpt;
   std::vector<std::string> roles;
   long long role_count;
+  bool phrase_match;
 };
 
 struct PersonMatch {
@@ -143,7 +147,7 @@ class IdentityStore {
 // Call under the project lock, after handling any interrupted mutation.
 bool needs_identity_index(platform::Db& db, const model::Project& project);
 
-// Populate the new word index from v21's live name keys inside the migration transaction.
+// Populate the new word index from existing live name keys inside the migration transaction.
 void backfill_name_words(platform::Db& db);
 
 // Rebuilder owns the project lock and transaction. An absent directory means no records.
