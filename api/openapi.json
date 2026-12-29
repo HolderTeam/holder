@@ -28075,6 +28075,11 @@
             "type": "string",
             "title": "Fingerprint",
             "description": "The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it."
+          },
+          "trusted_elsewhere": {
+            "type": "boolean",
+            "title": "Trusted Elsewhere",
+            "description": "Whether another of the person's devices already trusts this key for the server, as Home has it."
           }
         },
         "additionalProperties": false,
@@ -28083,7 +28088,8 @@
           "host",
           "port",
           "key",
-          "fingerprint"
+          "fingerprint",
+          "trusted_elsewhere"
         ],
         "title": "GitServerKey",
         "description": "The SSH key a Git server says it is by."

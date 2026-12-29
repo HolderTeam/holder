@@ -9,15 +9,19 @@ public class GitSyncApplyFlowResult : Object {
     public string test_status { get; construct; }
     // Why the project isn't in sync with the remote; empty when it is.
     public string problem { get; construct; }
+    // Whether another of the person's devices already trusts the key the server showed.
+    public bool trusted_elsewhere { get; construct; }
 
     public GitSyncApplyFlowResult(string summary_text,
                                   string toast_message,
                                   bool remote_saved,
                                   GitSyncNowOutcome? sync_outcome = null,
                                   string test_status = "",
-                                  string problem = "") {
+                                  string problem = "",
+                                  bool trusted_elsewhere = false) {
         Object(summary_text: summary_text, toast_message: toast_message, remote_saved: remote_saved,
-               sync_outcome: sync_outcome, test_status: test_status, problem: problem);
+               sync_outcome: sync_outcome, test_status: test_status, problem: problem,
+               trusted_elsewhere: trusted_elsewhere);
     }
 }
 
@@ -300,7 +304,8 @@ public class GitSyncController : Object {
                                                               : "Push status: %s.".printf(push_result.status);
         }
         return new GitSyncApplyFlowResult(lines.str.strip(), toast_message, apply_result.remote_saved, sync_outcome,
-                                          test_result?.status ?? "", problem);
+                                          test_result?.status ?? "", problem,
+                                          test_result?.trusted_elsewhere ?? false);
     }
 
     public async GitHubCliAutoSyncFlowResult run_github_cli_auto_sync_flow(IHolderApi api,

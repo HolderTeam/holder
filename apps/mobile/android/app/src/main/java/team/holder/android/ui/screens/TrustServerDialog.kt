@@ -58,7 +58,9 @@ internal fun TrustServerDialog(server: UntrustedServer, onTrust: () -> Unit, onD
                     )
                 }
                 Text(
-                    if (server.changed) {
+                    if (server.key.trustedElsewhere) {
+                        "You've already trusted this same key on another of your devices."
+                    } else if (server.changed) {
                         "Trust it only if whoever runs the server says they changed its key, and gives you this same one."
                     } else {
                         "If that matches what the server's own page or its owner says, trust it. You're only asked once."

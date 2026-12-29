@@ -198,7 +198,7 @@ public class KeepSafeSection : Object {
             if (!result.remote_saved) {
                 if (current != generation) return;
                 if (KeepSafeText.is_unknown_server(result)) {
-                    yield introduce(address, current);
+                    yield introduce(address, result.trusted_elsewhere, current);
                     return;
                 }
                 working = false;
@@ -222,13 +222,13 @@ public class KeepSafeSection : Object {
     }
 
     // The server isn't one this device knows. Shows its key, to be checked and trusted.
-    private async void introduce(string address, uint current) {
+    private async void introduce(string address, bool trusted_elsewhere, uint current) {
         string host = "", port = "";
         var note = KeepSafeText.CANT_IDENTIFY;
         ServerIdentity? found = null;
         if (home_directory != null && ServerIdentity.parse_address(address, out host, out port)) {
             if (yield KnownServers.knows(controller, (!) home_directory, host, port)) {
-                note = KeepSafeText.server_changed(host);
+                note = KeepSafeText.server_changed(host, trusted_elsewhere);
             } else {
                 found = yield KnownServers.ask(controller, host, port);
                 if (found != null) note = KeepSafeText.new_server((!) found);

@@ -3074,6 +3074,7 @@ holder_git_server_key to_c(holder_arena* arena, const contract::GitServerKey& va
   out.port = value.port;
   out.key = copy(arena, value.key);
   out.fingerprint = copy(arena, value.fingerprint);
+  out.trusted_elsewhere = value.trusted_elsewhere;
   return out;
 }
 

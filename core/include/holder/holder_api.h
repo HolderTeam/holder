@@ -2937,6 +2937,8 @@ typedef struct holder_git_server_key {
   const char* key; /* The key, as OpenSSH writes one: its type and base64. */
   const char* fingerprint; /* The key's fingerprint, SHA256:..., as ssh and Git servers' own pages
                               show it. */
+  bool trusted_elsewhere; /* Whether another of the person's devices already trusts this key for the
+                             server, as Home has it. */
 } holder_git_server_key;
 
 /* What testing the remote found; remote_unset when there was none to test. unknown_server when this

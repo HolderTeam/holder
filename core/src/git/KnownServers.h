@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace holder::git {
 
@@ -25,5 +26,21 @@ bool known_by_another_key(const std::filesystem::path& file, const ServerKey& se
 // Trusts the server's key from now on, in place of any others in [file] for that host and port.
 // Throws std::invalid_argument for what isn't a host, a port or a whole key.
 void trust_server(const std::filesystem::path& file, const ServerKey& server);
+
+// Every key [file] has for the server, in order.
+std::vector<std::string> known_keys(
+    const std::filesystem::path& file,
+    const std::string& host,
+    int port
+);
+
+// Trusts these keys too, but only for a server [file] has no key for: it never replaces one. Throws
+// as trust_server does.
+void trust_new_server(
+    const std::filesystem::path& file,
+    const std::string& host,
+    int port,
+    const std::vector<std::string>& keys
+);
 
 } // namespace holder::git
