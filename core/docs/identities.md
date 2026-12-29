@@ -76,11 +76,16 @@ rebuild reads the files directly, even when the previous database predates
 schema 21.
 
 The name index uses Unicode case folding and canonical composition for live
-`known_as` text claims. The original spelling stays in the record. Schema 22
-also indexes each later word and its byte offset in the folded spelling.
-An in-place upgrade builds this index from existing name keys, even when a
-project is locked. Searches still require access to the project. Withdrawing
-a claim removes its words. A rebuild recreates them from the same claims.
+`known_as` text claims. The original spelling stays in the record. Schema 24
+indexes an additional spelling for search. Each later word has two byte
+offsets because removing an accent or replacing an apostrophe can shorten
+the text before that word.
+
+An in-place upgrade from schema 21, 22 or 23 builds this index from existing
+name keys, even when a project is locked. It preserves the card types and
+prompt offsets introduced in schema 23. Searches still require access to
+the project. Withdrawing a claim removes its words. A rebuild recreates
+them from the same claims.
 
 Subject and target lookups include the object type and keep each assertion's
 ID, even when the endpoints and property are identical.
@@ -159,18 +164,46 @@ If all you remember is a conversation about manuscripts, try
 Then use the person's `identity_id` with `list_identity_backlinks` to find
 other notes, including a promise that never mentions manuscripts.
 
+If you remember `digitised manuscripts`, Holder first looks for that phrase
+in the title, body or tags of live cards linked to people in this project.
+If none contains the phrase, Holder also finds a note that says
+“manuscripts digitised in Birmingham”. Every word must occur on the same
+card, possibly in different fields. Two separate notes about the same
+person cannot supply one word each.
+
+The choice applies to the whole project before paging. Name matches,
+unlinked notes and cards in the trash cannot prevent the second search.
+Each card's `phrase_match` is true when the indexed words appear together
+in order, and false for the broader search. The excerpt highlights matching
+words from one field, so open the card for the rest of the context.
+
 To find Alice Louise Smith, try `Smith`, `Smi` or `Louise Sm`. These work
 for aliases too. `Smith` also finds Smith Alice, but skips Alice Goldsmith
 unless another name or a linked card matches. Holder uses Core's Unicode word
 boundaries. A hyphen separates words in Marie-José, while the apostrophe in
 O'Brien keeps the name together.
 
-- Supply 1 to 256 characters of non-blank text. Names use the same folded
-  spellings as `list_identities`. The words must stay in order and next to
-  each other. Card search treats the words as a literal phrase in the
-  title, body or tags.
+If you type `Jose`, people named Jose appear before people named José.
+Type `José` and the preference reverses. `O'Neill` and `O’Neill` work the
+same way. The result preserves the recorded spelling. Check
+`matched_name.spelling_variant` to see whether a looser match was needed.
+Case differences and equivalent Unicode compositions leave this flag false.
+
+The additional spelling maps the curly apostrophe (U+2019) to the straight
+one and ignores combining accents on basic Latin letters after canonical
+decomposition. This includes `Müller` for `Muller`. It preserves letters
+such as `Ł`, marks in other scripts and the apostrophe itself. `list_identities`
+still distinguishes these spellings. A search match never merges people or
+establishes that two names refer to the same person.
+
+- Supply 1 to 256 characters of non-blank text. Name and alias words must
+  stay together in order. Card search uses the index's word boundaries.
+  Quotes and punctuation cannot introduce search operators. For example,
+  `tea OR coffee` requires the word `OR` too. The broader search requires
+  at least two distinct indexed words and checks each once.
 - Each person appears once. Whole names and aliases rank first, followed by
   prefixes at the start of a name, then prefixes starting at a later word.
+  Spelling variants follow in the same order.
   People found only through cards follow by their best card's BM25 score.
   Identity ID breaks ties. `matched_name` identifies the best matching claim,
   breaking ties by folded spelling then claim ID. `preferred_name` can be
@@ -199,7 +232,7 @@ python3 api/examples/people.py PROJECT_ID
 
 The [script](../../api/examples/people.py) reads the daemon's local server file.
 Use `--server-file PATH` if it is elsewhere. The script creates two people
-named Alice, finds the one from Birmingham by searching for `manuscripts` and
+named Alice, finds the one from Birmingham by searching for `digitised manuscripts` and
 follows a backlink to a promise. Watch the same ID appear after Alice takes
 the name Alice Smith, her role is corrected and the index is rebuilt.
 

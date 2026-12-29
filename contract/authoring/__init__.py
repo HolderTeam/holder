@@ -11,6 +11,7 @@ from .planning import PlanningFact, PlanningFacts
 from .resources import Input, Parameter, Resource, ResourceField, Trashable, Tree
 from .routes import Contract, McpTool, ProjectAuthority
 from .searching import Searchable
+from .types import Editable, Listed, Prompted, Taggable
 from .versioning import Versioned
 from .vocabulary import (
     Bytes,
@@ -29,6 +30,7 @@ __all__ = [
     "MISSING",
     "Bytes",
     "Contract",
+    "Editable",
     "Field",
     "Float64",
     "HolderError",
@@ -37,18 +39,21 @@ __all__ = [
     "Int64",
     "JsonValue",
     "Linkable",
+    "Listed",
     "McpTool",
     "OpenRecord",
     "Parameter",
     "PlanningFact",
     "PlanningFacts",
     "ProjectAuthority",
+    "Prompted",
     "Record",
     "Resource",
     "ResourceField",
     "Searchable",
     "SecretStr",
     "Stream",
+    "Taggable",
     "Timestamp",
     "Trashable",
     "Tree",

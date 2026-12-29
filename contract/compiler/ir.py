@@ -193,6 +193,14 @@ class ResourceParentView(View):
     collection_parameters: tuple[str, ...]
 
 
+class ResourceTypeView(View):
+    resource: str
+    name: str | None
+    doc: str
+    traits: tuple[str, ...]
+    without: dict[str, str]
+
+
 class ResourceOperationView(View):
     resource: str
     identity: str
@@ -260,6 +268,7 @@ class ContractView(View):
     http: list[HttpBindingView]
     http_errors: list[HttpErrorView]
     constants: list[ConstantView] = []
+    resource_types: list[ResourceTypeView] = []
     # FastAPI-produced paths and schemas, including additional response declarations.
     # No Python classes, callables or authoring objects cross the compiler boundary.
     openapi: dict[str, JsonValue] | None = None

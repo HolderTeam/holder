@@ -194,7 +194,7 @@ Page<IdentitySearchHit> search_identities(
   if (q.empty() || q.find('\0') != std::string::npos)
     throw InvalidArgument("a search needs non-blank text without NUL");
   if (limit < 1 || limit > 100) throw InvalidArgument("invalid search limit");
-  const nlohmann::json query = {{"project_id", project_id}, {"q", q}, {"order", "name_words"}};
+  const nlohmann::json query = {{"project_id", project_id}, {"q", q}, {"order", "linked_words"}};
   identity::SearchPosition after;
   if (cursor) {
     const auto decoded = decode_page(*cursor, query, "identity_id");
@@ -202,7 +202,8 @@ Page<IdentitySearchHit> search_identities(
       throw InvalidArgument("invalid search cursor");
     const auto tier = cursor_detail::integer(decoded.at("tier"));
     const auto score = decoded.at("score").get<double>();
-    if (tier < 0 || tier > 3 || score > 0 || (tier != 3 && score != 0))
+    constexpr auto cards_only = identity::SearchPosition::cards_only;
+    if (tier < 0 || tier > cards_only || score > 0 || (tier != cards_only && score != 0))
       throw InvalidArgument("invalid search cursor");
     after = {static_cast<int>(tier), score, decoded.at("identity_id").get<std::string>()};
   }
@@ -227,7 +228,8 @@ Page<IdentitySearchHit> search_identities(
         hit.matched_name = IdentityNameMatch{
             row.matched_name->claim_id,
             std::get<model::ClaimText>(row.matched_name->value).text,
-            row.preferred
+            row.preferred,
+            row.position.tier >= identity::SearchPosition::first_variant
         };
       hit.matching_card_count = row.card_count;
       for (auto& card : row.cards)
@@ -236,7 +238,8 @@ Page<IdentitySearchHit> search_identities(
              std::move(card.title),
              std::move(card.excerpt),
              std::move(card.roles),
-             card.role_count}
+             card.role_count,
+             card.phrase_match}
         );
     }
     return page;

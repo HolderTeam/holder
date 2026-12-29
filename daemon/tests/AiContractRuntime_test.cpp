@@ -586,6 +586,7 @@ TEST_CASE(
       .created_at = 123,
       .updated_at = 456,
       .deleted_at = std::nullopt,
+      .card_type = std::nullopt,
   };
   nlohmann::json expected{
       {"card_id", "card"},
@@ -597,6 +598,7 @@ TEST_CASE(
       {"created_at", 123},
       {"updated_at", 456},
       {"deleted_at", nullptr},
+      {"card_type", nullptr},
   };
   SECTION("a live root card emits null parent and deletion fields") {}
   SECTION("a trashed child retains its parent and deletion timestamp") {
@@ -604,6 +606,8 @@ TEST_CASE(
     metadata.deleted_at = 789;
     expected["parent_card_id"] = "parent";
     expected["deleted_at"] = 789;
+    metadata.card_type = "ai";
+    expected["card_type"] = "ai";
   }
   const auto encoded = contract_json::encode(metadata);
   REQUIRE(encoded == expected);
@@ -617,6 +621,7 @@ TEST_CASE(
   CHECK(decoded.created_at == metadata.created_at);
   CHECK(decoded.updated_at == metadata.updated_at);
   CHECK(decoded.deleted_at == metadata.deleted_at);
+  CHECK(decoded.card_type == metadata.card_type);
 }
 
 TEST_CASE(
@@ -633,6 +638,7 @@ TEST_CASE(
       {"created_at", 123},
       {"updated_at", 456},
       {"deleted_at", nullptr},
+      {"card_type", nullptr},
   };
   REQUIRE_NOTHROW(contract_json::decode<holder::contract::CardMetadata>(valid));
   for (const std::string field :

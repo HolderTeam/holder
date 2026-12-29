@@ -36,6 +36,8 @@ class IdentityNameMatch(Record):
     """The spelling as recorded."""
     preferred: bool
     """Whether this is the selected name claim."""
+    spelling_variant: bool
+    """True if matching required ignoring Latin accents or treating straight and curly apostrophes alike."""
 
 
 class IdentityCardMatch(Record):
@@ -51,6 +53,8 @@ class IdentityCardMatch(Record):
     """Up to three recorded link kinds, in lexical order. A mention alone says nothing about expertise."""
     role_count: Int64
     """How many roles the person has on this card, including any omitted above."""
+    phrase_match: bool
+    """True for a phrase match. False when all the words occur on this card in any order."""
 
 
 class IdentitySearchHit(Record):

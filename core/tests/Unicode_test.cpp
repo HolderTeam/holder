@@ -27,6 +27,29 @@ TEST_CASE("caseless_key normalises canonically equivalent forms", "[text][unicod
   CHECK(equal_ignoring_case("CAF\xC3\x89", "cafe\xCC\x81"));
 }
 
+TEST_CASE(
+    "Name search tolerates Latin accents and apostrophes without changing equality",
+    "[identities][text][unicode]"
+) {
+  const auto key = [](std::string_view name) {
+    return holder::text::name_search_key(caseless_key(name));
+  };
+  CHECK(key("SEÁN O’BRIEN") == key("Sea\u0301n O'Brien"));
+  CHECK(key("Seán O’Brien") == "sean o'brien");
+  CHECK(key("Nguyễn") == "nguyen");
+  CHECK(key("Müller") == "muller");
+  CHECK_FALSE(equal_ignoring_case("Seán", "Sean"));
+  CHECK_FALSE(equal_ignoring_case("O’Brien", "O'Brien"));
+  CHECK(key("Hawaiʻi") != key("Hawai'i"));
+  CHECK(key("Søren") != key("Soren"));
+  CHECK(key("İpek") == "ipek");
+  CHECK(key("王小明") == "王小明");
+  CHECK(key("يُوسُف") != key("يوسف"));
+  CHECK(key("O'Neil") != key("ONeil"));
+  CHECK(key("A  B") != key("A B"));
+  CHECK(key("x\xFF") == "x\xFF");
+}
+
 TEST_CASE("caseless_key folds after canonical ordering", "[text][unicode]") {
   // Alpha with acute and iota subscript (U+0345), in either order, and precomposed ᾴ (U+1FB4).
   // The subscript folds to a plain iota, so folding before canonical ordering would split them.

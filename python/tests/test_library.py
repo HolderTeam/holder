@@ -78,6 +78,7 @@ def card_payload(index=0, project_id="p-0", content=False):
         "updated_at": 2,
         "parent_card_id": None,
         "deleted_at": None,
+        "card_type": None,
     }
     if content:
         # A fetched card, as GET /cards/{card_id} sends it.
@@ -86,6 +87,7 @@ def card_payload(index=0, project_id="p-0", content=False):
         result["tag_occurrences"] = []
         result["removable_tags"] = []
         result["revision"] = "a" * 40
+        result["prompted"] = None
     return result
 
 

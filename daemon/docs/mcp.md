@@ -195,10 +195,18 @@ Use `list_identities` to page through people or match a name or alias. Use
 Both lists return at most 100 items per call. Pass a smaller `limit` to read less,
 then supply `next_cursor` as `cursor` with the same filters to continue.
 Use `search_identities` with `q` to find a person by the start of any word
-in a name or alias, or by a phrase from a linked card. For example, `Smi`
-finds Alice Smith. It returns up to 20 people by default, with up
-to three matching cards per person. Check the excerpts and roles before
-choosing a person. A mention alone does not establish expertise.
+in a name or alias, or by words from a linked card. For example, `Smi`
+finds Alice Smith. A search for `Muller` can also return Müller. The
+`matched_name.spelling_variant` flag indicates that a Latin accent or
+apostrophe difference was ignored. Check the original spelling and ID,
+especially when several people have similar names. The tool returns up to
+20 people by default, with up to three matching cards per person.
+If no live card linked to a person in the project contains the phrase,
+Holder looks for all the words on one card in any order. For example,
+`digitised manuscripts` can find “manuscripts digitised in Birmingham”.
+When `phrase_match` is false, the words may be in different fields. Open
+the card to check the wording. Check the excerpts and roles before choosing
+a person. A mention alone does not establish expertise.
 Use `list_identity_backlinks` to find the live cards that refer to a person.
 Group links by `kind` and use `get_card` with each `source_id` to read the notes.
 For example, a letter can have an `authored_by` link to Alice and an `about`

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,7 @@ std::vector<std::string> normalize_tags(const std::vector<std::string>& tags);
 // Every tag a card carries, each listed once: those listed in its front matter, in order, then
 // any others written in its body.
 std::vector<std::string> card_tags(
+    const std::optional<std::string>& card_type,
     const std::vector<std::string>& listed,
     const std::string& markdown_body
 );

@@ -25,6 +25,10 @@ class CardListItem:
         created_at (int): When the card was created.
         updated_at (int): When the card was last changed.
         deleted_at (int | None): When the card was moved to the trash; null when it is not in the trash.
+        card_type (None | str): What kind of card this is: null for a plain card, ai for a prompt and its reply, and
+            thread for the parent
+            of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,
+            but don't offer to edit it.
         child_count (int | Unset): The card's live children; present when asked for.
         content (str | Unset): The card's body; present when asked for.
         revision (str | Unset):
@@ -39,6 +43,7 @@ class CardListItem:
     created_at: int
     updated_at: int
     deleted_at: int | None
+    card_type: None | str
     child_count: int | Unset = UNSET
     content: str | Unset = UNSET
     revision: str | Unset = UNSET
@@ -64,6 +69,9 @@ class CardListItem:
         deleted_at: int | None
         deleted_at = self.deleted_at
 
+        card_type: None | str
+        card_type = self.card_type
+
         child_count = self.child_count
 
         content = self.content
@@ -83,6 +91,7 @@ class CardListItem:
                 "created_at": created_at,
                 "updated_at": updated_at,
                 "deleted_at": deleted_at,
+                "card_type": card_type,
             }
         )
         if child_count is not UNSET:
@@ -125,6 +134,13 @@ class CardListItem:
 
         deleted_at = _parse_deleted_at(d.pop("deleted_at"))
 
+        def _parse_card_type(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        card_type = _parse_card_type(d.pop("card_type"))
+
         child_count = d.pop("child_count", UNSET)
 
         content = d.pop("content", UNSET)
@@ -141,6 +157,7 @@ class CardListItem:
             created_at=created_at,
             updated_at=updated_at,
             deleted_at=deleted_at,
+            card_type=card_type,
             child_count=child_count,
             content=content,
             revision=revision,

@@ -124,7 +124,8 @@ std::string first_meaningful_line(const std::string& text) {
 // The tags in the front matter of the card in `has` which the card in `lacks` doesn't carry, listed
 // or written.
 std::vector<std::string> tags_only_in(const Snapshot& has, const Snapshot& lacks) {
-  const auto carried = holder::core::card_tags(lacks.card.tags, lacks.card.body);
+  const auto carried =
+      holder::core::card_tags(lacks.card.card.card_type, lacks.card.tags, lacks.card.body);
   auto tags = has.card.tags;
   std::erase_if(tags, [&](const auto& tag) {
     return std::ranges::find(carried, tag) != carried.end();
