@@ -908,6 +908,10 @@ template <> struct codec<holder::contract::RemoteTestResultStatus> {
       return "remote_unset";
     case holder::contract::RemoteTestResultStatus::UnknownError:
       return "unknown_error";
+    case holder::contract::RemoteTestResultStatus::UnknownServer:
+      return "unknown_server";
+    case holder::contract::RemoteTestResultStatus::ServerChanged:
+      return "server_changed";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -922,8 +926,10 @@ template <> struct codec<holder::contract::RemoteTestResultStatus> {
       return holder::contract::RemoteTestResultStatus::InvalidRemoteUrl;
     if (text == "remote_unset") return holder::contract::RemoteTestResultStatus::RemoteUnset;
     if (text == "unknown_error") return holder::contract::RemoteTestResultStatus::UnknownError;
+    if (text == "unknown_server") return holder::contract::RemoteTestResultStatus::UnknownServer;
+    if (text == "server_changed") return holder::contract::RemoteTestResultStatus::ServerChanged;
     throw std::invalid_argument(
-        "must be one of reachable, auth_failed, not_found, network_error, invalid_remote_url, remote_unset, unknown_error"
+        "must be one of reachable, auth_failed, not_found, network_error, invalid_remote_url, remote_unset, unknown_error, unknown_server, server_changed"
     );
   }
 };
@@ -2006,6 +2012,10 @@ template <> struct codec<holder::contract::DueSyncResult> {
 template <> struct codec<holder::contract::ClearedGitLocks> {
   static json encode(const holder::contract::ClearedGitLocks& value);
   static holder::contract::ClearedGitLocks decode(const json& value);
+};
+template <> struct codec<holder::contract::GitServerKey> {
+  static json encode(const holder::contract::GitServerKey& value);
+  static holder::contract::GitServerKey decode(const json& value);
 };
 template <> struct codec<holder::contract::RemoteTestResult> {
   static json encode(const holder::contract::RemoteTestResult& value);
@@ -9381,6 +9391,67 @@ inline holder::contract::ClearedGitLocks codec<holder::contract::ClearedGitLocks
   return out;
 }
 
+inline json codec<holder::contract::GitServerKey>::encode(
+    const holder::contract::GitServerKey& value
+) {
+  json result = json::object();
+  result["host"] = codec<std::string>::encode(value.host);
+  result["port"] = codec<std::int32_t>::encode(value.port);
+  result["key"] = codec<std::string>::encode(value.key);
+  result["fingerprint"] = codec<std::string>::encode(value.fingerprint);
+  return result;
+}
+inline holder::contract::GitServerKey codec<holder::contract::GitServerKey>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitServerKey object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "host" && it.key() != "port" && it.key() != "key" && it.key() != "fingerprint")
+      throw std::invalid_argument("GitServerKey has no field " + it.key());
+  holder::contract::GitServerKey out;
+  if (value.contains("host") && !value.at("host").is_null()) {
+    const auto& item = value.at("host");
+    out.host = check_text(
+        decode_field<std::string>(item, "host"),
+        "host",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("host is required and must not be null");
+  }
+  if (value.contains("port") && !value.at("port").is_null()) {
+    const auto& item = value.at("port");
+    out.port =
+        check_range<std::int32_t>(decode_field<std::int32_t>(item, "port"), "port", 1, 65535);
+  } else {
+    throw std::invalid_argument("port is required and must not be null");
+  }
+  if (value.contains("key") && !value.at("key").is_null()) {
+    const auto& item = value.at("key");
+    out.key = check_text(
+        decode_field<std::string>(item, "key"),
+        "key",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("key is required and must not be null");
+  }
+  if (value.contains("fingerprint") && !value.at("fingerprint").is_null()) {
+    const auto& item = value.at("fingerprint");
+    out.fingerprint = check_text(
+        decode_field<std::string>(item, "fingerprint"),
+        "fingerprint",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("fingerprint is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::RemoteTestResult>::encode(
     const holder::contract::RemoteTestResult& value
 ) {
@@ -9392,6 +9463,8 @@ inline json codec<holder::contract::RemoteTestResult>::encode(
   result["remote_has_head"] = codec<bool>::encode(value.remote_has_head);
   result["error_message"] = value.error_message ? codec<std::string>::encode(*value.error_message)
                                                 : json(nullptr);
+  result["server"] = value.server ? codec<holder::contract::GitServerKey>::encode(*value.server)
+                                  : json(nullptr);
   return result;
 }
 inline holder::contract::RemoteTestResult codec<holder::contract::RemoteTestResult>::decode(
@@ -9400,7 +9473,7 @@ inline holder::contract::RemoteTestResult codec<holder::contract::RemoteTestResu
   if (!value.is_object()) throw std::invalid_argument("expected a RemoteTestResult object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "project_id" && it.key() != "status" && it.key() != "remote_url" &&
-        it.key() != "remote_has_head" && it.key() != "error_message")
+        it.key() != "remote_has_head" && it.key() != "error_message" && it.key() != "server")
       throw std::invalid_argument("RemoteTestResult has no field " + it.key());
   holder::contract::RemoteTestResult out;
   if (value.contains("project_id") && !value.at("project_id").is_null()) {
@@ -9447,6 +9520,12 @@ inline holder::contract::RemoteTestResult codec<holder::contract::RemoteTestResu
     );
   } else if (!value.contains("error_message")) {
     throw std::invalid_argument("error_message is required");
+  }
+  if (value.contains("server") && !value.at("server").is_null()) {
+    const auto& item = value.at("server");
+    out.server = codec<holder::contract::GitServerKey>::decode(item);
+  } else if (!value.contains("server")) {
+    throw std::invalid_argument("server is required");
   }
   return out;
 }

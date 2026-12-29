@@ -21,6 +21,12 @@ enum class SyncErrorKind {
     /** The repository isn't there, or whoever is syncing can't see it. */
     NOT_FOUND,
 
+    /** This phone has no key for the Git server: the person says whether to trust it. */
+    SERVER_UNKNOWN,
+
+    /** The Git server has a different key from the one this phone knows. */
+    SERVER_CHANGED,
+
     OTHER,
 }
 
@@ -42,6 +48,9 @@ private val OFFLINE_TEXT = listOf(
 fun syncErrorKind(message: String): SyncErrorKind {
     val text = message.lowercase()
     return when {
+        // Core's own words, from RemoteGit.cpp.
+        "nobody has said to trust its key" in text -> SyncErrorKind.SERVER_UNKNOWN
+        "has a different key from the one this device knows" in text -> SyncErrorKind.SERVER_CHANGED
         AUTH_TEXT.any { it in text } -> SyncErrorKind.AUTH
         NOT_FOUND_TEXT.any { it in text } -> SyncErrorKind.NOT_FOUND
         OFFLINE_TEXT.any { it in text } -> SyncErrorKind.OFFLINE
@@ -59,6 +68,8 @@ fun syncErrorSummary(kind: SyncErrorKind, backgroundSync: Boolean = true, onGitH
     }
     SyncErrorKind.AUTH -> if (onGitHub) "GitHub refused to sync this project." else "The Git server didn't accept this device's key."
     SyncErrorKind.NOT_FOUND -> "The repository wasn't found, or this device can't see it."
+    SyncErrorKind.SERVER_UNKNOWN -> "This phone hasn't connected to this project's Git server before. Check the server to start syncing."
+    SyncErrorKind.SERVER_CHANGED -> "This project's Git server has a different key from the one this phone knows, so Holder stopped syncing with it."
     SyncErrorKind.OTHER -> "Sync didn't finish."
 }
 
@@ -69,6 +80,8 @@ fun cardsNotFetchedText(error: String?): String = when (error?.let(::syncErrorKi
     SyncErrorKind.OFFLINE -> "The project is open to you, but this phone couldn't connect to fetch its cards. Try again when it's back online."
     SyncErrorKind.AUTH, SyncErrorKind.NOT_FOUND ->
         "The project is open to you, but GitHub didn't let Holder fetch its cards. Access that was just given can take a moment. Try again shortly."
+    SyncErrorKind.SERVER_UNKNOWN, SyncErrorKind.SERVER_CHANGED ->
+        "The project is open to you, but this phone doesn't know its Git server. Open Project Sync to check the server."
     SyncErrorKind.OTHER, null ->
         "The project is open to you, but its cards couldn't be fetched." +
             (error?.let { " Holder was told: ${it.replace(Regex("""^git_\w+ failed \(rc=-?\d+\): """), "")}." } ?: "")
@@ -78,6 +91,10 @@ fun cardsNotFetchedText(error: String?): String = when (error?.let(::syncErrorKi
  * never fetched. It isn't an empty project, however empty it looks. */
 fun cardsNotHereYet(status: GitSyncStatus?): Boolean =
     status != null && status.lastPullAt == null && status.lastPullStatus == "failed"
+
+/** Whether the person has to say if the Git server is the right one. */
+val SyncErrorKind.isAboutServer: Boolean
+    get() = this == SyncErrorKind.SERVER_UNKNOWN || this == SyncErrorKind.SERVER_CHANGED
 
 /** Whether the remote refused, or can't be seen: signing in, or being let in again, is what helps.
  * Never when the phone is offline. */

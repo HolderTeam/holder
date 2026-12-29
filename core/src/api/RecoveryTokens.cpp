@@ -138,8 +138,7 @@ RecoveryTokenGlobalImportResult import_global(
       git.open_or_init(restored.root_path);
       if (!holder::project::has_project_manifest(restored.root_path)) {
         // Keep the empty repository discoverable for rebuild without starting a Git history.
-        std::ofstream marker(pending, std::ios::app);
-        if (!marker) throw std::runtime_error("cannot mark project recovery pending");
+        holder::project::mark_import_waiting(restored);
       }
       try {
         git.set_remote("origin", *remote_url);

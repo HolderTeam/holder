@@ -96,6 +96,7 @@ import team.holder.android.contract.RecoveryTokenExportRequest
 import team.holder.android.contract.RecoveryTokenExportRequestPurpose
 import team.holder.android.contract.RecoveryTokenImportRequest
 import team.holder.android.contract.RemoteTest
+import team.holder.android.contract.GitServerKey
 import team.holder.android.contract.RemoteTestResultStatus
 import team.holder.android.contract.Resource
 import team.holder.android.contract.Resources
@@ -432,6 +433,8 @@ data class GitTestRemoteResult(
     val status: String,
     val remoteHasHead: Boolean,
     val errorMessage: String?,
+    /** The server's key, when this phone doesn't know it or knows another: see [HolderNative.trustGitServer]. */
+    val server: GitServerKey? = null,
 )
 
 data class GitPushResult(
@@ -1733,6 +1736,7 @@ object HolderNative {
             remoteHasHead = result.remoteHasHead,
             errorMessage = if (result.status == RemoteTestResultStatus.REMOTE_UNSET) "Remote URL is not configured."
                 else result.errorMessage,
+            server = result.server,
         )
     }
 
@@ -1745,7 +1749,15 @@ object HolderNative {
             status = result.status.value,
             remoteHasHead = result.remoteHasHead,
             errorMessage = result.errorMessage,
+            server = result.server,
         )
+    }
+
+    /** Trusts exactly this key for its server from now on, in place of any other. Only for when the
+     * person has seen its fingerprint and said so. */
+    fun trustGitServer(server: GitServerKey) {
+        // On the background lane, where registerWithNative writes the same file.
+        backgroundLane.call { team.holder.android.contract.Runtime.trustGitServer(server.host, server.port, server.key) }
     }
 
     /** Removes the lock files Git left in projectId, after a [RepositoryLockedException] and only when

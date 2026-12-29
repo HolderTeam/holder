@@ -13,10 +13,12 @@
 #include "card/LinkRepo.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "git/KnownServers.h"
 #include "git/PushResult.h"
 #include "git/RemoteProbe.h"
 #include "git/RepoLocks.h"
 #include "history/CardHistory.h"
+#include "message/SshPublicKey.h"
 #include "model/ProjectSyncState.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
@@ -69,6 +71,21 @@ void configure_git_certificates(std::string path) {
         std::string("git_libgit2_opts(GIT_OPT_SET_SSL_CERT_LOCATIONS) failed: ") +
         (error && error->message ? error->message : "unknown error")
     );
+  }
+}
+
+void trust_git_server(std::string host, std::int32_t port, std::string key) {
+  // Several contexts' calls would lose each other's servers.
+  static std::mutex one_at_a_time;
+  const std::scoped_lock lock(one_at_a_time);
+  git_libgit2_init();
+  try {
+    holder::git::trust_server(
+        holder::git::known_servers_file(),
+        {std::move(host), port, std::move(key)}
+    );
+  } catch (const std::invalid_argument& error) {
+    throw InvalidArgument(error.what());
   }
 }
 
@@ -144,6 +161,10 @@ RemoteTestResultStatus probe_status(holder::git::RemoteProbeStatus status) {
     return RemoteTestResultStatus::InvalidRemoteUrl;
   case Status::RemoteUnset:
     return RemoteTestResultStatus::RemoteUnset;
+  case Status::UnknownServer:
+    return RemoteTestResultStatus::UnknownServer;
+  case Status::ServerChanged:
+    return RemoteTestResultStatus::ServerChanged;
   case Status::UnknownError:
     break;
   }
@@ -355,13 +376,22 @@ RemoteTestResult test_remote(
     const auto adapter = git.lock_adapter();
     probe = git.probe_remote_url(*remote_url);
   }
+  std::optional<GitServerKey> server;
+  if (probe.server)
+    server = GitServerKey{
+        probe.server->host,
+        probe.server->port,
+        probe.server->key,
+        holder::message::ssh_key_fingerprint(probe.server->key)
+    };
   return {
       project_id,
       probe_status(probe.status),
       remote_url,
       probe.remote_has_head,
       probe.status == holder::git::RemoteProbeStatus::Reachable ? std::nullopt
-                                                                : nonempty(probe.error_message)
+                                                                : nonempty(probe.error_message),
+      server
   };
 }
 

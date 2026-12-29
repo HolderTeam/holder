@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.GitSyncStatus
+import team.holder.android.contract.GitServerKey
 import team.holder.android.git.github.JoinOutcome
 import team.holder.android.git.github.RepositoryAccess
 
@@ -54,6 +55,30 @@ class SyncErrorTextTest {
         assertTrue(syncErrorKind(missing).isRefusal)
         assertEquals(SyncErrorKind.OTHER, syncErrorKind("Pull blocked by staged or unresolved Git changes"))
         assertFalse(SyncErrorKind.OTHER.isRefusal)
+    }
+
+    @Test
+    fun aServerThePhoneCantVouchFor_isAskedAbout_notARefusal() {
+        // As core says them (RemoteGit.cpp); the host's name mustn't decide the kind.
+        val unknown = "git_remote_fetch failed (rc=-17): This device hasn't connected to timeout.example before, and " +
+            "nobody has said to trust its key yet."
+        val changed = "git.example.com has a different key from the one this device knows it by, so Holder didn't " +
+            "connect. Someone may be pretending to be it."
+        assertEquals(SyncErrorKind.SERVER_UNKNOWN, syncErrorKind(unknown))
+        assertEquals(SyncErrorKind.SERVER_CHANGED, syncErrorKind(changed))
+        for (kind in listOf(syncErrorKind(unknown), syncErrorKind(changed))) {
+            assertTrue(kind.isAboutServer)
+            assertFalse(kind.isRefusal)
+        }
+        assertFalse(SyncErrorKind.AUTH.isAboutServer)
+    }
+
+    @Test
+    fun aServersName_hasItsPortOnlyWhenUnusual() {
+        fun name(host: String, port: Int) = serverName(GitServerKey(host, port, "ssh-ed25519 AAAA", "SHA256:x"))
+        assertEquals("git.example.com", name("git.example.com", 22))
+        assertEquals("git.example.com:2222", name("git.example.com", 2222))
+        assertEquals("[fd00::1]:2222", name("fd00::1", 2222))
     }
 
     @Test

@@ -4,9 +4,12 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "capi/Context.h"
+#include "card/CardPaths.h"
 #include "core_test_helpers.h"
 #include "platform/Db.h"
 #include "platform/Migrations.h"
+#include "project/ProjectRepo.h"
 
 #include <git2.h>
 #include <holder/holder_api.h>
@@ -343,6 +346,95 @@ TEST_CASE("The generated C API rebuilds an older database schema", "[capi][rebui
       holder::platform::Migrations::read_schema_version(reopened) ==
       holder::platform::Migrations::latest_schema_version
   );
+  holder_arena_free(arena);
+}
+
+TEST_CASE("A listed project whose folder is missing still stops a rebuild", "[capi][rebuild]") {
+  const auto data_dir = holder::test::make_temp_dir();
+  const auto schema = schema_sql();
+  holder_context* context = nullptr;
+  holder_error* error = nullptr;
+  holder_arena* arena = holder_arena_new();
+  REQUIRE(
+      holder_context_open(data_dir.string().c_str(), schema.c_str(), &context, &error) == HOLDER_OK
+  );
+  seed_project_and_card(context, arena, &error, "Missing");
+  holder_context_destroy(context);
+  const auto folder = data_dir / "projects" / "rebuild-me";
+  std::filesystem::rename(folder, data_dir / "elsewhere");
+  {
+    holder::platform::Db db;
+    db.open(data_dir / "server" / "holder.db");
+    db.exec("UPDATE schema_version SET version = version - 1;");
+  }
+  CHECK(
+      holder_context_open(data_dir.string().c_str(), schema.c_str(), &context, &error) != HOLDER_OK
+  );
+  holder_error_destroy(error);
+  error = nullptr;
+  // Nothing was lost by refusing.
+  std::filesystem::rename(data_dir / "elsewhere", folder);
+  REQUIRE(
+      holder_context_open(data_dir.string().c_str(), schema.c_str(), &context, &error) == HOLDER_OK
+  );
+  CHECK(holder::project::ProjectRepo(context->db).list().size() == 1);
+  holder_context_destroy(context);
+  holder_arena_free(arena);
+}
+
+TEST_CASE("Deleted projects' folders don't stop Holder from opening", "[capi][rebuild]") {
+  const auto data_dir = holder::test::make_temp_dir();
+  const auto schema = schema_sql();
+  const auto database = data_dir / "server" / "holder.db";
+  holder_context* context = nullptr;
+  holder_error* error = nullptr;
+  holder_arena* arena = holder_arena_new();
+  const auto open = [&] {
+    const auto status =
+        holder_context_open(data_dir.string().c_str(), schema.c_str(), &context, &error);
+    INFO((error ? holder_error_message(error) : "no error"));
+    REQUIRE(status == HOLDER_OK);
+  };
+  open();
+  const auto [kept, kept_card] = seed_project_and_card(context, arena, &error, "Kept");
+  const auto [deleted, deleted_card] = seed_project_and_card(context, arena, &error, "Deleted");
+  const holder_project* removed = nullptr;
+  REQUIRE(holder_delete_project(context, deleted.c_str(), arena, &removed, &error) == HOLDER_OK);
+  const std::filesystem::path folder = removed->root_path;
+  // One left by something else, with nothing to say so, such as a copy of the first project.
+  std::filesystem::copy(
+      data_dir / "projects" / "rebuild-me",
+      data_dir / "projects" / "copied",
+      std::filesystem::copy_options::recursive
+  );
+  holder_context_destroy(context);
+
+  SECTION("after an app update") {
+    holder::platform::Db db;
+    db.open(database);
+    db.exec(
+        "UPDATE schema_version SET version = " +
+        std::to_string(holder::platform::Migrations::latest_schema_version - 1) + ";"
+    );
+  }
+  SECTION("after the database is lost") {
+    std::filesystem::remove_all(data_dir / "projects" / "copied");
+    for (const auto* file : {"holder.db", "holder.db-wal", "holder.db-shm"})
+      std::filesystem::remove(data_dir / "server" / file);
+  }
+  open();
+  const auto projects = holder::project::ProjectRepo(context->db).list();
+  REQUIRE(projects.size() == 1);
+  CHECK(projects[0].project_id == kept);
+  CHECK(std::filesystem::path(projects[0].root_path).filename() == "rebuild-me");
+  const holder_card* card = nullptr;
+  REQUIRE(
+      holder_get_card(context, kept.c_str(), kept_card.c_str(), arena, &card, &error) == HOLDER_OK
+  );
+  CHECK(std::string(card->content) == "Kept");
+  // Nobody's files are touched.
+  CHECK(std::filesystem::exists(folder / holder::core::card_rel_path(deleted_card)));
+  holder_context_destroy(context);
   holder_arena_free(arena);
 }
 

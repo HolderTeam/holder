@@ -2959,7 +2959,18 @@ typedef struct holder_cleared_git_locks {
                                  Empty when there were none. */
 } holder_cleared_git_locks;
 
-/* What testing the remote found; remote_unset when there was none to test. */
+/* The SSH key a Git server says it is by. */
+typedef struct holder_git_server_key {
+  const char* host; /* The server's name or address. */
+  int32_t port; /* The port it was reached on. */
+  const char* key; /* The key, as OpenSSH writes one: its type and base64. */
+  const char* fingerprint; /* The key's fingerprint, SHA256:..., as ssh and Git servers' own pages
+                              show it. */
+} holder_git_server_key;
+
+/* What testing the remote found; remote_unset when there was none to test. unknown_server when this
+ * device has no key for the SSH server, and server_changed when the server has a different key from
+ * the one it knows. */
 typedef enum holder_remote_test_result_status {
   HOLDER_REMOTE_TEST_RESULT_STATUS_REACHABLE = 1,
   HOLDER_REMOTE_TEST_RESULT_STATUS_AUTH_FAILED = 2,
@@ -2968,6 +2979,8 @@ typedef enum holder_remote_test_result_status {
   HOLDER_REMOTE_TEST_RESULT_STATUS_INVALID_REMOTE_URL = 5,
   HOLDER_REMOTE_TEST_RESULT_STATUS_REMOTE_UNSET = 6,
   HOLDER_REMOTE_TEST_RESULT_STATUS_UNKNOWN_ERROR = 7,
+  HOLDER_REMOTE_TEST_RESULT_STATUS_UNKNOWN_SERVER = 8,
+  HOLDER_REMOTE_TEST_RESULT_STATUS_SERVER_CHANGED = 9,
   HOLDER_REMOTE_TEST_RESULT_STATUS_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_remote_test_result_status;
@@ -2976,11 +2989,16 @@ typedef enum holder_remote_test_result_status {
 typedef struct holder_remote_test_result {
   const char* project_id; /* The project. */
   holder_remote_test_result_status
-      status; /* What testing the remote found; remote_unset when there was none to test. */
+      status; /* What testing the remote found; remote_unset when there was none to test.
+                 unknown_server when this device has no key for the SSH server, and server_changed
+                 when the server has a different key from the one it knows. */
   const char* remote_url; /* The remote tested; null when there was none. May be NULL. */
   bool remote_has_head; /* Whether the remote has any commits. */
   const char*
       error_message; /* Why the remote could not be reached; null when it could. May be NULL. */
+  const holder_git_server_key*
+      server; /* The key the server showed, for the person to check, with unknown_server and
+                 server_changed; null otherwise. May be NULL. */
 } holder_remote_test_result;
 
 /* The author recorded on a Git commit. */
@@ -3723,6 +3741,18 @@ int holder_configure_git_home(const char* path, holder_error** out_error);
  * Windows, which check with the system itself, refuse one.
  */
 int holder_configure_git_certificates(const char* path, holder_error** out_error);
+
+/* Trust an SSH server's key from now on, as RemoteTestResult's server gives it.
+ * Call it only after the person has seen the key's fingerprint and said so. It replaces any other
+ * key this device has for that host and port, in the known_hosts file SSH uses. Holder never does
+ * either by itself.
+ */
+int holder_trust_git_server(
+    const char* host,
+    int32_t port,
+    const char* key,
+    holder_error** out_error
+);
 
 /* Open a context on a data directory: the handle every other operation works through.
  * Opening makes the directory's database, or rebuilds it from the project files when it is

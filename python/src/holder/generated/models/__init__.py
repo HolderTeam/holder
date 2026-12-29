@@ -296,6 +296,7 @@ from .git_hub_share_file_response import GitHubShareFileResponse
 from .git_hub_sign_in import GitHubSignIn
 from .git_hub_sign_in_response import GitHubSignInResponse
 from .git_hub_sign_in_status import GitHubSignInStatus
+from .git_server_key import GitServerKey
 from .google_drive_authorization import GoogleDriveAuthorization
 from .google_drive_authorize_response import GoogleDriveAuthorizeResponse
 from .health_data import HealthData
@@ -806,6 +807,7 @@ __all__ = (
     "GitHubSignIn",
     "GitHubSignInResponse",
     "GitHubSignInStatus",
+    "GitServerKey",
     "GoogleDriveAuthorization",
     "GoogleDriveAuthorizeResponse",
     "HealthData",
