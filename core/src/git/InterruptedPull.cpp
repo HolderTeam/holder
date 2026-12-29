@@ -16,6 +16,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -173,7 +174,14 @@ bool holds(git_repository* repo, const fs::path& file, git_tree* tree, const std
       static_cast<const char*>(git_blob_rawcontent(blob.get())),
       static_cast<std::size_t>(git_blob_rawsize(blob.get()))
   );
-  return whole.starts_with(holder::core::RealFs().read_file(file));
+  const auto text = holder::core::RealFs().read_file(file);
+  if (whole.starts_with(text)) return true;
+  // A checkout writes it through the filters, so the start of it can have other line endings.
+  git_buf written = GIT_BUF_INIT;
+  const Owned<git_buf, git_buf_dispose> disposed(&written, git_buf_dispose);
+  git_blob_filter_options options = GIT_BLOB_FILTER_OPTIONS_INIT;
+  return git_blob_filter(&written, blob.get(), path.c_str(), &options) == 0 &&
+         std::string_view(written.ptr, written.size).starts_with(text);
 }
 
 // Whether a link on the way to the file could lead outside the project.

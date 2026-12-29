@@ -16,6 +16,7 @@
 #include "sync/ProjectSyncOperation.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <git2.h>
 
 #include <filesystem>
@@ -41,6 +42,23 @@ constexpr const char* kTrashedHere = "44444444-4444-4444-8444-444444444444";
 // Changed here only.
 constexpr const char* kOnlyHere = "55555555-5555-4555-8555-555555555555";
 constexpr const char* kResource = "66666666-6666-4666-8666-666666666666";
+
+// Git can write a file with Windows line endings.
+std::string unix_lines(std::string text) {
+  std::erase(text, '\r');
+  return text;
+}
+
+std::string windows_lines(const std::string& text) {
+  std::string lines;
+  for (const char c : text)
+    lines += c == '\n' ? std::string("\r\n") : std::string(1, c);
+  return lines;
+}
+
+void write(const fs::path& path, const std::string& text) {
+  std::ofstream(path, std::ios::binary) << text;
+}
 
 // Holder's Git, which stops at the [stop_at]th change and does nothing more.
 class StoppingGit final : public holder::git::GitOps {
@@ -154,10 +172,23 @@ struct Device {
     for (const auto& card : holder::card::CardRepo(db).list_all(project().project_id))
       all.emplace(
           card.title + (card.deleted_at ? " in Trash" : ""),
-          cards().get_content(card).value_or("unreadable")
+          unix_lines(cards().get_content(card).value_or("unreadable"))
       );
     return all;
   }
+  // As Git for Windows is set up.
+  void use_windows_lines() {
+    git.open_or_init(root);
+    git_repository* repo = nullptr;
+    git_config* config = nullptr;
+    REQUIRE(git_repository_open(&repo, root.string().c_str()) == 0);
+    REQUIRE(git_repository_config(&config, repo) == 0);
+    REQUIRE(git_config_set_bool(config, "core.autocrlf", true) == 0);
+    git_config_free(config);
+    git_repository_free(repo);
+  }
+  // Windows can't delete a repository that's still open.
+  void close_git() { git.open_or_init(root.parent_path() / "elsewhere"); }
   std::string head() {
     holder::git::GitRepo repo;
     repo.open_or_init(root);
@@ -190,7 +221,7 @@ struct Device {
 
 // "here" pulls from "there", and both have changed the same things since they last synced.
 struct TwoDevices {
-  explicit TwoDevices(bool encrypted, bool diverge = true)
+  explicit TwoDevices(bool encrypted, bool diverge = true, bool windows_lines = false)
       : dir(holder::test::make_temp_dir()),
         keystore(
             (fs::create_directories(dir / "keys"), "HOLDER_TEST_KEYSTORE_DIR"),
@@ -216,6 +247,7 @@ struct TwoDevices {
     project.root_path = here.root.string();
     project.git_remote_url = there.root.string();
     holder::project::ProjectRepo(here.db).create(project);
+    if (windows_lines) here.use_windows_lines();
     REQUIRE(here.sync(here.git, true, false).succeeded());
 
     there.cards().update_content(kMerged, "theirs\n", std::nullopt, 3);
@@ -308,7 +340,7 @@ std::string git_branch(const fs::path& root) {
 
 std::string read(const fs::path& path) {
   std::ifstream input(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  return unix_lines({std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()});
 }
 
 } // namespace
@@ -319,12 +351,12 @@ namespace {
 enum class First { Pull, Push, Save };
 
 // Stops a pull at each change it makes to the project in turn.
-void stop_everywhere(bool encrypted, First first) {
+void stop_everywhere(bool encrypted, First first, bool windows_lines = false) {
   bool finished = false;
   int stops = 0;
   while (!finished) {
     CAPTURE(stops);
-    TwoDevices devices(encrypted);
+    TwoDevices devices(encrypted, true, windows_lines);
     auto& here = devices.here;
     const auto before = here.head();
     StoppingGit stopping(++stops);
@@ -359,6 +391,13 @@ TEST_CASE("An encrypted pull that stops anywhere loses nothing", "[sync][interru
   stop_everywhere(true, First::Pull);
 }
 
+TEST_CASE(
+    "A pull with Windows line endings that stops anywhere loses nothing",
+    "[sync][interrupted]"
+) {
+  stop_everywhere(false, First::Pull, true);
+}
+
 TEST_CASE("A push after a pull that stopped sends nothing unsettled", "[sync][interrupted]") {
   stop_everywhere(false, First::Push);
 }
@@ -375,6 +414,7 @@ TEST_CASE("A recovered project's first pull can stop anywhere", "[sync][interrup
     TwoDevices devices(false, false);
     auto& here = devices.here;
     // A history of its own, as an imported recovery file starts one.
+    here.close_git();
     fs::remove_all(here.root / ".git");
     fs::remove_all(here.root / "resources");
     for (const auto* id : {kMerged, kTrashedThere, kTrashedHere, kOnlyHere})
@@ -459,7 +499,9 @@ TEST_CASE("What another program commits after an interrupted pull is kept", "[sy
 }
 
 TEST_CASE("A fast-forward stopped halfway starts again", "[sync][interrupted]") {
-  TwoDevices devices(false, false);
+  const bool crlf = GENERATE(false, true);
+  CAPTURE(crlf);
+  TwoDevices devices(false, false, crlf);
   auto& here = devices.here;
   auto& there = devices.there;
   const auto before = here.head();
@@ -471,9 +513,12 @@ TEST_CASE("A fast-forward stopped halfway starts again", "[sync][interrupted]") 
   std::ofstream(here.root / ".git" / "holder-pull")
       << R"({"version":1,"branch":"refs/heads/)" + git_branch(here.root) + R"(","local":")" +
              before + R"(","remote":")" + after + R"(","fast_forward":true,"undone":false})";
-  const auto content = there.git.read_blob_at(after, merged).value();
-  std::ofstream(here.root / merged, std::ios::binary) << content;
-  std::ofstream(here.root / clash, std::ios::binary) << content.substr(0, 0);
+  const auto written = [&](const fs::path& path) {
+    const auto text = there.git.read_blob_at(after, path).value();
+    return crlf ? windows_lines(text) : text;
+  };
+  write(here.root / merged, written(merged));
+  write(here.root / clash, written(clash).substr(0, GENERATE(0, 9)));
   fs::remove(here.root / holder::core::card_rel_path(kTrashedThere));
 
   SECTION("and everything arrives") {
@@ -484,7 +529,7 @@ TEST_CASE("A fast-forward stopped halfway starts again", "[sync][interrupted]") 
   }
   SECTION("and leaves other changes to files alone") {
     std::ofstream(here.root / only_here, std::ios::app) << "by hand\n";
-    std::ofstream(here.root / clash) << "by hand\n";
+    write(here.root / clash, "by hand\n");
     holder::git::undo_interrupted_pull(here.root);
     CHECK(read(here.root / merged) == here.git.read_blob_at(before, merged));
     CHECK(fs::exists(here.root / holder::core::card_rel_path(kTrashedThere)));
@@ -495,11 +540,15 @@ TEST_CASE("A fast-forward stopped halfway starts again", "[sync][interrupted]") 
 }
 
 TEST_CASE("A first download that stops partway starts again", "[sync][interrupted]") {
+  const bool crlf = GENERATE(false, true);
+  CAPTURE(crlf);
   TwoDevices devices(false, false);
   auto& here = devices.here;
   auto& there = devices.there;
   const auto after = there.head();
+  here.close_git();
   fs::remove_all(here.root);
+  if (crlf) here.use_windows_lines();
   here.git.open_or_init(here.root);
   here.git.set_remote("origin", there.root.string());
   here.git.fetch_remote("origin");
@@ -512,10 +561,10 @@ TEST_CASE("A first download that stops partway starts again", "[sync][interrupte
   SECTION("with some files written") {
     for (const auto* id : {kMerged, kClash}) {
       const auto path = holder::core::card_rel_path(id);
-      const auto whole = there.git.read_blob_at(after, path).value();
+      const auto text = there.git.read_blob_at(after, path).value();
+      const auto whole = crlf ? windows_lines(text) : text;
       fs::create_directories((here.root / path).parent_path());
-      std::ofstream(here.root / path, std::ios::binary)
-          << (id == kClash ? whole.substr(0, 9) : whole);
+      write(here.root / path, id == kClash ? whole.substr(0, 9) : whole);
     }
   }
   SECTION("with everything staged") {
@@ -592,7 +641,7 @@ TEST_CASE("A pull that a local file blocks isn't an interrupted one", "[sync][in
   TwoDevices devices(false, false);
   auto& here = devices.here;
   const auto card = here.root / holder::core::card_rel_path(kMerged);
-  std::ofstream(card) << "by hand\n";
+  write(card, "by hand\n");
   CHECK_FALSE(here.sync(here.git, true, false).succeeded());
   CHECK_FALSE(holder::git::pull_interrupted(here.root));
   CHECK(read(card) == "by hand\n");
