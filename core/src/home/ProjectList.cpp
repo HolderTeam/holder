@@ -560,7 +560,7 @@ class ProjectList {
       } else if (!entry->is_directory() && path != ".holder/README.md" &&
                  path != holder::project::kProjectBootstrapPath &&
                  path != holder::project::kProjectManifestPath &&
-                 !holder::privacy::left_by_the_system(entry->path().filename().string())) {
+                 !holder::privacy::never_committed(entry->path().filename().string())) {
         return true;
       }
     }

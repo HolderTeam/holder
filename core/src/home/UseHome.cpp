@@ -97,7 +97,7 @@ bool unused(holder::platform::Db& db, const Project& home) {
     }
     if (entry->is_symlink()) return false;
     if (entry->is_directory()) continue;
-    if (holder::privacy::left_by_the_system(entry->path().filename().string())) continue;
+    if (holder::privacy::never_committed(entry->path().filename().string())) continue;
     if (path.starts_with("cards/") || path.starts_with("trash/cards/")) {
       ++card_files;
     } else if (path != ".holder/README.md" && path != holder::project::kProjectBootstrapPath &&

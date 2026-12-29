@@ -792,6 +792,32 @@ TEST_CASE("What Holder's AI saved doesn't stop a merge", "[contract][projects][h
 }
 
 TEST_CASE(
+    "A file Holder was stopped while writing doesn't stop a merge",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const fs::path own = phone.stored(phone.first_home)->root_path;
+  bool used = false;
+  SECTION("in a Home that was used") {
+    used = true;
+    phone.write(phone.first_home, "Mine");
+  }
+  SECTION("in a Home nobody used") {}
+  fs::create_directories(own / "cards" / "11" / "11");
+  std::ofstream(own / "cards" / "11" / "11" / ".holder-write-empty");
+  std::ofstream(own / "cards" / "11" / "11" / ".holder-write-cut-short") << "HolderPriv1\n{\"ci";
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK(std::ranges::count(phone.titles(home), "Mine") == (used ? 1 : 0));
+  // They aren't copied, and an unused Home still goes for good.
+  CHECK_FALSE(fs::exists(fs::path(phone.stored(home)->root_path) / "cards" / "11" / "11"));
+  CHECK(fs::exists(own) == used);
+}
+
+TEST_CASE(
     "Cards under the welcome card stay under it when Homes merge",
     "[contract][projects][home][use-home]"
 ) {

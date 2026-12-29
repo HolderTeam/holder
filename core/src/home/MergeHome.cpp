@@ -98,7 +98,7 @@ Files files_of(const Project& home) {
     }
     if (!entry->is_symlink() &&
         (entry->is_directory() || belongs_to_the_project(path) || is_working_note(path) ||
-         holder::privacy::left_by_the_system(entry->path().filename().string())))
+         holder::privacy::never_committed(entry->path().filename().string())))
       continue;
     if (entry->is_symlink() || !can_be_moved(path))
       throw holder::model::ConflictError(
