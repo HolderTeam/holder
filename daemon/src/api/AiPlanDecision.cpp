@@ -290,17 +290,18 @@ AiCardDecisionResponse decide_ai_plan(
   if (!stored || stored->project_id != project) throw std::invalid_argument("Unknown project.");
   const auto mutex = holder::git::repo_mutex_for(stored->root_path);
   const std::lock_guard lock(*mutex);
+  const bool undo = request.action == "undo";
   const auto assistant = review::reviewed_assistant(
       db,
       fts,
       project,
       request.thread_id,
       run_id,
-      plan_metadata(request.card_id, request.source_revision)
+      plan_metadata(request.card_id, request.source_revision),
+      undo ? "This plan can no longer be undone here. Check the cards it changed." : nullptr
   );
   std::optional<holder::index::FtsIndexer> own_fts;
   holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops);
-  const bool undo = request.action == "undo";
   const auto source = live_connection_card(core, project, request.card_id);
   const bool fresh = source && source->revision == request.source_revision &&
                      targets_match(core, request);

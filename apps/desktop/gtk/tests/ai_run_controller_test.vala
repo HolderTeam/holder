@@ -1315,6 +1315,42 @@ private void test_review_requires_explicit_decision_in_original_project() {
     assert(api.decisions[3] == api.decisions[4]);
 }
 
+private void test_undo_partly_saved_plan() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.card = new HolderLinux.CardDetail("source", "p1", "Notes", "Original", 1);
+    ctx.card.revision = "first";
+    api.emitted_delta = """[["create","A","Peas","Planting"],["link","Notes","A"]]""";
+    api.partial_plan = true;
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    controller.on_send_clicked("Organise", null, null, false, false, false, true);
+    assert(wait_for_condition(() => controller.current_proposal() != null));
+    var proposal = (!) controller.current_proposal();
+    controller.decide_cards.begin(proposal, true);
+    assert(api.decisions.is_empty);
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.can_undo_partial_plan() && !proposal.busy));
+    api.lose_reply = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.applied && !proposal.busy));
+    assert(!proposal.can_undo_partial_plan() && !proposal.undone);
+    controller.decide_cards.begin(proposal, false);
+    assert(api.decisions.size == 2);
+    api.lose_reply = false;
+    api.plan_unavailable = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => !proposal.busy && proposal.problem == "Check the cards it changed."));
+    api.plan_unavailable = false;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.undone && !proposal.busy));
+    assert(api.decisions[1] == api.decisions[0].replace("\"apply\"", "\"undo\""));
+    assert(api.decisions[1] == api.decisions[2] && api.decisions[2] == api.decisions[3]);
+    assert(api.run_calls == 1 && proposal.plan.reversed == 1 && proposal.plan.rows[1].status == "not_attempted");
+}
+
 private void test_apply_reviewed_plan() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -1536,6 +1572,7 @@ int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/ai_run/a_stored_reply_can_be_copied_to_a_card", test_a_stored_reply_can_be_copied_to_a_card);
     Test.add_func("/holder/ai-run/plan", test_apply_reviewed_plan);
+    Test.add_func("/holder/ai-run/plan-partial-undo", test_undo_partly_saved_plan);
     Test.add_func("/holder/ai-run/connection-review", test_connections_are_local_until_selected_and_approved);
     Test.add_func("/holder/ai-run/edit-review", test_rewriting_one_card_needs_a_fresh_decision_after_a_change);
     Test.add_func("/holder/ai-run/card-review", test_review_requires_explicit_decision_in_original_project);

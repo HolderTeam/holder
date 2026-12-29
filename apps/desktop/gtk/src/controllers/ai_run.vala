@@ -180,7 +180,7 @@ public class AiRunController : Object {
     internal async void decide_cards(AiCardProposal proposal, bool undo) {
         var api = main_controller.get_api_client() as IAiCardDecisionApi;
         if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone
-            || proposal.applied != undo) return;
+            || (undo ? !proposal.applied && !proposal.can_undo_partial_plan() : proposal.applied)) return;
         var edit = proposal.edit;
         if (edit != null && !edit_target_open(edit)) {
             proposal.problem = "Reopen the original card in this project before applying or undoing.";
@@ -196,6 +196,8 @@ public class AiRunController : Object {
         proposal.busy = true;
         try {
             var body = proposal.decision_body(undo);
+            // From here even a lost reply must retry undo, never resume saving.
+            if (undo && proposal.can_undo_partial_plan()) proposal.applied = true;
             proposal_changed(proposal);
             Json.Array results;
             if (proposal.plan != null) results = yield api.decide_ai_plan(proposal.run_id, body);
@@ -243,7 +245,9 @@ public class AiRunController : Object {
                 && main_controller.selected_project_id() == proposal.project_id)
                 yield main_controller.refresh_ai_cards(proposal.project_id, edit != null ? edit.card_id : null);
         } catch (Error e) {
-            proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
+            if (undo && proposal.plan != null && e is ApiError.HTTP)
+                proposal.problem = e.message;
+            else proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
         } finally {
             proposal.busy = false;
             proposal_changed(current_proposal());

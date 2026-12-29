@@ -153,8 +153,12 @@ card, include the card again or uncheck the dependent change.
 **Apply selected** sends the reviewed selection to the local daemon in one
 decision. **Discard** saves nothing. Holder checks the project, conversation,
 source and selected destinations before saving. If a card has changed, review
-a new plan or exclude the obsolete link. A busy project can retry the same
-selection. New cards get their actual IDs before any links are added.
+a new plan or exclude the obsolete link. New cards get their actual IDs
+before any links are added.
+
+If the project becomes busy partway through, **Retry plan** continues the
+same selection. **Undo plan** reverses the changes already saved and leaves
+the remaining steps unattempted. Once undo starts, only undo can be retried.
 
 Each row shows its result. If a save cannot be confirmed, check the card’s
 history. Holder won’t repeat that write or start the remaining changes.

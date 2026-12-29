@@ -11,7 +11,8 @@ std::string reviewed_assistant(
     const std::string& project,
     const std::string& thread_id,
     const std::string& run_id,
-    const std::string& metadata
+    const std::string& metadata,
+    const char* unavailable = nullptr
 );
 void validate_draft(const AiCardDraft& card);
 std::optional<contract::Card> live_connection_card(

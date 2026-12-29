@@ -75,6 +75,10 @@ internal class AiCardProposal : Object {
     private Json.Node? selection;
     public bool frozen { get { return selection != null; } }
 
+    public bool can_undo_partial_plan() {
+        return frozen && !applied && plan != null && plan.locked && plan.saved > 0;
+    }
+
     public AiCardProposal(string run_id, Project project, string thread_id, string assistant,
                           AiCardEdit? edit = null) {
         this.edit = edit;

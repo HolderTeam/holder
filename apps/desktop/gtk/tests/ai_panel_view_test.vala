@@ -1681,6 +1681,51 @@ private Json.Array connection_results(string card_id, string[] statuses) {
     return results;
 }
 
+private void test_plan_model_replies() {
+    var card = new HolderLinux.CardDetail("c", "home", "Growing tomatoes", "Original", 1);
+    var source = new HolderLinux.AiCardEdit(card, false, true);
+    // Variants from local models, including an exact title on either end.
+    var list = new HolderLinux.AiChangePlan(source);
+    assert(list.read_reply("""[
+["create","A","Tomato varieties","Keep \"red\"],[\"green\"","Reason: separate detail"],
+["link","Growing tomatoes","A","Link to varieties"],["tag","A","sowing"],
+["edit",
+ "Growing tomatoes","Summary","Shorter"],["tag","Growing tomatoes","vegetables",""],
+["link","A","Growing tomatoes"]
+]"""));
+    assert(!list.incomplete && list.selected_count() == 6 && list.problem() == "");
+    assert(list.rows[0].content == "Keep \"red\"],[\"green\"");
+    assert(list.rows[1].source == "source" && list.rows[1].content == "Summary");
+    assert(list.rows[2].source == "source" && list.rows[2].destination == "A");
+    assert(list.rows[2].reason == "Link to varieties" && list.rows[3].reason == "");
+    assert(list.rows[4].source == "source" && list.rows[4].reason == "");
+    assert(list.rows[5].destination == "source");
+
+    var inline = new HolderLinux.AiChangePlan(source);
+    assert(inline.read_reply("""["create","A","Peas","Body"],["edit","source","Short"],["link","A","title:Dates"]"""));
+    assert(!inline.incomplete && inline.rows.size == 3 && inline.destinations.items[0].name == "Dates");
+    var bad = new HolderLinux.AiChangePlan(source);
+    assert(bad.read_reply("""["tag","growing tomatoes","case"]
+["link","source","Growing tomatoes"]
+["create","B","Other","Body",7]
+["tag","source","extra","reason","field"]
+["edit","source","Truncated
+["tag","source","valid"]"""));
+    assert(bad.incomplete && bad.rows.size == 1 && bad.rows[0].title == "valid");
+    var duplicate = new HolderLinux.AiChangePlan(source);
+    assert(!duplicate.read_reply("""[["edit","Growing tomatoes","One"],["edit","source","Two"]]"""));
+    var many = new HolderLinux.AiChangePlan(source);
+    string repeated = "";
+    for (int i = 0; i < 17; i++) repeated += "[\"tag\",\"source\",\"one\"],";
+    assert(many.read_reply(repeated));
+    assert(many.incomplete && many.rows.size == 16);
+
+    var letter = new HolderLinux.AiCardEdit(new HolderLinux.CardDetail("c", "home", "A", "Body", 1));
+    var reserved = new HolderLinux.AiChangePlan(letter);
+    assert(reserved.read_reply("""[["create","A","New","Text"],["link","source","A"]]"""));
+    assert(!reserved.incomplete && reserved.rows[1].destination == "A");
+}
+
 private void test_plan_reviews_one_selection() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
@@ -1714,6 +1759,17 @@ not a change""";
     assert(plan.problem() == "");
     try {
         proposal.decision_body(false);
+        proposal.receive(connection_results("", {"locked", "not_attempted"}), false);
+        var busy = new HolderLinux.AiCardReview(proposal);
+        assert(find_button_with_label(busy, "Undo plan") == null);
+        proposal.receive(connection_results("new-A", {"created", "locked"}), false);
+        var partial = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(partial, "1 saved before") != null);
+        assert(((!) find_button_with_label(partial, "Retry plan")).sensitive);
+        bool undo_requested = false;
+        partial.decision_requested.connect((reviewed, undo) => { undo_requested = reviewed == proposal && undo; });
+        ((!) find_button_with_label(partial, "Undo plan")).clicked();
+        assert(undo_requested);
         proposal.receive(connection_results("new-A", {"created", "added"}), false);
         var saved = new HolderLinux.AiCardReview(proposal);
         assert(((!) find_button_with_label(saved, "Undo plan")).visible);
@@ -1973,6 +2029,7 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/ai-panel/plan-model-replies", test_plan_model_replies);
     Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
     Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);

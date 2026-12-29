@@ -1018,6 +1018,8 @@ TEST_CASE(
       CHECK_FALSE(request.contains("tools"));
       CHECK(body->find("Private target text") == std::string::npos);
       CHECK((body->find("one JSON array of strings per line") != std::string::npos) == mixed);
+      CHECK((body->find("write the word source") != std::string::npos) == mixed);
+      CHECK((body->find("Mix oil and vinegar.") != std::string::npos) == mixed);
       CHECK((body->find("LINK | exact card title") != std::string::npos) == connections);
       CHECK(body->find("Built in 1843") != std::string::npos);
       CHECK(body->find("Recent conversation text") == std::string::npos);
@@ -1992,7 +1994,7 @@ TEST_CASE(
     REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
     INFO(res.body());
     REQUIRE(res.result_int() == expected);
-    if (expected != 200) return Json::array();
+    if (expected != 200) return Json::parse(res.body());
     return Json(Json::parse(res.body()).at("data"));
   };
   const auto row = [](const std::string& kind,
@@ -2059,6 +2061,17 @@ TEST_CASE(
     unchanged();
     request["changes"].erase(7);
     CHECK(post(request).at(0).at("status") == "created");
+  }
+  SECTION("Losing the original conversation leaves an actionable undo error") {
+    REQUIRE(post(request).at(0).at("status") == "created");
+    db.exec("UPDATE ai_runs SET message_id=NULL WHERE run_id='r'");
+    request["action"] = "undo";
+    const auto error = post(request, 400);
+    CHECK(
+        error.at("error").at("message").get<std::string>().find("Check the cards it changed") !=
+        std::string::npos
+    );
+    CHECK(card("source").content == "Summary");
   }
   SECTION("A stale edit prevents every creation") {
     REQUIRE(cards.save_text("home", "source", {.content = "Manual", .updated_at = 10}));
