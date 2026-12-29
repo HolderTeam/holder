@@ -13,6 +13,8 @@ from compiler.errors import ContractError
 from generators.android.client import generate_android_client
 from generators.common import Unsupported
 from generators.core import CORE_PATHS, generate_core
+from generators.core.card_types import PATH as CARD_TYPES_PATH
+from generators.core.card_types import generate_card_types
 from generators.core.emoji import PATH as EMOJI_PATH
 from generators.core.emoji import generate_emoji
 from generators.core.html_entities import PATH as HTML_ENTITIES_PATH
@@ -48,6 +50,7 @@ def repository_files(ir: ContractView, files: dict[str, str]) -> dict[str, str]:
     """Every generated file the repository holds, by its path in the repository."""
     daemon = generate_daemon(ir)
     return {**{CORE_PATHS[name]: text for name, text in files.items()},
+            CARD_TYPES_PATH: generate_card_types(ir),
             STOPWORDS_PATH: generate_stopwords(),
             EMOJI_PATH: generate_emoji(),
             HTML_ENTITIES_PATH: generate_html_entities(),
@@ -127,6 +130,7 @@ def main(argv: list[str] | None = None) -> int:
                 files[Path(MCP_TOOLS_PATH).name] = generate_mcp_tools(ir)
                 files[Path(MCP_BINDINGS_PATH).name] = generate_mcp_bindings(ir)
                 files[Path(MCP_ASSET_POLICY_PATH).name] = generate_mcp_asset_policy()
+                files[Path(CARD_TYPES_PATH).name] = generate_card_types(ir)
                 files[Path(STOPWORDS_PATH).name] = generate_stopwords()
                 files[Path(EMOJI_PATH).name] = generate_emoji()
                 files[Path(HTML_ENTITIES_PATH).name] = generate_html_entities()

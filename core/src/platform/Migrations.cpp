@@ -607,6 +607,15 @@ CREATE INDEX IF NOT EXISTS idx_claim_name_words_prefix
   tx.commit();
 }
 
+// Opening the database then reads each card's type from its file.
+void migrate_v22_to_v23(Db& db) {
+  Tx tx(db);
+  if (!table_has_column(db, "cards", "card_type"))
+    db.exec("ALTER TABLE cards ADD COLUMN card_type TEXT NULL;");
+  db.exec("UPDATE schema_version SET version = 23 WHERE version = 22;");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -766,6 +775,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 21:
       migrate_v21_to_v22(db);
       version = 22;
+      migrated = true;
+      break;
+    case 22:
+      migrate_v22_to_v23(db);
+      version = 23;
       migrated = true;
       break;
     default:

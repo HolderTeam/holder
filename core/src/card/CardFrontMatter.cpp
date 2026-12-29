@@ -57,8 +57,11 @@ bool reads_as_boolean(const std::string& tag) {
   return words.contains(tag);
 }
 
-// The fields render_card_front_matter writes itself.
-bool is_known_field(const std::string& name) {
+// The fields render_card_front_matter writes itself. A type or prompt that it could not read isn't
+// one, so what was written is kept.
+bool is_known_field(const std::string& name, const ParsedCardFile& file) {
+  if (name == "card_type") return file.card.card_type.has_value();
+  if (name == "prompted") return file.prompted.has_value();
   static const std::set<std::string> known{
       "card_id",
       "project_id",
@@ -88,40 +91,99 @@ bool stands_alone(const OtherCardField& field) {
 
 // The text is copied, not written again from its value, which would lose comments and could turn
 // the text "123" into a number.
-std::vector<OtherCardField> read_other_fields(const YAML::Node& fields, std::string_view yaml) {
+std::vector<OtherCardField> read_other_fields(
+    const YAML::Node& fields,
+    std::string_view yaml,
+    const ParsedCardFile& file
+) {
   std::vector<std::size_t> starts; // Where each line starts.
   for (std::size_t at = 0; at < yaml.size(); at = line_at(yaml, at).next)
     starts.push_back(at);
   std::vector<std::pair<std::size_t, const YAML::Node>> keys;
-  for (const auto& field : fields)
+  std::vector<YAML::Node> values;
+  for (const auto& field : fields) {
     keys.emplace_back(static_cast<std::size_t>(field.first.Mark().line), field.first);
+    values.push_back(field.second);
+  }
+
+  const auto is_other = [&](std::size_t i) {
+    const auto& key = keys[i].second;
+    return key.IsScalar() && !is_known_field(key.Scalar(), file) && key.Mark().column == 0;
+  };
+  // Comments right above a field are about it.
+  const auto with_comments = [&](std::size_t i, std::size_t from) {
+    auto first = keys[i].first;
+    while (first > from && line_at(yaml, starts[first - 1]).text.starts_with("#"))
+      --first;
+    return first;
+  };
 
   std::vector<OtherCardField> found;
   std::size_t copied = 0; // The line after the last one copied.
   for (std::size_t i = 0; i < keys.size(); ++i) {
-    const auto& [line, key] = keys[i];
-    if (!key.IsScalar() || is_known_field(key.Scalar()) || key.Mark().column != 0) continue;
+    if (!is_other(i)) continue;
+    const auto line = keys[i].first;
     const auto next = i + 1 < keys.size() ? keys[i + 1].first : starts.size();
     if (line >= next) continue;
     auto last = line + 1;
     // "..." ends the YAML, so nothing written after it would be read.
     while (last < next && !line_at(yaml, starts[last]).text.starts_with("..."))
       ++last;
-    // Comments right above a field are about it.
-    auto first = line;
-    const auto above = std::max(copied, i > 0 ? keys[i - 1].first + 1 : 0);
-    while (first > above && line_at(yaml, starts[first - 1]).text.starts_with("#"))
-      --first;
-    const auto end = last < starts.size() ? starts[last] : yaml.size();
-    OtherCardField field{
-        key.Scalar(),
-        std::string(yaml.substr(starts[first], end - starts[first]))
+    const auto first = with_comments(i, std::max(copied, i > 0 ? keys[i - 1].first + 1 : 0));
+    const auto copy = [&](std::size_t to) {
+      const auto end = to < starts.size() ? starts[to] : yaml.size();
+      OtherCardField field{
+          keys[i].second.Scalar(),
+          std::string(yaml.substr(starts[first], end - starts[first]))
+      };
+      if (!stands_alone(field)) return false;
+      if (to != last && YAML::Dump(YAML::Load(field.text).begin()->second) != YAML::Dump(values[i]))
+        return false;
+      found.push_back(std::move(field));
+      copied = to;
+      return true;
     };
-    if (!stands_alone(field)) continue;
-    found.push_back(std::move(field));
-    copied = last;
+    // The comments after it are the next field's, unless they only look like comments: a line of
+    // quoted text can start with "#", and without it the value would be another.
+    const auto own = last == next && i + 1 < keys.size() && is_other(i + 1)
+                         ? with_comments(i + 1, line + 1)
+                         : last;
+    if (!copy(own) && own != last) copy(last);
   }
   return found;
+}
+
+std::optional<std::string> optional_text(const YAML::Node& node) {
+  if (!node || !node.IsScalar()) return std::nullopt;
+  return node.Scalar();
+}
+
+// Nothing if it isn't a prompt Holder wrote.
+std::optional<holder::contract::CardPrompt> read_prompted(const YAML::Node& node) {
+  if (!node || !node.IsMap() || !node["prompt"] || !node["prompt"].IsScalar()) return std::nullopt;
+  return holder::contract::CardPrompt{
+      node["prompt"].Scalar(),
+      optional_text(node["provider"]),
+      optional_text(node["model"]),
+      optional_text(node["outcome"]),
+      optional_text(node["failure"])
+  };
+}
+
+void write_prompted(YAML::Emitter& out, const holder::contract::CardPrompt& prompted) {
+  out << YAML::Key << "prompted" << YAML::Value << YAML::BeginMap;
+  out << YAML::Key << "prompt" << YAML::Value;
+  holder::text::write_yaml_text(out, prompted.prompt);
+  const auto write = [&](const char* name, const std::optional<std::string>& value) {
+    if (!value) return;
+    out << YAML::Key << name << YAML::Value;
+    holder::text::write_yaml_text(out, *value);
+  };
+  write("provider", prompted.provider);
+  write("model", prompted.model);
+  write("outcome", prompted.outcome);
+  write("failure", prompted.failure);
+  out << YAML::EndMap;
 }
 
 } // namespace
@@ -131,12 +193,17 @@ std::string render_card_front_matter(
     const std::vector<holder::model::CardLink>& links,
     const std::vector<holder::model::Milestone>& milestones,
     const std::vector<std::string>& tags,
-    const std::vector<OtherCardField>& other_fields
+    const std::vector<OtherCardField>& other_fields,
+    const std::optional<holder::contract::CardPrompt>& prompted
 ) {
   YAML::Emitter out;
   out << YAML::BeginMap;
   out << YAML::Key << "card_id" << YAML::Value << card.card_id;
   out << YAML::Key << "project_id" << YAML::Value << card.project_id;
+  if (card.card_type) {
+    out << YAML::Key << "card_type" << YAML::Value;
+    holder::text::write_yaml_text(out, *card.card_type);
+  }
   out << YAML::Key << "title" << YAML::Value;
   holder::text::write_yaml_text(out, card.title);
   out << YAML::Key << "created_at" << YAML::Value << card.created_at;
@@ -212,6 +279,7 @@ std::string render_card_front_matter(
     out << YAML::EndMap;
   }
   out << YAML::EndSeq;
+  if (prompted) write_prompted(out, *prompted);
   out << YAML::EndMap;
 
   auto yaml = std::string("---\n") + out.c_str() + "\n";
@@ -226,9 +294,17 @@ std::string render_card_file(const ParsedCardFile& file) {
              file.links,
              file.milestones,
              file.tags,
-             file.other_fields
+             file.other_fields,
+             file.prompted
          ) +
          file.body;
+}
+
+std::string searchable_text(
+    const std::optional<holder::contract::CardPrompt>& prompted,
+    const std::string& body
+) {
+  return prompted ? prompted->prompt + "\n\n" + body : body;
 }
 
 ParsedCardFile parse_card_for_change(const std::string& raw, const holder::model::Card& card) {
@@ -287,6 +363,9 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
 
     if (node["card_id"]) card.card_id = node["card_id"].as<std::string>();
     if (node["project_id"]) card.project_id = node["project_id"].as<std::string>();
+    if (const auto type = node["card_type"]; type && type.IsScalar() && !type.Scalar().empty())
+      card.card_type = type.Scalar();
+    parsed.prompted = read_prompted(node["prompted"]);
     if (node["title"]) card.title = node["title"].as<std::string>();
     if (node["rel_path"]) card.rel_path = node["rel_path"].as<std::string>();
     if (const auto created_at = node["created_at"]) {
@@ -385,7 +464,7 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
       }
     }
 
-    parsed.other_fields = read_other_fields(node, yaml_text);
+    parsed.other_fields = read_other_fields(node, yaml_text, parsed);
     parsed.body = raw.substr(closing.next);
     return parsed;
   } catch (const std::bad_alloc&) {

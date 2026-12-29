@@ -12697,6 +12697,18 @@ components:
           - {type: 'null'}
           title: Deleted At
           description: When the card was moved to the trash; null when it is not in the trash.
+        card_type:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Card Type
+          description: 'What kind of card this is: null for a plain card, ai for a prompt and its reply,
+            and thread for the parent
+
+            of a conversation''s cards. It is set when the card is made. A newer Holder may write others:
+            show such a card,
+
+            but don''t offer to edit it.'
         content: {type: string, title: Content, description: The card's body.}
         revision: {$ref: '#/components/schemas/CardRevision', description: Which saved state of the card
             this is. Send it as base_revision when changing the title or content.}
@@ -12705,12 +12717,14 @@ components:
           type: array
           title: Tags
           description: 'The card''s normalized tags: those Holder keeps with the card, and those written
-            in its content.'
+            in its content. Tags written
+
+            in an AI card''s or a thread''s content don''t count, as nobody chose them.'
         tag_occurrences:
           items: {$ref: '#/components/schemas/TagOccurrence'}
           type: array
           title: Tag Occurrences
-          description: Each tag written in the content, in order.
+          description: Each tag written in the content that counts as the card's, in order.
         removable_tags:
           items: {type: string}
           type: array
@@ -12719,10 +12733,16 @@ components:
             A tag written in the
 
             content stays until the content is edited.'
+        prompted:
+          anyOf:
+          - {$ref: '#/components/schemas/CardPrompt'}
+          - {type: 'null'}
+          description: The prompt behind the card's content; null for a card with none, such as a plain
+            one.
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
-        deleted_at, content, revision, tags, tag_occurrences, removable_tags]
+        deleted_at, card_type, content, revision, tags, tag_occurrences, removable_tags, prompted]
       title: Card
       description: A card, with its content and tags.
     CardBreadcrumb:
@@ -13299,6 +13319,18 @@ components:
           - {type: 'null'}
           title: Deleted At
           description: When the card was moved to the trash; null when it is not in the trash.
+        card_type:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Card Type
+          description: 'What kind of card this is: null for a plain card, ai for a prompt and its reply,
+            and thread for the parent
+
+            of a conversation''s cards. It is set when the card is made. A newer Holder may write others:
+            show such a card,
+
+            but don''t offer to edit it.'
         child_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Child
             Count, description: The card's live children; present when asked for.}
         content: {type: string, title: Content, description: The card's body; present when asked for.}
@@ -13307,7 +13339,7 @@ components:
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
-        deleted_at]
+        deleted_at, card_type]
       title: CardListItem
       description: A card in a listing.
     CardListItemPage:
@@ -13359,10 +13391,22 @@ components:
           - {type: 'null'}
           title: Deleted At
           description: When the card was moved to the trash; null when it is not in the trash.
+        card_type:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Card Type
+          description: 'What kind of card this is: null for a plain card, ai for a prompt and its reply,
+            and thread for the parent
+
+            of a conversation''s cards. It is set when the card is made. A newer Holder may write others:
+            show such a card,
+
+            but don''t offer to edit it.'
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
-        deleted_at]
+        deleted_at, card_type]
       title: CardMetadata
       description: Everything about a card except its content.
     CardMetadataResponse:
@@ -13439,6 +13483,45 @@ components:
       type: object
       required: [ok, data]
       title: CardNeighboursResponse
+    CardPrompt:
+      properties:
+        prompt: {type: string, title: Prompt, description: What was asked.}
+        provider:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Provider
+          description: The service that answered, or null when it isn't known.
+        model:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Model
+          description: The model that answered, or null when it isn't known.
+        outcome:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Outcome
+          description: 'How the run ended: answered; length, filtered or other when the service stopped
+            before the reply was
+
+            finished; declined when the reply is the model''s explanation for not answering; or failed.
+            Null while it runs,
+
+            or if Holder stopped before it ended.'
+        failure:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Failure
+          description: Why a failed run failed, in Holder's words.
+      additionalProperties: false
+      type: object
+      required: [prompt, provider, model, outcome, failure]
+      title: CardPrompt
+      description: What an AI card was asked, what answered, and how that ended. The answer is the card's
+        content.
     CardReferenceCandidate:
       properties:
         card_id: {$ref: '#/components/schemas/CardId', description: The card's canonical full UUID.}

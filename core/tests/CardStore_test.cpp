@@ -3006,3 +3006,77 @@ TEST_CASE(
   REQUIRE(saved.has_value());
   REQUIRE(store.get_content(*saved) == "Saved body");
 }
+
+TEST_CASE("CardStore keeps an AI card's type and prompt through every write", "[cardstore]") {
+  TagFixture f("Body");
+  holder::model::Card card;
+  card.card_id = kOther;
+  card.project_id = "proj-1";
+  card.title = "Sourdough";
+  card.created_at = card.updated_at = 1;
+  card.card_type = "ai";
+  f.store.create(
+      card,
+      "Try a shorter proof. #baking",
+      std::nullopt,
+      {},
+      {},
+      {},
+      {},
+      holder::contract::CardPrompt{"Why is it flat?", "openai", "gpt", "answered", std::nullopt}
+  );
+  const auto check = [&] {
+    const auto saved = f.store.get(kOther);
+    REQUIRE(saved);
+    CHECK(saved->card_type == "ai");
+    const auto text = f.store.get_text(*saved);
+    REQUIRE(text);
+    CHECK(text->card_type == "ai");
+    REQUIRE(text->prompted);
+    CHECK(text->prompted->prompt == "Why is it flat?");
+    CHECK(text->prompted->outcome == "answered");
+  };
+  const auto live = [&] {
+    check();
+    const auto page = f.store.list_collection_page("proj-1", {}, 10, false);
+    CHECK(std::ranges::any_of(page.cards, [](const auto& item) {
+      return item.card.card_id == kOther && item.card.card_type == "ai";
+    }));
+    // The prompt can be found, and the model's tags aren't the person's.
+    CHECK(f.found("flat"));
+    CHECK(holder::card::TagRepo(f.db).list_tags_for_card("proj-1", kOther).empty());
+  };
+  live();
+  CHECK_FALSE(f.store.get(kTagged)->card_type);
+
+  f.store.update_content(kOther, "Try a warmer room. #baking", "Flat loaves", 2);
+  live();
+  f.store.move(kOther, true, kTagged, std::nullopt, 3);
+  live();
+  // The text's own tag can be added, as it doesn't count until then.
+  CHECK(f.store.add_tag("proj-1", kOther, "baking", 4) == holder::card::TagResult::Changed);
+  CHECK(holder::card::TagRepo(f.db).list_tags_for_card("proj-1", kOther) == Tags{"baking"});
+  CHECK(f.store.remove_tag("proj-1", kOther, "baking", 5) == holder::card::TagResult::Changed);
+  live();
+  f.store.trash(kOther, 6);
+  check();
+  f.store.restore(kOther, 7);
+  live();
+
+  const auto saved = f.store.get(kOther);
+  const auto revision = f.store.get_text(*saved)->revision;
+  const auto kept = f.store.keep_both("proj-1", kOther, revision, std::nullopt, "Mine", 8);
+  REQUIRE(kept.copy_id);
+  live();
+  const auto copy = f.store.get(*kept.copy_id);
+  REQUIRE(copy);
+  CHECK(copy->card_type == "ai");
+  CHECK(f.store.get_text(*copy)->prompted->model == "gpt");
+
+  holder::store::Rebuilder(f.db, &f.fts)
+      .rebuild_project(*holder::project::ProjectRepo(f.db).get("proj-1"));
+  live();
+  f.db.exec("DELETE FROM cards_fts;");
+  holder::index::Reindexer(f.db).run();
+  live();
+}

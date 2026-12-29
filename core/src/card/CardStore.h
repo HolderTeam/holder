@@ -32,6 +32,8 @@ struct CardText {
   std::vector<std::string> tags;
   std::string title; // Empty when the file gives none.
   std::string revision; // The Git blob ID of the file's exact bytes.
+  std::optional<std::string> card_type;
+  std::optional<holder::contract::CardPrompt> prompted;
 };
 
 // New text for a card, saved by CardStore::save_text.
@@ -146,7 +148,8 @@ class CardStore {
       const std::vector<holder::model::CardLink>& links = {},
       const std::vector<holder::model::Milestone>& milestones = {},
       const std::vector<std::string>& tags = {},
-      const std::vector<holder::core::OtherCardField>& other_fields = {}
+      const std::vector<holder::core::OtherCardField>& other_fields = {},
+      const std::optional<holder::contract::CardPrompt>& prompted = std::nullopt
   );
 
   // Writes the items into project_id's already-existing repository as one Git commit with

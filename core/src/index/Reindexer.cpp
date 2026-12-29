@@ -1,5 +1,6 @@
 #include "index/Reindexer.h"
 
+#include "card/CardFrontMatter.h"
 #include "card/CardStore.h"
 #include "git/RepoLocks.h"
 #include "platform/Tx.h"
@@ -120,7 +121,8 @@ void insert_row(
   sqlite3_bind_text(stmt.get(), 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt.get(), 2, card.project_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt.get(), 3, card.title.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt.get(), 4, text.content.c_str(), -1, SQLITE_TRANSIENT);
+  const auto body = holder::core::searchable_text(text.prompted, text.content);
+  sqlite3_bind_text(stmt.get(), 4, body.c_str(), -1, SQLITE_TRANSIENT);
   const auto tags = tags_text(text.tags);
   sqlite3_bind_text(stmt.get(), 5, tags.c_str(), -1, SQLITE_TRANSIENT);
   if (sqlite3_step(stmt.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "insert cards_fts failed");

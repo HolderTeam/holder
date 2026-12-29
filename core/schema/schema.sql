@@ -1,4 +1,4 @@
--- schema.sql (schema version 22)
+-- schema.sql (schema version 23)
 -- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS cards (
   created_at     INTEGER NOT NULL,
   updated_at     INTEGER NOT NULL,
   deleted_at     INTEGER NULL,
+  card_type      TEXT NULL,              -- as in the card's file; NULL for a plain card
 
   FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
   FOREIGN KEY(parent_card_id) REFERENCES cards(card_id) ON DELETE SET NULL
@@ -623,7 +624,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 22 if empty
+-- Initialize schema version to 23 if empty
 INSERT INTO schema_version(version)
-SELECT 22
+SELECT 23
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

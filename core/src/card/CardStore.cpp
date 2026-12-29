@@ -147,7 +147,9 @@ std::optional<CardText> read_card_text_under(
       std::move(parsed.body),
       std::move(parsed.tags),
       parsed.has_front_matter ? std::move(parsed.card.title) : std::string(),
-      holder::git::GitRepo::blob_id(raw)
+      holder::git::GitRepo::blob_id(raw),
+      std::move(parsed.card.card_type),
+      std::move(parsed.prompted)
   };
 }
 
@@ -206,7 +208,8 @@ void CardStore::create(
     const std::vector<holder::model::CardLink>& links,
     const std::vector<holder::model::Milestone>& milestones,
     const std::vector<std::string>& tags,
-    const std::vector<holder::core::OtherCardField>& other_fields
+    const std::vector<holder::core::OtherCardField>& other_fields,
+    const std::optional<holder::contract::CardPrompt>& prompted
 ) {
   const auto project = require_project(card.project_id);
   auto operation = git_->lock_operation(project.root_path);
@@ -244,7 +247,7 @@ void CardStore::create(
     const auto placements = append_card_placement(card_repo_, card);
     if (!placements.empty()) {
       std::vector<CardChange> changes{
-          {std::nullopt, {card, links, milestones, tags, content, other_fields}}
+          {std::nullopt, {card, links, milestones, tags, content, other_fields, prompted}}
       };
       for (const auto& placed : placements) {
         auto change = placement_change(project, placed);
@@ -258,7 +261,7 @@ void CardStore::create(
 
   git_->write_file(
       card.rel_path,
-      render_card_bytes(project, {card, links, milestones, tags, content, other_fields})
+      render_card_bytes(project, {card, links, milestones, tags, content, other_fields, prompted})
   );
 
   git_->stage_path(card.rel_path);
@@ -268,12 +271,18 @@ void CardStore::create(
     holder::platform::Tx tx(db_);
     card_repo_.create(card);
     if (fts_) {
-      fts_->upsert_card(card.card_id, card.project_id, card.title, content, tags);
+      fts_->upsert_card(
+          card.card_id,
+          card.project_id,
+          card.title,
+          holder::core::searchable_text(prompted, content),
+          tags
+      );
     }
     tag_repo_.set_tags_for_card(
         card.project_id,
         card.card_id,
-        holder::core::card_tags(tags, content),
+        holder::core::card_tags(card.card_type, tags, content),
         card.created_at
     );
     if (!links.empty()) link_repo_.upsert_links(card.project_id, card.card_id, links);
@@ -436,7 +445,7 @@ std::map<std::string, std::string> CardStore::create_batch(
     tag_repo_.set_tags_for_card(
         project_id,
         card.card_id,
-        holder::core::card_tags(item.tags, item.content),
+        holder::core::card_tags(card.card_type, item.tags, item.content),
         card.updated_at
     );
     if (!links.empty()) {
@@ -808,7 +817,13 @@ void CardStore::move(
   assert_project_staged_blobs_safe(project, {card.rel_path});
   card_repo_.move(card_id, next_parent, next_sort, updated_at);
   if (fts_) {
-    fts_->upsert_card(card.card_id, card.project_id, card.title, parsed.body, parsed.tags);
+    fts_->upsert_card(
+        card.card_id,
+        card.project_id,
+        card.title,
+        holder::core::searchable_text(parsed.prompted, parsed.body),
+        parsed.tags
+    );
   }
   git_->commit("Move card " + card.title);
 }
@@ -1226,7 +1241,13 @@ void CardStore::apply_card_changes(
     if (change.placement_only) {
       card_repo_.move(card.card_id, card.parent_card_id, card.sort_key, card.updated_at);
       if (fts_ && change.current->parent_card_id != card.parent_card_id)
-        fts_->upsert_card(card.card_id, card.project_id, card.title, record.body, record.tags);
+        fts_->upsert_card(
+            card.card_id,
+            card.project_id,
+            card.title,
+            holder::core::searchable_text(record.prompted, record.body),
+            record.tags
+        );
       continue;
     }
     if (change.current) {
@@ -1242,11 +1263,17 @@ void CardStore::apply_card_changes(
       milestone_repo_.delete_for_card(card.project_id, card.card_id);
     } else {
       if (fts_)
-        fts_->upsert_card(card.card_id, card.project_id, card.title, record.body, record.tags);
+        fts_->upsert_card(
+            card.card_id,
+            card.project_id,
+            card.title,
+            holder::core::searchable_text(record.prompted, record.body),
+            record.tags
+        );
       tag_repo_.set_tags_for_card(
           card.project_id,
           card.card_id,
-          holder::core::card_tags(record.tags, record.body),
+          holder::core::card_tags(card.card_type, record.tags, record.body),
           change.current ? card.updated_at : card.created_at
       );
       milestone_repo_.replace_for_card(card.project_id, card.card_id, record.milestones);
@@ -1679,7 +1706,7 @@ TagResult CardStore::change_tag(
       holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(path)), *card);
 
   const auto normalized = holder::core::normalize_tag(tag);
-  const auto written = holder::core::extract_tags(target.body);
+  const auto written = holder::core::card_tags(card->card_type, {}, target.body);
   const bool in_text = std::ranges::find(written, normalized) != written.end();
   const auto listed = std::ranges::find(target.tags, normalized);
   if (add) {

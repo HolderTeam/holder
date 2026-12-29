@@ -4,6 +4,7 @@
 #include "model/CardLink.h"
 #include "model/Milestone.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,8 @@ struct ParsedCardFile {
   // Kept whenever the card is written again. A field is left out if its lines don't make sense
   // alone, as when it refers to an anchor in another field.
   std::vector<OtherCardField> other_fields;
+  // An AI card's prompt and how its run went, kept as one field, "prompted".
+  std::optional<holder::contract::CardPrompt> prompted;
   bool has_front_matter = false;
   // The file opens with front matter that can't be read, so the body holds it. Not set for a
   // Markdown divider: "---" and then a blank line, with no line giving the card's ID before the
@@ -57,9 +60,15 @@ std::string render_card_front_matter(
     const std::vector<holder::model::CardLink>& links,
     const std::vector<holder::model::Milestone>& milestones,
     const std::vector<std::string>& tags,
-    const std::vector<OtherCardField>& other_fields = {}
+    const std::vector<OtherCardField>& other_fields = {},
+    const std::optional<holder::contract::CardPrompt>& prompted = std::nullopt
 );
 // The whole file: use this to write a card that was read from its file, so nothing in it is lost.
 std::string render_card_file(const ParsedCardFile& file);
+// What search looks through: the card's text, with its prompt above it.
+std::string searchable_text(
+    const std::optional<holder::contract::CardPrompt>& prompted,
+    const std::string& body
+);
 
 } // namespace holder::core

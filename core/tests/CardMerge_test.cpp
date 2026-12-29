@@ -312,3 +312,35 @@ TEST_CASE("merge_lines merges as git merges a file", "[sync][merge]") {
                     .has_value());
   }
 }
+
+TEST_CASE("merge_card_versions keeps a card's type and prompt whole", "[sync][merge]") {
+  auto base = base_card();
+  base.card.card_type = "ai";
+  base.prompted = {"Why?", "openai", "gpt", std::nullopt, std::nullopt};
+  auto local = base;
+  auto remote = base;
+  SECTION("the reply arrives on one side while the other renames the card") {
+    remote.prompted->outcome = "answered";
+    remote.body = "Because.";
+    local.card.title = "Renamed";
+    const auto merged = merge_card_versions(base, local, remote);
+    REQUIRE(merged);
+    CHECK(merged->card.card_type == "ai");
+    CHECK(merged->card.title == "Renamed");
+    CHECK(merged->prompted->outcome == "answered");
+  }
+  SECTION("both sides change the prompt") {
+    local.prompted->prompt = "Why not?";
+    remote.prompted->outcome = "failed";
+    CHECK_FALSE(merge_card_versions(base, local, remote));
+  }
+  SECTION("one side loses the prompt") {
+    local.prompted.reset();
+    remote.prompted->outcome = "failed";
+    CHECK_FALSE(merge_card_versions(base, local, remote));
+  }
+  SECTION("one side changes the type") {
+    local.card.card_type.reset();
+    CHECK_FALSE(merge_card_versions(base, local, remote));
+  }
+}

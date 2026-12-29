@@ -110,6 +110,9 @@ holder::model::Card read_card(sqlite3_stmt* stmt) {
     c.deleted_at = sqlite3_column_int64(stmt, 8);
   }
 
+  if (sqlite3_column_type(stmt, 9) != SQLITE_NULL)
+    c.card_type = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 9));
+
   return c;
 } // LCOV_EXCL_LINE
 
@@ -147,8 +150,8 @@ CardRepo::CardRepo(holder::platform::Db& db)
 void CardRepo::create(const holder::model::Card& card) {
   static constexpr const char* SQL =
       "INSERT INTO cards(card_id, project_id, title, rel_path, parent_card_id, "
-      "sort_key, created_at, updated_at, deleted_at, title_key) "
-      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
+      "sort_key, created_at, updated_at, deleted_at, title_key, card_type) "
+      "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);";
 
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -166,6 +169,7 @@ void CardRepo::create(const holder::model::Card& card) {
   bind_int64_optional(stmt, 9, card.deleted_at);
   const auto key = title_key(card.title);
   bind_text(stmt, 10, key);
+  bind_text_optional(stmt, 11, card.card_type);
 
   const int rc = sqlite3_step(stmt);
   sqlite3_finalize(stmt); // LCOV_EXCL_LINE
@@ -177,7 +181,7 @@ void CardRepo::create(const holder::model::Card& card) {
 std::optional<holder::model::Card> CardRepo::get(const std::string& card_id) const {
   static constexpr const char* SQL =
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-      "created_at, updated_at, deleted_at "
+      "created_at, updated_at, deleted_at, card_type "
       "FROM cards WHERE card_id = ?;";
 
   sqlite3_stmt* stmt = nullptr;
@@ -207,7 +211,7 @@ std::optional<holder::model::Card> CardRepo::find_by_id(
     holder::model::CardScope scope
 ) const {
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-                          "created_at, updated_at, deleted_at "
+                          "created_at, updated_at, deleted_at, card_type "
                           "FROM cards WHERE project_id = ? AND card_id = ?" +
                           deletion_scope_clause(scope) + ";";
 
@@ -247,7 +251,7 @@ std::vector<holder::model::Card> CardRepo::find_by_id_prefix(
   // semantics even if a non-canonical value exists in an older database.
   const std::string sql =
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-      "created_at, updated_at, deleted_at "
+      "created_at, updated_at, deleted_at, card_type "
       "FROM cards WHERE project_id = ? AND card_id >= ? AND card_id < (? || '~') "
       "AND substr(card_id, 1, length(?)) = ?" +
       deletion_scope_clause(scope) + " ORDER BY card_id ASC LIMIT ? OFFSET ?;";
@@ -289,7 +293,7 @@ std::vector<holder::model::Card> CardRepo::find_by_title_ignoring_case(
 ) const {
   if (limit <= 0) return {};
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-                          "created_at, updated_at, deleted_at "
+                          "created_at, updated_at, deleted_at, card_type "
                           "FROM cards WHERE project_id = ? AND title_key = ?" +
                           deletion_scope_clause(scope) + " ORDER BY card_id;";
   sqlite3_stmt* stmt = nullptr;
@@ -336,7 +340,7 @@ std::vector<holder::model::Card> CardRepo::find_by_exact_title(
   if (limit <= 0) return {};
 
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-                          "created_at, updated_at, deleted_at "
+                          "created_at, updated_at, deleted_at, card_type "
                           "FROM cards WHERE project_id = ? AND title = ?" +
                           deletion_scope_clause(scope) + " ORDER BY card_id LIMIT ? OFFSET ?;";
 
@@ -368,7 +372,7 @@ std::vector<holder::model::Card> CardRepo::find_by_exact_title(
 std::vector<holder::model::Card> CardRepo::list_roots(const std::string& project_id) const {
   static constexpr const char* SQL =
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-      "created_at, updated_at, deleted_at "
+      "created_at, updated_at, deleted_at, card_type "
       "FROM cards WHERE project_id = ? AND parent_card_id IS NULL "
       "ORDER BY sort_key ASC, card_id ASC;";
   sqlite3_stmt* stmt = nullptr;
@@ -399,7 +403,7 @@ std::vector<holder::model::Card> CardRepo::list_children(
 ) const {
   static constexpr const char* SQL =
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-      "created_at, updated_at, deleted_at "
+      "created_at, updated_at, deleted_at, card_type "
       "FROM cards WHERE project_id = ? AND parent_card_id = ? "
       "ORDER BY sort_key ASC, card_id ASC;";
   sqlite3_stmt* stmt = nullptr;
@@ -427,7 +431,7 @@ std::vector<holder::model::Card> CardRepo::list_children(
 std::vector<holder::model::Card> CardRepo::list_all(const std::string& project_id) const {
   static constexpr const char* SQL =
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-      "created_at, updated_at, deleted_at "
+      "created_at, updated_at, deleted_at, card_type "
       "FROM cards WHERE project_id = ? "
       "ORDER BY sort_key ASC, card_id ASC;";
   sqlite3_stmt* stmt = nullptr;
@@ -492,7 +496,7 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
   const char* id = tagged ? "t.card_id" : "c.card_id";
   std::string sql =
       "SELECT c.card_id, c.project_id, c.title, c.rel_path, c.parent_card_id, c.sort_key, "
-      "c.created_at, c.updated_at, c.deleted_at FROM ";
+      "c.created_at, c.updated_at, c.deleted_at, c.card_type FROM ";
   sql += tagged ? "card_tags t JOIN cards c ON c.card_id = t.card_id "
                   "WHERE t.project_id = ?1 AND t.tag = ?2 AND c.project_id = ?1"
                 : "cards c WHERE c.project_id = ?1";
@@ -665,7 +669,7 @@ std::optional<holder::model::Card> first_neighbour(
     const holder::model::Card& card
 ) {
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
-                          "created_at, updated_at, deleted_at FROM cards "
+                          "created_at, updated_at, deleted_at, card_type FROM cards "
                           "WHERE project_id = :project AND deleted_at IS NULL AND " +
                           where_and_order + " LIMIT 1;";
   sqlite3_stmt* stmt = nullptr;
@@ -733,7 +737,7 @@ std::vector<holder::model::Card> CardRepo::list_created_between(
   return cards_between(
       db_.handle(),
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, "
-      "updated_at, deleted_at FROM cards WHERE project_id = ?1 AND created_at BETWEEN ?2 AND ?3 "
+      "updated_at, deleted_at, card_type FROM cards WHERE project_id = ?1 AND created_at BETWEEN ?2 AND ?3 "
       "AND deleted_at IS NULL ORDER BY created_at, card_id;",
       project_id,
       first,
@@ -749,7 +753,7 @@ std::vector<holder::model::Card> CardRepo::list_updated_between(
   return cards_between(
       db_.handle(),
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, "
-      "updated_at, deleted_at FROM cards WHERE project_id = ?1 AND updated_at BETWEEN ?2 AND ?3 "
+      "updated_at, deleted_at, card_type FROM cards WHERE project_id = ?1 AND updated_at BETWEEN ?2 AND ?3 "
       "AND updated_at != created_at AND deleted_at IS NULL ORDER BY updated_at, card_id;",
       project_id,
       first,
@@ -907,7 +911,7 @@ void CardRepo::restore(const std::string& card_id, long long updated_at) {
 void CardRepo::restore_snapshot(const holder::model::Card& card) {
   static constexpr const char* SQL =
       "UPDATE cards SET title = ?, parent_card_id = ?, sort_key = ?, updated_at = ?, "
-      "deleted_at = ?, rel_path = ?, title_key = ? WHERE card_id = ?;";
+      "deleted_at = ?, rel_path = ?, title_key = ?, card_type = ? WHERE card_id = ?;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db_.handle(), "prepare restore card snapshot failed");
@@ -920,7 +924,8 @@ void CardRepo::restore_snapshot(const holder::model::Card& card) {
   bind_int64_optional(stmt, 5, card.deleted_at);
   bind_text(stmt, 6, card.rel_path);
   bind_text(stmt, 7, title_key(card.title));
-  bind_text(stmt, 8, card.card_id);
+  bind_text_optional(stmt, 8, card.card_type);
+  bind_text(stmt, 9, card.card_id);
 
   const int rc = sqlite3_step(stmt);
   if (rc != SQLITE_DONE) {

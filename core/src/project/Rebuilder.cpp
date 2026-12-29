@@ -144,6 +144,7 @@ struct CardRecord {
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
   std::vector<std::string> tags;
+  std::optional<holder::contract::CardPrompt> prompted;
 };
 
 bool is_sha256(const std::string& value) {
@@ -440,6 +441,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     record.card = std::move(card);
     record.body = parsed.body;
     record.tags = parsed.tags;
+    record.prompted = parsed.prompted;
     holder::core::assign_to_card(parsed, record.card);
     record.links = parsed.links;
     record.milestones = parsed.milestones;
@@ -488,11 +490,11 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
               record.card.card_id,
               record.card.project_id,
               record.card.title,
-              record.body,
+              holder::core::searchable_text(record.prompted, record.body),
               record.tags
           );
         }
-        const auto tags = holder::core::card_tags(record.tags, record.body);
+        const auto tags = holder::core::card_tags(record.card.card_type, record.tags, record.body);
         tag_repo.set_tags_for_card(
             record.card.project_id,
             record.card.card_id,

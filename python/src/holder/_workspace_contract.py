@@ -41,6 +41,7 @@ class CardMetadata(TypedDict):
     created_at: int
     updated_at: int
     deleted_at: int | None
+    card_type: str | None
 
 
 class CardBreadcrumb(TypedDict):
@@ -75,6 +76,7 @@ class Card(CardMetadata):
     tags: list[str]
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
+    prompted: CardPrompt | None
 
 
 class NewCard(TypedDict):

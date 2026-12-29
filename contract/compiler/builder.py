@@ -50,6 +50,7 @@ from .ir import (
     ProjectAuthorityView,
     RecordView,
     ResourceOperationView,
+    ResourceTypeView,
     ScalarType,
     StreamType,
     TypeRef,
@@ -87,12 +88,14 @@ class _Draft:
     http: list[HttpBindingView] = field(default_factory=list)
     http_errors: list[HttpErrorView] = field(default_factory=list)
     constants: list[ConstantView] = field(default_factory=list)
+    resource_types: list[ResourceTypeView] = field(default_factory=list)
 
     def finish(self) -> ContractView:
         return ContractView(ir_version=IR_VERSION, aliases=self.aliases, enums=self.enums,
                             records=self.records, errors=self.errors, interfaces=self.interfaces,
                             operations=self.operations, http=self.http, http_errors=self.http_errors,
-                            **({"constants": self.constants} if self.constants else {}))
+                            **({"constants": self.constants} if self.constants else {}),
+                            **({"resource_types": self.resource_types} if self.resource_types else {}))
 
 
 @dataclass(frozen=True)
@@ -335,6 +338,10 @@ class _Builder:
             if operation.route:
                 self.bind(function, routes[function], operation.created_when, operation.public,
                           operation.core, operation)
+        for declared in contract.resource_types:
+            self.draft.resource_types.append(ResourceTypeView(
+                resource=declared.resource, name=declared.name, doc=declared.doc, traits=declared.traits,
+                without=dict(declared.without)))
         self.where = (self.app_source, 1)
         for error, entry in contract.errors.items():
             self.bind_error(error, entry)

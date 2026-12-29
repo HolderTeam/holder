@@ -1188,6 +1188,19 @@ struct TagOccurrence {
   long long byte_end{}; ///< Exclusive byte offset after the tag's name.
 };
 
+/// What an AI card was asked, what answered, and how that ended. The answer is the card's content.
+struct CardPrompt {
+  std::string prompt; ///< What was asked.
+  std::optional<std::string> provider; ///< The service that answered, or null when it isn't known.
+  std::optional<std::string> model; ///< The model that answered, or null when it isn't known.
+  std::optional<std::string>
+      outcome; ///< How the run ended: answered; length, filtered or other when the service stopped
+               ///< before the reply was finished; declined when the reply is the model's
+               ///< explanation for not answering; or failed. Null while it runs, or if Holder
+               ///< stopped before it ended.
+  std::optional<std::string> failure; ///< Why a failed run failed, in Holder's words.
+};
+
 /// Everything about a card except its content.
 struct CardMetadata {
   std::string card_id; ///< The card's ID.
@@ -1200,6 +1213,11 @@ struct CardMetadata {
   long long updated_at{}; ///< When the card was last changed.
   std::optional<long long>
       deleted_at; ///< When the card was moved to the trash; null when it is not in the trash.
+  std::optional<std::string>
+      card_type; ///< What kind of card this is: null for a plain card, ai for a prompt and its
+                 ///< reply, and thread for the parent of a conversation's cards. It is set when the
+                 ///< card is made. A newer Holder may write others: show such a card, but don't
+                 ///< offer to edit it.
 };
 
 /// A card, with its content and tags.
@@ -1208,11 +1226,15 @@ struct Card : CardMetadata {
   std::string revision; ///< Which saved state of the card this is. Send it as base_revision when
                         ///< changing the title or content.
   std::vector<std::string> tags; ///< The card's normalized tags: those Holder keeps with the card,
-                                 ///< and those written in its content.
-  std::vector<TagOccurrence> tag_occurrences; ///< Each tag written in the content, in order.
+                                 ///< and those written in its content. Tags written in an AI card's
+                                 ///< or a thread's content don't count, as nobody chose them.
+  std::vector<TagOccurrence>
+      tag_occurrences; ///< Each tag written in the content that counts as the card's, in order.
   std::vector<std::string> removable_tags; ///< The tags remove_card_tag would take off the card:
                                            ///< those not written in its content. A tag written in
                                            ///< the content stays until the content is edited.
+  std::optional<CardPrompt> prompted; ///< The prompt behind the card's content; null for a card
+                                      ///< with none, such as a plain one.
 };
 
 /// Whether this step names the project or a card.

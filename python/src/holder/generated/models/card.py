@@ -7,6 +7,7 @@ from attrs import define as _attrs_define
 from typing_extensions import Self
 
 if TYPE_CHECKING:
+    from ..models.card_prompt import CardPrompt
     from ..models.tag_occurrence import TagOccurrence
 
 
@@ -27,14 +28,21 @@ class Card:
         created_at (int): When the card was created.
         updated_at (int): When the card was last changed.
         deleted_at (int | None): When the card was moved to the trash; null when it is not in the trash.
+        card_type (None | str): What kind of card this is: null for a plain card, ai for a prompt and its reply, and
+            thread for the parent
+            of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,
+            but don't offer to edit it.
         content (str): The card's body.
         revision (str):
         tags (list[str]): The card's normalized tags: those Holder keeps with the card, and those written in its
-            content.
-        tag_occurrences (list[TagOccurrence]): Each tag written in the content, in order.
+            content. Tags written
+            in an AI card's or a thread's content don't count, as nobody chose them.
+        tag_occurrences (list[TagOccurrence]): Each tag written in the content that counts as the card's, in order.
         removable_tags (list[str]): The tags remove_card_tag would take off the card: those not written in its content.
             A tag written in the
             content stays until the content is edited.
+        prompted (CardPrompt | None): The prompt behind the card's content; null for a card with none, such as a plain
+            one.
     """
 
     card_id: str
@@ -46,13 +54,17 @@ class Card:
     created_at: int
     updated_at: int
     deleted_at: int | None
+    card_type: None | str
     content: str
     revision: str
     tags: list[str]
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
+    prompted: CardPrompt | None
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.card_prompt import CardPrompt
+
         card_id = self.card_id
 
         project_id = self.project_id
@@ -73,6 +85,9 @@ class Card:
         deleted_at: int | None
         deleted_at = self.deleted_at
 
+        card_type: None | str
+        card_type = self.card_type
+
         content = self.content
 
         revision = self.revision
@@ -85,6 +100,12 @@ class Card:
             tag_occurrences.append(tag_occurrences_item)
 
         removable_tags = self.removable_tags
+
+        prompted: dict[str, Any] | None
+        if isinstance(self.prompted, CardPrompt):
+            prompted = self.prompted.to_dict()
+        else:
+            prompted = self.prompted
 
         field_dict: dict[str, Any] = {}
 
@@ -99,11 +120,13 @@ class Card:
                 "created_at": created_at,
                 "updated_at": updated_at,
                 "deleted_at": deleted_at,
+                "card_type": card_type,
                 "content": content,
                 "revision": revision,
                 "tags": tags,
                 "tag_occurrences": tag_occurrences,
                 "removable_tags": removable_tags,
+                "prompted": prompted,
             }
         )
 
@@ -111,6 +134,7 @@ class Card:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.card_prompt import CardPrompt
         from ..models.tag_occurrence import TagOccurrence
 
         d = dict(src_dict)
@@ -142,6 +166,13 @@ class Card:
 
         deleted_at = _parse_deleted_at(d.pop("deleted_at"))
 
+        def _parse_card_type(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        card_type = _parse_card_type(d.pop("card_type"))
+
         content = d.pop("content")
 
         revision = d.pop("revision")
@@ -157,6 +188,21 @@ class Card:
 
         removable_tags = cast(list[str], d.pop("removable_tags"))
 
+        def _parse_prompted(data: object) -> CardPrompt | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                prompted_type_0 = CardPrompt.from_dict(data)
+
+                return prompted_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(CardPrompt | None, data)
+
+        prompted = _parse_prompted(d.pop("prompted"))
+
         card = cls(
             card_id=card_id,
             project_id=project_id,
@@ -167,11 +213,13 @@ class Card:
             created_at=created_at,
             updated_at=updated_at,
             deleted_at=deleted_at,
+            card_type=card_type,
             content=content,
             revision=revision,
             tags=tags,
             tag_occurrences=tag_occurrences,
             removable_tags=removable_tags,
+            prompted=prompted,
         )
 
         return card

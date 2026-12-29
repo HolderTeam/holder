@@ -25,6 +25,8 @@ holder::core::ParsedCardFile make_conflict_copy(
   copy.tags = version.tags;
   copy.body = version.body;
   copy.other_fields = version.other_fields;
+  copy.card.card_type = version.card.card_type;
+  copy.prompted = version.prompted;
 
   copy.links = version.links;
   // A copy of a copy points at the card it was made from, not at that card's own original.
