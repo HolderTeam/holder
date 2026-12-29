@@ -3,6 +3,7 @@
 
 #include "git/GitLocks.h"
 #include "git/GitOps.h"
+#include "git/InterruptedPull.h"
 #include "identity/IdentityManifest.h"
 #include "model/GitLockedError.h"
 #include "platform/Tx.h"
@@ -431,6 +432,7 @@ void CardMutation::finish() {
 
 bool CardMutation::pending(const std::filesystem::path& root) {
   // Checked before every card write, so avoid opening the repository in the usual layout.
+  if (holder::git::pull_interrupted(root)) return true;
   std::error_code error;
   if (std::filesystem::is_directory(root / ".git", error))
     return std::filesystem::exists(root / ".git" / "holder-card-mutation", error);
@@ -439,6 +441,8 @@ bool CardMutation::pending(const std::filesystem::path& root) {
 }
 
 void CardMutation::recover_files(holder::core::Fs& fs, const std::filesystem::path& root) {
+  // First: a card change interrupted within the pull goes with it.
+  holder::git::undo_interrupted_pull(root);
   Repository repository(root, false);
   const auto path = repository.journal(root);
   if (!fs.exists(path)) return;
@@ -451,7 +455,9 @@ void CardMutation::finish_recovery(holder::core::Fs& fs, const std::filesystem::
   Repository repository(root, false);
   const auto path = repository.journal(root);
   if (fs.exists(path)) fs.remove(path);
+  if (holder::git::pull_interrupted(root)) holder::git::forget_pull(root);
 }
+
 void commit_project_mutation(
     holder::core::Fs& fs,
     holder::git::GitOps& git,

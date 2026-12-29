@@ -6,6 +6,7 @@
 #include "git/GitErrors.h"
 #include "git/GitLocks.h"
 #include "git/GitSocketStream.h"
+#include "git/InterruptedPull.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 
 #include <git2.h>
@@ -373,6 +374,16 @@ static void checkout_commit_oid(git_repository* repo, const git_oid& oid) {
   if (rc != 0) throw git_err("git_checkout_tree failed", rc);
 }
 
+// After note_pull. A checkout that a local file blocks has changed nothing.
+static void checkout_for_pull(git_repository* repo, const fs::path& repo_dir, const git_oid& oid) {
+  try {
+    checkout_commit_oid(repo, oid);
+  } catch (const PullBlockedByLocalChanges&) {
+    forget_pull(repo_dir);
+    throw;
+  }
+}
+
 enum class ChangeType { AddedOrModified, Deleted };
 struct ChangedPath {
   std::string path;
@@ -546,6 +557,7 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
 }
 
 void GitRepo::open_for_writing(const fs::path& repo_dir) {
+  undo_interrupted_pull(repo_dir);
   open_or_init(repo_dir);
   require_unlocked();
 }
@@ -1189,7 +1201,8 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
   // deleted. Checked out after the move, they were left stale, and a card trashed on another
   // device left its live file beside the trashed one. A checkout that fails leaves HEAD alone.
   try {
-    checkout_commit_oid(repo, remote_oid);
+    note_pull(repo, local_oid, remote_oid, true);
+    checkout_for_pull(repo, repo_dir_, remote_oid);
   } catch (...) {
     git_reference_free(head_resolved);
     throw;
@@ -1204,6 +1217,7 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
   rc = git_repository_set_head(repo, updated_name);
   git_reference_free(updated);
   if (rc != 0) throw git_err("git_repository_set_head failed", rc);
+  forget_pull(repo_dir_);
 
   spdlog::info("Pulled {} (fast-forward)", name);
 }
@@ -1303,7 +1317,8 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
   // strategy) for conflicted paths too -- the pre-merge local content at those paths is not
   // lost, just no longer live here; the caller reads it via read_blob_at(local_oid_hex, path)
   // to preserve it separately (e.g. as a duplicate card) if it wants to.
-  checkout_commit_oid(repo, remote_oid);
+  note_pull(repo, local_oid, remote_oid, false);
+  checkout_for_pull(repo, repo_dir_, remote_oid);
 
   for (const auto& c : local_only) {
     if (c.type == ChangeType::Deleted) {

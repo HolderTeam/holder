@@ -206,6 +206,7 @@ add_executable(holder_core_tests
   CardMerge_test.cpp
   ProjectFileMerge_test.cpp
   RecordMerge_test.cpp
+  InterruptedPull_test.cpp
   PullConflictResolution_test.cpp
   PushResult_test.cpp
   RealFs_test.cpp

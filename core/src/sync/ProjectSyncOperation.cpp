@@ -1,6 +1,7 @@
 #include "sync/ProjectSyncOperation.h"
 
 #include "ai/AiMessageFile.h"
+#include "card/CardMutation.h"
 #include "card/CardStore.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
@@ -10,6 +11,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
+#include "project/Rebuilder.h"
 #include "sync/PullConflictResolution.h"
 
 #include <spdlog/spdlog.h>
@@ -194,6 +196,14 @@ ProjectSyncResult run_project_sync(
     return result;
   }
 
+  // An earlier pull that was interrupted is undone before this one, or a push, builds on it.
+  const auto open_project = [&] {
+    if (holder::card::CardMutation::pending(project.root_path))
+      holder::store::Rebuilder(db, fts).rebuild_project(project);
+    git.open_or_init(project.root_path);
+    git.set_remote("origin", *project.git_remote_url);
+  };
+
   bool allow_push_after_pull_failure = request.push_after_failed_pull;
   if (request.pull) {
     const auto record_pull_failure = [&](const std::exception& ex) {
@@ -212,8 +222,7 @@ ProjectSyncResult run_project_sync(
     };
     try {
       const auto destination = locked([&] {
-        git.open_or_init(project.root_path);
-        git.set_remote("origin", *project.git_remote_url);
+        open_project();
         return bound_destination(git, *project.git_remote_url);
       });
       {
@@ -285,8 +294,7 @@ ProjectSyncResult run_project_sync(
     result.push.attempted = true;
     try {
       const auto destination = locked([&] {
-        git.open_or_init(project.root_path);
-        git.set_remote("origin", *project.git_remote_url);
+        open_project();
         if (project.privacy_mode == "encrypted_git") {
           holder::ai::encrypt_plain_ai_messages(git, project);
           holder::privacy::assert_encryption_push_safe(project.root_path);

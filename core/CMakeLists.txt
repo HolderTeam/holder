@@ -225,6 +225,7 @@ set(HOLDER_CORE_SOURCES
   src/git/CommitAuthor.cpp
   src/git/GitHubAccount.cpp
   src/git/GitLocks.cpp
+  src/git/InterruptedPull.cpp
   src/git/GitOps.cpp
   src/git/GitErrors.cpp
   src/git/GitRepo.cpp

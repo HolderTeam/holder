@@ -10,6 +10,7 @@
 #include "ai/AiMessageRepo.h"
 #include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
+#include "card/CardPaths.h"
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
@@ -639,6 +640,9 @@ TEST_CASE("Cards are settled before other files", "[sync][project-files]") {
   repo.open_or_init(here.root);
   const auto last = repo.history_all(1, std::nullopt, 1).commits.at(0);
   CHECK(last.message.starts_with("Merge project files changed on two devices"));
+  // The copy is still in Git after it.
+  const auto copy = holder::core::card_rel_path(result.pull.changes.conflict_copy_ids.at(0));
+  CHECK(here.git.read_blob_at(repo.head_oid().value(), copy).has_value());
 }
 
 TEST_CASE("AI messages an older Holder saved unencrypted still sync", "[ai][privacy]") {
