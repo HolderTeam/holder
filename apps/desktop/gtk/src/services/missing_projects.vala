@@ -39,9 +39,12 @@ public class UseMyHomeText : Object {
         "and save the file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
         "device's Home, and anything you've written in the Home here moves into it.";
     public const string DONE = "Your Home is here. Your other projects are on their way.";
-    public const string NOT_MERGED =
-        "Holder couldn't merge this device's own Home into that one, so nothing was changed. It can't do that yet for a " +
-        "Home that already syncs.";
+    // Core says why, and names the file when one is in the way.
+    public static string not_merged(string reason) {
+        var why = reason.has_prefix("conflict: ") ? reason.substring("conflict: ".length) : reason;
+        return "Holder couldn't merge this device's own Home into that one, so nothing was changed.\n\nThe reason: %s."
+            .printf(why);
+    }
 
     public const string DOESNT_SYNC =
         "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +

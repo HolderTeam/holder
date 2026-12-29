@@ -16,19 +16,23 @@
 #include "home/MergeHome.h"
 #include "home/ProjectList.h"
 #include "model/Resource.h"
+#include "platform/DatabaseRebuild.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
+#include <holder/holder_api.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -702,15 +706,112 @@ TEST_CASE("Merging Homes finishes after it was stopped", "[contract][projects][h
     card.title = "Mine too";
     contract::create_card(phone.context, own.project_id, card);
   });
-  phone.use([&] {
-    contract::ensure_home_project(phone.context);
-  });
+  const fs::path root = phone.stored(home)->root_path;
+  const auto start = [&] {
+    phone.use([&] {
+      contract::ensure_home_project(phone.context);
+    });
+  };
+  SECTION("At the next start") {}
+  SECTION("Though the next start can't") {
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    start();
+    CHECK(phone.is_home(own.project_id));
+    CHECK(fs::exists(root / ".git/holder-taking-in-home"));
+    CHECK_FALSE(holder::project::is_deleted_here(own.root_path));
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  start();
   CHECK(phone.is_home(home));
   CHECK_FALSE(phone.stored(own.project_id));
+  phone.sync(home);
   const auto titles = phone.titles(home);
   CHECK(std::ranges::count(titles, "Mine") == 1);
   CHECK(std::ranges::count(titles, "Mine too") == 1);
-  CHECK_FALSE(fs::exists(fs::path(phone.stored(home)->root_path) / ".git/holder-taking-in-home"));
+  CHECK_FALSE(fs::exists(root / ".git/holder-taking-in-home"));
+}
+
+TEST_CASE(
+    "A phone that loses its database after a merge still opens",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const fs::path old = phone.stored(phone.first_home)->root_path;
+  phone.open(world.laptop.file_of(home));
+  // A phone keeps no list of where its projects are.
+  phone.context.registry_path.clear();
+  phone.use_as_home(home);
+  REQUIRE(fs::exists(old));
+  const auto titles = phone.titles(home);
+  std::ifstream in(SCHEMA_SQL_PATH);
+  const std::string schema{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  phone.use([&] {
+    // This looks for its database elsewhere, so it finds only the projects' folders.
+    const auto ready = holder::capi::rebuild_readiness_path(phone.root);
+    fs::create_directories(ready.parent_path());
+    holder::platform::mark_database_rebuild_ready(ready);
+    holder_context* opened = nullptr;
+    holder_error* error = nullptr;
+    const int result =
+        holder_context_open(phone.root.string().c_str(), schema.c_str(), &opened, &error);
+    INFO((error ? holder_error_message(error) : ""));
+    REQUIRE(result == HOLDER_OK);
+    std::vector<std::string> found;
+    for (const auto& card : holder::card::CardRepo(opened->db).list_all(home))
+      found.push_back(card.title);
+    std::ranges::sort(found);
+    CHECK(found == titles);
+    CHECK_FALSE(holder::project::ProjectRepo(opened->db).get(phone.first_home));
+    holder_context_destroy(opened);
+  });
+}
+
+TEST_CASE("What Holder's AI saved doesn't stop a merge", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const fs::path own = phone.stored(phone.first_home)->root_path;
+  for (const auto* path :
+       {"ai_nudge_dismissals/11/11/1111.json", "ai_thread_state/22/22/22.json"}) {
+    fs::create_directories((own / path).parent_path());
+    std::ofstream(own / path) << "anything";
+  }
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK(std::ranges::count(phone.titles(home), "Mine") == 1);
+  const fs::path root = phone.stored(home)->root_path;
+  CHECK_FALSE(fs::exists(root / "ai_nudge_dismissals"));
+  CHECK_FALSE(fs::exists(root / "ai_thread_state"));
+}
+
+TEST_CASE(
+    "Cards under the welcome card stay under it when Homes merge",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const auto parent = phone.welcome().card_id;
+  const auto child = phone.use([&] {
+    contract::NewCard card;
+    card.title = "Below";
+    card.parent_card_id = parent;
+    return contract::create_card(phone.context, phone.first_home, card);
+  });
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  const auto moved = holder::card::CardRepo(phone.db).get(child.card_id);
+  REQUIRE(moved);
+  CHECK(moved->project_id == home);
+  CHECK(moved->parent_card_id == parent);
+  CHECK(holder::card::CardRepo(phone.db).get(parent));
 }
 
 TEST_CASE(

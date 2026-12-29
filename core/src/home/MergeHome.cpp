@@ -50,6 +50,12 @@ bool belongs_to_the_project(const std::string& path) {
          below(path, std::string(kHomeDir) + "/" + kKeyRecords + "/");
 }
 
+// What the daemon works out for itself, and does again when it's needed. No other device relies on
+// it either (sync/ProjectFileMerge.cpp).
+bool is_working_note(const std::string& path) {
+  return below(path, "ai_thread_state/") || below(path, "ai_nudge_dismissals/");
+}
+
 bool can_be_moved(const std::string& path) {
   for (const auto* folder :
        {"cards/",
@@ -91,7 +97,7 @@ Files files_of(const Project& home) {
       continue;
     }
     if (!entry->is_symlink() &&
-        (entry->is_directory() || belongs_to_the_project(path) ||
+        (entry->is_directory() || belongs_to_the_project(path) || is_working_note(path) ||
          holder::privacy::left_by_the_system(entry->path().filename().string())))
       continue;
     if (entry->is_symlink() || !can_be_moved(path))

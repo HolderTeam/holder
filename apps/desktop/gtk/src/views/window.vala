@@ -2783,7 +2783,7 @@ public class MainWindow : Adw.ApplicationWindow {
         } catch (ApiError.CONFLICT e) {
             // Left as it was found: a second Home among the projects would only confuse.
             if (was_new) yield take_off_again(project);
-            show_error("Your Home wasn't imported", UseMyHomeText.NOT_MERGED);
+            show_error("Your Home wasn't imported", UseMyHomeText.not_merged(e.message));
         } catch (Error e) {
             show_error("Couldn't switch to your Home", e.message);
         }

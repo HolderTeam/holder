@@ -116,13 +116,15 @@ bool unused(holder::platform::Db& db, const Project& home) {
          });
 }
 
-// The welcome cards nobody has changed or linked to.
+// The welcome cards nobody has changed, linked to or put anything under.
 std::vector<std::string> untouched_welcomes(holder::platform::Db& db, const Project& home) {
   std::vector<std::string> out;
   for (const auto& card : holder::card::CardRepo(db).list_all(home.project_id))
     if (is_untouched_welcome(home, card) && !has_rows(db, "milestones", card.card_id, "card_id") &&
         !has_rows(db, "card_tags", card.card_id, "card_id") &&
-        !has_rows(db, "card_links", card.card_id, "to_card_id"))
+        !has_rows(db, "card_links", card.card_id, "to_card_id") &&
+        !has_rows(db, "cards", card.card_id, "parent_card_id") &&
+        !has_rows(db, "ai_threads", card.card_id, "card_id"))
       out.push_back((card.deleted_at ? "trash/" : "") + card.rel_path);
   return out;
 }
@@ -213,6 +215,9 @@ void use_home(
       make_home(git, *chosen);
       carry_over_project_list(db, git, *own, *chosen, now);
       if (before_removal) before_removal(*own);
+      // Its folder may stay, with the same cards. A phone that loses its database looks for
+      // projects by their folders, and would read them twice.
+      holder::project::mark_deleted_here(own->root_path);
       holder::platform::Tx transaction(db);
       forget_search(db, own->project_id);
       repo.remove(own->project_id);
@@ -223,6 +228,10 @@ void use_home(
       // Two Homes would leave the next start to choose.
       std::error_code ignored;
       if (!already) fs::remove(fs::path(chosen->root_path) / kThisDevicesHomePath, ignored);
+      holder::project::clear_deleted_here(own->root_path);
+      // An earlier attempt left copies that can't be told from the Home's own cards, and it doesn't
+      // sync while they are in both. So the note stays, and the next start tries again.
+      if (started) throw;
       try {
         remove_copies(git, *chosen, added);
         fs::remove(note, ignored);

@@ -26,8 +26,9 @@ class HomeDoesNotSyncException : Exception()
 /** Why an imported Home couldn't become this phone's. */
 fun homeNotUsedText(error: Throwable): String = when (error) {
     is ConflictException ->
-        "Holder couldn't merge this phone's own Home into that one, so nothing was changed. It can't do that yet for a " +
-            "Home that already syncs."
+        // Core says why, and names the file when one is in the way.
+        "Holder couldn't merge this phone's own Home into that one, so nothing was changed.\n\nThe reason: " +
+            "${error.message.orEmpty().removePrefix("conflict: ")}."
     is HomeDoesNotSyncException ->
         "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +
             "syncing for Home, then make a new recovery file and choose that one here."
