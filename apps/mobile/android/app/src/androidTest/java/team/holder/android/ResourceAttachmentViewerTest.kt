@@ -9,7 +9,10 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.util.Log
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
@@ -19,7 +22,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -35,6 +40,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isNotSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -506,16 +512,11 @@ class ResourceAttachmentViewerTest {
         awaitText("Page 2 of 2")
         composeRule.onNodeWithContentDescription("Full screen").performClick()
         exit.assertIsDisplayed()
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-        awaitText("Page 2 of 2")
+        pressSystemBack("leave full screen") { composeRule.onNodeWithText("Page 2 of 2").isDisplayed() }
         composeRule.onNodeWithText("Close").assertIsDisplayed()
         exit.assertDoesNotExist()
 
-        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-        composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) {
-            composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
-        }
+        pressSystemBack("close the viewer") { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
     }
 
     @Test
@@ -1016,6 +1017,31 @@ class ResourceAttachmentViewerTest {
         val label = if (view == "fr") java.util.Locale.forLanguageTag(view).displayName else view
         awaitText(label)
         composeRule.onNodeWithText(label).performClick()
+    }
+
+    /** Android gives Back to the window with the focus, so it's lost if the viewer hasn't got it yet (#1111). */
+    private fun pressSystemBack(purpose: String, done: () -> Boolean) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        awaitOrDescribe("The viewer never got the focus, to $purpose") {
+            val viewer = composeRule.onNode(isDialog()).fetchSemanticsNode().root as ViewRootForTest
+            composeRule.runOnUiThread { viewer.view.hasWindowFocus() }
+        }
+        assertTrue(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
+        awaitOrDescribe("Back didn't $purpose", done)
+    }
+
+    private fun awaitOrDescribe(problem: String, done: () -> Boolean) {
+        try {
+            composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { done() }
+        } catch (timeout: ComposeTimeoutException) {
+            val fullScreen = composeRule.onAllNodesWithContentDescription("Exit full screen").fetchSemanticsNodes().isNotEmpty()
+            val windows = if (Build.VERSION.SDK_INT < 29) "unknown" else composeRule.runOnUiThread {
+                WindowInspector.getGlobalWindowViews().joinToString {
+                    "${(it.layoutParams as? WindowManager.LayoutParams)?.title} (focus: ${it.hasWindowFocus()})"
+                }
+            }
+            throw AssertionError("$problem. Full screen: $fullScreen. Holder's windows: $windows.", timeout)
+        }
     }
 
     private fun awaitPdfPage(number: Int) {
