@@ -243,6 +243,38 @@ TEST_CASE("Database health distinguishes corruption from operational failures", 
   REQUIRE(inaccessible.health == holder::platform::DatabaseHealth::IoError);
 }
 
+TEST_CASE("A database is healthy without its -wal and -shm files", "[db][rebuild]") {
+  // Restoring only holder.db from a backup leaves it like this, and so does another SQLite tool.
+  const auto path = make_temp_dir() / "holder.db";
+  {
+    holder::platform::Db db;
+    db.open(path);
+    db.exec("CREATE TABLE notes(body TEXT);");
+    db.exec("INSERT INTO notes VALUES('kept');");
+    db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+  }
+  for (const auto* suffix : {"-wal", "-shm"})
+    std::filesystem::remove(path.string() + suffix);
+
+  SECTION("intact") {
+    const auto result = holder::platform::inspect_database_health(path);
+    INFO(result.detail);
+    CHECK(result.health == holder::platform::DatabaseHealth::Healthy);
+    holder::platform::Db db;
+    db.open(path, holder::platform::DbOpen::ExistingOnly);
+    CHECK_NOTHROW(db.exec("SELECT body FROM notes;"));
+  }
+  SECTION("damaged") {
+    std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+    file.seekp(100); // Where the first page's own header starts.
+    file << std::string(64, 'x');
+    file.close();
+    const auto result = holder::platform::inspect_database_health(path);
+    INFO(result.detail);
+    CHECK(result.health == holder::platform::DatabaseHealth::Corrupt);
+  }
+}
+
 TEST_CASE(
     "Database rebuild readiness markers are durable and reject malformed state",
     "[db][rebuild]"

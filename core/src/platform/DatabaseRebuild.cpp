@@ -296,7 +296,15 @@ std::string DatabaseRebuildReport::to_json() const {
 DatabaseHealthResult inspect_database_health(const std::filesystem::path& path) {
   if (!std::filesystem::exists(path)) return {DatabaseHealth::Missing, "database file is absent"};
   sqlite3* db = nullptr;
-  const int open_rc = sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
+  int open_rc = sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
+  // Apple's SQLite can't read a WAL database through a read-only handle if its -wal and -shm files
+  // are missing, as when only holder.db was restored from a backup. A writable handle makes them.
+  if (open_rc == SQLITE_OK &&
+      sqlite3_exec(db, "PRAGMA schema_version;", nullptr, nullptr, nullptr) == SQLITE_CANTOPEN) {
+    sqlite3_close(db);
+    db = nullptr;
+    open_rc = sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READWRITE, nullptr);
+  }
   if (open_rc != SQLITE_OK) {
     const int code = db ? sqlite3_extended_errcode(db) : open_rc;
     const std::string message = db ? sqlite3_errmsg(db) : "sqlite open failed";
