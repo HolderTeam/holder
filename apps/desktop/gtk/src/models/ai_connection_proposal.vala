@@ -37,7 +37,7 @@ internal class AiConnectionSuggestion : Object {
             case "duplicate": return "Skipped · repeated suggestion";
             case "invalid": return "Skipped · invalid addition";
             case "missing": return "Skipped · card unavailable";
-            case "changed": return "Kept a later change";
+            case "changed": return "Skipped · source changed";
             case "target_changed": return "Skipped · destination changed";
             case "locked": return "Project busy · retry";
             case "uncertain": return "Could not confirm · check the card";
