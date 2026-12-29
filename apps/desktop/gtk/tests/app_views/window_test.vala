@@ -3652,6 +3652,29 @@ private void test_recovery_keys_need_a_project_and_a_daemon() {
 [CCode (cname = "g_object_run_dispose")]
 private extern void window_run_dispose(Object object);
 
+private void test_a_card_clicked_while_its_project_opens_stays_open() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    foreach (var opened_before in new string?[] {null, "c1"}) {
+        f.window.request_card_selection(opened_before);
+        av_settle();
+        f.api.hold_list_threads = true;
+        f.api.release_list_threads = null;
+        f.window.handle_refresh_action();
+        assert(wait_for_condition(() => f.api.release_list_threads != null));
+        f.open_card("c2");
+        f.api.hold_list_threads = false;
+        var release = (owned) f.api.release_list_threads;
+        release();
+        av_settle();
+        assert(f.controller().selected_card_id() == "c2");
+        assert(f.controller().get_current_card() != null && f.controller().get_current_card().card_id == "c2");
+        assert(!f.editor_text().contains("## Overview"));
+    }
+    f.destroy();
+}
+
 private void test_disposing_the_window_stops_intelligence_runs() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -3944,6 +3967,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
     av_add_test("/app_views/window/missing_projects",
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
+    av_add_test("/app_views/window/card_clicked_while_opening",
+                test_a_card_clicked_while_its_project_opens_stays_open);
     av_add_test("/app_views/window/dispose", test_disposing_the_window_stops_intelligence_runs);
 }
 
