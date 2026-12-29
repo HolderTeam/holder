@@ -5490,6 +5490,7 @@ languages_settings_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-languages-settings-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
