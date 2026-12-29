@@ -8,9 +8,9 @@
 #include "home/AddDevice.h"
 
 #include <nlohmann/json.hpp>
+#include <sodium.h>
 
-#include <algorithm>
-#include <cctype>
+#include <array>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -121,6 +121,10 @@ TEST_CASE("A code lasts ten minutes, or until it is closed", "[home][add-device]
     long long when = kNow;
     SECTION("too late") { when = kEnd; }
     SECTION("the clock was put back") { when = kNow - 1; }
+    SECTION("the clock was put back, but not to before the code was made") {
+      CHECK_FALSE(asked.laptop.ended(kEnd - 1));
+      when = kEnd - 2;
+    }
     SECTION("closed") { asked.laptop.end(); }
     CHECK(asked.laptop.confirm(asked.number, kOpensHome, message, when) == Typed::Ended);
     // For good.
@@ -239,6 +243,59 @@ TEST_CASE("Any change to a message is noticed", "[home][add-device]") {
     return !asked.phone.receive_home(changed);
   });
   CHECK(asked.phone.receive_home(home) == kOpensHome);
+  // Its keys are gone, so nothing more is read, whoever sent it.
+  CHECK_FALSE(asked.phone.receive_home(home));
+  CHECK_FALSE(asked.phone.receive_number(asked.answer));
+}
+
+TEST_CASE("Nobody can send another Home once a device has joined", "[home][add-device]") {
+  Asked asked;
+  std::string message;
+  REQUIRE(asked.laptop.confirm(asked.number, kOpensHome, message, kNow) == Typed::Right);
+  REQUIRE(asked.phone.receive_home(message) == kOpensHome);
+  // Locked with a key made from erased bytes, using only what the server saw.
+  const std::string before = asked.phone.request("") + asked.answer;
+  std::array<unsigned char, 32> erased{};
+  std::array<unsigned char, 32> key{};
+  std::array<unsigned char, 32> context{};
+  crypto_kdf_derive_from_key(key.data(), key.size(), 3, "HldrAddD", erased.data());
+  crypto_generichash(
+      context.data(),
+      context.size(),
+      reinterpret_cast<const unsigned char*>(before.data()),
+      before.size(),
+      nullptr,
+      0
+  );
+  std::array<unsigned char, 8192> text{};
+  text[0] = 'x';
+  text[1] = 0x80;
+  std::string forged(24 + text.size() + 16, '\0');
+  auto* const start = reinterpret_cast<unsigned char*>(forged.data());
+  crypto_aead_xchacha20poly1305_ietf_encrypt(
+      start + 24,
+      nullptr,
+      text.data(),
+      text.size(),
+      context.data(),
+      context.size(),
+      nullptr,
+      start,
+      key.data()
+  );
+  REQUIRE(forged.size() == message.size());
+  CHECK_FALSE(asked.phone.receive_home(forged));
+}
+
+TEST_CASE("Erased secrets can't be used", "[home][add-device]") {
+  holder::home::SecretBytes secret;
+  CHECK_THROWS_AS(std::as_const(secret).data(), std::logic_error);
+  secret.fill()[0] = 1;
+  auto moved = std::move(secret);
+  CHECK(std::as_const(moved).data()[0] == 1);
+  CHECK_THROWS_AS(std::as_const(secret).data(), std::logic_error);
+  moved.erase();
+  CHECK_THROWS_AS(std::as_const(moved).data(), std::logic_error);
 }
 
 TEST_CASE("Home isn't opened before the number was shown", "[home][add-device]") {
@@ -307,12 +364,56 @@ TEST_CASE("What a code may say", "[home][add-device]") {
   CHECK(DeviceJoining(web.code()).home().address == "https://example.com/home.git");
 
   for (const std::string address :
-       {"", "/home/alice/home", "file:///home/alice", "../home", "https://a b/c", "ssh://a\n/b"}) {
+       {"",
+        "/home/alice/home",
+        "file:///home/alice",
+        "../home",
+        "https://a b/c",
+        "ssh://a\n/b",
+        "https:///",
+        "https://github.com%2eevil.example/home.git",
+        "https://g\xD1\x96thub.com/home.git", // With a Cyrillic letter.
+        "https://evil.example/\xE2\x80\xAEtig.emoh", // Turned round.
+        "https://-x/home.git",
+        "https://[::1/home.git",
+        "https://example.com:x/home.git",
+        "ssh://-oProxyCommand=x/home.git",
+        "-oProxyCommand=x:home.git",
+        "ssh://-l@example.com/home.git",
+        "ssh://alice:secret@example.com/home.git",
+        "ssh://github.com@x@evil.example/home.git"}) {
     CAPTURE(address);
     CHECK_THROWS_AS(DeviceInvitation({address, {}}, kNow), std::invalid_argument);
     auto changed = nlohmann::json::parse(code);
     changed["home"] = address;
     CHECK_THROWS_AS(DeviceJoining(changed.dump()), std::invalid_argument);
+  }
+  // The laptop leaves out what comes before the @, so nobody honest sends these.
+  for (const std::string address :
+       {"https://github.com@evil.example/home.git",
+        "https://evil.example#@github.com/home.git",
+        "https://evil.example?@github.com/home.git",
+        "https://evil.example\\@github.com/home.git"}) {
+    CAPTURE(address);
+    auto disguised = nlohmann::json::parse(code);
+    disguised["home"] = address;
+    CHECK_THROWS_AS(DeviceJoining(disguised.dump()), std::invalid_argument);
+  }
+  const std::vector<std::pair<std::string, std::string>> servers{
+      {"https://github.com/alice/home.git", "github.com"},
+      {"https://git.example.com:8443/~alice/home.git", "git.example.com:8443"},
+      {"http://192.168.1.5:3000/alice/home", "192.168.1.5:3000"},
+      {"git@github.com:alice/home.git", "github.com"},
+      {"ssh://git@git.example.com:2222/alice/home.git", "git.example.com:2222"},
+      {"ssh://github.com@evil.example/home.git", "evil.example"},
+      {"ssh://git@[fe80::1%eth0]:2222/home.git", "[fe80::1%eth0]:2222"},
+      {"https://[::1]/home.git", "[::1]"},
+      {"ssh://my_nas.local/home.git", "my_nas.local"},
+  };
+  for (const auto& [address, server] : servers) {
+    CAPTURE(address);
+    const DeviceInvitation laptop({address, {}}, kNow);
+    CHECK(DeviceJoining(laptop.code()).server() == server);
   }
   for (const std::string text : {"", "null", "[]", "{}", "https://example.com", "{\"id\":1}"})
     CHECK_THROWS_AS(DeviceJoining(text), std::invalid_argument);

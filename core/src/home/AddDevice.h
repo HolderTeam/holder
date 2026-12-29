@@ -36,12 +36,14 @@ class SecretBytes {
   SecretBytes(const SecretBytes&) = delete;
   SecretBytes& operator=(const SecretBytes&) = delete;
   void erase();
-  unsigned char* data() { return bytes_.data(); }
-  const unsigned char* data() const { return bytes_.data(); }
+  unsigned char* fill();
+  // Throws std::logic_error when there's nothing in it: erased bytes are a key anybody could use.
+  const unsigned char* data() const;
   static constexpr std::size_t size() { return 32; }
 
  private:
   std::array<unsigned char, 32> bytes_{};
+  bool filled_ = false;
 };
 
 // What the code tells a new device, besides its secrets.
@@ -56,6 +58,8 @@ class DeviceInvitation {
  public:
   // Throws std::invalid_argument for an address another device can't use.
   DeviceInvitation(HomeToJoin home, long long now);
+  DeviceInvitation(const DeviceInvitation&) = delete;
+  DeviceInvitation& operator=(const DeviceInvitation&) = delete;
 
   // For a QR code. Empty once the code has ended. Whoever has it can ask to join.
   const std::string& code() const { return code_; }
@@ -79,7 +83,8 @@ class DeviceInvitation {
     Ended,
   };
   // [opens_home] is sent only for the right number. Note the device in Home first: stopping between
-  // the two must never leave one that can open Home and isn't listed.
+  // the two must never leave one that can open Home and isn't listed. It gives [message] only once,
+  // so keep it until it has been sent.
   Typed confirm(
       const std::string& typed,
       const std::string& opens_home,
@@ -95,6 +100,7 @@ class DeviceInvitation {
   std::string code_;
   std::string id_;
   long long made_at_;
+  long long latest_;
   bool ended_ = false;
   SecretBytes private_key_;
   std::array<unsigned char, 32> public_key_{};
@@ -113,21 +119,28 @@ class DeviceJoining {
  public:
   // Throws std::invalid_argument for what isn't one of these codes.
   explicit DeviceJoining(const std::string& code);
+  DeviceJoining(const DeviceJoining&) = delete;
+  DeviceJoining& operator=(const DeviceJoining&) = delete;
 
   // Where it would join. The person must agree to this before request(): the code may be somebody
   // else's, and what is on this device would move into their Home.
   const HomeToJoin& home() const { return home_; }
+  // The server in that address, with any port. Show this by itself: the rest of an address can be
+  // made to look like another server's.
+  const std::string& server() const { return server_; }
   const std::string& id() const { return id_; }
 
   // The same every time, whatever the name.
   const std::string& request(const std::string& device_name);
   // Six digits to show, or nothing for a message that isn't the answer to this device's request.
   std::optional<std::string> receive_number(const std::string& message);
-  // What the other side gave confirm(), or nothing for any other message, or before the number.
+  // What the other side gave confirm(), once. Nothing for any other message, before the number, or
+  // after that.
   std::optional<std::string> receive_home(const std::string& message);
 
  private:
   HomeToJoin home_;
+  std::string server_;
   std::string id_;
   std::string request_;
   std::string answer_;
@@ -135,6 +148,7 @@ class DeviceJoining {
   std::array<unsigned char, 32> their_public_key_{};
   std::string code_hash_;
   SecretBytes shared_;
+  bool finished_ = false;
 };
 
 } // namespace holder::home

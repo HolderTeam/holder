@@ -93,14 +93,56 @@ std::string hash(std::string_view text) {
   return out;
 }
 
-// Only what reaches a server: a code mustn't make a device open one of its own folders.
-bool is_server_address(const std::string& address) {
-  if (address.size() > 1024 || std::ranges::any_of(address, [](unsigned char c) {
-        return c <= ' ' || c == 0x7F;
+bool only(std::string_view text, std::string_view also) {
+  return std::ranges::all_of(text, [&](char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+           also.find(c) != std::string_view::npos;
+  });
+}
+
+// The server an address reaches, with any port. Nothing for one of the device's own folders, or for
+// an address that programs or people could take for another server's: a code can come from anybody.
+std::optional<std::string> server_of(const std::string& address) {
+  if (address.size() > 1024 || !std::ranges::all_of(address, [](unsigned char c) {
+        return c > ' ' && c < 0x7F;
       }))
-    return false;
-  return address.starts_with("https://") || address.starts_with("http://") ||
-         holder::git::ssh_server(address);
+    return std::nullopt;
+  const bool web = address.starts_with("https://") || address.starts_with("http://");
+  if (!web && !holder::git::ssh_server(address)) return std::nullopt;
+  std::string_view server = address;
+  if (const auto scheme = server.find("://"); scheme != std::string_view::npos) {
+    server.remove_prefix(scheme + 3);
+    server = server.substr(0, server.find('/'));
+  } else {
+    server = server.substr(0, server.find(':'));
+  }
+  if (const auto at = server.find('@'); at != std::string_view::npos) {
+    const auto user = server.substr(0, at);
+    if (web || user.empty() || user.starts_with('-') || !only(user, "._-")) return std::nullopt;
+    server.remove_prefix(at + 1);
+  }
+  auto host = server;
+  std::string_view port;
+  if (server.starts_with('[')) {
+    const auto end = server.find(']');
+    if (end == std::string_view::npos) return std::nullopt;
+    host = server.substr(1, end - 1);
+    port = server.substr(end + 1);
+    if (!only(host, web ? ":." : ":.%")) return std::nullopt;
+  } else {
+    if (const auto colon = server.find(':'); colon != std::string_view::npos) {
+      host = server.substr(0, colon);
+      port = server.substr(colon);
+    }
+    if (!only(host, "._-")) return std::nullopt;
+  }
+  if (host.empty() || host.starts_with('-')) return std::nullopt;
+  if (!port.empty() && (port.size() < 2 || port.size() > 6 || port[0] != ':' ||
+                        !std::ranges::all_of(port.substr(1), [](char c) {
+                          return c >= '0' && c <= '9';
+                        })))
+    return std::nullopt;
+  return std::string(server);
 }
 
 bool is_fingerprint(const std::string& text) {
@@ -110,10 +152,12 @@ bool is_fingerprint(const std::string& text) {
          });
 }
 
-void require_usable(const HomeToJoin& home) {
-  if (!is_server_address(home.address) || home.server_fingerprints.size() > 8 ||
+std::string require_server(const HomeToJoin& home) {
+  auto server = server_of(home.address);
+  if (!server || home.server_fingerprints.size() > 8 ||
       !std::ranges::all_of(home.server_fingerprints, is_fingerprint))
     throw std::invalid_argument("not a Home another device can reach");
+  return *server;
 }
 
 // A name to show on one line. The device chose it, so anything that could hide or reorder the text
@@ -167,7 +211,7 @@ SecretBytes combine(
   crypto_generichash_update(&state, from_new_device.data(), SecretBytes::size());
   crypto_generichash_update(&state, new_device.data(), new_device.size());
   crypto_generichash_update(&state, bytes(code_hash), code_hash.size());
-  crypto_generichash_final(&state, shared.data(), SecretBytes::size());
+  crypto_generichash_final(&state, shared.fill(), SecretBytes::size());
   sodium_memzero(&state, sizeof state);
   return shared;
 }
@@ -175,7 +219,7 @@ SecretBytes combine(
 SecretBytes key_for(Message message, const SecretBytes& shared) {
   SecretBytes key;
   crypto_kdf_derive_from_key(
-      key.data(),
+      key.fill(),
       SecretBytes::size(),
       static_cast<std::uint64_t>(message),
       kKeyContext,
@@ -252,27 +296,43 @@ std::optional<std::string> unlock(
 } // namespace
 
 SecretBytes::SecretBytes(SecretBytes&& other) noexcept
-    : bytes_(other.bytes_) {
+    : bytes_(other.bytes_),
+      filled_(other.filled_) {
   other.erase();
 }
 
 SecretBytes& SecretBytes::operator=(SecretBytes&& other) noexcept {
   if (this != &other) {
     bytes_ = other.bytes_;
+    filled_ = other.filled_;
     other.erase();
   }
   return *this;
 }
 
-void SecretBytes::erase() { sodium_memzero(bytes_.data(), bytes_.size()); }
+void SecretBytes::erase() {
+  sodium_memzero(bytes_.data(), bytes_.size());
+  filled_ = false;
+}
+
+unsigned char* SecretBytes::fill() {
+  filled_ = true;
+  return bytes_.data();
+}
+
+const unsigned char* SecretBytes::data() const {
+  if (!filled_) throw std::logic_error("a secret was used after it was erased");
+  return bytes_.data();
+}
 
 DeviceInvitation::DeviceInvitation(HomeToJoin home, long long now)
-    : made_at_(now) {
+    : made_at_(now),
+      latest_(now) {
   require_sodium();
   home.address = holder::git::remote_for_sharing(home.address).value_or("");
-  require_usable(home);
-  crypto_kx_keypair(public_key_.data(), private_key_.data());
-  randombytes_buf(secret_.data(), SecretBytes::size());
+  require_server(home);
+  crypto_kx_keypair(public_key_.data(), private_key_.fill());
+  randombytes_buf(secret_.fill(), SecretBytes::size());
   std::array<unsigned char, kIdBytes> id{};
   randombytes_buf(id.data(), id.size());
   id_ = encoded(id.data(), id.size());
@@ -306,8 +366,8 @@ DeviceInvitation::Request DeviceInvitation::receive_request(
   SecretBytes to_them;
   // Refuses a key that would give the same result whatever ours is.
   if (crypto_kx_server_session_keys(
-          from_them.data(),
-          to_them.data(),
+          from_them.fill(),
+          to_them.fill(),
           public_key_.data(),
           private_key_.data(),
           theirs.data()
@@ -375,7 +435,8 @@ void DeviceInvitation::end() {
 
 bool DeviceInvitation::ended(long long now) {
   // A clock that was put back would make the code last longer.
-  if (!ended_ && (now < made_at_ || now - made_at_ >= kCodeLastsSeconds)) end();
+  if (!ended_ && (now < latest_ || now - made_at_ >= kCodeLastsSeconds)) end();
+  latest_ = now;
   return ended_;
 }
 
@@ -390,14 +451,14 @@ DeviceJoining::DeviceJoining(const std::string& code) {
     decode(parsed.at("id"), id.data(), id.size());
     id_ = encoded(id.data(), id.size());
     decode(parsed.at("key"), their_public_key_.data(), their_public_key_.size());
-    decode(parsed.at("secret"), secret_.data(), SecretBytes::size());
+    decode(parsed.at("secret"), secret_.fill(), SecretBytes::size());
     erase(parsed.at("secret").get_ref<std::string&>());
     home_.address = parsed.at("home").get<std::string>();
     home_.server_fingerprints = parsed.value("server", std::vector<std::string>{});
   } catch (const json::exception&) {
     throw std::invalid_argument("not a whole code");
   }
-  require_usable(home_);
+  server_ = require_server(home_);
   code_hash_ = hash(code);
 }
 
@@ -405,12 +466,12 @@ const std::string& DeviceJoining::request(const std::string& device_name) {
   if (!request_.empty()) return request_;
   PublicKey ours{};
   SecretBytes private_key;
-  crypto_kx_keypair(ours.data(), private_key.data());
+  crypto_kx_keypair(ours.data(), private_key.fill());
   SecretBytes from_them;
   SecretBytes to_them;
   if (crypto_kx_client_session_keys(
-          from_them.data(),
-          to_them.data(),
+          from_them.fill(),
+          to_them.fill(),
           ours.data(),
           private_key.data(),
           their_public_key_.data()
@@ -430,16 +491,20 @@ const std::string& DeviceJoining::request(const std::string& device_name) {
 }
 
 std::optional<std::string> DeviceJoining::receive_number(const std::string& message) {
-  if (request_.empty() || (!answer_.empty() && message != answer_)) return std::nullopt;
+  if (finished_ || request_.empty() || (!answer_.empty() && message != answer_))
+    return std::nullopt;
   auto number = unlock(Message::Number, shared_, message, kNumberText, request_);
   if (number) answer_ = message;
   return number;
 }
 
 std::optional<std::string> DeviceJoining::receive_home(const std::string& message) {
-  if (answer_.empty()) return std::nullopt;
+  if (finished_ || answer_.empty()) return std::nullopt;
   auto opens_home = unlock(Message::Home, shared_, message, kHomeText, request_ + answer_);
-  if (opens_home) shared_.erase();
+  if (opens_home) {
+    finished_ = true;
+    shared_.erase();
+  }
   return opens_home;
 }
 
