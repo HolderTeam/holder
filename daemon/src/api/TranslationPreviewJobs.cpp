@@ -67,11 +67,15 @@ AutomaticPdfTranslationNeeds model_needs(
 TranslationPreviewJobs::TranslationPreviewJobs(
     holder::translation::TranslateSegments engine,
     std::unique_ptr<TranslationPackService> packs,
-    bool manual_model
+    bool manual_model,
+    bool (*gpu_available)(),
+    holder::translation::TranslateSegments reviewed_engine
 )
     : engine_(std::move(engine)),
+      reviewed_engine_(std::move(reviewed_engine)),
       packs_(std::move(packs)),
-      manual_model_(manual_model) {
+      manual_model_(manual_model),
+      gpu_available_(gpu_available) {
   if (!engine_) throw std::invalid_argument("A translation engine is required");
 }
 
@@ -94,6 +98,7 @@ void TranslationPreviewJobs::stop() {
   const std::lock_guard lock(mutex_);
   jobs_.clear();
   engine_ = {};
+  reviewed_engine_ = {};
 }
 
 void TranslationPreviewJobs::require_ready(const TranslationPreviewRequest& request) const {
@@ -168,6 +173,19 @@ void TranslationPreviewJobs::primary_language_changed() {
     notify = primary_language_changed_;
   }
   if (notify) notify();
+}
+
+TranslationGpuSettings get_translation_gpu_settings(TranslationPreviewJobs* jobs) {
+  return {holder::core::translation_gpu_enabled(), jobs && jobs->gpu_available()};
+}
+
+TranslationGpuSettings set_translation_gpu_enabled(
+    holder::platform::Db& db,
+    TranslationPreviewJobs* jobs,
+    TranslationGpuPreference request
+) {
+  holder::core::set_translation_gpu_enabled(db, request.enabled);
+  return get_translation_gpu_settings(jobs);
 }
 
 PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs* jobs) {
@@ -295,8 +313,14 @@ void TranslationPreviewJobs::run(const std::string& id) {
   TranslationPreviewJob outcome{id, "failed", std::nullopt, std::nullopt};
   try {
     auto* trace = source.source_language ? nullptr : &outcome.planning_trace.emplace();
-    auto preview =
-        holder::translation::prepare_translation(std::move(source), engine_, *cancelled, trace);
+    // The experimental engine is limited to the pages of a reviewed preview.
+    auto preview = holder::translation::prepare_translation(
+        std::move(source),
+        reviewed_engine_ ? reviewed_engine_ : engine_,
+        *cancelled,
+        trace,
+        &engine_
+    );
     if (cancelled->load()) return;
     if (!text_fits(preview.pages)) {
       outcome.error = "The translated text is too large for a preview";

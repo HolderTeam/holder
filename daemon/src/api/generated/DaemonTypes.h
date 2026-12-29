@@ -969,6 +969,15 @@ struct TranslationPackCatalog {
   std::vector<holder::api::TranslationPack> packs{};
 };
 
+struct TranslationGpuSettings {
+  bool enabled{};
+  bool available{};
+};
+
+struct TranslationGpuPreference {
+  bool enabled{};
+};
+
 struct PrimaryTranslationSettings {
   std::string language{};
   std::vector<std::string> supported_languages{};
@@ -1537,6 +1546,16 @@ holder::api::TranslationPackCatalog list_translation_packs(
 holder::api::TranslationPack install_translation_pack(
     holder::api::TranslationPreviewJobs* translation_jobs,
     std::string pack_id
+);
+
+holder::api::TranslationGpuSettings get_translation_gpu_settings(
+    holder::api::TranslationPreviewJobs* translation_jobs
+);
+
+holder::api::TranslationGpuSettings set_translation_gpu_enabled(
+    holder::platform::Db& db,
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    holder::api::TranslationGpuPreference request
 );
 
 holder::api::PrimaryTranslationSettings get_primary_translation_language(

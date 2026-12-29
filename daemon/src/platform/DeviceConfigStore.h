@@ -2,7 +2,9 @@
 
 #include "platform/Db.h"
 
+#include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +21,11 @@ void restore_device_config(holder::platform::Db& db, const std::filesystem::path
 std::vector<std::string> cloud_blocked_projects();
 bool cloud_ai_allowed(const std::string& project_id);
 void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_id, bool allowed);
+bool translation_gpu_enabled();
+// An attempt is valid only while the same GPU preference is active.
+std::optional<std::size_t> translation_gpu_attempt();
+void suspend_translation_gpu(std::size_t attempt);
+void set_translation_gpu_enabled(holder::platform::Db& db, bool enabled);
 std::string primary_translation_language();
 bool set_primary_translation_language(
     holder::platform::Db& db,

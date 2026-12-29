@@ -126,7 +126,7 @@ constexpr auto french_repair_message =
 // before the new engine opens its files on first use.
 struct ActiveModel {
   const PackSpec* spec = nullptr;
-  TranslateSegments engine;
+  NativeTranslateSegments engine;
 };
 
 class BundledFrenchModel final {
@@ -156,7 +156,8 @@ class BundledFrenchModel final {
       std::span<const TranslationSegment> segments,
       std::string_view source,
       std::string_view target,
-      const std::atomic<bool>& stop
+      const std::atomic<bool>& stop,
+      bool allow_gpu
   ) {
     {
       const std::lock_guard lock(mutex_);
@@ -168,7 +169,7 @@ class BundledFrenchModel final {
         reload_ = false;
       }
     }
-    return active_.engine(segments, source, target, stop);
+    return active_.engine(segments, source, target, stop, allow_gpu);
   }
 
  private:
@@ -288,7 +289,7 @@ class ManagedPack {
         worker_(worker),
         installed_(std::move(installed)) {}
 
-  TranslateSegments engine() const {
+  NativeTranslateSegments engine() const {
     return make_native_translation_engine(path_, spec_.pack.sha256, publication_);
   }
 
@@ -497,10 +498,11 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
       std::span<const TranslationSegment> segments,
       std::string_view source,
       std::string_view target,
-      const std::atomic<bool>& stop
+      const std::atomic<bool>& stop,
+      bool allow_gpu
   ) {
     if (bundled_ && source == "fr" && target == "en")
-      return bundled_->translate(segments, source, target, stop);
+      return bundled_->translate(segments, source, target, stop, allow_gpu);
     for (const auto& spec : translation_packs) {
       if (spec.pack.source_language != model_language(source) ||
           spec.pack.target_language != target)
@@ -513,7 +515,7 @@ class NativeTranslationPacks final : public holder::api::TranslationPackService 
             "Install the " + spec.pack.source_name + " to English translation model first."
         );
       if (active_.spec != &spec) active_ = {&spec, pack.engine()};
-      return active_.engine(segments, source, target, stop);
+      return active_.engine(segments, source, target, stop, allow_gpu);
     }
     throw SourceLanguageError("No translation model is installed for this language pair.");
   }
@@ -533,23 +535,39 @@ std::unique_ptr<holder::api::TranslationPreviewJobs> make_native_translation_job
     const fs::path& data
 ) {
   auto packs = std::make_unique<NativeTranslationPacks>(data / "translation-packs");
-  if (const auto* package = std::getenv("HOLDER_TRANSLATION_MODEL_DIR"); package && *package) {
+  const auto make_jobs = [&](NativeTranslateSegments translate, bool manual_model) {
+    const auto select_mode = [&](bool allow_gpu) -> TranslateSegments {
+      return [translate, allow_gpu](
+                 std::span<const TranslationSegment> segments,
+                 std::string_view source,
+                 std::string_view target,
+                 const std::atomic<bool>& stop
+             ) {
+        return translate(segments, source, target, stop, allow_gpu);
+      };
+    };
     return std::make_unique<holder::api::TranslationPreviewJobs>(
-        make_native_translation_engine(package),
+        select_mode(false),
         std::move(packs),
-        true
+        manual_model,
+        native_translation_gpu_available,
+        select_mode(true)
     );
+  };
+  if (const auto* package = std::getenv("HOLDER_TRANSLATION_MODEL_DIR"); package && *package) {
+    return make_jobs(make_native_translation_engine(package), true);
   }
   auto* registry = packs.get();
   auto engine = [registry](
                     std::span<const TranslationSegment> segments,
                     std::string_view source,
                     std::string_view target,
-                    const std::atomic<bool>& stop
+                    const std::atomic<bool>& stop,
+                    bool allow_gpu
                 ) {
-    return registry->translate(segments, source, target, stop);
+    return registry->translate(segments, source, target, stop, allow_gpu);
   };
-  return std::make_unique<holder::api::TranslationPreviewJobs>(std::move(engine), std::move(packs));
+  return make_jobs(std::move(engine), false);
 }
 
 } // namespace holder::translation

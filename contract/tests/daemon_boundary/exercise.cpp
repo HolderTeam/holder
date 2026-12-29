@@ -565,6 +565,16 @@ TranslationPack install_translation_pack(TranslationPreviewJobs*, std::string) {
   throw TranslationPreviewUnavailable("Translation pack installation is unavailable");
 }
 
+TranslationGpuSettings get_translation_gpu_settings(TranslationPreviewJobs*) {
+  return {false, true};
+}
+
+TranslationGpuSettings set_translation_gpu_enabled(
+    holder::platform::Db&, TranslationPreviewJobs*, TranslationGpuPreference preference
+) {
+  return {preference.enabled, true};
+}
+
 PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs*) {
   return {"en", {"en", "fr"}};
 }

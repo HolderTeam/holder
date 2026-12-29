@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -781,6 +781,28 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         string project_id, string extraction_id, string language
     ) throws Error {
         return yield ApiClientResourcesEndpoints.list_pdf_translations(this, project_id, extraction_id, language);
+    }
+
+    public async TranslationGpuSettings get_translation_gpu_settings() throws Error {
+        return yield read_translation_gpu_settings("GET", null);
+    }
+
+    public async TranslationGpuSettings set_translation_gpu_enabled(bool enabled) throws Error {
+        var object = new Json.Object();
+        object.set_boolean_member("enabled", enabled);
+        var body = new Json.Node(Json.NodeType.OBJECT);
+        body.set_object(object);
+        return yield read_translation_gpu_settings("PUT", Json.to_string(body, false));
+    }
+
+    private async TranslationGpuSettings read_translation_gpu_settings(string method, string? body) throws Error {
+        var root = yield request_json_unwrapped(method, "/translation/gpu", body, null);
+        unowned var enabled = root.get_member("enabled");
+        unowned var available = root.get_member("available");
+        if (enabled == null || available == null ||
+            enabled.get_value_type() != typeof(bool) || available.get_value_type() != typeof(bool))
+            throw new ApiError.PARSE("Holder received an unreadable GPU translation preference.");
+        return new TranslationGpuSettings(enabled.get_boolean(), available.get_boolean());
     }
 
     public async PrimaryTranslationSettings get_primary_translation_settings() throws Error {

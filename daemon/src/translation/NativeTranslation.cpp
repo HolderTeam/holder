@@ -1,11 +1,13 @@
 #include "translation/NativeTranslation.h"
 
+#include "platform/DeviceConfigStore.h"
 #include "translation/MosesBpe.h"
 
 #include <absl/types/span.h>
 #include <ctranslate2/translator.h>
 #include <nlohmann/json.hpp>
 #include <sentencepiece_processor.h>
+#include <spdlog/spdlog.h>
 #include <unicode/brkiter.h>
 
 #include <fstream>
@@ -38,7 +40,11 @@ bool decode_tokens(const Tokenizer& tokenizer, const Tokens& tokens, std::string
 
 class NativeModel {
  public:
-  NativeModel(const std::filesystem::path& package, const std::string& archive_sha256) {
+  NativeModel(
+      const std::filesystem::path& package,
+      const std::string& archive_sha256,
+      bool use_gpu
+  ) {
     std::ifstream manifest(package / "metadata.json");
     const auto metadata = nlohmann::json::parse(manifest);
     source_ = metadata.at("from_code").get<std::string>();
@@ -46,7 +52,7 @@ class NativeModel {
     const auto version = metadata.at("package_version").get<std::string>();
     if (source_.empty() || target_.empty() || version.empty())
       throw std::runtime_error("Incomplete Argos model metadata");
-    provenance_.processor = "ctranslate2";
+    provenance_.processor = use_gpu ? "ctranslate2-mps" : "ctranslate2";
     provenance_.processor_version = HOLDER_CTRANSLATE2_VERSION;
     provenance_.model = "argos:" + source_ + "-" + target_ + "@" + version;
     // Argos uses private codes for these variants. Retain the archive's
@@ -66,8 +72,9 @@ class NativeModel {
       bpe_.emplace(merges, source_);
     }
     ctranslate2::models::ModelLoader loader((package / "model").string());
-    loader.device = ctranslate2::Device::CPU;
-    loader.compute_type = ctranslate2::ComputeType::FLOAT32;
+    loader.device = use_gpu ? ctranslate2::Device::MPS : ctranslate2::Device::CPU;
+    loader.compute_type = use_gpu ? ctranslate2::ComputeType::FLOAT16
+                                  : ctranslate2::ComputeType::FLOAT32;
     ctranslate2::ReplicaPoolConfig pool;
     pool.num_threads_per_replica = 1;
     translator_ = std::make_unique<ctranslate2::Translator>(loader, pool);
@@ -211,7 +218,23 @@ class NativeModel {
 
 } // namespace
 
-TranslateSegments make_native_translation_engine(
+bool native_translation_gpu_available() {
+#if defined(__APPLE__) && defined(__aarch64__)
+  static const bool available = [] {
+    try {
+      return ctranslate2::get_device_count(ctranslate2::Device::MPS) > 0;
+    } catch (const std::exception& error) {
+      spdlog::warn("Unable to check Metal translation availability: {}", error.what());
+      return false;
+    }
+  }();
+  return available;
+#else
+  return false;
+#endif
+}
+
+NativeTranslateSegments make_native_translation_engine(
     std::filesystem::path package,
     std::string archive_sha256,
     std::shared_ptr<ModelPublication> publication
@@ -219,6 +242,7 @@ TranslateSegments make_native_translation_engine(
   struct Cache {
     std::optional<NativeModel> model;
     std::size_t generation = 0;
+    bool using_gpu = false;
   };
   auto cache = std::make_shared<Cache>();
   return [package = std::move(package),
@@ -228,19 +252,31 @@ TranslateSegments make_native_translation_engine(
           )](std::span<const TranslationSegment> segments,
              std::string_view source,
              std::string_view target,
-             const std::atomic<bool>& stop) {
+             const std::atomic<bool>& stop,
+             bool allow_gpu) {
     check_stop(stop);
-    {
-      std::unique_lock<std::mutex> lock;
-      if (publication) lock = std::unique_lock(publication->mutex);
-      check_stop(stop);
-      const auto generation = publication ? publication->generation : 0;
-      if (!cache->model || cache->generation != generation) {
-        cache->model.emplace(package, archive_sha256);
-        cache->generation = generation;
+    const auto attempt = allow_gpu ? holder::core::translation_gpu_attempt() : std::nullopt;
+    const auto translate = [&](bool using_gpu) {
+      {
+        std::unique_lock<std::mutex> lock;
+        if (publication) lock = std::unique_lock(publication->mutex);
+        check_stop(stop);
+        const auto generation = publication ? publication->generation : 0;
+        if (cache->generation != generation) {
+          cache->model.reset();
+          cache->generation = generation;
+        }
+        if (!cache->model || cache->using_gpu != using_gpu) {
+          cache->model.emplace(package, archive_sha256, using_gpu);
+          cache->using_gpu = using_gpu;
+        }
       }
-    }
-    return cache->model->translate(segments, source, target, stop);
+      return cache->model->translate(segments, source, target, stop);
+    };
+    if (!attempt || !native_translation_gpu_available()) return translate(false);
+    return translate_with_cpu_fallback(translate, stop, [&] {
+      holder::core::suspend_translation_gpu(*attempt);
+    });
   };
 }
 

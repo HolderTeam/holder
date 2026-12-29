@@ -52,6 +52,13 @@ using TranslateSegments = std::function<EngineResult(
     const std::atomic<bool>& stop
 )>;
 
+// Runs one batch on Metal. A retry starts that same batch on CPU from the beginning.
+EngineResult translate_with_cpu_fallback(
+    const std::function<EngineResult(bool using_gpu)>& translate,
+    const std::atomic<bool>& stop,
+    const std::function<void()>& suspend_gpu
+);
+
 std::optional<std::string> translate_document_title(
     const std::optional<std::string>& title,
     std::string_view target,
@@ -99,7 +106,8 @@ holder::contract::NewTranslation prepare_translation(
     PinnedTranslationSource source,
     const TranslateSegments& translate,
     const std::atomic<bool>& stop = std::atomic<bool>{false},
-    api::PlanningTrace* trace = nullptr
+    api::PlanningTrace* trace = nullptr,
+    const TranslateSegments* translate_title = nullptr
 );
 
 } // namespace holder::translation

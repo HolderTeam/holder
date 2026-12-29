@@ -491,6 +491,8 @@ from .tokenization import Tokenization
 from .tokenization_response import TokenizationResponse
 from .tokenize_request import TokenizeRequest
 from .translation import Translation
+from .translation_gpu_preference import TranslationGpuPreference
+from .translation_gpu_settings import TranslationGpuSettings
 from .translation_pack import TranslationPack
 from .translation_pack_catalog import TranslationPackCatalog
 from .translation_pack_catalog_response import TranslationPackCatalogResponse
@@ -979,6 +981,8 @@ __all__ = (
     "TokenizationResponse",
     "TokenizeRequest",
     "Translation",
+    "TranslationGpuPreference",
+    "TranslationGpuSettings",
     "TranslationPack",
     "TranslationPackCatalog",
     "TranslationPackCatalogResponse",

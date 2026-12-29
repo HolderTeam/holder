@@ -14,7 +14,10 @@ public class PreferencesDialog : Adw.PreferencesDialog {
     internal Adw.SwitchRow no_plaintext_recovery_row { get; private set; }
     internal Adw.SwitchRow conflict_markers_row { get; private set; }
 
+    internal Adw.SwitchRow? translation_gpu_row { get; private set; }
+
     public signal void inline_image_previews_changed(bool enabled);
+    internal signal void translation_gpu_changed(bool enabled);
 
     public PreferencesDialog(GtkSource.Buffer editor_buffer,
                              GtkSource.View editor_view,
@@ -267,6 +270,38 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         sync_group.add(conflict_markers_row);
         page.add(sync_group);
         add(page);
+    }
+
+    internal void show_translation_gpu(bool enabled) {
+        var page = new Adw.PreferencesPage();
+        page.set_name("translation");
+        page.set_title("Translation");
+        page.set_icon_name("preferences-desktop-locale-symbolic");
+        var group = new Adw.PreferencesGroup();
+        var row = new Adw.SwitchRow();
+        row.set_title("Translate with the GPU");
+        row.set_subtitle(
+            "Experimental. Reviewed PDF translations may be faster and make more mistakes. After a GPU failure, Holder uses the CPU until you turn this off and on again or restart."
+        );
+        row.set_active(enabled);
+        row.notify["active"].connect((object, pspec) => {
+            var toggle = (Adw.SwitchRow) object;
+            if (!toggle.get_sensitive()) return;
+            toggle.set_sensitive(false);
+            translation_gpu_changed(toggle.get_active());
+        });
+        translation_gpu_row = row;
+        group.add(row);
+        page.add(group);
+        add(page);
+    }
+
+    internal void finish_translation_gpu_save(bool enabled, bool failed) {
+        var row = translation_gpu_row;
+        if (row == null) return;
+        row.set_active(enabled);
+        row.set_sensitive(true);
+        if (failed) add_toast(new Adw.Toast("Could not save the GPU translation preference."));
     }
 
     private void build_font_group(Adw.PreferencesPage page) {

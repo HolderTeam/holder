@@ -1,7 +1,13 @@
+option(HOLDER_BUILD_CTRANSLATE2_MPS "Build the local CTranslate2 runtime with experimental Metal support" OFF)
+if(HOLDER_BUILD_CTRANSLATE2_MPS AND NOT APPLE)
+  message(FATAL_ERROR "HOLDER_BUILD_CTRANSLATE2_MPS requires macOS")
+endif()
 set(holder_ctranslate2_version 4.9.1)
-find_package(ctranslate2 ${holder_ctranslate2_version} EXACT CONFIG QUIET)
-if(ctranslate2_FOUND)
-  return()
+if(NOT HOLDER_BUILD_CTRANSLATE2_MPS)
+  find_package(ctranslate2 ${holder_ctranslate2_version} EXACT CONFIG QUIET)
+  if(ctranslate2_FOUND)
+    return()
+  endif()
 endif()
 
 if(WIN32)
@@ -21,6 +27,9 @@ file(SHA256 "${export_map}" export_hash)
 # Keep the runtime separate from Holder's compiler flags and bundled C++ libraries.
 # Reuse the completed install when reconfiguring with the same compiler and SDK.
 set(runtime_args)
+if(HOLDER_BUILD_CTRANSLATE2_MPS)
+  list(APPEND runtime_args "-DWITH_MPS=ON")
+endif()
 foreach(setting IN ITEMS CMAKE_CXX_COMPILER CMAKE_CXX_COMPILER_TARGET
     CMAKE_TOOLCHAIN_FILE CMAKE_SYSROOT CMAKE_OSX_ARCHITECTURES
     CMAKE_OSX_DEPLOYMENT_TARGET CMAKE_OSX_SYSROOT)
@@ -40,7 +49,7 @@ if(NOT EXISTS "${runtime_dir}/installed" OR
     NOT EXISTS "${runtime_config}/ctranslate2Config.cmake" OR
     NOT EXISTS "${HOLDER_BUILT_CTRANSLATE2_PREFIX}/lib/${CMAKE_SHARED_LIBRARY_PREFIX}ctranslate2${CMAKE_SHARED_LIBRARY_SUFFIX}")
   find_program(holder_bash bash REQUIRED)
-  message(STATUS "Building pinned CPU-only CTranslate2 ${holder_ctranslate2_version}")
+  message(STATUS "Building pinned CTranslate2 ${holder_ctranslate2_version}")
   execute_process(COMMAND "${holder_bash}" "${prepare_script}" "${runtime_dir}/source"
     COMMAND_ERROR_IS_FATAL ANY)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env "HOLDER_CMAKE_COMMAND=${CMAKE_COMMAND}"

@@ -35,6 +35,8 @@ from .translations import (
     PrimaryTranslationLanguage,
     PrimaryTranslationSettings,
     Translation,
+    TranslationGpuPreference,
+    TranslationGpuSettings,
     TranslationPack,
     TranslationPackCatalog,
     TranslationPreviewDiscard,
@@ -67,6 +69,14 @@ def register(contract: Contract) -> None:
     })
     def install_translation_pack(pack_id: Annotated[str, Path(min_length=1)]) -> TranslationPack:
         """Start installing an approved model. Repeating a request returns the current install state."""
+
+    contract.device_setting(
+        "/translation/gpu",
+        read_name="get_translation_gpu_settings", read_response=TranslationGpuSettings,
+        read_doc="Get the GPU translation preference and device availability.",
+        write_name="set_translation_gpu_enabled", write_request=TranslationGpuPreference,
+        write_doc="Choose whether reviewed PDF previews can try GPU translation, with CPU fallback.",
+    )
 
     contract.device_setting(
         "/translation/primary-language",

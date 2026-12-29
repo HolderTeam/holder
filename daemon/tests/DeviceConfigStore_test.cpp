@@ -159,3 +159,31 @@ TEST_CASE("DeviceConfigStore rolls back a partial restore", "[database][config]"
   CHECK_FALSE(saved->enabled);
   CHECK(saved->updated_at == 30);
 }
+
+TEST_CASE("A Metal failure pauses GPU jobs until the preference changes", "[database][config]") {
+  using namespace holder::core;
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  initialize_device_config(db, dir / "config.json");
+  CHECK_FALSE(translation_gpu_attempt());
+
+  set_translation_gpu_enabled(db, true);
+  const auto first_attempt = translation_gpu_attempt();
+  REQUIRE(first_attempt);
+  suspend_translation_gpu(*first_attempt);
+  CHECK(translation_gpu_enabled());
+  CHECK_FALSE(translation_gpu_attempt());
+
+  set_translation_gpu_enabled(db, true);
+  CHECK_FALSE(translation_gpu_attempt());
+
+  set_translation_gpu_enabled(db, false);
+  set_translation_gpu_enabled(db, true);
+  const auto new_attempt = translation_gpu_attempt();
+  REQUIRE(new_attempt);
+  CHECK(new_attempt != first_attempt);
+  suspend_translation_gpu(*first_attempt);
+  CHECK(translation_gpu_attempt() == new_attempt);
+
+  set_translation_gpu_enabled(db, false);
+}
