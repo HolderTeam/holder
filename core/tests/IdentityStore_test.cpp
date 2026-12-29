@@ -349,6 +349,7 @@ TEST_CASE(
   fs::create_directories(f.root / "identities");
   fs::create_directories(f.root / "claims");
   f.files.write_file(f.root / "identities/.DS_Store", "metadata");
+  f.files.write_file(f.root / "identities/._a.json", "metadata");
   f.files.write_file(f.root / "claims/notes.txt", "notes");
   CHECK_FALSE(needs_identity_index(f.db, f.project));
   CHECK(f.records.find_by_name(f.id, "Amélie Strauss").empty());

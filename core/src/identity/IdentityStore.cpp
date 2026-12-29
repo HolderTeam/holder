@@ -237,7 +237,8 @@ bool is_record_file(const fs::directory_entry& entry) {
   if (entry.is_symlink()) throw std::runtime_error("symlink in identity records");
   if (entry.is_directory()) return false;
   if (!entry.is_regular_file()) throw std::runtime_error("unexpected file in identity records");
-  return entry.path().extension() == ".json";
+  return entry.path().extension() == ".json" &&
+         !privacy::left_by_the_system(entry.path().filename().string());
 }
 
 std::string read_record(core::Fs& files, const Project& project, const std::string& path) {

@@ -464,6 +464,52 @@ TEST_CASE("AI threads and messages changed on two devices are kept", "[sync][pro
   }
 }
 
+TEST_CASE("A ._ file beside every record doesn't stop a sync", "[sync][project-files]") {
+  const bool encrypted = GENERATE(false, true);
+  INFO("encrypted=" << encrypted);
+  TwoDevices devices(encrypted);
+  auto& there = devices.there;
+  auto& here = devices.here;
+  there.put_resource("Book", "A", 2);
+  there.put_location("Shelf", 2);
+  there.put_thread("Chat", 2);
+  there.messages().append(Device::message(kMessageId, "hello"));
+  there.messages().append(Device::message(kSecondMessageId, "in Trash"));
+  there.messages().trash(kSecondMessageId, 3);
+  devices.share();
+
+  // As macOS leaves them on a USB stick.
+  std::vector<std::string> left;
+  for (const auto* folder : {"resources", "locations", "ai_threads", "ai_messages", "trash"}) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(here.root / folder)) {
+      if (!entry.is_regular_file()) continue;
+      const auto path = entry.path().parent_path() / ("._" + entry.path().filename().string());
+      left.push_back(path.lexically_relative(here.root).generic_string());
+    }
+  }
+  REQUIRE(left.size() == 5);
+  for (const auto& path : left)
+    std::ofstream(here.root / path, std::ios::binary) << std::string("\0\5\x16\7", 4);
+
+  SECTION("only the other device changed") {}
+  SECTION("both changed") { here.put_thread("Renamed chat", 4); }
+  there.put_resource("Book, second edition", "A", 4);
+  const auto result = here.pull(5);
+  INFO(result.pull.error_message.value_or(""));
+  REQUIRE(result.succeeded());
+  CHECK(here.resource()->resource.label == "Book, second edition");
+  CHECK(here.messages().get(kMessageId)->content == "hello");
+
+  CHECK(holder::ai::encrypt_plain_ai_messages(here.git, here.project()) == 0);
+  holder::git::GitRepo repo;
+  repo.open_existing(here.root);
+  for (const auto& path : left) {
+    INFO(path);
+    CHECK(std::filesystem::exists(here.root / path));
+    CHECK_FALSE(repo.read_blob_at(*repo.head_oid(), path).has_value());
+  }
+}
+
 TEST_CASE("AI messages in an encrypted project are encrypted in Git", "[ai][privacy]") {
   TwoDevices devices(true);
   auto& device = devices.there;

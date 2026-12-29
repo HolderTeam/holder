@@ -111,6 +111,7 @@ std::size_t encrypt_plain_ai_messages(
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root / folder)) {
       if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".md")
         continue;
+      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
       const auto path = entry.path().lexically_relative(root).generic_string();
       if (changes.contains(path)) continue;
       const auto file = read_file(entry.path());
