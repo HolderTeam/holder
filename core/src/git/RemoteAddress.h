@@ -25,5 +25,7 @@ std::string with_known_name(const std::string& url);
 // Other ways to write the name ssh_server gives, which known_hosts won't have. Which of them work
 // depends on the system.
 std::vector<std::string> other_spellings(const std::string& host);
+// An SSH address with its server's name written as [name], one of those.
+std::string with_server_name(const std::string& url, const std::string& name);
 
 } // namespace holder::git
