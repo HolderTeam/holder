@@ -1726,6 +1726,9 @@ not a change""";
     } catch (Error e) {
         assert_not_reached();
     }
+    var comma = new HolderLinux.AiChangePlan((!) proposal.edit);
+    assert(comma.read_reply("[\"create\",\"A\",\"Peas\",\"Keep this comma,\"],\r\n[\"tag\",\"A\",\"green\",\"Colour\"]"));
+    assert(!comma.incomplete && comma.selected_count() == 2 && comma.rows[0].content == "Keep this comma,");
     var ambiguous = new HolderLinux.AiChangePlan((!) proposal.edit);
     assert(!ambiguous.read_reply(reply + "\n[\"create\",\"A\",\"Other\",\"Text\"]"));
 }
@@ -1757,7 +1760,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
     card.revision = "first";
     var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, true));
-    assert(proposal.read_reply("TAG | autumn | Plant this season\nLINK | Bed | Where to sow"));
+    assert(proposal.read_reply("Here are some suggestions:\nTAG | autumn | Plant this season\nLINK | Bed | Where to sow"));
     var link = proposal.connections.items[1];
     link.included = false;
     foreach (var id in new string[] {"north", "south"}) {
@@ -1766,6 +1769,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
         link.choices.add(new HolderLinux.AiCardEdit(target));
     }
     var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "Some suggestions could not be read") != null);
     assert(find_label_with_prefix(review, "Seeds → Bed") != null);
     assert(find_label_with_prefix(review, "Where to sow") != null);
     assert(find_label_with_prefix(review, "Plant this season") != null);

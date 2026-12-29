@@ -102,6 +102,8 @@ internal class AiChangePlan : Object {
         foreach (var raw in reply.split("\n")) {
             var line = raw.strip();
             if (line == "" || line == "```" || line == "```json") continue;
+            // A model may separate the arrays as though they were in a list.
+            if (line.has_suffix(",")) line = line.substring(0, line.length - 1).chomp();
             AiPlanItem? row = null;
             if (rows.size + additions.size + (replacement != null ? 1 : 0) < 16) {
                 try {

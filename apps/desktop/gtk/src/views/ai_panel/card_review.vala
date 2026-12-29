@@ -177,7 +177,7 @@ internal class AiCardReview : Gtk.Box {
         heading.add_css_class("heading");
         rows.append(heading);
         rows.append(inspect(source, "Inspect source"));
-        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be shown. Review up to eight at a time."));
+        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be read. Check the conversation for missing changes."));
         foreach (var item in batch.items) {
             if (proposal.frozen && !item.selected()) continue;
             var section = new Gtk.Box(Gtk.Orientation.VERTICAL, 5);
