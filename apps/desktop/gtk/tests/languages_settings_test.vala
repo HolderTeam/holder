@@ -291,6 +291,44 @@ private void test_download_recovers_after_a_status_timeout() {
     view.set_active(false);
 }
 
+private void test_languages_load_before_their_page_is_shown() {
+    var api = new PrimaryLanguageApi();
+    var view = new HolderLinux.LanguagesSettings() { offers_gpu = true };
+    int changes = 0;
+    view.rows_changed.connect(() => changes++);
+    view.set_api_client(api);
+    settle();
+    assert(find_row(view.page, "German") == null && changes == 0);
+
+    view.load();
+    wait_for_row(view, TRANSLATED, "German");
+    wait_for_row(view, SCANNED, "German");
+    assert(wait_for_condition(() => view.gpu_row.visible && group(view, "Translation").visible));
+    settle();
+    assert(changes > 0);
+    // The same rows again don't restart a search.
+    changes = 0;
+    view.load();
+    settle();
+    assert(changes == 0);
+    view.set_api_client(null);
+    assert(changes > 0);
+}
+
+private void test_a_download_is_followed_after_the_page_closes() {
+    var api = new GermanLanguageApi() { fail_first_translation_install = false };
+    var view = open_view(api);
+    int finished = 0;
+    view.automatic_translation_settings_changed.connect(() => finished++);
+    var row = wait_for_row(view, TRANSLATED, "German");
+    button(row).clicked();
+    assert(wait_for_condition(() => row.subtitle == "Downloading… 50%"));
+    view.set_active(false);
+    assert(finished == 0);
+    assert(wait_for_condition(() => finished == 1, 4000));
+    assert(row.subtitle == "Ready");
+}
+
 private void test_disconnecting_clears_the_languages() {
     var view = open_view(new PrimaryLanguageApi());
     wait_for_row(view, TRANSLATED, "German");
@@ -322,6 +360,8 @@ public static int main(string[] args) {
     Test.add_func("/languages-settings/find", test_a_document_finds_the_language_it_needs);
     Test.add_func("/languages-settings/download-during-poll", test_download_during_progress_poll);
     Test.add_func("/languages-settings/status-timeout", test_download_recovers_after_a_status_timeout);
+    Test.add_func("/languages-settings/load-before-shown", test_languages_load_before_their_page_is_shown);
+    Test.add_func("/languages-settings/download-after-closing", test_a_download_is_followed_after_the_page_closes);
     Test.add_func("/languages-settings/disconnected", test_disconnecting_clears_the_languages);
 
     return Test.run();

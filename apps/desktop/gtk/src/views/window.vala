@@ -2652,6 +2652,8 @@ public class MainWindow : Adw.ApplicationWindow {
         });
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
+        workspace.languages.rows_changed.connect(dialog.search_again);
+        workspace.languages.load();
         return dialog;
     }
 

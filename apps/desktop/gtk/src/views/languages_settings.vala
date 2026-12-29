@@ -1,7 +1,7 @@
 namespace HolderLinux {
 
-// The languages Holder translates and reads scans in. It outlives the Preferences dialog, as the
-// document preview follows its downloads too.
+// The languages Holder translates and reads scans in. It outlives the Preferences dialog, and follows
+// a download to its end, as a document may be waiting for it.
 internal class LanguagesSettings : Object {
     private const uint MAX_POLL_SECONDS = 30;
 
@@ -31,7 +31,6 @@ internal class LanguagesSettings : Object {
     private uint poll = 0;
     private uint poll_seconds = 1;
     private bool active;
-    private bool preview_visible;
     internal signal void translations_updated(Gee.Map<string, LanguagePackState> packs);
     internal signal void automatic_translation_settings_changed();
     private Adw.PreferencesGroup translation = new Adw.PreferencesGroup() { title = "Translation", visible = false };
@@ -52,6 +51,7 @@ internal class LanguagesSettings : Object {
     private bool showing_gpu;
     private bool loading_gpu;
     private string? requested;
+    private string shown_rows = "";
 
     // Lent to the Preferences dialog while that is open.
     public Adw.PreferencesPage page { get; private set; }
@@ -60,6 +60,8 @@ internal class LanguagesSettings : Object {
     internal signal void failed(string message);
     // The person asked for a language, and this row downloads it.
     internal signal void language_found(Gtk.Widget row);
+    // There are other rows than before, so a search has to look again.
+    internal signal void rows_changed();
 
     private class PackRow : Adw.ActionRow {
         public string code { get; private set; }
@@ -102,7 +104,7 @@ internal class LanguagesSettings : Object {
         public Adw.PreferencesGroup widget { get; private set; }
         public Gee.HashMap<string, PackRow> rows = new Gee.HashMap<string, PackRow>();
         private string description;
-        private string order = "";
+        public string order { get; private set; default = ""; }
         public signal void download_requested(string code);
 
         public PackGroup(string title, string description) {
@@ -198,19 +200,12 @@ internal class LanguagesSettings : Object {
         gpu_row.visible = false;
         translation.visible = false;
         render();
-        refresh();
+        if (active || page.get_root() != null) load();
     }
 
     internal void set_active(bool active) {
         this.active = active;
-        if (active) refresh();
-        else if (!preview_visible) stop_polling();
-    }
-
-    internal void set_preview_visible(bool visible) {
-        preview_visible = visible;
-        if (visible) schedule_poll();
-        else if (!active) stop_polling();
+        refresh();
     }
 
     internal void find_language(string? code) {
@@ -219,7 +214,12 @@ internal class LanguagesSettings : Object {
     }
 
     public void refresh() {
-        if (api == null || !active) return;
+        if (active) load();
+    }
+
+    // Also for a page that isn't shown yet, so that a search finds what is in it.
+    public void load() {
+        if (api == null) return;
         if (!setting_primary && !loading_primary) load_primary.begin();
         if (offers_gpu && !loading_gpu && gpu_row.sensitive) load_gpu.begin();
         stop_polling();
@@ -330,6 +330,7 @@ internal class LanguagesSettings : Object {
         primary_row.visible = true;
         translation.visible = true;
         rebuilding_primary = false;
+        note_rows();
     }
 
     private async void load_gpu() {
@@ -342,6 +343,7 @@ internal class LanguagesSettings : Object {
                 show_gpu(settings.enabled);
                 gpu_row.visible = settings.available;
                 translation.visible = primary_row.visible || gpu_row.visible;
+                note_rows();
             }
         } catch (Error e) {
             debug("Could not load the GPU translation preference: %s", e.message);
@@ -384,7 +386,7 @@ internal class LanguagesSettings : Object {
     }
 
     private void schedule_poll() {
-        if (poll != 0 || (!active && !preview_visible) || !translations.installing()) return;
+        if (poll != 0 || !translations.installing()) return;
         poll = Timeout.add_seconds(poll_seconds, () => {
             poll = 0;
             update.begin(translations);
@@ -409,11 +411,20 @@ internal class LanguagesSettings : Object {
         foreach (var code in scans.packs.keys) names[code] = name_for(code);
         translation_packs.show_catalog(translations, names, problem_with(translations));
         scan_packs.show_catalog(scans, names, problem_with(scans));
+        note_rows();
         if (requested != null && translation_packs.rows.has_key((!) requested)) {
             var row = translation_packs.rows[(!) requested];
             requested = null;
             language_found(row);
         }
+    }
+
+    private void note_rows() {
+        var rows = "%s|%s|%s|%s".printf(primary_row.visible.to_string(), gpu_row.visible.to_string(),
+                                        translation_packs.order, scan_packs.order);
+        if (rows == shown_rows) return;
+        shown_rows = rows;
+        rows_changed();
     }
 
     private string problem_with(Catalog catalog) {

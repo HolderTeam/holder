@@ -121,10 +121,11 @@ a separate runtime install for those builds.
 
 ### Adding languages
 
-The desktop and `holderctl` use the same daemon catalogue. In **Intelligence →
-Languages → Add languages**, search for a language and check the download size
-before confirming. German includes scan recognition when the system doesn't
-already provide it. Other translation downloads work with saved text independently
+The desktop and `holderctl` use the same daemon catalogue. In **Preferences →
+Languages**, find the language under **Translation Languages**. Its download
+size is shown before you choose **Download**. Recognition of German scans is a
+separate download, under **Scanned Text**, when the system doesn't already
+provide it. Other translation downloads work with saved text independently
 of OCR language availability.
 
 Holder supports all 49 English-bound archives in the
