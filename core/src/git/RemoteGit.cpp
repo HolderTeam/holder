@@ -15,6 +15,7 @@
 #include <cctype>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <utility>
 
 namespace holder::git {
@@ -194,7 +195,7 @@ class Connection {
     // GitHub's keys are pinned instead.
     if (!server || server->first == "github.com" || other_spellings(server->first).empty())
       return false;
-    const auto kinds = known_kinds(known_servers_file(), server->first, server->second);
+    const auto kinds = kinds_asked_for(*server);
     // One known by another kind of key too can still work the usual way.
     return kinds.contains("ssh-rsa") && (has_failed || kinds.size() == 1);
   }
@@ -255,11 +256,19 @@ class Connection {
     const auto address = url == nullptr ? std::nullopt : ssh_server(url);
     return !refused_key_ && address &&
            contains_icase(git_error_message_or_default(""), "unable to exchange encryption keys") &&
-           !known_kinds(known_servers_file(), address->first, address->second).empty();
+           !kinds_asked_for(*address).empty();
   }
 
  private:
   static Connection& of(void* self) { return *static_cast<Connection*>(self); }
+
+  // The kinds of key libgit2 asks a server for, if not any. When known_hosts has none for its port,
+  // it goes by those the same computer has on SSH's own port, though that may be another server.
+  static std::set<std::string> kinds_asked_for(const std::pair<std::string, int>& server) {
+    const auto file = known_servers_file();
+    auto kinds = known_kinds(file, server.first, server.second);
+    return kinds.empty() ? known_kinds(file, server.first, 22) : kinds;
+  }
 
   // A server's key that libgit2 doesn't find in known_hosts.
   int check_unknown(const git_cert* shown) {
@@ -268,9 +277,9 @@ class Connection {
       saw_key_ = true;
       const auto file = known_servers_file();
       if (known_by_this_key(file, {known_as_->first, known_as_->second, *key})) return 0;
+      const auto kinds = known_kinds(file, known_as_->first, known_as_->second);
       // It may still have the key this device knows, and there's no way to ask for that one.
-      if (!known_kinds(file, known_as_->first, known_as_->second)
-               .contains(key->substr(0, key->find(' ')))) {
+      if (!kinds.empty() && !kinds.contains(key->substr(0, key->find(' ')))) {
         git_error_set_str(
             GIT_ERROR_SSH,
             ("This device knows " + known_as_->first +
@@ -292,7 +301,7 @@ class Connection {
   // A key of a kind known_hosts has can't be why it failed, so then the error stays.
   void find_other_kind_of_key(const std::pair<std::string, int>& server) {
     const auto error = git_error_message_or_default("git_remote_connect failed");
-    const auto kinds = known_kinds(known_servers_file(), server.first, server.second);
+    const auto kinds = kinds_asked_for(server);
     struct Look {
       const std::string& host;
       std::optional<std::string> key;

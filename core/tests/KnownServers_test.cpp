@@ -436,6 +436,37 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   CHECK(changed.server == ServerKey{host, port, after.key()});
 }
 
+TEST_CASE("A server on another port of a known one is a new server", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  using Status = holder::git::RemoteProbeStatus;
+  // Such as a computer known by one key, and a Git server on it with another.
+  const auto [known, own] = GENERATE(
+      std::pair<std::string, std::string>{"rsa", "ed25519"},
+      std::pair<std::string, std::string>{"rsa", "rsa"},
+      std::pair<std::string, std::string>{"ed25519", "rsa"}
+  );
+  CAPTURE(known, own);
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = 25000 + getpid() % 5000;
+  {
+    const Server computer(root / "computer", port, {known});
+    REQUIRE(computer.probe().server);
+    holder::contract::trust_git_server("127.0.0.1", 22, computer.key());
+  }
+  const Server server(root / "server", port, {own});
+  const auto found = server.probe();
+  INFO(found.error_message);
+  REQUIRE(found.status == Status::UnknownServer);
+  CHECK(found.server == ServerKey{"127.0.0.1", port, server.key()});
+  holder::contract::trust_git_server("127.0.0.1", port, server.key());
+  const auto trusted = server.probe();
+  INFO(trusted.error_message);
+  CHECK(trusted.status == Status::AuthFailed);
+}
+
 TEST_CASE("A server that hasn't changed is never said to have", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
