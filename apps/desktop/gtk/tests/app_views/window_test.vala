@@ -370,23 +370,12 @@ private class ScriptedFilePicker : Object, HolderLinux.IFilePicker {
     }
 }
 
-// Recovery key files as the app writes them, except that "emailing" one is only recorded.
+// Recovery files as the app writes them.
 private class RecordingRecoveryService : Object, HolderLinux.IRecoveryService {
     private HolderLinux.RecoveryService files = new HolderLinux.RecoveryService();
-    public Gee.ArrayList<string> emailed = new Gee.ArrayList<string>();
 
     public string build_safe_filename(string project_name) {
         return files.build_safe_filename(project_name);
-    }
-
-    public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
-        var path = Path.build_filename(av_temp_dir(), build_safe_filename(project_name));
-        files.save_payload_to_path(path, payload);
-        return path;
-    }
-
-    public void open_email_with_attachment(string attachment_path) throws Error {
-        emailed.add(attachment_path);
     }
 
     public void save_payload_to_path(string path, string payload) throws Error {
@@ -3395,19 +3384,19 @@ private void test_an_asset_can_be_exported_where_the_user_chooses() {
     f.destroy();
 }
 
-private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
+private void test_a_recovery_file_can_be_saved_and_opened() {
     var f = new WindowFixture();
     f.open_loaded();
     var w = f.window;
 
-    w.request_send_recovery_key_as_email();
-    f.enter_pin("2468");
-    assert(wait_for_condition(() => f.recovery.emailed.size == 1));
-    assert(f.has_toast("Opened default email app with recovery key attachment."));
-
-    var saved = Path.build_filename(av_temp_dir(), "Project-1-recovery.holder");
+    var saved = Path.build_filename(av_temp_dir(), "Home-recovery.holder");
     f.picker.chosen = File.new_for_path(saved);
-    w.request_save_recovery_key_to_usb();
+    f.api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) {
+        is_home = true, git_remote_url = "git@github.com:alice/home.git"
+    };
+    f.controller().reload_everything.begin();
+    av_settle();
+    w.save_home_recovery_file();
     f.enter_pin("2468");
     assert(wait_for_condition(() => FileUtils.test(saved, FileTest.EXISTS)));
     string contents;
@@ -3675,22 +3664,21 @@ private void test_the_recovery_file_is_always_homes() {
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
     ((HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog()).recovery_file_btn.clicked();
     f.enter_pin("four unrelated words");
-    assert(wait_for_condition(() => f.has_toast("Saved recovery key.")));
+    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
     assert(f.api.last_exported_project_id == "h1");
     f.destroy();
 }
 
 private void test_recovery_keys_need_a_project_and_a_daemon() {
-    // With no project, there is nothing to export.
+    // With no Home, there is nothing to save.
     var f = new WindowFixture();
     // Empty the project list after startup so first-run setup does not queue a creation toast.
     f.open_loaded();
     f.api.list_projects_empty = true;
     f.controller().reload_everything.begin();
     assert(wait_for_condition(() => f.controller().get_current_project() == null));
-    f.window.request_save_recovery_key_to_usb();
-    f.enter_pin("2468");
-    assert(wait_for_condition(() => f.has_toast("Select a project first.")));
+    f.window.save_home_recovery_file();
+    assert(wait_for_condition(() => f.has_toast("Home isn't ready yet.")));
     assert(f.picker.asks == 0);
     f.destroy();
 
@@ -4095,7 +4083,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_attachments", test_a_cards_attachments_fill_the_preview);
     av_add_test("/app_views/window/attachments_fail", test_attachments_that_fail_to_load_say_so_in_the_open_preview);
     av_add_test("/app_views/window/export_asset", test_an_asset_can_be_exported_where_the_user_chooses);
-    av_add_test("/app_views/window/recovery_key", test_a_recovery_key_can_be_emailed_saved_and_imported);
+    av_add_test("/app_views/window/recovery_key", test_a_recovery_file_can_be_saved_and_opened);
     av_add_test("/app_views/window/open-shared-project", test_opening_a_project_somebody_shared);
     av_add_test("/app_views/window/close_after_save", test_closing_waits_for_the_save_and_then_closes);
     av_add_test("/app_views/window/inline_previews", test_inline_image_previews_appear_when_turned_on);

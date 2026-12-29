@@ -2713,30 +2713,14 @@ public class MainWindow : Adw.ApplicationWindow {
     // Advice, not a rule: the person chooses how strong a password their project needs.
     private const string RECOVERY_PASSWORD_NOTE =
             "Note: Longer passwords offer better protection. A few unrelated words are harder to " +
-            "guess than a short number. For added security, share the password separately, " +
-            "such as by phone.";
-
-    internal void request_send_recovery_key_as_email() {
-        recovery_dialog_adapter.request_pin(
-            "Email Recovery Key",
-            "Set a recovery key password to export and email your `.holder` file.",
-            (pin) => {
-                send_recovery_key_as_email.begin(pin);
-            },
-            RECOVERY_PASSWORD_NOTE
-        );
-    }
-
-    internal void request_save_recovery_key_to_usb() {
-        request_save_recovery_file(controller.get_current_project(), false);
-    }
+            "guess than a short number.";
 
     private void request_save_recovery_file(Project? project, bool from_setup) {
         recovery_dialog_adapter.request_pin(
-            "Save Recovery Key",
-            "Set a recovery key password to export a `.holder` file.",
+            "Save Recovery File",
+            "Choose a password. You need both the file and its password to open your cards.",
             (pin) => {
-                save_recovery_key_to_usb.begin(project, pin, from_setup);
+                save_recovery_file.begin(project, pin, from_setup);
             },
             RECOVERY_PASSWORD_NOTE
         );
@@ -2748,11 +2732,7 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
-    private async void send_recovery_key_as_email(string pin) {
-        yield recovery_ui_controller.export_for_email(controller.get_current_project(), pin);
-    }
-
-    private async void save_recovery_key_to_usb(Project? project, string pin, bool from_setup) {
+    private async void save_recovery_file(Project? project, string pin, bool from_setup) {
         var prepared = yield recovery_ui_controller.prepare_export_save(
             project,
             pin

@@ -67,9 +67,7 @@ private class ToolboxFixture : Object {
         t.history_card_open_requested.connect((id) => { events.add("history_card_open_requested|" + id); });
         t.history_ai_thread_open_requested.connect((id) => { events.add("history_ai_thread_open_requested|" + id); });
         t.send_card_as_email_requested.connect(() => { events.add("send_card_as_email_requested"); });
-        t.send_recovery_key_as_email_requested.connect(() => { events.add("send_recovery_key_as_email_requested"); });
-        t.save_recovery_key_to_usb_requested.connect(() => { events.add("save_recovery_key_to_usb_requested"); });
-        t.import_recovery_key_requested.connect(() => { events.add("import_recovery_key_requested"); });
+        t.save_recovery_file_requested.connect(() => { events.add("save_recovery_file_requested"); });
         t.terminal_copy_to_card_requested.connect((text) => { events.add("terminal_copy_to_card_requested|" + text); });
         t.activity_requested.connect((kind, message, project_id, card_id, details) => {
             events.add("activity_requested|%s|%s|%s|%s".printf(kind, message, project_id ?? "-", card_id ?? "-"));
@@ -189,9 +187,7 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.git_sync_tool.error_reported("Git failed", "why");
     t.git_sync_tool.toast_requested("git toast");
     t.git_sync_tool.activity_requested("git", "Pushed", "p1", null, null);
-    t.recovery_key_tool.send_recovery_key_as_email_requested();
-    t.recovery_key_tool.save_recovery_key_to_usb_requested();
-    t.recovery_key_tool.import_recovery_key_requested();
+    t.git_sync_tool.save_recovery_file_requested();
     t.trash_tool.error_reported("Trash failed", "why");
     t.trash_tool.toast_requested("trash toast");
     t.trash_tool.activity_requested("trash", "Emptied", "p1", null, null);
@@ -231,9 +227,7 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
         "error_reported|Git failed|why",
         "toast_requested|git toast",
         "activity_requested|git|Pushed|p1|-",
-        "send_recovery_key_as_email_requested",
-        "save_recovery_key_to_usb_requested",
-        "import_recovery_key_requested",
+        "save_recovery_file_requested",
         "error_reported|Trash failed|why",
         "toast_requested|trash toast",
         "activity_requested|trash|Emptied|p1|-",
