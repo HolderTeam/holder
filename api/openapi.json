@@ -4061,8 +4061,8 @@
     },
     "/ai/runs/{run_id}/plan": {
       "post": {
-        "summary": "Apply a reviewed mixed plan locally. Never available as an assistant or MCP tool.",
-        "description": "Validate all dependencies and revisions before writing. Stale plans require fresh review.\nReturn one result per selected change in order. Retry with the exact same selection.",
+        "summary": "Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.",
+        "description": "Validate all dependencies and revisions before writing. Stale plans require fresh review.\nReturn one result per selected change in order. Retry or undo with the same selection.\nUndo reverses confirmed changes only where saved revisions still match.",
         "parameters": [
           {
             "name": "run_id",
@@ -19398,7 +19398,7 @@
           "data"
         ],
         "title": "AiCardDecisionResponse",
-        "description": "The result of applying or undoing a reviewed creation, edit or connection batch."
+        "description": "The result of applying or undoing a reviewed creation, edit, connection batch or mixed plan."
       },
       "AiCardDraft": {
         "properties": {
@@ -19489,12 +19489,12 @@
           "card_id": {
             "type": "string",
             "title": "Card Id",
-            "description": "The target or created card ID, empty if creation could not be confirmed."
+            "description": "The affected card ID, empty if the step was not attempted or creation could not be confirmed."
           },
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier save could not be confirmed)."
+            "description": "created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connections and plans may also report added, existing, duplicate, invalid, target_changed or not_attempted. Undo may report kept when later work depends on a created card, or undo_pending for changes it could not reach."
           }
         },
         "additionalProperties": false,
@@ -20745,9 +20745,12 @@
           },
           "action": {
             "type": "string",
-            "const": "apply",
+            "enum": [
+              "apply",
+              "undo"
+            ],
             "title": "Action",
-            "description": "Apply the reviewed changes once."
+            "description": "Apply once or reverse the confirmed changes of the identical selection in reverse order."
           },
           "card_id": {
             "type": "string",

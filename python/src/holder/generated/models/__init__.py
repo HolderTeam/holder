@@ -42,6 +42,7 @@ from .ai_nudge_meta_json import AiNudgeMetaJson
 from .ai_plan_change import AiPlanChange
 from .ai_plan_change_kind import AiPlanChangeKind
 from .ai_plan_decision import AiPlanDecision
+from .ai_plan_decision_action import AiPlanDecisionAction
 from .ai_project_access_response import AiProjectAccessResponse
 from .ai_project_access_update import AiProjectAccessUpdate
 from .ai_provider_account import AiProviderAccount
@@ -573,6 +574,7 @@ __all__ = (
     "AiPlanChange",
     "AiPlanChangeKind",
     "AiPlanDecision",
+    "AiPlanDecisionAction",
     "AiProjectAccessResponse",
     "AiProjectAccessUpdate",
     "AiProviderAccount",

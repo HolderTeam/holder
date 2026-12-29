@@ -1333,6 +1333,14 @@ private void test_apply_reviewed_plan() {
 ["link","source","A","Details"]
 ["link","A","title:Dates","When"]""";
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    int events = 0;
+    controller.activity_requested.connect((kind, message, project_id, card_id, details) => {
+        if (!kind.has_prefix("result.ai.plan")) return;
+        var run = (HolderLinux.AiRunDetails) details;
+        assert(run.run_id == api.emitted_run_id && run.thread_id == "t1" && run.prompt_chars == "Organise".length);
+        assert(project_id == "p1" && card_id == "source");
+        events++;
+    });
     controller.on_send_clicked("Organise", null, null, false, false, false, true);
     assert(wait_for_condition(() => controller.current_proposal() != null));
     var proposal = (!) controller.current_proposal();
@@ -1360,7 +1368,16 @@ private void test_apply_reviewed_plan() {
     controller.decide_cards.begin(proposal, false);
     assert(wait_for_condition(() => proposal.applied && !proposal.busy));
     assert(api.decisions[1] == body && api.decisions[2] == body && api.run_calls == 1);
-    assert(plan.saved == 4 && plan.rows[0].card_id == "new-A");
+    assert(plan.saved == 4 && plan.rows[0].card_id == "new-A" && events == 1);
+    api.locked = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => plan.locked && !proposal.busy));
+    assert(!proposal.undone && events == 1);
+    api.locked = false;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.undone && !proposal.busy));
+    assert(api.decisions[3] == body.replace("\"apply\"", "\"undo\"") && api.decisions[4] == api.decisions[3]);
+    assert(api.run_calls == 1 && plan.reversed == 4 && events == 2);
 }
 
 private void test_connections_are_local_until_selected_and_approved() {

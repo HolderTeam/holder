@@ -1,16 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import (
-    TYPE_CHECKING,
-    Any,
-    Literal,
-    TypeVar,
-    cast,
-)
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+from ..models.ai_plan_decision_action import AiPlanDecisionAction
 
 if TYPE_CHECKING:
     from ..models.ai_plan_change import AiPlanChange
@@ -26,7 +22,8 @@ class AiPlanDecision:
     Attributes:
         project_id (str): Project containing every card and the run.
         thread_id (str): Conversation containing the completed plan.
-        action (Literal['apply']): Apply the reviewed changes once.
+        action (AiPlanDecisionAction): Apply once or reverse the confirmed changes of the identical selection in reverse
+            order.
         card_id (str): Full ID of the saved source used in this run.
         source_revision (str): Revision shown to the assistant.
         before (str): Original saved body for a selected edit, empty otherwise.
@@ -36,7 +33,7 @@ class AiPlanDecision:
 
     project_id: str
     thread_id: str
-    action: Literal["apply"]
+    action: AiPlanDecisionAction
     card_id: str
     source_revision: str
     before: str
@@ -47,7 +44,7 @@ class AiPlanDecision:
 
         thread_id = self.thread_id
 
-        action = self.action
+        action = self.action.value
 
         card_id = self.card_id
 
@@ -85,9 +82,7 @@ class AiPlanDecision:
 
         thread_id = d.pop("thread_id")
 
-        action = cast(Literal["apply"], d.pop("action"))
-        if action != "apply":
-            raise ValueError(f"action must match const 'apply', got '{action}'")
+        action = AiPlanDecisionAction(d.pop("action"))
 
         card_id = d.pop("card_id")
 

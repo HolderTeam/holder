@@ -1712,6 +1712,20 @@ not a change""";
     assert(plan.problem() != "");
     plan.replacement.included = false;
     assert(plan.problem() == "");
+    try {
+        proposal.decision_body(false);
+        proposal.receive(connection_results("new-A", {"created", "added"}), false);
+        var saved = new HolderLinux.AiCardReview(proposal);
+        assert(((!) find_button_with_label(saved, "Undo plan")).visible);
+        proposal.decision_body(true);
+        proposal.receive(connection_results("new-A", {"kept", "undone"}), true);
+        var reversed = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(reversed, "Create A · Peas · Kept") != null);
+        assert(find_label_with_prefix(reversed, "Tag A · Peas · #spring · Undone") != null);
+        assert(!((!) find_button_with_label(reversed, "Undo plan")).visible);
+    } catch (Error e) {
+        assert_not_reached();
+    }
     var ambiguous = new HolderLinux.AiChangePlan((!) proposal.edit);
     assert(!ambiguous.read_reply(reply + "\n[\"create\",\"A\",\"Other\",\"Text\"]"));
 }

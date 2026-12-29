@@ -34,7 +34,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
             var edit = op.get_string_member("kind") == "edit";
             var id = op.get_string_member("source");
             row.set_string_member("card_id", id == "source" ? id : "new-" + id);
-            row.set_string_member("status", locked ? "locked" : create ? "created" : edit ? "updated" : "added");
+            var undo = request.get_string_member("action") == "undo";
+            row.set_string_member("status", locked ? "locked" : undo ? "undone" : create ? "created" : edit ? "updated" : "added");
             results.add_object_element((owned) row);
         }
         return results;

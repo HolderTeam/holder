@@ -80,10 +80,11 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AiPlanDecision,
 ) -> Response[AiCardDecisionResponse | ErrorResponse]:
-    """Apply a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+    """Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
 
      Validate all dependencies and revisions before writing. Stale plans require fresh review.
-    Return one result per selected change in order. Retry with the exact same selection.
+    Return one result per selected change in order. Retry or undo with the same selection.
+    Undo reverses confirmed changes only where saved revisions still match.
 
     Args:
         run_id (str):
@@ -116,10 +117,11 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AiPlanDecision,
 ) -> AiCardDecisionResponse | ErrorResponse | None:
-    """Apply a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+    """Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
 
      Validate all dependencies and revisions before writing. Stale plans require fresh review.
-    Return one result per selected change in order. Retry with the exact same selection.
+    Return one result per selected change in order. Retry or undo with the same selection.
+    Undo reverses confirmed changes only where saved revisions still match.
 
     Args:
         run_id (str):
@@ -147,10 +149,11 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AiPlanDecision,
 ) -> Response[AiCardDecisionResponse | ErrorResponse]:
-    """Apply a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+    """Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
 
      Validate all dependencies and revisions before writing. Stale plans require fresh review.
-    Return one result per selected change in order. Retry with the exact same selection.
+    Return one result per selected change in order. Retry or undo with the same selection.
+    Undo reverses confirmed changes only where saved revisions still match.
 
     Args:
         run_id (str):
@@ -181,10 +184,11 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AiPlanDecision,
 ) -> AiCardDecisionResponse | ErrorResponse | None:
-    """Apply a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+    """Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
 
      Validate all dependencies and revisions before writing. Stale plans require fresh review.
-    Return one result per selected change in order. Retry with the exact same selection.
+    Return one result per selected change in order. Retry or undo with the same selection.
+    Undo reverses confirmed changes only where saved revisions still match.
 
     Args:
         run_id (str):

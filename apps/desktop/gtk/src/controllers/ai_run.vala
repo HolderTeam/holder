@@ -204,9 +204,14 @@ public class AiRunController : Object {
             else results = yield api.decide_ai_cards(proposal.run_id, body);
             proposal.receive(results, undo);
             if (proposal.plan != null) {
-                if (proposal.plan.stale || proposal.plan.saved == 0) return;
-                activity_requested("result.ai.plan", "%d reviewed changes saved".printf(proposal.plan.saved),
-                    proposal.project_id, edit.card_id, null);
+                if (proposal.plan.stale) return;
+                var count = undo ? proposal.plan.reversed : proposal.plan.saved;
+                if (!proposal.plan.locked) {
+                    var summary = undo ? "%d reviewed changes undone".printf(count)
+                        : "%d reviewed changes saved".printf(count);
+                    activity_requested(undo ? "result.ai.plan.undo" : "result.ai.plan", summary,
+                        proposal.project_id, edit.card_id, proposal.plan.run_details);
+                }
             } else if (edit != null) {
                 var batch = proposal.connections;
                 var status = batch == null ? proposal.cards[0].status : "";
@@ -552,8 +557,11 @@ public class AiRunController : Object {
                 var drafts = new AiCardProposal(current_run_id, current_project, thread_id,
                     reply_heading(current_run_provider, current_run_model), edit);
                 if (drafts.read_reply(draft_text.str)) {
-                    if (drafts.plan != null)
+                    if (drafts.plan != null) {
+                        // A later question in this thread must not change the plan's attribution.
+                        drafts.plan.run_details = build_current_run_details(true);
                         yield resolve_connections(api, (!) edit, drafts.plan.destinations);
+                    }
                     if (drafts.connections != null)
                         yield resolve_connections(api, (!) edit, drafts.connections);
                     if (api != main_controller.get_api_client()) return;

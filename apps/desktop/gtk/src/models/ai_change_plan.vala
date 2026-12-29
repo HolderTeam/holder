@@ -22,7 +22,10 @@ internal class AiPlanItem : AiDraftCard {
             case "added": return "Added";
             case "existing": return "Skipped · already present";
             case "stale": return "Needs fresh review";
-            case "changed": return "Stopped · card changed";
+            case "changed": return "Skipped · card changed";
+            case "kept": return "Kept · later work depends on this card";
+            case "undone": return "Undone";
+            case "undo_pending": return "Undo not attempted";
             case "target_changed": return "Stopped · destination changed";
             case "missing": return "Stopped · card unavailable";
             case "locked": return "Project busy · retry";
@@ -39,6 +42,7 @@ internal class AiPlanItem : AiDraftCard {
 
 internal class AiChangePlan : Object {
     public AiCardEdit source;
+    public AiRunDetails? run_details;
     public Gee.ArrayList<AiPlanItem> rows = new Gee.ArrayList<AiPlanItem>();
     public AiConnectionBatch destinations = new AiConnectionBatch();
     public AiPlanItem? replacement;
@@ -144,6 +148,7 @@ internal class AiChangePlan : Object {
     }
 
     public int saved = 0;
+    public int reversed = 0;
     public bool locked = false;
     public bool stale = false;
     private Gee.ArrayList<AiPlanItem> approved = new Gee.ArrayList<AiPlanItem>();
@@ -181,7 +186,7 @@ internal class AiChangePlan : Object {
     }
 
     public void receive(Json.Array results) throws Error {
-        saved = 0;
+        saved = reversed = 0;
         locked = stale = false;
         var ids = new Gee.HashMap<string, string>();
         ids["source"] = source.card_id;
@@ -194,6 +199,7 @@ internal class AiChangePlan : Object {
             row.status = data.get_string_member_with_default("status", "");
             row.card_id = data.get_string_member_with_default("card_id", "");
             if (row.outcome() == "") throw new IOError.INVALID_DATA("Unknown plan result.");
+            if (row.status == "undone") reversed++;
             if (row.status == "locked") locked = true;
             if (row.status == "stale") stale = true;
             if (row.status == "created" || row.status == "updated" || row.status == "added") {

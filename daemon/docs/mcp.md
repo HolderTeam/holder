@@ -159,6 +159,18 @@ selection. New cards get their actual IDs before any links are added.
 Each row shows its result. If a save cannot be confirmed, check the card’s
 history. Holder won’t repeat that write or start the remaining changes.
 
+**Undo plan** reverses confirmed changes in reverse order. It leaves later
+edits in place and keeps a new card if it has gained children, attachments
+or incoming links. Other unchanged new cards move to Trash. Keep the review
+open until you are finished. Dismissing it, closing the window or losing the
+original conversation ends the opportunity to retry or undo.
+
+Apply and undo share a local record keyed by project and run. It records the
+assistant, approver, time, affected IDs, revisions and individual outcomes.
+The selection is checked by its digest. Card bodies, titles, tag text and
+reasons are not copied into the approval log. Reviewing, applying, retrying
+and undoing make no additional provider requests.
+
 ### Suggest tags and links
 
 Open a saved card, choose an assistant and select **Suggest tags and links**.

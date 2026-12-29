@@ -212,8 +212,8 @@ class AiPlanDecision(Record):
     """Project containing every card and the run."""
     thread_id: str
     """Conversation containing the completed plan."""
-    action: Literal["apply"]
-    """Apply the reviewed changes once."""
+    action: Literal["apply", "undo"]
+    """Apply once or reverse the confirmed changes of the identical selection in reverse order."""
     card_id: str
     """Full ID of the saved source used in this run."""
     source_revision: str
@@ -301,13 +301,13 @@ class AiCardOutcome(Record):
     """One result in the order of the approved selection."""
 
     card_id: str
-    """The target or created card ID, empty if creation could not be confirmed."""
+    """The affected card ID, empty if the step was not attempted or creation could not be confirmed."""
     status: str
-    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier save could not be confirmed)."""
+    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connections and plans may also report added, existing, duplicate, invalid, target_changed or not_attempted. Undo may report kept when later work depends on a created card, or undo_pending for changes it could not reach."""
 
 
 class AiCardDecisionResponse(Record):
-    """The result of applying or undoing a reviewed creation, edit or connection batch."""
+    """The result of applying or undoing a reviewed creation, edit, connection batch or mixed plan."""
 
     ok: bool
     """Whether the decision was processed. Check each individual outcome."""
