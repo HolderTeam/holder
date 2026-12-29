@@ -147,7 +147,7 @@ def example_contract(tmp_path):
     package = tmp_path / "identity_example"
     package.mkdir()
     (package / "__init__.py").touch()
-    for path in ("projects/ids.py", "identities/models.py"):
+    for path in ("projects/ids.py", "cards/models.py", "identities/models.py"):
         (package / path).parent.mkdir()
         shutil.copyfile(CONTRACT / "interface" / path, package / path)
     (package / "examples.py").write_text('''
