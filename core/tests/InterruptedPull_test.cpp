@@ -338,6 +338,18 @@ std::string git_branch(const fs::path& root) {
   return name;
 }
 
+int local_branches(const fs::path& root) {
+  Opened git(root);
+  git_branch_iterator* branches = nullptr;
+  REQUIRE(git_branch_iterator_new(&branches, git.repo, GIT_BRANCH_LOCAL) == 0);
+  int count = 0;
+  git_reference* branch = nullptr;
+  for (git_branch_t type{}; git_branch_next(&branch, &type, branches) == 0; ++count)
+    git_reference_free(branch);
+  git_branch_iterator_free(branches);
+  return count;
+}
+
 std::string read(const fs::path& path) {
   std::ifstream input(path, std::ios::binary);
   return unix_lines({std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()});
@@ -377,6 +389,8 @@ void stop_everywhere(bool encrypted, First first, bool windows_lines = false) {
     INFO(result.pull.error_message.value_or(""));
     REQUIRE(result.succeeded());
     devices.check_settled(save);
+    // Nothing the pull committed was taken for another program's, which would be kept on a branch.
+    if (!save) CHECK(local_branches(here.root) == 1);
   }
   CHECK(stops > 10);
 }

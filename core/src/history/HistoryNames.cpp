@@ -2,6 +2,7 @@
 
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
+#include "card/ConflictCopy.h"
 #include "identity/Uuid.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ResourceManifest.h"
@@ -69,6 +70,10 @@ std::string message_with_names(
     if (!name && !parent_oids.empty()) name = name_at(repo, project, parent_oids.front(), id);
     out += name && !name->empty() ? *name : id;
     at += kUuidLength;
+    // The title of a conflicted copy ends with it too.
+    const std::string_view suffix = holder::card::kConflictCopySuffix;
+    if (name && name->ends_with(suffix) && std::string_view(message).substr(at) == suffix)
+      at = message.size();
   }
   return out + message.substr(at);
 }

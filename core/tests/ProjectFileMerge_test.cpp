@@ -20,6 +20,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
+#include "project/ProjectSettings.h"
 #include "project/ProjectStore.h"
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationStore.h"
@@ -286,6 +287,31 @@ TEST_CASE("A project renamed on both devices reports the name not kept", "[sync]
       holder::project::ProjectSyncRepo(devices.here.db).get(devices.here.project().project_id);
   REQUIRE(state->last_pull_changes);
   CHECK(state->last_pull_changes->changes.clashes.size() == 1);
+}
+
+TEST_CASE(
+    "Card titles stay out of Git's history when two devices disagree about it",
+    "[sync][project-files][project-settings]"
+) {
+  TwoDevices devices(true);
+  devices.share();
+  const auto set = [](auto& device, bool on) {
+    REQUIRE(holder::project::write_project_settings(device.git, device.project(), {on}));
+  };
+  const bool on_here = GENERATE(false, true);
+  CAPTURE(on_here);
+  for (auto* device : {&devices.here, &devices.there})
+    set(*device, true);
+  set(on_here ? devices.there : devices.here, false);
+  const auto result = devices.here.pull(7);
+  REQUIRE(result.succeeded());
+  CHECK_FALSE(
+      holder::project::read_project_settings(devices.here.project()).card_titles_in_git_history
+  );
+  const auto& clashes = result.pull.changes.clashes;
+  REQUIRE(clashes.size() == 1);
+  CHECK(clashes[0].field == "card_titles_in_git_history");
+  CHECK(clashes[0].kept_this_device == !on_here);
 }
 
 TEST_CASE("An older Holder's address for the remote is no clash", "[sync][project-files]") {

@@ -7,6 +7,8 @@
 
 namespace holder::project {
 
+inline constexpr const char* kCardTitlesField = "card_titles_in_git_history";
+
 // What a project's people chose for it. It is part of the project (.holder/project.json), so it
 // syncs to everyone who has it. Everything is off until somebody turns it on.
 struct ProjectSettings {

@@ -78,9 +78,11 @@ public class CardTitlesSection : Object {
             var included = yield ((!) api).set_card_titles_in_git_history(project_id, wanted);
             saving = "";
             if (current == generation) show(included);
+            else refresh.begin(); // Another project was shown meanwhile, and perhaps this one again.
         } catch (Error e) {
             saving = "";
             if (current == generation) show(!wanted);
+            else refresh.begin();
             error_reported("Couldn't change this setting", e.message);
         }
     }

@@ -55,6 +55,18 @@ std::string called(const holder::model::Project& project, const holder::model::C
   return called(project, card, card.title);
 }
 
+// A conflicted copy says so even where it goes by its ID. That tells an interrupted pull its own
+// commits from another program's: see settles_a_pull in git/InterruptedPull.cpp.
+std::string message_for_adding(
+    const holder::model::Project& project,
+    const holder::model::Card& card
+) {
+  const auto name = called(project, card);
+  const bool copy = card.title.ends_with(kConflictCopySuffix) &&
+                    !name.ends_with(kConflictCopySuffix);
+  return "Add card " + name + (copy ? kConflictCopySuffix : "");
+}
+
 const std::string& require_project_key_id(const holder::model::Project& project) {
   if (!project.project_key_id.has_value() || project.project_key_id->empty()) {
     throw holder::privacy::PrivacyError(
@@ -268,7 +280,7 @@ void CardStore::create(
         change.placement_only = true;
         changes.push_back(std::move(change));
       }
-      apply_card_changes(project, std::move(changes), "Add card " + called(project, card));
+      apply_card_changes(project, std::move(changes), message_for_adding(project, card));
       return;
     }
   }
@@ -302,7 +314,7 @@ void CardStore::create(
     throw;
   }
 
-  git_->commit("Add card " + called(project, card));
+  git_->commit(message_for_adding(project, card));
 }
 
 void CardStore::create_batch(

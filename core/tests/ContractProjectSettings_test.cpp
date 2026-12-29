@@ -281,6 +281,19 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "A conflicted copy is called one in Git's history, but not by its title",
+    "[contract][projects][project-settings][history]"
+) {
+  Host host;
+  const auto copy = host.add("Rhubarb pie (conflicted copy)");
+  CHECK(host.git_messages().front() == "Add card " + copy + " (conflicted copy)");
+  CHECK(host.shown_messages().front() == "Add card Rhubarb pie (conflicted copy)");
+  host.titles_in_history(true);
+  host.add("Fool (conflicted copy)");
+  CHECK(host.git_messages().front() == "Add card Fool (conflicted copy)");
+}
+
+TEST_CASE(
     "A project that isn't encrypted has its titles in Git's history, as in its files",
     "[contract][projects][project-settings]"
 ) {

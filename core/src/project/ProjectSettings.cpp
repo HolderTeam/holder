@@ -11,12 +11,6 @@
 #include <filesystem>
 
 namespace holder::project {
-namespace {
-
-constexpr const char* kCardTitlesField = "card_titles_in_git_history";
-
-} // namespace
-
 ProjectSettings read_project_settings(const holder::model::Project& project) {
   const auto manifest = read_manifest_body(project);
   const auto found = manifest.find(kCardTitlesField);
