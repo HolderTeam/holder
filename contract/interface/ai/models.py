@@ -184,6 +184,8 @@ class AiRunCreateRequest(OpenRecord):
     """Request a proposed replacement body for context.card_id at this revision. Shares the saved title and body (up to 8 KiB of body text) with the selected assistant. Cannot be combined with draft_cards. Never applies an edit."""
     connections_revision: str | MISSING = MISSING
     """Suggest tags and outgoing links for the saved context.card_id at this revision. Shares its title, body and tags and a bounded set of relevant tag names and card titles with the chosen assistant. Read-only and exclusive of draft_cards and edit_revision."""
+    plan_revision: str | MISSING = MISSING
+    """Request a mixed proposal for the saved context.card_id at this revision. Shares the same limited context as connections_revision. Exclusive of other proposal modes. The run never writes cards."""
 
 
 class AiConnectionAddition(Record):

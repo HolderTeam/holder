@@ -817,6 +817,7 @@ struct AiRunCreateRequest {
   std::optional<bool> draft_cards{};
   std::optional<std::string> edit_revision{};
   std::optional<std::string> connections_revision{};
+  std::optional<std::string> plan_revision{};
 };
 
 struct AiRunEventData {

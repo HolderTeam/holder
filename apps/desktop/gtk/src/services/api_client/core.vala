@@ -678,7 +678,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                     string? model = null,
                                     bool draft_cards = false,
                                     string? edit_revision = null,
-                                    string? connections_revision = null) throws Error {
+                                    string? connections_revision = null,
+                                    string? plan_revision = null) throws Error {
         yield ApiClientAiStream.run(
             transport,
             base_url,
@@ -694,7 +695,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             model,
             draft_cards,
             edit_revision,
-            connections_revision
+            connections_revision,
+            plan_revision
         );
     }
 

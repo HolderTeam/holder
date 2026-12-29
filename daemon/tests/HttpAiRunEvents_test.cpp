@@ -985,11 +985,12 @@ TEST_CASE(
         ");"
     );
   }
-  const auto mode = GENERATE(0, 1, 2, 3);
+  const auto mode = GENERATE(0, 1, 2, 3, 4);
   const bool draft = mode == 1;
   const bool edit = mode == 2;
   const bool connections = mode == 3;
-  if (connections)
+  const bool mixed = mode == 4;
+  if (connections || mixed)
     holder::test::create_card_fixture(
         cards,
         "target",
@@ -1013,9 +1014,10 @@ TEST_CASE(
     }
     const Json request = Json::parse(*body);
     CHECK(request.at("store") == false);
-    if (edit || connections) {
+    if (edit || connections || mixed) {
       CHECK_FALSE(request.contains("tools"));
       CHECK(body->find("Private target text") == std::string::npos);
+      CHECK((body->find("one JSON array of strings per line") != std::string::npos) == mixed);
       CHECK((body->find("LINK | exact card title") != std::string::npos) == connections);
       CHECK(body->find("Built in 1843") != std::string::npos);
       CHECK(body->find("Recent conversation text") == std::string::npos);
@@ -1117,7 +1119,8 @@ TEST_CASE(
       .context = Json{{"card_id", "north"}},
       .draft_cards = draft,
       .edit_revision = edit ? std::optional(source) : std::nullopt,
-      .connections_revision = connections ? std::optional(source) : std::nullopt
+      .connections_revision = connections ? std::optional(source) : std::nullopt,
+      .plan_revision = mixed ? std::optional(source) : std::nullopt
   };
   int id = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
@@ -1145,11 +1148,14 @@ TEST_CASE(
   REQUIRE(reply);
   CHECK((reply->meta_json == kCardDraftMetadata) == draft);
   CHECK(runs.front().prompt == request.prompt);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == (connections ? 2 : 1));
+  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == (connections || mixed ? 2 : 1));
   CHECK(cards.get("north").has_value());
-  if (connections) {
+  if (connections || mixed) {
     CHECK(turns == 1);
-    CHECK(reply->meta_json == connections_metadata("north", source));
+    CHECK(
+        reply->meta_json ==
+        (mixed ? plan_metadata("north", source) : connections_metadata("north", source))
+    );
     CHECK(cards.get_text(*cards.get("north"))->revision == source);
     return;
   }

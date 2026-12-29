@@ -36,7 +36,10 @@ internal class AiCardEdit : Object {
 
     public bool suggest_connections { get; private set; }
 
-    public AiCardEdit(CardDetail card, bool suggest_connections = false) {
+    public bool suggest_plan { get; private set; }
+
+    public AiCardEdit(CardDetail card, bool suggest_connections = false, bool suggest_plan = false) {
+        this.suggest_plan = suggest_plan;
         this.suggest_connections = suggest_connections;
         card_id = card.card_id;
         project_id = card.project_id;
@@ -56,6 +59,7 @@ internal class AiCardEdit : Object {
 
 internal class AiCardProposal : Object {
     public AiCardEdit? edit { get; private set; }
+    public AiChangePlan? plan { get; private set; }
     public AiConnectionBatch? connections { get; private set; }
     public string run_id;
     public string project_id;
@@ -74,7 +78,8 @@ internal class AiCardProposal : Object {
     public AiCardProposal(string run_id, Project project, string thread_id, string assistant,
                           AiCardEdit? edit = null) {
         this.edit = edit;
-        if (edit != null && edit.suggest_connections) connections = new AiConnectionBatch();
+        if (edit != null && edit.suggest_plan) plan = new AiChangePlan(edit);
+        else if (edit != null && edit.suggest_connections) connections = new AiConnectionBatch();
         this.run_id = run_id;
         project_id = project.project_id;
         project_label = project.label;
@@ -111,6 +116,7 @@ internal class AiCardProposal : Object {
 
     // A level-two Markdown heading separates drafts. Keep code examples intact.
     public bool read_reply(string text) {
+        if (plan != null) return plan.read_reply(text);
         if (connections != null) return connections.read_reply(text);
         if (edit != null) {
             var replacement = proposed_body(edit.before, text);
@@ -144,6 +150,7 @@ internal class AiCardProposal : Object {
     }
 
     public int selected_count() {
+        if (plan != null) return plan.selected_count();
         if (connections != null) return connections.selected_count();
         if (edit != null) {
             var card = cards[0];
@@ -163,6 +170,7 @@ internal class AiCardProposal : Object {
     // Freeze exactly what the person approved before the first request.
     // Even a lost HTTP response must leave a retry bound to the same selection.
     public string decision_body(bool undo) throws Error {
+        if (plan != null) throw new IOError.NOT_SUPPORTED("This plan is a preview only.");
         if (selection == null) {
             if (connections != null && connections.invalid_selection())
                 throw new IOError.INVALID_ARGUMENT("Correct or uncheck invalid tags.");
