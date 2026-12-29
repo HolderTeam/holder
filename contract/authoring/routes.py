@@ -189,6 +189,7 @@ class Contract:
     def __post_init__(self) -> None:
         self.router = APIRouter()
         self.operations: list[Operation] = []
+        self.resource_types: list[Any] = []  # authoring.types.ResourceType
 
     @property
     def statuses(self) -> dict[type[HolderError], int]:
@@ -333,6 +334,12 @@ class Contract:
                                       returns=write_response or read_response, **source)
         self.route("GET", path, core=False, raw_media_type="application/json")(read)
         self.route("PUT", path, core=False, raw_media_type="application/json")(write)
+
+    def resource_type(self, resource, name: str | None, **options) -> None:
+        """Declare a type of [resource]: the traits it has, and why it leaves out the others."""
+        from .types import register_resource_type
+
+        register_resource_type(self, resource, name, **options)
 
     def resource(self, resource, action: str, **options) -> None:
         """Expand a standard resource operation or trait before compiler extraction."""

@@ -234,7 +234,8 @@ def test_find_people_by_linked_card(transport, call):
     assert hit["preferred_name"] == "Alice" and hit["matched_name"] is None
     assert hit["matching_card_count"] == 1
     assert hit["cards"] == [{"card_id": conference, "title": "Birmingham conference",
-                             "excerpt": "We discussed digitising [manuscripts].", "roles": ["mentions"], "role_count": 1}]
+                             "excerpt": "We discussed digitising [manuscripts].", "roles": ["mentions"], "role_count": 1,
+                             "phrase_match": True}]
     links = call("list_identity_backlinks", identity_id=hit["identity_id"])
     follow_up, = [link["source_id"] for link in links if link["kind"] == "promised_to"]
     assert call("get_card", card_id=follow_up)["content"] == "I promised to send the catalogue."
@@ -308,7 +309,7 @@ def test_identity_search_ranking_and_paging(transport, call):
         assert card["excerpt"] == "[Alice] in archives"
         assert card["roles"] == ["about", "cites", "mentions"] and card["role_count"] == 4
     assert all_hits[ids.index(alias["identity_id"])]["matched_name"] == {
-        "name": "  aLiCe  ", "claim_id": old["claim_id"], "preferred": False}
+        "name": "  aLiCe  ", "claim_id": old["claim_id"], "preferred": False, "spelling_variant": False}
     assert all_hits[-1]["preferred_name"] is None and all_hits[-1]["matched_name"] is None
     call("withdraw_claim", claim_id=old["claim_id"])
     assert next(h for h in search()["items"] if h["identity_id"] == alias["identity_id"])["matched_name"]["name"] == "Alice Jones"
@@ -346,7 +347,8 @@ def test_search_by_any_name_word(transport, call):
     assert people[expected.index(alice["identity_id"])]["cards"][0]["card_id"] == source
     match = people[expected.index(alias["identity_id"])]
     assert match["preferred_name"] == "A. Jones"
-    assert match["matched_name"] == {"claim_id": old["claim_id"], "name": "Jo Smith", "preferred": False}
+    assert match["matched_name"] == {"claim_id": old["claim_id"], "name": "Jo Smith", "preferred": False,
+                                     "spelling_variant": False}
     assert people[-1]["matched_name"] is None
     page = search("Smith", limit=1)
     for index, hit in enumerate(people):
@@ -382,6 +384,76 @@ def test_name_word_boundaries(call):
 
 
 
+def test_spelling_variants_rank_after_original_names(transport, call):
+    exact = named(call, "Jose")
+    prefix = named(call, "Josef")
+    later = named(call, "María Jose")
+    accent = named(call, "José")
+    decomposed = named(call, "Jose\u0301")
+    accent_prefix = named(call, "José Luis")
+    alias = named(call, "Sam")
+    old = call("add_claim", claim=name(alias, "María José"))
+    # A closer alias should win over a whole name reached only by dropping accents.
+    call("add_claim", claim=name(later, "José"))
+    by_card = call("create_identity")
+    source = call("create_card", card={"title": "Jose in Madrid"})["card_id"]
+    for person in (by_card, accent):
+        call("add_card_link", card_id=source, link=person_link(person))
+
+    def search(q="Jose", **options):
+        return call("search_identities", q=q, **options)
+
+    tied = sorted([accent, decomposed], key=lambda p: p["identity_id"])
+    expected = [exact, prefix, later, *tied, accent_prefix, alias, by_card]
+    hits = search()["items"]
+    assert [h["identity_id"] for h in hits] == [p["identity_id"] for p in expected]
+    assert [h["matched_name"]["spelling_variant"] for h in hits[:-1]] == [False] * 3 + [True] * 4
+    assert hits[2]["matched_name"]["name"] == "María Jose"
+    assert {h["matched_name"]["name"] for h in hits[3:5]} == {"José", "Jose\u0301"}
+    assert next(h for h in hits if h["identity_id"] == accent["identity_id"])["cards"][0]["card_id"] == source
+    assert hits[-2]["matched_name"] == {"claim_id": old["claim_id"], "name": "María José",
+                                        "preferred": False, "spelling_variant": True}
+    assert hits[-1]["matched_name"] is None
+    assert call("list_identities", name="JOSE")["items"] == [exact]
+    assert call("list_identities", name="josé")["items"] == sorted([*tied, later], key=lambda p: p["identity_id"])
+    reverse = search(" JOSE\u0301 ")["items"]
+    assert all(not h["matched_name"]["spelling_variant"] for h in reverse[:3])
+    assert next(h for h in reverse if h["identity_id"] == exact["identity_id"])["matched_name"]["spelling_variant"]
+
+    cursor = None
+    for hit in hits:
+        page = search(limit=1, **({"cursor": cursor} if cursor else {}))
+        assert page["items"] == [hit]
+        cursor = page["next_cursor"]
+    assert cursor is None
+    call("withdraw_claim", claim_id=old["claim_id"])
+    assert search()["items"] == hits[:-2] + hits[-1:]
+    transport.call("rebuild_project", request={"project_id": exact["project_id"]})
+    assert search()["items"] == hits[:-2] + hits[-1:]
+
+
+def test_apostrophes_and_accents_in_name_words(call):
+    person = named(call, "Seán O’Neill Müller")
+    for q, variant in (("Sean", True), ("SEA\u0301N", False), ("Seán O'Ne", True),
+                       ("O'Neill", True), ("O’Ne", False), ("O'Neill Mul", True),
+                       ("O’Neill Müller", False), ("muller", True), ("MÜLLER", False)):
+        hit, = call("search_identities", q=q)["items"]
+        assert hit["identity_id"] == person["identity_id"]
+        assert hit["matched_name"]["spelling_variant"] is variant
+        assert hit["matched_name"]["name"] == "Seán O’Neill Müller"
+    other = named(call, "Seán O'Neill Müller")
+    for q, expected in (("O'Neill", other), ("O’Neill", person)):
+        first, second = call("search_identities", q=q)["items"]
+        assert first["identity_id"] == expected["identity_id"]
+        assert not first["matched_name"]["spelling_variant"]
+        assert second["matched_name"]["spelling_variant"]
+    for spelling in ("Łukasz", "Йосип", "がく", "किरण"):
+        named(call, spelling)
+    for q in ("ONeill", "Neill", "Lukasz", "Иосип", "かく", "करण"):
+        assert call("search_identities", q=q)["items"] == []
+
+
+
 def test_identity_search_uses_best_card_relevance(call):
     # Put the stronger match last by ID so the test distinguishes relevance from ID order.
     weak, strong = sorted([call("create_identity") for _ in range(2)], key=lambda p: p["identity_id"])
@@ -406,6 +478,84 @@ def test_identity_search_uses_best_card_relevance(call):
 
 
 
+def test_linked_card_word_order(transport, call):
+    phrase = "digitised manuscripts"
+    alias, exact, reverse, split = [call("create_identity") for _ in range(4)]
+    call("add_claim", claim=name(alias, phrase))
+    named(call, "Manuscripts Digitised")
+
+    def link(person, title):
+        card = call("create_card", card={"title": title})["card_id"]
+        call("add_card_link", card_id=card, link=person_link(person))
+        return card
+
+    direct = link(exact, "On digitised manuscripts")
+    conference = link(reverse, "Manuscripts digitised in Birmingham")
+    call("add_card_link", card_id=conference, link=person_link(reverse, "spoke_at"))
+    link(split, "Digitised")
+    link(split, "Manuscripts")
+
+    def search(**options):
+        return call("search_identities", q=phrase, **options)
+
+    # A phrase anywhere in the eligible cards rules out looser matches, even on later pages.
+    first = search(limit=1)
+    assert first["items"][0]["identity_id"] == alias["identity_id"]
+    assert first["next_cursor"]
+    last = search(limit=1, cursor=first["next_cursor"])
+    hit, = last["items"]
+    assert last["next_cursor"] is None
+    assert hit["identity_id"] == exact["identity_id"]
+    card, = hit["cards"]
+    assert card["phrase_match"] and card["excerpt"] == "On [digitised manuscripts]"
+
+    # A name, an unlinked card, a trashed card and another project's note cannot block the fallback.
+    call("trash_card", card_id=direct)
+    call("create_card", card={"title": phrase})
+    other = transport.create_project("Other conference")
+    foreign = transport.call("create_identity", project_id=other)
+    outside = transport.call("create_card", project_id=other, card={"title": phrase})
+    transport.call("add_card_link", project_id=other, card_id=outside["card_id"], link=person_link(foreign))
+    by_name, by_card = search()["items"]
+    assert by_name == first["items"][0]
+    assert by_card["identity_id"] == reverse["identity_id"]
+    assert by_card["matched_name"] is None and by_card["matching_card_count"] == 1
+    assert by_card["cards"] == [{"card_id": conference, "title": "Manuscripts digitised in Birmingham",
+                                 "excerpt": "[Manuscripts] [digitised] in Birmingham", "phrase_match": False,
+                                 "roles": ["mentions", "spoke_at"], "role_count": 2}]
+    call("restore_card", card_id=direct)
+    assert search()["items"] == [by_name, hit]
+
+
+def test_all_words_on_one_card(transport, call):
+    # All three words can be in different indexed fields. Tied people share the evidence.
+    alias = named(call, "Café catalogue Birmingham")
+    people = [alias, call("create_identity"), call("create_identity")]
+    card = call("create_card", card={"title": "Café", "content": "Discussed the catalogue."})["card_id"]
+    for person in people:
+        call("add_card_link", card_id=card, link=person_link(person))
+
+    def search(**options):
+        return call("search_identities", q="cafe catalogue Birmingham", **options)
+
+    before, = search()["items"]
+    assert before["matched_name"]["spelling_variant"] and not before["cards"]
+    call("add_card_tag", card_id=card, tag="Birmingham")
+    hits = search()["items"]
+    assert hits[0]["matched_name"] == before["matched_name"]
+    assert [hit["identity_id"] for hit in hits] == [alias["identity_id"]] + sorted(p["identity_id"] for p in people[1:])
+    cursor = None
+    for hit in hits:
+        evidence, = hit["cards"]
+        assert evidence["card_id"] == card and not evidence["phrase_match"]
+        page = search(limit=1, cursor=cursor)
+        assert page["items"] == [hit]
+        cursor = page["next_cursor"]
+    assert cursor is None
+    transport.call("rebuild_project", request={"project_id": people[0]["project_id"]})
+    assert search()["items"] == hits
+
+
 def test_identity_search_literal_phrases(call):
     person = named(call, 'A%_ "Ace"')
     named(call, "Another")
@@ -413,8 +563,12 @@ def test_identity_search_literal_phrases(call):
     card = call("create_card", card={"title": "Research", "content": 'Alice said "tea OR coffee".'})
     call("add_card_link", card_id=card["card_id"], link=person_link(person))
     assert call("search_identities", q='"tea OR coffee"')["items"][0]["identity_id"] == person["identity_id"]
-    for query in ('"', "*", "tea OR water", "said coffee"):
+    for query in ('"', "*", "tea OR water", "coffee AND tea", "tea tea", "tea cof*"):
         assert call("search_identities", q=query)["items"] == []
+    for query in ('"coffee OR tea"', 'said coffee', 'coffee "tea', "coffee,tea"):
+        hit, = call("search_identities", q=query)["items"]
+        assert hit["identity_id"] == person["identity_id"]
+        assert not hit["cards"][0]["phrase_match"]
 
 
 def test_people_example():
@@ -430,7 +584,7 @@ def test_people_example():
     assert output.count("Name match Alice ") == 2
     assert "Follow up I promised to send her the catalogue." in output
     notes = [line for line in output.splitlines() if "Birmingham conference" in line]
-    assert len(notes) == 4 and all("[manuscripts]" in line for line in notes)
+    assert len(notes) == 4 and all("[manuscripts] [digitised]" in line for line in notes)
     assert notes[1] == notes[0].replace("Alice ", "Alice Smith ")
     assert notes[2] == notes[3] == notes[1].replace("mentions", "spoke_at")
 

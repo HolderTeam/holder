@@ -160,6 +160,16 @@ bool known_by_another_key(const fs::path& file, const ServerKey& server) {
   return another;
 }
 
+std::set<std::string> known_kinds(const fs::path& file, const std::string& host, int port) {
+  const auto name = name_in_file({host, port, ""});
+  std::set<std::string> kinds;
+  for (const auto& text : lines_of(file)) {
+    const auto line = parse(text);
+    if (line && line->names_server(name)) kinds.insert(line->key.substr(0, line->key.find(' ')));
+  }
+  return kinds;
+}
+
 void trust_server(const fs::path& file, const ServerKey& server) {
   require_valid(server);
   const std::scoped_lock lock(one_change_at_a_time());

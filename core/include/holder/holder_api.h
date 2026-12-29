@@ -1665,6 +1665,19 @@ typedef struct holder_tag_occurrence_list {
   size_t count;
 } holder_tag_occurrence_list;
 
+/* What an AI card was asked, what answered, and how that ended. The answer is the card's content.
+ */
+typedef struct holder_card_prompt {
+  const char* prompt; /* What was asked. */
+  const char* provider; /* The service that answered, or null when it isn't known. May be NULL. */
+  const char* model; /* The model that answered, or null when it isn't known. May be NULL. */
+  const char* outcome; /* How the run ended: answered; length, filtered or other when the service
+                          stopped before the reply was finished; declined when the reply is the
+                          model's explanation for not answering; or failed. Null while it runs, or
+                          if Holder stopped before it ended. May be NULL. */
+  const char* failure; /* Why a failed run failed, in Holder's words. May be NULL. */
+} holder_card_prompt;
+
 /* A card, with its content and tags. */
 typedef struct holder_card {
   const char* card_id; /* The card's ID. */
@@ -1677,15 +1690,23 @@ typedef struct holder_card {
   int64_t updated_at; /* When the card was last changed. */
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
+  const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
+                            its reply, and thread for the parent of a conversation's cards. It is
+                            set when the card is made. A newer Holder may write others: show such a
+                            card, but don't offer to edit it. May be NULL. */
   const char* content; /* The card's body. */
   const char* revision; /* Which saved state of the card this is. Send it as base_revision when
                            changing the title or content. */
   holder_string_list tags; /* The card's normalized tags: those Holder keeps with the card, and
-                              those written in its content. */
-  holder_tag_occurrence_list tag_occurrences; /* Each tag written in the content, in order. */
+                              those written in its content. Tags written in an AI card's or a
+                              thread's content don't count, as nobody chose them. */
+  holder_tag_occurrence_list
+      tag_occurrences; /* Each tag written in the content that counts as the card's, in order. */
   holder_string_list
       removable_tags; /* The tags remove_card_tag would take off the card: those not written in its
                          content. A tag written in the content stays until the content is edited. */
+  const holder_card_prompt* prompted; /* The prompt behind the card's content; null for a card with
+                                         none, such as a plain one. May be NULL. */
 } holder_card;
 
 /* Everything about a card except its content. */
@@ -1700,6 +1721,10 @@ typedef struct holder_card_metadata {
   int64_t updated_at; /* When the card was last changed. */
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
+  const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
+                            its reply, and thread for the parent of a conversation's cards. It is
+                            set when the card is made. A newer Holder may write others: show such a
+                            card, but don't offer to edit it. May be NULL. */
 } holder_card_metadata;
 
 typedef struct holder_card_metadata_list {
@@ -1805,6 +1830,10 @@ typedef struct holder_card_list_item {
   int64_t updated_at; /* When the card was last changed. */
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
+  const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
+                            its reply, and thread for the parent of a conversation's cards. It is
+                            set when the card is made. A newer Holder may write others: show such a
+                            card, but don't offer to edit it. May be NULL. */
   const int32_t*
       child_count; /* The card's live children; present when asked for. NULL when absent. */
   const char* content; /* The card's body; present when asked for. NULL when absent. */
@@ -3222,6 +3251,8 @@ typedef struct holder_identity_name_match {
   const char* claim_id; /* Open this claim to see the evidence for the name. */
   const char* name; /* The spelling as recorded. */
   bool preferred; /* Whether this is the selected name claim. */
+  bool spelling_variant; /* True if matching required ignoring Latin accents or treating straight
+                            and curly apostrophes alike. */
 } holder_identity_name_match;
 
 /* One matching live card explicitly linked to this person. */
@@ -3233,6 +3264,8 @@ typedef struct holder_identity_card_match {
   holder_string_list roles; /* Up to three recorded link kinds, in lexical order. A mention alone
                                says nothing about expertise. */
   int64_t role_count; /* How many roles the person has on this card, including any omitted above. */
+  bool phrase_match; /* True for a phrase match. False when all the words occur on this card in any
+                        order. */
 } holder_identity_card_match;
 
 typedef struct holder_identity_card_match_list {
@@ -5651,12 +5684,16 @@ int holder_list_identities(
 );
 
 /* Find people by name, alias or the subject of a linked card.
- * Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
- * as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
- * starting at later words. People found only through cards follow by best card relevance.
- * Ties use identity ID. A mention does not establish expertise.
+ * Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+ * the start of a name, then prefixes starting at later words. Repeat that order for spelling
+ * variants ignoring Latin accents and matching straight and curly apostrophes.
+ *
+ * Search titles, bodies and tags for the phrase. If no live card linked to a person in
+ * this project matches it, try all the words in any order on one card. Quotes and words
+ * like OR never act as operators. People found only through cards follow by best card
+ * relevance. Ties use identity ID. A mention does not establish expertise.
  * project_id: The project to search.
- * q: The start of any word in a name or alias, or a literal phrase in a linked card.
+ * q: The start of any word in a name or alias, or words remembered from a linked card.
  * limit: NULL for 20.
  * cursor: Continue the same project and query. May be NULL.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,

@@ -4,3 +4,18 @@ list(FIND holder_core_tests_TESTS "${restore_test}" restore_test_index)
 if(NOT restore_test_index EQUAL -1)
   set_tests_properties("${restore_test}" PROPERTIES TIMEOUT 60)
 endif()
+
+# These go over 30 seconds when GitHub's computer is slow.
+foreach(
+  slow_test IN
+  ITEMS "concurrent CardStore operations on one project keep the Git repo intact"
+        "An encrypted pull that stops anywhere loses nothing"
+        "A pull with Windows line endings that stops anywhere loses nothing"
+        "A push after a pull that stopped sends nothing unsettled"
+        "A card saved after a pull that stopped is kept"
+)
+  list(FIND holder_core_tests_TESTS "${slow_test}" slow_test_index)
+  if(NOT slow_test_index EQUAL -1)
+    set_tests_properties("${slow_test}" PROPERTIES TIMEOUT 120)
+  endif()
+endforeach()

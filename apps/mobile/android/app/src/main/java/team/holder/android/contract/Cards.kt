@@ -71,6 +71,20 @@ data class TagOccurrence(
     val byteEnd: Long,
 )
 
+/** What an AI card was asked, what answered, and how that ended. The answer is the card's content. */
+data class CardPrompt(
+    /** What was asked. */
+    val prompt: String,
+    /** The service that answered, or null when it isn't known. */
+    val provider: String? = null,
+    /** The model that answered, or null when it isn't known. */
+    val model: String? = null,
+    /** How the run ended: answered; length, filtered or other when the service stopped before the reply was finished; declined when the reply is the model's explanation for not answering; or failed. Null while it runs, or if Holder stopped before it ended. */
+    val outcome: String? = null,
+    /** Why a failed run failed, in Holder's words. */
+    val failure: String? = null,
+)
+
 /** A card, with its content and tags. */
 data class Card(
     /** The card's ID. */
@@ -91,16 +105,20 @@ data class Card(
     val updatedAt: Long,
     /** When the card was moved to the trash; null when it is not in the trash. */
     val deletedAt: Long? = null,
+    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
+    val cardType: String? = null,
     /** The card's body. */
     val content: String,
     /** Which saved state of the card this is. Send it as base_revision when changing the title or content. */
     val revision: String,
-    /** The card's normalized tags: those Holder keeps with the card, and those written in its content. */
+    /** The card's normalized tags: those Holder keeps with the card, and those written in its content. Tags written in an AI card's or a thread's content don't count, as nobody chose them. */
     val tags: List<String>,
-    /** Each tag written in the content, in order. */
+    /** Each tag written in the content that counts as the card's, in order. */
     val tagOccurrences: List<TagOccurrence>,
     /** The tags remove_card_tag would take off the card: those not written in its content. A tag written in the content stays until the content is edited. */
     val removableTags: List<String>,
+    /** The prompt behind the card's content; null for a card with none, such as a plain one. */
+    val prompted: CardPrompt? = null,
 )
 
 /** Everything about a card except its content. */
@@ -123,6 +141,8 @@ data class CardMetadata(
     val updatedAt: Long,
     /** When the card was moved to the trash; null when it is not in the trash. */
     val deletedAt: Long? = null,
+    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
+    val cardType: String? = null,
 )
 
 /** One project or live card in a card's path from its project root. */
@@ -207,6 +227,8 @@ data class CardListItem(
     val updatedAt: Long,
     /** When the card was moved to the trash; null when it is not in the trash. */
     val deletedAt: Long? = null,
+    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
+    val cardType: String? = null,
     /** The card's live children; present when asked for. */
     val childCount: Int? = null,
     /** The card's body; present when asked for. */

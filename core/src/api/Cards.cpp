@@ -12,6 +12,7 @@
 #include "card/CardPlacementResolver.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
+#include "card/CardTypes.h"
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "git/RepoLocks.h"
@@ -41,11 +42,23 @@ Card full_card(holder::card::CardStore& store, const holder::model::Card& card) 
   if (!text) throw NotFound("card content missing: " + card.card_id);
   // Tags are read from the file, so a card in the trash, which the tag index leaves out, has them
   // too.
-  Card out{card, std::move(text->content), std::move(text->revision), {}, {}, {}};
+  Card out{
+      card,
+      std::move(text->content),
+      std::move(text->revision),
+      {},
+      {},
+      {},
+      std::move(text->prompted)
+  };
   // The file's own, as the revision has it, when it was edited outside Holder.
   if (!text->title.empty()) out.title = std::move(text->title);
   std::set<std::string> written;
-  for (const auto& occurrence : holder::core::extract_tag_occurrences(out.content)) {
+  const auto occurrences =
+      holder::card::has_trait(card.card_type, holder::card::CardTrait::Taggable)
+          ? holder::core::extract_tag_occurrences(out.content)
+          : std::vector<holder::core::TagOccurrence>{};
+  for (const auto& occurrence : occurrences) {
     out.tag_occurrences.push_back(
         {occurrence.tag,
          static_cast<long long>(occurrence.byte_start),

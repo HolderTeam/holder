@@ -500,7 +500,10 @@ TEST_CASE("Card front matter keeps tags", "[frontmatter]") {
   const auto parsed = holder::core::parse_card_file(rendered + "Body #written");
   CHECK(parsed.tags == tags);
   CHECK(parsed.body == "Body #written");
-  CHECK(holder::core::card_tags({"worms"}, "Body #written #Worms") == Tags{"worms", "written"});
+  CHECK(
+      holder::core::card_tags(std::nullopt, {"worms"}, "Body #written #Worms") ==
+      Tags{"worms", "written"}
+  );
 
   // Tags typed by hand are tidied, and what is not a tag is left out without losing the card.
   const auto by_hand = holder::core::parse_card_file(
@@ -599,8 +602,18 @@ TEST_CASE("Comments among unknown fields are kept once", "[card_front_matter]") 
       "---\n# Top\ncard_id: abcd1234\n" + fields + "title: Hello\n# Last\nc: 3\n---\n"
   );
   REQUIRE(parsed.other_fields.size() == 3);
+  CHECK(parsed.other_fields[0].text == "a: 1\n");
   CHECK(parsed.other_fields[0].text + parsed.other_fields[1].text == fields);
   CHECK(parsed.other_fields[2].text == "# Last\nc: 3\n");
+}
+
+TEST_CASE("A line of quoted text that looks like a comment stays in it", "[card_front_matter]") {
+  const auto parsed = holder::core::parse_card_file(
+      "---\ncard_id: abcd1234\na: \"one\n# two\"\nb: 2\n---\n"
+  );
+  REQUIRE(parsed.other_fields.size() == 2);
+  CHECK(parsed.other_fields[0].text == "a: \"one\n# two\"\n");
+  CHECK(parsed.other_fields[1].text == "b: 2\n");
 }
 
 TEST_CASE("An unknown field that can't stand alone never spoils the file", "[card_front_matter]") {
@@ -635,4 +648,85 @@ TEST_CASE("Holder knows every field it writes", "[card_front_matter]") {
   card.deleted_at = 3;
   const auto raw = holder::core::render_card_front_matter(card, {}, {}, {"worms"});
   CHECK(holder::core::parse_card_file(raw).other_fields.empty());
+}
+
+TEST_CASE("A card's type and prompt are kept in its file", "[card_front_matter]") {
+  holder::core::ParsedCardFile file;
+  file.card.card_id = "abcd1234";
+  file.card.title = "Sourdough";
+  file.card.card_type = "ai";
+  file.prompted = {"Why?\n\n  title: no\n---\n\"quoted\" 0123", "openai", "gpt-5.4", "length", {}};
+  file.body = "Because.";
+  const auto raw = holder::core::render_card_file(file);
+  const auto parsed = holder::core::parse_card_file(raw);
+  REQUIRE(parsed.has_front_matter);
+  CHECK(parsed.card.card_type == "ai");
+  REQUIRE(parsed.prompted);
+  CHECK(parsed.prompted->prompt == file.prompted->prompt);
+  CHECK(parsed.prompted->provider == "openai");
+  CHECK(parsed.prompted->model == "gpt-5.4");
+  CHECK(parsed.prompted->outcome == "length");
+  CHECK_FALSE(parsed.prompted->failure);
+  CHECK(parsed.body == "Because.");
+  CHECK(holder::core::render_card_file(parsed) == raw);
+}
+
+TEST_CASE("What Holder can't read in a prompt is kept with it", "[card_front_matter]") {
+  const std::string field = GENERATE(
+      "prompted:\n  prompt: Why?\n  tokens: 512\n  sources: [a, b]\n",
+      "prompted:\n  prompt: Why?\n  model: {name: gpt, size: big}\n",
+      "# Mine\nprompted: {prompt: lemon, colour: green}\n",
+      "prompted:\n  prompt: Why? # Asked twice\n  effort: \"3\"\nlater: 1\n"
+  );
+  INFO(field);
+  const auto raw = "---\ncard_id: abcd1234\ntitle: Old\n" + field + "---\nBody";
+  auto parsed = holder::core::parse_card_file(raw);
+  REQUIRE(parsed.prompted);
+  parsed.card.title = "New";
+  parsed.tags = {"added"};
+  const auto saved = holder::core::render_card_file(parsed);
+  CHECK(saved.find(field) != std::string::npos);
+  auto again = holder::core::parse_card_file(saved);
+  CHECK(again.card.title == "New");
+  CHECK(again.other_fields == parsed.other_fields);
+  CHECK(holder::core::same_prompt(again.prompted, parsed.prompted));
+
+  // A changed prompt is never lost to the lines it was read from.
+  again.prompted->prompt = "Why not?";
+  const auto changed = holder::core::parse_card_file(holder::core::render_card_file(again));
+  REQUIRE(changed.prompted);
+  CHECK(changed.prompted->prompt == "Why not?");
+  CHECK(
+      std::ranges::count(changed.other_fields, "prompted", &holder::core::OtherCardField::name) == 1
+  );
+}
+
+TEST_CASE("A type or prompt Holder can't read stays as it was written", "[card_front_matter]") {
+  const std::string field = GENERATE(
+      "type: recipe\n",
+      "card_type:\n",
+      "card_type: [ai, thread]\n",
+      "prompted: yes\n",
+      "prompted:\n  model: gpt\n"
+  );
+  INFO(field);
+  const auto parsed = holder::core::parse_card_file(
+      "---\ncard_id: abcd1234\n" + field + "---\nBody"
+  );
+  REQUIRE(parsed.has_front_matter);
+  CHECK_FALSE(parsed.card.card_type);
+  CHECK_FALSE(parsed.prompted);
+  REQUIRE(parsed.other_fields.size() == 1);
+  CHECK(parsed.other_fields[0].text == field);
+}
+
+TEST_CASE("Only cards whose type is Taggable count the tags in their text", "[card_front_matter]") {
+  using Tags = std::vector<std::string>;
+  const auto tags = [](const std::optional<std::string>& type) {
+    return holder::core::card_tags(type, {"mine"}, "Body #written");
+  };
+  CHECK(tags(std::nullopt) == Tags{"mine", "written"});
+  CHECK(tags("ai") == Tags{"mine"});
+  CHECK(tags("thread") == Tags{"mine"});
+  CHECK(tags("from-the-future") == Tags{"mine"});
 }

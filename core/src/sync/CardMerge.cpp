@@ -116,7 +116,7 @@ std::optional<ParsedCardFile> merge_card_versions(
   }
   const auto identity = [](const ParsedCardFile& version) {
     const auto& card = version.card;
-    return std::tie(card.card_id, card.project_id, card.rel_path, card.created_at);
+    return std::tie(card.card_id, card.project_id, card.rel_path, card.created_at, card.card_type);
   };
   if (identity(local) != identity(base) || identity(remote) != identity(base)) return std::nullopt;
 
@@ -134,7 +134,10 @@ std::optional<ParsedCardFile> merge_card_versions(
   const auto local_place = placement(local);
   const auto remote_place = placement(remote);
   const auto* place = pick(base_place, local_place, remote_place, equal<decltype(base_place)>);
-  if (title == nullptr || place == nullptr) return std::nullopt;
+  // One run wrote it all, so it isn't merged piece by piece.
+  const auto* prompted =
+      pick(base.prompted, local.prompted, remote.prompted, holder::core::same_prompt);
+  if (title == nullptr || place == nullptr || prompted == nullptr) return std::nullopt;
   std::optional<std::string> body;
   if (const auto* side = pick(base.body, local.body, remote.body, equal<std::string>))
     body = *side;
@@ -188,6 +191,7 @@ std::optional<ParsedCardFile> merge_card_versions(
   merged.milestones = std::move(*milestones);
   merged.tags = std::move(*tags);
   merged.other_fields = std::move(*other_fields);
+  merged.prompted = *prompted;
   return merged;
 }
 
