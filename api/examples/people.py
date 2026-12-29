@@ -57,7 +57,7 @@ def main():
     choose_name(other, "Alice")
     conference = request("POST", "/cards", {
         "title": "Birmingham conference",
-        "content": "We discussed digitising manuscripts at the conference.",
+        "content": "We discussed manuscripts digitised in Birmingham.",
     })["card_id"]
     promise = request("POST", "/cards", {
         "title": "Follow up", "content": "I promised to send her the catalogue.",
@@ -67,9 +67,9 @@ def main():
     request("POST", links, {**target, "kind": "mentions"})
     request("POST", f"/cards/{promise}/links", {**target, "kind": "promised_to"})
 
-    # Start with the remembered subject. The promise itself never mentions manuscripts.
+    # Remember the subject in a different order. The promise itself never mentions manuscripts.
     def find_conversation():
-        for hit in search("manuscripts"):
+        for hit in search("digitised manuscripts"):
             for card in hit["cards"]:
                 if card["card_id"] == conference:
                     print(hit["preferred_name"], hit["identity_id"], card["title"], card["excerpt"], card["roles"])

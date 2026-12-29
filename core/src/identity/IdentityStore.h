@@ -34,6 +34,7 @@ struct CardEvidence {
   std::string excerpt;
   std::vector<std::string> roles;
   long long role_count;
+  bool phrase_match;
 };
 
 struct PersonMatch {

@@ -93,6 +93,8 @@ data class IdentityCardMatch(
     val roles: List<String>,
     /** How many roles the person has on this card, including any omitted above. */
     val roleCount: Long,
+    /** True for a phrase match. False when all the words occur on this card in any order. */
+    val phraseMatch: Boolean,
 )
 
 /** One person and the reasons they matched, even when someone else shares their name. */
@@ -248,9 +250,12 @@ object Identities {
      * Find people by name, alias or the subject of a linked card.
      * Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
      * the start of a name, then prefixes starting at later words. Repeat that order for spelling
-     * variants ignoring Latin accents and matching straight and curly apostrophes. Search live
-     * card titles, bodies and tags as a phrase. People found only through cards follow by best
-     * card relevance. Ties use identity ID. A mention does not establish expertise.
+     * variants ignoring Latin accents and matching straight and curly apostrophes.
+     *
+     * Search titles, bodies and tags for the phrase. If no live card linked to a person in
+     * this project matches it, try all the words in any order on one card. Quotes and words
+     * like OR never act as operators. People found only through cards follow by best card
+     * relevance. Ties use identity ID. A mention does not establish expertise.
      */
     external fun searchIdentities(
         contextHandle: Long,

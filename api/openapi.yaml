@@ -10054,11 +10054,16 @@ paths:
 
         the start of a name, then prefixes starting at later words. Repeat that order for spelling
 
-        variants ignoring Latin accents and matching straight and curly apostrophes. Search live
+        variants ignoring Latin accents and matching straight and curly apostrophes.
 
-        card titles, bodies and tags as a phrase. People found only through cards follow by best
 
-        card relevance. Ties use identity ID. A mention does not establish expertise.'
+        Search titles, bodies and tags for the phrase. If no live card linked to a person in
+
+        this project matches it, try all the words in any order on one card. Quotes and words
+
+        like OR never act as operators. People found only through cards follow by best card
+
+        relevance. Ties use identity ID. A mention does not establish expertise.'
       parameters:
       - name: project_id
         in: query
@@ -10069,8 +10074,8 @@ paths:
         in: query
         required: true
         schema: {type: string, minLength: 1, maxLength: 256, description: 'The start of any word in a
-            name or alias, or a literal phrase in a linked card.', title: Q}
-        description: The start of any word in a name or alias, or a literal phrase in a linked card.
+            name or alias, or words remembered from a linked card.', title: Q}
+        description: The start of any word in a name or alias, or words remembered from a linked card.
       - name: limit
         in: query
         required: false
@@ -15073,9 +15078,11 @@ components:
         role_count: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Role Count, description: 'How many roles the person has on this card, including any omitted
             above.'}
+        phrase_match: {type: boolean, title: Phrase Match, description: True for a phrase match. False
+            when all the words occur on this card in any order.}
       additionalProperties: false
       type: object
-      required: [card_id, title, excerpt, roles, role_count]
+      required: [card_id, title, excerpt, roles, role_count, phrase_match]
       title: IdentityCardMatch
       description: One matching live card explicitly linked to this person.
     IdentityId: {type: string, minLength: 1}

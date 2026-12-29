@@ -10795,6 +10795,7 @@ inline json codec<holder::contract::IdentityCardMatch>::encode(
   result["excerpt"] = codec<std::string>::encode(value.excerpt);
   result["roles"] = codec<std::vector<std::string>>::encode(value.roles);
   result["role_count"] = codec<long long>::encode(value.role_count);
+  result["phrase_match"] = codec<bool>::encode(value.phrase_match);
   return result;
 }
 inline holder::contract::IdentityCardMatch codec<holder::contract::IdentityCardMatch>::decode(
@@ -10803,7 +10804,7 @@ inline holder::contract::IdentityCardMatch codec<holder::contract::IdentityCardM
   if (!value.is_object()) throw std::invalid_argument("expected a IdentityCardMatch object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "card_id" && it.key() != "title" && it.key() != "excerpt" &&
-        it.key() != "roles" && it.key() != "role_count")
+        it.key() != "roles" && it.key() != "role_count" && it.key() != "phrase_match")
       throw std::invalid_argument("IdentityCardMatch has no field " + it.key());
   holder::contract::IdentityCardMatch out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -10850,6 +10851,12 @@ inline holder::contract::IdentityCardMatch codec<holder::contract::IdentityCardM
     out.role_count = decode_field<long long>(item, "role_count");
   } else {
     throw std::invalid_argument("role_count is required and must not be null");
+  }
+  if (value.contains("phrase_match") && !value.at("phrase_match").is_null()) {
+    const auto& item = value.at("phrase_match");
+    out.phrase_match = decode_field<bool>(item, "phrase_match");
+  } else {
+    throw std::invalid_argument("phrase_match is required and must not be null");
   }
   return out;
 }

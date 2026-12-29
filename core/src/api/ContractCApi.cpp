@@ -3402,6 +3402,7 @@ holder_identity_card_match to_c(holder_arena* arena, const contract::IdentityCar
   out.excerpt = copy(arena, value.excerpt);
   out.roles = copy_strings(arena, value.roles);
   out.role_count = value.role_count;
+  out.phrase_match = value.phrase_match;
   return out;
 }
 
