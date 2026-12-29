@@ -1659,6 +1659,39 @@ private void collect_review_fields(Gtk.Widget root, Gee.ArrayList<Gtk.Entry> tit
         collect_review_fields(child, titles, checks, bodies);
 }
 
+private Json.Array connection_results(string card_id, string[] statuses) {
+    var results = new Json.Array();
+    foreach (var status in statuses) {
+        var row = new Json.Object();
+        row.set_string_member("card_id", card_id);
+        row.set_string_member("status", status);
+        results.add_object_element((owned) row);
+    }
+    return results;
+}
+
+private void test_connection_retry_after_source_change() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
+    card.revision = "first";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, true));
+    assert(proposal.read_reply("TAG | autumn | Plant this season"));
+    try {
+        var request = proposal.decision_body(false);
+        proposal.receive(connection_results("c", {"locked"}), false);
+        var busy = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(busy, "Project busy") != null);
+        assert(proposal.decision_body(false) == request);
+        proposal.receive(connection_results("c", {"changed"}), false);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var result = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(result, "Skipped · source changed") != null);
+    assert(proposal.applied && proposal.connections.added == 0);
+    assert(!proposal.connections.locked && !proposal.connections.stale);
+}
+
 private void test_connections_show_reasons_and_require_a_destination() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
@@ -1704,14 +1737,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
 
     try {
         proposal.decision_body(false);
-        var results = new Json.Array();
-        foreach (var status in new string[] {"uncertain", "not_attempted"}) {
-            var row = new Json.Object();
-            row.set_string_member("card_id", "c");
-            row.set_string_member("status", status);
-            results.add_object_element((owned) row);
-        }
-        proposal.receive(results, false);
+        proposal.receive(connection_results("c", {"uncertain", "not_attempted"}), false);
     } catch (Error e) {
         assert_not_reached();
     }
@@ -1884,6 +1910,7 @@ public static int main(string[] args) {
     Adw.init();
 
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
+    Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);
     Test.add_func("/holder/ai-panel/edit-diff", test_edit_comparison_follows_the_reviewed_body);
     Test.add_func("/holder/ai-panel/edit-fences", test_review_preserves_code_and_manual_fences);
     Test.add_func("/holder/ai-panel/draft-results", test_confirmed_results_open_only_in_their_project);
