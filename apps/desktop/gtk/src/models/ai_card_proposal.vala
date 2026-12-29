@@ -84,10 +84,24 @@ internal class AiCardProposal : Object {
         const string end = "\n```";
         var text = reply.strip();
         if (!text.has_prefix(start) || !text.has_suffix(end) || text.length < start.length + end.length
-            || "```" in original || "~~~" in original) return reply;
+            || original.strip().has_prefix("```markdown")) return reply;
         var body = text.substring(start.length, text.length - start.length - end.length);
-        if ("```" in body || "~~~" in body) return reply;
-        return body;
+        // A bare fence outside an example may close the first of several
+        // samples. Only unwrap when all inner examples are unambiguous.
+        string fence = "";
+        foreach (var line in body.split("\n")) {
+            var trimmed = line.strip();
+            if (!trimmed.has_prefix("```") && !trimmed.has_prefix("~~~")) continue;
+            int width = 3;
+            while (width < trimmed.length && trimmed[width] == trimmed[0]) width++;
+            if (fence != "") {
+                if (trimmed.has_prefix(fence) && width == trimmed.length) fence = "";
+            } else {
+                if (width == trimmed.length) return reply;
+                fence = trimmed.substring(0, width);
+            }
+        }
+        return fence == "" ? body : reply;
     }
 
     // A level-two Markdown heading separates drafts. Keep code examples intact.
