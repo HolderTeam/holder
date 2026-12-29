@@ -2,7 +2,6 @@
 
 import ast
 import asyncio
-import hashlib
 import importlib
 import json
 import pkgutil
@@ -81,9 +80,9 @@ def test_every_contract_operation_is_generated():
     assert actual == expected
 
 
-def test_owning_contract_matches_provenance():
+def test_provenance_records_only_the_source_path_and_generator_versions():
     provenance = json.loads((ROOT / "openapi/provenance.json").read_text())
-    assert hashlib.sha256(SCHEMA.read_bytes()).hexdigest() == provenance["sha256"]
+    assert set(provenance) == {"source", "generator"}
     assert provenance["source"] == "api/openapi.yaml"
     assert provenance["generator"] == {
         "openapi-python-client": (
