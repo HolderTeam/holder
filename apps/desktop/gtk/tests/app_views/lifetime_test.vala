@@ -57,6 +57,13 @@ private void test_preferences_dialog_is_freed() {
     lt_check("PreferencesDialog", (owned) dialog);
 }
 
+private void test_keep_safe_dialog_is_freed() {
+    var setup = new HolderLinux.GuidedSetup();
+    var account = new HolderLinux.GitHubAccountBox();
+    lt_check("KeepSafeDialog", new HolderLinux.KeepSafeDialog(
+        setup, account, new HolderLinux.AppInfoUriLauncher(), new HolderLinux.GtkTextClipboard()));
+}
+
 // Builders like the app's: closures in one method share a block holding the dialog and its entry,
 // and the entry's handler keeps the block. Built in a function of their own, as the app's are, so
 // the test does not hold that block itself.
@@ -105,6 +112,7 @@ public void register_lifetime_tests() {
     av_add_test("/app-views/lifetime/scoped-form", test_a_scoped_form_is_freed_when_it_is_removed);
     av_add_test("/app-views/lifetime/tool-views", test_tool_views_are_freed);
     av_add_test("/app-views/lifetime/preferences-dialog", test_preferences_dialog_is_freed);
+    av_add_test("/app-views/lifetime/keep-safe-dialog", test_keep_safe_dialog_is_freed);
 }
 
 }

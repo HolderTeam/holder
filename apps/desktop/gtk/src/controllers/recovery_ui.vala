@@ -67,19 +67,21 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
         }
     }
 
-    public void save_payload_to_path(string? path, string payload) {
+    public bool save_payload_to_path(string? path, string payload) {
         if (accepted_path(path) == null) {
             error_reported(
                 "Recovery key export failed",
                 "Please choose a local filesystem path."
             );
-            return;
+            return false;
         }
         try {
             recovery_controller.save_payload_to_path(path, payload);
             toast_requested("Saved recovery key.");
+            return true;
         } catch (Error e) {
             error_reported("Recovery key export failed", e.message);
+            return false;
         }
     }
 

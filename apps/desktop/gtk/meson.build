@@ -288,7 +288,9 @@ sources = [
   'src/views/toolbox/history_tool_view.vala',
   'src/controllers/github_sharing_text.vala',
   'src/controllers/shared_project_sync.vala',
+  'src/controllers/guided_setup.vala',
   'src/views/components/github_account_box.vala',
+  'src/views/keep_safe_dialog.vala',
   'src/views/components/join_project_view.vala',
   'src/views/toolbox/share_project_section.vala',
   'src/views/toolbox/github_access_section.vala',
@@ -4180,6 +4182,7 @@ app_views_test_sources = [
   'tests/app_views/internal_link_navigator_test.vala',
   'tests/app_views/toolbox_test.vala',
   'tests/app_views/github_sharing_test.vala',
+  'tests/app_views/keep_safe_dialog_test.vala',
   'tests/app_views/missing_projects_test.vala',
   'tests/app_views/workspace_pane_test.vala',
   'tests/app_views/window_test.vala',
@@ -4235,6 +4238,7 @@ app_views_test_groups = {
   'conflict-trash-copy': '/app_views/conflict_comparison/trash_copy',
   'conflict-keep-other': '/app_views/conflict_comparison/keep_other',
   'conflict-keep-both': '/app_views/conflict_comparison/keep_both',
+  'keep-safe': '/app-views/keep-safe',
   'lifetime': '/app-views/lifetime',
 }
 if terminal_backend == 'vte'

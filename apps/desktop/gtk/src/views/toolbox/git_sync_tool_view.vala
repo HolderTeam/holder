@@ -730,6 +730,17 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         }
     }
 
+    // Projects were given a server somewhere else.
+    public async void refresh_servers() {
+        if (api == null) return;
+        try {
+            note_servers(yield ((!) api).list_projects());
+        } catch (Error e) {
+            return; // the next refresh tells the list
+        }
+        yield refresh_git_configured_state();
+    }
+
     private async void finish_keeping_safe(Project project, bool pulled, string problem) {
         if (problem != "") {
             error_reported("%s has a server, but hasn't synced yet".printf(project.name), problem);

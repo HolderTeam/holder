@@ -3631,6 +3631,30 @@ private void test_the_preferences_turn_inline_previews_on() {
     f.destroy();
 }
 
+private void test_preferences_lead_to_keeping_cards_safe() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var w = f.window;
+    w.handle_show_preferences_action();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    ((HolderLinux.PreferencesDialog) (!) w.get_visible_dialog()).keep_safe_btn.clicked();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    var setup = (HolderLinux.KeepSafeDialog) (!) w.get_visible_dialog();
+
+    // Home's file asks for a password, whatever project is open.
+    var home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1);
+    setup.recovery_file_requested(home);
+    assert(wait_for_condition(() => w.get_visible_dialog() is Adw.AlertDialog));
+    ((!) w.get_visible_dialog()).force_close();
+    assert(wait_for_condition(() => w.get_visible_dialog() == setup));
+
+    // Another server is set up in Git Sync, with nothing left in front of it.
+    setup.force_close();
+    setup.other_server_requested();
+    assert(wait_for_condition(() => w.get_visible_dialog() == null));
+    f.destroy();
+}
+
 private void test_recovery_keys_need_a_project_and_a_daemon() {
     // With no project, there is nothing to export.
     var f = new WindowFixture();
@@ -4055,6 +4079,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/edge_cases", test_window_edge_cases_change_nothing);
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
+    av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
     av_add_test("/app_views/window/missing_projects",
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);

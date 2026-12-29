@@ -30,6 +30,8 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
+    private GuidedSetup guided_setup = new GuidedSetup();
+    private GitHubAccountBox guided_setup_account = new GitHubAccountBox();
     private Adw.ToastOverlay toast_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
     private GLib.ListStore project_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -503,6 +505,9 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.set_activity_log_store(activity_log_store);
         toolbox.bind_connections_context(project_selection, card_store, card_selection);
         toolbox.bind_flowboard_controller(flowboard_controller);
+        guided_setup.project_connected.connect((project_id) => {
+            toolbox.git_sync_tool.refresh_servers.begin();
+        });
         toolbox.git_project_pulled.connect((project_id) => {
             refresh_cards_after_git_change.begin(project_id);
             check_pull_report.begin(project_id, false);
@@ -2060,6 +2065,8 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         ai_panel.set_api_client(api_client);
         workspace.languages.set_api_client(api_client as ILanguagePackApi);
+        guided_setup.set_api_client(api_client);
+        guided_setup_account.set_api_client(api_client as IGitHubSharingApi);
         refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
             ai_panel.refresh_config(controller.selected_project_id());
@@ -2650,9 +2657,24 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.inline_image_previews_changed.connect((enabled) => {
             set_inline_image_previews_enabled(enabled);
         });
+        dialog.keep_safe_requested.connect(show_keep_safe);
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
         return dialog;
+    }
+
+    internal void show_keep_safe() {
+        var dialog = new KeepSafeDialog(guided_setup, guided_setup_account, new AppInfoUriLauncher(), new GtkTextClipboard());
+        dialog.recovery_file_requested.connect((home) => { request_save_recovery_file(home, true); });
+        dialog.other_server_requested.connect(show_git_sync_tool);
+        dialog.present(this);
+    }
+
+    private void show_git_sync_tool() {
+        var preferences = get_visible_dialog() as PreferencesDialog;
+        if (preferences != null) ((!) preferences).close();
+        workspace.set_toolbox_visible(true);
+        toolbox.show_tool("git");
     }
 
     // Opens Languages, at the one a document needs when that is known.
@@ -2688,11 +2710,15 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void request_save_recovery_key_to_usb() {
+        request_save_recovery_file(controller.get_current_project(), false);
+    }
+
+    private void request_save_recovery_file(Project? project, bool from_setup) {
         recovery_dialog_adapter.request_pin(
             "Save Recovery Key",
             "Set a recovery key password to export a `.holder` file.",
             (pin) => {
-                save_recovery_key_to_usb.begin(pin);
+                save_recovery_key_to_usb.begin(project, pin, from_setup);
             },
             RECOVERY_PASSWORD_NOTE
         );
@@ -2708,9 +2734,9 @@ public class MainWindow : Adw.ApplicationWindow {
         yield recovery_ui_controller.export_for_email(controller.get_current_project(), pin);
     }
 
-    private async void save_recovery_key_to_usb(string pin) {
+    private async void save_recovery_key_to_usb(Project? project, string pin, bool from_setup) {
         var prepared = yield recovery_ui_controller.prepare_export_save(
-            controller.get_current_project(),
+            project,
             pin
         );
         if (prepared == null) {
@@ -2718,7 +2744,9 @@ public class MainWindow : Adw.ApplicationWindow {
         }
 
         recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
-            recovery_ui_controller.save_payload_to_path(path, prepared.payload);
+            var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
+            var setup_dialog = get_visible_dialog() as KeepSafeDialog;
+            if (saved && from_setup && setup_dialog != null) ((!) setup_dialog).recovery_file_saved();
         });
     }
 
