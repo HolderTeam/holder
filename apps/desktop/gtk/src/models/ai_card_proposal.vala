@@ -164,6 +164,8 @@ internal class AiCardProposal : Object {
     // Even a lost HTTP response must leave a retry bound to the same selection.
     public string decision_body(bool undo) throws Error {
         if (selection == null) {
+            if (connections != null && connections.invalid_selection())
+                throw new IOError.INVALID_ARGUMENT("Correct or uncheck invalid tags.");
             if (undo || selected_count() == 0) throw new IOError.INVALID_ARGUMENT("Choose valid drafts first.");
             var selected = new Json.Builder();
             selected.begin_array();

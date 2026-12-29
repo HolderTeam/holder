@@ -147,9 +147,10 @@ from Holder’s local matching. The project’s cloud block applies. The
 suggestion run has no lookup or write tools. Destination previews are read
 locally for review. They are never sent to the provider by this action.
 
-Review up to eight suggestions and their reasons. Inspect the source and
-destinations, choose between same-titled cards by their IDs and contents,
-and uncheck anything you want to leave out. **Apply selected** sends one
+Review up to eight suggestions and their reasons. You can edit tag names.
+Invalid tags start unchecked. Inspect the source and destinations, choose
+between same-titled cards by their IDs and contents, and uncheck anything
+you want to leave out. **Apply selected** sends one
 decision to the local daemon. **Discard** saves nothing.
 
 Holder checks saved revisions again. If the source changed, inspect the

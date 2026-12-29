@@ -1682,7 +1682,13 @@ private void test_connections_show_reasons_and_require_a_destination() {
     collect_review_fields(review, titles, checks, bodies);
     assert(checks.size == 4 && !checks[1].sensitive);
     var apply = find_button_with_label(review, "Apply selected (1)");
-    assert(apply != null && apply.sensitive);
+    assert(apply != null && apply.sensitive && titles.size == 1);
+    titles[0].text = "compost - soil enhancement";
+    assert(!apply.sensitive);
+    titles[0].text = "abc";
+    assert(!apply.sensitive);
+    titles[0].text = "garden/compost";
+    assert(apply.sensitive && proposal.connections.items[0].name == "garden/compost");
     checks[0].active = false;
     assert(!apply.sensitive);
     checks[3].active = true;

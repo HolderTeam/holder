@@ -94,7 +94,25 @@ internal class AiCardReview : Gtk.Box {
             item.bind_property("included", check, "active", BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE);
             item.notify["included"].connect(update_action);
             item.notify["target"].connect(update_action);
-            section.append(check);
+            if (!item.link && !proposal.frozen && item.status == "") {
+                check.child = wrapped("#");
+                check.update_property(Gtk.AccessibleProperty.LABEL, "Include tag", -1);
+                var input = new Gtk.Entry() { hexpand = true, max_length = 256 };
+                input.update_property(Gtk.AccessibleProperty.LABEL, "Tag name", -1);
+                item.bind_property("name", input, "text", BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE);
+                item.notify["name"].connect(update_action);
+                var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 4);
+                row.append(check);
+                row.append(input);
+                section.append(row);
+                var hint = wrapped("Start with a letter. Use letters, numbers, /, _ or -. Avoid colour codes.");
+                hint.add_css_class("error");
+                hint.visible = !AiConnectionSuggestion.valid_tag(input.text);
+                input.changed.connect((entry) => {
+                    hint.visible = !AiConnectionSuggestion.valid_tag(entry.text);
+                });
+                section.append(hint);
+            } else section.append(check);
             section.append(wrapped(item.reason));
             if (item.status != "") {
                 var note = wrapped(item.outcome());
@@ -250,8 +268,10 @@ internal class AiCardReview : Gtk.Box {
             else if (proposal.frozen) decide.label = "Retry additions";
             else decide.label = "Apply selected (%d)".printf(count);
             decide.visible = !proposal.undone && (!proposal.applied || batch.added > 0 || batch.locked);
-            decide.sensitive = !proposal.busy && count > 0;
-            if (batch.locked) feedback.label = "The project is busy. Retry when it is free.";
+            bool invalid = !proposal.frozen && batch.invalid_selection();
+            decide.sensitive = !proposal.busy && count > 0 && !invalid;
+            if (invalid) feedback.label = "Correct or uncheck invalid tags.";
+            else if (batch.locked) feedback.label = "The project is busy. Retry when it is free.";
             else if (proposal.undone) feedback.label = "Undo complete. Check each result above.";
             else if (proposal.applied) feedback.label = "%d added. Check each result above.".printf(batch.added);
             else feedback.label = "Only checked additions will be saved.";

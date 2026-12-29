@@ -3,7 +3,7 @@ namespace HolderLinux {
 // A name in a model reply is a hint for the local picker, never an API target.
 internal class AiConnectionSuggestion : Object {
     public bool link;
-    public string name;
+    public string name { get; set; }
     public string reason;
     public bool included { get; set; default = true; }
     public Gee.ArrayList<AiCardEdit> choices = new Gee.ArrayList<AiCardEdit>();
@@ -15,6 +15,14 @@ internal class AiConnectionSuggestion : Object {
         this.link = link;
         this.name = name;
         this.reason = reason;
+        if (!link && !valid_tag(name)) included = false;
+    }
+
+    // Match Core's tag syntax and colour exclusion. The daemon checks again.
+    public static bool valid_tag(string value) {
+        if (value.length > 256 || !Regex.match_simple("^[A-Za-z][A-Za-z0-9_/-]*$", value)) return false;
+        int n = value.length;
+        return !(n == 3 || n == 4 || n == 6 || n == 8) || !Regex.match_simple("^[A-Fa-f0-9]+$", value);
     }
 
     public bool selected() {
@@ -63,6 +71,13 @@ internal class AiConnectionBatch : Object {
             items.add(new AiConnectionSuggestion(kind == "LINK", name, reason));
         }
         return !items.is_empty;
+    }
+
+    public bool invalid_selection() {
+        foreach (var item in items) {
+            if (item.included && !item.link && !AiConnectionSuggestion.valid_tag(item.name)) return true;
+        }
+        return false;
     }
 
     public int selected_count() {
