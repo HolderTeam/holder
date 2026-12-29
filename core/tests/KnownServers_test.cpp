@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -77,6 +78,18 @@ TEST_CASE("An SSH server's name is looked up in lower case", "[git][ssh-trust]")
     CHECK(with_known_name(other) == other);
 }
 
+TEST_CASE("Other spellings of an SSH server's name", "[git][ssh-trust]") {
+  using holder::git::other_spellings;
+  using Names = std::vector<std::string>;
+  CHECK(other_spellings("git.example.com") == Names{"GIT.EXAMPLE.COM"});
+  CHECK(other_spellings("192.168.1.5") == Names{"::ffff:c0a8:105", "0xc0.168.1.5"});
+  for (const auto* other : {"1.2.3", "1.2.3.4.5", "1.2.3.256", "1..2.3", "1.2.3."})
+    CHECK(other_spellings(other).empty());
+  CHECK(other_spellings("fe80::1%eth0") == Names{"FE80::1%eth0"});
+  CHECK(other_spellings("::1") == Names{"::01"});
+  CHECK(other_spellings("2001:4860::8888").empty());
+}
+
 TEST_CASE("Trusting a server's key", "[git][ssh-trust]") {
   const auto file = holder::test::make_temp_dir() / ".ssh" / "known_hosts";
   const ServerKey server{"git.example.com", 2222, kOne};
@@ -142,11 +155,11 @@ const char* found_sshd() {
 // A real SSH server on this computer, with a key of its own. Nobody can sign in to it.
 class Server {
  public:
-  Server(const std::filesystem::path& folder, int port)
+  Server(const std::filesystem::path& folder, int port, const std::string& type = "ed25519")
       : port_(port) {
     std::filesystem::create_directories(folder);
     const auto key = folder / "key";
-    const auto made = "ssh-keygen -q -t ed25519 -N '' -f '" + key.string() + "' </dev/null";
+    const auto made = "ssh-keygen -q -t " + type + " -N '' -f '" + key.string() + "' </dev/null";
     REQUIRE(std::system(made.c_str()) == 0);
     std::ifstream(key.string() + ".pub") >> type_ >> key_;
     std::ofstream(folder / "config")
@@ -234,5 +247,41 @@ TEST_CASE("A new SSH server is trusted once, and never with another key", "[git]
       holder::contract::trust_git_server("127.0.0.1", port, "nonsense"),
       holder::contract::InvalidArgument
   );
+}
+
+TEST_CASE(
+    "A server that changes its kind of key says so, and can be accepted",
+    "[git][ssh-trust]"
+) {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  using Status = holder::git::RemoteProbeStatus;
+  const std::string host = GENERATE("127.0.0.1", "localhost");
+  CAPTURE(host);
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = 40000 + getpid() % 10000;
+  {
+    const Server before(root / "one", port, "rsa");
+    const auto first = before.probe(host);
+    INFO(first.error_message);
+    REQUIRE(first.status == Status::UnknownServer);
+    holder::contract::trust_git_server(host, port, first.server->key);
+    CHECK_FALSE(before.probe(host).server);
+  }
+  const Server after(root / "two", port, "ed25519");
+  const auto changed = after.probe(host);
+  INFO(changed.error_message);
+  REQUIRE(changed.status == Status::ServerChanged);
+  CHECK(changed.server == ServerKey{host, port, after.key()});
+  CHECK(changed.error_message.find("different key") != std::string::npos);
+  // Seeing it trusts nothing.
+  CHECK(after.probe(host).status == Status::ServerChanged);
+  holder::contract::trust_git_server(host, port, changed.server->key);
+  const auto trusted = after.probe(host);
+  INFO(trusted.error_message);
+  CHECK_FALSE(trusted.server);
+  CHECK(trusted.status != Status::UnknownError);
 }
 #endif

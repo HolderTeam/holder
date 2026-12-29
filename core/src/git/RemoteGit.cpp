@@ -185,6 +185,7 @@ class Connection {
   // plainly as Git's error too.
   RemoteProbeStatus server_problem(const char* url) {
     const auto address = url == nullptr ? std::nullopt : ssh_server(url);
+    if (!refused_key_ && address) find_other_kind_of_key(*address);
     if (!refused_key_ || !address) return RemoteProbeStatus::UnknownError;
     server_ = ServerKey{address->first, address->second, *refused_key_};
     const bool known = known_by_another_key(known_servers_file(), *server_);
@@ -202,6 +203,43 @@ class Connection {
 
  private:
   static Connection& of(void* self) { return *static_cast<Connection*>(self); }
+
+  // libgit2 asks a server only for the kinds of key known_hosts has for it. One that no longer has
+  // any of them can't agree on one, and nobody sees the key it has now. So this connects once more
+  // by a name known_hosts doesn't have, only to see that key, and goes no further.
+  void find_other_kind_of_key(const std::pair<std::string, int>& server) {
+    const auto error = git_error_message_or_default("git_remote_connect failed");
+    if (!contains_icase(error, "unable to exchange encryption keys") ||
+        !known_by_another_key(known_servers_file(), {server.first, server.second, ""}))
+      return;
+    struct Look {
+      const std::string& host;
+      std::optional<std::string> key;
+    } look{server.first, std::nullopt};
+    for (const auto& name : other_spellings(server.first)) {
+      const auto url = "ssh://git@" +
+                       (name.find(':') == std::string::npos ? name : "[" + name + "]") + ":" +
+                       std::to_string(server.second) + "/";
+      git_remote* made = nullptr;
+      if (git_remote_create_detached(&made, url.c_str()) != 0) continue; // LCOV_EXCL_LINE
+      const std::unique_ptr<git_remote, decltype(&git_remote_free)> remote(made, git_remote_free);
+      git_remote_callbacks callbacks{};
+      const int rc = git_remote_init_callbacks(&callbacks, GIT_REMOTE_CALLBACKS_VERSION);
+      if (rc != 0) throw git_err("git_remote_init_callbacks failed", rc); // LCOV_EXCL_LINE
+      callbacks.payload = &look;
+      callbacks.certificate_check = [](git_cert* shown, int, const char*, void* self) {
+        auto& found = *static_cast<Look*>(self);
+        // Never one of GitHub's, whose keys can't be replaced.
+        if (check_github_host_certificate(shown, 0, found.host.c_str(), nullptr) == GIT_PASSTHROUGH)
+          found.key = key_of(shown);
+        return static_cast<int>(GIT_ECERTIFICATE);
+      };
+      git_remote_connect(remote.get(), GIT_DIRECTION_FETCH, &callbacks, nullptr, nullptr);
+      if (look.key) break;
+    }
+    refused_key_ = look.key;
+    git_error_set_str(GIT_ERROR_SSH, error.c_str());
+  }
 
   // "ssh-ed25519 AAAA...": the key itself starts with its type, after four bytes of length.
   static std::optional<std::string> key_of(const git_cert* shown) {
