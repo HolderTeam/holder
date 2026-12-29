@@ -13,6 +13,10 @@ namespace holder::text {
 /// itself.
 std::string caseless_key(std::string_view text);
 
+/// A secondary key for people search only. The input is already case-folded.
+/// Preserve distinctions in the original name for equality, evidence and ranking.
+std::string name_search_key(std::string_view folded);
+
 /// Whether [a] and [b] have the same [caseless_key].
 bool equal_ignoring_case(std::string_view a, std::string_view b);
 

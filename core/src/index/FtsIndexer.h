@@ -1,5 +1,6 @@
 #pragma once
 
+#include "api/Contract.h"
 #include "platform/Db.h"
 
 #include <cstdint>
@@ -18,6 +19,8 @@ struct FtsQueryError : std::invalid_argument {
 
 // Tags as cards_fts holds them.
 std::string tags_text(const std::vector<std::string>& tags);
+// What cards_fts holds above a card's body, so that search finds the card by its prompt.
+std::string prompt_text(const std::optional<holder::contract::CardPrompt>& prompted);
 
 class FtsIndexer {
  public:
@@ -28,13 +31,15 @@ class FtsIndexer {
       const std::string& project_id,
       const std::string& title,
       const std::string& body,
-      const std::vector<std::string>& tags // Listed in its front matter, so not in the body.
+      const std::vector<std::string>& tags, // Listed in its front matter, so not in the body.
+      const std::optional<holder::contract::CardPrompt>& prompted = std::nullopt
   );
   void delete_card(const std::string& card_id);
 
-  // Reads a single card's indexed body text back out, without going through search -- e.g.
-  // for the Android backup snapshot (BACKUP_RESTORE_IMPLEMENTATION_PLAN.md step 1), which
-  // needs plain card text. Returns nullopt if the card has no cards_fts row (e.g. mid-rebuild).
+  // Reads a single card's indexed body text, without its prompt, back out, without going through
+  // search -- e.g. for the Android backup snapshot (BACKUP_RESTORE_IMPLEMENTATION_PLAN.md step 1),
+  // which needs plain card text. Returns nullopt if the card has no cards_fts row (e.g.
+  // mid-rebuild).
   std::optional<std::string> get_body(const std::string& card_id) const;
 
   void upsert_message(

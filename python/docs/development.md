@@ -144,8 +144,14 @@ Ruff is pinned in `pyproject.toml` and the generator in
 `requirements-generator.txt`; `scripts/generate.py` names both and refuses to
 regenerate with anything else installed. Generation runs in a
 temporary directory and fails on warnings before replacing the package. The
-provenance file records the contract's SHA-256, the generator's repository and
-commit, and the Ruff version. The config treats YAML download
+provenance file records the contract path, the generator's repository and
+commit, and the Ruff version. Keeping the schema checksum out of this file
+lets independent API changes merge without editing the same line.
+`--check` regenerates the client and workspace adapters in a temporary directory
+and compares them byte for byte with the checked-in files. A YAML comment that
+leaves the output unchanged requires no Python update.
+
+The config treats YAML download
 responses as plain text so their bodies are retained, and a response of any
 media type (`*/*`, the documentation's files) as binary. CI checks the owning
 contract against the generated client and runs tests and builds on Python

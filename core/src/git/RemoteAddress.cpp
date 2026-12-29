@@ -1,6 +1,7 @@
 #include "git/RemoteAddress.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <iterator>
@@ -131,6 +132,51 @@ std::string with_known_name(const std::string& url) {
   for (auto i = start; i < stop; ++i)
     out[i] = lower(out[i]);
   return out;
+}
+
+std::vector<std::string> other_spellings(const std::string& host) {
+  const auto digit = [](char c) {
+    return std::isdigit(static_cast<unsigned char>(c)) != 0;
+  };
+  if (std::ranges::all_of(host, [&](char c) {
+        return digit(c) || c == '.';
+      })) {
+    // 192.168.1.5 is also ::ffff:c0a8:105, though Windows may not connect to that, and
+    // 0xc0.168.1.5, though not on Android.
+    std::array<unsigned, 4> parts{};
+    const auto* at = host.data();
+    const auto* const stop = at + host.size();
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+      const auto [next, error] = std::from_chars(at, stop, parts[i]);
+      const bool last = i + 1 == parts.size();
+      if (error != std::errc() || parts[i] > 255 || (next == stop) != last) return {};
+      at = last ? next : next + 1;
+    }
+    const auto hex = [](unsigned value) {
+      std::array<char, 8> text{};
+      return std::string(
+          text.data(),
+          std::to_chars(text.data(), text.data() + text.size(), value, 16).ptr
+      );
+    };
+    return {
+        "::ffff:" + hex(parts[0] * 256 + parts[1]) + ":" + hex(parts[2] * 256 + parts[3]),
+        "0x" + hex(parts[0]) + host.substr(host.find('.'))
+    };
+  }
+  // After it comes the name of a network interface, where capitals matter.
+  const auto end = std::min(host.find('%'), host.size());
+  auto capitals = host;
+  for (std::size_t i = 0; i < end; ++i)
+    capitals[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(host[i])));
+  if (capitals != host) return {capitals};
+  // An IPv6 address without letters: a part shorter than four digits can start with a zero.
+  for (std::size_t i = 0; i < end; ++i) {
+    if (!digit(host[i]) || (i > 0 && digit(host[i - 1]))) continue;
+    if (std::min(host.find_first_not_of("0123456789", i), end) - i < 4)
+      return {host.substr(0, i) + "0" + host.substr(i)};
+  }
+  return {};
 }
 
 } // namespace holder::git

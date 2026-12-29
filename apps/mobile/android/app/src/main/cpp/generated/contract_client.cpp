@@ -852,6 +852,7 @@ jobject to_java_holder_project_storage_location(JNIEnv* env, const holder_projec
 jobject to_java_holder_storage_location_list(JNIEnv* env, const holder_storage_location_list& value);
 jobject to_java_holder_location_delete_result(JNIEnv* env, const holder_location_delete_result& value);
 jobject to_java_holder_tag_occurrence(JNIEnv* env, const holder_tag_occurrence& value);
+jobject to_java_holder_card_prompt(JNIEnv* env, const holder_card_prompt& value);
 jobject to_java_holder_card(JNIEnv* env, const holder_card& value);
 jobject to_java_holder_card_metadata(JNIEnv* env, const holder_card_metadata& value);
 jobject to_java_holder_card_breadcrumb(JNIEnv* env, const holder_card_breadcrumb& value);
@@ -1462,13 +1463,33 @@ jobject to_java_holder_tag_occurrence(JNIEnv* env, const holder_tag_occurrence& 
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_card_prompt(JNIEnv* env, const holder_card_prompt& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/CardPrompt");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[5] = {};
+  args[0].l = locals.add(string(env, value.prompt));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.provider));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.model));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.outcome));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.failure));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Card");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lteam/holder/android/contract/CardPrompt;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[14] = {};
+  jvalue args[16] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1484,15 +1505,19 @@ jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
   args[7].j = static_cast<jlong>(value.updated_at);
   args[8].l = locals.add((value.deleted_at ? box_int64(env, *value.deleted_at) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
-  args[9].l = locals.add(string(env, value.content));
+  args[9].l = locals.add(string(env, value.card_type));
   if (env->ExceptionCheck()) return nullptr;
-  args[10].l = locals.add(string(env, value.revision));
+  args[10].l = locals.add(string(env, value.content));
   if (env->ExceptionCheck()) return nullptr;
-  args[11].l = locals.add(to_java_list(env, (value.tags).items, (value.tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  args[11].l = locals.add(string(env, value.revision));
   if (env->ExceptionCheck()) return nullptr;
-  args[12].l = locals.add(to_java_list(env, (value.tag_occurrences).items, (value.tag_occurrences).count, [&](const auto& item) -> jobject { return to_java_holder_tag_occurrence(env, item); }));
+  args[12].l = locals.add(to_java_list(env, (value.tags).items, (value.tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[13].l = locals.add(to_java_list(env, (value.removable_tags).items, (value.removable_tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  args[13].l = locals.add(to_java_list(env, (value.tag_occurrences).items, (value.tag_occurrences).count, [&](const auto& item) -> jobject { return to_java_holder_tag_occurrence(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[14].l = locals.add(to_java_list(env, (value.removable_tags).items, (value.removable_tags).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[15].l = locals.add((value.prompted ? to_java_holder_card_prompt(env, *value.prompted) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -1500,10 +1525,10 @@ jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
 jobject to_java_holder_card_metadata(JNIEnv* env, const holder_card_metadata& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardMetadata");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[9] = {};
+  jvalue args[10] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1518,6 +1543,8 @@ jobject to_java_holder_card_metadata(JNIEnv* env, const holder_card_metadata& va
   args[6].j = static_cast<jlong>(value.created_at);
   args[7].j = static_cast<jlong>(value.updated_at);
   args[8].l = locals.add((value.deleted_at ? box_int64(env, *value.deleted_at) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[9].l = locals.add(string(env, value.card_type));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -1623,10 +1650,10 @@ jobject to_java_holder_card_reference_candidate_page(JNIEnv* env, const holder_c
 jobject to_java_holder_card_list_item(JNIEnv* env, const holder_card_list_item& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardListItem");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[12] = {};
+  jvalue args[13] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1642,11 +1669,13 @@ jobject to_java_holder_card_list_item(JNIEnv* env, const holder_card_list_item& 
   args[7].j = static_cast<jlong>(value.updated_at);
   args[8].l = locals.add((value.deleted_at ? box_int64(env, *value.deleted_at) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
-  args[9].l = locals.add((value.child_count ? box_int32(env, *value.child_count) : nullptr));
+  args[9].l = locals.add(string(env, value.card_type));
   if (env->ExceptionCheck()) return nullptr;
-  args[10].l = locals.add(string(env, value.content));
+  args[10].l = locals.add((value.child_count ? box_int32(env, *value.child_count) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
-  args[11].l = locals.add(string(env, value.revision));
+  args[11].l = locals.add(string(env, value.content));
+  if (env->ExceptionCheck()) return nullptr;
+  args[12].l = locals.add(string(env, value.revision));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3518,25 +3547,26 @@ jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& va
 jobject to_java_holder_identity_name_match(JNIEnv* env, const holder_identity_name_match& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/IdentityNameMatch");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Z)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;ZZ)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[3] = {};
+  jvalue args[4] = {};
   args[0].l = locals.add(string(env, value.claim_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.name));
   if (env->ExceptionCheck()) return nullptr;
   args[2].z = static_cast<jboolean>(value.preferred ? JNI_TRUE : JNI_FALSE);
+  args[3].z = static_cast<jboolean>(value.spelling_variant ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
 jobject to_java_holder_identity_card_match(JNIEnv* env, const holder_identity_card_match& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/IdentityCardMatch");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;J)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;JZ)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.title));
@@ -3546,6 +3576,7 @@ jobject to_java_holder_identity_card_match(JNIEnv* env, const holder_identity_ca
   args[3].l = locals.add(to_java_list(env, (value.roles).items, (value.roles).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[4].j = static_cast<jlong>(value.role_count);
+  args[5].z = static_cast<jboolean>(value.phrase_match ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
