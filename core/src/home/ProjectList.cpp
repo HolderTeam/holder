@@ -240,7 +240,9 @@ class ProjectList {
     json now = {{"name", name}};
     if (address) now["git_remote_url"] = *address;
     if (waiting) now[kWaiting] = true;
-    if (seen_.value(id, json()) == now) return;
+    const auto before = seen_.value(id, json());
+    if (before.is_object() && before.contains(kKeysNotSaved)) now[kKeysNotSaved] = true;
+    if (before == now) return;
     seen_[id] = std::move(now);
     write_seen();
   }
@@ -270,20 +272,22 @@ class ProjectList {
   }
 
   // Lists the keys this device has for the server, if the list has none, or they changed here.
-  void list_server(const std::optional<std::string>& address, bool not_saved, json& record) {
+  // False when this device has none to list, or can't read them.
+  bool list_server(const std::optional<std::string>& address, bool not_saved, json& record) {
     auto server = server_at(address);
     // Another device may use another address, whose server this one doesn't know.
     if (!server || holder::git::ssh_server(text(record, "git_remote_url").value_or("")) !=
                        holder::git::ssh_server(*address))
-      return;
+      return true;
     const auto here = keys_here(*server);
-    if (!here || here->empty()) return;
+    if (!here || here->empty()) return false;
     const auto last = seen_keys(*server);
     if (last != *here) keys_to_note_.emplace_back(*server, *here);
     const bool changed = not_saved || (!last.empty() && last != *here);
-    if (!keys_for(record, *server).empty() && !changed) return;
+    if (!keys_for(record, *server).empty() && !changed) return true;
     (*server)["keys"] = *here;
     record[kServer] = std::move(*server);
+    return true;
   }
 
   // The server's other projects may be done, and then its new keys are noted as seen. This one
@@ -346,7 +350,7 @@ class ProjectList {
     }
 
     trust_listed_server(here, record);
-    list_server(here, seen.contains(kKeysNotSaved), record);
+    const bool listed_keys = list_server(here, seen.contains(kKeysNotSaved), record);
 
     record["project_id"] = project.project_id;
     record["privacy_mode"] = project.privacy_mode;
@@ -367,7 +371,7 @@ class ProjectList {
       put_home_record(git_, home_, kProjectRecords, project.project_id, record);
       ++changes_.recorded;
     }
-    if (seen.contains(kKeysNotSaved)) {
+    if (listed_keys && seen.contains(kKeysNotSaved)) {
       seen_[project.project_id].erase(kKeysNotSaved);
       write_seen();
     }

@@ -618,6 +618,31 @@ TEST_CASE("Home passes on the servers its person trusts", "[home][project-list][
     world.open_home_on_phone();
     CHECK(phone.keys_of(host, 2222) == Keys{kNewKey});
   }
+  SECTION("New keys still reach Home when they are missing for a while after that") {
+    laptop.settle();
+    trust(laptop, kNewKey);
+    const auto lock = fs::path(laptop.home().root_path) / ".git" / "index.lock";
+    std::ofstream(lock).close();
+    CHECK(laptop.settle().recorded == 0);
+    fs::remove(lock);
+    const auto away = laptop.known_hosts().parent_path() / "away";
+    fs::rename(laptop.known_hosts(), away);
+    SECTION("Removed") { CHECK(laptop.settle().recorded == 0); }
+#ifndef _WIN32
+    SECTION("Unreadable") {
+      std::ofstream(laptop.known_hosts()).close();
+      fs::permissions(laptop.known_hosts(), fs::perms::none);
+      if (std::ifstream(laptop.known_hosts()).is_open()) SKIP("this user can read any file");
+      CHECK(laptop.settle().recorded == 0);
+      fs::remove(laptop.known_hosts());
+    }
+#endif
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kOldKey}));
+    fs::rename(away, laptop.known_hosts());
+    CHECK(laptop.settle().recorded == 1);
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+    CHECK(laptop.settle().recorded == 0);
+  }
 #ifndef _WIN32
   SECTION("Servers that can't be read don't hold up a project") {
     const auto unreadable = [](Device& device) {
@@ -647,7 +672,8 @@ TEST_CASE("Home passes on the servers its person trusts", "[home][project-list][
     );
     CAPTURE(line);
     fs::create_directories(phone.known_hosts().parent_path());
-    std::ofstream(phone.known_hosts()) << line << "\n";
+    // Without Windows line endings, to compare it.
+    std::ofstream(phone.known_hosts(), std::ios::binary) << line << "\n";
     world.open_home_on_phone();
     CHECK(phone.repo().get(project.project_id));
     CHECK(phone.keys_of(host, 2222).empty());
