@@ -1019,7 +1019,10 @@ TEST_CASE(
       CHECK(body->find("Private target text") == std::string::npos);
       CHECK((body->find("one JSON array of strings per line") != std::string::npos) == mixed);
       CHECK((body->find("write the word source") != std::string::npos) == mixed);
-      CHECK((body->find("Mix oil and vinegar.") != std::string::npos) == mixed);
+      CHECK((body->find("{details moved to the new card}") != std::string::npos) == mixed);
+      CHECK(
+          (body->find("{complete revised text of the original card}") != std::string::npos) == mixed
+      );
       CHECK((body->find("LINK | exact card title") != std::string::npos) == connections);
       CHECK(body->find("Built in 1843") != std::string::npos);
       CHECK(body->find("Recent conversation text") == std::string::npos);

@@ -88,8 +88,13 @@ internal class AiCardReview : Gtk.Box {
 
     private void build_plan(Gtk.Box rows, AiChangePlan plan) {
         rows.append(inspect(plan.source, "Source · " + plan.source.title + " · " + plan.source.card_id));
-        if (plan.incomplete || plan.destinations.incomplete)
-            rows.append(wrapped("Some suggestions could not be read. Check the conversation for missing changes."));
+        if (plan.incomplete || plan.destinations.incomplete) {
+            var warning = "Some suggestions could not be read. ";
+            if (plan.incomplete && plan.replacement != null && !proposal.frozen)
+                warning += "Check for missing text before including the edit to the original card.";
+            else warning += "Check the conversation for missing changes.";
+            rows.append(wrapped(warning));
+        }
         var binding = BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE;
         foreach (var item in plan.rows) {
             var line = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);

@@ -85,21 +85,23 @@ internal class AiChangePlan : Object {
         return pos;
     }
 
-    // A reply can be JSON lines, comma-separated rows or one enclosing list.
+    // A reply can be JSON lines, comma-separated rows or lists of rows.
     // Recover at a newline after bad input, never by searching prose for JSON.
-    private string? next_row(string text, ref int pos, ref bool outer) {
+    private string? next_row(string text, ref int pos, ref int depth) {
         int length = text.length;
         while ((pos = skip_space(text, pos)) < length) {
-            if (text[pos] == ']' && outer) {
-                outer = false;
-                pos++;
+            if (text[pos] == ']' && depth > 0) {
+                depth--;
+                pos = skip_space(text, pos + 1);
+                if (text[pos] == ',') pos++;
                 continue;
             }
             if (text[pos] == '[') {
                 int next = skip_space(text, pos + 1);
-                if (!outer && text[next] == '[') {
-                    outer = true;
+                if (text[next] == '[') {
+                    depth++;
                     pos = next;
+                    continue;
                 }
                 int end = row_end(text, pos);
                 if (end != -1) {
@@ -115,7 +117,7 @@ internal class AiChangePlan : Object {
             if (line != "```" && line != "```json") incomplete = true;
             pos = newline;
         }
-        if (outer) incomplete = true;
+        if (depth != 0) incomplete = true;
         return null;
     }
 
@@ -166,9 +168,9 @@ internal class AiChangePlan : Object {
     public bool read_reply(string reply) {
         var additions = new Gee.ArrayList<AiPlanItem>();
         int pos = 0;
-        bool outer = false;
+        int depth = 0;
         string? line;
-        while ((line = next_row(reply, ref pos, ref outer)) != null) {
+        while ((line = next_row(reply, ref pos, ref depth)) != null) {
             AiPlanItem? row = null;
             if (rows.size + additions.size + (replacement != null ? 1 : 0) >= 16) {
                 incomplete = true;
@@ -203,6 +205,9 @@ internal class AiChangePlan : Object {
             if (row.existing != null) destinations.items.add(row.existing);
             rows.add(row);
         }
+        // The edit may remove text intended for a draft we couldn't read.
+        // Set this once so reopening the review respects the person's choice.
+        if (incomplete && replacement != null) replacement.included = false;
         return !rows.is_empty;
     }
 
