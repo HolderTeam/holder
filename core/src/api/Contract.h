@@ -1188,6 +1188,19 @@ struct TagOccurrence {
   long long byte_end{}; ///< Exclusive byte offset after the tag's name.
 };
 
+/// What an AI card was asked, what answered, and how that ended. The answer is the card's content.
+struct CardPrompt {
+  std::string prompt; ///< What was asked.
+  std::optional<std::string> provider; ///< The service that answered, or null when it isn't known.
+  std::optional<std::string> model; ///< The model that answered, or null when it isn't known.
+  std::optional<std::string>
+      outcome; ///< How the run ended: answered; length, filtered or other when the service stopped
+               ///< before the reply was finished; declined when the reply is the model's
+               ///< explanation for not answering; or failed. Null while it runs, or if Holder
+               ///< stopped before it ended.
+  std::optional<std::string> failure; ///< Why a failed run failed, in Holder's words.
+};
+
 /// Everything about a card except its content.
 struct CardMetadata {
   std::string card_id; ///< The card's ID.
@@ -1200,6 +1213,11 @@ struct CardMetadata {
   long long updated_at{}; ///< When the card was last changed.
   std::optional<long long>
       deleted_at; ///< When the card was moved to the trash; null when it is not in the trash.
+  std::optional<std::string>
+      card_type; ///< What kind of card this is: null for a plain card, ai for a prompt and its
+                 ///< reply, and thread for the parent of a conversation's cards. It is set when the
+                 ///< card is made. A newer Holder may write others: show such a card, but don't
+                 ///< offer to edit it.
 };
 
 /// A card, with its content and tags.
@@ -1208,11 +1226,15 @@ struct Card : CardMetadata {
   std::string revision; ///< Which saved state of the card this is. Send it as base_revision when
                         ///< changing the title or content.
   std::vector<std::string> tags; ///< The card's normalized tags: those Holder keeps with the card,
-                                 ///< and those written in its content.
-  std::vector<TagOccurrence> tag_occurrences; ///< Each tag written in the content, in order.
+                                 ///< and those written in its content. Tags written in an AI card's
+                                 ///< or a thread's content don't count, as nobody chose them.
+  std::vector<TagOccurrence>
+      tag_occurrences; ///< Each tag written in the content that counts as the card's, in order.
   std::vector<std::string> removable_tags; ///< The tags remove_card_tag would take off the card:
                                            ///< those not written in its content. A tag written in
                                            ///< the content stays until the content is edited.
+  std::optional<CardPrompt> prompted; ///< The prompt behind the card's content; null for a card
+                                      ///< with none, such as a plain one.
 };
 
 /// Whether this step names the project or a card.
@@ -2303,6 +2325,8 @@ struct IdentityNameMatch {
   std::string claim_id; ///< Open this claim to see the evidence for the name.
   std::string name; ///< The spelling as recorded.
   bool preferred{}; ///< Whether this is the selected name claim.
+  bool spelling_variant{}; ///< True if matching required ignoring Latin accents or treating
+                           ///< straight and curly apostrophes alike.
 };
 
 /// One matching live card explicitly linked to this person.
@@ -2315,6 +2339,8 @@ struct IdentityCardMatch {
                                   ///< alone says nothing about expertise.
   long long role_count{
   }; ///< How many roles the person has on this card, including any omitted above.
+  bool phrase_match{
+  }; ///< True for a phrase match. False when all the words occur on this card in any order.
 };
 
 /// One person and the reasons they matched, even when someone else shares their name.
@@ -4004,12 +4030,16 @@ Page<Identity> list_identities(
 );
 
 /// Find people by name, alias or the subject of a linked card.
-/// Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-/// as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-/// starting at later words. People found only through cards follow by best card relevance.
-/// Ties use identity ID. A mention does not establish expertise.
+/// Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+/// the start of a name, then prefixes starting at later words. Repeat that order for spelling
+/// variants ignoring Latin accents and matching straight and curly apostrophes.
+///
+/// Search titles, bodies and tags for the phrase. If no live card linked to a person in
+/// this project matches it, try all the words in any order on one card. Quotes and words
+/// like OR never act as operators. People found only through cards follow by best card
+/// relevance. Ties use identity ID. A mention does not establish expertise.
 /// @param project_id The project to search.
-/// @param q The start of any word in a name or alias, or a literal phrase in a linked card.
+/// @param q The start of any word in a name or alias, or words remembered from a linked card.
 /// @param cursor Continue the same project and query.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<IdentitySearchHit> search_identities(

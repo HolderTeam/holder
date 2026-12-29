@@ -64,6 +64,7 @@ Model declarations follow `DECLARATION_ORDER` in the declaration package, then s
   Ordinary resource routes with no declared parent use
   `standard` and the `list`, `read`, `create`, `update`, or `delete` role.
   Project scope comes from `authority`.
+- **Resource type** (in `resource_types`, left out when there are none): `resource`, `name` (null for the ordinary type), `doc`, `traits`, and `without`, which gives the reason for each trait it leaves out.
 - **Signature**: `name`, `summary`, `description`, `parameters` and `returns`. Each parameter has a `name` and `type`, and may have a `doc` and a `default`.
 - **HTTP binding**: `operation`, `method`, `path`, `path_parameters`, `query` and `status` (the success status), plus `body` when one parameter is left for the request body, `headers` when header parameters are declared, and `public: true` for an unauthenticated route. `created_when` names a boolean result field that selects 201 when true, leaving `status` (200) for false. Each comes from FastAPI's analysis of a route declared in a domain module.
 - **HTTP error status** (in `http_errors`): an error kind's `error` name and its `status`.

@@ -356,3 +356,44 @@ def test_standard_operation_diagnostics(tmp_path, old, new, message):
     with pytest.raises(ContractError, match=message) as caught:
         compile_package(tmp_path, operations=RESOURCE_OPERATIONS.replace(old, new))
     assert "resource_example/app.py:" in str(caught.value)
+
+
+TYPED_MODELS = RESOURCE_MODELS.replace("Resource, collection", "Resource, Editable, Listed, Trashable, collection").replace(
+    "from authoring import ", "from authoring import Editable, Listed, Trashable, ", 1)
+TYPE_IMPORTS = OPERATION_IMPORTS.replace(
+    "from authoring import ", "from authoring import Editable, Listed, Tree, Trashable, ", 1)
+TYPES = '''
+    contract.resource_type(Thing, None, doc="An ordinary thing.", traits=(Editable, Listed), without={})
+    contract.resource_type(Thing, "found", doc="A thing that was found.", traits=(Listed,),
+                           without={Editable: "It is as it was found."})
+'''
+
+
+def test_resource_types_name_every_trait(tmp_path):
+    result = compile_package(tmp_path, TYPED_MODELS, TYPE_IMPORTS + TYPES)
+    assert [(view.name, view.traits, view.without) for view in result.resource_types] == [
+        (None, ("Trashable", "Editable", "Listed"), {}),
+        ("found", ("Trashable", "Listed"), {"Editable": "It is as it was found."}),
+    ]
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ("without={}", "without={Tree: 'No.'}", "every type is Tree"),
+    ("traits=(Editable, Listed)", "traits=(Editable,)", "must say whether it is Listed"),
+    ("traits=(Editable, Listed)", "traits=(Editable, Listed, Listed)", "a trait is named twice"),
+    ("traits=(Listed,)", "traits=(Listed, Editable)", "a trait is named twice"),
+    ('"It is as it was found."', '" "', "say why it is not Editable"),
+    ('"found"', "None", "is already declared"),
+    ('"found"', '"Found thing"', "lower-case letters"),
+    ('doc="An ordinary thing."', 'doc=""', "has no documentation"),
+    ("(Thing, None", "(ProjectId, None", "requires a Resource record"),
+])
+def test_resource_type_diagnostics(tmp_path, old, new, message):
+    with pytest.raises(ContractError, match=message):
+        compile_package(tmp_path, TYPED_MODELS, TYPE_IMPORTS + TYPES.replace(old, new))
+
+
+def test_a_type_only_names_its_resources_traits(tmp_path):
+    models = TYPED_MODELS.replace("Resource, Editable, Listed,", "Resource, Editable,")
+    with pytest.raises(ContractError, match="Listed is not a trait of Thing"):
+        compile_package(tmp_path, models, TYPE_IMPORTS + TYPES)

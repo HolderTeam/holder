@@ -1,4 +1,4 @@
-"""Generation checks must detect changes in the owning contract."""
+"""Generation checks compare the pinned tools, client and workspace adapters."""
 
 import subprocess
 import sys
@@ -11,27 +11,45 @@ from scripts import generate
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_check_rejects_owning_contract_drift_without_writing(
-    tmp_path, monkeypatch, capsys
-):
+def test_check_rejects_generator_version_drift_without_writing(monkeypatch, capsys):
     provenance = ROOT / "openapi/provenance.json"
     before = provenance.read_bytes()
-    changed_contract = tmp_path / "openapi.yaml"
-    changed_contract.write_bytes(
-        generate.SCHEMA.read_bytes() + b"\n# Changed owning contract\n"
-    )
-    monkeypatch.setattr(generate, "SCHEMA", changed_contract)
+    monkeypatch.setitem(generate.VERSIONS, "ruff", "0.0.0")
     monkeypatch.setattr(sys, "argv", ["generate.py", "--check"])
 
     with pytest.raises(SystemExit) as error:
         generate.main()
 
     assert error.value.code == 2
-    assert (
-        "owning api/openapi.yaml or generator versions changed"
-        in capsys.readouterr().err
-    )
+    assert "generator versions changed" in capsys.readouterr().err
     assert provenance.read_bytes() == before
+
+
+def test_check_accepts_a_schema_comment(tmp_path, monkeypatch):
+    schema = tmp_path / "openapi.yaml"
+    schema.write_bytes(generate.SCHEMA.read_bytes() + b"\n# Comment only\n")
+    monkeypatch.setattr(generate, "SCHEMA", schema)
+    monkeypatch.setattr(sys, "argv", ["generate.py", "--check"])
+
+    assert generate.main() == 0
+
+
+def test_check_reports_stale_client_without_writing(tmp_path, monkeypatch, capsys):
+    from ruamel.yaml import YAML
+
+    yaml = YAML(typ="safe")
+    contract = yaml.load(generate.SCHEMA)
+    contract["components"]["schemas"]["Identity"]["properties"]["extra_field"] = {"type": "string"}
+    schema = tmp_path / "openapi.yaml"
+    yaml.dump(contract, schema)
+    monkeypatch.setattr(generate, "SCHEMA", schema)
+    monkeypatch.setattr(sys, "argv", ["generate.py", "--check"])
+    model = generate.TARGET / "models" / "identity.py"
+    before = model.read_bytes()
+
+    assert generate.main() == 1
+    assert "identity.py" in capsys.readouterr().err
+    assert model.read_bytes() == before
 
 
 def test_check_resolves_owning_contract_from_script_location(tmp_path):

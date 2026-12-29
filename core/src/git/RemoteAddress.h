@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace holder::git {
 
@@ -21,5 +22,8 @@ std::optional<std::pair<std::string, int>> ssh_server(const std::string& url);
 // An SSH address with its server's name in lower case, as known_hosts has it: libgit2 looks for the
 // name exactly as written. Any other address is unchanged.
 std::string with_known_name(const std::string& url);
+// Other ways to write the name ssh_server gives, which known_hosts won't have. Which of them work
+// depends on the system.
+std::vector<std::string> other_spellings(const std::string& host);
 
 } // namespace holder::git

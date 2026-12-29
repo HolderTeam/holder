@@ -159,6 +159,7 @@ from .card_move import CardMove
 from .card_move_intent import CardMoveIntent
 from .card_neighbours import CardNeighbours
 from .card_neighbours_response import CardNeighboursResponse
+from .card_prompt import CardPrompt
 from .card_reference_candidate import CardReferenceCandidate
 from .card_reference_candidate_page import CardReferenceCandidatePage
 from .card_reference_candidate_page_response import CardReferenceCandidatePageResponse
@@ -686,6 +687,7 @@ __all__ = (
     "CardMoveIntent",
     "CardNeighbours",
     "CardNeighboursResponse",
+    "CardPrompt",
     "CardReferenceCandidate",
     "CardReferenceCandidatePage",
     "CardReferenceCandidatePageResponse",

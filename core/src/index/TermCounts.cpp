@@ -556,21 +556,34 @@ std::optional<IndexedCardText> indexed_card_text(
   holder::platform::Tx tx(db, holder::platform::Tx::Mode::Read);
   Statement live(
       handle,
-      "SELECT title FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS NULL;"
+      "SELECT title, card_type FROM cards WHERE card_id = ? AND project_id = ? AND deleted_at IS "
+      "NULL;"
   );
   live.bind(1, card_id).bind(2, project_id);
   if (!live.step()) return std::nullopt;
-  IndexedCardText out{live.text(0), {}, 0};
+  IndexedCardText out{live.text(0), std::nullopt, {}, {}, 0};
+  if (auto type = live.text(1); !type.empty()) out.card_type = std::move(type);
   Statement row(
       handle,
       "SELECT title, body FROM cards_fts WHERE card_id = ?1 AND rowid = "
       "(SELECT search_row FROM card_text_revisions WHERE card_id = ?1);"
   );
   row.bind(1, card_id);
-  if (row.step()) out = {row.text(0), row.text(1), 0};
-  Statement current(handle, "SELECT revision FROM card_text_revisions WHERE card_id = ?;");
+  if (row.step()) {
+    out.title = row.text(0);
+    out.body = row.text(1);
+  }
+  Statement current(
+      handle,
+      "SELECT revision, body_start FROM card_text_revisions WHERE card_id = ?;"
+  );
   current.bind(1, card_id);
-  if (current.step()) out.revision = current.integer(0);
+  if (current.step()) {
+    out.revision = current.integer(0);
+    const auto start = static_cast<std::size_t>(current.integer(1));
+    out.prompt = out.body.substr(0, start);
+    out.body.erase(0, start);
+  }
   tx.commit();
   return out;
 }

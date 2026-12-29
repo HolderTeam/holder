@@ -78,6 +78,7 @@ SimilarCards find_similar_cards(holder_context& context, const SimilarCardsReque
   holder::index::SimilarityQuery query{request.project_id, request.card_id, {}, {}, {}};
   std::unordered_map<std::string, Term> written;
   read_words(card->title, language, query.terms, written);
+  read_words(card->prompt, language, query.terms, written);
   read_words(card->body, language, query.terms, written);
 
   std::vector<std::string> terms;

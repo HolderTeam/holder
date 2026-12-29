@@ -371,7 +371,8 @@ class Cards(RuleBasedStateMachine):
         if metadata is not None:
             self.conforms("get_card_metadata", metadata)
             assert metadata == {key: value for key, value in self.cards[card_id].items()
-                                if key not in {"content", "revision", "tags", "tag_occurrences", "removable_tags"}}
+                                if key not in {"content", "revision", "tags", "tag_occurrences", "removable_tags",
+                                               "prompted"}}
 
     @rule(data=st.data())
     def list_cards(self, data):
@@ -1590,7 +1591,7 @@ def test_text_that_is_not_utf8_is_rejected_over_http(text):
 
 CARD = {"card_id": "c1", "project_id": "p1", "title": "A card", "rel_path": "a-card.md", "parent_card_id": None,
         "sort_key": 1.5, "created_at": 1700000000, "updated_at": 1700000000, "deleted_at": None,
-        "content": "#idea", "revision": "0" * 40, "tags": ["idea"], "tag_occurrences": [{"tag": "idea", "byte_start": 0, "byte_end": 5}],
+        "card_type": None, "prompted": None, "content": "#idea", "revision": "0" * 40, "tags": ["idea"], "tag_occurrences": [{"tag": "idea", "byte_start": 0, "byte_end": 5}],
         "removable_tags": []}
 
 

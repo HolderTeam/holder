@@ -1039,6 +1039,7 @@ holder_tag_occurrence_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::TagOccurrence>& values
 );
+holder_card_prompt to_c(holder_arena* arena, const contract::CardPrompt& value);
 holder_card to_c(holder_arena* arena, const contract::Card& value);
 holder_card_metadata to_c(holder_arena* arena, const contract::CardMetadata& value);
 holder_card_metadata_list to_c_list(
@@ -1700,6 +1701,16 @@ holder_tag_occurrence_list to_c_list(
   return {items, values.size()};
 }
 
+holder_card_prompt to_c(holder_arena* arena, const contract::CardPrompt& value) {
+  holder_card_prompt out{};
+  out.prompt = copy(arena, value.prompt);
+  out.provider = copy_text(arena, value.provider);
+  out.model = copy_text(arena, value.model);
+  out.outcome = copy_text(arena, value.outcome);
+  out.failure = copy_text(arena, value.failure);
+  return out;
+}
+
 holder_card to_c(holder_arena* arena, const contract::Card& value) {
   holder_card out{};
   out.card_id = copy(arena, value.card_id);
@@ -1711,11 +1722,15 @@ holder_card to_c(holder_arena* arena, const contract::Card& value) {
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
+  out.card_type = copy_text(arena, value.card_type);
   out.content = copy(arena, value.content);
   out.revision = copy(arena, value.revision);
   out.tags = copy_strings(arena, value.tags);
   out.tag_occurrences = to_c_list(arena, value.tag_occurrences);
   out.removable_tags = copy_strings(arena, value.removable_tags);
+  out.prompted = copy_optional<holder_card_prompt>(arena, value.prompted, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -1730,6 +1745,7 @@ holder_card_metadata to_c(holder_arena* arena, const contract::CardMetadata& val
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
+  out.card_type = copy_text(arena, value.card_type);
   return out;
 }
 
@@ -1861,6 +1877,7 @@ holder_card_list_item to_c(holder_arena* arena, const contract::CardListItem& va
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.deleted_at = copy_value<int64_t>(arena, value.deleted_at);
+  out.card_type = copy_text(arena, value.card_type);
   out.child_count = copy_value<int32_t>(arena, value.child_count);
   out.content = copy_text(arena, value.content);
   out.revision = copy_text(arena, value.revision);
@@ -3391,6 +3408,7 @@ holder_identity_name_match to_c(holder_arena* arena, const contract::IdentityNam
   out.claim_id = copy(arena, value.claim_id);
   out.name = copy(arena, value.name);
   out.preferred = value.preferred;
+  out.spelling_variant = value.spelling_variant;
   return out;
 }
 
@@ -3401,6 +3419,7 @@ holder_identity_card_match to_c(holder_arena* arena, const contract::IdentityCar
   out.excerpt = copy(arena, value.excerpt);
   out.roles = copy_strings(arena, value.roles);
   out.role_count = value.role_count;
+  out.phrase_match = value.phrase_match;
   return out;
 }
 

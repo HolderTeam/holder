@@ -117,7 +117,7 @@ static PyObject *
 card_record(const char *card_id, const char *project_id, const char *title,
             const char *rel_path, const char *parent_card_id, double sort_key,
             int64_t created_at, int64_t updated_at, const int64_t *deleted_at,
-            const char *content)
+            const char *card_type, const char *content)
 {
     PyObject *record = PyDict_New();
     if (record == NULL) return NULL;
@@ -130,6 +130,7 @@ card_record(const char *card_id, const char *project_id, const char *title,
         put_int64(record, "created_at", created_at) < 0 ||
         put_int64(record, "updated_at", updated_at) < 0 ||
         put_optional_int64(record, "deleted_at", deleted_at) < 0 ||
+        put_text(record, "card_type", card_type) < 0 ||
         (content != NULL && put_text(record, "content", content) < 0)) {
         Py_DECREF(record);
         return NULL;
@@ -156,12 +157,28 @@ put_string_list(PyObject *record, const char *name, holder_string_list values)
     return result;
 }
 
+static int
+put_prompt(PyObject *record, const holder_card_prompt *prompted)
+{
+    if (prompted == NULL) return put_text(record, "prompted", NULL);
+    PyObject *prompt = PyDict_New();
+    if (prompt == NULL) return -1;
+    const int result = put_text(prompt, "prompt", prompted->prompt) < 0 ||
+            put_text(prompt, "provider", prompted->provider) < 0 ||
+            put_text(prompt, "model", prompted->model) < 0 ||
+            put_text(prompt, "outcome", prompted->outcome) < 0 ||
+            put_text(prompt, "failure", prompted->failure) < 0 ||
+            PyDict_SetItemString(record, "prompted", prompt) < 0 ? -1 : 0;
+    Py_DECREF(prompt);
+    return result;
+}
+
 static PyObject *
 full_card_record(const holder_card *card)
 {
     PyObject *record = card_record(card->card_id, card->project_id, card->title,
         card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
-        card->updated_at, card->deleted_at, card->content);
+        card->updated_at, card->deleted_at, card->card_type, card->content);
     if (record == NULL) return NULL;
     PyObject *occurrences = PyList_New(0);
     if (occurrences == NULL) {
@@ -185,7 +202,8 @@ full_card_record(const holder_card *card)
     Py_DECREF(occurrences);
     if (result < 0 || put_text(record, "revision", card->revision) < 0 ||
         put_string_list(record, "tags", card->tags) < 0 ||
-        put_string_list(record, "removable_tags", card->removable_tags) < 0) {
+        put_string_list(record, "removable_tags", card->removable_tags) < 0 ||
+        put_prompt(record, card->prompted) < 0) {
         Py_DECREF(record);
         return NULL;
     }
@@ -586,7 +604,7 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
     PyObject *record = complete_record ? full_card_record(card) :
         card_record(card->card_id, card->project_id, card->title, card->rel_path,
             card->parent_card_id, card->sort_key, card->created_at, card->updated_at,
-            card->deleted_at, NULL);
+            card->deleted_at, card->card_type, NULL);
     holder_arena_free(arena);
     return record;
 }
@@ -1008,7 +1026,7 @@ get_card_metadata(ContextObject *self, PyObject *args, PyObject *kwargs, bool in
     holder_error_destroy(error);
     PyObject *record = card_record(card->card_id, card->project_id, card->title,
         card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
-        card->updated_at, card->deleted_at, NULL);
+        card->updated_at, card->deleted_at, card->card_type, NULL);
     holder_arena_free(arena);
     return record;
 }
@@ -2435,7 +2453,7 @@ move_card(ContextObject *self, const char *project_id, const char *card_id,
     PyObject *record = complete_record ? full_card_record(card) :
         card_record(card->card_id, card->project_id, card->title, card->rel_path,
             card->parent_card_id, card->sort_key, card->created_at, card->updated_at,
-            card->deleted_at, NULL);
+            card->deleted_at, card->card_type, NULL);
     holder_arena_free(arena);
     return record;
 }
@@ -2633,7 +2651,7 @@ restore_card(ContextObject *self, PyObject *args, PyObject *kwargs, bool complet
     PyObject *record = complete_record ? full_card_record(card) :
         card_record(card->card_id, card->project_id, card->title, card->rel_path,
             card->parent_card_id, card->sort_key, card->created_at, card->updated_at,
-            card->deleted_at, NULL);
+            card->deleted_at, card->card_type, NULL);
     holder_arena_free(arena);
     return record;
 }
@@ -3113,7 +3131,7 @@ card_metadata_list_record(const holder_card_metadata_list *cards)
         const holder_card_metadata *card = &cards->items[i];
         PyObject *record = card_record(card->card_id, card->project_id, card->title,
             card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
-            card->updated_at, card->deleted_at, NULL);
+            card->updated_at, card->deleted_at, card->card_type, NULL);
         if (record == NULL || PyList_Append(records, record) < 0) {
             Py_XDECREF(record);
             Py_DECREF(records);
@@ -3528,7 +3546,7 @@ Context_list_cards(ContextObject *self, PyObject *args, PyObject *kwargs)
             const holder_card_list_item *card = &page->items.items[i];
             PyObject *record = card_record(card->card_id, card->project_id,
                 card->title, card->rel_path, card->parent_card_id, card->sort_key,
-                card->created_at, card->updated_at, card->deleted_at, NULL);
+                card->created_at, card->updated_at, card->deleted_at, card->card_type, NULL);
             if (record == NULL || PyList_Append(records, record) < 0) {
                 Py_XDECREF(record);
                 holder_arena_free(arena);
@@ -3617,7 +3635,7 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
         const holder_card_list_item *card = &page->items.items[i];
         PyObject *record = card_record(card->card_id, card->project_id, card->title,
             card->rel_path, card->parent_card_id, card->sort_key, card->created_at,
-            card->updated_at, card->deleted_at, include_content ? card->content : NULL);
+            card->updated_at, card->deleted_at, card->card_type, include_content ? card->content : NULL);
         if (record == NULL ||
             (card->child_count != NULL && put_int64(record, "child_count", *card->child_count) < 0) ||
             (card->revision != NULL && put_text(record, "revision", card->revision) < 0) ||

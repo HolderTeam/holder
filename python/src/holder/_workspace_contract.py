@@ -41,6 +41,7 @@ class CardMetadata(TypedDict):
     created_at: int
     updated_at: int
     deleted_at: int | None
+    card_type: str | None
 
 
 class CardBreadcrumb(TypedDict):
@@ -59,6 +60,19 @@ class TagOccurrence(TypedDict):
     byte_end: int
 
 
+class CardPrompt(TypedDict):
+    """
+    What an AI card was asked, what answered, and how that ended. The answer is the
+    card's content.
+    """
+
+    prompt: str
+    provider: str | None
+    model: str | None
+    outcome: str | None
+    failure: str | None
+
+
 class CardListItem(CardMetadata):
     """A card in a listing."""
 
@@ -75,6 +89,7 @@ class Card(CardMetadata):
     tags: list[str]
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
+    prompted: CardPrompt | None
 
 
 class NewCard(TypedDict):
