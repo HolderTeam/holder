@@ -179,7 +179,8 @@ bool holds(git_repository* repo, const fs::path& file, git_tree* tree, const std
   // A checkout writes it through the filters, so the start of it can have other line endings.
   git_buf written = GIT_BUF_INIT;
   const Owned<git_buf, git_buf_dispose> disposed(&written, git_buf_dispose);
-  git_blob_filter_options options = GIT_BLOB_FILTER_OPTIONS_INIT;
+  git_blob_filter_options options{};
+  check(git_blob_filter_options_init(&options, GIT_BLOB_FILTER_OPTIONS_VERSION), "options");
   return git_blob_filter(&written, blob.get(), path.c_str(), &options) == 0 &&
          std::string_view(written.ptr, written.size).starts_with(text);
 }
