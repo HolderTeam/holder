@@ -1149,7 +1149,8 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
   rc = git_repository_head(&head, repo);
   if (rc == GIT_EUNBORNBRANCH || rc == GIT_ENOTFOUND) {
     // Leave the branch unborn if checkout fails, so a retry still checks out the tree.
-    checkout_commit_oid(repo, remote_oid);
+    note_pull(repo, nullptr, remote_oid, true);
+    checkout_for_pull(repo, repo_dir_, remote_oid);
     const std::string local_ref = "refs/heads/" + remote_branch;
     git_reference* created = nullptr;
     rc = git_reference_create(&created, repo, local_ref.c_str(), &remote_oid, 1, "pull bootstrap");
@@ -1158,6 +1159,7 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
 
     rc = git_repository_set_head(repo, local_ref.c_str());
     if (rc != 0) throw git_err("git_repository_set_head failed", rc);
+    forget_pull(repo_dir_);
 
     spdlog::info("Pulled {} (initialized branch {})", name, remote_branch);
     return;
@@ -1201,7 +1203,7 @@ void GitRepo::pull_fetched_ff_only(const std::string& name) {
   // deleted. Checked out after the move, they were left stale, and a card trashed on another
   // device left its live file beside the trashed one. A checkout that fails leaves HEAD alone.
   try {
-    note_pull(repo, local_oid, remote_oid, true);
+    note_pull(repo, &local_oid, remote_oid, true);
     checkout_for_pull(repo, repo_dir_, remote_oid);
   } catch (...) {
     git_reference_free(head_resolved);
@@ -1317,7 +1319,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
   // strategy) for conflicted paths too -- the pre-merge local content at those paths is not
   // lost, just no longer live here; the caller reads it via read_blob_at(local_oid_hex, path)
   // to preserve it separately (e.g. as a duplicate card) if it wants to.
-  note_pull(repo, local_oid, remote_oid, false);
+  note_pull(repo, &local_oid, remote_oid, false);
   checkout_for_pull(repo, repo_dir_, remote_oid);
 
   for (const auto& c : local_only) {

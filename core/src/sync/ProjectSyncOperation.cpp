@@ -4,6 +4,7 @@
 #include "card/CardMutation.h"
 #include "card/CardStore.h"
 #include "git/GitRepo.h"
+#include "git/InterruptedPull.h"
 #include "git/RepoLocks.h"
 #include "git/RepoSyncMetrics.h"
 #include "home/Home.h"
@@ -198,6 +199,7 @@ ProjectSyncResult run_project_sync(
 
   // An earlier pull that was interrupted is undone before this one, or a push, builds on it.
   const auto open_project = [&] {
+    holder::git::undo_interrupted_pull(project.root_path);
     if (holder::card::CardMutation::pending(project.root_path))
       holder::store::Rebuilder(db, fts).rebuild_project(project);
     git.open_or_init(project.root_path);

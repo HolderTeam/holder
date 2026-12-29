@@ -27,6 +27,9 @@ class Fs {
   virtual void write_file(const std::filesystem::path& path, const std::string& content) const = 0;
 };
 
+// RealFs writes a file under this name first, and an interruption can leave it behind.
+inline constexpr const char* kStagingPrefix = ".holder-write-";
+
 class RealFs final : public Fs {
  public:
   bool exists(const std::filesystem::path& path) const override;

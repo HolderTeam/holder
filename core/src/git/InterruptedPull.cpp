@@ -85,6 +85,20 @@ std::string hex(const git_oid& oid) {
   return text;
 }
 
+bool is_note(const nlohmann::json& note) {
+  const auto id = [&](const char* field) {
+    git_oid oid{};
+    return note.contains(field) && note[field].is_string() &&
+           git_oid_fromstr(&oid, note[field].get_ref<const std::string&>().c_str()) == 0;
+  };
+  if (!note.is_object() || note.value("version", nlohmann::json()) != 1 || !id("remote") ||
+      !note.contains("undone") || !note["undone"].is_boolean() || !note.contains("local"))
+    return false;
+  return note["local"].is_null() ||
+         (id("local") && note.contains("branch") && note["branch"].is_string() &&
+          note.contains("fast_forward") && note["fast_forward"].is_boolean());
+}
+
 git_oid parse_oid(const nlohmann::json& text) {
   git_oid oid{};
   check(git_oid_fromstr(&oid, text.get<std::string>().c_str()), "commit ID");
@@ -135,6 +149,13 @@ bool made_by_pull(git_repository* repo, git_oid head, const git_oid& local, cons
   return true;
 }
 
+std::optional<std::string> entry_id(git_tree* tree, const std::string& path) {
+  git_tree_entry* found = nullptr;
+  if (git_tree_entry_bypath(&found, tree, path.c_str()) != 0) return std::nullopt;
+  const Owned<git_tree_entry, git_tree_entry_free> entry(found, git_tree_entry_free);
+  return hex(*git_tree_entry_id(entry.get()));
+}
+
 // Whether the file holds the tree's version, or the start of it: a write can be cut short.
 bool holds(git_repository* repo, const fs::path& file, git_tree* tree, const std::string& path) {
   git_tree_entry* found = nullptr;
@@ -155,6 +176,16 @@ bool holds(git_repository* repo, const fs::path& file, git_tree* tree, const std
   return whole.starts_with(holder::core::RealFs().read_file(file));
 }
 
+// Whether a link on the way to the file could lead outside the project.
+bool behind_link(const fs::path& root, const std::string& path) {
+  try {
+    holder::core::require_no_link_below(root, utf8_path(path.c_str()));
+    return false;
+  } catch (const std::exception&) {
+    return true;
+  }
+}
+
 std::vector<std::string> changed_paths(git_diff* diff) {
   std::set<std::string> paths;
   for (std::size_t i = 0; i < git_diff_num_deltas(diff); ++i) {
@@ -166,7 +197,8 @@ std::vector<std::string> changed_paths(git_diff* diff) {
 }
 
 // A diverged pull starts with nothing uncommitted, so every difference is its own doing, except
-// what another program did since. What the pull can't be known to have written is set aside.
+// what another program did since. Files the pull doesn't write are left alone. In those it does,
+// what it can't be known to have written is set aside.
 std::vector<std::string> undo_merge(
     git_repository* repo,
     const fs::path& root,
@@ -180,19 +212,40 @@ std::vector<std::string> undo_merge(
   git_diff* raw = nullptr;
   check(git_diff_tree_to_workdir(&raw, repo, local, &options), "changes");
   const Owned<git_diff, git_diff_free> diff(raw, git_diff_free);
-  const auto paths = changed_paths(diff.get());
-  for (const auto& path : paths) {
+  std::vector<std::string> undone;
+  for (const auto& path : changed_paths(diff.get())) {
     const auto file = root / utf8_path(path.c_str());
     std::error_code ec;
-    if (!fs::is_regular_file(fs::symlink_status(file, ec)) || holds(repo, file, local, path) ||
-        holds(repo, file, head, path) || holds(repo, file, remote, path))
+    const auto status = fs::symlink_status(file, ec);
+    if (fs::is_directory(status)) continue;
+    if (fs::is_regular_file(status) &&
+        path.substr(path.rfind('/') + 1).starts_with(holder::core::kStagingPrefix) &&
+        !behind_link(root, path)) {
+      // A file it was still writing.
+      fs::remove(file);
+      continue;
+    }
+    const auto here = entry_id(local, path);
+    if (here == entry_id(head, path) && here == entry_id(remote, path) &&
+        (here || !(path.starts_with("cards/") || path.starts_with("trash/"))))
+      continue; // Not a file the pull writes: only a conflict copy is new to every commit.
+    undone.push_back(path);
+    const bool link = fs::is_symlink(status);
+    if (!fs::exists(status) ||
+        (!link && (holds(repo, file, local, path) || holds(repo, file, head, path) ||
+                   holds(repo, file, remote, path))))
       continue;
     const auto aside = utf8_path(git_repository_path(repo)) / kSetAside / utf8_path(path.c_str());
     fs::create_directories(aside.parent_path());
-    fs::copy_file(file, aside, fs::copy_options::overwrite_existing);
+    fs::remove(aside);
+    fs::copy(file, aside, fs::copy_options::copy_symlinks);
+    // Git would write through it.
+    if (link) fs::remove(file);
     spdlog::warn("Set aside {} from an interrupted pull: {}", path, aside.string());
   }
-  return paths;
+  for (const auto& path : undone)
+    holder::core::require_no_link_below(root, utf8_path(path.c_str()));
+  return undone;
 }
 
 // Uncommitted changes don't stop a fast-forward, so only files it had begun to write are its own.
@@ -207,6 +260,7 @@ std::vector<std::string> undo_fast_forward(
   const Owned<git_diff, git_diff_free> diff(raw, git_diff_free);
   auto paths = changed_paths(diff.get());
   std::erase_if(paths, [&](const std::string& path) {
+    if (behind_link(root, path)) return true;
     const auto file = root / utf8_path(path.c_str());
     std::error_code ec;
     const auto status = fs::symlink_status(file, ec);
@@ -240,6 +294,29 @@ void check_out(git_repository* repo, git_tree* tree, std::vector<std::string> pa
   check(git_index_write(index.get()), "index");
 }
 
+// A project's first pull starts with nothing at the paths it writes, and nothing staged.
+void undo_first(git_repository* repo, const fs::path& root, git_tree* remote) {
+  git_diff* raw = nullptr;
+  check(git_diff_tree_to_tree(&raw, repo, nullptr, remote, nullptr), "changes");
+  const Owned<git_diff, git_diff_free> diff(raw, git_diff_free);
+  for (const auto& path : changed_paths(diff.get())) {
+    const auto file = root / utf8_path(path.c_str());
+    std::error_code ec;
+    if (behind_link(root, path) || !fs::is_regular_file(fs::symlink_status(file, ec)) ||
+        !holds(repo, file, remote, path))
+      continue;
+    fs::remove(file);
+    // Folders it leaves empty go too.
+    for (auto folder = file.parent_path(); folder != root && fs::remove(folder, ec) && !ec;)
+      folder = folder.parent_path();
+  }
+  git_index* opened = nullptr;
+  check(git_repository_index(&opened, repo), "index");
+  const Owned<git_index, git_index_free> index(opened, git_index_free);
+  check(git_index_clear(index.get()), "index");
+  check(git_index_write(index.get()), "index");
+}
+
 void keep_as_branch(git_repository* repo, const git_oid& head) {
   const auto commit = find_commit(repo, head);
   std::string name = kKeptBranch;
@@ -264,23 +341,27 @@ void keep_as_branch(git_repository* repo, const git_oid& head) {
 
 void note_pull(
     git_repository* repo,
-    const git_oid& local,
+    const git_oid* local,
     const git_oid& remote,
     bool fast_forward
 ) {
-  git_reference* raw = nullptr;
-  const int rc = git_repository_head(&raw, repo);
-  if (rc != 0) throw git_err("git_repository_head failed", rc);
-  const Owned<git_reference, git_reference_free> head(raw, git_reference_free);
-  write_note(
-      utf8_path(git_repository_path(repo)) / kNote,
-      {{"version", 1},
-       {"branch", git_reference_name(head.get())},
-       {"local", hex(local)},
-       {"remote", hex(remote)},
-       {"fast_forward", fast_forward},
-       {"undone", false}}
-  );
+  nlohmann::json note{
+      {"version", 1},
+      {"branch", nullptr},
+      {"local", nullptr},
+      {"remote", hex(remote)},
+      {"fast_forward", fast_forward},
+      {"undone", false}
+  };
+  if (local != nullptr) {
+    git_reference* raw = nullptr;
+    const int rc = git_repository_head(&raw, repo);
+    if (rc != 0) throw git_err("git_repository_head failed", rc);
+    const Owned<git_reference, git_reference_free> head(raw, git_reference_free);
+    note["branch"] = git_reference_name(head.get());
+    note["local"] = hex(*local);
+  }
+  write_note(utf8_path(git_repository_path(repo)) / kNote, note);
 }
 
 void forget_pull(const fs::path& root) {
@@ -301,8 +382,17 @@ bool pull_interrupted(const fs::path& root) {
 void undo_interrupted_pull(const fs::path& root) {
   if (!pull_interrupted(root)) return;
   const auto path = *note_path(root);
-  auto note = nlohmann::json::parse(holder::core::RealFs().read_file(path));
-  if (note.at("version") != 1) throw std::runtime_error("a pull was noted by a newer Holder");
+  auto note = nlohmann::json::parse(holder::core::RealFs().read_file(path), nullptr, false);
+  if (!is_note(note)) {
+    // It can't say what to undo, and mustn't keep the project from being used.
+    const fs::path damaged = path.string() + ".damaged";
+    holder::core::RealFs().rename(path, damaged);
+    spdlog::error(
+        "An interrupted pull can't be undone, as its note is damaged: {}",
+        damaged.string()
+    );
+    return;
+  }
   if (note.at("undone").get<bool>()) return;
 
   git_repository* repo = nullptr;
@@ -313,8 +403,15 @@ void undo_interrupted_pull(const fs::path& root) {
   const Repository owner(repo, git_repository_free);
   // Nothing else has opened the project yet, and the pull may have been stopped mid-write.
   clear_leftover_locks(repo);
-  const auto local = parse_oid(note.at("local"));
   const auto remote = parse_oid(note.at("remote"));
+  if (note.at("local").is_null()) {
+    // With a commit checked out, it finished.
+    if (git_repository_head_unborn(repo) == 1) undo_first(repo, root, tree_of(repo, remote).get());
+    // Nothing was indexed yet.
+    forget_pull(root);
+    return;
+  }
+  const auto local = parse_oid(note.at("local"));
   const bool fast_forward = note.at("fast_forward").get<bool>();
   const auto branch = note.at("branch").get<std::string>();
   git_oid head{};

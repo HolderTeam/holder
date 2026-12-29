@@ -494,6 +494,100 @@ TEST_CASE("A fast-forward stopped halfway starts again", "[sync][interrupted]") 
   CHECK_FALSE(fs::exists(here.root / ".git" / "holder-interrupted-pull"));
 }
 
+TEST_CASE("A first download that stops partway starts again", "[sync][interrupted]") {
+  TwoDevices devices(false, false);
+  auto& here = devices.here;
+  auto& there = devices.there;
+  const auto after = there.head();
+  fs::remove_all(here.root);
+  here.git.open_or_init(here.root);
+  here.git.set_remote("origin", there.root.string());
+  here.git.fetch_remote("origin");
+  std::ofstream(here.root / ".git" / "holder-pull")
+      << R"({"version":1,"branch":null,"local":null,"remote":")" + after +
+             R"(","fast_forward":true,"undone":false})";
+  const auto mine = here.root / "notes.txt";
+  std::ofstream(mine) << "mine";
+
+  SECTION("with some files written") {
+    for (const auto* id : {kMerged, kClash}) {
+      const auto path = holder::core::card_rel_path(id);
+      const auto whole = there.git.read_blob_at(after, path).value();
+      fs::create_directories((here.root / path).parent_path());
+      std::ofstream(here.root / path, std::ios::binary)
+          << (id == kClash ? whole.substr(0, 9) : whole);
+    }
+  }
+  SECTION("with everything staged") {
+    Opened git(here.root);
+    git.find(after);
+    git_checkout_options options{};
+    git_checkout_options_init(&options, GIT_CHECKOUT_OPTIONS_VERSION);
+    options.checkout_strategy = GIT_CHECKOUT_FORCE;
+    REQUIRE(git_checkout_tree(git.repo, git.commit, &options) == 0);
+  }
+  const auto result = here.sync(here.git, true, false);
+  INFO(result.pull.error_message.value_or(""));
+  REQUIRE(result.succeeded());
+  CHECK(here.head() == after);
+  CHECK(here.contents() == there.contents());
+  CHECK(read(mine) == "mine");
+  CHECK(here.differences() == 1);
+  CHECK_FALSE(holder::git::pull_interrupted(here.root));
+}
+
+TEST_CASE("Files added after an interrupted pull stay", "[sync][interrupted]") {
+  TwoDevices devices(false);
+  auto& here = devices.here;
+  StoppingGit stopping(1);
+  CHECK_FALSE(here.sync(stopping, true, false).succeeded());
+  const auto untouched = here.root / ".holder" / "README.md";
+  REQUIRE(fs::is_regular_file(untouched));
+  // As a kill leaves behind while a file is being written.
+  const auto unfinished = (here.root / holder::core::card_rel_path(kClash)).parent_path() /
+                          ".holder-write-1";
+  std::ofstream(unfinished) << "half";
+  const auto touched = holder::core::card_rel_path(kClash);
+  std::ofstream(here.root / "notes.txt") << "mine";
+  // Only the first is where the pull had been writing.
+  std::ofstream(here.root / touched) << "by hand";
+  std::ofstream(untouched) << "by hand";
+#ifndef _WIN32
+  fs::create_symlink("notes.txt", here.root / "link");
+  const auto merged = holder::core::card_rel_path(kMerged);
+  fs::remove(here.root / merged);
+  std::ofstream(devices.dir / "outside") << "outside";
+  fs::create_symlink(devices.dir / "outside", here.root / merged);
+#endif
+  holder::git::undo_interrupted_pull(here.root);
+  CHECK(read(here.root / "notes.txt") == "mine");
+  CHECK(read(untouched) == "by hand");
+  CHECK_FALSE(fs::exists(unfinished));
+  const auto aside = here.root / ".git" / "holder-interrupted-pull";
+  CHECK(read(aside / touched) == "by hand");
+  CHECK(read(here.root / touched).find("mine") != std::string::npos);
+#ifndef _WIN32
+  CHECK(fs::is_symlink(here.root / "link"));
+  CHECK(fs::read_symlink(aside / merged) == devices.dir / "outside");
+  CHECK(read(devices.dir / "outside") == "outside");
+  CHECK(fs::is_regular_file(fs::symlink_status(here.root / merged)));
+#endif
+}
+
+TEST_CASE("A damaged note doesn't stop the project being used", "[sync][interrupted]") {
+  TwoDevices devices(false);
+  auto& here = devices.here;
+  for (const auto* text : {"", R"({"version":1,"loc)", "[]", R"({"version":1,"local":7})"}) {
+    CAPTURE(text);
+    std::ofstream(here.root / ".git" / "holder-pull") << text;
+    here.cards().update_content(kOnlyHere, "mine\n", std::nullopt, 5);
+    CHECK_FALSE(holder::git::pull_interrupted(here.root));
+    CHECK(read(here.root / ".git" / "holder-pull.damaged") == text);
+  }
+  REQUIRE(here.sync(here.git, true, false).succeeded());
+  devices.check_settled();
+}
+
 TEST_CASE("A pull that a local file blocks isn't an interrupted one", "[sync][interrupted]") {
   TwoDevices devices(false, false);
   auto& here = devices.here;

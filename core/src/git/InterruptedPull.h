@@ -12,10 +12,11 @@ struct git_repository;
 // project is used: its files and branch go back to how they were, and the next pull starts again.
 namespace holder::git {
 
-// Called by GitRepo just before a pull changes the project's files, with both commits it joins.
+// Called by GitRepo just before a pull changes the project's files, with both commits it joins:
+// [local] is null for a project's first pull, before it has any.
 void note_pull(
     git_repository* repo,
-    const git_oid& local,
+    const git_oid* local,
     const git_oid& remote,
     bool fast_forward
 );
