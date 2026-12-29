@@ -9,6 +9,7 @@ internal class AiConnectionSuggestion : Object {
     public Gee.ArrayList<AiCardEdit> choices = new Gee.ArrayList<AiCardEdit>();
     public AiCardEdit? target { get; set; }
     public string status = "";
+    public bool changed_now = false;
 
     public AiConnectionSuggestion(bool link, string name, string reason) {
         this.link = link;
@@ -94,7 +95,9 @@ internal class AiConnectionBatch : Object {
             if (node.get_node_type() != Json.NodeType.OBJECT)
                 throw new IOError.INVALID_DATA("Invalid connection result.");
             var row = node.get_object();
+            var previous = item.status;
             item.status = row.get_string_member_with_default("status", "");
+            item.changed_now = item.status != previous && (item.status == "added" || item.status == "undone");
             if (row.get_string_member_with_default("card_id", "") != source_id || item.outcome() == "")
                 throw new IOError.INVALID_DATA("Unexpected connection result.");
             if (item.status == "added") added++;

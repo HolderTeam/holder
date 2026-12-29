@@ -11,11 +11,11 @@
 #include "card/TagExtractor.h"
 #include "git/RepoLocks.h"
 #include "project/ProjectRepo.h"
-#include <set>
 
 #include <algorithm>
 #include <cstdlib>
 #include <mutex>
+#include <set>
 #include <utility>
 
 #ifndef _WIN32
@@ -462,7 +462,9 @@ AiCardDecisionResponse decide_ai_connections(
         {"thread_id", request.thread_id},
         {"card_id", id},
         {"source_revision", request.source_revision},
+        {"base_revision", request.base_revision},
         {"revision", request.base_revision},
+        {"changes", json::array()},
         {"assistant", assistant},
         {"approved_by", local_approver()},
         {"approved_at", support::now_epoch_seconds()},
@@ -503,7 +505,19 @@ AiCardDecisionResponse decide_ai_connections(
         try {
           change_connection(core, project, id, item, undo);
           source = live_connection_card(core, project, id);
-          if (source) receipt["revision"] = source->revision;
+          // Keep an audit trail back to each Core save without copying
+          // tag text, card titles or reasons into a separate local database.
+          if (source) {
+            json change = {
+                {"index", i},
+                {"kind", item.kind},
+                {"action", request.action},
+                {"revision", source->revision}
+            };
+            if (item.kind == "link") change["target_id"] = item.value;
+            receipt["changes"].push_back(std::move(change));
+            receipt["revision"] = source->revision;
+          }
           status = undo ? "undone" : "added";
         } catch (const contract::RepositoryLocked&) {
           slot = undo ? "added" : "locked";

@@ -1565,6 +1565,12 @@ TEST_CASE(
     CHECK(post(decision) == applied);
     const auto after = card();
     CHECK(after.removable_tags == std::vector<std::string>{"summer"});
+    std::ifstream ledger(root / "assistant-approvals.db", std::ios::binary);
+    const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
+    CHECK(audit.find(after.revision) != std::string::npos);
+    CHECK(audit.find("rose-two") != std::string::npos);
+    CHECK(audit.find("rose-one") == std::string::npos);
+    CHECK(audit.find("summer") == std::string::npos);
     REQUIRE(links().size() == 2);
     CHECK(post(decision) == applied);
     CHECK(card().revision == after.revision);

@@ -216,9 +216,10 @@ public class AiRunController : Object {
                 }
                 if (batch != null) {
                     foreach (var item in batch.items) {
-                        if (item.status != "added" && item.status != "undone") continue;
+                        if (!item.changed_now) continue;
+                        var kind = item.link ? "card link" : "tag";
                         activity_requested("result.ai.connection." + item.status,
-                            item.outcome() + " · " + item.name, proposal.project_id, edit.card_id, null);
+                            item.outcome() + " · " + kind, proposal.project_id, edit.card_id, null);
                     }
                 } else if (status != "updated" && status != "undone") return;
             }
@@ -243,8 +244,10 @@ public class AiRunController : Object {
     // result must never make two same-titled cards look like one unique match.
     private async void resolve_connections(IHolderApi api, AiCardEdit source, AiConnectionBatch batch) {
         Gee.ArrayList<CardSummary>? cards = null;
+        var snapshots = new Gee.HashMap<string, AiCardEdit>();
         foreach (var item in batch.items) {
             if (!item.link) continue;
+            var title = item.name.casefold();
             if (cards == null) {
                 try {
                     cards = yield api.list_cards(source.project_id, "all");
@@ -256,8 +259,12 @@ public class AiRunController : Object {
             bool ambiguous = false;
             foreach (var card in cards) {
                 if (card.project_id != source.project_id || card.card_id == source.card_id
-                    || card.title.strip().casefold() != item.name.casefold()) continue;
+                    || card.title.strip().casefold() != title) continue;
                 if (item.choices.size > 0) ambiguous = true;
+                if (snapshots.has_key(card.card_id)) {
+                    item.choices.add(snapshots[card.card_id]);
+                    continue;
+                }
                 try {
                     var detail = yield api.get_card(source.project_id, card.card_id);
                     if (detail.project_id != source.project_id || detail.card_id != card.card_id
@@ -265,7 +272,9 @@ public class AiRunController : Object {
                         ambiguous = true;
                         continue;
                     }
-                    item.choices.add(new AiCardEdit(detail));
+                    var snapshot = new AiCardEdit(detail);
+                    snapshots[card.card_id] = snapshot;
+                    item.choices.add(snapshot);
                 } catch (Error e) {
                     ambiguous = true;
                 }
