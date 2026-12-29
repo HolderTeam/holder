@@ -4,6 +4,7 @@
 #include "model/Project.h"
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace holder::project {
@@ -18,11 +19,22 @@ inline constexpr const char* kProjectReadmePath = ".holder/README.md";
 std::string project_readme();
 // Device-local marker for a recovery waiting on a remote. It is never tracked by Git.
 inline constexpr const char* kPendingRecoveryPath = ".git/holder-recovery-pending";
+inline constexpr const char* kDeletedHerePath = ".git/holder-deleted-here";
 // The marker names the project when Home's list has it, so that its folder can be found and the
 // project opened again if the database is lost first. Empty without a marker, or for one that says
 // nothing: a project opened from a file, which nothing else on this device knows about.
 void mark_pending_recovery(const std::filesystem::path& root_path, const std::string& project_id);
 std::string pending_recovery_id(const std::filesystem::path& root_path);
+// The same for a project imported from a file, which nothing else on this device describes until
+// its first pull: keeps what the file said with it.
+void mark_import_waiting(const holder::model::Project& project);
+std::optional<holder::model::Project> waiting_import(const std::filesystem::path& root_path);
+
+// Notes that a project was deleted from this device, where no registry does. Its folder stays, and
+// mustn't come back as a project when the database is rebuilt.
+void mark_deleted_here(const std::filesystem::path& root_path);
+bool is_deleted_here(const std::filesystem::path& root_path);
+void clear_deleted_here(const std::filesystem::path& root_path);
 // False when what a folder says in the clear names another project.
 bool may_be_project(const std::filesystem::path& root_path, const std::string& project_id);
 

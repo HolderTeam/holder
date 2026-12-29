@@ -592,33 +592,78 @@ TEST_CASE(
   );
   CHECK_FALSE(git.head_oid());
 
+  holder_new_card waiting_request{};
+  waiting_request.title = "Written while waiting";
+  const holder_card* written = nullptr;
+  REQUIRE(
+      holder_create_card(
+          f.target,
+          f.project_id.c_str(),
+          &waiting_request,
+          f.arena,
+          &written,
+          &f.error
+      ) == HOLDER_OK
+  );
+  const std::string written_id = written->card_id;
+
+  // Corrected while it waits, which its files can't say yet.
+  holder_project_update renamed{};
+  renamed.name = "Renamed while waiting";
+  const holder_project* updated = nullptr;
+  REQUIRE(
+      holder_update_project(
+          f.target,
+          f.project_id.c_str(),
+          &renamed,
+          f.arena,
+          &updated,
+          &f.error
+      ) == HOLDER_OK
+  );
+
   const auto target_dir = f.target->data_dir;
   const auto schema = schema_sql();
   holder_context_destroy(f.target);
   f.target = nullptr;
   const holder_database_rebuild_report* report = nullptr;
+  // It opens again as it was, whether from the old database or without one.
+  SECTION("the database is rebuilt while it waits") {
+    const auto status = holder_database_rebuild(
+        target_dir.string().c_str(),
+        schema.c_str(),
+        false,
+        f.arena,
+        &report,
+        &f.error
+    );
+    INFO((f.error ? holder_error_message(f.error) : "no error"));
+    REQUIRE(status == HOLDER_OK);
+  }
+  SECTION("the database is lost while it waits") {
+    for (const auto* file : {"holder.db", "holder.db-wal", "holder.db-shm"})
+      std::filesystem::remove(target_dir / "server" / file);
+  }
+  const auto reopened =
+      holder_context_open(target_dir.string().c_str(), schema.c_str(), &f.target, &f.error);
+  INFO((f.error ? holder_error_message(f.error) : "no error"));
+  REQUIRE(reopened == HOLDER_OK);
+  const auto kept = holder::project::ProjectRepo(f.target->db).get(f.project_id);
+  REQUIRE(kept);
+  CHECK(kept->name == "Renamed while waiting");
+  CHECK(kept->git_remote_url == project.git_remote_url);
+  CHECK(kept->project_key_id == project.project_key_id);
+  CHECK(std::filesystem::exists(root / holder::project::kPendingRecoveryPath));
   REQUIRE(
-      holder_database_rebuild(
-          target_dir.string().c_str(),
-          schema.c_str(),
-          false,
+      holder_get_card(
+          f.target,
+          f.project_id.c_str(),
+          written_id.c_str(),
           f.arena,
-          &report,
+          &written,
           &f.error
-      ) == HOLDER_ERROR_RUNTIME
+      ) == HOLDER_OK
   );
-  REQUIRE(f.error != nullptr);
-  CHECK(
-      std::string(holder_error_message(f.error)).find("waiting for a successful pull") !=
-      std::string::npos
-  );
-  holder_error_destroy(f.error);
-  f.error = nullptr;
-  REQUIRE(
-      holder_context_open(target_dir.string().c_str(), schema.c_str(), &f.target, &f.error) ==
-      HOLDER_OK
-  );
-  CHECK(holder::project::ProjectRepo(f.target->db).get(f.project_id).has_value());
 
   const std::string card_id = f.add_card();
   f.push();
@@ -658,6 +703,52 @@ TEST_CASE(
       HOLDER_OK
   );
   CHECK(std::string(card->content) == "hidden");
+}
+
+TEST_CASE("A project deleted and imported again is one project", "[capi][rebuild]") {
+  Fixture f;
+  const std::string card_id = f.add_card();
+  f.push();
+  REQUIRE(
+      f.restore()->pull_status == HOLDER_RECOVERY_TOKEN_GLOBAL_IMPORT_RESULT_PULL_STATUS_SUCCEEDED
+  );
+  const auto first = holder::project::ProjectRepo(f.target->db).get(f.project_id).value();
+  const holder_project* deleted = nullptr;
+  REQUIRE(
+      holder_delete_project(f.target, f.project_id.c_str(), f.arena, &deleted, &f.error) ==
+      HOLDER_OK
+  );
+  REQUIRE(
+      f.restore()->pull_status == HOLDER_RECOVERY_TOKEN_GLOBAL_IMPORT_RESULT_PULL_STATUS_SUCCEEDED
+  );
+  const auto second = holder::project::ProjectRepo(f.target->db).get(f.project_id).value();
+  REQUIRE(first.root_path != second.root_path);
+
+  const auto target_dir = f.target->data_dir;
+  holder_context_destroy(f.target);
+  f.target = nullptr;
+  SECTION("after an app update") {
+    holder::platform::Db db;
+    db.open(target_dir / "server" / "holder.db");
+    db.exec("UPDATE schema_version SET version = version - 1;");
+  }
+  SECTION("after the database is lost") {
+    for (const auto* file : {"holder.db", "holder.db-wal", "holder.db-shm"})
+      std::filesystem::remove(target_dir / "server" / file);
+  }
+  const auto schema = schema_sql();
+  const auto reopened =
+      holder_context_open(target_dir.string().c_str(), schema.c_str(), &f.target, &f.error);
+  INFO((f.error ? holder_error_message(f.error) : "no error"));
+  REQUIRE(reopened == HOLDER_OK);
+  const auto projects = holder::project::ProjectRepo(f.target->db).list();
+  REQUIRE(projects.size() == 1);
+  CHECK(std::filesystem::equivalent(projects[0].root_path, second.root_path));
+  const holder_card* card = nullptr;
+  REQUIRE(
+      holder_get_card(f.target, f.project_id.c_str(), card_id.c_str(), f.arena, &card, &f.error) ==
+      HOLDER_OK
+  );
 }
 
 TEST_CASE(
