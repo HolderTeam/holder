@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -592,7 +593,74 @@ TEST_CASE("Home passes on the servers its person trusts", "[home][project-list][
 
     trust(laptop, kNewKey);
     CHECK(laptop.settle().recorded == 2);
-    CHECK(trusted_elsewhere(laptop, kNewKey));
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+  }
+  SECTION("A key only this device trusted isn't said to be trusted on another") {
+    laptop.settle();
+    CHECK_FALSE(trusted_elsewhere(laptop, kOldKey));
+    std::ofstream(laptop.known_hosts(), std::ios::trunc).close();
+    laptop.settle();
+    CHECK_FALSE(trusted_elsewhere(laptop, kOldKey));
+  }
+  SECTION("New keys reach Home later when saving to it fails") {
+    const auto other = laptop.make("Second", "ssh://git@" + host + ":2222/alice/second.git");
+    laptop.settle();
+    trust(laptop, kNewKey);
+    const auto lock = fs::path(laptop.home().root_path) / ".git" / "index.lock";
+    std::ofstream(lock).close();
+    CHECK(laptop.settle().recorded == 0);
+    fs::remove(lock);
+    laptop.settle();
+    for (const auto& id : {project.project_id, other.project_id})
+      CHECK(laptop.listed(id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+    CHECK(laptop.settle().recorded == 0);
+    laptop.sync(home_id);
+    world.open_home_on_phone();
+    CHECK(phone.keys_of(host, 2222) == Keys{kNewKey});
+  }
+#ifndef _WIN32
+  SECTION("Servers that can't be read don't hold up a project") {
+    const auto unreadable = [](Device& device) {
+      fs::create_directories(device.known_hosts().parent_path());
+      std::ofstream(device.known_hosts(), std::ios::app).close();
+      fs::permissions(device.known_hosts(), fs::perms::none);
+      return !std::ifstream(device.known_hosts()).is_open();
+    };
+    if (!unreadable(laptop) || !unreadable(phone)) SKIP("this user can read any file");
+    laptop.sync(home_id);
+    CHECK_FALSE(laptop.listed(project.project_id).contains("server"));
+    world.open_home_on_phone();
+    CHECK(phone.repo().get(project.project_id));
+    fs::permissions(laptop.known_hosts(), fs::perms::owner_read | fs::perms::owner_write);
+    CHECK(laptop.settle().recorded == 1);
+  }
+#endif
+  SECTION("A device whose own list says anything about the server is left to ask") {
+    laptop.sync(home_id);
+    const std::string line = GENERATE(
+        "@revoked [git.example.com]:2222 " + kOldKey,
+        "@revoked git.example.com " + kOldKey,
+        "@revoked * " + kOldKey,
+        "@cert-authority *.example.com " + kNewKey,
+        "[*.example.com]:2222 " + kNewKey,
+        "other.example,[GIT.example.co?]:* " + kNewKey
+    );
+    CAPTURE(line);
+    fs::create_directories(phone.known_hosts().parent_path());
+    std::ofstream(phone.known_hosts()) << line << "\n";
+    world.open_home_on_phone();
+    CHECK(phone.repo().get(project.project_id));
+    CHECK(phone.keys_of(host, 2222).empty());
+    CHECK(holder::core::RealFs().read_file(phone.known_hosts()) == line + "\n");
+  }
+  SECTION("Lines about other servers don't stop it") {
+    laptop.sync(home_id);
+    const std::string lines = "git.example.com " + kNewKey + "\n[*.example.org]:2222 " + kNewKey +
+                              "\n@revoked [git.example.com]:2223 " + kOldKey + "\n# @revoked * x\n";
+    fs::create_directories(phone.known_hosts().parent_path());
+    std::ofstream(phone.known_hosts()) << lines;
+    world.open_home_on_phone();
+    CHECK(phone.keys_of(host, 2222) == Keys{kOldKey});
   }
   SECTION("A device that knew the server by another key keeps it") {
     laptop.sync(home_id);

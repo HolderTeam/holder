@@ -93,6 +93,51 @@ std::optional<Line> parse(const std::string& text) {
   return Line{names, type + " " + key};
 }
 
+// As ssh matches a name in the file: * is any text, and ? any one character.
+bool matches(std::string_view pattern, std::string_view name) {
+  std::size_t p = 0;
+  std::size_t n = 0;
+  // Where the last * was, and what it has to start again from.
+  auto star = std::string_view::npos;
+  std::size_t from = 0;
+  while (n < name.size()) {
+    if (p < pattern.size() && pattern[p] == '*') {
+      star = p++;
+      from = n;
+    } else if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == name[n])) {
+      ++p;
+      ++n;
+    } else if (star != std::string_view::npos) {
+      p = star + 1;
+      n = ++from;
+    } else {
+      return false;
+    }
+  }
+  return pattern.find_first_not_of('*', p) == std::string_view::npos;
+}
+
+// Whether a line says anything about the server, even in a way libgit2 doesn't use: a marker, such
+// as @revoked, or a pattern.
+bool mentions(const std::string& text, const ServerKey& server) {
+  std::istringstream words(text);
+  std::string names;
+  if (!(words >> names) || names.starts_with('#')) return false;
+  std::vector<std::string> wanted{name_in_file(server)};
+  if (names.starts_with('@')) {
+    if (!(words >> names)) return false;
+    // ssh also uses these for the same host on another port.
+    wanted.push_back(lowered(server.host));
+  }
+  std::istringstream each(names);
+  for (std::string one; std::getline(each, one, ',');) {
+    if (one.starts_with('!')) one.erase(0, 1);
+    for (const auto& name : wanted)
+      if (one.starts_with("|1|") ? is_hash_of(one, name) : matches(lowered(one), name)) return true;
+  }
+  return false;
+}
+
 std::vector<std::string> lines_of(const fs::path& file) {
   std::error_code ec;
   if (!fs::exists(file, ec)) return {};
@@ -218,7 +263,10 @@ void trust_new_server(
     added += name_in_file(server) + " " + key + "\n";
   }
   const std::scoped_lock lock(one_change_at_a_time());
-  if (added.empty() || !known_keys(file, host, port).empty()) return;
+  if (added.empty() || std::ranges::any_of(lines_of(file), [&](const std::string& line) {
+        return mentions(line, {host, port, ""});
+      }))
+    return;
   std::error_code ec;
   if (fs::exists(file, ec)) {
     // Added to, not written again: on a computer it's the person's own file.

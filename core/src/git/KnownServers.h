@@ -42,8 +42,8 @@ std::vector<std::string> known_keys(
     int port
 );
 
-// Trusts these keys too, but only for a server [file] has no key for: it never replaces one. Throws
-// as trust_server does.
+// Trusts these keys too, but only for a server [file] says nothing about, not even with a pattern
+// or a marker such as @revoked. Throws as trust_server does.
 void trust_new_server(
     const std::filesystem::path& file,
     const std::string& host,
