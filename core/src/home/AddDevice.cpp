@@ -161,9 +161,10 @@ std::string require_server(const HomeToJoin& home) {
 }
 
 // A name to show on one line. The device chose it, so anything that could hide or reorder the text
-// around it is left out.
+// around it is left out. Nothing is left of a name that would look empty.
 std::string plain_name(const std::string& name) {
   std::string out;
+  bool visible = false;
   for (std::size_t i = 0; i < name.size();) {
     utf8proc_int32_t character = 0;
     const auto length = utf8proc_iterate(
@@ -185,11 +186,23 @@ std::string plain_name(const std::string& name) {
     case UTF8PROC_CATEGORY_CO:
     case UTF8PROC_CATEGORY_CN:
       break;
-    default:
+    case UTF8PROC_CATEGORY_ZS:
+    case UTF8PROC_CATEGORY_MN:
+    case UTF8PROC_CATEGORY_MC:
+    case UTF8PROC_CATEGORY_ME:
       out.append(name, i, size);
+      break;
+    default:
+      // Letters and a symbol that are blank: Hangul fillers and Braille without dots.
+      if (character == 0x115F || character == 0x1160 || character == 0x3164 ||
+          character == 0xFFA0 || character == 0x2800)
+        break;
+      out.append(name, i, size);
+      visible = true;
     }
     i += size;
   }
+  if (!visible) out.clear();
   return out;
 }
 
@@ -232,15 +245,16 @@ SecretBytes key_for(Message message, const SecretBytes& shared) {
 std::string lock(
     Message message,
     const SecretBytes& shared,
-    std::string text,
+    std::string_view text,
     std::size_t length,
     const std::string& before
 ) {
   if (text.size() >= length) throw std::invalid_argument("too much for one message");
+  // Its full size from the start, as growing it would leave a copy behind in freed memory.
+  std::string filled(length, '\0');
+  text.copy(filled.data(), text.size());
   std::size_t padded = 0;
-  const auto size = text.size();
-  text.resize(length);
-  sodium_pad(&padded, reinterpret_cast<unsigned char*>(text.data()), size, length, length);
+  sodium_pad(&padded, reinterpret_cast<unsigned char*>(filled.data()), text.size(), length, length);
   constexpr std::size_t nonce = crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
   std::string out(nonce + length + crypto_aead_xchacha20poly1305_ietf_ABYTES, '\0');
   auto* const start = reinterpret_cast<unsigned char*>(out.data());
@@ -250,15 +264,15 @@ std::string lock(
   crypto_aead_xchacha20poly1305_ietf_encrypt(
       start + nonce,
       nullptr,
-      bytes(text),
-      text.size(),
+      bytes(filled),
+      filled.size(),
       bytes(context),
       context.size(),
       nullptr,
       start,
       key.data()
   );
-  erase(text);
+  erase(filled);
   return out;
 }
 

@@ -73,7 +73,8 @@ class DeviceInvitation {
   };
   // The same request can come more than once, and gets the same answer.
   Request receive_request(const std::string& message, std::string& answer, long long now);
-  // What the device that asked calls itself. Anyone can choose any name.
+  // What the device that asked calls itself. Anyone can choose any name, and it's empty when there
+  // is nothing to show, so say something else then.
   const std::string& device_name() const { return device_name_; }
 
   enum class Typed {

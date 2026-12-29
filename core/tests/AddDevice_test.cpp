@@ -343,6 +343,9 @@ TEST_CASE("A device's name can't disturb the question it appears in", "[home][ad
        "c",
        "abc"}, // Right to left, and a space of no width.
       {"bad \xFF\xC3", "bad "},
+      {"   ", ""},
+      {"\xE3\x85\xA4 \xE2\xA0\x80\xC2\xA0", ""}, // Blank letters, symbols and spaces.
+      {"\xCC\x81", ""}, // An accent on nothing.
       {std::string(99, 'x') + "é", std::string(99, 'x')},
   };
   for (const auto& [given, shown] : names) {
@@ -370,6 +373,7 @@ TEST_CASE("What a code may say", "[home][add-device]") {
         "../home",
         "https://a b/c",
         "ssh://a\n/b",
+        "https://",
         "https:///",
         "https://github.com%2eevil.example/home.git",
         "https://g\xD1\x96thub.com/home.git", // With a Cyrillic letter.
@@ -388,6 +392,8 @@ TEST_CASE("What a code may say", "[home][add-device]") {
     changed["home"] = address;
     CHECK_THROWS_AS(DeviceJoining(changed.dump()), std::invalid_argument);
   }
+  // Not valid text, which a code can't hold anyway.
+  CHECK_THROWS_AS(DeviceInvitation({"https://example.com/\xFF", {}}, kNow), std::invalid_argument);
   // The laptop leaves out what comes before the @, so nobody honest sends these.
   for (const std::string address :
        {"https://github.com@evil.example/home.git",
