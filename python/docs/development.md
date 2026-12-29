@@ -86,6 +86,16 @@ metadata and uses `delvewheel` to bundle and rename the dependent DLLs. The
 installed-wheel check opens and reopens a private workspace in a fresh virtual
 environment.
 
+`tests/test_native_reopen.py` then repeats that many times, looking for the
+intermittent SQLite failure in
+[issue 137](https://github.com/HolderTeam/holder/issues/137). It sets
+`HOLDER_SQLITE_TRACE`, which makes core print SQLite's version, its error log
+with extended result codes, and the result of each close. On failure, it copies
+the database, its WAL files and the projects before closing the workspace,
+along with the traceback, trace, and loaded DLL hashes. The copy goes into
+`HOLDER_SQLITE_EVIDENCE`, or pytest's temporary directory if that is unset. CI
+uploads it as `holder-sqlite-evidence-windows-*`.
+
 ## Build a macOS wheel from source
 
 The [macOS CI job](../../.github/workflows/python-check.yml) builds an ARM64 wheel

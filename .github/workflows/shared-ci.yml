@@ -1407,6 +1407,8 @@ jobs:
         commit: ${{ github.sha }}
     - name: Build and check an installed Holder Python wheel
       shell: bash
+      env:
+        HOLDER_SQLITE_EVIDENCE: ${{ runner.temp }}/holder-sqlite-evidence
       run: |
         set -euo pipefail
         work="$(cygpath -m "$RUNNER_TEMP")/holder-python-windows"
@@ -1432,7 +1434,18 @@ jobs:
           python/scripts/test-installed-wheel.py --embedded --repaired-windows \
             --version "$(tr -d '\r\n' < VERSION)" --core-build-type "$HOLDER_CORE_BUILD_TYPE"
         env -u HOLDER_CORE_SDK -u CMAKE_ARGS \
-          "$test_python" -I -m pytest -v python/tests/test_native_lifecycle.py
+          "$test_python" -I -m pytest -v \
+            python/tests/test_native_lifecycle.py python/tests/test_native_reopen.py
+    - name: Keep the workspace and wheel from a failed reopen
+      if: failure()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: holder-sqlite-evidence-windows-${{ github.run_attempt }}
+        path: |
+          ${{ runner.temp }}/holder-sqlite-evidence
+          ${{ runner.temp }}/holder-python-windows/wheels
+        include-hidden-files: true
+        if-no-files-found: ignore
   python-result:
     name: Python check result
     if: always()

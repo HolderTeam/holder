@@ -297,6 +297,27 @@ jobs:
           env -u HOLDER_CORE_SDK -u CMAKE_ARGS -u DYLD_LIBRARY_PATH -u DYLD_FALLBACK_LIBRARY_PATH \
             "$test_python" -I python/scripts/test-installed-wheel.py \
               --version "$PACKAGE_VERSION" "${args[@]}"
+      - name: Reopen workspaces repeatedly
+        if: matrix.platform == 'windows'
+        env:
+          HOLDER_SQLITE_EVIDENCE: ${{ runner.temp }}/holder-sqlite-evidence
+        run: |
+          set -euo pipefail
+          test_python=out/wheel-test/Scripts/python.exe
+          "$test_python" -m pip install pytest
+          env -u HOLDER_CORE_SDK -u CMAKE_ARGS \
+            "$test_python" -I -m pytest -v python/tests/test_native_reopen.py
+      - name: Keep the workspace and wheel from a failed reopen
+        if: failure() && matrix.platform == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: holder-sqlite-evidence-windows-${{ matrix.python }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/holder-sqlite-evidence
+            out/selected/*.whl
+          # Projects are Git repositories, so keep their .git directories.
+          include-hidden-files: true
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: holder-python-native-${{ matrix.platform }}-${{ matrix.python }}
