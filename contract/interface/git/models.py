@@ -352,20 +352,36 @@ class RemoteTest(Record):
     """The Git remote to test; omit for the project's own."""
 
 
+class GitServerKey(Record):
+    """The SSH key a Git server says it is by."""
+
+    host: str
+    """The server's name or address."""
+    port: Annotated[Int32, Field(ge=1, le=65535)]
+    """The port it was reached on."""
+    key: str
+    """The key, as OpenSSH writes one: its type and base64."""
+    fingerprint: str
+    """The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it."""
+
+
 class RemoteTestResult(Record):
     """Whether a Git remote can be reached with this device's credentials."""
 
     project_id: ProjectId
     """The project."""
     status: Literal["reachable", "auth_failed", "not_found", "network_error", "invalid_remote_url", "remote_unset",
-                    "unknown_error"]
-    """What testing the remote found; remote_unset when there was none to test."""
+                    "unknown_error", "unknown_server", "server_changed"]
+    """What testing the remote found; remote_unset when there was none to test. unknown_server when this device has
+    no key for the SSH server, and server_changed when the server has a different key from the one it knows."""
     remote_url: GitRemoteUrl | None
     """The remote tested; null when there was none."""
     remote_has_head: bool
     """Whether the remote has any commits."""
     error_message: str | None
     """Why the remote could not be reached; null when it could."""
+    server: GitServerKey | None
+    """The key the server showed, for the person to check, with unknown_server and server_changed; null otherwise."""
 
 
 class ClearedGitLocks(Record):

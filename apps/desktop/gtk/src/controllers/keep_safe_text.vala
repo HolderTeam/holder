@@ -14,7 +14,7 @@ public class KeepSafeText : Object {
         "Check the address, or connect to it once with ssh.";
 
     public static bool is_unknown_server(GitSyncApplyFlowResult result) {
-        return result.test_status == "unknown_error" && result.problem.contains("hostkey");
+        return result.test_status == "unknown_server" || result.test_status == "server_changed";
     }
 
     public static string new_server(ServerIdentity server) {

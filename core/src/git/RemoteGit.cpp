@@ -2,14 +2,18 @@
 
 #include "git/GitErrors.h"
 #include "git/GitHubHostTrust.h"
+#include "git/KnownServers.h"
+#include "git/RemoteAddress.h"
 
 #include <git2.h>
+#include <sodium.h>
 #if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
 #endif // Older libgit2 releases have git_error_set_str in the public error header.
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <mutex>
 #include <utility>
 
@@ -129,7 +133,11 @@ class Connection {
     const int rc = git_remote_init_callbacks(&callbacks, GIT_REMOTE_CALLBACKS_VERSION);
     if (rc != 0) throw git_err("git_remote_init_callbacks failed", rc); // LCOV_EXCL_LINE
     callbacks.payload = this;
-    callbacks.certificate_check = check_github_host_certificate;
+    callbacks.certificate_check = [](git_cert* shown, int valid, const char* host, void* self) {
+      const int trusted = check_github_host_certificate(shown, valid, host, nullptr);
+      if (trusted == GIT_PASSTHROUGH && valid == 0) of(self).refused_key_ = key_of(shown);
+      return trusted;
+    };
     // LCOV_EXCL_START - libgit2 only calls it when a server asks who this is, as local ones never
     // do.
     callbacks.credentials = [](git_credential** out,
@@ -173,8 +181,52 @@ class Connection {
   GitCredentialProvider* credentials() const { return access_.credentials.get(); }
   bool changed() const { return changed_; }
 
+  // After connecting to [url] failed: whether that was because of the server's key. If so, says it
+  // plainly as Git's error too.
+  RemoteProbeStatus server_problem(const char* url) {
+    const auto address = url == nullptr ? std::nullopt : ssh_server(url);
+    if (!refused_key_ || !address) return RemoteProbeStatus::UnknownError;
+    server_ = ServerKey{address->first, address->second, *refused_key_};
+    const bool known = known_by_another_key(known_servers_file(), *server_);
+    git_error_set_str(
+        GIT_ERROR_SSH,
+        (known ? server_->host + " has a different key from the one this device knows it by, so "
+                                 "Holder didn't connect. Someone may be pretending to be it."
+               : "This device hasn't connected to " + server_->host +
+                     " before, and nobody has said to trust its key yet.")
+            .c_str()
+    );
+    return known ? RemoteProbeStatus::ServerChanged : RemoteProbeStatus::UnknownServer;
+  }
+  const std::optional<ServerKey>& server() const { return server_; }
+
  private:
   static Connection& of(void* self) { return *static_cast<Connection*>(self); }
+
+  // "ssh-ed25519 AAAA...": the key itself starts with its type, after four bytes of length.
+  static std::optional<std::string> key_of(const git_cert* shown) {
+    if (shown == nullptr || shown->cert_type != GIT_CERT_HOSTKEY_LIBSSH2) return std::nullopt;
+    const auto* key = reinterpret_cast<const git_cert_hostkey*>(shown);
+    if ((key->type & GIT_CERT_SSH_RAW) == 0 || key->hostkey_len < 4) return std::nullopt;
+    const auto* bytes = reinterpret_cast<const unsigned char*>(key->hostkey);
+    const std::size_t type = (std::size_t{bytes[0]} << 24U) | (std::size_t{bytes[1]} << 16U) |
+                             (std::size_t{bytes[2]} << 8U) | std::size_t{bytes[3]};
+    if (type > key->hostkey_len - 4) return std::nullopt;
+    std::string base64(
+        sodium_base64_ENCODED_LEN(key->hostkey_len, sodium_base64_VARIANT_ORIGINAL),
+        '\0'
+    );
+    sodium_bin2base64(
+        base64.data(),
+        base64.size(),
+        bytes,
+        key->hostkey_len,
+        sodium_base64_VARIANT_ORIGINAL
+    );
+    base64.resize(std::strlen(base64.c_str()));
+    return std::string(key->hostkey + 4, type) + " " + base64;
+  }
+
   int progress() const {
     access_.on_progress();
     return 0;
@@ -182,6 +234,8 @@ class Connection {
 
   const RemoteAccess& access_;
   bool changed_ = false;
+  std::optional<std::string> refused_key_;
+  std::optional<ServerKey> server_;
 };
 
 std::string local_head_commit_or_empty(git_repository* repo) {
@@ -206,7 +260,7 @@ std::string local_head_commit_or_empty(git_repository* repo) {
 // Connects [remote], first as the person signed in when the provider has an address for that. If
 // they're refused there, it goes on to the remote's own address, as someone's SSH key may still let
 // them in. [callbacks] have to be the ones the transfer then uses: it goes on with this connection.
-int connect_remote(
+int connect_either_way(
     git_remote* remote,
     git_direction direction,
     const git_remote_callbacks& callbacks,
@@ -248,6 +302,31 @@ int connect_remote(
   return own_rc;
 }
 
+int connect_remote(
+    git_remote* remote,
+    git_direction direction,
+    const git_remote_callbacks& callbacks,
+    Connection& connection,
+    RemoteProbeStatus* server_problem = nullptr
+) {
+  if (const char* url = git_remote_url(remote); url != nullptr) {
+    const int set = git_remote_set_instance_url(remote, with_known_name(url).c_str());
+    if (set != 0) return set; // LCOV_EXCL_LINE
+  }
+  if (const char* url = git_remote_pushurl(remote); url != nullptr) {
+    const int set = git_remote_set_instance_pushurl(remote, with_known_name(url).c_str());
+    if (set != 0) return set; // LCOV_EXCL_LINE
+  }
+  const int rc = connect_either_way(remote, direction, callbacks, connection.credentials());
+  if (rc == 0) return 0;
+  const char* push_url = direction == GIT_DIRECTION_PUSH ? git_remote_pushurl(remote) : nullptr;
+  const auto problem = connection.server_problem(
+      push_url != nullptr ? push_url : git_remote_url(remote)
+  );
+  if (server_problem != nullptr) *server_problem = problem;
+  return rc;
+}
+
 std::string trim_ref_prefix(const std::string& refname, const std::string& prefix) {
   if (refname.rfind(prefix, 0) == 0) {
     return refname.substr(prefix.size());
@@ -268,15 +347,16 @@ bool remote_goes_to(const git_remote* remote, const std::optional<std::string>& 
 RemoteProbeResult probe_connection(git_remote* remote, const RemoteAccess& access) {
   Connection connection(access);
   const auto callbacks = connection.callbacks();
+  auto server_problem = RemoteProbeStatus::UnknownError;
   const int connect_rc =
-      connect_remote(remote, GIT_DIRECTION_FETCH, callbacks, connection.credentials());
+      connect_remote(remote, GIT_DIRECTION_FETCH, callbacks, connection, &server_problem);
   if (connect_rc != 0) {
     const std::string error = git_error_message_or_default("git_remote_connect failed");
-    const auto status = classify_remote_probe_error(error);
     return {
-        .status = status,
+        .status = connection.server() ? server_problem : classify_remote_probe_error(error),
         .remote_has_head = false,
         .error_message = error,
+        .server = connection.server(),
     };
   }
 
@@ -327,12 +407,7 @@ class InProcessRemoteGit final : public RemoteGit {
     rc = git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
     options.callbacks = connection.callbacks();
-    rc = connect_remote(
-        remote.get(),
-        GIT_DIRECTION_FETCH,
-        options.callbacks,
-        connection.credentials()
-    );
+    rc = connect_remote(remote.get(), GIT_DIRECTION_FETCH, options.callbacks, connection);
     if (rc == 0) rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
     if (rc != 0) throw git_err("git_remote_fetch failed", rc);
 
@@ -387,12 +462,7 @@ class InProcessRemoteGit final : public RemoteGit {
     rc = git_push_options_init(&options, GIT_PUSH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_push_options_init failed", rc); // LCOV_EXCL_LINE
     options.callbacks = connection.push_callbacks();
-    rc = connect_remote(
-        remote.get(),
-        GIT_DIRECTION_PUSH,
-        options.callbacks,
-        connection.credentials()
-    );
+    rc = connect_remote(remote.get(), GIT_DIRECTION_PUSH, options.callbacks, connection);
     if (rc == 0) rc = git_remote_push(remote.get(), &refspecs, &options);
     if (rc != 0) return failed("git_remote_push failed");
     result.status = connection.changed() ? PushStatus::Pushed : PushStatus::UpToDate;

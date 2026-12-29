@@ -274,6 +274,7 @@ set(HOLDER_CORE_SOURCES
   src/home/Home.cpp
   src/home/ProjectList.cpp
   src/home/UseHome.cpp
+  src/git/KnownServers.cpp
   src/git/RemoteAddress.cpp
   src/project/ProjectPaths.cpp
   src/project/ProjectManifest.cpp

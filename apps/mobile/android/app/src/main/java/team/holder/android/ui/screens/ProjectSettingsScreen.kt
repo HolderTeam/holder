@@ -12,6 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import team.holder.android.GitSyncStatus
 import team.holder.android.R
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -191,6 +194,8 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
         var confirmingRemoval by remember { mutableStateOf(false) }
         // The address last tested and found reachable, shown beside the button while it's typed.
         var reachable by remember { mutableStateOf<String?>(null) }
+        // The server a test found, waiting for the person to say whether to trust it.
+        var untrusted by remember { mutableStateOf<UntrustedServer?>(null) }
         val scope = rememberCoroutineScope()
         val localNetwork = rememberLocalNetworkPermission()
         LocalNetworkPermissionDialog(localNetwork)
@@ -212,7 +217,30 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
             }
         }
 
+        suspend fun test(address: String): Output {
+            val blocked = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(address))
+            if (blocked != null) return Output.needsYou(blocked)
+            val result = withContext(Dispatchers.IO) { HolderNative.probeRemoteUrl(projectId, address) }
+            val text = statusText(result.status)
+            reachable = if (result.errorMessage == null) address else null
+            untrusted = untrustedServer(result)
+            return result.errorMessage?.let { Output.needsYou(text, it) } ?: Output.done(text)
+        }
+
         val candidate = draft.trim()
+        untrusted?.let { server ->
+            TrustServerDialog(
+                server,
+                onTrust = {
+                    untrusted = null
+                    runAction("Test") {
+                        withContext(Dispatchers.IO) { HolderNative.trustGitServer(server.key) }
+                        test(candidate)
+                    }
+                },
+                onDismiss = { untrusted = null },
+            )
+        }
         Text(
             if (savedRemote.isBlank()) {
                 "This project is stored on this device. Enter the address of a Git repository to set up sync."
@@ -227,6 +255,12 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
             },
             label = { Text("Remote URL") },
             placeholder = { Text("ssh://git@host/path/repo.git") },
+            // Or the keyboard corrects parts of the address as words.
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Uri,
+            ),
             enabled = !busy,
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -241,7 +275,15 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
                     }
                     savedRemote = updated.gitRemoteUrl.orEmpty()
                     draft = savedRemote
-                    if (blocked == null) Output.done("Remote saved.") else Output.needsYou("Remote saved.", blocked)
+                    if (blocked != null) {
+                        Output.needsYou("Remote saved.", blocked)
+                    } else {
+                        // A server new to this phone is asked about now, not after a sync has failed.
+                        output.add("Save", OutputKind.Progress, "Remote saved. Checking it…")
+                        val tested = test(savedRemote)
+                        if (tested.kind == OutputKind.Done) Output.done("Remote saved. It's reachable.")
+                        else tested.copy(text = "Remote saved, but not reached yet. ${tested.text}")
+                    }
                 }
             },
             modifier = Modifier.padding(top = 8.dp),
@@ -250,17 +292,7 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
             TextButton(
                 enabled = !busy && candidate.isNotBlank(),
                 onClick = {
-                    runAction("Test") {
-                        val blocked = localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(candidate))
-                        if (blocked != null) {
-                            Output.needsYou(blocked)
-                        } else {
-                            val result = withContext(Dispatchers.IO) { HolderNative.probeRemoteUrl(projectId, candidate) }
-                            val text = statusText(result.status)
-                            reachable = if (result.errorMessage == null) candidate else null
-                            result.errorMessage?.let { Output.needsYou(text, it) } ?: Output.done(text)
-                        }
-                    }
+                    runAction("Test") { test(candidate) }
                 },
             ) { Text("Test connection") }
             if (reachable != null && reachable == candidate) {

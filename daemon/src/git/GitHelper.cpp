@@ -144,11 +144,18 @@ json run(const json& request, Parent& parent) {
   const auto operation = request.at("operation").get<std::string>();
   if (operation == "probe") {
     const auto probed = git->probe(request.at("url").get<std::string>(), access);
-    return {
+    json answer{
         {"status", static_cast<int>(probed.status)},
         {"remote_has_head", probed.remote_has_head},
         {"message", probed.error_message}
     };
+    if (probed.server)
+      answer["server"] = {
+          {"host", probed.server->host},
+          {"port", probed.server->port},
+          {"key", probed.server->key}
+      };
+    return answer;
   }
 
   RemoteTransfer transfer{
