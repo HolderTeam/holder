@@ -598,6 +598,10 @@ bool left_by_the_system(const std::string& name) {
          name == "desktop.ini";
 }
 
+bool never_committed(const std::string& name) {
+  return left_by_the_system(name) || name.starts_with(holder::core::kStagingPrefix);
+}
+
 EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path) {
   EncryptionSafetyCheck out;
   const auto project_root = std::filesystem::path(root_path);
@@ -618,7 +622,7 @@ EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path) 
       if (!entry.is_regular_file()) {
         continue;
       }
-      if (left_by_the_system(entry.path().filename().string())) continue;
+      if (never_committed(entry.path().filename().string())) continue;
       const auto relative = std::filesystem::relative(entry.path(), root_path).generic_string();
       ++out.checked_files;
       if (!has_envelope_header(entry.path())) {
