@@ -2339,6 +2339,8 @@ struct IdentityCardMatch {
                                   ///< alone says nothing about expertise.
   long long role_count{
   }; ///< How many roles the person has on this card, including any omitted above.
+  bool phrase_match{
+  }; ///< True for a phrase match. False when all the words occur on this card in any order.
 };
 
 /// One person and the reasons they matched, even when someone else shares their name.
@@ -4030,11 +4032,14 @@ Page<Identity> list_identities(
 /// Find people by name, alias or the subject of a linked card.
 /// Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
 /// the start of a name, then prefixes starting at later words. Repeat that order for spelling
-/// variants ignoring Latin accents and matching straight and curly apostrophes. Search live
-/// card titles, bodies and tags as a phrase. People found only through cards follow by best
-/// card relevance. Ties use identity ID. A mention does not establish expertise.
+/// variants ignoring Latin accents and matching straight and curly apostrophes.
+///
+/// Search titles, bodies and tags for the phrase. If no live card linked to a person in
+/// this project matches it, try all the words in any order on one card. Quotes and words
+/// like OR never act as operators. People found only through cards follow by best card
+/// relevance. Ties use identity ID. A mention does not establish expertise.
 /// @param project_id The project to search.
-/// @param q The start of any word in a name or alias, or a literal phrase in a linked card.
+/// @param q The start of any word in a name or alias, or words remembered from a linked card.
 /// @param cursor Continue the same project and query.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<IdentitySearchHit> search_identities(

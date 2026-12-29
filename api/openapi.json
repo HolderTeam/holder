@@ -17928,7 +17928,7 @@
     "/search/identities": {
       "get": {
         "summary": "Find people by name, alias or the subject of a linked card.",
-        "description": "Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at\nthe start of a name, then prefixes starting at later words. Repeat that order for spelling\nvariants ignoring Latin accents and matching straight and curly apostrophes. Search live\ncard titles, bodies and tags as a phrase. People found only through cards follow by best\ncard relevance. Ties use identity ID. A mention does not establish expertise.",
+        "description": "Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at\nthe start of a name, then prefixes starting at later words. Repeat that order for spelling\nvariants ignoring Latin accents and matching straight and curly apostrophes.\n\nSearch titles, bodies and tags for the phrase. If no live card linked to a person in\nthis project matches it, try all the words in any order on one card. Quotes and words\nlike OR never act as operators. People found only through cards follow by best card\nrelevance. Ties use identity ID. A mention does not establish expertise.",
         "parameters": [
           {
             "name": "project_id",
@@ -17948,10 +17948,10 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256,
-              "description": "The start of any word in a name or alias, or a literal phrase in a linked card.",
+              "description": "The start of any word in a name or alias, or words remembered from a linked card.",
               "title": "Q"
             },
-            "description": "The start of any word in a name or alias, or a literal phrase in a linked card."
+            "description": "The start of any word in a name or alias, or words remembered from a linked card."
           },
           {
             "name": "limit",
@@ -28755,6 +28755,11 @@
             "format": "int64",
             "title": "Role Count",
             "description": "How many roles the person has on this card, including any omitted above."
+          },
+          "phrase_match": {
+            "type": "boolean",
+            "title": "Phrase Match",
+            "description": "True for a phrase match. False when all the words occur on this card in any order."
           }
         },
         "additionalProperties": false,
@@ -28764,7 +28769,8 @@
           "title",
           "excerpt",
           "roles",
-          "role_count"
+          "role_count",
+          "phrase_match"
         ],
         "title": "IdentityCardMatch",
         "description": "One matching live card explicitly linked to this person."

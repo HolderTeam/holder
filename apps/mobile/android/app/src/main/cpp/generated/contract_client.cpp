@@ -3563,10 +3563,10 @@ jobject to_java_holder_identity_name_match(JNIEnv* env, const holder_identity_na
 jobject to_java_holder_identity_card_match(JNIEnv* env, const holder_identity_card_match& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/IdentityCardMatch");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;J)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;JZ)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.title));
@@ -3576,6 +3576,7 @@ jobject to_java_holder_identity_card_match(JNIEnv* env, const holder_identity_ca
   args[3].l = locals.add(to_java_list(env, (value.roles).items, (value.roles).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[4].j = static_cast<jlong>(value.role_count);
+  args[5].z = static_cast<jboolean>(value.phrase_match ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 

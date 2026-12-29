@@ -301,6 +301,47 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "A phrase linked to a missing person cannot hide another person's card",
+    "[identities][search]"
+) {
+  People f;
+  f.records.save(f.id, {f.alice}, {f.name});
+  Identity missing{f.id, uuid_v4(), 100, std::nullopt};
+  index::FtsIndexer fts(f.db);
+  // Model a restored link whose target is not in this checkout yet.
+  const auto note = [&](const std::string& card, const Identity& person, const std::string& body) {
+    f.db.exec(
+        "INSERT INTO cards(card_id,project_id,title,rel_path,created_at,updated_at) VALUES('" +
+        card + "','" + f.id + "','Note','" + card +
+        ".md',1,1);"
+        "INSERT INTO card_links(project_id,from_card_id,to_card_id,to_type,kind,created_at) "
+        "VALUES('" +
+        f.id + "','" + card + "','" + person.identity_id + "','identity','about',1);"
+    );
+    fts.upsert_card(card, f.id, "Note", body, {});
+  };
+  note("direct", missing, "Tea or coffee");
+  note("reverse", f.alice, "Coffee or tea");
+  const auto search = [&] {
+    return f.records.search(f.id, "tea \"OR\" coffee", {}, 10);
+  };
+  const auto before = search();
+  REQUIRE(before.size() == 1);
+  REQUIRE(before.front().cards.size() == 1);
+  CHECK(before.front().position.identity_id == f.alice.identity_id);
+  CHECK_FALSE(before.front().cards.front().phrase_match);
+  CHECK(before.front().cards.front().excerpt == "[Coffee] [or] [tea]");
+
+  f.records.save(f.id, {missing}, {});
+  const auto after = search();
+  REQUIRE(after.size() == 1);
+  REQUIRE(after.front().cards.size() == 1);
+  CHECK(after.front().position.identity_id == missing.identity_id);
+  CHECK(after.front().cards.front().phrase_match);
+  CHECK(after.front().cards.front().excerpt == "[Tea or coffee]");
+}
+
+TEST_CASE(
     "A locked project cannot leak names from the local projection or replace records",
     "[identities]"
 ) {
