@@ -2281,6 +2281,38 @@ struct Identity {
                                ///< chosen. Other names are aliases.
 };
 
+/// The best matching live name or alias, with its original spelling.
+struct IdentityNameMatch {
+  std::string claim_id; ///< Open this claim to see the evidence for the name.
+  std::string name; ///< The spelling as recorded.
+  bool preferred{}; ///< Whether this is the selected name claim.
+};
+
+/// One matching live card explicitly linked to this person.
+struct IdentityCardMatch {
+  std::string card_id; ///< Open this card in the searched project.
+  std::string title; ///< The card title.
+  std::string
+      excerpt; ///< Matching text from the title, body or tags, with matches in square brackets.
+  std::vector<std::string> roles; ///< Up to three recorded link kinds, in lexical order. A mention
+                                  ///< alone says nothing about expertise.
+  long long role_count{
+  }; ///< How many roles the person has on this card, including any omitted above.
+};
+
+/// One person and the reasons they matched, even when someone else shares their name.
+struct IdentitySearchHit {
+  std::string identity_id; ///< Use this ID for the person and their backlinks.
+  std::optional<std::string>
+      preferred_name; ///< The selected live spelling, or null if none is available.
+  std::optional<IdentityNameMatch> matched_name; ///< The first matching name by folded spelling
+                                                 ///< then claim ID, or null for a card-only match.
+  std::vector<IdentityCardMatch>
+      cards; ///< Up to three matching cards by relevance, breaking ties by card ID.
+  long long matching_card_count{
+  }; ///< The total number of distinct live cards matching this query for this person.
+};
+
 /// One assertion. Independent assertions keep distinct IDs even when their contents agree.
 struct Claim {
   std::string
@@ -3931,6 +3963,22 @@ Page<Identity> list_identities(
     holder_context& context,
     std::string project_id,
     std::optional<std::string> name,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Find people by name, alias or the subject of a linked card.
+/// Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
+/// as a phrase. Whole names come first, then name prefixes, then people found only through
+/// cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+/// @param project_id The project to search.
+/// @param q A name prefix or literal phrase in a linked card.
+/// @param cursor Continue the same project and query.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<IdentitySearchHit> search_identities(
+    holder_context& context,
+    std::string project_id,
+    std::string q,
     std::int32_t limit,
     std::optional<std::string> cursor
 );

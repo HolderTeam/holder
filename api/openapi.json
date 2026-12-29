@@ -17768,6 +17768,142 @@
         }
       }
     },
+    "/search/identities": {
+      "get": {
+        "summary": "Find people by name, alias or the subject of a linked card.",
+        "description": "Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags\nas a phrase. Whole names come first, then name prefixes, then people found only through\ncards by best card relevance. Ties use identity ID. A mention does not establish expertise.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId",
+              "description": "The project to search."
+            },
+            "description": "The project to search."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "A name prefix or literal phrase in a linked card.",
+              "title": "Q"
+            },
+            "description": "A name prefix or literal phrase in a linked card."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "format": "int32",
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8192
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue the same project and query.",
+              "title": "Cursor"
+            },
+            "description": "Continue the same project and query."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentitySearchHitPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/search/pdf-pages": {
       "get": {
         "summary": "Search extracted and translated PDF pages in a project, ordered by relevance, best first.",
@@ -28179,9 +28315,81 @@
         "title": "Identity",
         "description": "A person a project refers to, whether or not they use Holder."
       },
+      "IdentityCardMatch": {
+        "properties": {
+          "card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "Open this card in the searched project."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The card title."
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt",
+            "description": "Matching text from the title, body or tags, with matches in square brackets."
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roles",
+            "description": "Up to three recorded link kinds, in lexical order. A mention alone says nothing about expertise."
+          },
+          "role_count": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Role Count",
+            "description": "How many roles the person has on this card, including any omitted above."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "title",
+          "excerpt",
+          "roles",
+          "role_count"
+        ],
+        "title": "IdentityCardMatch",
+        "description": "One matching live card explicitly linked to this person."
+      },
       "IdentityId": {
         "type": "string",
         "minLength": 1
+      },
+      "IdentityNameMatch": {
+        "properties": {
+          "claim_id": {
+            "$ref": "#/components/schemas/ClaimId",
+            "description": "Open this claim to see the evidence for the name."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The spelling as recorded."
+          },
+          "preferred": {
+            "type": "boolean",
+            "title": "Preferred",
+            "description": "Whether this is the selected name claim."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "claim_id",
+          "name",
+          "preferred"
+        ],
+        "title": "IdentityNameMatch",
+        "description": "The best matching live name or alias, with its original spelling."
       },
       "IdentityPage": {
         "properties": {
@@ -28249,6 +28457,113 @@
           "data"
         ],
         "title": "IdentityResponse"
+      },
+      "IdentitySearchHit": {
+        "properties": {
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "Use this ID for the person and their backlinks."
+          },
+          "preferred_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preferred Name",
+            "description": "The selected live spelling, or null if none is available."
+          },
+          "matched_name": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityNameMatch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first matching name by folded spelling then claim ID, or null for a card-only match."
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityCardMatch"
+            },
+            "type": "array",
+            "title": "Cards",
+            "description": "Up to three matching cards by relevance, breaking ties by card ID."
+          },
+          "matching_card_count": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Matching Card Count",
+            "description": "The total number of distinct live cards matching this query for this person."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "identity_id",
+          "preferred_name",
+          "matched_name",
+          "cards",
+          "matching_card_count"
+        ],
+        "title": "IdentitySearchHit",
+        "description": "One person and the reasons they matched, even when someone else shares their name."
+      },
+      "IdentitySearchHitPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IdentitySearchHit"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The page's items."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass back to get the next page; null on the last page."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "IdentitySearchHitPage"
+      },
+      "IdentitySearchHitPageResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IdentitySearchHitPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "IdentitySearchHitPageResponse"
       },
       "JsonValue": {},
       "KeptCardVersions": {

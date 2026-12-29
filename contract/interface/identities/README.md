@@ -27,6 +27,16 @@ Otherwise show a localised unnamed-person label with the ID for disambiguation.
 Keep that label out of the name claims. The original words on a card or in a
 document survive a change of display name.
 
+## Finding someone
+
+Use `list_identities` for an exact name or to browse. Use `search_identities`
+when you remember only the beginning of a name or a phrase from a card.
+Each result gives the person's ID, the matching spelling if any and evidence
+from live cards linked to that ID. The recorded roles explain the association.
+Use `list_identity_backlinks` to continue to other cards about that person.
+See the [ranking and paging rules](../../../core/docs/identities.md#finding-someone-from-a-conversation)
+and the [Python example](../../../api/examples/people.py).
+
 ## Links, claims and evidence
 
 A link such as `mentions` is enough to get from a card to a person and back.

@@ -2289,6 +2289,44 @@ inline nlohmann::json invoke_tool(
                     search_cards(context, std::move(project_id), std::move(q), limit, offset))}
     };
   }
+  if (tool_name == "search_identities") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "q" && it.key() != "limit" &&
+          it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("q")) throw std::invalid_argument("q is required");
+    auto q = check_text(decode_field<std::string>(arguments.at("q"), "q"), "q", 1, 256);
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(20)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(decode_field<std::string>(*value, "cursor"), "cursor", 1, 8192);
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::search_identities(
+             context,
+             std::move(project_id),
+             std::move(q),
+             limit,
+             std::move(cursor)
+         ))}
+    };
+  }
   if (tool_name == "search_pdf_pages") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "q" && it.key() != "limit" &&

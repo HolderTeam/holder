@@ -311,9 +311,14 @@ from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
 from .identity import Identity
+from .identity_card_match import IdentityCardMatch
+from .identity_name_match import IdentityNameMatch
 from .identity_page import IdentityPage
 from .identity_page_response import IdentityPageResponse
 from .identity_response import IdentityResponse
+from .identity_search_hit import IdentitySearchHit
+from .identity_search_hit_page import IdentitySearchHitPage
+from .identity_search_hit_page_response import IdentitySearchHitPageResponse
 from .kept_card_versions import KeptCardVersions
 from .kept_card_versions_response import KeptCardVersionsResponse
 from .keyphrase import Keyphrase
@@ -811,9 +816,14 @@ __all__ = (
     "HolderMessageSummaryResponse",
     "HolderMessageType",
     "Identity",
+    "IdentityCardMatch",
+    "IdentityNameMatch",
     "IdentityPage",
     "IdentityPageResponse",
     "IdentityResponse",
+    "IdentitySearchHit",
+    "IdentitySearchHitPage",
+    "IdentitySearchHitPageResponse",
     "KeptCardVersions",
     "KeptCardVersionsResponse",
     "Keyphrase",

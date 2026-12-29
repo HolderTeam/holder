@@ -38,6 +38,7 @@ class Statement {
   Statement& operator=(const Statement&) = delete;
 
   void bind(int index, int value) { check(sqlite3_bind_int(statement_, index, value)); }
+  void bind(int index, double value) { check(sqlite3_bind_double(statement_, index, value)); }
 
   void bind(int index, const std::string& value) {
     check(sqlite3_bind_text64(
@@ -57,12 +58,16 @@ class Statement {
     return false;
   }
 
-  std::string record() const {
-    const auto* bytes = sqlite3_column_text(statement_, 0);
+  bool missing(int column) const { return sqlite3_column_type(statement_, column) == SQLITE_NULL; }
+  long long integer(int column) const { return sqlite3_column_int64(statement_, column); }
+  double real(int column) const { return sqlite3_column_double(statement_, column); }
+
+  std::string record(int column = 0) const {
+    const auto* bytes = sqlite3_column_text(statement_, column);
     if (!bytes) throw IdentityRecordError("missing identity or claim data");
     return {
         reinterpret_cast<const char*>(bytes),
-        static_cast<std::size_t>(sqlite3_column_bytes(statement_, 0))
+        static_cast<std::size_t>(sqlite3_column_bytes(statement_, column))
     };
   }
 
@@ -337,6 +342,123 @@ std::vector<Identity> IdentityStore::list(
   while (stmt.next())
     people.push_back(stored_record(parse_identity, stmt.record(), "identity index"));
   return people;
+}
+
+std::vector<PersonMatch> IdentityStore::search(
+    const std::string& project_id,
+    const std::string& query,
+    const SearchPosition& after,
+    int limit
+) {
+  Access access(*this, project_id);
+  // The same input can be a person's name or a phrase. Quote it as data even when it
+  // contains FTS operators, punctuation or a literal double quote.
+  std::string phrase = "\"";
+  for (const char ch : query) {
+    if (ch == '"') phrase += '"';
+    phrase += ch;
+  }
+  phrase += '"';
+
+  // Use the binary name index for the prefix range (FF exceeds every UTF-8 suffix).
+  // Start the other branch at FTS matches and look up their outgoing links. Deduplicate
+  // cards before counting or ranking them, then fetch excerpts and roles only for the page.
+  Statement stmt(db_, R"sql(
+WITH names AS (
+  SELECT subject_id AS person, claim_id, CASE WHEN name_key = ?2 THEN 0 ELSE 1 END AS tier,
+         row_number() OVER (PARTITION BY subject_id ORDER BY name_key, claim_id) AS position
+  FROM claims
+  WHERE project_id = ?1 AND name_key >= ?2 AND name_key < (?2 || X'FF')
+), hits AS MATERIALIZED (
+  SELECT DISTINCT l.to_card_id AS person, c.card_id, cards_fts.rowid AS doc,
+         bm25(cards_fts) AS score
+  FROM cards_fts
+  CROSS JOIN cards c ON c.card_id = cards_fts.card_id AND c.project_id = ?1
+  CROSS JOIN card_links l ON l.project_id = ?1 AND l.from_card_id = c.card_id
+  WHERE cards_fts MATCH ?3 AND cards_fts.project_id = ?1 AND c.deleted_at IS NULL
+    AND l.to_type = 'identity' AND (l.target_project_id IS NULL OR l.target_project_id = ?1)
+), candidates AS (
+  SELECT person, tier, 0.0 AS score, claim_id FROM names WHERE position = 1
+  UNION ALL
+  SELECT person, 2, min(score), NULL FROM hits GROUP BY person
+), best AS (
+  SELECT person, min(tier) AS tier, CASE WHEN min(tier) = 2 THEN min(score) ELSE 0.0 END AS score,
+         max(claim_id) AS claim_id
+  FROM candidates GROUP BY person
+), page AS MATERIALIZED (
+  SELECT b.* FROM best b
+  CROSS JOIN identities i ON i.project_id = ?1 AND i.identity_id = b.person
+  WHERE (b.tier, b.score, b.person) > (?4, ?5, ?6)
+  ORDER BY b.tier, b.score, b.person LIMIT ?7
+), ranked AS (
+  SELECT h.*, count(*) OVER (PARTITION BY person) AS card_count,
+         row_number() OVER (PARTITION BY person ORDER BY score, card_id) AS position
+  FROM hits h WHERE person IN (SELECT person FROM page)
+), selected_cards AS MATERIALIZED (
+  SELECT r.*, c.title,
+         (SELECT snippet(cards_fts, -1, '[', ']', '...', 16)
+          FROM cards_fts WHERE rowid = r.doc AND cards_fts MATCH ?3) AS excerpt
+  FROM ranked r CROSS JOIN cards c ON c.card_id = r.card_id AND c.project_id = ?1
+  WHERE r.position <= 3
+), roles AS (
+  SELECT c.person, c.card_id, l.kind,
+         count(*) OVER (PARTITION BY c.person, c.card_id) AS role_count,
+         row_number() OVER (PARTITION BY c.person, c.card_id ORDER BY l.kind) AS position
+  FROM selected_cards c CROSS JOIN card_links l
+    ON l.project_id = ?1 AND l.from_card_id = c.card_id AND l.to_card_id = c.person
+  WHERE l.to_type = 'identity' AND (l.target_project_id IS NULL OR l.target_project_id = ?1)
+)
+SELECT p.person, p.tier, p.score, i.record_json, n.record_json,
+       c.card_count, c.card_id, c.title, c.excerpt, r.kind, r.role_count
+FROM page p CROSS JOIN identities i ON i.project_id = ?1 AND i.identity_id = p.person
+LEFT JOIN claims n ON n.project_id = ?1 AND n.claim_id = p.claim_id
+LEFT JOIN selected_cards c ON c.person = p.person
+LEFT JOIN roles r ON r.person = p.person AND r.card_id = c.card_id AND r.position <= 3
+ORDER BY p.tier, p.score, p.person, c.position, r.position
+)sql");
+  stmt.bind(1, project_id);
+  stmt.bind(2, text::caseless_key(query));
+  stmt.bind(3, phrase);
+  stmt.bind(4, after.tier);
+  stmt.bind(5, after.score);
+  stmt.bind(6, after.identity_id);
+  stmt.bind(7, limit);
+
+  std::vector<PersonMatch> results;
+  while (stmt.next()) {
+    const auto id = stmt.record(0);
+    if (results.empty() || results.back().position.identity_id != id) {
+      auto& match = results.emplace_back();
+      match.position = {static_cast<int>(stmt.integer(1)), stmt.real(2), id};
+      const auto person = stored_record(parse_identity, stmt.record(3), "identity index");
+      if (person.project_id != project_id || person.identity_id != id)
+        throw IdentityRecordError("mismatched identity in search index");
+      const auto spelling = [&](const Claim& claim) {
+        const auto* name = std::get_if<ClaimText>(&claim.value);
+        if (claim.project_id != project_id || claim.subject != ClaimReference{"identity", id} ||
+            claim.property != "known_as" || claim.withdrawn || !name)
+          throw IdentityRecordError("invalid name in search index");
+        return name->text;
+      };
+      if (!stmt.missing(4)) {
+        match.matched_name = stored_record(parse_claim, stmt.record(4), "claim index");
+        const auto name = spelling(*match.matched_name);
+        match.preferred = person.preferred_name_claim_id == match.matched_name->claim_id;
+        if (match.preferred) match.preferred_name = name;
+      }
+      if (!match.preferred && person.preferred_name_claim_id) {
+        const auto display = claim_row(db_, project_id, *person.preferred_name_claim_id);
+        if (display && !display->withdrawn) match.preferred_name = spelling(*display);
+      }
+      match.card_count = stmt.integer(5);
+    }
+    if (stmt.missing(6)) continue;
+    auto& cards = results.back().cards;
+    if (cards.empty() || cards.back().card_id != stmt.record(6))
+      cards.push_back({stmt.record(6), stmt.record(7), stmt.record(8), {}, stmt.integer(10)});
+    cards.back().roles.push_back(stmt.record(9));
+  }
+  return results;
 }
 
 std::vector<Claim> IdentityStore::claims_about(

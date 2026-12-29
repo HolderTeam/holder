@@ -19,6 +19,29 @@ struct NotFound : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+struct SearchPosition {
+  int tier = -1;
+  double score = 0;
+  std::string identity_id;
+};
+
+struct CardEvidence {
+  std::string card_id;
+  std::string title;
+  std::string excerpt;
+  std::vector<std::string> roles;
+  long long role_count;
+};
+
+struct PersonMatch {
+  SearchPosition position;
+  std::optional<std::string> preferred_name;
+  std::optional<model::Claim> matched_name;
+  bool preferred = false;
+  std::vector<CardEvidence> cards;
+  long long card_count = 0;
+};
+
 class IdentityStore {
   struct Access;
 
@@ -77,6 +100,12 @@ class IdentityStore {
       int limit
   );
   std::vector<model::Identity> find_by_name(const std::string& project_id, const std::string& name);
+  std::vector<PersonMatch> search(
+      const std::string& project_id,
+      const std::string& query,
+      const SearchPosition& after,
+      int limit
+  );
   std::vector<model::Claim> claims_about(
       const std::string& project_id,
       const model::ClaimReference& subject,

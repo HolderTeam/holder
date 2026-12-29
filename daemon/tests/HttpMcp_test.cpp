@@ -264,6 +264,10 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   };
   const auto selection = json{{"project_id", "allowed"}, {"card_id", "card-1"}};
   CHECK(query_card("list_identities", {{"project_id", "other"}}).at("isError") == true);
+  CHECK(
+      query_card("search_identities", {{"project_id", "other"}, {"q", "alice"}}).at("isError") ==
+      true
+  );
   CHECK(query_card("list_identities", {{"project_id", "allowed"}})
             .at("structuredContent")
             .at("data")

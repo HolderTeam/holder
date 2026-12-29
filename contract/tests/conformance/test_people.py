@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -203,6 +205,171 @@ def test_independent_claims_and_corrections(call):
     assert call("get_claim", claim_id=saved["claim_id"]) == saved
 
 
+def named(call, spelling):
+    person = call("create_identity")
+    claim = call("add_claim", claim=name(person, spelling))
+    return call("set_preferred_name", identity_id=person["identity_id"],
+                choice={"expected_claim_id": None, "claim_id": claim["claim_id"]})
+
+
+def person_link(person, kind="mentions"):
+    return {"target_type": "identity", "target_id": person["identity_id"], "kind": kind}
+
+
+def test_find_people_by_linked_card(transport, call):
+    alice, namesake = named(call, "Alice"), named(call, "Alice")
+    conference = call("create_card", card={"title": "Birmingham conference",
+                                          "content": "We discussed digitising manuscripts."})["card_id"]
+    promise = call("create_card", card={"title": "Follow up", "content": "I promised to send the catalogue."})["card_id"]
+    call("create_card", card={"title": "Unlinked manuscripts"})
+    call("add_card_link", card_id=conference, link=person_link(alice))
+    call("add_card_link", card_id=promise, link=person_link(alice, "promised_to"))
+
+    def search():
+        hit, = call("search_identities", q="manuscripts")["items"]
+        return hit
+
+    hit = search()
+    assert hit["identity_id"] == alice["identity_id"]
+    assert hit["preferred_name"] == "Alice" and hit["matched_name"] is None
+    assert hit["matching_card_count"] == 1
+    assert hit["cards"] == [{"card_id": conference, "title": "Birmingham conference",
+                             "excerpt": "We discussed digitising [manuscripts].", "roles": ["mentions"], "role_count": 1}]
+    links = call("list_identity_backlinks", identity_id=hit["identity_id"])
+    follow_up, = [link["source_id"] for link in links if link["kind"] == "promised_to"]
+    assert call("get_card", card_id=follow_up)["content"] == "I promised to send the catalogue."
+
+    new = call("add_claim", claim=name(alice, "Alice Smith"))
+    call("set_preferred_name", identity_id=alice["identity_id"],
+         choice={"expected_claim_id": alice["preferred_name_claim_id"], "claim_id": new["claim_id"]})
+    assert search() == {**hit, "preferred_name": "Alice Smith"}
+    call("remove_card_link", card_id=conference, **person_link(alice))
+    assert call("search_identities", q="manuscripts")["items"] == []
+    call("add_card_link", card_id=conference, link=person_link(namesake))
+    corrected = {**hit, "identity_id": namesake["identity_id"]}
+    assert search() == corrected
+    transport.call("rebuild_project", request={"project_id": alice["project_id"]})
+    assert search() == corrected
+    call("trash_card", card_id=conference)
+    assert call("search_identities", q="manuscripts")["items"] == []
+    call("restore_card", card_id=conference)
+    assert search() == corrected
+
+
+def test_identity_search_ranking_and_paging(transport, call):
+    exact, alias, prefix = named(call, "Alice"), named(call, "Amélie"), named(call, "Alice Smith")
+    old = call("add_claim", claim=name(alias, "  aLiCe  "))
+    call("add_claim", claim=name(alias, "Alice Jones"))
+    assert call("search_identities", q=" AME\u0301L")["items"][0]["preferred_name"] == "Amélie"
+    by_card = [call("create_identity") for _ in range(2)]
+    evidence = []
+    for _ in range(4):
+        card_id = call("create_card", card={"title": "Alice in archives"})["card_id"]
+        evidence.append(card_id)
+        for person in (exact, *by_card):
+            call("add_card_link", card_id=card_id, link=person_link(person))
+        for kind in ("about", "cites", "revised_by"):
+            call("add_card_link", card_id=card_id, link=person_link(exact, kind))
+
+    other = transport.create_project("Elsewhere")
+    outside = transport.call("create_identity", project_id=other)
+    transport.call("add_claim", project_id=other, claim=name(outside, "Alice"))
+    card = transport.call("create_card", project_id=other, card={"title": "Alice private"})
+    transport.call("add_card_link", project_id=other, card_id=card["card_id"], link=person_link(outside))
+    assert call("search_identities", q="private")["items"] == []
+
+    def search(**args):
+        return call("search_identities", q="Alice", **args)
+
+    all_hits = search()["items"]
+    ids = [hit["identity_id"] for hit in all_hits]
+    assert ids == (sorted([exact["identity_id"], alias["identity_id"]]) + [prefix["identity_id"]]
+                   + sorted(person["identity_id"] for person in by_card))
+    first = search(limit=1)
+    cursor = first["next_cursor"]
+    assert cursor
+    refused("InvalidArgument", call, "search_identities", q="other", cursor=cursor)
+    refused("InvalidArgument", transport.call, "search_identities", project_id=other, q="Alice", cursor=cursor)
+    refused("InvalidArgument", call, "search_identities", q="Alice", cursor="ff")
+    for query in (" \u2003 ", "a" * 257):
+        refused("InvalidArgument", call, "search_identities", q=query)
+    for limit in (0, 101):
+        refused("InvalidArgument", call, "search_identities", q="Alice", limit=limit)
+    for expected in all_hits[1:]:
+        page = search(limit=1, cursor=cursor)
+        assert page["items"] == [expected]
+        cursor = page["next_cursor"]
+    assert cursor is None
+    exact_hit = all_hits[ids.index(exact["identity_id"])]
+    assert exact_hit["matched_name"]["preferred"]
+    assert exact_hit["matching_card_count"] == 4
+    assert [card["card_id"] for card in exact_hit["cards"]] == sorted(evidence)[:3]
+    for card in exact_hit["cards"]:
+        assert card["excerpt"] == "[Alice] in archives"
+        assert card["roles"] == ["about", "cites", "mentions"] and card["role_count"] == 4
+    assert all_hits[ids.index(alias["identity_id"])]["matched_name"] == {
+        "name": "  aLiCe  ", "claim_id": old["claim_id"], "preferred": False}
+    assert all_hits[-1]["preferred_name"] is None and all_hits[-1]["matched_name"] is None
+    call("withdraw_claim", claim_id=old["claim_id"])
+    assert next(h for h in search()["items"] if h["identity_id"] == alias["identity_id"])["matched_name"]["name"] == "Alice Jones"
+    call("withdraw_claim", claim_id=exact["preferred_name_claim_id"])
+    assert next(h for h in search()["items"] if h["identity_id"] == exact["identity_id"])["preferred_name"] is None
+
+
+def test_identity_search_uses_best_card_relevance(call):
+    # Put the stronger match last by ID so the test distinguishes relevance from ID order.
+    weak, strong = sorted([call("create_identity") for _ in range(2)], key=lambda p: p["identity_id"])
+    cards = []
+    for text in ("telescope lens focal length", "telescope telescope telescope brass"):
+        card = call("create_card", card={"title": "Instrument", "content": text})["card_id"]
+        cards.append(card)
+        call("add_card_link", card_id=card, link=person_link(strong))
+    call("add_card_link", card_id=cards[0], link=person_link(weak))
+    call("add_card_tag", card_id=cards[0], tag="optics")
+    tagged = call("search_identities", q="optics")["items"]
+    assert len(tagged) == 2
+    assert all("[optics]" in hit["cards"][0]["excerpt"] for hit in tagged)
+    first = call("search_identities", q="telescope", limit=1)
+    best, = first["items"]
+    assert best["identity_id"] == strong["identity_id"]
+    assert [card["card_id"] for card in best["cards"]] == cards[::-1]
+    assert first["next_cursor"]
+    last = call("search_identities", q="telescope", cursor=first["next_cursor"])
+    assert [hit["identity_id"] for hit in last["items"]] == [weak["identity_id"]]
+    assert last["next_cursor"] is None
+
+
+
+def test_identity_search_literal_phrases(call):
+    person = named(call, 'A%_ "Ace"')
+    named(call, "Another")
+    assert [h["identity_id"] for h in call("search_identities", q="A%_")["items"]] == [person["identity_id"]]
+    card = call("create_card", card={"title": "Research", "content": 'Alice said "tea OR coffee".'})
+    call("add_card_link", card_id=card["card_id"], link=person_link(person))
+    assert call("search_identities", q='"tea OR coffee"')["items"][0]["identity_id"] == person["identity_id"]
+    for query in ('"', "*", "tea OR water", "said coffee"):
+        assert call("search_identities", q=query)["items"] == []
+
+
+def test_people_example():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run the example")
+    daemon = shared_daemon(binary)
+    project = Http(IR, load_contract(CONTRACT, "interface"), daemon).create_project("Conference example")
+    script = CONTRACT.parent / "api/examples/people.py"
+    output = subprocess.check_output(
+        [sys.executable, script, project, "--server-file", daemon.directory / "data/holder/server/holder.json"],
+        text=True, timeout=60)
+    assert output.count("Name match Alice ") == 2
+    assert "Follow up I promised to send her the catalogue." in output
+    notes = [line for line in output.splitlines() if "Birmingham conference" in line]
+    assert len(notes) == 4 and all("[manuscripts]" in line for line in notes)
+    assert notes[1] == notes[0].replace("Alice ", "Alice Smith ")
+    assert notes[2] == notes[3] == notes[1].replace("mentions", "spoke_at")
+
+
+
 def test_card_roles_follow_people_through_renames_and_trash(call):
     alice, bob = call("create_identity"), call("create_identity")
     words = "Alice Jones promised to send Bob the Birmingham catalogue."
@@ -328,6 +495,7 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
     key.rename(key.with_suffix(".away"))
     try:
         for op, fields in (("get_identity", {"identity_id": alice["identity_id"]}), ("list_identities", {}),
+                           ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("get_claim", {"claim_id": saved["claim_id"]}), ("list_claims", ref(alice)),
                            ("create_identity", {}), ("add_claim", {"claim": name(alice, "A")}),

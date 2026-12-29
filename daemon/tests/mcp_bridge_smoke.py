@@ -74,7 +74,7 @@ def test_available_daemon(port, env, card, rest):
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
-        "get_identity", "get_claim", "list_identities", "list_identity_backlinks", "list_claims",
+        "get_identity", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_claims",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
         "list_card_reference_candidates", "list_card_resources", "list_cards",
@@ -332,6 +332,11 @@ def test_write_tools(port, env, rest, fetch):
              arguments={"identity_id": person["identity_id"]})
         about, = result(process, "about-alice")["structuredContent"]["data"]
         assert about["source_id"] == card["card_id"] and about["kind"] == "about"
+        send(process, "tools/call", "find-alice", _meta=metadata, name="search_identities",
+             arguments={"q": "write through"})
+        hit, = result(process, "find-alice")["structuredContent"]["data"]["items"]
+        assert hit["identity_id"] == person["identity_id"]
+        assert hit["cards"][0]["roles"] == ["about"]
         send(process, "tools/call", "remove-about", _meta=metadata, name="remove_card_link",
              arguments={"card_id": card["card_id"], **person_link})
         assert result(process, "remove-about")["isError"] is False

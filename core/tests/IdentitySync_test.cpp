@@ -280,6 +280,20 @@ TEST_CASE(
         next.claim_id
     );
     CHECK(contract::get_card(*context, id, card).content == letter.content);
+    const auto hits = contract::search_identities(*context, id, "manuscripts", 20, {});
+    REQUIRE(hits.items.size() == 2);
+    for (const auto& hit : hits.items) {
+      REQUIRE(hit.cards.size() == 1);
+      CHECK(hit.cards.front().card_id == card);
+      if (hit.identity_id == alice.identity_id) {
+        CHECK(hit.preferred_name == "Alice Smith");
+        CHECK(hit.cards.front().roles == std::vector<std::string>{"about", "authored_by"});
+      } else {
+        CHECK(hit.identity_id == bob.identity_id);
+        CHECK_FALSE(hit.preferred_name);
+        CHECK(hit.cards.front().roles == std::vector<std::string>{"mentions"});
+      }
+    }
   }
 }
 
@@ -309,6 +323,7 @@ TEST_CASE("An unavailable person leaves a removable local link", "[sync][identit
   const auto links = contract::list_card_links(here, id, card, false);
   REQUIRE(links.size() == 1);
   CHECK(links.front().target_id == person.identity_id);
+  CHECK(contract::search_identities(here, id, "Meeting", 20, {}).items.empty());
   REQUIRE_THROWS_AS(
       contract::list_identity_backlinks(here, id, person.identity_id, true),
       contract::NotFound

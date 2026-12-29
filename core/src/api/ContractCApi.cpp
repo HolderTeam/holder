@@ -1417,6 +1417,21 @@ holder_resource_history_restore_result to_c(
 holder_identity to_c(holder_arena* arena, const contract::Identity& value);
 holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::Identity>& values);
 holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value);
+holder_identity_name_match to_c(holder_arena* arena, const contract::IdentityNameMatch& value);
+holder_identity_card_match to_c(holder_arena* arena, const contract::IdentityCardMatch& value);
+holder_identity_card_match_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::IdentityCardMatch>& values
+);
+holder_identity_search_hit to_c(holder_arena* arena, const contract::IdentitySearchHit& value);
+holder_identity_search_hit_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::IdentitySearchHit>& values
+);
+holder_identity_search_hit_page to_c(
+    holder_arena* arena,
+    const contract::Page<contract::IdentitySearchHit>& value
+);
 holder_claim_reference to_c(holder_arena* arena, const contract::ClaimReference& value);
 holder_claim_text to_c(holder_arena* arena, const contract::ClaimText& value);
 holder_claim_account to_c(holder_arena* arena, const contract::ClaimAccount& value);
@@ -3349,6 +3364,67 @@ holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::
 
 holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value) {
   holder_identity_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_identity_name_match to_c(holder_arena* arena, const contract::IdentityNameMatch& value) {
+  holder_identity_name_match out{};
+  out.claim_id = copy(arena, value.claim_id);
+  out.name = copy(arena, value.name);
+  out.preferred = value.preferred;
+  return out;
+}
+
+holder_identity_card_match to_c(holder_arena* arena, const contract::IdentityCardMatch& value) {
+  holder_identity_card_match out{};
+  out.card_id = copy(arena, value.card_id);
+  out.title = copy(arena, value.title);
+  out.excerpt = copy(arena, value.excerpt);
+  out.roles = copy_strings(arena, value.roles);
+  out.role_count = value.role_count;
+  return out;
+}
+
+holder_identity_card_match_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::IdentityCardMatch>& values
+) {
+  auto* items = make<holder_identity_card_match>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_identity_search_hit to_c(holder_arena* arena, const contract::IdentitySearchHit& value) {
+  holder_identity_search_hit out{};
+  out.identity_id = copy(arena, value.identity_id);
+  out.preferred_name = copy_text(arena, value.preferred_name);
+  out.matched_name =
+      copy_optional<holder_identity_name_match>(arena, value.matched_name, [&](const auto& item) {
+        return to_c(arena, item);
+      });
+  out.cards = to_c_list(arena, value.cards);
+  out.matching_card_count = value.matching_card_count;
+  return out;
+}
+
+holder_identity_search_hit_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::IdentitySearchHit>& values
+) {
+  auto* items = make<holder_identity_search_hit>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_identity_search_hit_page to_c(
+    holder_arena* arena,
+    const contract::Page<contract::IdentitySearchHit>& value
+) {
+  holder_identity_search_hit_page out{};
   out.items = to_c_list(arena, value.items);
   out.next_cursor = copy_text(arena, value.next_cursor);
   return out;
@@ -8255,6 +8331,34 @@ int holder_list_identities(
     *out = to_c(
         arena,
         contract::list_identities(*context, project_id_value, name_value, limit_value, cursor_value)
+    );
+    *out_page = out;
+  });
+}
+
+int holder_search_identities(
+    holder_context* context,
+    const char* project_id,
+    const char* q,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_identity_search_hit_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto q_value = text(q, "q", 1, 256);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 100) : std::int32_t{20});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, 8192);
+    auto* out = make<holder_identity_search_hit_page>(arena);
+    *out = to_c(
+        arena,
+        contract::search_identities(*context, project_id_value, q_value, limit_value, cursor_value)
     );
     *out_page = out;
   });
