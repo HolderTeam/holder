@@ -25,6 +25,7 @@ class UseMyHomeTest {
     @Test
     fun `it says why a Home wasn't taken on`() {
         assertTrue("nothing was changed" in homeNotUsedText(ConflictException("used")))
+        assertTrue("set up syncing for Home" in homeNotUsedText(HomeDoesNotSyncException()))
         assertTrue("ordinary project" in homeNotUsedText(InvalidArgumentException("not a Home")))
         assertTrue("the keyring is locked" in homeNotUsedText(IllegalStateException("the keyring is locked")))
     }

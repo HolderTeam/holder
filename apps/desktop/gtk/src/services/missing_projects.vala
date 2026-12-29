@@ -43,6 +43,10 @@ public class UseMyHomeText : Object {
         "You've already written something in this device's own Home. Holder can't merge two Homes yet, so nothing was " +
         "changed.";
 
+    public const string DOESNT_SYNC =
+        "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +
+        "syncing for Home, then save a new recovery file and choose that one here.";
+
     // Beside the projects it is offered only while nothing was made here. The menu always has it.
     // One card is the welcome card; none may only mean they haven't loaded yet.
     public static bool offered(ListModel projects, uint home_cards) {

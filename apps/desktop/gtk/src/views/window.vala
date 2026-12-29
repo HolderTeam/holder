@@ -2760,6 +2760,17 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.present(this);
     }
 
+    private async void take_off_again(Project project) {
+        var api = controller.get_api_client() as IMissingProjectsApi;
+        if (api == null) return;
+        try {
+            yield ((!) api).remove_project_from_device(project.project_id);
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not take the other Home off: %s".printf(e.message));
+        }
+        yield controller.reload_everything_with_selection(null, null);
+    }
+
     private async void take_on_home(Project project, bool was_new) {
         var api = controller.get_api_client() as IMissingProjectsApi;
         if (api == null) return;
@@ -2771,14 +2782,7 @@ public class MainWindow : Adw.ApplicationWindow {
             return;
         } catch (ApiError.CONFLICT e) {
             // Left as it was found: a second Home among the projects would only confuse.
-            if (was_new) {
-                try {
-                    yield ((!) api).remove_project_from_device(project.project_id);
-                } catch (Error remove_error) {
-                    log_debug_line("PROJECTS could not take the other Home off: %s".printf(remove_error.message));
-                }
-            }
-            yield controller.reload_everything_with_selection(null, null);
+            if (was_new) yield take_off_again(project);
             show_error("Your Home wasn't imported", UseMyHomeText.ALREADY_USED);
         } catch (Error e) {
             show_error("Couldn't switch to your Home", e.message);
@@ -2804,6 +2808,12 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         if (has_cards && opened != null && as_home) {
             yield take_on_home((!) opened, ((!) result).project_created);
+            return;
+        }
+        if (as_home && opened != null && !((!) result).remote_hint_present) {
+            // Kept, it would only be in the way of the file that works.
+            if (((!) result).project_created) yield take_off_again((!) opened);
+            show_error("Your Home wasn't imported", UseMyHomeText.DOESNT_SYNC);
             return;
         }
         if (has_cards && opened != null) {

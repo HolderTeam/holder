@@ -345,6 +345,7 @@ class ComposeUiTest {
                 onDevelopersClick = {},
                 onAboutClick = {},
                 onRecoverProjectClick = {},
+                onUseMyHomeClick = {},
             )
         }
 

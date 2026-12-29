@@ -354,6 +354,13 @@ fun RecoverProjectScreen(
                                 }
                             }.fold(
                                 onSuccess = { imported ->
+                                    if (asHome && !imported.remoteHintPresent) {
+                                        // Kept, it would only be in the way of the file that works.
+                                        if (imported.projectCreated) runCatching {
+                                            withContext(Dispatchers.IO) { HolderNative.deleteProject(imported.projectId) }
+                                        }
+                                        homeOutcome = Result.failure(HomeDoesNotSyncException())
+                                    }
                                     result = imported
                                     pullStatus = imported.pullStatus
                                     pullError = imported.pullError
@@ -411,7 +418,7 @@ fun RecoverProjectScreen(
                 val called = name?.let { "\"$it\"" } ?: "The project"
                 val synced = pullStatus == "succeeded"
                 val home = homeOutcome
-                if (asHome && synced) {
+                if (asHome && (synced || home != null)) {
                     HomeOutcome(home, onDone = onBack)
                 } else Column(modifier = Modifier.padding(top = 16.dp)) {
                     Text(

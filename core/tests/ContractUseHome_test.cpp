@@ -7,10 +7,13 @@
 
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
+#include "platform/Fs.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
@@ -254,6 +257,73 @@ TEST_CASE(
   CHECK_FALSE(phone.stored(phone.first_home));
 }
 
+TEST_CASE(
+    "Files a system leaves behind don't make a Home used",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const fs::path root = phone.stored(phone.first_home)->root_path;
+  std::ofstream(root / ".DS_Store") << "x";
+  std::ofstream(root / "cards" / ".DS_Store") << "x";
+  std::ofstream(root / "desktop.ini") << "x";
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(fs::exists(root));
+}
+
+TEST_CASE("Doing it again finishes one that was stopped", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const auto taken_off = phone.make("Old notes", world.server("old"));
+  phone.use([&] {
+    contract::delete_project(phone.context, taken_off.project_id);
+  });
+  phone.open(world.laptop.file_of(home));
+  // Stopped with both of them Home.
+  phone.use([&] {
+    holder::home::make_home(phone.git, *phone.stored(home));
+  });
+  SECTION("At once") {}
+  SECTION("After a restart, which keeps one of them") {
+    phone.use([&] {
+      contract::ensure_home_project(phone.context);
+    });
+  }
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(phone.stored(phone.first_home));
+  const auto listed = phone.listed();
+  CHECK(std::ranges::count(listed, taken_off.project_id) == 1);
+  CHECK_FALSE(phone.stored(taken_off.project_id));
+}
+
+TEST_CASE(
+    "A file from a Home that didn't sync yet doesn't get in the way of a later one",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  // What the apps do: it can't be used, so it is taken off again.
+  const auto early = phone.open(world.laptop.file_of(world.laptop.first_home));
+  CHECK_FALSE(early.remote_hint_present);
+  CHECK(early.project_created);
+  phone.use([&] {
+    contract::delete_project(phone.context, early.project_id);
+  });
+  const auto home = world.synced_home();
+  CHECK(
+      phone.open(world.laptop.file_of(home)).pull_status ==
+      contract::RecoveryTokenGlobalImportResultPullStatus::Succeeded
+  );
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(phone.stored(phone.first_home));
+}
+
 TEST_CASE("A Home that was used is never replaced", "[contract][projects][home][use-home]") {
   World world;
   auto& phone = world.phone;
@@ -281,6 +351,30 @@ TEST_CASE("A Home that was used is never replaced", "[contract][projects][home][
       contract::add_card_tag(phone.context, phone.first_home, welcome.card_id, "mine");
     });
   }
+  SECTION("The welcome card was given another title") {
+    phone.use([&] {
+      contract::CardUpdate update;
+      update.title = "Start here";
+      update.overwrite = true;
+      contract::update_card(phone.context, phone.first_home, welcome.card_id, update);
+    });
+  }
+  SECTION("The welcome card has a field Holder doesn't know") {
+    phone.use([&] {
+      const auto card = *holder::card::CardRepo(phone.db).get(welcome.card_id);
+      const auto file = fs::path(own.root_path) / card.rel_path;
+      auto text = holder::privacy::decrypt_project_blob(
+          own.project_id,
+          *own.project_key_id,
+          holder::core::RealFs().read_file(file)
+      );
+      text.insert(text.find('\n') + 1, "mood: hopeful\n");
+      holder::core::RealFs().write_file(
+          file,
+          holder::privacy::encrypt_project_blob(own.project_id, *own.project_key_id, text)
+      );
+    });
+  }
   SECTION("Something Holder doesn't know was put in it") {
     std::ofstream(fs::path(own.root_path) / "notes.txt") << "mine";
   }
@@ -297,6 +391,36 @@ TEST_CASE("A Home that was used is never replaced", "[contract][projects][home][
   CHECK_FALSE(phone.is_home(home));
   CHECK(fs::exists(own.root_path));
   CHECK(phone.stored(home));
+}
+
+TEST_CASE(
+    "A switch that fails leaves this device's Home as it was",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.open(world.laptop.file_of(home));
+  const fs::path own = phone.stored(phone.first_home)->root_path;
+  const auto known = [&] {
+    const auto roots = holder::core::ProjectRegistry(phone.context.registry_path).roots();
+    return std::ranges::any_of(roots, [&](const fs::path& root) {
+      return fs::exists(root) && fs::equivalent(root, own);
+    });
+  };
+  REQUIRE(known());
+  phone.db.exec(
+      "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+  );
+  CHECK_THROWS(phone.use_as_home(home));
+  CHECK(phone.is_home(phone.first_home));
+  CHECK_FALSE(phone.is_home(home));
+  CHECK(fs::exists(own));
+  CHECK(known());
+  phone.db.exec("DROP TRIGGER stuck;");
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(fs::exists(own));
 }
 
 TEST_CASE("Only a Home that has arrived can be used", "[contract][projects][home][use-home]") {

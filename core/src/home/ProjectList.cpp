@@ -116,7 +116,10 @@ class ProjectList {
     const auto listed = list_home_records(home_, kProjectRecords);
     const auto theirs = list_home_records(other.home_, kProjectRecords);
     if (!theirs.unreadable.empty())
-      throw holder::model::ConflictError("this device's Home has records that can't be read");
+      throw holder::privacy::PrivacyError(
+          holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
+          "this device's Home has records that can't be read"
+      );
     for (const auto& record : theirs.records) {
       if (record.id == home_.project_id || repo_.get(record.id)) continue;
       const bool known = std::ranges::find(listed.records, record.id, &HomeRecord::id) !=

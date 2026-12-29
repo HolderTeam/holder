@@ -19,10 +19,16 @@ fun offersMyHome(projects: List<HolderProject>, homeCardCount: Int?): Boolean {
     return home.isHome && home.gitRemoteUrl.isNullOrBlank() && homeCardCount != null && homeCardCount <= 1
 }
 
+/** The file names no server, so there is nothing to fetch and this Home can't be shared by two devices. */
+class HomeDoesNotSyncException : Exception()
+
 /** Why an imported Home couldn't become this phone's. */
 fun homeNotUsedText(error: Throwable): String = when (error) {
     is ConflictException ->
         "You've already written something in this phone's own Home. Holder can't merge two Homes yet, so nothing was changed."
+    is HomeDoesNotSyncException ->
+        "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +
+            "syncing for Home, then make a new recovery file and choose that one here."
     is InvalidArgumentException ->
         "That file is for an ordinary project, not for your Home. The project is on this phone now."
     else -> "Your Home is here, but Holder couldn't switch to it yet: ${error.message}"

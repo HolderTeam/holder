@@ -113,6 +113,9 @@ std::string export_plain_project_token(
 // project's. A token that claims to be plain but is malformed is RecoveryTokenInvalid.
 std::optional<RecoveryTokenMetadata> inspect_plain_project_token(const std::string& token_json);
 
+// What a file manager leaves in a folder someone opened, such as .DS_Store. Holder never commits
+// these.
+bool left_by_the_system(const std::string& name);
 EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path);
 
 void assert_encryption_push_safe(const std::string& root_path);

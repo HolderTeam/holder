@@ -3757,6 +3757,15 @@ private void test_the_home_a_person_already_has_is_taken_on() {
         f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
     assert(api.home == null && api.removed.size == 1 && api.removed[0] == "p1");
 
+    // A file from a Home that doesn't sync yet can't be used, and doesn't stay to confuse.
+    api.removed.clear();
+    api.import_pull_status = "not_attempted";
+    choose_my_home(f);
+    assert(wait_for_condition(() =>
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.DOESNT_SYNC)));
+    assert(api.removed.size == 1 && api.removed[0] == "p1");
+    api.import_pull_status = "succeeded";
+
     // One that was here before the import stays.
     api.import_project_created = false;
     api.removed.clear();

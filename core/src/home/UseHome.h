@@ -1,7 +1,6 @@
 #pragma once
 
 #include "git/GitOps.h"
-#include "index/FtsIndexer.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 
@@ -22,7 +21,6 @@ namespace holder::home {
 // nothing, for a Home that hasn't had its first sync, or when this device's own has been used.
 void use_home(
     holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
     const std::string& project_id,
     const std::function<void(const holder::model::Project&)>& before_removal,
