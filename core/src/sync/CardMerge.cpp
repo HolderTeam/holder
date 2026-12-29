@@ -49,15 +49,6 @@ bool same_milestone(const Milestone* a, const Milestone* b) {
          a->created_at == b->created_at;
 }
 
-bool same_prompt(
-    const std::optional<holder::contract::CardPrompt>& a,
-    const std::optional<holder::contract::CardPrompt>& b
-) {
-  if (!a || !b) return a.has_value() == b.has_value();
-  return std::tie(a->prompt, a->provider, a->model, a->outcome, a->failure) ==
-         std::tie(b->prompt, b->provider, b->model, b->outcome, b->failure);
-}
-
 // Indexes one version's items by key. A version listing the same key twice is not something
 // this merge can reason about, so it reports failure instead.
 template <class T, class Key, class KeyOf>
@@ -144,7 +135,8 @@ std::optional<ParsedCardFile> merge_card_versions(
   const auto remote_place = placement(remote);
   const auto* place = pick(base_place, local_place, remote_place, equal<decltype(base_place)>);
   // One run wrote it all, so it isn't merged piece by piece.
-  const auto* prompted = pick(base.prompted, local.prompted, remote.prompted, same_prompt);
+  const auto* prompted =
+      pick(base.prompted, local.prompted, remote.prompted, holder::core::same_prompt);
   if (title == nullptr || place == nullptr || prompted == nullptr) return std::nullopt;
   std::optional<std::string> body;
   if (const auto* side = pick(base.body, local.body, remote.body, equal<std::string>))

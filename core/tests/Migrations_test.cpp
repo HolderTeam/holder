@@ -764,6 +764,7 @@ TEST_CASE("migrate_to_latest gives v22 cards a type", "[migrations]") {
   db.exec("INSERT INTO projects(project_id, name, privacy_mode, root_path, created_at, updated_at) "
           "VALUES('p', 'P', 'plain', '/p', 1, 1);"
           "ALTER TABLE cards DROP COLUMN card_type;"
+          "ALTER TABLE card_text_revisions DROP COLUMN body_start;"
           "INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at) "
           "VALUES('c', 'p', 'Card', 'cards/c.md', 1, 1);"
           "UPDATE schema_version SET version = 22;");
@@ -772,4 +773,14 @@ TEST_CASE("migrate_to_latest gives v22 cards a type", "[migrations]") {
   REQUIRE(card);
   CHECK_FALSE(card->card_type);
   CHECK(card->title == "Card");
+  holder::index::FtsIndexer index(db);
+  index.upsert_card(
+      "c",
+      "p",
+      "Card",
+      "Body",
+      {},
+      holder::contract::CardPrompt{"Why?", {}, {}, {}, {}}
+  );
+  CHECK(index.get_body("c") == "Body");
 }

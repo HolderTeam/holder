@@ -3042,8 +3042,9 @@ TEST_CASE("CardStore keeps an AI card's type and prompt through every write", "[
     CHECK(std::ranges::any_of(page.cards, [](const auto& item) {
       return item.card.card_id == kOther && item.card.card_type == "ai";
     }));
-    // The prompt can be found, and the model's tags aren't the person's.
+    // The prompt can be found, but isn't the card's text, and the model's tags aren't the person's.
     CHECK(f.found("flat"));
+    CHECK(f.fts.get_body(kOther) == f.store.get_text(*f.store.get(kOther))->content);
     CHECK(holder::card::TagRepo(f.db).list_tags_for_card("proj-1", kOther).empty());
   };
   live();

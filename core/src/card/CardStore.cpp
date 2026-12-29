@@ -271,13 +271,7 @@ void CardStore::create(
     holder::platform::Tx tx(db_);
     card_repo_.create(card);
     if (fts_) {
-      fts_->upsert_card(
-          card.card_id,
-          card.project_id,
-          card.title,
-          holder::core::searchable_text(prompted, content),
-          tags
-      );
+      fts_->upsert_card(card.card_id, card.project_id, card.title, content, tags, prompted);
     }
     tag_repo_.set_tags_for_card(
         card.project_id,
@@ -821,8 +815,9 @@ void CardStore::move(
         card.card_id,
         card.project_id,
         card.title,
-        holder::core::searchable_text(parsed.prompted, parsed.body),
-        parsed.tags
+        parsed.body,
+        parsed.tags,
+        parsed.prompted
     );
   }
   git_->commit("Move card " + card.title);
@@ -1245,8 +1240,9 @@ void CardStore::apply_card_changes(
             card.card_id,
             card.project_id,
             card.title,
-            holder::core::searchable_text(record.prompted, record.body),
-            record.tags
+            record.body,
+            record.tags,
+            record.prompted
         );
       continue;
     }
@@ -1267,8 +1263,9 @@ void CardStore::apply_card_changes(
             card.card_id,
             card.project_id,
             card.title,
-            holder::core::searchable_text(record.prompted, record.body),
-            record.tags
+            record.body,
+            record.tags,
+            record.prompted
         );
       tag_repo_.set_tags_for_card(
           card.project_id,

@@ -490,8 +490,9 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
               record.card.card_id,
               record.card.project_id,
               record.card.title,
-              holder::core::searchable_text(record.prompted, record.body),
-              record.tags
+              record.body,
+              record.tags,
+              record.prompted
           );
         }
         const auto tags = holder::core::card_tags(record.card.card_type, record.tags, record.body);

@@ -121,11 +121,21 @@ void insert_row(
   sqlite3_bind_text(stmt.get(), 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt.get(), 2, card.project_id.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(stmt.get(), 3, card.title.c_str(), -1, SQLITE_TRANSIENT);
-  const auto body = holder::core::searchable_text(text.prompted, text.content);
+  const auto above = prompt_text(text.prompted);
+  const auto body = above + text.content;
   sqlite3_bind_text(stmt.get(), 4, body.c_str(), -1, SQLITE_TRANSIENT);
   const auto tags = tags_text(text.tags);
   sqlite3_bind_text(stmt.get(), 5, tags.c_str(), -1, SQLITE_TRANSIENT);
   if (sqlite3_step(stmt.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "insert cards_fts failed");
+  auto start = prepare_statement(
+      db.handle(),
+      "INSERT INTO card_text_revisions(card_id, revision, body_start) VALUES(?, 0, ?) "
+      "ON CONFLICT(card_id) DO UPDATE SET body_start = excluded.body_start;",
+      "prepare body start failed"
+  );
+  sqlite3_bind_text(start.get(), 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int64(start.get(), 2, static_cast<sqlite3_int64>(above.size()));
+  if (sqlite3_step(start.get()) != SQLITE_DONE) throw_sqlite(db.handle(), "body start failed");
 }
 
 // Records every card's row in the index after rows moved, without raising revisions.

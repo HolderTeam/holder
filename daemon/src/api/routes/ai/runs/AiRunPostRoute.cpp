@@ -255,7 +255,7 @@ void prepare_card_proposal(
     nlohmann::json context = {
         {"title", text->title},
         {"body", text->content},
-        {"existing_tags", holder::core::card_tags(text->tags, text->content)},
+        {"existing_tags", holder::core::card_tags(text->card_type, text->tags, text->content)},
         {"suggested_titles", titles},
         {"suggested_tags", tags}
     };

@@ -2,6 +2,7 @@
 #include "api/ProjectTerms.h"
 
 #include "capi/Context.h"
+#include "card/CardTypes.h"
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "index/TermCounts.h"
@@ -179,8 +180,10 @@ CardConnections suggest_card_connections(
       keyphrase_text(holder::text::titled_markdown_text(card->title, card->body), language);
   // Words within the card's own tags suggest nothing.
   std::vector<holder::text::TextSpan> left_out;
-  for (const auto& occurrence : holder::core::extract_tag_occurrences(card->body))
-    left_out.push_back({body_start + occurrence.byte_start, body_start + occurrence.byte_end});
+  if (holder::card::has_trait(card->card_type, holder::card::CardTrait::Taggable)) {
+    for (const auto& occurrence : holder::core::extract_tag_occurrences(card->body))
+      left_out.push_back({body_start + occurrence.byte_start, body_start + occurrence.byte_end});
+  }
 
   // Counts the project's changed cards first, so what follows needn't.
   const auto similar = find_similar_cards(

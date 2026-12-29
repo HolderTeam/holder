@@ -30,7 +30,8 @@ struct ParsedCardFile {
   // Kept whenever the card is written again. A field is left out if its lines don't make sense
   // alone, as when it refers to an anchor in another field.
   std::vector<OtherCardField> other_fields;
-  // An AI card's prompt and how its run went, kept as one field, "prompted".
+  // An AI card's prompt and how its run went, kept as one field, "prompted". The lines it was read
+  // from are in other_fields too, and are written again unless this has changed.
   std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
   bool has_front_matter = false;
   // The file opens with front matter that can't be read, so the body holds it. Not set for a
@@ -65,10 +66,9 @@ std::string render_card_front_matter(
 );
 // The whole file: use this to write a card that was read from its file, so nothing in it is lost.
 std::string render_card_file(const ParsedCardFile& file);
-// What search looks through: the card's text, with its prompt above it.
-std::string searchable_text(
-    const std::optional<holder::contract::CardPrompt>& prompted,
-    const std::string& body
+bool same_prompt(
+    const std::optional<holder::contract::CardPrompt>& a,
+    const std::optional<holder::contract::CardPrompt>& b
 );
 
 } // namespace holder::core

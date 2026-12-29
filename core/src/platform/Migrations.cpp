@@ -612,6 +612,9 @@ void migrate_v22_to_v23(Db& db) {
   Tx tx(db);
   if (!table_has_column(db, "cards", "card_type"))
     db.exec("ALTER TABLE cards ADD COLUMN card_type TEXT NULL;");
+  // Nothing has a prompt in the search index yet.
+  if (!table_has_column(db, "card_text_revisions", "body_start"))
+    db.exec("ALTER TABLE card_text_revisions ADD COLUMN body_start INTEGER NOT NULL DEFAULT 0;");
   db.exec("UPDATE schema_version SET version = 23 WHERE version = 22;");
   tx.commit();
 }

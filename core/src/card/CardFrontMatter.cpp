@@ -11,11 +11,13 @@
 #include <new>
 #include <set>
 #include <string_view>
+#include <tuple>
 
 namespace holder::core {
 namespace {
 
 constexpr std::string_view kByteOrderMark = "\xEF\xBB\xBF";
+constexpr const char* kPrompted = "prompted";
 
 struct Line {
   std::string_view text; // Without its line break or trailing spaces.
@@ -57,11 +59,10 @@ bool reads_as_boolean(const std::string& tag) {
   return words.contains(tag);
 }
 
-// The fields render_card_front_matter writes itself. A type or prompt that it could not read isn't
-// one, so what was written is kept.
+// The fields render_card_front_matter writes itself. A type that it could not read isn't one, so
+// what was written is kept. Nor is a prompt: its lines can say more than Holder reads from them.
 bool is_known_field(const std::string& name, const ParsedCardFile& file) {
   if (name == "card_type") return file.card.card_type.has_value();
-  if (name == "prompted") return file.prompted.has_value();
   static const std::set<std::string> known{
       "card_id",
       "project_id",
@@ -171,7 +172,7 @@ std::optional<holder::contract::CardPrompt> read_prompted(const YAML::Node& node
 }
 
 void write_prompted(YAML::Emitter& out, const holder::contract::CardPrompt& prompted) {
-  out << YAML::Key << "prompted" << YAML::Value << YAML::BeginMap;
+  out << YAML::Key << kPrompted << YAML::Value << YAML::BeginMap;
   out << YAML::Key << "prompt" << YAML::Value;
   holder::text::write_yaml_text(out, prompted.prompt);
   const auto write = [&](const char* name, const std::optional<std::string>& value) {
@@ -186,7 +187,22 @@ void write_prompted(YAML::Emitter& out, const holder::contract::CardPrompt& prom
   out << YAML::EndMap;
 }
 
+// Whether [field] holds the lines [prompted] was read from.
+bool holds_prompt(const OtherCardField& field, const holder::contract::CardPrompt& prompted) {
+  return field.name == kPrompted &&
+         same_prompt(read_prompted(YAML::Load(field.text)[kPrompted]), prompted);
+}
+
 } // namespace
+
+bool same_prompt(
+    const std::optional<holder::contract::CardPrompt>& a,
+    const std::optional<holder::contract::CardPrompt>& b
+) {
+  if (!a || !b) return a.has_value() == b.has_value();
+  return std::tie(a->prompt, a->provider, a->model, a->outcome, a->failure) ==
+         std::tie(b->prompt, b->provider, b->model, b->outcome, b->failure);
+}
 
 std::string render_card_front_matter(
     const holder::model::Card& card,
@@ -279,12 +295,17 @@ std::string render_card_front_matter(
     out << YAML::EndMap;
   }
   out << YAML::EndSeq;
-  if (prompted) write_prompted(out, *prompted);
+  // A prompt that hasn't changed is written as it was read. One that has is another run's, so what
+  // else the old lines said goes with them.
+  const bool rewrite = prompted && std::ranges::none_of(other_fields, [&](const auto& field) {
+                         return holds_prompt(field, *prompted);
+                       });
+  if (rewrite) write_prompted(out, *prompted);
   out << YAML::EndMap;
 
   auto yaml = std::string("---\n") + out.c_str() + "\n";
   for (const auto& field : other_fields)
-    yaml += field.text;
+    if (!rewrite || field.name != kPrompted) yaml += field.text;
   return yaml + "---\n";
 }
 
@@ -298,13 +319,6 @@ std::string render_card_file(const ParsedCardFile& file) {
              file.prompted
          ) +
          file.body;
-}
-
-std::string searchable_text(
-    const std::optional<holder::contract::CardPrompt>& prompted,
-    const std::string& body
-) {
-  return prompted ? prompted->prompt + "\n\n" + body : body;
 }
 
 ParsedCardFile parse_card_for_change(const std::string& raw, const holder::model::Card& card) {
@@ -365,7 +379,7 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
     if (node["project_id"]) card.project_id = node["project_id"].as<std::string>();
     if (const auto type = node["card_type"]; type && type.IsScalar() && !type.Scalar().empty())
       card.card_type = type.Scalar();
-    parsed.prompted = read_prompted(node["prompted"]);
+    parsed.prompted = read_prompted(node[kPrompted]);
     if (node["title"]) card.title = node["title"].as<std::string>();
     if (node["rel_path"]) card.rel_path = node["rel_path"].as<std::string>();
     if (const auto created_at = node["created_at"]) {

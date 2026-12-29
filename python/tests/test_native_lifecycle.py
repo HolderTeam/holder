@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from importlib import import_module
 from importlib.resources import files
 from importlib.util import find_spec
@@ -38,3 +40,42 @@ def test_failed_native_context_initialization_releases_workspace(native, tmp_pat
     (workspace / "server" / "holder.db").unlink(missing_ok=True)
     with open_workspace(workspace) as session:
         assert session.create_plain_project(name="Recovered")["name"] == "Recovered"
+
+
+def test_cards_carry_their_type_and_prompt(native, tmp_path):
+    workspace = tmp_path / "workspace"
+    with open_workspace(workspace) as session:
+        project_id = session.create_plain_project(name="Baking")["project_id"]
+        cards = session.projects.get(project_id).cards
+        plain = cards.create(title="Plain", content="Text").id
+        asked = cards.create(title="Asked", content="Because.").id
+
+    # Nothing makes AI cards yet, so write one as a newer Holder would have.
+    (path,) = workspace.rglob(f"{asked}.md")
+    text = path.read_text(encoding="utf-8")
+    prompt = "card_type: ai\nprompted:\n  prompt: Pourquoi é?\n  model: gpt\n"
+    path.write_text(text.replace("---\n", f"---\n{prompt}", 1), encoding="utf-8")
+    with closing(sqlite3.connect(workspace / "server" / "holder.db")) as db, db:
+        db.execute("UPDATE cards SET card_type = 'ai' WHERE card_id = ?", (asked,))
+
+    schema = files("holder._embedded").joinpath("_schema.sql").read_text(encoding="utf-8")
+    context = native.Context(str(workspace), schema)
+    try:
+        record = context.get_live_card(project_id, plain)
+        assert record["card_type"] is None and record["prompted"] is None
+        record = context.get_live_card(project_id, asked)
+        assert record["card_type"] == "ai"
+        assert record["prompted"] == {
+            "prompt": "Pourquoi é?",
+            "provider": None,
+            "model": "gpt",
+            "outcome": None,
+            "failure": None,
+        }
+    finally:
+        context.close()
+
+    with open_workspace(workspace) as session:
+        cards = session.projects.get(project_id).cards
+        assert cards.get(asked).content == "Because."
+        assert {card.title for card in cards} == {"Plain", "Asked"}

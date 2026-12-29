@@ -668,9 +668,37 @@ TEST_CASE("A card's type and prompt are kept in its file", "[card_front_matter]"
   CHECK(parsed.prompted->outcome == "length");
   CHECK_FALSE(parsed.prompted->failure);
   CHECK(parsed.body == "Because.");
-  CHECK(parsed.other_fields.empty());
   CHECK(holder::core::render_card_file(parsed) == raw);
-  CHECK(holder::core::searchable_text(parsed.prompted, "Because.").ends_with("\n\nBecause."));
+}
+
+TEST_CASE("What Holder can't read in a prompt is kept with it", "[card_front_matter]") {
+  const std::string field = GENERATE(
+      "prompted:\n  prompt: Why?\n  tokens: 512\n  sources: [a, b]\n",
+      "prompted:\n  prompt: Why?\n  model: {name: gpt, size: big}\n",
+      "# Mine\nprompted: {prompt: lemon, colour: green}\n",
+      "prompted:\n  prompt: Why? # Asked twice\n  effort: \"3\"\nlater: 1\n"
+  );
+  INFO(field);
+  const auto raw = "---\ncard_id: abcd1234\ntitle: Old\n" + field + "---\nBody";
+  auto parsed = holder::core::parse_card_file(raw);
+  REQUIRE(parsed.prompted);
+  parsed.card.title = "New";
+  parsed.tags = {"added"};
+  const auto saved = holder::core::render_card_file(parsed);
+  CHECK(saved.find(field) != std::string::npos);
+  auto again = holder::core::parse_card_file(saved);
+  CHECK(again.card.title == "New");
+  CHECK(again.other_fields == parsed.other_fields);
+  CHECK(holder::core::same_prompt(again.prompted, parsed.prompted));
+
+  // A changed prompt is never lost to the lines it was read from.
+  again.prompted->prompt = "Why not?";
+  const auto changed = holder::core::parse_card_file(holder::core::render_card_file(again));
+  REQUIRE(changed.prompted);
+  CHECK(changed.prompted->prompt == "Why not?");
+  CHECK(
+      std::ranges::count(changed.other_fields, "prompted", &holder::core::OtherCardField::name) == 1
+  );
 }
 
 TEST_CASE("A type or prompt Holder can't read stays as it was written", "[card_front_matter]") {

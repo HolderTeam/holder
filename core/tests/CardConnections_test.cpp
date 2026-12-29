@@ -6,8 +6,10 @@
 
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "platform/UserWork.h"
+#include "text/Unicode.h"
 #include "text/VocabularyMatch.h"
 #include <algorithm>
 #include <filesystem>
@@ -332,6 +334,57 @@ TEST_CASE("Card connections let a longer mention win across batches", "[connecti
   const auto found = f.suggest(card);
   CHECK(found.complete);
   CHECK(titles(found) == std::vector<std::string>{"Quartz Garden"});
+}
+
+TEST_CASE("Positions in an AI card are counted from its text", "[connections]") {
+  Fixture f;
+  f.create("Rose pruning", "#baking #mulching");
+  const std::string body = "Start with rose pruning in February. #baking";
+  holder::model::Card card;
+  card.card_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  card.project_id = f.project_id;
+  card.title = "Übersicht";
+  card.created_at = card.updated_at = 1;
+  card.card_type = "ai";
+  const std::string prompt = "Über rose pruning — größer, and mulching?";
+  holder::card::CardStore(f.context->db, &f.context->fts)
+      .create(
+          card,
+          body,
+          std::nullopt,
+          {},
+          {},
+          {},
+          {},
+          holder::contract::CardPrompt{prompt, {}, {}, {}, {}}
+      );
+
+  const auto found = f.suggest(card.card_id);
+  REQUIRE(titles(found) == std::vector<std::string>{"Rose pruning"});
+  const auto text_at = [&](const holder::contract::Span& span) {
+    return body.substr(
+        static_cast<std::size_t>(span.start),
+        static_cast<std::size_t>(span.end - span.start)
+    );
+  };
+  REQUIRE(found.links[0].body.size() == 1);
+  CHECK(text_at(found.links[0].body[0]) == "rose pruning");
+  // The model's tag isn't the card's, so it still suggests the person's own. The prompt's words
+  // have no place in the text.
+  CHECK(tags(found) == std::vector<std::string>{"baking"});
+
+  const auto phrases = holder::contract::get_card_keyphrases(
+      *f.context,
+      {f.project_id, card.card_id, "en", 10, 3, 2000}
+  );
+  REQUIRE_FALSE(phrases.keyphrases.empty());
+  for (const auto& phrase : phrases.keyphrases) {
+    CHECK(phrase.key.find("mulch") == std::string::npos);
+    for (const auto& span : phrase.body) {
+      REQUIRE(span.end <= static_cast<std::int32_t>(body.size()));
+      CHECK(holder::text::caseless_key(text_at(span)) == holder::text::caseless_key(phrase.text));
+    }
+  }
 }
 
 TEST_CASE("Accepting a link if absent keeps a link made meanwhile as it is", "[connections]") {

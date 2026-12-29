@@ -329,6 +329,18 @@ TEST_CASE("merge_card_versions keeps a card's type and prompt whole", "[sync][me
     CHECK(merged->card.title == "Renamed");
     CHECK(merged->prompted->outcome == "answered");
   }
+  SECTION("one side changes what this version can't read in the prompt") {
+    base.other_fields = {{"prompted", "prompted: {prompt: Why?, tokens: 1}\n"}};
+    local.other_fields = base.other_fields;
+    remote.other_fields = {{"prompted", "prompted: {prompt: Why?, tokens: 2}\n"}};
+    local.card.title = "Renamed";
+    const auto merged = merge_card_versions(base, local, remote);
+    REQUIRE(merged);
+    CHECK(merged->card.title == "Renamed");
+    CHECK(merged->other_fields == remote.other_fields);
+    local.other_fields = {{"prompted", "prompted: {prompt: Why?, tokens: 3}\n"}};
+    CHECK_FALSE(merge_card_versions(base, local, remote));
+  }
   SECTION("both sides change the prompt") {
     local.prompted->prompt = "Why not?";
     remote.prompted->outcome = "failed";
