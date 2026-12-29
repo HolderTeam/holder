@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 
 namespace holder::git {
@@ -21,6 +22,13 @@ std::filesystem::path known_servers_file();
 
 // Whether [file] has a different key for the server, and not this one.
 bool known_by_another_key(const std::filesystem::path& file, const ServerKey& server);
+
+// The kinds of key [file] has for the server, such as "ssh-ed25519".
+std::set<std::string> known_kinds(
+    const std::filesystem::path& file,
+    const std::string& host,
+    int port
+);
 
 // Trusts the server's key from now on, in place of any others in [file] for that host and port.
 // Throws std::invalid_argument for what isn't a host, a port or a whole key.

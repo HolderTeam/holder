@@ -185,7 +185,7 @@ class Connection {
   // plainly as Git's error too.
   RemoteProbeStatus server_problem(const char* url) {
     const auto address = url == nullptr ? std::nullopt : ssh_server(url);
-    if (!refused_key_ && address) find_other_kind_of_key(*address);
+    if (saw_no_key(url)) find_other_kind_of_key(*address);
     if (!refused_key_ || !address) return RemoteProbeStatus::UnknownError;
     server_ = ServerKey{address->first, address->second, *refused_key_};
     const bool known = known_by_another_key(known_servers_file(), *server_);
@@ -201,17 +201,32 @@ class Connection {
   }
   const std::optional<ServerKey>& server() const { return server_; }
 
+  // Whether connecting to a server this device knows failed before it showed a key. Either it no
+  // longer has a kind of key libgit2 asked for, or the connection was cut.
+  bool saw_no_key(const char* url) const {
+    const auto address = url == nullptr ? std::nullopt : ssh_server(url);
+    return !refused_key_ && address &&
+           contains_icase(git_error_message_or_default(""), "unable to exchange encryption keys") &&
+           !known_kinds(known_servers_file(), address->first, address->second).empty();
+  }
+
  private:
   static Connection& of(void* self) { return *static_cast<Connection*>(self); }
 
   // libgit2 asks a server only for the kinds of key known_hosts has for it. One that no longer has
   // any of them can't agree on one, and nobody sees the key it has now. So this connects once more
   // by a name known_hosts doesn't have, only to see that key, and goes no further.
+  // A key of a kind known_hosts has can't be why it failed, so then the error stays.
   void find_other_kind_of_key(const std::pair<std::string, int>& server) {
     const auto error = git_error_message_or_default("git_remote_connect failed");
-    if (!contains_icase(error, "unable to exchange encryption keys") ||
-        !known_by_another_key(known_servers_file(), {server.first, server.second, ""}))
-      return;
+    const auto kinds = known_kinds(known_servers_file(), server.first, server.second);
+    // Before 1.9, libgit2 asks a server known by an RSA key only for signatures that current ones
+    // refuse, so this happens when nothing has changed.
+    int major = 0;
+    int minor = 0;
+    int patch = 0;
+    git_libgit2_version(&major, &minor, &patch);
+    if (std::pair(major, minor) < std::pair(1, 9) && kinds.contains("ssh-rsa")) return;
     struct Look {
       const std::string& host;
       std::optional<std::string> key;
@@ -237,7 +252,8 @@ class Connection {
       git_remote_connect(remote.get(), GIT_DIRECTION_FETCH, &callbacks, nullptr, nullptr);
       if (look.key) break;
     }
-    refused_key_ = look.key;
+    if (look.key && !kinds.contains(look.key->substr(0, look.key->find(' '))))
+      refused_key_ = look.key;
     git_error_set_str(GIT_ERROR_SSH, error.c_str());
   }
 
@@ -355,12 +371,18 @@ int connect_remote(
     const int set = git_remote_set_instance_pushurl(remote, with_known_name(url).c_str());
     if (set != 0) return set; // LCOV_EXCL_LINE
   }
-  const int rc = connect_either_way(remote, direction, callbacks, connection.credentials());
+  int rc = connect_either_way(remote, direction, callbacks, connection.credentials());
   if (rc == 0) return 0;
   const char* push_url = direction == GIT_DIRECTION_PUSH ? git_remote_pushurl(remote) : nullptr;
-  const auto problem = connection.server_problem(
-      push_url != nullptr ? push_url : git_remote_url(remote)
-  );
+  const char* used = push_url != nullptr ? push_url : git_remote_url(remote);
+  // Connecting again can replace the remote's own copy.
+  const std::string url = used == nullptr ? "" : used;
+  if (connection.saw_no_key(url.c_str())) {
+    // A connection that was only cut works the second time.
+    rc = connect_either_way(remote, direction, callbacks, connection.credentials());
+    if (rc == 0) return 0;
+  }
+  const auto problem = connection.server_problem(url.c_str());
   if (server_problem != nullptr) *server_problem = problem;
   return rc;
 }

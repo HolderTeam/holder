@@ -13,16 +13,25 @@
 
 #include <git2.h>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #ifndef _WIN32
 #include <csignal>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -155,15 +164,26 @@ const char* found_sshd() {
 // A real SSH server on this computer, with a key of its own. Nobody can sign in to it.
 class Server {
  public:
-  Server(const std::filesystem::path& folder, int port, const std::string& type = "ed25519")
+  Server(
+      const std::filesystem::path& folder,
+      int port,
+      const std::vector<std::string>& types = {"ed25519"}
+  )
       : port_(port) {
     std::filesystem::create_directories(folder);
-    const auto key = folder / "key";
-    const auto made = "ssh-keygen -q -t " + type + " -N '' -f '" + key.string() + "' </dev/null";
-    REQUIRE(std::system(made.c_str()) == 0);
-    std::ifstream(key.string() + ".pub") >> type_ >> key_;
+    std::string host_keys;
+    for (const auto& type : types) {
+      const auto key = folder / type;
+      const auto made = "ssh-keygen -q -t " + type + " -N '' -f '" + key.string() + "' </dev/null";
+      REQUIRE(std::system(made.c_str()) == 0);
+      std::string kind;
+      std::string base64;
+      std::ifstream(key.string() + ".pub") >> kind >> base64;
+      keys_.push_back(kind + " " + base64);
+      host_keys += "\nHostKey " + key.string();
+    }
     std::ofstream(folder / "config")
-        << "ListenAddress 127.0.0.1\nPort " << port << "\nHostKey " << key.string()
+        << "ListenAddress 127.0.0.1\nPort " << port << host_keys
         << "\nPidFile none\nUsePAM no\nPasswordAuthentication no\n"
         << "KbdInteractiveAuthentication no\nAuthorizedKeysFile none\n";
     const auto config = (folder / "config").string();
@@ -182,21 +202,103 @@ class Server {
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
 
-  holder::git::RemoteProbeResult probe(const std::string& host = "127.0.0.1") const {
-    const auto url = "ssh://git@" + host + ":" + std::to_string(port_) + "/notes.git";
+  holder::git::RemoteProbeResult probe(const std::string& host = "127.0.0.1", int through = 0)
+      const {
+    const auto port = std::to_string(through == 0 ? port_ : through);
+    const auto url = "ssh://git@" + host + ":" + port + "/notes.git";
     for (int i = 0;; ++i) {
       auto result = holder::git::in_process_remote_git()->probe(url, {});
       if (result.status != holder::git::RemoteProbeStatus::NetworkError || i == 100) return result;
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
   }
-  std::string key() const { return type_ + " " + key_; }
+  std::string key(std::size_t which = 0) const { return keys_.at(which); }
 
  private:
   int port_;
   pid_t child_ = -1;
-  std::string type_;
-  std::string key_;
+  std::vector<std::string> keys_;
+};
+
+// Passes connections on to a server, but cuts the first [cuts] while they agree on keys.
+class Proxy {
+ public:
+  Proxy(int server_port, int cuts)
+      : listening_(socket(AF_INET, SOCK_STREAM, 0)),
+        // Writing to an end that has closed is only an error here.
+        broken_pipe_(std::signal(SIGPIPE, SIG_IGN)) {
+    auto address = local(0);
+    REQUIRE(bind(listening_, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0);
+    REQUIRE(listen(listening_, 8) == 0);
+    socklen_t size = sizeof(address);
+    REQUIRE(getsockname(listening_, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+    port_ = ntohs(address.sin_port);
+    passing_ = std::thread([this, server_port, cuts] {
+      for (int i = 0;; ++i) {
+        const int client = accept(listening_, nullptr, nullptr);
+        if (client < 0 || stopping_) {
+          if (client >= 0) close(client);
+          return;
+        }
+        ++connections_;
+        pass(client, server_port, i < cuts);
+      }
+    });
+  }
+  ~Proxy() {
+    stopping_ = true;
+    // Wakes the thread.
+    const int last = socket(AF_INET, SOCK_STREAM, 0);
+    auto address = local(port_);
+    connect(last, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+    passing_.join();
+    close(last);
+    close(listening_);
+    std::signal(SIGPIPE, broken_pipe_);
+  }
+  Proxy(const Proxy&) = delete;
+  Proxy& operator=(const Proxy&) = delete;
+  int port() const { return port_; }
+  int connections() const { return connections_; }
+
+ private:
+  static sockaddr_in local(int port) {
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(static_cast<std::uint16_t>(port));
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    return address;
+  }
+  static void pass(int client, int server_port, bool cut) {
+    const int server = socket(AF_INET, SOCK_STREAM, 0);
+    auto address = local(server_port);
+    if (connect(server, reinterpret_cast<sockaddr*>(&address), sizeof(address)) == 0) {
+      std::array<char, 4096> data{};
+      // Past the server's greeting, and within its list of what it supports.
+      ssize_t left = cut ? 400 : std::numeric_limits<ssize_t>::max();
+      std::array<pollfd, 2> ends{{{client, POLLIN, 0}, {server, POLLIN, 0}}};
+      for (bool open = true; open && left > 0;) {
+        if (poll(ends.data(), ends.size(), 10000) <= 0) break;
+        for (std::size_t from = 0; from < ends.size() && open; ++from) {
+          if (ends[from].revents == 0) continue;
+          auto count = ::read(ends[from].fd, data.data(), data.size());
+          if (from == 1) count = std::min(count, left);
+          open = count > 0 &&
+                 send(ends[1 - from].fd, data.data(), static_cast<std::size_t>(count), 0) == count;
+          if (from == 1) left -= count;
+        }
+      }
+    }
+    close(server);
+    close(client);
+  }
+
+  int listening_;
+  void (*broken_pipe_)(int);
+  int port_ = 0;
+  std::atomic<bool> stopping_ = false;
+  std::atomic<int> connections_ = 0;
+  std::thread passing_;
 };
 
 } // namespace
@@ -263,14 +365,14 @@ TEST_CASE(
   holder::contract::configure_git_home(root.string());
   const int port = 40000 + getpid() % 10000;
   {
-    const Server before(root / "one", port, "rsa");
+    const Server before(root / "one", port, {"ecdsa"});
     const auto first = before.probe(host);
     INFO(first.error_message);
     REQUIRE(first.status == Status::UnknownServer);
     holder::contract::trust_git_server(host, port, first.server->key);
     CHECK_FALSE(before.probe(host).server);
   }
-  const Server after(root / "two", port, "ed25519");
+  const Server after(root / "two", port);
   const auto changed = after.probe(host);
   INFO(changed.error_message);
   REQUIRE(changed.status == Status::ServerChanged);
@@ -283,5 +385,53 @@ TEST_CASE(
   INFO(trusted.error_message);
   CHECK_FALSE(trusted.server);
   CHECK(trusted.status != Status::UnknownError);
+}
+
+TEST_CASE("A server that hasn't changed is never said to have", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = 30000 + getpid() % 10000;
+
+  SECTION("known by an RSA key, whose signatures an old libgit2 can't agree on") {
+    const bool also_another = GENERATE(false, true);
+    CAPTURE(also_another);
+    const Server server(
+        root / "one",
+        port,
+        also_another ? std::vector<std::string>{"rsa", "ed25519"} : std::vector<std::string>{"rsa"}
+    );
+    REQUIRE(server.probe().server);
+    holder::contract::trust_git_server("127.0.0.1", port, server.key());
+    const auto again = server.probe();
+    INFO(again.error_message);
+    CHECK_FALSE(again.server);
+  }
+  SECTION("when the connection is cut") {
+    const Server server(root / "one", port, {"ed25519", "ecdsa"});
+    REQUIRE(server.probe().server);
+    // Known by either key, though a new device would be shown only one of them.
+    const auto known = GENERATE(std::size_t{0}, std::size_t{1});
+    CAPTURE(known);
+    const Proxy proxy(port, 1);
+    holder::contract::trust_git_server("127.0.0.1", proxy.port(), server.key(known));
+    const auto cut = server.probe("127.0.0.1", proxy.port());
+    INFO(cut.error_message);
+    CHECK_FALSE(cut.server);
+    CHECK(cut.error_message.find("encryption keys") == std::string::npos);
+    CHECK(proxy.connections() >= 2);
+  }
+  SECTION("when it is cut again") {
+    const Server server(root / "one", port);
+    REQUIRE(server.probe().server);
+    const Proxy proxy(port, 2);
+    holder::contract::trust_git_server("127.0.0.1", proxy.port(), server.key());
+    const auto cut = server.probe("127.0.0.1", proxy.port());
+    CHECK_FALSE(cut.server);
+    CHECK(cut.error_message.find("encryption keys") != std::string::npos);
+    CHECK(proxy.connections() >= 3);
+  }
 }
 #endif
