@@ -893,11 +893,15 @@ private void test_installer_launch_failure_is_reported() {
 
 public static int main(string[] args) {
     Test.init(ref args);
+    startup_step("Gtk.init_check");
     if (!Gtk.init_check()) {
         stdout.printf("Skipping Windows terminal tool view tests: GTK display is unavailable.\n");
+        startup_done();
         return 0;
     }
+    startup_step("Adw.init");
     Adw.init();
+    startup_step("adding tests");
 
     Test.add_func("/holder/windows-terminal-view/adapter", test_adapter_identity_and_navigation);
     Test.add_func("/holder/windows-terminal-view/scope-loading", test_scope_snapshot_reports_loading_while_discovery_runs);
@@ -927,6 +931,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/windows-terminal-view/install-poll-limit", test_install_polling_gives_up_after_the_limit);
     Test.add_func("/holder/windows-terminal-view/install-again", test_installing_again_restarts_polling);
     Test.add_func("/holder/windows-terminal-view/install-failure", test_installer_launch_failure_is_reported);
+    startup_done();
     return Test.run();
 }
 
