@@ -5,6 +5,7 @@
 #include "card/CardPaths.h"
 #include "card/CardStore.h"
 #include "card/ConflictCopy.h"
+#include "git/InterruptedPull.h"
 #include "identity/Uuid.h"
 #include "model/Card.h"
 #include "model/CardLink.h"
@@ -165,6 +166,9 @@ int resolve_pull_conflicts(
   const bool recovering = std::filesystem::exists(
       std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
   );
+  // Its steps open the project like any other change, so they mustn't take it for an interrupted
+  // one.
+  const holder::git::PullUnderWay under_way(project.root_path);
   const auto merge_result = recovering ? git.merge_unrelated_remote_taking_theirs(
                                              "origin",
                                              diverged.local_oid_hex,
@@ -176,8 +180,8 @@ int resolve_pull_conflicts(
                                              diverged.remote_oid_hex
                                          );
 
-  // The merge above is committed, so the next pull has nothing left to settle: a failure in one
-  // half must not cost this device its changes in the other.
+  // A failure in one half doesn't stop the other. It leaves the pull noted as unfinished, so it's
+  // undone and tried again.
   int resolved = 0;
   std::exception_ptr failure;
   try {
@@ -203,6 +207,7 @@ int resolve_pull_conflicts(
     spdlog::error("Project files weren't merged for {}: {}", project.project_id, error.what());
   }
   if (failure) std::rethrow_exception(failure);
+  holder::git::forget_pull(project.root_path);
   return resolved;
 }
 
@@ -485,7 +490,9 @@ static int resolve_card_conflicts(
     pending.push_back({path, parsed, new_card_id});
   }
 
-  holder::card::CardStore store(db, fts);
+  // The same Git as the rest of the pull: another's commit would be undone by the next one here,
+  // which has the list of files from before it.
+  holder::card::CardStore store(db, fts, nullptr, &git);
   int resolved = 0;
   std::set<std::string> created_card_ids;
   while (created_card_ids.size() < pending.size()) {

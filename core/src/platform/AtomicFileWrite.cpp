@@ -498,7 +498,7 @@ int detail::open_private_replacement(const fs::path& path) {
 #endif
 
 void RealFs::write_file(const fs::path& path, const std::string& content) const {
-  auto staging_path = path.parent_path() / (".holder-write-" + holder::identity::uuid_v4());
+  auto staging_path = path.parent_path() / (kStagingPrefix + holder::identity::uuid_v4());
 #ifdef _WIN32
   write_and_replace(staging_path, path, content);
 #else

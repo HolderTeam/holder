@@ -43,6 +43,7 @@ class CardMutation {
   void rollback();
   void finish();
 
+  // An interrupted change, or pull (git/InterruptedPull.h).
   static bool pending(const std::filesystem::path& root);
   static void recover_files(holder::core::Fs& fs, const std::filesystem::path& root);
   static void finish_recovery(holder::core::Fs& fs, const std::filesystem::path& root);
