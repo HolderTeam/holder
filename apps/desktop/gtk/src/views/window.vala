@@ -2661,6 +2661,8 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.recovery_file_requested.connect(save_home_recovery_file);
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
+        workspace.languages.rows_changed.connect(dialog.search_again);
+        workspace.languages.load();
         return dialog;
     }
 

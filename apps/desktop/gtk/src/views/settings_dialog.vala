@@ -21,12 +21,14 @@ public class SettingsDialog : Adw.Dialog {
         public CategoryRow category { get; private set; }
         public Gtk.Widget found { get; private set; }
 
-        public ResultRow(CategoryRow category, Gtk.Widget found, string name) {
+        public ResultRow(CategoryRow category, Gtk.Widget found, string name, string group) {
             this.category = category;
             this.found = found;
             use_markup = false;
             title = name;
-            subtitle = category.title;
+            // Two settings can have the same name, such as a language's two downloads.
+            subtitle = group == "" || group == category.title
+                ? category.title : "%s · %s".printf(category.title, group);
             activatable = true;
         }
     }
@@ -156,20 +158,28 @@ public class SettingsDialog : Adw.Dialog {
         categories.get_selected_row().grab_focus();
     }
 
+    // For settings that arrive while the dialog is open.
+    internal void search_again() {
+        if (search.text.strip() != "") show_results();
+    }
+
     private void show_results() {
-        results.remove_all();
+        // remove_all() would take the placeholder too.
+        for (var row = results.get_row_at_index(0); row != null; row = results.get_row_at_index(0))
+            results.remove((!) row);
         var wanted = search.text.strip().casefold();
         sidebar.visible_child_name = wanted == "" ? "categories" : "results";
         if (wanted == "") return;
         for (int i = 0; categories.get_row_at_index(i) != null; i++) {
             var category = (CategoryRow) categories.get_row_at_index(i);
             // The name of a category finds everything in it.
-            find_settings(category, category.page, category.title.casefold().contains(wanted) ? "" : wanted);
+            find_settings(category, category.page, "", category.title.casefold().contains(wanted) ? "" : wanted);
         }
     }
 
-    // Settings are rows. A group with none, such as the editor themes, is found by its own title.
-    private bool find_settings(CategoryRow category, Gtk.Widget parent, string wanted) {
+    // Settings are rows. The title of their group finds all of them. A group with none, such as the
+    // editor themes, is a result itself.
+    private bool find_settings(CategoryRow category, Gtk.Widget parent, string group_title, string wanted) {
         var has_rows = false;
         for (var child = parent.get_first_child(); child != null; child = child.get_next_sibling()) {
             // The pages that aren't shown keep their visible property, so theirs are found too.
@@ -178,22 +188,25 @@ public class SettingsDialog : Adw.Dialog {
             if (row != null) {
                 has_rows = true;
                 var described = child as Adw.ActionRow;
-                add_result(category, child, row.title, described?.subtitle ?? "", wanted);
+                add_result(category, child, row.title, described?.subtitle ?? "", group_title, wanted);
                 continue;
             }
-            var rows_inside = find_settings(category, child, wanted);
             var group = child as Adw.PreferencesGroup;
+            var title = group?.title ?? group_title;
+            var wanted_inside = group != null && title.casefold().contains(wanted) ? "" : wanted;
+            var rows_inside = find_settings(category, child, title, wanted_inside);
             if (group != null && !rows_inside)
-                add_result(category, child, group.title, group.description ?? "", wanted);
+                add_result(category, child, title, group.description ?? "", "", wanted);
             has_rows = has_rows || rows_inside;
         }
         return has_rows;
     }
 
-    private void add_result(CategoryRow category, Gtk.Widget found, string title, string details, string wanted) {
+    private void add_result(CategoryRow category, Gtk.Widget found, string title, string details,
+                            string group, string wanted) {
         var words = "%s\n%s".printf(title, details).casefold();
         if (title != "" && words.contains(wanted))
-            results.append(new ResultRow(category, found, title));
+            results.append(new ResultRow(category, found, title, group));
     }
 
     private void open_first_result() {

@@ -1,7 +1,7 @@
 namespace HolderLinux {
 
-// The languages Holder translates and reads scans in. It outlives the Preferences dialog, as the
-// document preview follows its downloads too.
+// The languages Holder translates and reads scans in. It outlives the Preferences dialog, and follows
+// a download to its end, as a document may be waiting for it.
 internal class LanguagesSettings : Object {
     private const uint MAX_POLL_SECONDS = 30;
 
@@ -31,7 +31,6 @@ internal class LanguagesSettings : Object {
     private uint poll = 0;
     private uint poll_seconds = 1;
     private bool active;
-    private bool preview_visible;
     internal signal void translations_updated(Gee.Map<string, LanguagePackState> packs);
     internal signal void automatic_translation_settings_changed();
     private Adw.PreferencesGroup translation = new Adw.PreferencesGroup() { title = "Translation", visible = false };
@@ -39,12 +38,7 @@ internal class LanguagesSettings : Object {
         title = "Primary language", subtitle = "Translate documents into this language.", visible = false
     };
     internal Adw.SwitchRow gpu_row { get; private set; }
-    private PackGroup translation_packs = new PackGroup(
-        "Translation Languages", "Read documents in these languages. They are translated on this computer."
-    );
-    private PackGroup scan_packs = new PackGroup(
-        "Scanned Text", "Read the text in scanned documents. English and French are built in."
-    );
+    private LanguageGroup languages = new LanguageGroup();
     private PrimaryTranslationSettings? primary_settings;
     private bool setting_primary;
     private bool loading_primary;
@@ -52,69 +46,92 @@ internal class LanguagesSettings : Object {
     private bool showing_gpu;
     private bool loading_gpu;
     private string? requested;
+    private string shown_rows = "";
 
     // Lent to the Preferences dialog while that is open.
     public Adw.PreferencesPage page { get; private set; }
     // The GPU can only be used for translation on some platforms.
     public bool offers_gpu { get; set; default = false; }
     internal signal void failed(string message);
-    // The person asked for a language, and this row downloads it.
+    // The person asked for a language, and this row adds it.
     internal signal void language_found(Gtk.Widget row);
+    // There are other rows than before, so a search has to look again.
+    internal signal void rows_changed();
 
-    private class PackRow : Adw.ActionRow {
+    // One language, whatever has to be downloaded for it. People ask for German, not for German scans
+    // and German translation.
+    private class LanguageRow : Adw.ActionRow {
         public string code { get; private set; }
-        private Gtk.Button download = new Gtk.Button() { valign = Gtk.Align.CENTER };
-        public signal void download_requested(string code);
+        private Gtk.Button add = new Gtk.Button() { valign = Gtk.Align.CENTER };
+        public signal void wanted(string code);
 
-        public PackRow(string code) {
+        public LanguageRow(string code) {
             this.code = code;
             use_markup = false;
-            download.clicked.connect(() => download_requested(this.code));
-            add_suffix(download);
+            add.clicked.connect(() => wanted(this.code));
+            add_suffix(add);
         }
 
-        public void show_pack(string name, LanguagePackState pack, bool requested, bool can_download) {
+        public void show_language(string name, Catalog[] catalogs) {
             title = name;
-            var failed = pack.status == "failed";
-            download.label = failed ? "Try again" : "Download";
-            download.update_property(Gtk.AccessibleProperty.LABEL, "%s %s".printf(download.label, name), -1);
-            download.visible = !requested && (failed || pack.status == "available");
-            download.sensitive = can_download;
-            subtitle = requested ? "Downloading…" : describe(pack);
-        }
-
-        private static string describe(LanguagePackState pack) {
-            switch (pack.status) {
-            case "installed":
-                return "Ready";
-            case "installing":
-                var received = pack.received_bytes.clamp(0, pack.download_bytes);
-                return "Downloading… %d%%".printf((int) (100.0 * received / pack.download_bytes));
-            case "failed":
-                return pack.failure ?? "Download failed";
-            default:
-                return GLib.format_size((uint64) pack.download_bytes);
+            int64 missing = 0;
+            int64 received = 0;
+            int64 coming = 0;
+            var ready = false;
+            var downloading = false;
+            var can_add = true;
+            string? failure = null;
+            foreach (var catalog in catalogs) {
+                var pack = catalog.packs[code];
+                if (pack == null) continue;
+                var requested = catalog.installing_id == pack.id;
+                if (requested || pack.status == "installing") {
+                    downloading = true;
+                    received += pack.received_bytes.clamp(0, pack.download_bytes);
+                    coming += pack.download_bytes;
+                } else if (pack.status == "installed") {
+                    ready = true;
+                } else {
+                    missing += pack.download_bytes;
+                    can_add = can_add && catalog.installing_id == null;
+                    if (pack.status == "failed") failure = pack.failure ?? "Download failed";
+                }
+            }
+            add.label = failure != null ? "Try Again" : "Add";
+            add.update_property(Gtk.AccessibleProperty.LABEL, "%s %s".printf(add.label, name), -1);
+            add.visible = !downloading && missing > 0;
+            add.sensitive = can_add;
+            if (downloading) {
+                subtitle = received > 0 ? "Downloading… %d%%".printf((int) (100.0 * received / coming)) : "Downloading…";
+            } else if (failure != null) {
+                subtitle = (!) failure;
+            } else if (missing > 0) {
+                var size = GLib.format_size((uint64) missing);
+                subtitle = ready ? "Partly added. %s more to download.".printf(size) : size;
+            } else {
+                subtitle = "Ready";
             }
         }
     }
 
-    private class PackGroup : Object {
+    private class LanguageGroup : Object {
+        private const string DESCRIPTION =
+            "Holder translates documents in these languages, on this computer. It can also read scans in English, " +
+            "French and German.";
         public Adw.PreferencesGroup widget { get; private set; }
-        public Gee.HashMap<string, PackRow> rows = new Gee.HashMap<string, PackRow>();
-        private string description;
-        private string order = "";
-        public signal void download_requested(string code);
+        public Gee.HashMap<string, LanguageRow> rows = new Gee.HashMap<string, LanguageRow>();
+        public string order { get; private set; default = ""; }
+        public signal void wanted(string code);
 
-        public PackGroup(string title, string description) {
-            this.description = description;
-            widget = new Adw.PreferencesGroup() { title = title, description = description };
+        public LanguageGroup() {
+            widget = new Adw.PreferencesGroup() { title = "Languages", description = DESCRIPTION };
         }
 
         // Rows stay in place while a download reports its progress, so that they keep the focus.
-        public void show_catalog(Catalog catalog, Gee.HashMap<string, string> names, string problem) {
-            widget.description = problem != "" ? Markup.escape_text(problem) : description;
+        public void show_catalogs(Catalog[] catalogs, Gee.HashMap<string, string> names, string problem) {
+            widget.description = problem != "" ? Markup.escape_text(problem) : DESCRIPTION;
             var codes = new Gee.ArrayList<string>();
-            codes.add_all(catalog.packs.keys);
+            codes.add_all(names.keys);
             codes.sort((a, b) => names[a].collate(names[b]));
             var next_order = string.joinv(" ", codes.to_array());
             if (next_order != order) {
@@ -122,21 +139,17 @@ internal class LanguagesSettings : Object {
                 foreach (var row in rows.values) widget.remove(row);
                 rows.clear();
                 foreach (var code in codes) {
-                    var row = new PackRow(code);
-                    row.download_requested.connect(on_download_requested);
+                    var row = new LanguageRow(code);
+                    row.wanted.connect(on_wanted);
                     rows[code] = row;
                     widget.add(row);
                 }
             }
-            foreach (var code in codes) {
-                var pack = catalog.packs[code];
-                rows[code].show_pack(names[code], pack, catalog.installing_id == pack.id,
-                                     catalog.installing_id == null);
-            }
+            foreach (var code in codes) rows[code].show_language(names[code], catalogs);
         }
 
-        private void on_download_requested(string code) {
-            download_requested(code);
+        private void on_wanted(string code) {
+            wanted(code);
         }
     }
 
@@ -157,19 +170,19 @@ internal class LanguagesSettings : Object {
         gpu_row.notify["active"].connect(on_gpu_switched);
         translation.add(gpu_row);
         page.add(translation);
-        page.add(translation_packs.widget);
-        page.add(scan_packs.widget);
-        translation_packs.download_requested.connect(download_translation);
-        scan_packs.download_requested.connect(download_scan);
+        page.add(languages.widget);
+        languages.wanted.connect(add_language);
         render();
     }
 
-    private void download_translation(string code) {
-        update.begin(translations, translations.packs[code]);
-    }
-
-    private void download_scan(string code) {
-        update.begin(scans, scans.packs[code]);
+    // Everything Holder can do in it that it can't do yet.
+    private void add_language(string code) {
+        foreach (var catalog in new Catalog[] { scans, translations }) {
+            var pack = catalog.packs[code];
+            if (pack != null && (pack.status == "available" || pack.status == "failed")) {
+                update.begin(catalog, pack);
+            }
+        }
     }
 
     private void on_primary_selected() {
@@ -198,19 +211,12 @@ internal class LanguagesSettings : Object {
         gpu_row.visible = false;
         translation.visible = false;
         render();
-        refresh();
+        if (active || page.get_root() != null) load();
     }
 
     internal void set_active(bool active) {
         this.active = active;
-        if (active) refresh();
-        else if (!preview_visible) stop_polling();
-    }
-
-    internal void set_preview_visible(bool visible) {
-        preview_visible = visible;
-        if (visible) schedule_poll();
-        else if (!active) stop_polling();
+        refresh();
     }
 
     internal void find_language(string? code) {
@@ -219,7 +225,12 @@ internal class LanguagesSettings : Object {
     }
 
     public void refresh() {
-        if (api == null || !active) return;
+        if (active) load();
+    }
+
+    // Also for a page that isn't shown yet, so that a search finds what is in it.
+    public void load() {
+        if (api == null) return;
         if (!setting_primary && !loading_primary) load_primary.begin();
         if (offers_gpu && !loading_gpu && gpu_row.sensitive) load_gpu.begin();
         stop_polling();
@@ -330,6 +341,7 @@ internal class LanguagesSettings : Object {
         primary_row.visible = true;
         translation.visible = true;
         rebuilding_primary = false;
+        note_rows();
     }
 
     private async void load_gpu() {
@@ -342,6 +354,7 @@ internal class LanguagesSettings : Object {
                 show_gpu(settings.enabled);
                 gpu_row.visible = settings.available;
                 translation.visible = primary_row.visible || gpu_row.visible;
+                note_rows();
             }
         } catch (Error e) {
             debug("Could not load the GPU translation preference: %s", e.message);
@@ -384,7 +397,7 @@ internal class LanguagesSettings : Object {
     }
 
     private void schedule_poll() {
-        if (poll != 0 || (!active && !preview_visible) || !translations.installing()) return;
+        if (poll != 0 || !translations.installing()) return;
         poll = Timeout.add_seconds(poll_seconds, () => {
             poll = 0;
             update.begin(translations);
@@ -407,13 +420,22 @@ internal class LanguagesSettings : Object {
         var names = new Gee.HashMap<string, string>();
         foreach (var code in translations.packs.keys) names[code] = name_for(code);
         foreach (var code in scans.packs.keys) names[code] = name_for(code);
-        translation_packs.show_catalog(translations, names, problem_with(translations));
-        scan_packs.show_catalog(scans, names, problem_with(scans));
-        if (requested != null && translation_packs.rows.has_key((!) requested)) {
-            var row = translation_packs.rows[(!) requested];
+        var problem = problem_with(translations);
+        if (problem == "") problem = problem_with(scans);
+        languages.show_catalogs({ scans, translations }, names, problem);
+        note_rows();
+        if (requested != null && languages.rows.has_key((!) requested)) {
+            var row = languages.rows[(!) requested];
             requested = null;
             language_found(row);
         }
+    }
+
+    private void note_rows() {
+        var rows = "%s|%s|%s".printf(primary_row.visible.to_string(), gpu_row.visible.to_string(), languages.order);
+        if (rows == shown_rows) return;
+        shown_rows = rows;
+        rows_changed();
     }
 
     private string problem_with(Catalog catalog) {
