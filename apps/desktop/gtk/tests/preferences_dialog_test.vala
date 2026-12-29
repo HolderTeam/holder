@@ -103,6 +103,52 @@ private void test_pref_search_finds_single_settings() {
     assert(h.dialog.search.text == "");
 }
 
+private string[] pref_places(Gtk.ListBox list) {
+    string[] places = {};
+    for (int i = 0; list.get_row_at_index(i) != null; i++)
+        places += ((Adw.ActionRow) list.get_row_at_index(i)).subtitle;
+    return places;
+}
+
+private void test_pref_search_finds_and_names_groups() {
+    var page = pref_languages_page();
+    var scans = new Adw.PreferencesGroup() { title = "Scanned Text" };
+    scans.add(new Adw.ActionRow() { title = "German" });
+    page.add(scans);
+    var h = new PrefHarness(null, null, null, page);
+    var results = pref_list(h.dialog, "results");
+    pref_search(h.dialog, "german");
+    assert(string.joinv(",", pref_places(results)) == "Languages · Translation Languages,Languages · Scanned Text");
+
+    // The title of a group finds everything in it.
+    pref_search(h.dialog, "scanned");
+    assert(string.joinv(",", pref_places(results)) == "Languages · Scanned Text");
+    pref_search(h.dialog, "whitespace");
+    assert("Trim two-space hard breaks" in pref_titles(results));
+}
+
+private void test_pref_search_says_when_nothing_matches() {
+    var page = pref_languages_page();
+    var h = new PrefHarness(null, null, null, page);
+    var results = pref_list(h.dialog, "results");
+    Gtk.Widget? nothing = null;
+    pref_search(h.dialog, "german");
+    pref_search(h.dialog, "italian");
+    for (var child = results.get_first_child(); child != null; child = child.get_next_sibling()) {
+        if (child is Gtk.Label) nothing = child;
+    }
+    assert(nothing != null && ((Gtk.Label) nothing).label == "No matching settings");
+    assert(nothing.get_child_visible());
+
+    // A setting that arrives later is found without typing again.
+    var languages = new Adw.PreferencesGroup() { title = "More Languages" };
+    languages.add(new Adw.ActionRow() { title = "Italian" });
+    page.add(languages);
+    h.dialog.search_again();
+    assert(string.joinv(",", pref_titles(results)) == "Italian");
+    assert(!nothing.get_child_visible());
+}
+
 private void test_pref_every_switch_starts_off() {
     var h = new PrefHarness(new Settings(HolderLinux.AppSettings.SCHEMA_ID), new PrefSpellcheck());
     int switches = 0;
@@ -636,6 +682,8 @@ public static int main(string[] args) {
                   test_inline_image_previews_are_opt_in_and_persisted);
     Test.add_func("/preferences_dialog/sidebar", test_pref_the_sidebar_opens_each_category);
     Test.add_func("/preferences_dialog/search", test_pref_search_finds_single_settings);
+    Test.add_func("/preferences_dialog/search_groups", test_pref_search_finds_and_names_groups);
+    Test.add_func("/preferences_dialog/search_nothing", test_pref_search_says_when_nothing_matches);
     Test.add_func("/preferences_dialog/switches-start-off", test_pref_every_switch_starts_off);
     Test.add_func("/preferences_dialog/page-moves", test_pref_a_page_can_move_to_a_later_dialog);
     Test.add_func("/preferences_dialog/style-variant", test_pref_the_style_variant_row_applies_and_persists_the_choice);
