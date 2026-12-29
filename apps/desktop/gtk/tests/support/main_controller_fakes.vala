@@ -1132,7 +1132,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         project_git_remote_url = git_remote_url;
     }
 
-    public async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
+    public virtual async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
                                                                          string? remote_url = null) throws Error {
         if (fail_test_project_git_remote) {
             throw new IOError.FAILED("test project git remote failed");

@@ -3637,10 +3637,6 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     ((!) w.get_visible_dialog()).force_close();
     assert(wait_for_condition(() => w.get_visible_dialog() == setup));
 
-    // Another server is set up in Git Sync, with nothing left in front of it.
-    setup.force_close();
-    setup.other_server_requested();
-    assert(wait_for_condition(() => w.get_visible_dialog() == null));
     f.destroy();
 }
 

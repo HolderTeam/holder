@@ -1491,6 +1491,17 @@ TEST_CASE("GitRepo classify helpers map common remote and push errors", "[git]")
       holder::git::GitRepo::classify_remote_probe_error_for_tests("repository not found") ==
       RemoteProbeStatus::NotFound
   );
+  // As Forgejo and GitLab say it over SSH.
+  for (const char* missing :
+       {"Forgejo: Cannot find repository: alice/notes",
+        "ERROR: The project you were looking for could not be found or you don't have permission to "
+        "view it."}) {
+    REQUIRE(
+        holder::git::GitRepo::classify_remote_probe_error_for_tests(missing) ==
+        RemoteProbeStatus::NotFound
+    );
+    REQUIRE(holder::git::GitRepo::classify_push_error_for_tests(missing) == PushStatus::NotFound);
+  }
   REQUIRE(
       holder::git::GitRepo::classify_remote_probe_error_for_tests("connection refused") ==
       RemoteProbeStatus::NetworkError

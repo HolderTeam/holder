@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-// Keep Your Cards Safe: signs in to GitHub, asks which projects to put there, does it, and offers
+// Keep Your Cards Safe: signs in to GitHub or gets let in to another Git server, asks which projects to put there, does it, and offers
 // Home's recovery file. The setup carries on when this is closed.
 public class KeepSafeDialog : Adw.Dialog {
     private class StageRow : Adw.ActionRow {
@@ -35,21 +35,33 @@ public class KeepSafeDialog : Adw.Dialog {
         private SafeProject item;
         public Gtk.CheckButton tick { get; private set; }
 
-        public ChoiceRow(SafeProject item) {
+        public ChoiceRow(SafeProject item, string owner) {
             this.item = item;
             use_markup = false;
             title = item.project.label;
             tick = new Gtk.CheckButton() { valign = Gtk.Align.CENTER, active = item.included || item.always_included };
             tick.sensitive = !item.always_included;
             if (item.always_included) subtitle = "Always included. It holds the keys to your other projects.";
-            else if (!item.encrypted) subtitle = "Not encrypted, so GitHub could read its cards.";
+            else if (!item.encrypted) subtitle = "Not encrypted, so %s could read its cards.".printf(owner);
             tick.toggled.connect(() => { this.item.included = tick.active; });
             add_prefix(tick);
             activatable_widget = tick;
         }
     }
 
+    private class AddressRow : Adw.EntryRow {
+        public SafeProject item { get; private set; }
+
+        public AddressRow(SafeProject item) {
+            this.item = item;
+            use_markup = false;
+            title = item.project.label;
+            text = item.address;
+        }
+    }
+
     private GuidedSetup setup;
+    private ServerAccess access;
     private GitHubAccountBox account;
     private IUriLauncher launcher;
     private ITextClipboard clipboard;
@@ -63,6 +75,19 @@ public class KeepSafeDialog : Adw.Dialog {
     internal Gtk.Button open_code_btn { get; private set; }
     internal Gtk.Button retry_code_btn { get; private set; }
     internal Gtk.Button start_btn { get; private set; }
+    // Another Git server, or GitLab. What was typed is kept for when they come back to the page.
+    private bool on_gitlab = false;
+    private bool checking = false;
+    private string[] typed = { "", "" };
+    private Adw.ActionRow key_row;
+    internal Gtk.Button key_btn { get; private set; }
+    internal Adw.EntryRow place_entry { get; private set; }
+    private Gtk.Label place_note = text_label("");
+    internal Gtk.Button trust_btn { get; private set; }
+    internal Gtk.Button place_btn { get; private set; }
+    private Gee.ArrayList<AddressRow> address_rows = new Gee.ArrayList<AddressRow>();
+    private Gtk.Label address_note = text_label("");
+    internal Gtk.Button addresses_btn { get; private set; }
     private Gtk.Label run_note = text_label("");
     private Gtk.Box allow_box;
     private Gtk.Label allow_note = text_label("");
@@ -76,12 +101,13 @@ public class KeepSafeDialog : Adw.Dialog {
 
     // Home's file, to be saved by whoever can ask for its password.
     public signal void recovery_file_requested(Project home);
-    public signal void other_server_requested();
 
-    public KeepSafeDialog(GuidedSetup setup, GitHubAccountBox account, IUriLauncher launcher, ITextClipboard clipboard) {
+    public KeepSafeDialog(GuidedSetup setup, GitHubAccountBox account, ServerAccess access,
+                          IUriLauncher launcher, ITextClipboard clipboard) {
         Object(title: "Keep Your Cards Safe", content_width: 520, content_height: 620, width_request: 340, height_request: 300);
         this.setup = setup;
         this.account = account;
+        this.access = access;
         this.launcher = launcher;
         this.clipboard = clipboard;
         child = pages;
@@ -107,7 +133,7 @@ public class KeepSafeDialog : Adw.Dialog {
 
     internal static string stage_text(SafeProject item) {
         switch (item.stage) {
-        case SafeStage.MAKING: return "Making a private repository…";
+        case SafeStage.MAKING: return "Getting its repository ready…";
         case SafeStage.SYNCING: return "Sending your cards…";
         case SafeStage.SYNCED: return "Synced";
         case SafeStage.SYNC_LATER:
@@ -141,17 +167,14 @@ public class KeepSafeDialog : Adw.Dialog {
         inside.append(github_btn);
         card.append(inside);
 
-        var other = new Adw.ActionRow() {
-            title = "Another Git Server (Advanced)", activatable = true,
-            subtitle = "For your own server or another provider. You add this computer's public key there yourself."
-        };
-        other.add_prefix(new Gtk.Image.from_icon_name("network-server-symbolic"));
-        other.add_suffix(new Gtk.Image.from_icon_name("go-next-symbolic"));
-        other.activated.connect(() => {
-            close();
-            other_server_requested();
-        });
+        var gitlab = place_row("GitLab", "Like GitHub, but run by another company. You add this computer's public key " +
+                                         "there yourself.");
+        gitlab.activated.connect(() => { show_place(true); });
+        var other = place_row("Another Git Server (Advanced)", "For your own server or another provider. You add this " +
+                                                               "computer's public key there yourself.");
+        other.activated.connect(() => { show_place(false); });
         var others = new Adw.PreferencesGroup();
+        others.add(gitlab);
         others.add(other);
 
         start_note.visible = false;
@@ -163,8 +186,20 @@ public class KeepSafeDialog : Adw.Dialog {
         }, {});
     }
 
+    internal void show_place(bool gitlab) {
+        pages.push(build_place(gitlab));
+    }
+
+    private static Adw.ActionRow place_row(string title, string subtitle) {
+        var row = new Adw.ActionRow() { title = title, subtitle = subtitle, activatable = true };
+        row.add_prefix(new Gtk.Image.from_icon_name("network-server-symbolic"));
+        row.add_suffix(new Gtk.Image.from_icon_name("go-next-symbolic"));
+        return row;
+    }
+
     internal async void continue_with_github() {
         github_btn.sensitive = false;
+        go_to(null);
         try {
             if (!setup.available) throw new IOError.FAILED("Holder isn't ready yet.");
             yield setup.load();
@@ -181,6 +216,201 @@ public class KeepSafeDialog : Adw.Dialog {
             start_note.visible = true;
         }
         github_btn.sensitive = true;
+    }
+
+    private void go_to(ServerPlace? place) {
+        setup.place = place;
+        setup.by_hand = false;
+    }
+
+    // GitLab or another server
+
+    private Adw.NavigationPage build_place(bool gitlab, string note = "") {
+        on_gitlab = gitlab;
+        access.forget_stranger();
+        access.read_key();
+        key_row = new Adw.ActionRow() { title = "This computer's public key", use_markup = false, subtitle_lines = 1 };
+        key_btn = new Gtk.Button() { valign = Gtk.Align.CENTER };
+        key_btn.clicked.connect(use_key);
+        key_row.add_suffix(key_btn);
+        var let_in = new Adw.PreferencesGroup() {
+            title = "1. Let This Computer In",
+            description = gitlab
+                ? "Sign in to GitLab or make an account, then add this public key there. You only do it once."
+                : "Add this public key to your account on the server. You only do it once."
+        };
+        let_in.add(key_row);
+
+        place_entry = new Adw.EntryRow() {
+            title = gitlab ? "GitLab username" : "Address, like git@example.com:alice", text = typed[gitlab ? 0 : 1]
+        };
+        place_entry.changed.connect(place_typed);
+        place_entry.entry_activated.connect(() => { try_place.begin(); });
+        var where = new Adw.PreferencesGroup() {
+            title = gitlab ? "2. Say Who You Are" : "2. Say Where Your Projects Go",
+            description = gitlab
+                ? "Holder makes a private repository on your account for each project."
+                : "Your account's SSH address. Holder makes a repository there for each project, if the server allows it."
+        };
+        where.add(place_entry);
+
+        place_note = text_label(note);
+        place_note.selectable = true;
+        trust_btn = new Gtk.Button.with_label("Trust This Server") { halign = Gtk.Align.START };
+        trust_btn.clicked.connect(trust_server);
+        place_btn = main_button("Continue");
+        place_btn.clicked.connect(() => { try_place.begin(); });
+        render_place();
+        return page(gitlab ? "gitlab" : "server", gitlab ? "GitLab" : "Another Git Server",
+                    { let_in, where, place_note, trust_btn }, { place_btn });
+    }
+
+    private void render_place() {
+        var has_key = access.public_key != "";
+        key_row.subtitle = has_key ? access.public_key : "It doesn't have one yet";
+        key_btn.label = !has_key ? "Make a Key" : on_gitlab ? "Copy and Open GitLab" : "Copy";
+        key_btn.sensitive = has_key || access.can_make_key;
+        place_note.visible = place_note.label != "";
+        trust_btn.visible = access.stranger != null && !checking;
+        place_entry.sensitive = !checking;
+        // Trusting the server is what comes next, when that's being asked.
+        place_btn.sensitive = !checking && access.stranger == null && has_key && place_entry.text.strip() != "";
+    }
+
+    private void say_place(string note) {
+        place_note.label = note;
+        render_place();
+    }
+
+    private void place_typed() {
+        typed[on_gitlab ? 0 : 1] = place_entry.text;
+        // What was said is about the address before.
+        access.forget_stranger();
+        say_place("");
+    }
+
+    private void use_key() {
+        if (access.public_key == "") {
+            make_key.begin();
+            return;
+        }
+        clipboard.set_text(access.public_key);
+        if (!on_gitlab) {
+            say_place("Copied the key.");
+            return;
+        }
+        try {
+            launcher.launch(ServerPlace.GITLAB_KEYS_PAGE);
+            say_place("Copied the key. Paste it on GitLab's page, choose Add key, then come back here.");
+        } catch (Error e) {
+            say_place("Copied the key. Couldn't open the browser. Go to %s.".printf(ServerPlace.GITLAB_KEYS_PAGE));
+        }
+    }
+
+    private async void make_key() {
+        key_btn.sensitive = false;
+        say_place(yield access.make_key());
+    }
+
+    private void trust_server() {
+        try {
+            access.trust();
+            render_place();
+            try_place.begin();
+        } catch (Error e) {
+            say_place("Couldn't remember the server: %s".printf(e.message));
+        }
+    }
+
+    internal async void try_place() {
+        if (checking || !place_btn.sensitive) return;
+        var problem = "";
+        var place = on_gitlab ? ServerPlace.gitlab(place_entry.text) : ServerPlace.at(place_entry.text, out problem);
+        if (place == null) {
+            say_place(on_gitlab ? "That doesn't look like a GitLab username." : problem);
+            return;
+        }
+        var asked_from = pages.visible_page;
+        checking = true;
+        say_place("Checking that %s lets this computer in…".printf(on_gitlab ? "GitLab" : "the server"));
+        try {
+            problem = yield setup.try_place(access, (!) place);
+        } catch (Error e) {
+            problem = "Couldn't check. %s".printf(e.message);
+        }
+        checking = false;
+        // They may have gone back while it was being checked.
+        if (pages.visible_page != asked_from) return;
+        say_place(problem);
+        if (problem != "") return;
+        go_to(place);
+        choose_projects();
+    }
+
+    // The server let this device in, but didn't make a repository.
+    private void server_refused() {
+        if (((!) setup.place).on_gitlab) {
+            pages.replace({ start_page, build_place(true, "GitLab didn't make a repository there. Check that the " +
+                                                          "username is yours.") });
+        } else {
+            pages.replace({ start_page, build_place(false), build_by_hand() });
+        }
+    }
+
+    // Repositories somebody has to make
+
+    private Adw.NavigationPage build_by_hand() {
+        address_rows.clear();
+        var group = new Adw.PreferencesGroup() {
+            description = "Make an empty private repository there for each project, then paste its SSH address. Home is " +
+                          "needed. You can add the others later."
+        };
+        foreach (var item in setup.projects) {
+            if (!item.included && !item.always_included) continue;
+            var row = new AddressRow(item);
+            row.changed.connect(render_addresses);
+            address_rows.add(row);
+            group.add(row);
+        }
+        address_note = text_label("");
+        addresses_btn = main_button("Check and Sync");
+        addresses_btn.clicked.connect(use_addresses);
+        render_addresses();
+        return page("by-hand", "Make the Repositories", {
+            heading("This server let Holder in, but didn't make a repository."),
+            text_label("Many servers don't let programs make them. If yours does, go back and check the address."),
+            group, address_note
+        }, { addresses_btn });
+    }
+
+    private void render_addresses() {
+        var any = false;
+        var home_missing = false;
+        foreach (var row in address_rows) {
+            var given = row.text.strip() != "";
+            any = any || given;
+            home_missing = home_missing || (row.item.always_included && !given);
+        }
+        address_note.visible = false;
+        addresses_btn.sensitive = any && !home_missing;
+    }
+
+    private void use_addresses() {
+        string host, port;
+        foreach (var row in address_rows) {
+            var address = row.text.strip();
+            if (address != "" && !ServerIdentity.parse_address(address, out host, out port)) {
+                address_note.label = KeepSafeText.is_web_address(address) ? KeepSafeText.WEB_ADDRESS
+                    : "“%s” doesn't look like a repository's address. It should be like git@example.com:alice/notes.git."
+                        .printf(address);
+                address_note.visible = true;
+                return;
+            }
+        }
+        foreach (var row in address_rows) row.item.address = row.text.strip();
+        setup.by_hand = true;
+        pages.replace({ build_run() });
+        setup.run.begin();
     }
 
     // Signing in
@@ -233,16 +463,19 @@ public class KeepSafeDialog : Adw.Dialog {
         var group = new Adw.PreferencesGroup() {
             description = "Untick any you want to keep only on this computer. If you lose it, you lose those cards."
         };
-        foreach (var item in setup.projects) group.add(new ChoiceRow(item));
+        foreach (var item in setup.projects) group.add(new ChoiceRow(item, setup.place != null ? ((!) setup.place).owner : "GitHub"));
         start_btn = main_button("Keep Them Safe");
         start_btn.clicked.connect(() => {
             pages.replace({ build_run() });
             setup.run.begin();
         });
+        var account_name = setup.place != null ? ((!) setup.place).account : "your GitHub account";
         Gtk.Widget[] parts = {
-            heading("Holder will keep these projects in private repositories on your GitHub account."), group,
-            dim_label("Encrypted projects are locked before they leave this computer. GitHub can see their names, but " +
-                      "not your cards.")
+            heading(setup.place == null || ((!) setup.place).on_gitlab
+                ? "Holder will keep these projects in private repositories on %s.".printf(account_name)
+                : "Holder will keep these projects in repositories on %s.".printf(account_name)), group,
+            dim_label("Encrypted projects are locked before they leave this computer. %s can see their names, but not your cards."
+                .printf(setup.place == null ? "GitHub" : ((!) setup.place).on_gitlab ? "GitLab" : "Whoever runs the server"))
         };
         if (!setup.synced_before.is_empty) parts += dim_label("Already on a server: %s.".printf(names_of(setup.synced_before)));
         return page("projects", "Your Projects", parts, { start_btn });
@@ -283,7 +516,7 @@ public class KeepSafeDialog : Adw.Dialog {
         stages = new Adw.PreferencesGroup();
         stage_rows.clear();
         foreach (var item in setup.projects) {
-            if (!item.included && !item.always_included) continue;
+            if (!setup.chosen(item)) continue;
             var row = new StageRow(item);
             stage_rows.add(row);
             stages.add(row);
@@ -302,6 +535,10 @@ public class KeepSafeDialog : Adw.Dialog {
 
     private void render_run() {
         if (continue_btn == null) return;
+        if (setup.refused && shown_page() == "run") {
+            server_refused();
+            return;
+        }
         var synced = 0;
         var failed = 0;
         foreach (var row in stage_rows) {

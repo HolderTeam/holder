@@ -13,8 +13,8 @@ public class KeepSafeText : Object {
         "This device doesn't know that server, and Holder couldn't read the server's key to show you. " +
         "Check the address, or connect to it once with ssh.";
 
-    public static bool is_unknown_server(GitSyncApplyFlowResult result) {
-        return result.test_status == "unknown_server" || result.test_status == "server_changed";
+    public static bool is_unknown_server(string status) {
+        return status == "unknown_server" || status == "server_changed";
     }
 
     public static string new_server(ServerIdentity server) {
@@ -51,19 +51,19 @@ public class KeepSafeText : Object {
     }
 
     // Why a server couldn't be used, and what to do about it.
-    public static string not_connected(GitSyncApplyFlowResult result) {
-        switch (result.test_status) {
+    public static string not_connected(string status, string problem) {
+        switch (status) {
         case "auth_failed":
             return "The server didn't let Holder in. Check that this device's key is on your account there.";
         case "not_found":
             return "The server has no repository at that address, or doesn't show it to you. Check the address, and " +
                 "that this device's key is on your account there.";
         case "network_error":
-            return "Couldn't reach the server. Check the address and your connection.\n%s".printf(result.problem);
+            return "Couldn't reach the server. Check the address and your connection.\n%s".printf(problem);
         case "invalid_remote_url":
             return "That doesn't look like a repository's address. It should be like git@example.com:alice/notes.git.";
         default:
-            return "Couldn't set it up. %s".printf(result.problem);
+            return "Couldn't set it up. %s".printf(problem);
         }
     }
 

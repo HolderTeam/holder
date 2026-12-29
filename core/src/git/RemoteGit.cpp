@@ -41,6 +41,13 @@ bool missing_over_http(const std::string& message) {
   return contains_icase(message, "status code: 404");
 }
 
+// As GitHub, Forgejo and Gitea, and GitLab say it over SSH.
+bool names_no_repository(const std::string& message) {
+  return contains_icase(message, "not found") ||
+         contains_icase(message, "cannot find repository") ||
+         contains_icase(message, "could not be found");
+}
+
 } // namespace
 
 RemoteProbeStatus classify_remote_probe_error(const std::string& message) {
@@ -50,7 +57,7 @@ RemoteProbeStatus classify_remote_probe_error(const std::string& message) {
       contains_icase(message, "publickey") || contains_icase(message, "access denied")) {
     return RemoteProbeStatus::AuthFailed;
   }
-  if (contains_icase(message, "repository not found") || contains_icase(message, "not found")) {
+  if (names_no_repository(message)) {
     return RemoteProbeStatus::NotFound;
   }
   if (contains_icase(message, "unsupported url protocol") ||
@@ -75,7 +82,7 @@ PushStatus classify_push_error(const std::string& message) {
       contains_icase(message, "publickey") || contains_icase(message, "access denied")) {
     return PushStatus::AuthFailed;
   }
-  if (contains_icase(message, "repository not found") || contains_icase(message, "not found")) {
+  if (names_no_repository(message)) {
     return PushStatus::NotFound;
   }
   if (contains_icase(message, "non-fast-forward") || contains_icase(message, "non fast forward") ||

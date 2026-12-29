@@ -2681,19 +2681,14 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void show_keep_safe(string reason = "") {
-        var dialog = new KeepSafeDialog(guided_setup, guided_setup_account, new AppInfoUriLauncher(), new GtkTextClipboard());
+        var dialog = new KeepSafeDialog(guided_setup, guided_setup_account,
+                                        new ServerAccess(new GitSyncController(), Environment.get_home_dir()),
+                                        new AppInfoUriLauncher(), new GtkTextClipboard());
         dialog.recovery_file_requested.connect((home) => { request_save_recovery_file(home, true); });
-        dialog.other_server_requested.connect(show_git_sync_tool);
         if (reason != "") dialog.say_why(reason);
         dialog.present(this);
     }
 
-    private void show_git_sync_tool() {
-        var preferences = get_visible_dialog() as PreferencesDialog;
-        if (preferences != null) ((!) preferences).close();
-        workspace.set_toolbox_visible(true);
-        toolbox.show_tool("git");
-    }
 
     // Opens Languages, at the one a document needs when that is known.
     internal void show_language_preferences(string? language) {
