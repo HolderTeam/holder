@@ -4,6 +4,7 @@
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <stdexcept>
 #include <thread>
 
@@ -48,7 +49,38 @@ void exec_open_pragma(sqlite3* db, const std::string& sql) {
   } // LCOV_EXCL_LINE
 }
 
+// SQLite passes the extended result code. For corruption, the message also names the line in
+// sqlite3.c that detected it.
+void trace_sqlite_log(void*, int extended, const char* message) {
+  std::fprintf(
+      stderr,
+      "Holder SQLite log: primary=%d extended=%d: %s\n",
+      extended & 0xff,
+      extended,
+      message
+  );
+}
+
+void start_sqlite_trace() {
+  static std::once_flag started;
+  std::call_once(started, [] {
+    const int rc = sqlite3_config(SQLITE_CONFIG_LOG, trace_sqlite_log, nullptr);
+    std::fprintf(
+        stderr,
+        "Holder SQLite version=%s source=%s log_config=%d\n",
+        sqlite3_libversion(),
+        sqlite3_sourceid(),
+        rc
+    );
+    for (int i = 0; const char* option = sqlite3_compileoption_get(i); ++i) {
+      std::fprintf(stderr, "Holder SQLite compile option: %s\n", option);
+    }
+  });
+}
+
 } // namespace
+
+bool sqlite_trace_enabled() { return std::getenv("HOLDER_SQLITE_TRACE") != nullptr; }
 
 Db::~Db() { close(); }
 
@@ -80,6 +112,9 @@ void Db::throw_sqlite(const std::string& what, int rc, sqlite3* db) {
 void Db::open(const std::filesystem::path& path, DbOpen mode) {
   if (db_) close();
 
+  const bool trace = sqlite_trace_enabled();
+  if (trace) start_sqlite_trace();
+
   path_ = path;
   int rc = sqlite3_open_v2(
       path.string().c_str(),
@@ -101,7 +136,7 @@ void Db::open(const std::filesystem::path& path, DbOpen mode) {
   exec_open_pragma(db_, "PRAGMA foreign_keys = ON;");
   exec_open_pragma(db_, "PRAGMA journal_mode = WAL;");
   exec_open_pragma(db_, "PRAGMA synchronous = NORMAL;");
-  if (std::getenv("HOLDER_KIT_SQLITE_EVIDENCE")) {
+  if (trace) {
     std::fprintf(
         stderr,
         "Holder SQLite db=%" PRIxPTR " opened\n",
@@ -112,7 +147,7 @@ void Db::open(const std::filesystem::path& path, DbOpen mode) {
 
 void Db::close() {
   if (db_) {
-    const bool trace = std::getenv("HOLDER_KIT_SQLITE_EVIDENCE") != nullptr;
+    const bool trace = sqlite_trace_enabled();
     const auto identity = reinterpret_cast<std::uintptr_t>(db_);
     int outstanding = 0;
     if (trace) {

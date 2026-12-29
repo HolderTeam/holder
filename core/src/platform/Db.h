@@ -12,6 +12,9 @@ namespace holder::platform {
 // database that was there, which the owner's connection is still using.
 enum class DbOpen { CreateIfMissing, ExistingOnly };
 
+// Whether HOLDER_SQLITE_TRACE is set, which prints SQLite diagnostics to stderr.
+bool sqlite_trace_enabled();
+
 class Db {
  public:
   Db() = default;
