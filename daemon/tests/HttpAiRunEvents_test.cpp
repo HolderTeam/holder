@@ -1947,3 +1947,165 @@ TEST_CASE("Project search handles everyday punctuation within one lookup", "[pro
     CHECK(extra.message.empty());
   }
 }
+
+TEST_CASE(
+    "One reviewed plan binds new cards and existing destinations to a run",
+    "[ai-plan][http]"
+) {
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::test::create_project(db, "work", (root / "work").string());
+  holder::index::FtsIndexer fts(db);
+  holder_context core(db, fts);
+  holder::card::CardStore cards(db, &fts);
+  holder::test::create_card_fixture(cards, "source", "home", "Research", "Before", 1);
+  holder::test::create_card_fixture(cards, "calendar", "home", "Dates", "Existing", 2);
+  holder::test::create_card_fixture(cards, "elsewhere", "work", "Dates", "Other project", 3);
+  const auto card = [&](const std::string& id) {
+    return holder::contract::get_card(core, "home", id);
+  };
+  const auto links = [&](const std::string& id) {
+    return holder::contract::list_card_links(core, "home", id, true);
+  };
+  const auto version = card("source").revision;
+  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
+          "('t','home','Review',1,1);");
+  db.exec(
+      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
+      "('reply','t','assistant','local','Draft',2,'" +
+      plan_metadata("source", version) + "');"
+  );
+  db.exec(
+      "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
+      "VALUES('r','home','t','reply','model','Plan','local::sample','completed',1,2);"
+  );
+  const auto post = [&](const Json& body, int expected = 200) {
+    GeneratedRequest req{http::verb::post, "/ai/runs/r/plan", 11};
+    CHECK_FALSE(is_public_generated_route(req));
+    req.set(http::field::content_type, "application/json");
+    req.body() = body.dump();
+    req.prepare_payload();
+    GeneratedResponse res;
+    REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+    INFO(res.body());
+    REQUIRE(res.result_int() == expected);
+    if (expected != 200) return Json::array();
+    return Json(Json::parse(res.body()).at("data"));
+  };
+  const auto row = [](const std::string& kind,
+                      const std::string& source,
+                      const std::string& value,
+                      const std::string& title = "") {
+    return Json{
+        {"kind", kind},
+        {"source", source},
+        {"title", title},
+        {"value", value},
+        {"target_id", ""},
+        {"target_revision", ""}
+    };
+  };
+  auto external = row("link", "B", "existing");
+  external["target_id"] = "calendar";
+  external["target_revision"] = card("calendar").revision;
+  Json request = {
+      {"action", "apply"},
+      {"project_id", "home"},
+      {"thread_id", "t"},
+      {"card_id", "source"},
+      {"source_revision", version},
+      {"before", "Before"},
+      {"changes",
+       Json::array(
+           {row("create", "A", "Private seed notes", "Peas"),
+            row("create", "B", "In March", "Dates"),
+            row("edit", "source", "Summary"),
+            row("tag", "A", "garden"),
+            row("link", "source", "A"),
+            row("link", "A", "B"),
+            row("link", "B", "source"),
+            external}
+       )}
+  };
+  const auto unchanged = [&] {
+    CHECK(card("source").revision == version);
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(links("source").empty());
+  };
+  SECTION("Validate the whole selection before the first creation") {
+    auto bad = request;
+    bad["changes"].erase(1);
+    post(bad, 400);
+    bad = request;
+    bad["changes"][1]["source"] = "A";
+    post(bad, 400);
+    bad = request;
+    bad["changes"][3]["value"] = "bad tag";
+    post(bad, 400);
+    bad = request;
+    bad["thread_id"] = "wrong";
+    post(bad, 400);
+    bad = request;
+    bad["before"] = "forged";
+    post(bad, 400);
+    bad = request;
+    bad["changes"][7]["target_id"] = "elsewhere";
+    CHECK(post(bad).at(0).at("status") == "stale");
+    REQUIRE(cards.save_text("home", "calendar", {.content = "Revised", .updated_at = 10}));
+    CHECK(post(request).at(0).at("status") == "stale");
+    unchanged();
+    request["changes"].erase(7);
+    CHECK(post(request).at(0).at("status") == "created");
+  }
+  SECTION("A stale edit prevents every creation") {
+    REQUIRE(cards.save_text("home", "source", {.content = "Manual", .updated_at = 10}));
+    CHECK(post(request).at(0).at("status") == "stale");
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(card("source").content == "Manual");
+  }
+  SECTION("An interrupted save never repeats earlier writes or starts later ones") {
+    db.exec("CREATE TRIGGER interrupt_plan BEFORE INSERT ON card_links "
+            "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+    post(request, 500);
+    db.exec("DROP TRIGGER interrupt_plan");
+    auto recovered = post(request);
+    CHECK(recovered.at(3).at("status") == "added");
+    CHECK(recovered.at(4).at("status") == "uncertain");
+    CHECK(recovered.at(5).at("status") == "not_attempted");
+    CHECK(post(request) == recovered);
+    CHECK(links("source").empty());
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+  }
+  SECTION("One retryable approval resolves letters to real IDs, never same-titled cards") {
+    const auto lock = root / "home" / ".git" / "index.lock";
+    std::ofstream(lock) << "busy";
+    CHECK(post(request).at(0).at("status") == "locked");
+    unchanged();
+    std::filesystem::remove(lock);
+    const auto applied = post(request);
+    REQUIRE(applied.size() == 8);
+    CHECK(post(request) == applied);
+    const auto a = applied.at(0).at("card_id").get<std::string>();
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    CHECK(a != b);
+    CHECK(b != "calendar");
+    CHECK(card("source").content == "Summary");
+    CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
+    REQUIRE(links("source").size() == 1);
+    CHECK(links("source").at(0).target_id == a);
+    REQUIRE(links(a).size() == 1);
+    CHECK(links(a).at(0).target_id == b);
+    CHECK(links(b).size() == 2);
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+    auto changed = request;
+    changed["changes"][0]["value"] = "Different";
+    post(changed, 400);
+    std::ifstream ledger(root / "assistant-approvals.db", std::ios::binary);
+    const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
+    CHECK(audit.find("Private seed notes") == std::string::npos);
+    CHECK(audit.find(card(b).revision) != std::string::npos);
+  }
+}

@@ -39,6 +39,9 @@ from .ai_nudge_evaluate_response import AiNudgeEvaluateResponse
 from .ai_nudge_list_data import AiNudgeListData
 from .ai_nudge_list_response import AiNudgeListResponse
 from .ai_nudge_meta_json import AiNudgeMetaJson
+from .ai_plan_change import AiPlanChange
+from .ai_plan_change_kind import AiPlanChangeKind
+from .ai_plan_decision import AiPlanDecision
 from .ai_project_access_response import AiProjectAccessResponse
 from .ai_project_access_update import AiProjectAccessUpdate
 from .ai_provider_account import AiProviderAccount
@@ -567,6 +570,9 @@ __all__ = (
     "AiNudgeListData",
     "AiNudgeListResponse",
     "AiNudgeMetaJson",
+    "AiPlanChange",
+    "AiPlanChangeKind",
+    "AiPlanDecision",
     "AiProjectAccessResponse",
     "AiProjectAccessUpdate",
     "AiProviderAccount",

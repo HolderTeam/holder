@@ -15,6 +15,23 @@ internal class AiPlanItem : AiDraftCard {
         this.source = source;
     }
 
+    public string outcome() {
+        switch (status) {
+            case "created": return "Created";
+            case "updated": return "Updated";
+            case "added": return "Added";
+            case "existing": return "Skipped · already present";
+            case "stale": return "Needs fresh review";
+            case "changed": return "Stopped · card changed";
+            case "target_changed": return "Stopped · destination changed";
+            case "missing": return "Stopped · card unavailable";
+            case "locked": return "Project busy · retry";
+            case "uncertain": return "Could not confirm · check card history";
+            case "not_attempted": return "Not attempted";
+            default: return "";
+        }
+    }
+
     public bool chosen() {
         return existing != null ? existing.selected() : included;
     }
@@ -124,6 +141,71 @@ internal class AiChangePlan : Object {
         int count = 0;
         foreach (var row in rows) if (row.chosen()) count++;
         return count;
+    }
+
+    public int saved = 0;
+    public bool locked = false;
+    public bool stale = false;
+    private Gee.ArrayList<AiPlanItem> approved = new Gee.ArrayList<AiPlanItem>();
+
+    public void append_selection(Json.Builder builder) throws Error {
+        var issue = problem();
+        if (issue != "") throw new IOError.INVALID_ARGUMENT(issue);
+        approved.clear();
+        foreach (var row in rows) {
+            row.status = "";
+            if (!row.chosen()) continue;
+            approved.add(row);
+            var target = row.existing != null ? row.existing.target : null;
+            var value = row.kind == "tag" ? row.title : row.kind == "link"
+                ? (target == null ? row.destination : "existing") : row.content;
+            builder.begin_object();
+            builder.set_member_name("kind");
+            builder.add_string_value(row.kind);
+            builder.set_member_name("source");
+            builder.add_string_value(row.source);
+            builder.set_member_name("title");
+            builder.add_string_value(row.kind == "create" ? row.title : "");
+            builder.set_member_name("value");
+            builder.add_string_value(value);
+            builder.set_member_name("target_id");
+            builder.add_string_value(target != null ? target.card_id : "");
+            builder.set_member_name("target_revision");
+            builder.add_string_value(target != null ? target.source_revision : "");
+            builder.end_object();
+        }
+    }
+
+    public bool edits_source() {
+        return replacement != null && approved.contains(replacement);
+    }
+
+    public void receive(Json.Array results) throws Error {
+        saved = 0;
+        locked = stale = false;
+        var ids = new Gee.HashMap<string, string>();
+        ids["source"] = source.card_id;
+        for (int i = 0; i < approved.size; i++) {
+            var node = results.get_element(i);
+            if (node.get_node_type() != Json.NodeType.OBJECT)
+                throw new IOError.INVALID_DATA("Invalid plan result.");
+            var data = node.get_object();
+            var row = approved[i];
+            row.status = data.get_string_member_with_default("status", "");
+            row.card_id = data.get_string_member_with_default("card_id", "");
+            if (row.outcome() == "") throw new IOError.INVALID_DATA("Unknown plan result.");
+            if (row.status == "locked") locked = true;
+            if (row.status == "stale") stale = true;
+            if (row.status == "created" || row.status == "updated" || row.status == "added") {
+                var expected = row.kind == "create" ? "created" : row.kind == "edit" ? "updated" : "added";
+                if (row.status != expected || row.card_id == "" ||
+                    (row.kind == "create" ? ids.values.contains(row.card_id) : ids[row.source] != row.card_id))
+                    throw new IOError.INVALID_DATA("Unexpected card in plan results.");
+                ids[row.source] = row.card_id;
+                saved++;
+            }
+        }
+        if (stale && (locked || saved > 0)) throw new IOError.INVALID_DATA("Inconsistent plan results.");
     }
 
     public string problem() {

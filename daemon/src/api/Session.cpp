@@ -641,7 +641,8 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
     if (path == route || (path == "/mcp" && mcp::name_matches(tool, mcp_tool)))
       return RequestLane::Derived;
   if (method == http::verb::post && path.starts_with("/ai/runs/") &&
-      (path.ends_with("/cards") || path.ends_with("/edit") || path.ends_with("/connections")))
+      (path.ends_with("/cards") || path.ends_with("/edit") || path.ends_with("/connections") ||
+       path.ends_with("/plan")))
     return RequestLane::Save;
   if (is_card_route && !is_get_like && !is_link_route) {
     return RequestLane::Save;

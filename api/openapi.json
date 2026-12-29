@@ -4059,6 +4059,75 @@
         }
       }
     },
+    "/ai/runs/{run_id}/plan": {
+      "post": {
+        "summary": "Apply a reviewed mixed plan locally. Never available as an assistant or MCP tool.",
+        "description": "Validate all dependencies and revisions before writing. Stale plans require fresh review.\nReturn one result per selected change in order. Retry with the exact same selection.",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiPlanDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCardDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/status": {
       "get": {
         "summary": "Get live AI runtime status",
@@ -20609,6 +20678,114 @@
         ],
         "title": "AiNudgeListResponse",
         "description": "AI NudgeList response."
+      },
+      "AiPlanChange": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create",
+              "edit",
+              "tag",
+              "link"
+            ],
+            "title": "Kind",
+            "description": "Create a draft, replace the source body, add a tag or add a directed link."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "The word source for the original card, or a letter declared by one selected creation."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The new card title for creation, empty otherwise."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "The proposed body, tag name, or link destination (source, a letter or existing)."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Full ID for an existing destination outside the plan. Empty otherwise."
+          },
+          "target_revision": {
+            "type": "string",
+            "title": "Target Revision",
+            "description": "Reviewed revision of that destination. Empty otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "title",
+          "value",
+          "target_id",
+          "target_revision"
+        ],
+        "title": "AiPlanChange",
+        "description": "One reviewed change. New cards use batch-local letters A through H."
+      },
+      "AiPlanDecision": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing every card and the run."
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id",
+            "description": "Conversation containing the completed plan."
+          },
+          "action": {
+            "type": "string",
+            "const": "apply",
+            "title": "Action",
+            "description": "Apply the reviewed changes once."
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id",
+            "description": "Full ID of the saved source used in this run."
+          },
+          "source_revision": {
+            "type": "string",
+            "title": "Source Revision",
+            "description": "Revision shown to the assistant."
+          },
+          "before": {
+            "type": "string",
+            "title": "Before",
+            "description": "Original saved body for a selected edit, empty otherwise."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiPlanChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "One to sixteen changes. Creations first, then an optional edit, then tags and links."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "thread_id",
+          "action",
+          "card_id",
+          "source_revision",
+          "before",
+          "changes"
+        ],
+        "title": "AiPlanDecision",
+        "description": "The exact ordered selection reviewed in Holder, frozen across retries."
       },
       "AiProjectAccessResponse": {
         "properties": {

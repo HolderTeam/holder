@@ -474,6 +474,7 @@ public interface IHolderApi : Object {
 
 public interface IAiCardDecisionApi : Object {
     public abstract async Json.Array decide_ai_cards(string run_id, string body) throws Error;
+    public abstract async Json.Array decide_ai_plan(string run_id, string body) throws Error;
     public abstract async Json.Array decide_ai_connections(string run_id, string body) throws Error;
     public abstract async Json.Array decide_ai_edit(string run_id, string body) throws Error;
 }

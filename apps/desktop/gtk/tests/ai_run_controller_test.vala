@@ -1315,6 +1315,54 @@ private void test_review_requires_explicit_decision_in_original_project() {
     assert(api.decisions[3] == api.decisions[4]);
 }
 
+private void test_apply_reviewed_plan() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.card = new HolderLinux.CardDetail("source", "p1", "Notes", "Original", 1);
+    ctx.card.revision = "first";
+    var destination = new HolderLinux.CardDetail("target", "p1", "Dates", "Private text", 1);
+    destination.revision = "target-rev";
+    api.targets["target"] = destination;
+    api.candidates.add(new HolderLinux.CardSummary("target", "p1", "Dates", "", 0, null, 1, 1));
+    api.emitted_delta = """["create","A","Peas","Planting"]
+["create","B","Other","Omit me"]
+["edit","source","Summary"]
+["link","source","A","Details"]
+["link","A","title:Dates","When"]""";
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    controller.on_send_clicked("Organise", null, null, false, false, false, true);
+    assert(wait_for_condition(() => controller.current_proposal() != null));
+    var proposal = (!) controller.current_proposal();
+    var plan = (!) proposal.plan;
+    assert(api.plan_revision == "first" && api.edit_revision == null && api.connections_revision == null);
+    assert(api.decisions.is_empty && plan.selected_count() == 5);
+    plan.rows[0].included = false;
+    controller.decide_cards.begin(proposal, false);
+    assert(api.decisions.is_empty && !proposal.frozen);
+    plan.rows[0].included = true;
+    plan.rows[0].title = "Garden";
+    plan.rows[1].included = false;
+    api.lose_reply = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.frozen && !proposal.busy));
+    var body = api.decisions[0];
+    assert(body.contains("\"title\":\"Garden\"") && body.contains("\"before\":\"Original\""));
+    assert(body.contains("\"target_id\":\"target\"") && body.contains("\"target_revision\":\"target-rev\""));
+    assert(!body.contains("Omit me") && !body.contains("Private text"));
+    api.lose_reply = false;
+    api.locked = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => plan.locked && !proposal.busy));
+    api.locked = false;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.applied && !proposal.busy));
+    assert(api.decisions[1] == body && api.decisions[2] == body && api.run_calls == 1);
+    assert(plan.saved == 4 && plan.rows[0].card_id == "new-A");
+}
+
 private void test_connections_are_local_until_selected_and_approved() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -1470,6 +1518,7 @@ private void test_rewriting_one_card_needs_a_fresh_decision_after_a_change() {
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/ai_run/a_stored_reply_can_be_copied_to_a_card", test_a_stored_reply_can_be_copied_to_a_card);
+    Test.add_func("/holder/ai-run/plan", test_apply_reviewed_plan);
     Test.add_func("/holder/ai-run/connection-review", test_connections_are_local_until_selected_and_approved);
     Test.add_func("/holder/ai-run/edit-review", test_rewriting_one_card_needs_a_fresh_decision_after_a_change);
     Test.add_func("/holder/ai-run/card-review", test_review_requires_explicit_decision_in_original_project);
