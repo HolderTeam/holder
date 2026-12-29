@@ -216,15 +216,21 @@ class Connection {
     known_as_ = ssh_server(url);
     saw_key_ = false;
     int rc = GIT_ERROR;
+    std::string error;
     // Which of the names work depends on the system.
     for (const auto& name : other_spellings(known_as_->first)) {
       rc = go_to(with_server_name(url, name));
       if (rc == 0) rc = git_remote_connect(remote, direction, &callbacks, nullptr, nullptr);
-      if (rc == 0 || saw_key_) break;
+      if (rc == 0) break;
+      error = git_error_message_or_default("git_remote_connect failed");
+      // Nobody would recognise the other name.
+      if (const auto at = error.find(name); at != std::string::npos)
+        error.replace(at, name.size(), known_as_->first);
+      // One that doesn't answer won't by another name either.
+      if (saw_key_ || contains_icase(error, "timed out")) break;
     }
     known_as_.reset();
     if (rc == 0) return 0;
-    const auto error = git_error_message_or_default("git_remote_connect failed");
     go_to(url);
     git_error_set_str(GIT_ERROR_SSH, error.c_str());
     return rc;

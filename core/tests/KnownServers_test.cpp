@@ -429,6 +429,14 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
     INFO(trusted.error_message);
     CHECK(trusted.status == Status::AuthFailed);
   }
+  // While it's off, the error has the name the person knows.
+  const auto off = holder::git::in_process_remote_git()->probe(
+      "ssh://git@" + host + ":" + std::to_string(port) + "/n",
+      {}
+  );
+  INFO(off.error_message);
+  CHECK(off.status == Status::NetworkError);
+  CHECK(off.error_message.find(host) != std::string::npos);
   const Server after(root / "two", port, {"rsa"});
   const auto changed = after.probe(host);
   INFO(changed.error_message);
