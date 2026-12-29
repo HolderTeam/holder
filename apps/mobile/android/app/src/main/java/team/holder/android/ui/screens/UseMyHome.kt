@@ -8,7 +8,7 @@ const val USE_MY_HOME_LABEL = "I already use Holder, import my existing data"
 
 const val USE_MY_HOME_HELP =
     "On your other device, make sure Home syncs. Then open Home's recovery key, choose a password, and send yourself " +
-        "the file. Choose that file here. Only use one you made yourself: it becomes this phone's Home."
+        "the file. Choose that file here and type its password. Only use one you made yourself: it becomes this phone's Home."
 
 const val HOME_IS_HERE = "Your Home is here. Your other projects are on their way."
 

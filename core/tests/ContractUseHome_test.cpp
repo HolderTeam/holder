@@ -351,6 +351,8 @@ TEST_CASE(
   CHECK(early.project_created);
   phone.use([&] {
     contract::delete_project(phone.context, early.project_id);
+    // Bringing it back would only make a second, empty Home.
+    CHECK(contract::list_missing_projects(phone.context).empty());
   });
   const auto home = world.synced_home();
   CHECK(

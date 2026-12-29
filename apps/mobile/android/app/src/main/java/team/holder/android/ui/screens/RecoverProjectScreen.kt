@@ -292,7 +292,8 @@ fun RecoverProjectScreen(
             // A plain project's file holds no key, so it has no password.
             val plainFile = OpenedFile.isPlainProjectFile(token)
             val fromFile = !showKey && token.isNotBlank()
-            Text(
+            // The text above says it all for the person's own Home.
+            if (!asHome) Text(
                 when {
                     fromFile && plainFile -> "Import the project in this file onto this device."
                     fromFile -> "Enter the password you were given with this file to import the project onto this device."
