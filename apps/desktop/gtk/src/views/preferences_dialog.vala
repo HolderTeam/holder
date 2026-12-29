@@ -36,7 +36,7 @@ public class PreferencesDialog : SettingsDialog {
         add_category(build_appearance_page(), "Theme and font");
         add_category(build_editor_page(), "Display and whitespace");
         if (languages != null) add_category((!) languages, "Translation and scans");
-        add_category(build_sync_page(sync_groups), "Keeping cards safe");
+        add_category(build_sync_page(sync_groups), "Safe copies and devices");
         add_category(build_privacy_page(), "Unsaved copies");
     }
 
