@@ -24,6 +24,8 @@ from holder import open_workspace
 CYCLES = 200
 # Start no more cycles after this, so that a slow runner does not hold up CI.
 TIME_LIMIT_SECONDS = 45
+# A pass with fewer cycles than this says little about an intermittent failure.
+FEW_CYCLES = 50
 
 
 @pytest.fixture
@@ -191,8 +193,12 @@ def test_repeated_reopen_keeps_database_intact(embedded, tmp_path, capfd, reques
         }
         run_cycle(tmp_path / str(completed), embedded, evidence_root, capfd, details)
         completed += 1
+    summary = f"Completed {completed} reopen cycles in {time.monotonic() - started:.1f} s"
     with capfd.disabled():
-        print(f"\nCompleted {completed} reopen cycles in {time.monotonic() - started:.1f} s")
+        print(f"\n{summary}")
+        if completed < FEW_CYCLES:
+            prefix = "::warning::" if os.environ.get("GITHUB_ACTIONS") == "true" else "Warning: "
+            print(f"{prefix}{summary}. This pass is weak evidence about issue 137.")
 
 
 def test_failure_saves_evidence_before_closing(embedded, tmp_path, capfd):

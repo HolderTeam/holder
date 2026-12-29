@@ -151,6 +151,8 @@ void Db::close() {
     const auto identity = reinterpret_cast<std::uintptr_t>(db_);
     int outstanding = 0;
     if (trace) {
+      // This includes statements cached by full-text search, which sqlite3_close releases itself.
+      // Core left one of its own open only if close returns SQLITE_BUSY (5).
       for (auto* stmt = sqlite3_next_stmt(db_, nullptr); stmt;
            stmt = sqlite3_next_stmt(db_, stmt)) {
         ++outstanding;
