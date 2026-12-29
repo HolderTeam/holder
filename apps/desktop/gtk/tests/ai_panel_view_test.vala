@@ -1696,10 +1696,29 @@ private void test_connections_show_reasons_and_require_a_destination() {
     checks[2].active = true;
     assert(link.target.card_id == "north" && !checks[3].active);
     assert(proposal.selected_count() == 1);
+    checks[0].active = true;
     bool clicked = false;
     review.decision_requested.connect((p, undo) => { clicked = p == proposal && !undo; });
     apply.clicked();
     assert(clicked);
+
+    try {
+        proposal.decision_body(false);
+        var results = new Json.Array();
+        foreach (var status in new string[] {"uncertain", "not_attempted"}) {
+            var row = new Json.Object();
+            row.set_string_member("card_id", "c");
+            row.set_string_member("status", status);
+            results.add_object_element((owned) row);
+        }
+        proposal.receive(results, false);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var result = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(result, "Could not confirm") != null);
+    assert(find_label_with_prefix(result, "Not attempted") != null);
+    assert(find_label_with_prefix(result, "Skipped · card unavailable") == null);
 }
 
 private void test_edit_comparison_follows_the_reviewed_body() {

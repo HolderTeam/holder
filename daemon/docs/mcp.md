@@ -156,8 +156,10 @@ decision to the local daemon. **Discard** saves nothing.
 Holder checks saved revisions again. If the source changed, inspect the
 updated source before confirming again. Missing or changed destinations,
 duplicates and existing additions are skipped. Each row shows the result.
-A retry uses the original selection. **Undo additions** removes only what
-this batch added, while the source is still at the recorded revision.
+A retry uses the original selection. If Holder cannot confirm a save, check
+the card. Holder leaves the remaining additions unattempted even on retry.
+**Undo additions** removes only what this batch added, while the source is
+still at the recorded revision.
 Later changes are kept. As with edits, undo is available until you dismiss
 the review or close the window. Local MCP grants are independent.
 

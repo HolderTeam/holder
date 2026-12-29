@@ -480,16 +480,21 @@ AiCardDecisionResponse decide_ai_connections(
 
   AiCardDecisionResponse response{true, {}};
   std::set<std::pair<std::string, std::string>> seen;
+  bool interrupted = false;
   for (std::size_t i = 0; i < request.additions.size(); ++i) {
     const auto& item = request.additions[i];
     auto& slot = receipt.at("items").at(i);
     const auto value = item.kind == "tag" ? holder::core::normalize_tag(item.value) : item.value;
     const bool duplicate = !seen.emplace(item.kind, value).second;
     const auto previous = slot.get<std::string>();
+    // A retry can find the pre-write checkpoint left by an interrupted save.
+    if (previous == "uncertain") interrupted = true;
     const bool pending = previous.empty() || previous == "locked";
     if (undo ? previous == "added" : pending && !receipt.contains("undo_at")) {
       std::string status;
-      if (!source)
+      if (interrupted)
+        status = "not_attempted";
+      else if (!source)
         status = "missing";
       else if (duplicate)
         status = "duplicate";
@@ -526,7 +531,7 @@ AiCardDecisionResponse decide_ai_connections(
           continue;
         } catch (const contract::Error&) {
           status = "uncertain";
-          source.reset();
+          interrupted = true;
         }
       }
       slot = status;

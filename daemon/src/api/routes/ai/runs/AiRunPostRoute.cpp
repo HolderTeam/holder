@@ -262,6 +262,7 @@ void prepare_card_proposal(
     input.card_metadata = connections_metadata(id, revision);
     input.draft_prompt =
         "Suggest up to eight useful additions for the saved card. Give a short specific reason for each. "
+        "Keep any | characters in titles. Do not use | in reasons. "
         "Return only lines in these formats, with no headings or bullets:\n"
         "TAG | tag-name | reason\nLINK | exact card title | reason\n"
         "Use only letters, numbers, slash, hyphen and underscore for tags. Start with a letter. "

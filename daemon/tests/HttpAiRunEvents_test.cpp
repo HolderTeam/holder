@@ -1528,8 +1528,20 @@ TEST_CASE(
     CHECK(links().empty());
     CHECK(card().revision == revision);
   }
+  SECTION("A retry after an interrupted save leaves later additions unattempted") {
+    decision["additions"] = Json::array({link("rose-two"), tag("summer")});
+    // Interrupt the save after its checkpoint, before Core can confirm the write.
+    db.exec("CREATE TRIGGER interrupt_link BEFORE INSERT ON card_links "
+            "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+    post(decision, 500);
+    db.exec("DROP TRIGGER interrupt_link");
+    CHECK(post(decision) == Json{"uncertain", "not_attempted"});
+    CHECK(post(decision) == Json{"uncertain", "not_attempted"});
+    CHECK(links().empty());
+    CHECK(card().revision == revision);
+  }
   SECTION("A later source change stops undo and is never overwritten") {
-    decision["additions"] = {tag("summer")};
+    decision["additions"] = Json::array({tag("summer")});
     CHECK(post(decision) == Json{"added"});
     REQUIRE(cards.save_text("home", "source", {.content = "Later edit", .updated_at = 13}));
     decision["action"] = "undo";

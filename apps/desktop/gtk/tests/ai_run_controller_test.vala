@@ -1323,16 +1323,16 @@ private void test_connections_are_local_until_selected_and_approved() {
     ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
     ctx.card = new HolderLinux.CardDetail("source", "p1", "Planting", "Original", 1);
     ctx.card.revision = "first";
-    foreach (var id in new string[] { "one", "two", "away", "new" }) {
+    foreach (var id in new string[] { "one", "two", "away", "prefix", "new" }) {
         string project = id == "away" ? "p2" : "p1";
-        string name = id == "new" ? "Calendar" : "Roses";
+        string name = id == "new" ? "Before | After" : id == "prefix" ? "Before" : "Roses";
         api.candidates.add(new HolderLinux.CardSummary(id, project, name, "", 0, null, 1, 1));
         var detail = new HolderLinux.CardDetail(id, project, name, "Private text " + id, 1);
         detail.revision = id + "-rev";
         api.targets[id] = detail;
     }
     api.emitted_delta = "TAG | #garden | For gardeners\nLINK | Roses | Two titles\n"
-        + "LINK | Gone | Deleted\nLINK | Calendar | Plan ahead\nDELETE | one | Untrusted\n"
+        + "LINK | Gone | Deleted\nLINK | Before | After | Plan ahead\nDELETE | one | Untrusted\n"
         + "TAG | water - irrigation | Hydration";
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
     ctx.unsaved = true;
@@ -1349,6 +1349,7 @@ private void test_connections_are_local_until_selected_and_approved() {
     var roses = batch.items[1];
     assert(roses.target == null && roses.choices.size == 2);
     assert(batch.items[2].status == "missing" && batch.items[3].target.card_id == "new");
+    assert(batch.items[3].name == "Before | After" && batch.items[3].reason == "Plan ahead");
     roses.target = roses.choices[1];
     roses.included = true;
     batch.items[3].included = false;

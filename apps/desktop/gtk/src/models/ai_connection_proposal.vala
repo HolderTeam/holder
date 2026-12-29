@@ -41,6 +41,7 @@ internal class AiConnectionSuggestion : Object {
             case "target_changed": return "Skipped · destination changed";
             case "locked": return "Project busy · retry";
             case "uncertain": return "Could not confirm · check the card";
+            case "not_attempted": return "Not attempted · earlier save could not be confirmed";
             case "stale": return "Source changed";
             default: return "";
         }
@@ -56,13 +57,16 @@ internal class AiConnectionBatch : Object {
 
     public bool read_reply(string text) {
         foreach (var line in text.split("\n")) {
-            var fields = line.split("|", 3);
-            if (fields.length != 3) continue;
-            var kind = fields[0].strip().up();
+            var first = line.index_of_char('|');
+            if (first < 0) continue;
+            var kind = line.substring(0, first).strip().up();
             if (kind.has_prefix("- ") || kind.has_prefix("* ")) kind = kind.substring(2).strip();
             if (kind != "TAG" && kind != "LINK") continue;
-            var name = fields[1].strip();
-            var reason = fields[2].strip();
+            // A title can contain pipes. Only the final pipe separates its reason.
+            var last = kind == "LINK" ? line.last_index_of_char('|') : line.index_of_char('|', first + 1);
+            if (last <= first) continue;
+            var name = line.substring(first + 1, last - first - 1).strip();
+            var reason = line.substring(last + 1).strip();
             if (kind == "TAG" && name.has_prefix("#")) name = name.substring(1);
             if (name == "" || name.length > 256 || reason == "" || reason.length > 512 || items.size >= 8) {
                 incomplete = true;
