@@ -1,7 +1,12 @@
 #include "core_test_helpers.h"
 
+#if __has_include(<catch2/generators/catch_generators.hpp>)
+#include <catch2/generators/catch_generators.hpp>
+#endif
+
 #include "capi/Context.h"
 #include "card/CardMutation.h"
+#include "card/CardRepo.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
@@ -211,7 +216,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "A v21 database gains name word lookup without changing the project",
+    "Upgrading v21, v22 or v23 adds spelling variant lookup without changing the project",
     "[identities][rebuild]"
 ) {
   People f("encrypted_git");
@@ -221,15 +226,55 @@ TEST_CASE(
   f.records.save(f.id, {f.alice}, {f.name, former});
   f.records.withdraw(f.id, former.claim_id);
   const auto head = f.head();
-  f.db.exec("DROP TABLE claim_name_words; UPDATE schema_version SET version=21;");
+  const int version = GENERATE(21, 22, 23);
+  CAPTURE(version);
+  f.db.exec(
+      "DROP TABLE claim_name_words; UPDATE schema_version SET version=" + std::to_string(version) +
+      ";"
+  );
+  if (version < 23) {
+    f.db.exec("ALTER TABLE cards DROP COLUMN card_type;"
+              "ALTER TABLE card_text_revisions DROP COLUMN body_start;");
+  }
+  if (version >= 22) {
+    f.db.exec("CREATE TABLE claim_name_words(project_id TEXT NOT NULL, claim_id TEXT NOT NULL, "
+              "start_byte INTEGER NOT NULL, word_key TEXT NOT NULL, "
+              "PRIMARY KEY(project_id,claim_id,start_byte), "
+              "FOREIGN KEY(project_id,claim_id) REFERENCES claims(project_id,claim_id) "
+              "ON DELETE CASCADE) WITHOUT ROWID;"
+              "CREATE INDEX idx_claim_name_words_prefix ON claim_name_words(project_id,word_key);"
+              "INSERT INTO claim_name_words SELECT project_id,claim_id,8,'strauss' FROM claims "
+              "WHERE name_key IS NOT NULL;");
+  }
 
   SECTION("An in-place upgrade needs only the folded names already in the database") {
+    index::FtsIndexer index(f.db);
+    if (version == 23) {
+      f.db.exec(
+          "INSERT INTO cards(card_id,project_id,title,rel_path,created_at,updated_at,card_type) "
+          "SELECT 'reply',project_id,'Reply','reply.md',1,1,'ai' FROM projects;"
+      );
+      index.upsert_card(
+          "reply",
+          f.id,
+          "Reply",
+          "The catalogue",
+          {},
+          contract::CardPrompt{"Which book?", {}, {}, {}, {}}
+      );
+    }
     test::EnvGuard locked{"HOLDER_TEST_KEYSTORE_DIR", (f.dir / "empty").string()};
     REQUIRE(platform::Migrations::migrate_to_latest(f.db));
     CHECK_FALSE(platform::Migrations::migrate_to_latest(f.db));
-    CHECK_THROWS_AS(f.records.search(f.id, "str", {}, 10), privacy::PrivacyError);
+    if (version == 23) {
+      const auto reply = card::CardRepo(f.db).get("reply");
+      REQUIRE(reply);
+      CHECK(reply->card_type == "ai");
+      CHECK(index.get_body("reply") == "The catalogue");
+    }
+    CHECK_THROWS_AS(f.records.search(f.id, "Amelie", {}, 10), privacy::PrivacyError);
   }
-  SECTION("Offline rebuild can preview an unindexed v21 checkout before replacing it") {
+  SECTION("Offline rebuild can preview an unindexed checkout before replacing it") {
     f.db.exec("DELETE FROM claims; DELETE FROM identities;");
     f.db.close();
     platform::DatabaseRebuildRequest request;
@@ -240,9 +285,17 @@ TEST_CASE(
     REQUIRE_NOTHROW(platform::rebuild_database_projection(request));
     f.db.open(request.database_path);
   }
+  CHECK(
+      platform::Migrations::read_schema_version(f.db) == platform::Migrations::latest_schema_version
+  );
   const auto hits = f.records.search(f.id, "STRAUSS", {}, 10);
   REQUIRE(hits.size() == 1);
   CHECK(hits.front().matched_name == f.name);
+  const auto variants = f.records.search(f.id, "Amelie Str", {}, 10);
+  REQUIRE(variants.size() == 1);
+  CHECK(variants.front().matched_name == f.name);
+  CHECK(variants.front().preferred_name == "Amélie Strauss");
+  CHECK(f.records.find_by_name(f.id, "Amelie Strauss").empty());
   CHECK(f.records.search(f.id, "Jones", {}, 10).empty());
   CHECK(f.head() == head);
 }
@@ -729,6 +782,7 @@ TEST_CASE("The C API keeps names and citations through project rebuilds", "[iden
   REQUIRE(hit.matched_name);
   CHECK(std::string(hit.matched_name->claim_id) == name_id);
   CHECK(hit.matched_name->preferred);
+  CHECK_FALSE(hit.matched_name->spelling_variant);
   CHECK(hit.cards.count == 0);
   REQUIRE(holder_withdraw_claim(&context, project, name_id, arena, &claim, nullptr) == HOLDER_OK);
   head = f.head();

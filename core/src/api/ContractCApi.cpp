@@ -3391,6 +3391,7 @@ holder_identity_name_match to_c(holder_arena* arena, const contract::IdentityNam
   out.claim_id = copy(arena, value.claim_id);
   out.name = copy(arena, value.name);
   out.preferred = value.preferred;
+  out.spelling_variant = value.spelling_variant;
   return out;
 }
 

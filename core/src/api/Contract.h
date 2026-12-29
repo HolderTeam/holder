@@ -2308,6 +2308,8 @@ struct IdentityNameMatch {
   std::string claim_id; ///< Open this claim to see the evidence for the name.
   std::string name; ///< The spelling as recorded.
   bool preferred{}; ///< Whether this is the selected name claim.
+  bool spelling_variant{}; ///< True if matching required ignoring Latin accents or treating
+                           ///< straight and curly apostrophes alike.
 };
 
 /// One matching live card explicitly linked to this person.
@@ -4003,10 +4005,11 @@ Page<Identity> list_identities(
 );
 
 /// Find people by name, alias or the subject of a linked card.
-/// Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-/// as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-/// starting at later words. People found only through cards follow by best card relevance.
-/// Ties use identity ID. A mention does not establish expertise.
+/// Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+/// the start of a name, then prefixes starting at later words. Repeat that order for spelling
+/// variants ignoring Latin accents and matching straight and curly apostrophes. Search live
+/// card titles, bodies and tags as a phrase. People found only through cards follow by best
+/// card relevance. Ties use identity ID. A mention does not establish expertise.
 /// @param project_id The project to search.
 /// @param q The start of any word in a name or alias, or a literal phrase in a linked card.
 /// @param cursor Continue the same project and query.

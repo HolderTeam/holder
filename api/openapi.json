@@ -17928,7 +17928,7 @@
     "/search/identities": {
       "get": {
         "summary": "Find people by name, alias or the subject of a linked card.",
-        "description": "Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags\nas a phrase. Whole names come first, then prefixes at the start of a name, then prefixes\nstarting at later words. People found only through cards follow by best card relevance.\nTies use identity ID. A mention does not establish expertise.",
+        "description": "Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at\nthe start of a name, then prefixes starting at later words. Repeat that order for spelling\nvariants ignoring Latin accents and matching straight and curly apostrophes. Search live\ncard titles, bodies and tags as a phrase. People found only through cards follow by best\ncard relevance. Ties use identity ID. A mention does not establish expertise.",
         "parameters": [
           {
             "name": "project_id",
@@ -28751,6 +28751,11 @@
             "type": "boolean",
             "title": "Preferred",
             "description": "Whether this is the selected name claim."
+          },
+          "spelling_variant": {
+            "type": "boolean",
+            "title": "Spelling Variant",
+            "description": "True if matching required ignoring Latin accents or treating straight and curly apostrophes alike."
           }
         },
         "additionalProperties": false,
@@ -28758,7 +28763,8 @@
         "required": [
           "claim_id",
           "name",
-          "preferred"
+          "preferred",
+          "spelling_variant"
         ],
         "title": "IdentityNameMatch",
         "description": "The best matching live name or alias, with its original spelling."

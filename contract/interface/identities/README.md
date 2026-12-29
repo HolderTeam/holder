@@ -32,6 +32,10 @@ document survive a change of display name.
 Use `list_identities` for an exact name or to browse. Use `search_identities`
 when you remember the start of any word in a name or alias, or a phrase from
 a card. For example, `Smi` finds both Alice Smith and Smith Alice.
+Searching for `Sean O'Neill` also finds Seán O’Neill. Matches that need
+accent or apostrophe substitution come after those that preserve the typed
+spelling. They have `matched_name.spelling_variant` set to true. This search
+preference leaves name claims and exact name listings unchanged.
 Each result gives the person's ID, the matching spelling if any and evidence
 from live cards linked to that ID. The recorded roles explain the association.
 Use `list_identity_backlinks` to continue to other cards about that person.

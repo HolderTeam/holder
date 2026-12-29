@@ -49,10 +49,11 @@ def register(contract: Contract) -> None:
     ) -> Page[IdentitySearchHit]:
         """Find people by name, alias or the subject of a linked card.
 
-        Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-        as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
-        starting at later words. People found only through cards follow by best card relevance.
-        Ties use identity ID. A mention does not establish expertise.
+        Ignore case and surrounding whitespace for names. Whole names come first, then prefixes at
+        the start of a name, then prefixes starting at later words. Repeat that order for spelling
+        variants ignoring Latin accents and matching straight and curly apostrophes. Search live
+        card titles, bodies and tags as a phrase. People found only through cards follow by best
+        card relevance. Ties use identity ID. A mention does not establish expertise.
         """
 
     @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),

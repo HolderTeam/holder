@@ -588,34 +588,32 @@ UPDATE schema_version SET version = 21 WHERE version = 20;
   tx.commit();
 }
 
-void migrate_v21_to_v22(Db& db) {
+// v21 has folded names, v22 added a derived word index and v23 added card types.
+// Build the v24 index once from the folded names, even for locked projects.
+void migrate_to_v24(Db& db) {
   Tx tx(db);
+  // Keep existing v23 card data. Opening the database fills in missing card types.
+  if (!table_has_column(db, "cards", "card_type"))
+    db.exec("ALTER TABLE cards ADD COLUMN card_type TEXT NULL;");
+  if (!table_has_column(db, "card_text_revisions", "body_start"))
+    db.exec("ALTER TABLE card_text_revisions ADD COLUMN body_start INTEGER NOT NULL DEFAULT 0;");
+
   db.exec(R"SQL(
-CREATE TABLE IF NOT EXISTS claim_name_words (
+DROP TABLE IF EXISTS claim_name_words;
+CREATE TABLE claim_name_words (
   project_id TEXT NOT NULL,
   claim_id   TEXT NOT NULL,
   start_byte INTEGER NOT NULL,
+  search_byte INTEGER NOT NULL,
   word_key   TEXT NOT NULL,
   PRIMARY KEY(project_id, claim_id, start_byte),
   FOREIGN KEY(project_id, claim_id) REFERENCES claims(project_id, claim_id) ON DELETE CASCADE
 ) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS idx_claim_name_words_prefix
+CREATE INDEX idx_claim_name_words_prefix
   ON claim_name_words(project_id, word_key);
 )SQL");
   identity::backfill_name_words(db);
-  db.exec("UPDATE schema_version SET version = 22 WHERE version = 21;");
-  tx.commit();
-}
-
-// Opening the database then reads each card's type from its file.
-void migrate_v22_to_v23(Db& db) {
-  Tx tx(db);
-  if (!table_has_column(db, "cards", "card_type"))
-    db.exec("ALTER TABLE cards ADD COLUMN card_type TEXT NULL;");
-  // Nothing has a prompt in the search index yet.
-  if (!table_has_column(db, "card_text_revisions", "body_start"))
-    db.exec("ALTER TABLE card_text_revisions ADD COLUMN body_start INTEGER NOT NULL DEFAULT 0;");
-  db.exec("UPDATE schema_version SET version = 23 WHERE version = 22;");
+  db.exec("UPDATE schema_version SET version = 24 WHERE version IN (21,22,23);");
   tx.commit();
 }
 
@@ -776,13 +774,10 @@ bool Migrations::migrate_to_latest(Db& db) {
       migrated = true;
       break;
     case 21:
-      migrate_v21_to_v22(db);
-      version = 22;
-      migrated = true;
-      break;
     case 22:
-      migrate_v22_to_v23(db);
-      version = 23;
+    case 23:
+      migrate_to_v24(db);
+      version = 24;
       migrated = true;
       break;
     default:
