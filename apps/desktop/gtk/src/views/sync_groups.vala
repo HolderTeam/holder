@@ -1,0 +1,117 @@
+namespace HolderLinux {
+
+// Preferences, under Sync: whether someone could lose this computer without losing their cards.
+public class KeepSafeGroup : Adw.PreferencesGroup {
+    private SyncOverview overview;
+    private Adw.ActionRow copies_row = new Adw.ActionRow();
+    private Adw.ActionRow file_row = new Adw.ActionRow();
+    internal Gtk.Button set_up_btn { get; private set; }
+    internal Gtk.Button save_file_btn { get; private set; }
+
+    public signal void set_up_requested();
+    public signal void recovery_file_requested();
+
+    public KeepSafeGroup(SyncOverview overview) {
+        Object(title: "Keep Your Cards Safe");
+        this.overview = overview;
+        set_up_btn = new Gtk.Button.with_label("Set Up…") { valign = Gtk.Align.CENTER };
+        set_up_btn.clicked.connect(() => { set_up_requested(); });
+        copies_row.add_suffix(set_up_btn);
+        save_file_btn = new Gtk.Button.with_label("Save…") { valign = Gtk.Align.CENTER };
+        save_file_btn.clicked.connect(() => { recovery_file_requested(); });
+        file_row.add_suffix(save_file_btn);
+        add(copies_row);
+        add(file_row);
+        overview.changed.connect(render);
+        render();
+    }
+
+    private void render() {
+        var home_only_here = overview.gap() == SafetyGap.ONLY_HERE;
+        var some_only_here = overview.any_only_here();
+        if (home_only_here) {
+            copies_row.title = "Only on this device";
+            copies_row.subtitle = "If you lose this computer, you lose your cards. Holder can keep private copies on GitHub, " +
+                                  "GitLab or another Git server.";
+        } else {
+            copies_row.title = some_only_here ? "Some projects are only on this device" : "Every project has a copy online";
+            copies_row.subtitle = some_only_here
+                ? "If you lose this computer, you lose the ones that say so below."
+                : "Losing this computer doesn't lose what has synced.";
+        }
+        set_up_btn.label = home_only_here ? "Set Up…" : "Add Projects…";
+        set_up_btn.visible = home_only_here || some_only_here;
+        emphasise(set_up_btn, home_only_here);
+
+        if (overview.has_recovery_file) {
+            file_row.title = "Recovery file saved";
+            file_row.subtitle = "It brings back all your synced projects on a new computer. Save a new one if you lose it.";
+        } else {
+            file_row.title = "No recovery file saved yet";
+            file_row.subtitle = "One file that brings back all your synced projects on a new computer. Keep it somewhere else.";
+        }
+        save_file_btn.label = overview.has_recovery_file ? "Save Again…" : "Save…";
+        emphasise(save_file_btn, overview.gap() == SafetyGap.NO_RECOVERY_FILE);
+    }
+
+    private static void emphasise(Gtk.Button button, bool wanted) {
+        if (wanted) button.add_css_class("suggested-action");
+        else button.remove_css_class("suggested-action");
+    }
+}
+
+// Preferences, under Sync: every project here, and how its syncing is going.
+public class ProjectSyncGroup : Adw.PreferencesGroup {
+    private class ProjectRow : Adw.ActionRow {
+        public Project project { get; private set; }
+        public Gtk.Button sync_btn { get; private set; }
+        private SyncOverview overview;
+
+        public ProjectRow(Project project, SyncOverview overview) {
+            this.project = project;
+            this.overview = overview;
+            use_markup = false;
+            sync_btn = new Gtk.Button.with_label("Sync Now") { valign = Gtk.Align.CENTER };
+            sync_btn.clicked.connect(() => { this.overview.sync_now.begin(this.project); });
+            add_suffix(sync_btn);
+            render();
+        }
+
+        public void render() {
+            title = project.label;
+            subtitle = overview.describe(project, new DateTime.now_utc().to_unix());
+            sync_btn.visible = SyncOverview.is_behind(project);
+            sync_btn.sensitive = !overview.is_syncing(project);
+        }
+    }
+
+    private SyncOverview overview;
+    private Gee.ArrayList<ProjectRow> rows = new Gee.ArrayList<ProjectRow>();
+
+    public ProjectSyncGroup(SyncOverview overview) {
+        Object(title: "Projects");
+        this.overview = overview;
+        overview.changed.connect(render);
+        render();
+        overview.refresh.begin();
+    }
+
+    private void render() {
+        var projects = overview.projects();
+        var same = projects.size == rows.size;
+        for (var i = 0; same && i < rows.size; i++) same = rows[i].project == projects[i];
+        if (!same) {
+            foreach (var row in rows) remove(row);
+            rows.clear();
+            foreach (var project in projects) {
+                var row = new ProjectRow(project, overview);
+                rows.add(row);
+                add(row);
+            }
+        }
+        foreach (var row in rows) row.render();
+        visible = !rows.is_empty;
+    }
+}
+
+}

@@ -169,6 +169,21 @@
         User-defined card link kinds shown alongside default presets.
       </description>
     </key>
+    <key name="recovery-file-saved-for" type="s">
+      <default>''</default>
+      <summary>The Home whose recovery file was saved</summary>
+      <description>
+        The project ID of the Home whose recovery file was last saved on this device, or whose file
+        brought it here. Empty when there is none.
+      </description>
+    </key>
+    <key name="safety-line-dismissed" type="s">
+      <default>''</default>
+      <summary>What the line about keeping cards safe last said when it was dismissed</summary>
+      <description>
+        The line stays away until it has something else to say: only-here, or no-recovery-file.
+      </description>
+    </key>
     <key name="git-github-username" type="s">
       <default>''</default>
       <summary>Last used GitHub username in guided setup</summary>
