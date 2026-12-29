@@ -2691,12 +2691,108 @@ private void test_create_project_starter_card_failure_still_selects_project() {
         }
     });
 
-    controller.create_project_named.begin("New");
-    assert(wait_for_condition(() => got_starter_card_error && saw_project_created));
+    bool done = false;
+    controller.create_project_named.begin("New", "encrypted_git", (obj, res) => {
+        done = true;
+    });
+    assert(wait_for_condition(() => got_starter_card_error && saw_project_created && done));
     assert(api.create_project_calls == 1);
     assert(api.create_card_calls == 0);
     assert(controller.selected_project_id() == "p-created");
     assert(controller.selected_card_id() == null);
+}
+
+// Picks the second card once the cards are there but the reload hasn't finished.
+private void pick_during_reload(MainControllerFakeApi api, MainControllerTestHarness harness, bool everything) {
+    var controller = harness.controller;
+    api.hold_list_threads = true;
+    api.release_list_threads = null;
+    bool done = false;
+    if (everything) controller.reload_everything.begin((obj, res) => { done = true; });
+    else controller.reload_cards_for_selected_project.begin((obj, res) => { done = true; });
+    assert(wait_for_condition(() => api.release_list_threads != null));
+    assert(!done);
+    harness.card_selection.set_selected_index(1);
+    load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
+    assert(wait_for_condition(() => controller.get_current_card() != null));
+    api.hold_list_threads = false;
+    var release = (owned) api.release_list_threads;
+    release();
+    assert(wait_for_condition(() => done));
+}
+
+private void test_a_card_picked_during_a_reload_stays_picked() {
+    var api = new MainControllerFakeApi();
+    api.include_card2 = true;
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+
+    pick_during_reload(api, harness, true);
+    var picked = controller.selected_card_id();
+    assert(picked != null && controller.get_current_card().card_id == picked);
+
+    // With another card open before, which a reload otherwise goes back to.
+    harness.card_selection.set_selected_index(0);
+    assert(controller.selected_card_id() != picked);
+    pick_during_reload(api, harness, true);
+    assert(controller.selected_card_id() == picked);
+
+    harness.card_selection.set_selected_index(uint.MAX);
+    pick_during_reload(api, harness, false);
+    assert(controller.selected_card_id() == picked);
+    assert(controller.get_current_card().card_id == picked);
+
+    // Nothing was picked: the project's overview shows, as before.
+    bool done = false;
+    controller.reload_cards_for_selected_project.begin((obj, res) => { done = true; });
+    assert(wait_for_condition(() => done));
+    assert(controller.selected_card_id() == null);
+}
+
+private void test_a_card_picked_while_cards_are_fetched_stays_picked() {
+    var api = new MainControllerFakeApi();
+    api.include_card2 = true;
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+    reload_everything_and_wait(controller);
+    harness.card_selection.set_selected_index(0);
+    var opened = controller.selected_card_id();
+    harness.card_selection.set_selected_index(1);
+    var picked = controller.selected_card_id();
+    assert(picked != null && picked != opened);
+
+    harness.card_selection.set_selected_index(0);
+    api.list_cards_before_complete_hook = (project_id) => harness.card_selection.set_selected_index(1);
+    reload_everything_and_wait(controller);
+    assert(controller.selected_card_id() == picked);
+}
+
+private void test_an_outdated_reload_leaves_the_next_projects_card_alone() {
+    var api = new MainControllerFakeApi();
+    api.include_home_project = true;
+    api.include_card2 = true;
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+    reload_everything_and_wait(controller);
+
+    api.hold_list_threads = true;
+    bool first_done = false;
+    controller.reload_cards_for_selected_project.begin((obj, res) => { first_done = true; });
+    assert(wait_for_condition(() => api.release_list_threads != null));
+    var release_first = (owned) api.release_list_threads;
+    api.hold_list_threads = false;
+
+    // Another project is opened, and one of its cards picked, before the first is done.
+    harness.project_selection.set_selected_index(1);
+    bool second_done = false;
+    controller.reload_cards_for_selected_project.begin((obj, res) => { second_done = true; });
+    assert(wait_for_condition(() => second_done));
+    harness.card_selection.set_selected_index(1);
+    var picked = controller.selected_card_id();
+    assert(picked != null);
+    release_first();
+    assert(wait_for_condition(() => first_done));
+    assert(controller.selected_card_id() == picked);
 }
 
 private void test_on_project_selected_triggers_reload() {
@@ -3778,6 +3874,18 @@ int main(string[] args) {
     Test.add_func(
         "/main_controller/create_project_starter_card_failure_still_selects_project",
         test_create_project_starter_card_failure_still_selects_project
+    );
+    Test.add_func(
+        "/main_controller/a_card_picked_during_a_reload_stays_picked",
+        test_a_card_picked_during_a_reload_stays_picked
+    );
+    Test.add_func(
+        "/main_controller/a_card_picked_while_cards_are_fetched_stays_picked",
+        test_a_card_picked_while_cards_are_fetched_stays_picked
+    );
+    Test.add_func(
+        "/main_controller/an_outdated_reload_leaves_the_next_projects_card_alone",
+        test_an_outdated_reload_leaves_the_next_projects_card_alone
     );
     Test.add_func(
         "/main_controller/on_project_selected_triggers_reload",

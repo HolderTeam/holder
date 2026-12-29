@@ -293,6 +293,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool search_returns_card2 = false;
     public bool list_projects_empty = false;
     public bool include_home_project = false;
+    public bool hold_list_threads = false;
+    public SourceFunc? release_list_threads = null;
     public bool list_projects_empty_first = false;
     public bool fail_list_projects = false;
     public bool fail_list_projects_once = false;
@@ -953,6 +955,10 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             throw new IOError.FAILED("list threads failed");
         }
         list_threads_calls++;
+        if (hold_list_threads) {
+            release_list_threads = list_ai_threads.callback;
+            yield;
+        }
         var threads = new Gee.ArrayList<HolderLinux.AiThreadSummary>();
         if (list_threads_empty) {
             return threads;

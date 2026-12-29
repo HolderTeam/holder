@@ -20,6 +20,7 @@ internal class MainProjectFlowController : Object {
             return;
         }
 
+        var selected_at_start = owner.selected_card_id();
         owner.status_changed("Refreshing projects...");
         try {
             var projects = yield owner.api.list_projects();
@@ -42,11 +43,14 @@ internal class MainProjectFlowController : Object {
                     owner.project_selection_requested(first_project.project_id);
                 }
             }
-            var loaded = yield reload_selected_project_cards_data();
+            string? picked;
+            var loaded = yield load_cards(selected_at_start, true, out picked);
             if (!loaded) {
                 return;
             }
-            if (preferred_card_id != null) {
+            if (picked != null) {
+                keep_picked_card((!) picked);
+            } else if (preferred_card_id != null) {
                 if (owner.has_card_summary(preferred_card_id)) {
                     owner.card_selection_requested(preferred_card_id);
                 } else if (owner.card_store.get_n_items() > 0) {
@@ -69,14 +73,32 @@ internal class MainProjectFlowController : Object {
     }
 
     public async void reload_cards_for_selected_project() {
-        var loaded = yield reload_selected_project_cards_data();
+        string? picked;
+        var loaded = yield load_cards(owner.selected_card_id(), true, out picked);
         if (!loaded) {
             return;
         }
-        owner.card_selection_requested(null);
+        if (picked != null) {
+            keep_picked_card((!) picked);
+        } else {
+            owner.card_selection_requested(null);
+        }
     }
 
     public async bool reload_selected_project_cards_data(bool allow_retry = true) {
+        string? picked;
+        return yield load_cards(owner.selected_card_id(), allow_retry, out picked);
+    }
+
+    private void keep_picked_card(string card_id) {
+        // Already open or opening, unless the new list of cards took the selection away.
+        if (owner.selected_card_id() != card_id) owner.card_selection_requested(card_id);
+    }
+
+    // [picked] is the card somebody chose while this was loading, if it is one of the project's.
+    // False when it failed, or another project was opened meanwhile.
+    private async bool load_cards(string? selected_at_start, bool allow_retry, out string? picked) {
+        picked = null;
         if (owner.api == null) {
             return false;
         }
@@ -113,8 +135,18 @@ internal class MainProjectFlowController : Object {
                 owner.scheduler.cancel(owner.project_cards_loading_status_id);
                 owner.project_cards_loading_status_id = 0;
             }
+            var chosen = owner.selected_card_id();
+            if (chosen == selected_at_start) chosen = null;
             owner.replace_cards(cards);
+            var selected_with_cards = owner.selected_card_id();
             yield owner.reload_ai_threads_for_project(selected.project_id);
+            latest_selected = owner.project_selection.get_selected_item() as Project;
+            if (latest_selected == null || latest_selected.project_id != requested_project_id) {
+                return false;
+            }
+            var selected_now = owner.selected_card_id();
+            if (selected_now != null && selected_now != selected_with_cards) chosen = selected_now;
+            if (chosen != null && owner.has_card_summary((!) chosen)) picked = chosen;
             return true;
         } catch (Error e) {
             if (owner.project_cards_loading_status_id != 0) {
@@ -126,7 +158,7 @@ internal class MainProjectFlowController : Object {
                 return false;
             }
             if (allow_retry && (yield owner.backend_session_controller.try_reconnect_after_transport_error(e))) {
-                return yield reload_selected_project_cards_data(false);
+                return yield load_cards(selected_at_start, false, out picked);
             }
             owner.error_reported("Failed to load cards", e.message);
             return false;
