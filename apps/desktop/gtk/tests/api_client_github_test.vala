@@ -82,6 +82,38 @@ private void test_missing_projects() {
     f.sent("DELETE", "/projects/p%201");
 }
 
+private void test_project_settings() {
+    var f = new GitHubClientFixture();
+    bool done = false;
+    f.answer("{\"card_titles_in_git_history\":true}");
+    f.client.get_card_titles_in_git_history.begin("p 1", (o, r) => {
+        try { assert(f.client.get_card_titles_in_git_history.end(r)); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("GET", "/projects/p%201/settings");
+
+    done = false;
+    f.answer("{\"card_titles_in_git_history\":false}");
+    f.client.set_card_titles_in_git_history.begin("p 1", false, (o, r) => {
+        try { assert(!f.client.set_card_titles_in_git_history.end(r)); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("PATCH", "/projects/p%201/settings");
+
+    done = false;
+    f.answer("null");
+    f.client.get_card_titles_in_git_history.begin("p 1", (o, r) => {
+        try {
+            f.client.get_card_titles_in_git_history.end(r);
+            assert_not_reached();
+        } catch (Error e) { assert(e is HolderLinux.ApiError.PROTOCOL); }
+        done = true;
+    });
+    wait_until(ref done);
+}
+
 private void test_account_and_sign_in() {
     var f = new GitHubClientFixture();
     bool done = false;
@@ -250,6 +282,7 @@ public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/api-client-github/account", test_account_and_sign_in);
     Test.add_func("/api-client-github/missing_projects", test_missing_projects);
+    Test.add_func("/api-client-github/project_settings", test_project_settings);
     Test.add_func("/api-client-github/people", test_people);
     Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);
     return Test.run();

@@ -10,7 +10,16 @@ from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, No
 from .devices import ProjectDevice
 from .home import HomeProject
 from .ids import ProjectId
-from .models import MissingProject, NewProject, Project, ProjectCardActivity, ProjectListItem, ProjectUpdate
+from .models import (
+    MissingProject,
+    NewProject,
+    Project,
+    ProjectCardActivity,
+    ProjectListItem,
+    ProjectSettings,
+    ProjectSettingsUpdate,
+    ProjectUpdate,
+)
 
 
 def register(contract: Contract) -> None:
@@ -124,6 +133,23 @@ def register(contract: Contract) -> None:
         Each field left out keeps its value, and an update that changes nothing writes nothing. The settings are
         committed to the project's repository; a Git remote is set there before it is stored, and one Git does not
         accept is an invalid argument.
+        """
+
+
+    @contract.route("GET", "/projects/{project_id}/settings", errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+    def get_project_settings(project_id: Annotated[ProjectId, Path()]) -> ProjectSettings:
+        """What a project's people chose for it.
+
+        A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+        """
+
+
+    @contract.route("PATCH", "/projects/{project_id}/settings", errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def update_project_settings(project_id: Annotated[ProjectId, Path()], update: Annotated[ProjectSettingsUpdate, Body()]) -> ProjectSettings:
+        """Change what a project's people chose for it.
+
+        The choice is committed to the project's repository, so it reaches everyone who syncs it. An update that changes
+        nothing writes nothing. A project that waits for its first sync can't be changed yet, which is a Conflict.
         """
 
 

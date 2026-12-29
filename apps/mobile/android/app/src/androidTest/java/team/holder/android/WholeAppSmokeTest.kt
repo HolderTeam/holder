@@ -3,6 +3,8 @@ package team.holder.android
 import android.os.Build
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -181,6 +183,13 @@ class WholeAppSmokeTest {
             composeRule.onNode(hasSetTextAction()).performTextReplacement(renamed)
             composeRule.onNodeWithText("Rename").performClick()
             awaitText(renamed)
+
+            // Off to begin with, as every setting is.
+            awaitText("Include card titles in Git history")
+            composeRule.onNodeWithText("Include card titles in Git history").assertIsOff().performClick()
+            composeRule.waitUntil(5_000) { HolderNative.cardTitlesInGitHistory(project.projectId) }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Include card titles in Git history").assertIsOn()
 
             composeRule.onNodeWithText("Export recovery key").performClick()
             awaitText("This key unlocks $renamed on another device.", substring = true)

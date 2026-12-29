@@ -11,10 +11,12 @@ from .models import (
     ProjectCardActivity,
     ProjectListItem,
     ProjectName,
+    ProjectSettings,
+    ProjectSettingsUpdate,
     ProjectUpdate,
 )
 
 __all__ = (
     "GitRemoteUrl", "MissingProject", "NewProject", "PrivacyMode", "Project", "ProjectCardActivity", "ProjectId", "ProjectListItem",
-    "ProjectName", "ProjectUpdate",
+    "ProjectName", "ProjectSettings", "ProjectSettingsUpdate", "ProjectUpdate",
 )

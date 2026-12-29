@@ -7,6 +7,7 @@
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
+#include "project/ProjectSettings.h"
 #include "project/Rebuilder.h"
 #include "resource/AssetEnvelope.h"
 #include "resource/AssetLookup.h"
@@ -318,7 +319,13 @@ std::optional<AssetImportResult> AssetImportService::attach(
   }
   if (project.privacy_mode == "encrypted_git")
     holder::privacy::assert_encryption_index_paths_safe(project.root_path, paths);
-  git_->commit("Attach " + bundle.resource.label);
+  git_->commit(
+      "Attach " + holder::project::name_in_git_history(
+                      project,
+                      bundle.resource.label,
+                      bundle.resource.resource_id
+                  )
+  );
   committed = true;
 
   try {

@@ -631,6 +631,14 @@ struct ProjectUpdate {
   Change<std::string> git_provider; ///< Who hosts the Git remote; null when unknown.
 };
 
+/// A change to a project's shared settings. Each field left out keeps its value.
+struct ProjectSettingsUpdate {
+  std::optional<bool>
+      card_titles_in_git_history; ///< Whether Git's own history names cards, files and storage
+                                  ///< locations as people do. This only affects changes made from
+                                  ///< now on: what is in the history already stays as it is.
+};
+
 /// A device given access to a project's Git repository, such as a collaborator's phone added as a
 /// deploy key.
 ///
@@ -1604,6 +1612,15 @@ struct MissingProject {
                                     ///< synced; null when nothing did.
 };
 
+/// What a project's people chose for it. The choices are part of the project, so everyone who has
+/// it shares them. Each is off until somebody turns it on.
+struct ProjectSettings {
+  bool card_titles_in_git_history{
+  }; ///< Whether Git's own history names cards, files and storage locations as people do, rather
+     ///< than by ID. A Git server can read those names, even in an encrypted project. A project
+     ///< that isn't encrypted always has them.
+};
+
 /// Whether an encrypted project's card files are safe to push.
 struct EncryptionSafetyCheck {
   bool ok{}; ///< Whether every checked file passed.
@@ -2165,7 +2182,8 @@ struct ProjectActivity {
   HistoryAuthor author; ///< The commit's author.
   long long authored_at{}; ///< When the commit was authored.
   long long committed_at{}; ///< When the commit was committed.
-  std::string message; ///< The commit message.
+  std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
+                       ///< or storage location, this has its name.
   std::vector<HistoryAffectedObject>
       affected_objects; ///< Changed paths grouped by Holder object kind.
   bool is_merge{}; ///< Whether the commit has multiple parents.
@@ -2186,7 +2204,8 @@ struct CardHistorySave {
   std::vector<std::string> parent_oids; ///< The commit's parents.
   long long authored_at{}; ///< When the commit was authored.
   long long committed_at{}; ///< When the commit was committed.
-  std::string message; ///< The commit message.
+  std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
+                       ///< or storage location, this has its name.
 };
 
 /// One displayed card change, possibly grouping adjacent autosaves.
@@ -2274,7 +2293,8 @@ struct ResourceHistoryRevision {
   std::string oid; ///< The full commit ID.
   HistoryAuthor author; ///< The recorded author.
   long long committed_at{}; ///< When the revision was committed.
-  std::string message; ///< The commit message.
+  std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
+                       ///< or storage location, this has its name.
 };
 
 /// A page of resource metadata revisions, newest first.
@@ -3596,6 +3616,22 @@ Project update_project(
     holder_context& context,
     std::string project_id,
     const ProjectUpdate& update
+);
+
+/// What a project's people chose for it.
+/// A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+ProjectSettings get_project_settings(holder_context& context, std::string project_id);
+
+/// Change what a project's people chose for it.
+/// The choice is committed to the project's repository, so it reaches everyone who syncs it. An
+/// update that changes nothing writes nothing. A project that waits for its first sync can't be
+/// changed yet, which is a Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+ProjectSettings update_project_settings(
+    holder_context& context,
+    std::string project_id,
+    const ProjectSettingsUpdate& update
 );
 
 /// Remove a project from this device.

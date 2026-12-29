@@ -8,6 +8,7 @@
 #include "git/RepoLocks.h"
 #include "git/RevisionReferenceResolver.h"
 #include "history/CardHistory.h"
+#include "history/HistoryNames.h"
 #include "history/ProjectHistory.h"
 #include "model/CardFileError.h"
 #include "model/GitLockedError.h"
@@ -674,17 +675,24 @@ ResourceHistoryPage list_resource_history(
         page.scan_limited = false;
         break;
       }
+      const auto message = holder::history::message_with_names(
+          repo,
+          project,
+          commit.oid,
+          commit.parent_oids,
+          commit.message
+      );
       page.revisions.push_back(
           {commit.oid,
            author_of(commit.author_name, commit.author_email),
            commit.committed_at,
-           commit.message}
+           message}
       );
       revisions.push_back(
           {{"oid", commit.oid},
            {"author", author_json(author_of(commit.author_name, commit.author_email))},
            {"committed_at", commit.committed_at},
-           {"message", commit.message}}
+           {"message", message}}
       );
     }
     bound_object_history(

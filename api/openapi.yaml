@@ -9185,6 +9185,123 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/settings:
+    get:
+      summary: What a project's people chose for it.
+      description: A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectSettingsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose. An encrypted project''s key is not on this device; the project''s
+            recovery token restores it.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    patch:
+      summary: Change what a project's people chose for it.
+      description: 'The choice is committed to the project''s repository, so it reaches everyone who syncs
+        it. An update that changes
+
+        nothing writes nothing. A project that waits for its first sync can''t be changed yet, which is
+        a Conflict.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectSettingsUpdate'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectSettingsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose. An encrypted project''s key is not on this device; the project''s
+            recovery token restores it. Git''s lock files stop Holder changing the project: another program
+            is using its repository, or one stopped before it finished and left them behind. The change
+            is not saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/tags:
     get:
       summary: List a project's tags.
@@ -13031,7 +13148,8 @@ components:
           title: Authored At, description: When the commit was authored.}
         committed_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Committed At, description: When the commit was committed.}
-        message: {type: string, title: Message, description: The commit message.}
+        message: {type: string, title: Message, description: 'The commit message. Where Git''s history
+            has only the ID of a card, file or storage location, this has its name.'}
       additionalProperties: false
       type: object
       required: [oid, parent_oids, authored_at, committed_at, message]
@@ -16170,7 +16288,8 @@ components:
           title: Authored At, description: When the commit was authored.}
         committed_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Committed At, description: When the commit was committed.}
-        message: {type: string, title: Message, description: The commit message.}
+        message: {type: string, title: Message, description: 'The commit message. Where Git''s history
+            has only the ID of a card, file or storage location, this has its name.'}
         affected_objects:
           items: {$ref: '#/components/schemas/HistoryAffectedObject'}
           type: array
@@ -16354,6 +16473,40 @@ components:
       type: object
       required: [ok, data]
       title: ProjectResponse
+    ProjectSettings:
+      properties:
+        card_titles_in_git_history: {type: boolean, title: Card Titles In Git History, description: 'Whether
+            Git''s own history names cards, files and storage locations as people do, rather than by ID.
+            A Git server
+
+            can read those names, even in an encrypted project. A project that isn''t encrypted always
+            has them.'}
+      additionalProperties: false
+      type: object
+      required: [card_titles_in_git_history]
+      title: ProjectSettings
+      description: 'What a project''s people chose for it. The choices are part of the project, so everyone
+        who has it shares them.
+
+        Each is off until somebody turns it on.'
+    ProjectSettingsResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ProjectSettings'}
+      type: object
+      required: [ok, data]
+      title: ProjectSettingsResponse
+    ProjectSettingsUpdate:
+      properties:
+        card_titles_in_git_history: {type: boolean, title: Card Titles In Git History, description: 'Whether
+            Git''s own history names cards, files and storage locations as people do. This only affects
+            changes made
+
+            from now on: what is in the history already stays as it is.'}
+      additionalProperties: false
+      type: object
+      title: ProjectSettingsUpdate
+      description: A change to a project's shared settings. Each field left out keeps its value.
     ProjectStorageLocation:
       properties:
         location_id: {$ref: '#/components/schemas/LocationId', description: The location's ID.}
@@ -16852,7 +17005,8 @@ components:
         author: {$ref: '#/components/schemas/HistoryAuthor', description: The recorded author.}
         committed_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Committed At, description: When the revision was committed.}
-        message: {type: string, title: Message, description: The commit message.}
+        message: {type: string, title: Message, description: 'The commit message. Where Git''s history
+            has only the ID of a card, file or storage location, this has its name.'}
       additionalProperties: false
       type: object
       required: [oid, author, committed_at, message]

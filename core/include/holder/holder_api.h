@@ -965,6 +965,14 @@ typedef struct holder_project_update {
       git_provider; /* Who hosts the Git remote; null when unknown. Zero keeps it. */
 } holder_project_update;
 
+/* A change to a project's shared settings. Each field left out keeps its value. */
+typedef struct holder_project_settings_update {
+  const bool* card_titles_in_git_history; /* Whether Git's own history names cards, files and
+                                             storage locations as people do. This only affects
+                                             changes made from now on: what is in the history
+                                             already stays as it is. NULL when absent. */
+} holder_project_settings_update;
+
 /* A device given access to a project's Git repository, such as a collaborator's phone added as a
  * deploy key.
  *
@@ -2293,6 +2301,16 @@ typedef struct holder_missing_project_list {
   size_t count;
 } holder_missing_project_list;
 
+/* What a project's people chose for it. The choices are part of the project, so everyone who has it
+ * shares them. Each is off until somebody turns it on.
+ */
+typedef struct holder_project_settings {
+  bool card_titles_in_git_history; /* Whether Git's own history names cards, files and storage
+                                      locations as people do, rather than by ID. A Git server can
+                                      read those names, even in an encrypted project. A project that
+                                      isn't encrypted always has them. */
+} holder_project_settings;
+
 /* Whether an encrypted project's card files are safe to push. */
 typedef struct holder_encryption_safety_check {
   bool ok; /* Whether every checked file passed. */
@@ -3053,7 +3071,8 @@ typedef struct holder_project_activity {
   holder_history_author author; /* The commit's author. */
   int64_t authored_at; /* When the commit was authored. */
   int64_t committed_at; /* When the commit was committed. */
-  const char* message; /* The commit message. */
+  const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
+                          storage location, this has its name. */
   holder_history_affected_object_list
       affected_objects; /* Changed paths grouped by Holder object kind. */
   bool is_merge; /* Whether the commit has multiple parents. */
@@ -3079,7 +3098,8 @@ typedef struct holder_card_history_save {
   holder_string_list parent_oids; /* The commit's parents. */
   int64_t authored_at; /* When the commit was authored. */
   int64_t committed_at; /* When the commit was committed. */
-  const char* message; /* The commit message. */
+  const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
+                          storage location, this has its name. */
 } holder_card_history_save;
 
 typedef struct holder_card_history_save_list {
@@ -3182,7 +3202,8 @@ typedef struct holder_resource_history_revision {
   const char* oid; /* The full commit ID. */
   holder_history_author author; /* The recorded author. */
   int64_t committed_at; /* When the revision was committed. */
-  const char* message; /* The commit message. */
+  const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
+                          storage location, this has its name. */
 } holder_resource_history_revision;
 
 typedef struct holder_resource_history_revision_list {
@@ -4993,6 +5014,35 @@ int holder_update_project(
     const holder_project_update* update,
     holder_arena* arena,
     const holder_project** out_project,
+    holder_error** out_error
+);
+
+/* What a project's people chose for it.
+ * A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_get_project_settings(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
+    holder_error** out_error
+);
+
+/* Change what a project's people chose for it.
+ * The choice is committed to the project's repository, so it reaches everyone who syncs it. An
+ * update that changes nothing writes nothing. A project that waits for its first sync can't be
+ * changed yet, which is a Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_update_project_settings(
+    holder_context* context,
+    const char* project_id,
+    const holder_project_settings_update* update,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
     holder_error** out_error
 );
 

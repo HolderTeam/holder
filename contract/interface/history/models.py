@@ -61,7 +61,7 @@ class ProjectActivity(Record):
     committed_at: Timestamp
     """When the commit was committed."""
     message: str
-    """The commit message."""
+    """The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."""
     affected_objects: list[HistoryAffectedObject]
     """Changed paths grouped by Holder object kind."""
     is_merge: bool
@@ -93,7 +93,7 @@ class CardHistorySave(Record):
     committed_at: Timestamp
     """When the commit was committed."""
     message: str
-    """The commit message."""
+    """The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."""
 
 
 class CardHistoryEntry(Record):
@@ -230,7 +230,7 @@ class ResourceHistoryRevision(Record):
     committed_at: Timestamp
     """When the revision was committed."""
     message: str
-    """The commit message."""
+    """The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."""
 
 
 class ResourceHistoryPage(Record):

@@ -1849,6 +1849,10 @@ template <> struct codec<holder::contract::MissingProject> {
   static json encode(const holder::contract::MissingProject& value);
   static holder::contract::MissingProject decode(const json& value);
 };
+template <> struct codec<holder::contract::ProjectSettings> {
+  static json encode(const holder::contract::ProjectSettings& value);
+  static holder::contract::ProjectSettings decode(const json& value);
+};
 template <> struct codec<holder::contract::ProjectDevice> {
   static json encode(const holder::contract::ProjectDevice& value);
   static holder::contract::ProjectDevice decode(const json& value);
@@ -2364,6 +2368,10 @@ template <> struct codec<holder::contract::NewProject> {
 template <> struct codec<holder::contract::ProjectUpdate> {
   static json encode(const holder::contract::ProjectUpdate& value);
   static holder::contract::ProjectUpdate decode(const json& value);
+};
+template <> struct codec<holder::contract::ProjectSettingsUpdate> {
+  static json encode(const holder::contract::ProjectSettingsUpdate& value);
+  static holder::contract::ProjectSettingsUpdate decode(const json& value);
 };
 template <> struct codec<holder::contract::HierarchyRepairRequest> {
   static json encode(const holder::contract::HierarchyRepairRequest& value);
@@ -6649,6 +6657,31 @@ inline holder::contract::MissingProject codec<holder::contract::MissingProject>:
     );
   } else if (!value.contains("error")) {
     throw std::invalid_argument("error is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ProjectSettings>::encode(
+    const holder::contract::ProjectSettings& value
+) {
+  json result = json::object();
+  result["card_titles_in_git_history"] = codec<bool>::encode(value.card_titles_in_git_history);
+  return result;
+}
+inline holder::contract::ProjectSettings codec<holder::contract::ProjectSettings>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ProjectSettings object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_titles_in_git_history")
+      throw std::invalid_argument("ProjectSettings has no field " + it.key());
+  holder::contract::ProjectSettings out;
+  if (value.contains("card_titles_in_git_history") &&
+      !value.at("card_titles_in_git_history").is_null()) {
+    const auto& item = value.at("card_titles_in_git_history");
+    out.card_titles_in_git_history = decode_field<bool>(item, "card_titles_in_git_history");
+  } else {
+    throw std::invalid_argument("card_titles_in_git_history is required and must not be null");
   }
   return out;
 }
@@ -14652,6 +14685,31 @@ inline holder::contract::ProjectUpdate codec<holder::contract::ProjectUpdate>::d
     );
   } else if (value.contains("git_provider")) {
     out.git_provider.emplace();
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ProjectSettingsUpdate>::encode(
+    const holder::contract::ProjectSettingsUpdate& value
+) {
+  json result = json::object();
+  if (value.card_titles_in_git_history)
+    result["card_titles_in_git_history"] = codec<bool>::encode(*value.card_titles_in_git_history);
+  return result;
+}
+inline holder::contract::ProjectSettingsUpdate codec<
+    holder::contract::ProjectSettingsUpdate>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ProjectSettingsUpdate object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_titles_in_git_history")
+      throw std::invalid_argument("ProjectSettingsUpdate has no field " + it.key());
+  holder::contract::ProjectSettingsUpdate out;
+  if (value.contains("card_titles_in_git_history") &&
+      !value.at("card_titles_in_git_history").is_null()) {
+    const auto& item = value.at("card_titles_in_git_history");
+    out.card_titles_in_git_history = decode_field<bool>(item, "card_titles_in_git_history");
+  } else if (value.contains("card_titles_in_git_history")) {
+    throw std::invalid_argument("card_titles_in_git_history must not be null");
   }
   return out;
 }

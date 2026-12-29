@@ -8627,7 +8627,7 @@
               "message": {
                 "type": "string",
                 "title": "Message",
-                "description": "The commit message."
+                "description": "The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."
               }
             },
             "additionalProperties": false,
@@ -11128,7 +11128,7 @@
               "message": {
                 "type": "string",
                 "title": "Message",
-                "description": "The commit message."
+                "description": "The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."
               },
               "affected_objects": {
                 "items": {
@@ -11630,7 +11630,7 @@
               "message": {
                 "type": "string",
                 "title": "Message",
-                "description": "The commit message."
+                "description": "The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."
               }
             },
             "additionalProperties": false,

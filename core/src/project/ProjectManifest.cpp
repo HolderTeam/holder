@@ -5,6 +5,7 @@
 #include "platform/Fs.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/ManifestBody.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -53,6 +54,54 @@ void require_version_one(const nlohmann::json& body, const std::filesystem::path
   }
 }
 
+std::string encoded(const holder::model::Project& project, const std::string& plain) {
+  if (project.privacy_mode != "encrypted_git") return plain;
+  if (!project.project_key_id.has_value() || project.project_key_id->empty())
+    throw std::invalid_argument("encrypted project must have project_key_id");
+  return holder::privacy::encrypt_project_blob(project.project_id, *project.project_key_id, plain);
+}
+
+nlohmann::json manifest_body(const holder::model::Project& project) {
+  if (project.project_id.empty() || project.name.empty()) {
+    throw std::invalid_argument("project manifest requires project_id and name");
+  }
+  nlohmann::json body = {
+      {"version", 1}, // LCOV_EXCL_LINE - GCC assigns no counter to this executed initializer.
+      {"project_id", project.project_id},
+      {"name", project.name},
+      // LCOV_EXCL_START - gcov artefact: multi-line initializer is executed but never counted.
+      {"id_scheme", holder::model::to_string(project.id_scheme)},
+      // LCOV_EXCL_STOP
+      {"created_at", project.created_at},
+      {"updated_at", project.updated_at},
+  };
+  if (project.git_provider.has_value()) {
+    body["git_provider"] = *project.git_provider;
+  }
+  return body;
+}
+
+// What the manifest here says besides what a Project holds: its settings, and anything a newer
+// version of Holder added.
+void keep_other_fields(const holder::model::Project& project, nlohmann::json& body) {
+  std::error_code ec;
+  if (!std::filesystem::is_regular_file(
+          std::filesystem::path(project.root_path) / kProjectManifestPath,
+          ec
+      ))
+    return;
+  try {
+    const auto existing = read_manifest_body(project);
+    for (const auto& [field, value] : existing.items()) {
+      // These are gone because the project no longer has one, or never belonged here.
+      if (field == "git_provider" || field == "git_remote_url") continue;
+      if (!body.contains(field)) body[field] = value;
+    }
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't keep what a project's settings said: {}", error.what());
+  }
+}
+
 } // namespace
 
 std::string render_project_bootstrap(const holder::model::Project& project) {
@@ -79,32 +128,31 @@ std::string render_project_bootstrap(const holder::model::Project& project) {
 }
 
 std::string render_project_manifest(const holder::model::Project& project) {
-  if (project.project_id.empty() || project.name.empty()) {
-    throw std::invalid_argument("project manifest requires project_id and name");
-  }
+  return encoded(project, manifest_body(project).dump(2) + '\n');
+}
 
-  nlohmann::json body = {
-      {"version", 1}, // LCOV_EXCL_LINE - GCC assigns no counter to this executed initializer.
-      {"project_id", project.project_id},
-      {"name", project.name},
-      // LCOV_EXCL_START - gcov artefact: multi-line initializer is executed but never counted.
-      {"id_scheme", holder::model::to_string(project.id_scheme)},
-      // LCOV_EXCL_STOP
-      {"created_at", project.created_at},
-      {"updated_at", project.updated_at},
-  };
-  if (project.git_provider.has_value()) {
-    body["git_provider"] = *project.git_provider;
+nlohmann::json read_manifest_body(const holder::model::Project& project) {
+  auto text = read_file(std::filesystem::path(project.root_path) / kProjectManifestPath);
+  if (project.privacy_mode == "encrypted_git") {
+    text = holder::privacy::decrypt_project_blob(
+        project.project_id,
+        project.project_key_id.value_or(""),
+        text
+    );
   }
+  auto body = nlohmann::json::parse(text);
+  if (!body.is_object() || body.value("project_id", std::string{}) != project.project_id)
+    throw std::runtime_error("project metadata names another project: " + project.root_path);
+  return body;
+}
 
-  const auto plain = body.dump(2) + '\n';
-  if (project.privacy_mode != "encrypted_git") {
-    return plain;
-  }
-  if (!project.project_key_id.has_value() || project.project_key_id->empty()) {
-    throw std::invalid_argument("encrypted project must have project_key_id");
-  }
-  return holder::privacy::encrypt_project_blob(project.project_id, *project.project_key_id, plain);
+void write_manifest_body(
+    holder::git::GitOps& git,
+    const holder::model::Project& project,
+    const nlohmann::json& body
+) {
+  git.write_file(kProjectManifestPath, encoded(project, body.dump(2) + '\n'));
+  git.stage_path(kProjectManifestPath);
 }
 
 std::string project_readme() {
@@ -139,9 +187,10 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
   if (project.git_remote_url && !project.git_remote_url->empty())
     git.set_remote("origin", *project.git_remote_url);
   git.write_file(kProjectBootstrapPath, render_project_bootstrap(project));
-  git.write_file(kProjectManifestPath, render_project_manifest(project));
   git.stage_path(kProjectBootstrapPath);
-  git.stage_path(kProjectManifestPath);
+  auto body = manifest_body(project);
+  keep_other_fields(project, body);
+  write_manifest_body(git, project, body);
   // Only when nothing at all is there: a symlink, even a dangling one, is never followed, since a
   // synced repository could point it outside the project.
   std::error_code readme_error;

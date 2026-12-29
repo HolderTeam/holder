@@ -109,6 +109,23 @@ class NewProject(Record):
     for randomly ordered IDs that contain no timestamp. An explicitly supplied project ID stays as given."""
 
 
+class ProjectSettings(Record):
+    """What a project's people chose for it. The choices are part of the project, so everyone who has it shares them.
+    Each is off until somebody turns it on."""
+
+    card_titles_in_git_history: bool
+    """Whether Git's own history names cards, files and storage locations as people do, rather than by ID. A Git server
+    can read those names, even in an encrypted project. A project that isn't encrypted always has them."""
+
+
+class ProjectSettingsUpdate(Record):
+    """A change to a project's shared settings. Each field left out keeps its value."""
+
+    card_titles_in_git_history: bool | MISSING = MISSING
+    """Whether Git's own history names cards, files and storage locations as people do. This only affects changes made
+    from now on: what is in the history already stays as it is."""
+
+
 class ProjectUpdate(Record):
     """A change to a project's settings. Each field left out keeps its value."""
 

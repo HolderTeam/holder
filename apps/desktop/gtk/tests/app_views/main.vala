@@ -47,6 +47,7 @@ public static int main(string[] args) {
     register_toolbox_tests();
     register_github_sharing_tests();
     register_missing_projects_tests();
+    register_card_titles_tests();
     register_workspace_pane_tests();
     register_window_tests();
     register_lifetime_tests();

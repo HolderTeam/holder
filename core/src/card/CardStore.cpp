@@ -18,6 +18,7 @@
 #include "platform/Tx.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/ProjectSettings.h"
 #include "project/Rebuilder.h"
 #include "text/MergeLines.h"
 
@@ -39,6 +40,19 @@ namespace {
 holder::core::Fs& resolve_fs(holder::core::Fs* fs) {
   static holder::core::RealFs real_fs;
   return fs ? *fs : real_fs;
+}
+
+// What the commit message for a change to [card] calls it.
+std::string called(
+    const holder::model::Project& project,
+    const holder::model::Card& card,
+    const std::string& title
+) {
+  return holder::project::name_in_git_history(project, title, card.card_id);
+}
+
+std::string called(const holder::model::Project& project, const holder::model::Card& card) {
+  return called(project, card, card.title);
 }
 
 const std::string& require_project_key_id(const holder::model::Project& project) {
@@ -254,7 +268,7 @@ void CardStore::create(
         change.placement_only = true;
         changes.push_back(std::move(change));
       }
-      apply_card_changes(project, std::move(changes), "Add card " + card.title);
+      apply_card_changes(project, std::move(changes), "Add card " + called(project, card));
       return;
     }
   }
@@ -288,7 +302,7 @@ void CardStore::create(
     throw;
   }
 
-  git_->commit("Add card " + card.title);
+  git_->commit("Add card " + called(project, card));
 }
 
 void CardStore::create_batch(
@@ -590,7 +604,13 @@ bool CardStore::save_text(
   target.card.title = title;
   target.card.updated_at = change.updated_at;
   target.body = std::move(body);
-  apply_card_changes(project, *card, std::move(target), {}, "Update card " + title);
+  apply_card_changes(
+      project,
+      *card,
+      std::move(target),
+      {},
+      "Update card " + called(project, *card, title)
+  );
   return true;
 }
 
@@ -667,7 +687,11 @@ CardStore::KeptBoth CardStore::keep_both(
   changes.push_back({*card, std::move(target)});
   changes.push_back({std::nullopt, std::move(copy)});
   std::ranges::move(others, std::back_inserter(changes));
-  apply_card_changes(project, std::move(changes), "Keep both versions of " + new_title);
+  apply_card_changes(
+      project,
+      std::move(changes),
+      "Keep both versions of " + called(project, *card, new_title)
+  );
   return {true, copy_id};
 }
 
@@ -697,7 +721,13 @@ void CardStore::save_conflict_resolution(
   target.card.updated_at = updated_at;
   target.body = content;
   target.links = link_repo_.list_outgoing(project_id, card_id);
-  apply_card_changes(project, *card, std::move(target), {}, "Resolve conflict for " + title);
+  apply_card_changes(
+      project,
+      *card,
+      std::move(target),
+      {},
+      "Resolve conflict for " + called(project, *card, title)
+  );
 }
 
 void CardStore::separate_conflict_copy(
@@ -726,7 +756,13 @@ void CardStore::separate_conflict_copy(
   std::erase_if(target.links, [](const auto& link) {
     return link.kind == holder::model::kConflictCopyLinkKind;
   });
-  apply_card_changes(project, *card, std::move(target), {}, "Keep " + title + " as its own card");
+  apply_card_changes(
+      project,
+      *card,
+      std::move(target),
+      {},
+      "Keep " + called(project, *card, title) + " as its own card"
+  );
 }
 
 void CardStore::move(
@@ -792,7 +828,7 @@ void CardStore::move(
       change.placement_only = true;
       changes.push_back(std::move(change));
     }
-    apply_card_changes(project, std::move(changes), "Move card " + card.title);
+    apply_card_changes(project, std::move(changes), "Move card " + called(project, card));
     return;
   }
 
@@ -820,7 +856,7 @@ void CardStore::move(
         parsed.prompted
     );
   }
-  git_->commit("Move card " + card.title);
+  git_->commit("Move card " + called(project, card));
 }
 
 CardMoveResult CardStore::move_to(
@@ -866,7 +902,7 @@ CardMoveResult CardStore::move_to(
       *card,
       std::move(parsed),
       placement.sibling_changes,
-      "Move card " + card->title
+      "Move card " + called(project, *card)
   );
   return {*card_repo_.get(card_id), placement.moved_into_title};
 }
@@ -909,7 +945,7 @@ void CardStore::update_links(const std::string& card_id, long long updated_at) {
   git_->stage_path(card.rel_path);
   assert_project_staged_blobs_safe(project, {card.rel_path});
   card_repo_.touch_updated(card_id, updated_at);
-  git_->commit("Update links for " + card.title);
+  git_->commit("Update links for " + called(project, card));
 }
 
 void CardStore::update_milestones(const std::string& card_id, long long updated_at) {
@@ -950,7 +986,7 @@ void CardStore::update_milestones(const std::string& card_id, long long updated_
   git_->stage_path(card.rel_path);
   assert_project_staged_blobs_safe(project, {card.rel_path});
   card_repo_.touch_updated(card_id, updated_at);
-  git_->commit("Update milestones for " + card.title);
+  git_->commit("Update milestones for " + called(project, card));
 }
 
 bool CardStore::change_milestones(
@@ -987,7 +1023,7 @@ bool CardStore::change_milestones(
   milestone_repo_.list_for_card(project_id, card_id);
   if (!change(target.milestones)) return false;
   target.card.updated_at = updated_at;
-  apply_card_changes(project, *card, std::move(target), {}, message + card->title);
+  apply_card_changes(project, *card, std::move(target), {}, message + called(project, *card));
   return true;
 }
 
@@ -1305,7 +1341,7 @@ void CardStore::trash(const std::string& card_id, long long deleted_at, TrashChi
         *card,
         std::move(change.target),
         placements,
-        "Delete card " + card->title
+        "Delete card " + called(project, *card)
     );
     return;
   }
@@ -1330,9 +1366,10 @@ void CardStore::trash(const std::string& card_id, long long deleted_at, TrashChi
   apply_card_changes(
       project,
       std::move(changes),
-      descendants == 0 ? "Delete card " + card->title
-                       : "Delete card " + card->title + " and " + std::to_string(descendants) +
-                             (descendants == 1 ? " descendant" : " descendants")
+      descendants == 0
+          ? "Delete card " + called(project, *card)
+          : "Delete card " + called(project, *card) + " and " + std::to_string(descendants) +
+                (descendants == 1 ? " descendant" : " descendants")
   );
 }
 
@@ -1407,7 +1444,13 @@ void CardStore::restore(const std::string& card_id, long long updated_at) {
   parsed.card.updated_at = updated_at;
   parsed.links = link_repo_.list_outgoing(card->project_id, card_id);
   const auto placements = restored_card_placement(card_repo_, parsed.card, updated_at);
-  apply_card_changes(project, *card, std::move(parsed), placements, "Restore card " + card->title);
+  apply_card_changes(
+      project,
+      *card,
+      std::move(parsed),
+      placements,
+      "Restore card " + called(project, *card)
+  );
 }
 
 void CardStore::restore_version(
@@ -1478,7 +1521,7 @@ void CardStore::restore_version(
       current,
       std::move(parsed),
       placements,
-      "Restore card " + restored.title
+      "Restore card " + called(project, restored)
   );
 }
 
@@ -1538,7 +1581,7 @@ void CardStore::purge(
     if (fs_->exists(git_->repo_dir() / path)) deletions.push_back(path);
   }
 
-  auto message = "Permanently delete card " + cards.front().title;
+  auto message = "Permanently delete card " + called(project, cards.front());
   if (cards.size() > 1) message += " and " + std::to_string(cards.size() - 1) + " more";
 
   holder::platform::Tx tx(db_);
@@ -1716,7 +1759,13 @@ TagResult CardStore::change_tag(
   }
   target.card = *card;
   target.card.updated_at = updated_at;
-  apply_card_changes(project, *card, std::move(target), {}, "Update card " + card->title);
+  apply_card_changes(
+      project,
+      *card,
+      std::move(target),
+      {},
+      "Update card " + called(project, *card)
+  );
   return TagResult::Changed;
 }
 

@@ -24,7 +24,8 @@ class ProjectActivity:
         author (HistoryAuthor): The author recorded on a Git commit.
         authored_at (int): When the commit was authored.
         committed_at (int): When the commit was committed.
-        message (str): The commit message.
+        message (str): The commit message. Where Git's history has only the ID of a card, file or storage location, this
+            has its name.
         affected_objects (list[HistoryAffectedObject]): Changed paths grouped by Holder object kind.
         is_merge (bool): Whether the commit has multiple parents.
     """
