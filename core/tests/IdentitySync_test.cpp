@@ -280,6 +280,11 @@ TEST_CASE(
         next.claim_id
     );
     CHECK(contract::get_card(*context, id, card).content == letter.content);
+    const auto surname = contract::search_identities(*context, id, "Smi", 20, {});
+    REQUIRE(surname.items.size() == 1);
+    CHECK(surname.items.front().identity_id == alice.identity_id);
+    REQUIRE(surname.items.front().matched_name);
+    CHECK(surname.items.front().matched_name->claim_id == next.claim_id);
     const auto hits = contract::search_identities(*context, id, "manuscripts", 20, {});
     REQUIRE(hits.items.size() == 2);
     for (const auto& hit : hits.items) {

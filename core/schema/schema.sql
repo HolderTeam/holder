@@ -1,4 +1,4 @@
--- schema.sql (schema version 21)
+-- schema.sql (schema version 22)
 -- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -52,6 +52,18 @@ CREATE INDEX IF NOT EXISTS idx_claims_target
   ON claims(project_id, target_type, target_id, property) WHERE target_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_claims_name
   ON claims(project_id, name_key, subject_id) WHERE name_key IS NOT NULL;
+
+-- Words after the start of a live name. Offsets refer to the folded claims.name_key.
+CREATE TABLE IF NOT EXISTS claim_name_words (
+  project_id TEXT NOT NULL,
+  claim_id   TEXT NOT NULL,
+  start_byte INTEGER NOT NULL,
+  word_key   TEXT NOT NULL,
+  PRIMARY KEY(project_id, claim_id, start_byte),
+  FOREIGN KEY(project_id, claim_id) REFERENCES claims(project_id, claim_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_claim_name_words_prefix
+  ON claim_name_words(project_id, word_key);
 
 -- ----------------------------
 -- cards
@@ -611,7 +623,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 21 if empty
+-- Initialize schema version to 22 if empty
 INSERT INTO schema_version(version)
-SELECT 21
+SELECT 22
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

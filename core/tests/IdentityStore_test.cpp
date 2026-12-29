@@ -175,7 +175,8 @@ TEST_CASE(
     "[identities]"
 ) {
   People f;
-  f.db.exec("DROP TABLE claims; DROP TABLE identities; UPDATE schema_version SET version=20;");
+  f.db.exec("DROP TABLE claim_name_words; DROP TABLE claims; DROP TABLE identities; "
+            "UPDATE schema_version SET version=20;");
   REQUIRE(platform::Migrations::migrate_to_latest(f.db));
   CHECK_FALSE(platform::Migrations::migrate_to_latest(f.db));
   f.rebuild();
@@ -206,6 +207,44 @@ TEST_CASE(
   CHECK_THROWS(f.records.save(f.id, {}, {name}));
   project::ProjectRepo(f.db).remove(other.project_id);
   CHECK(f.records.get(f.id, person.identity_id) == f.alice);
+  REQUIRE(f.records.search(f.id, "Str", {}, 10).size() == 1);
+}
+
+TEST_CASE(
+    "A v21 database gains name word lookup without changing the project",
+    "[identities][rebuild]"
+) {
+  People f("encrypted_git");
+  auto former = f.name;
+  former.claim_id = uuid_v4();
+  former.value = ClaimText{"Amélie Jones"};
+  f.records.save(f.id, {f.alice}, {f.name, former});
+  f.records.withdraw(f.id, former.claim_id);
+  const auto head = f.head();
+  f.db.exec("DROP TABLE claim_name_words; UPDATE schema_version SET version=21;");
+
+  SECTION("An in-place upgrade needs only the folded names already in the database") {
+    test::EnvGuard locked{"HOLDER_TEST_KEYSTORE_DIR", (f.dir / "empty").string()};
+    REQUIRE(platform::Migrations::migrate_to_latest(f.db));
+    CHECK_FALSE(platform::Migrations::migrate_to_latest(f.db));
+    CHECK_THROWS_AS(f.records.search(f.id, "str", {}, 10), privacy::PrivacyError);
+  }
+  SECTION("Offline rebuild can preview an unindexed v21 checkout before replacing it") {
+    f.db.exec("DELETE FROM claims; DELETE FROM identities;");
+    f.db.close();
+    platform::DatabaseRebuildRequest request;
+    request.database_path = f.dir / "holder.db";
+    request.backup_root = f.dir / "backups";
+    request.schema_sql = f.files.read_file(SCHEMA_SQL_PATH);
+    request.project_roots = {f.root};
+    REQUIRE_NOTHROW(platform::rebuild_database_projection(request));
+    f.db.open(request.database_path);
+  }
+  const auto hits = f.records.search(f.id, "STRAUSS", {}, 10);
+  REQUIRE(hits.size() == 1);
+  CHECK(hits.front().matched_name == f.name);
+  CHECK(f.records.search(f.id, "Jones", {}, 10).empty());
+  CHECK(f.head() == head);
 }
 
 TEST_CASE(
@@ -514,7 +553,8 @@ TEST_CASE("The first read after a crash settles an interrupted identity rename",
 TEST_CASE("A checkout with people can be newer than the local database", "[identities][rebuild]") {
   People f("encrypted_git");
   f.records.save(f.id, {f.alice}, {f.name});
-  f.db.exec("DROP TABLE claims; DROP TABLE identities; UPDATE schema_version SET version=20;");
+  f.db.exec("DROP TABLE claim_name_words; DROP TABLE claims; DROP TABLE identities; "
+            "UPDATE schema_version SET version=20;");
   SECTION("First read after an in-place migration") {
     test::EnvGuard locked{"HOLDER_TEST_KEYSTORE_DIR", (f.dir / "empty").string()};
     REQUIRE(platform::Migrations::migrate_to_latest(f.db));

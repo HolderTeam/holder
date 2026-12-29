@@ -1,5 +1,6 @@
 #include "platform/Migrations.h"
 #include "card/CardRepo.h"
+#include "identity/IdentityStore.h"
 #include "index/FtsIndexer.h"
 #include "platform/Tx.h"
 #include "text/Unicode.h"
@@ -587,6 +588,25 @@ UPDATE schema_version SET version = 21 WHERE version = 20;
   tx.commit();
 }
 
+void migrate_v21_to_v22(Db& db) {
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE TABLE IF NOT EXISTS claim_name_words (
+  project_id TEXT NOT NULL,
+  claim_id   TEXT NOT NULL,
+  start_byte INTEGER NOT NULL,
+  word_key   TEXT NOT NULL,
+  PRIMARY KEY(project_id, claim_id, start_byte),
+  FOREIGN KEY(project_id, claim_id) REFERENCES claims(project_id, claim_id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_claim_name_words_prefix
+  ON claim_name_words(project_id, word_key);
+)SQL");
+  identity::backfill_name_words(db);
+  db.exec("UPDATE schema_version SET version = 22 WHERE version = 21;");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -741,6 +761,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 20:
       migrate_v20_to_v21(db);
       version = 21;
+      migrated = true;
+      break;
+    case 21:
+      migrate_v21_to_v22(db);
+      version = 22;
       migrated = true;
       break;
     default:

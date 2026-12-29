@@ -143,6 +143,9 @@ class IdentityStore {
 // Call under the project lock, after handling any interrupted mutation.
 bool needs_identity_index(platform::Db& db, const model::Project& project);
 
+// Populate the new word index from v21's live name keys inside the migration transaction.
+void backfill_name_words(platform::Db& db);
+
 // Rebuilder owns the project lock and transaction. An absent directory means no records.
 void rebuild_identities(platform::Db& db, core::Fs& fs, const model::Project& project);
 

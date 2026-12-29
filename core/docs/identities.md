@@ -76,9 +76,14 @@ rebuild reads the files directly, even when the previous database predates
 schema 21.
 
 The name index uses Unicode case folding and canonical composition for live
-`known_as` text claims. The original spelling stays in the record. Subject and
-target lookups include the object type and keep each assertion's ID, even when
-the endpoints and property are identical.
+`known_as` text claims. The original spelling stays in the record. Schema 22
+also indexes each later word and its byte offset in the folded spelling.
+An in-place upgrade builds this index from existing name keys, even when a
+project is locked. Searches still require access to the project. Withdrawing
+a claim removes its words. A rebuild recreates them from the same claims.
+
+Subject and target lookups include the object type and keep each assertion's
+ID, even when the endpoints and property are identical.
 
 Project reconstruction indexes the claims first and then the people in the
 same transaction as the rest of the project. References to unavailable objects
@@ -154,14 +159,22 @@ If all you remember is a conversation about manuscripts, try
 Then use the person's `identity_id` with `list_identity_backlinks` to find
 other notes, including a promise that never mentions manuscripts.
 
+To find Alice Louise Smith, try `Smith`, `Smi` or `Louise Sm`. These work
+for aliases too. `Smith` also finds Smith Alice, but skips Alice Goldsmith
+unless another name or a linked card matches. Holder uses Core's Unicode word
+boundaries. A hyphen separates words in Marie-José, while the apostrophe in
+O'Brien keeps the name together.
+
 - Supply 1 to 256 characters of non-blank text. Names use the same folded
-  spellings as `list_identities` and also match prefixes. The card search
-  treats the words as a literal phrase in the title, body or tags.
-- Each person appears once. Whole names and aliases rank first, then prefixes,
-  then people found only through cards, by their best card's BM25 score.
-  Identity ID breaks ties. `matched_name` identifies the first matching claim
-  by folded spelling and then claim ID. `preferred_name` can be different or
-  absent. A name match can also have matching cards.
+  spellings as `list_identities`. The words must stay in order and next to
+  each other. Card search treats the words as a literal phrase in the
+  title, body or tags.
+- Each person appears once. Whole names and aliases rank first, followed by
+  prefixes at the start of a name, then prefixes starting at a later word.
+  People found only through cards follow by their best card's BM25 score.
+  Identity ID breaks ties. `matched_name` identifies the best matching claim,
+  breaking ties by folded spelling then claim ID. `preferred_name` can be
+  different or absent. A name match can also have matching cards.
 - Only explicit links from live cards in this project count. A `mentions`
   link alone tells you nothing about expertise. Each result shows up to three
   cards by relevance then card ID, with matching text in brackets. Each card

@@ -99,7 +99,7 @@ data class IdentitySearchHit(
     val identityId: String,
     /** The selected live spelling, or null if none is available. */
     val preferredName: String? = null,
-    /** The first matching name by folded spelling then claim ID, or null for a card-only match. */
+    /** The highest-ranked matching name, breaking ties by folded spelling then claim ID, or null for a card-only match. */
     val matchedName: IdentityNameMatch? = null,
     /** Up to three matching cards by relevance, breaking ties by card ID. */
     val cards: List<IdentityCardMatch>,
@@ -245,8 +245,9 @@ object Identities {
     /**
      * Find people by name, alias or the subject of a linked card.
      * Ignore case and surrounding whitespace for names. Search live card titles, bodies and tags
-     * as a phrase. Whole names come first, then name prefixes, then people found only through
-     * cards by best card relevance. Ties use identity ID. A mention does not establish expertise.
+     * as a phrase. Whole names come first, then prefixes at the start of a name, then prefixes
+     * starting at later words. People found only through cards follow by best card relevance.
+     * Ties use identity ID. A mention does not establish expertise.
      */
     external fun searchIdentities(
         contextHandle: Long,
