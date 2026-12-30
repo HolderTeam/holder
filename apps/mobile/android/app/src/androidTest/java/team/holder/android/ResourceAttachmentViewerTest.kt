@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import android.view.WindowManager
 import android.view.inspector.WindowInspector
@@ -69,6 +70,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import team.holder.android.language.GOOGLE_TRANSLATION_DISCLAIMER
 import team.holder.android.language.LanguageModelState
 import team.holder.android.language.ML_KIT_TRANSLATION
@@ -856,6 +858,11 @@ class ResourceAttachmentViewerTest {
             true
         }
         if (ready != true) {
+            // Without a network there's nothing to test. A failed download still fails, as does a phone.
+            assumeFalse(
+                "The emulator stayed offline after its networks were restarted (#912)",
+                onEmulator && connectivity.activeNetwork == null,
+            )
             val state = TranslationModels.changes.value["fr"] ?: LanguageModelState.NotDownloaded
             val downloads = context.getSystemService(DownloadManager::class.java)
                 ?.query(DownloadManager.Query())?.use { cursor ->
@@ -880,11 +887,32 @@ class ResourceAttachmentViewerTest {
     }
 
     private suspend fun awaitValidatedNetwork(connectivity: ConnectivityManager) {
+        var offlineSeconds = 0
         while (true) {
-            val capabilities = connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities)
+            val network = connectivity.activeNetwork
+            val capabilities = network?.let(connectivity::getNetworkCapabilities)
             if (capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true) return
+            if (network == null) offlineSeconds++ else offlineSeconds = 0
+            // Sometimes an emulator starts with neither Wi-Fi nor mobile data. Android gives up on the
+            // Wi-Fi after three goes of about 35 seconds, so the emulator would stay offline (#912).
+            if (onEmulator && offlineSeconds % 45 == 5) restartNetworks()
             delay(1_000)
         }
+    }
+
+    // Never on somebody's phone.
+    private val onEmulator = Build.HARDWARE in setOf("ranchu", "goldfish")
+
+    private suspend fun restartNetworks() {
+        Log.w("HolderAndroidTest", "The emulator is offline, so its networks are being restarted (#912).")
+        shell("cmd connectivity airplane-mode enable")
+        delay(2_000)
+        shell("cmd connectivity airplane-mode disable")
+    }
+
+    private fun shell(command: String) {
+        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
     }
 
     private fun defaultNetworkDiagnostic(connectivity: ConnectivityManager): String {
