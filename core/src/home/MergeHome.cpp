@@ -6,6 +6,9 @@
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
+#include "card/MilestoneRepo.h"
+#include "card/TagExtractor.h"
+#include "card/TagRepo.h"
 #include "git/GitRepo.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
@@ -14,6 +17,7 @@
 #include "platform/Fs.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/DefaultProject.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "resource/ExtractionStore.h"
@@ -244,6 +248,31 @@ std::string other_side(const std::string& path) {
   return below(path, trash) ? path.substr(trash.size()) : std::string(trash) + path;
 }
 
+// A card's text, with an AI card's prompt above it. None if search doesn't have the card.
+std::optional<std::string> indexed_text(holder::platform::Db& db, const std::string& card_id) {
+  sqlite3_stmt* statement = nullptr;
+  if (sqlite3_prepare_v2(
+          db.handle(),
+          "SELECT body FROM cards_fts WHERE card_id = ?1 AND rowid = "
+          "(SELECT search_row FROM card_text_revisions WHERE card_id = ?1);",
+          -1,
+          &statement,
+          nullptr
+      ) != SQLITE_OK)
+    throw std::runtime_error(sqlite3_errmsg(db.handle()));
+  sqlite3_bind_text(statement, 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
+  std::optional<std::string> out;
+  const int result = sqlite3_step(statement);
+  if (result == SQLITE_ROW) {
+    const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(statement, 0));
+    out.emplace(text ? text : "", static_cast<std::size_t>(sqlite3_column_bytes(statement, 0)));
+  }
+  sqlite3_finalize(statement);
+  if (result != SQLITE_ROW && result != SQLITE_DONE)
+    throw std::runtime_error(sqlite3_errmsg(db.handle()));
+  return out;
+}
+
 } // namespace
 
 std::vector<std::string> copy_home_into(
@@ -373,6 +402,69 @@ std::vector<std::string> copy_home_into(
       remove_copies(git, to, writer.added);
     } catch (const std::exception& error) {
       spdlog::warn("Can't take out what was copied into Home: {}", error.what());
+    }
+    throw;
+  }
+  return writer.added;
+}
+
+std::vector<std::string> save_indexed_cards_into(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const Project& from,
+    const Project& to
+) {
+  const auto cards = holder::card::CardRepo(db).list_all(from.project_id);
+  Files copies;
+  std::size_t lost = 0;
+  for (const auto& card : cards) {
+    if (card.deleted_at) continue;
+    const auto text = indexed_text(db, card.card_id);
+    if (!text) {
+      ++lost;
+      continue;
+    }
+    holder::core::ParsedCardFile file;
+    file.card = card;
+    file.card.project_id = to.project_id;
+    file.body = *text;
+    file.links = holder::card::LinkRepo(db).list_outgoing(from.project_id, card.card_id);
+    // What isn't a card stays behind, so nothing should point to it.
+    std::erase_if(file.links, [](const auto& link) {
+      return link.to_type != "card";
+    });
+    make_links_local(file.links, from, to);
+    file.milestones = holder::card::MilestoneRepo(db).list_for_card(from.project_id, card.card_id);
+    for (auto& milestone : file.milestones)
+      milestone.people.clear();
+    // Those written in the text are found there again.
+    const auto written = holder::core::extract_tags(*text);
+    for (auto& tag : holder::card::TagRepo(db).list_tags_for_card(from.project_id, card.card_id))
+      if (std::ranges::find(written, tag) == written.end()) file.tags.push_back(std::move(tag));
+    // A welcome card as Holder made it: the Home that takes over has its own.
+    if (card.title == holder::project::welcome_card_title() &&
+        *text == holder::contract::WELCOME_CARD && file.links.empty() && file.milestones.empty() &&
+        file.tags.empty() && std::ranges::none_of(cards, [&](const auto& other) {
+          return other.parent_card_id == card.card_id;
+        }))
+      continue;
+    copies.emplace(card.rel_path, holder::core::render_card_file(file));
+  }
+  if (lost > 0)
+    spdlog::warn("{} cards of the Home whose key is gone couldn't be read from search", lost);
+
+  git.open_for_writing(to.root_path);
+  Writer writer{git, to, {}, {}, {}};
+  const fs::path root = to.root_path;
+  try {
+    for (const auto& [path, text] : copies)
+      if (!fs::exists(root / path) && !fs::exists(root / other_side(path))) writer.put(path, text);
+    writer.commit();
+  } catch (...) {
+    try {
+      remove_copies(git, to, writer.added);
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't take out what was saved into Home: {}", error.what());
     }
     throw;
   }

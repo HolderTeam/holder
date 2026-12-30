@@ -31,6 +31,17 @@ std::vector<std::string> copy_home_into(
     long long now
 );
 
+// The same for a [from] whose key is gone, so that its files can't be read: its cards, with what
+// this device's database has of them. That is their text as search knows it, and their places,
+// dates, tags, milestones and links. Attachments, conversations, people and the Trash stay behind,
+// as do cards that search doesn't have. A card [to] has already is left alone.
+std::vector<std::string> save_indexed_cards_into(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::model::Project& from,
+    const holder::model::Project& to
+);
+
 // Takes those copies out of [to] again.
 void remove_copies(
     holder::git::GitOps& git,
