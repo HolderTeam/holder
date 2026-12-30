@@ -4356,6 +4356,8 @@ app_views_test_groups = {
   'conflict-keep-other': '/app_views/conflict_comparison/keep_other',
   'conflict-keep-both': '/app_views/conflict_comparison/keep_both',
   'keep-safe': '/app-views/keep-safe',
+  # GLib leaves out whatever is a level deeper, so it needs its own.
+  'sync-overview': '/app-views/keep-safe/overview',
   'lifetime': '/app-views/lifetime',
 }
 if terminal_backend == 'vte'
