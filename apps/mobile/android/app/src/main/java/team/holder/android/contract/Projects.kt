@@ -101,9 +101,9 @@ data class ProjectListItem(
     val isHome: Boolean,
     /** False for a Home, this device's or one that another device made: every way of sharing it is refused. */
     val canBeShared: Boolean,
-    /** The project's live cards; present when asked for. */
+    /** The project's live cards, without AI cards and threads; present when asked for. */
     val cardCount: Int? = null,
-    /** The project's live root cards; present when asked for. */
+    /** The project's live root cards, without AI cards and threads; present when asked for. */
     val rootCardCount: Int? = null,
 )
 
@@ -111,7 +111,7 @@ data class ProjectListItem(
 data class ProjectCardActivity(
     /** The project's ID. */
     val projectId: String,
-    /** The project's live cards. */
+    /** The project's live cards, without AI cards and threads. */
     val cardCount: Int,
     /** When a card in the project last changed, moving one to the trash included; absent when it has no cards. */
     val lastCardChangeAt: Long? = null,

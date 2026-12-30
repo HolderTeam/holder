@@ -197,6 +197,7 @@ class _DaemonCards:
         cursor: str | None = None,
         include_content: bool = False,
         include_child_count: bool = False,
+        card_type: Literal["any", "ai", "thread"] | None = None,
     ) -> Page[CardListItem]:
         result = read_card_page(
             self._holder._call,
@@ -208,6 +209,7 @@ class _DaemonCards:
             cursor=cursor,
             include_content=include_content,
             include_child_count=include_child_count,
+            card_type=card_type,
         )
         return cast("Page[CardListItem]", result.to_dict())
 
@@ -971,6 +973,7 @@ class _EmbeddedCards:
         cursor: str | None = None,
         include_content: bool = False,
         include_child_count: bool = False,
+        card_type: Literal["any", "ai", "thread"] | None = None,
     ) -> Page[CardListItem]:
         native_order = {
             "card_id_asc": "card_id",
@@ -992,6 +995,7 @@ class _EmbeddedCards:
                 cursor=cursor,
                 include_content=include_content,
                 include_child_count=include_child_count,
+                card_type=card_type,
             ),
         )
         return {"items": result["cards"], "next_cursor": result["next_cursor"]}

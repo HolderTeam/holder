@@ -1,4 +1,5 @@
 #include "card/CardRepo.h"
+#include "card/CardTypes.h"
 #include "card/TagExtractor.h"
 #include "text/Unicode.h"
 
@@ -13,6 +14,22 @@
 
 namespace holder::card {
 namespace {
+
+// The condition for the types the main views show. The names are the contract's own.
+std::string listed_types(const std::string& column) {
+  std::string named;
+  bool plain = false;
+  for (const auto& type : kCardTypes) {
+    if ((type.traits & trait_bit(CardTrait::Listed)) == 0) continue;
+    if (type.name.empty())
+      plain = true;
+    else
+      named += (named.empty() ? "'" : ", '") + std::string(type.name) + "'";
+  }
+  std::string out = plain ? column + " IS NULL" : "";
+  if (!named.empty()) out += (plain ? " OR " : "") + column + " IN (" + named + ")";
+  return "(" + out + ")";
+}
 
 void throw_sqlite(sqlite3* db, const std::string& what) {
   const char* msg = db ? sqlite3_errmsg(db) : "unknown sqlite error";
@@ -491,6 +508,11 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
                   "WHERE t.project_id = ?1 AND t.tag = ?2 AND c.project_id = ?1"
                 : "cards c WHERE c.project_id = ?1";
   sql += " AND c.deleted_at IS NULL";
+  const auto* type = std::get_if<CardPageOfType>(&query.type);
+  if (type)
+    sql += " AND c.card_type = ?10";
+  else if (std::holds_alternative<CardPageListed>(query.type))
+    sql += " AND " + listed_types("c.card_type");
   if (std::holds_alternative<CardPageRoots>(query.parent))
     sql += " AND c.parent_card_id IS NULL";
   else if (children)
@@ -525,6 +547,7 @@ std::vector<holder::model::Card> CardRepo::list_collection_page(
   bind_text(raw, 1, project_id);
   if (query.tag.has_value()) bind_text(raw, 2, holder::core::normalize_tag(*query.tag));
   if (children) bind_text(raw, 3, children->card_id);
+  if (type) bind_text(raw, 10, type->card_type);
   if (query.cursor.has_value()) {
     bind_text(raw, 4, query.cursor->card_id);
     if (query.order == CardPageOrder::UpdatedDesc) bind_int64(raw, 5, *query.cursor->updated_at);
@@ -558,11 +581,12 @@ std::vector<holder::model::Card> CardRepo::list_page_by_card_id(
   return list_collection_page(project_id, query, limit);
 }
 
-int CardRepo::count_all_not_deleted(const std::string& project_id) const {
-  static constexpr const char* SQL =
-      "SELECT COUNT(*) FROM cards WHERE project_id = ? AND deleted_at IS NULL;";
+int CardRepo::count_listed(const std::string& project_id) const {
+  const std::string sql =
+      "SELECT COUNT(*) FROM cards WHERE project_id = ? AND deleted_at IS NULL AND " +
+      listed_types("card_type") + ";";
   sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(db_.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db_.handle(), "prepare count all cards failed");
   }
   bind_text(stmt, 1, project_id);
@@ -601,12 +625,13 @@ std::optional<long long> CardRepo::last_change_at(const std::string& project_id)
   return latest;
 }
 
-int CardRepo::count_roots_not_deleted(const std::string& project_id) const {
-  static constexpr const char* SQL =
-      "SELECT COUNT(*) FROM cards "
-      "WHERE project_id = ? AND parent_card_id IS NULL AND deleted_at IS NULL;";
+int CardRepo::count_listed_roots(const std::string& project_id) const {
+  const std::string sql = "SELECT COUNT(*) FROM cards "
+                          "WHERE project_id = ? AND parent_card_id IS NULL AND deleted_at IS NULL "
+                          "AND " +
+                          listed_types("card_type") + ";";
   sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(db_.handle(), sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db_.handle(), "prepare count root cards failed");
   }
   bind_text(stmt, 1, project_id);
@@ -623,16 +648,20 @@ int CardRepo::count_roots_not_deleted(const std::string& project_id) const {
   return 0; // LCOV_EXCL_LINE
 }
 
-int CardRepo::count_children_not_deleted(
+namespace {
+
+int count_children(
+    sqlite3* db,
     const std::string& project_id,
-    const std::string& parent_card_id
-) const {
-  static constexpr const char* SQL =
-      "SELECT COUNT(*) FROM cards "
-      "WHERE project_id = ? AND parent_card_id = ? AND deleted_at IS NULL;";
+    const std::string& parent_card_id,
+    bool listed_only
+) {
+  std::string sql = "SELECT COUNT(*) FROM cards "
+                    "WHERE project_id = ? AND parent_card_id = ? AND deleted_at IS NULL";
+  if (listed_only) sql += " AND " + listed_types("card_type");
   sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
-    throw_sqlite(db_.handle(), "prepare count child cards failed");
+  if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db, "prepare count child cards failed");
   }
   bind_text(stmt, 1, project_id);
   bind_text(stmt, 2, parent_card_id);
@@ -644,23 +673,42 @@ int CardRepo::count_children_not_deleted(
   }
   sqlite3_finalize(stmt); // LCOV_EXCL_LINE
   if (rc != SQLITE_DONE) { // LCOV_EXCL_LINE
-    throw_sqlite(db_.handle(), "count child cards failed"); // LCOV_EXCL_LINE
+    throw_sqlite(db, "count child cards failed"); // LCOV_EXCL_LINE
   }
   return 0; // LCOV_EXCL_LINE
 }
 
+} // namespace
+
+int CardRepo::count_listed_children(
+    const std::string& project_id,
+    const std::string& parent_card_id
+) const {
+  return count_children(db_.handle(), project_id, parent_card_id, true);
+}
+
+int CardRepo::count_children_not_deleted(
+    const std::string& project_id,
+    const std::string& parent_card_id
+) const {
+  return count_children(db_.handle(), project_id, parent_card_id, false);
+}
+
 namespace {
 
-// The first live card a neighbour query finds. The query names the card's own values as :id,
+// The first live card a neighbour query finds: one the main views show if they show [card], and
+// otherwise one of its type. The query names the card's own values as :id,
 // :updated, :parent and :sort, and each is bound only where it is used.
 std::optional<holder::model::Card> first_neighbour(
     sqlite3* db,
     const std::string& where_and_order,
     const holder::model::Card& card
 ) {
+  const bool listed = has_trait(card.card_type, CardTrait::Listed);
   const std::string sql = "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, "
                           "created_at, updated_at, deleted_at, card_type FROM cards "
                           "WHERE project_id = :project AND deleted_at IS NULL AND " +
+                          (listed ? listed_types("card_type") : "card_type = :type") + " AND " +
                           where_and_order + " LIMIT 1;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
@@ -677,6 +725,7 @@ std::optional<holder::model::Card> first_neighbour(
   bind_text(stmt, index(":id"), card.card_id);
   if (const int i = index(":updated")) bind_int64(stmt, i, card.updated_at);
   if (const int i = index(":parent")) bind_text_optional(stmt, i, card.parent_card_id);
+  if (const int i = index(":type")) bind_text_optional(stmt, i, card.card_type);
   if (const int i = index(":sort")) bind_double(stmt, i, card.sort_key);
   const int rc = sqlite3_step(stmt);
   if (rc == SQLITE_ROW) return read_card(stmt);
@@ -691,13 +740,13 @@ namespace {
 // Live cards whose [column] is from [first] to [last], in that column's order and then by card ID.
 std::vector<holder::model::Card> cards_between(
     sqlite3* db,
-    const char* sql,
+    const std::string& sql,
     const std::string& project_id,
     long long first,
     long long last
 ) {
   sqlite3_stmt* stmt = nullptr;
-  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+  if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt, nullptr) != SQLITE_OK) {
     throw_sqlite(db, "prepare cards in a window failed"); // LCOV_EXCL_LINE
   }
   const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> statement(
@@ -728,7 +777,8 @@ std::vector<holder::model::Card> CardRepo::list_created_between(
       db_.handle(),
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, "
       "updated_at, deleted_at, card_type FROM cards WHERE project_id = ?1 AND created_at BETWEEN ?2 AND ?3 "
-      "AND deleted_at IS NULL ORDER BY created_at, card_id;",
+      "AND deleted_at IS NULL AND " +
+          listed_types("card_type") + " ORDER BY created_at, card_id;",
       project_id,
       first,
       last
@@ -744,7 +794,8 @@ std::vector<holder::model::Card> CardRepo::list_updated_between(
       db_.handle(),
       "SELECT card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, "
       "updated_at, deleted_at, card_type FROM cards WHERE project_id = ?1 AND updated_at BETWEEN ?2 AND ?3 "
-      "AND updated_at != created_at AND deleted_at IS NULL ORDER BY updated_at, card_id;",
+      "AND updated_at != created_at AND deleted_at IS NULL AND " +
+          listed_types("card_type") + " ORDER BY updated_at, card_id;",
       project_id,
       first,
       last

@@ -89,11 +89,13 @@ CardReferenceCandidatePage list_card_reference_candidates(
 
 Page<CardListItem> list_cards(holder_context& context, std::string project_id, std::optional<ListCardsParent> parent,
                               std::optional<std::string> tag, ListCardsOrder order, std::int32_t limit,
-                              std::optional<std::string> cursor, bool include_content, bool include_child_count) {
+                              std::optional<std::string> cursor, bool include_content, bool include_child_count,
+                              std::optional<ListCardsCardType> card_type) {
   if (project_id != "p1") throw NotFound("project not found: " + project_id);
   std::vector<CardListItem> matching;
   for (const auto& [id, card] : context.cards) {
     if (card.deleted_at) continue;
+    if (card_type && *card_type != ListCardsCardType::Any) continue;
     if (parent && std::holds_alternative<ListCardsParentRoots>(*parent) && card.parent_card_id) continue;
     if (parent && std::holds_alternative<std::string>(*parent) && card.parent_card_id != std::get<std::string>(*parent)) continue;
     if (tag && std::find(card.tags.begin(), card.tags.end(), *tag) == card.tags.end()) continue;
@@ -864,7 +866,7 @@ std::vector<SearchCard> search_cards(holder_context& context, std::string projec
   (void)q;
   (void)limit;
   (void)offset;
-  return {{"card-one", "Found card", 2, 1, "[found]", -1.0}};
+  return {{"card-one", "Found card", 2, 1, "[found]", -1.0, std::nullopt}};
 }
 
 ExtractionSaveResult save_automatic_extraction(holder_context& context, std::string project_id, const AutomaticExtraction&) {

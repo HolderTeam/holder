@@ -138,6 +138,7 @@ struct Fixture {
             cursor,
             content,
             counts,
+            HOLDER_LIST_CARDS_CARD_TYPE_NONE,
             arena,
             &page,
             &error
@@ -873,6 +874,7 @@ TEST_CASE("holder_list_cards filters tags without case sensitivity", "[capi][con
           nullptr,
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -1260,6 +1262,7 @@ TEST_CASE("holder_list_cards rejects bad queries", "[capi][contract]") {
           cursor.c_str(),
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -1276,6 +1279,7 @@ TEST_CASE("holder_list_cards rejects bad queries", "[capi][contract]") {
           "zz",
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -1293,6 +1297,7 @@ TEST_CASE("holder_list_cards rejects bad queries", "[capi][contract]") {
           nullptr,
           true,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -1309,6 +1314,7 @@ TEST_CASE("holder_list_cards rejects bad queries", "[capi][contract]") {
           nullptr,
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -1325,6 +1331,7 @@ TEST_CASE("holder_list_cards rejects bad queries", "[capi][contract]") {
           nullptr,
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -2937,6 +2944,7 @@ TEST_CASE(
           cursor.c_str(),
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           f.arena,
           &page,
           &f.error
@@ -2986,6 +2994,7 @@ TEST_CASE(
             cursor.c_str(),
             false,
             false,
+            HOLDER_LIST_CARDS_CARD_TYPE_NONE,
             f.arena,
             &page,
             &f.error
@@ -3127,6 +3136,7 @@ TEST_CASE(
         nullptr,
         false,
         false,
+        HOLDER_LIST_CARDS_CARD_TYPE_NONE,
         f.arena,
         &result,
         &f.error
@@ -3145,6 +3155,7 @@ TEST_CASE(
         nullptr,
         false,
         false,
+        HOLDER_LIST_CARDS_CARD_TYPE_NONE,
         f.arena,
         &result,
         &f.error

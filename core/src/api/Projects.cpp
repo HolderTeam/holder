@@ -129,8 +129,8 @@ std::vector<ProjectListItem> list(
   for (auto i = start; i < end; ++i) {
     ProjectListItem item{to_project(projects[i]), std::nullopt, std::nullopt};
     if (include_card_counts) {
-      item.card_count = cards.count_all_not_deleted(projects[i].project_id);
-      item.root_card_count = cards.count_roots_not_deleted(projects[i].project_id);
+      item.card_count = cards.count_listed(projects[i].project_id);
+      item.root_card_count = cards.count_listed_roots(projects[i].project_id);
     }
     out.push_back(std::move(item));
   }
@@ -416,7 +416,7 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
     for (const auto& project : holder::project::ProjectRepo(context.db).list())
       out.push_back(
           {project.project_id,
-           cards.count_all_not_deleted(project.project_id),
+           cards.count_listed(project.project_id),
            cards.last_change_at(project.project_id)}
       );
     return out;

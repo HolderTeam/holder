@@ -103,7 +103,8 @@ Page<CardListItem> list_page(
     std::int32_t limit,
     std::optional<std::string> cursor,
     bool include_content,
-    bool include_child_count
+    bool include_child_count,
+    std::optional<ListCardsCardType> card_type
 ) {
   holder::card::CardPageQuery query;
   std::string normalized_tag;
@@ -122,6 +123,17 @@ Page<CardListItem> list_page(
       query.parent = holder::card::CardPageRoots{};
     }
   }
+  std::string type_value;
+  if (!card_type) {
+    // Someone gave a card its tags, so a tag shows all of its cards.
+    if (!tag) query.type = holder::card::CardPageListed{};
+  } else if (*card_type == ListCardsCardType::Any) {
+    type_value = "any";
+  } else {
+    type_value = *card_type == ListCardsCardType::Ai ? holder::card::kAiCardType
+                                                     : holder::card::kThreadCardType;
+    query.type = holder::card::CardPageOfType{type_value};
+  }
   if (include_content && limit > MAX_CONTENT_PAGE)
     throw InvalidArgument("limit must be from 1 to 1000 when include_content is true");
   if (order == ListCardsOrder::UpdatedDesc) query.order = holder::card::CardPageOrder::UpdatedDesc;
@@ -130,6 +142,7 @@ Page<CardListItem> list_page(
   if (order == ListCardsOrder::TitleAsc) query.order = holder::card::CardPageOrder::TitleAsc;
   const nlohmann::json scope = {
       {"project_id", project_id},
+      {"card_type", type_value},
       {"tag", normalized_tag},
       {"parent", parent_value},
       {"order", order_name(order)} // LCOV_EXCL_LINE - GCC cleanup-only counter
@@ -159,7 +172,8 @@ Page<CardListItem> list_page(
   for (auto& [card, text] : page.cards) {
     CardListItem item{card, std::nullopt, std::nullopt, std::nullopt};
     if (include_child_count)
-      item.child_count = cards.count_children_not_deleted(project_id, card.card_id);
+      item.child_count = card_type ? cards.count_children_not_deleted(project_id, card.card_id)
+                                   : cards.count_listed_children(project_id, card.card_id);
     if (include_content) {
       if (!text.title.empty()) item.title = std::move(text.title);
       item.content = std::move(text.content);
@@ -524,7 +538,8 @@ Page<CardListItem> list_cards(
     std::int32_t limit,
     std::optional<std::string> cursor,
     bool include_content,
-    bool include_child_count
+    bool include_child_count,
+    std::optional<ListCardsCardType> card_type
 ) {
   return with_contract_errors([&] {
     return list_page(
@@ -536,7 +551,8 @@ Page<CardListItem> list_cards(
         limit,
         std::move(cursor),
         include_content,
-        include_child_count
+        include_child_count,
+        card_type
     );
   });
 }
