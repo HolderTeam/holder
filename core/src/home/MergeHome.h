@@ -37,6 +37,9 @@ std::vector<std::string> copy_home_into(
 // conversations, people, and what is known about attachments. The attachments themselves stay
 // locked unless the key turns up. Cards in the Trash, and any others search doesn't have, stay
 // behind. What [to] has already is left alone.
+//
+// If other devices may still have [from], everything but people gets a new ID: a device can't have
+// two projects with the same card. Its attachments then only open in [from] itself.
 std::vector<std::string> save_readable_into(
     holder::platform::Db& db,
     holder::git::GitOps& git,

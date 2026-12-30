@@ -1001,15 +1001,6 @@ TEST_CASE("A Home whose key is gone can be replaced", "[contract][projects][home
     contract::add_card_link(phone.context, garden, linking, link);
   });
   const auto old = *phone.stored(phone.first_home);
-  SECTION("One that never synced") {}
-  SECTION("One that synced somewhere of its own") {
-    phone.use([&] {
-      contract::ProjectUpdate update;
-      update.git_remote_url = world.server("phone-home");
-      contract::update_project(phone.context, phone.first_home, update);
-    });
-    phone.push(phone.first_home);
-  }
   phone.open(laptop.file_of(home));
   const auto key = phone.root / "keys" / (*old.project_key_id + ".key");
   const auto kept_key = dir / "kept.key";
@@ -1230,4 +1221,113 @@ TEST_CASE(
   CHECK_THROWS(fetch("locked.pdf"));
   fs::rename(dir / "kept.key", key);
   CHECK(fetch("open.pdf") == holder::core::RealFs().read_file(file));
+}
+
+TEST_CASE(
+    "Another device can still have both Homes after one without its key was replaced",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto home = world.synced_home();
+  const auto own = phone.first_home;
+  const auto mine = phone.write(own, "Mine").card_id;
+  const auto under = phone.write(own, "Under it").card_id;
+  const auto garden = phone.make("Garden").project_id;
+  const auto linking = phone.write(garden, "Plan").card_id;
+  std::string resource;
+  phone.use([&] {
+    contract::CardUpdate move;
+    move.parent_card_id = mine;
+    contract::update_card(phone.context, own, under, move);
+    contract::NewMilestone milestone;
+    milestone.description = "Do it";
+    contract::add_card_milestone(phone.context, own, mine, milestone);
+    contract::NewLink link;
+    link.target_type = contract::NewLinkTargetType::Card;
+    link.target_id = under;
+    contract::add_card_link(phone.context, own, mine, link);
+    link.target_project_id = own;
+    contract::add_card_link(phone.context, garden, linking, link);
+    contract::NewStorageLocation location;
+    location.project_id = own;
+    location.name = "Local";
+    location.provider = contract::NewStorageLocationProvider::LocalDirectory;
+    const auto place = contract::create_storage_location(phone.context, location).location_id;
+    const auto file = (dir / "ticket.pdf").string();
+    std::ofstream(file) << "%PDF-1.4\nticket\n";
+    resource = contract::import_asset_file(phone.context, {own, mine, place, file}).resource_id;
+    contract::ProjectUpdate update;
+    update.git_remote_url = world.server("phone-home");
+    contract::update_project(phone.context, own, update);
+  });
+  phone.push(own);
+  const auto old_file = phone.file_of(own);
+  Device tablet(dir / "tablet");
+  tablet.open(old_file);
+  tablet.use_as_home(own);
+  tablet.sync(own);
+
+  phone.open(laptop.file_of(home));
+  fs::remove(phone.root / "keys" / (*phone.stored(own)->project_key_id + ".key"));
+  SECTION("At once") {}
+  SECTION("After a try that failed") {
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    CHECK_THROWS(phone.use_as_home(home));
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  SECTION("Stopped once the cards are in both, and finished at the next start") {
+    phone.use([&] {
+      const auto chosen = *phone.stored(home);
+      holder::core::RealFs().write_file(
+          fs::path(chosen.root_path) / ".git/holder-taking-in-home",
+          own
+      );
+      const auto from = *phone.stored(own);
+      REQUIRE_FALSE(holder::home::save_readable_into(phone.db, phone.git, from, chosen, 7).empty());
+      contract::ensure_home_project(phone.context);
+    });
+    REQUIRE(phone.is_home(home));
+  }
+  phone.use_as_home(home);
+  phone.sync(home);
+
+  // The tablet, where nothing was wrong, can have both.
+  tablet.open(laptop.file_of(home));
+  tablet.sync(home);
+  const std::vector<std::string> all{"Mine", "Under it", "Welcome to Holder"};
+  CHECK(tablet.titles(home) == all);
+  CHECK(tablet.titles(own) == all);
+  // So can the phone, if it is given the old one's key.
+  phone.open(old_file);
+  phone.sync(own);
+  CHECK(phone.titles(own) == all);
+  CHECK(phone.titles(home) == all);
+
+  phone.use([&] {
+    std::string new_mine;
+    std::string new_under;
+    for (const auto& card : holder::card::CardRepo(phone.db).list_all(home)) {
+      if (card.title == "Mine") new_mine = card.card_id;
+      if (card.title == "Under it") new_under = card.card_id;
+    }
+    CHECK(new_mine != mine);
+    CHECK(new_under != under);
+    CHECK(holder::card::CardRepo(phone.db).get(new_under)->parent_card_id == new_mine);
+    const auto links = contract::list_card_links(phone.context, home, new_mine, false);
+    REQUIRE(links.size() == 2);
+    for (const auto& link : links) {
+      if (link.target_type == contract::LinkTargetType::Card)
+        CHECK(link.target_id == new_under);
+      else
+        CHECK(contract::get_resource(phone.context, home, link.target_id).assets.size() == 1);
+    }
+    const auto into = contract::list_card_links(phone.context, garden, linking, false);
+    REQUIRE(into.size() == 1);
+    CHECK(into[0].target_project_id == home);
+    CHECK(into[0].target_id == new_under);
+    CHECK(contract::get_resource(phone.context, own, resource).assets.size() == 1);
+  });
 }

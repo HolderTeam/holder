@@ -23,6 +23,7 @@
 #include "project/DefaultProject.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
+#include "project/ProjectSyncRepo.h"
 #include "resource/ExtractionStore.h"
 #include "resource/LocationRepo.h"
 #include "resource/ResourceManifest.h"
@@ -30,6 +31,7 @@
 #include "resource/ResourceRepo.h"
 #include "resource/TranslationStore.h"
 
+#include <openssl/sha.h>
 #include <spdlog/spdlog.h>
 #include <sqlite3.h>
 
@@ -172,11 +174,51 @@ std::string moved_person(const std::string& path, const std::string& text, const
   return holder::identity::render_identity(person);
 }
 
-// What each ID made from [from]'s own becomes, for the resources in [bundles].
+using Renames = std::map<std::string, std::string>; // New IDs by the old ones.
+
+// The ID that a card or anything else gets in [home] when it can't keep its own. Always the same
+// one, so that a merge that was stopped can go on.
+std::string id_in(const Project& home, const std::string& id) {
+  const auto key = nlohmann::json::array({"home copy", home.project_id, id}).dump();
+  unsigned char digest[SHA256_DIGEST_LENGTH];
+  SHA256(reinterpret_cast<const unsigned char*>(key.data()), key.size(), digest);
+  digest[6] = (digest[6] & 0x0f) | 0x40;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+  constexpr std::string_view hex = "0123456789abcdef";
+  std::string out;
+  for (std::size_t at = 0; at < 16; ++at) {
+    if (at == 4 || at == 6 || at == 8 || at == 10) out.push_back('-');
+    out.push_back(hex[digest[at] >> 4]);
+    out.push_back(hex[digest[at] & 0xf]);
+  }
+  return out;
+}
+
+// [text] with each whole ID that has a new one replaced.
+std::string renamed(const std::string& text, const Renames& renames) {
+  constexpr std::string_view in_ids = "0123456789abcdef-";
+  std::string out;
+  std::size_t at = 0;
+  while (at < text.size()) {
+    const auto start = text.find_first_of(in_ids, at);
+    if (start == std::string::npos) break;
+    const auto end = std::min(text.find_first_not_of(in_ids, start), text.size());
+    out.append(text, at, start - at);
+    const auto word = text.substr(start, end - start);
+    const auto found = renames.find(word);
+    out += found == renames.end() ? word : found->second;
+    at = end;
+  }
+  return out.append(text, at);
+}
+
+// What each ID made from [from]'s own becomes, for the resources in [bundles]. [assets] has those
+// that get new IDs themselves.
 std::vector<std::pair<std::string, std::string>> new_ids(
     const std::vector<ResourceBundle>& bundles,
     const Project& from,
-    const Project& to
+    const Project& to,
+    const Renames& assets = {}
 ) {
   std::vector<std::pair<std::string, std::string>> out;
   std::map<std::string, std::string> changed;
@@ -188,13 +230,21 @@ std::vector<std::pair<std::string, std::string>> new_ids(
     return found == changed.end() ? id : found->second;
   };
   for (const auto& bundle : bundles)
-    for (const auto& asset : bundle.assets)
-      for (const auto& [before, after] : holder::resource::extraction_ids_after_move(
-               asset.asset_id,
-               from.project_id,
-               to.project_id
-           ))
-        add(before, after);
+    for (const auto& asset : bundle.assets) {
+      const auto here = holder::resource::extraction_ids_after_move(
+          asset.asset_id,
+          from.project_id,
+          to.project_id
+      );
+      const auto found = assets.find(asset.asset_id);
+      const auto there = holder::resource::extraction_ids_after_move(
+          found == assets.end() ? asset.asset_id : found->second,
+          from.project_id,
+          to.project_id
+      );
+      for (std::size_t at = 0; at < here.size(); ++at)
+        add(here[at].first, there[at].second);
+    }
   // A note that an automatic translation was deleted doesn't say for which language.
   std::set<std::string> languages{"en"};
   for (const auto& bundle : bundles)
@@ -284,6 +334,7 @@ Files files_in_database(holder::platform::Db& db, const Project& home) {
   const holder::card::LinkRepo links(db);
   std::set<std::string> kept;
   std::size_t lost = 0;
+  std::size_t without_text = 0;
   for (const auto& card : cards) {
     // Search has the only readable copy of a card's text, and doesn't have what is in the Trash.
     // An AI card's prompt is above its text there.
@@ -300,6 +351,8 @@ Files files_in_database(holder::platform::Db& db, const Project& home) {
     holder::core::ParsedCardFile file;
     file.card = card;
     file.body = text.front();
+    // Empty, or search was rebuilt while it couldn't be read.
+    if (file.body.empty()) ++without_text;
     file.links = links.list_outgoing(id, card.card_id);
     file.milestones = holder::card::MilestoneRepo(db).list_for_card(id, card.card_id);
     // Those written in the text are found there again.
@@ -319,8 +372,12 @@ Files files_in_database(holder::platform::Db& db, const Project& home) {
     kept.insert(card.card_id);
     out.emplace(card.rel_path, holder::core::render_card_file(file));
   }
-  if (lost > 0)
-    spdlog::warn("Home's key is gone, and {} of its cards can't be read without it", lost);
+  if (lost > 0 || without_text > 0)
+    spdlog::warn(
+        "Home's key is gone: {} of its cards stay behind, and {} move without any text",
+        lost,
+        without_text
+    );
 
   const auto keep_message = [&](const holder::model::AiMessage& message) {
     out.emplace(
@@ -369,6 +426,71 @@ Files files_in_database(holder::platform::Db& db, const Project& home) {
           holder::resource::render_resource_manifest(*bundle)
       );
   return out;
+}
+
+// Gives everything in a Home that is still used elsewhere new IDs, as it will be in [to]. The same
+// ID in two Homes would keep any device from having both.
+Files with_new_ids(const Files& files, const Project& from, const Project& to) {
+  Renames renames;
+  std::vector<ResourceBundle> bundles;
+  const auto rename = [&](const std::string& id) {
+    renames.emplace(id, id_in(to, id));
+  };
+  for (const auto& [path, text] : files) {
+    // People are told apart by project.
+    if (below(path, "identities/") || below(path, "claims/")) continue;
+    rename(fs::path(path).stem().string());
+    if (below(path, "cards/")) {
+      for (const auto& milestone : holder::core::parse_card_file(text).milestones)
+        rename(milestone.milestone_id);
+    } else if (below(path, "resources/")) {
+      bundles.push_back(holder::resource::parse_resource_manifest(text));
+      for (const auto& asset : bundles.back().assets) {
+        rename(asset.asset_id);
+        for (const auto& placement : asset.placements)
+          rename(placement.placement_id);
+      }
+    }
+  }
+  for (const auto& [before, after] : new_ids(bundles, from, from, renames))
+    if (renames.contains(before)) renames[before] = after;
+
+  Files out;
+  for (const auto& [path, text] : files) {
+    auto moved = renamed(text, renames);
+    if (below(path, "resources/")) {
+      // Where the file is hasn't changed.
+      const auto before = holder::resource::parse_resource_manifest(text);
+      auto after = holder::resource::parse_resource_manifest(moved);
+      for (std::size_t at = 0; at < before.assets.size(); ++at)
+        for (std::size_t place = 0; place < before.assets[at].placements.size(); ++place)
+          after.assets[at].placements[place].object_key =
+              before.assets[at].placements[place].object_key;
+      moved = holder::resource::render_resource_manifest(after);
+    }
+    const fs::path file = path;
+    const auto found = renames.find(file.stem().string());
+    if (found == renames.end()) {
+      out.emplace(path, std::move(moved));
+      continue;
+    }
+    const auto& id = found->second;
+    out.emplace(
+        (file.parent_path().parent_path().parent_path() / id.substr(0, 2) / id.substr(2, 2) /
+         (id + file.extension().string()))
+            .generic_string(),
+        std::move(moved)
+    );
+  }
+  return out;
+}
+
+// Whether other devices may still have this Home.
+bool may_be_elsewhere(holder::platform::Db& db, const Project& home) {
+  if (home.git_remote_url && !home.git_remote_url->empty()) return true;
+  if (holder::git::GitRepo::saved_remote_url(home.root_path, "origin")) return true;
+  const auto sync = holder::project::ProjectSyncRepo(db).get(home.project_id);
+  return sync && (sync->last_pull_at || sync->last_push_at);
 }
 
 // [has_key] is false for files from the database: a file that is in [to] already may say more.
@@ -529,7 +651,9 @@ std::vector<std::string> save_readable_into(
     const Project& to,
     long long now
 ) {
-  return copy_files_into(git, from, to, files_in_database(db, from), false, now);
+  auto files = files_in_database(db, from);
+  if (may_be_elsewhere(db, from)) files = with_new_ids(files, from, to);
+  return copy_files_into(git, from, to, std::move(files), false, now);
 }
 
 void remove_copies(
@@ -581,8 +705,17 @@ void point_links_at(
       auto text = holder::core::RealFs().read_file(fs::path(project->root_path) / path);
       if (encrypted) text = opened(*project, path, text);
       auto file = holder::core::parse_card_for_change(text, *card);
-      for (auto& link : file.links)
-        if (link.target_project_id == from) link.target_project_id = to.project_id;
+      for (auto& link : file.links) {
+        if (link.target_project_id != from) continue;
+        link.target_project_id = to.project_id;
+        const auto there = [&](const std::string& target) {
+          const auto found = holder::card::CardRepo(db).get(target);
+          return found && found->project_id == to.project_id;
+        };
+        if (const auto id_there = id_in(to, link.to_card_id);
+            !there(link.to_card_id) && there(id_there))
+          link.to_card_id = id_there;
+      }
       text = holder::core::render_card_file(file);
       holder::core::require_no_link_below(project->root_path, path);
       git.open_for_writing(project->root_path);
