@@ -14,8 +14,7 @@ namespace holder::git {
 namespace {
 
 constexpr const char* kFile = "message";
-// More than any exchange needs. Someone else's can't keep a device busy for ever.
-constexpr std::size_t kMost = 1000;
+constexpr const char* kOutgoing = "refs/heads/outgoing";
 
 template <class T> using Owned = std::unique_ptr<T, void (*)(T*)>;
 
@@ -34,21 +33,12 @@ Owned<git_repository> open(const std::filesystem::path& folder) {
   return {repo, git_repository_free};
 }
 
-std::vector<std::string> refs_under(git_repository* repo, const std::string& prefix) {
-  git_strarray names{};
-  check(git_reference_list(&names, repo), "git_reference_list");
-  std::vector<std::string> out;
-  for (std::size_t i = 0; i < names.count && out.size() < kMost; ++i)
-    if (std::string name = names.strings[i]; name.starts_with(prefix)) out.push_back(name);
-  git_strarray_dispose(&names);
-  return out;
-}
-
-std::optional<RefMessages::Message> message_at(git_repository* repo, const std::string& ref) {
+std::optional<RefMessages::Message> message_at(git_repository* repo, const git_oid& sent) {
+  const std::string id = git_oid_tostr_s(&sent);
   git_object* found = nullptr;
-  if (git_revparse_single(&found, repo, (ref + "^{commit}").c_str()) != 0) return std::nullopt;
+  if (git_revparse_single(&found, repo, (id + "^{commit}").c_str()) != 0) return std::nullopt;
   const Owned<git_object> commit(found, git_object_free);
-  if (git_revparse_single(&found, repo, (ref + ":" + kFile).c_str()) != 0) return std::nullopt;
+  if (git_revparse_single(&found, repo, (id + ":" + kFile).c_str()) != 0) return std::nullopt;
   const Owned<git_object> file(found, git_object_free);
   if (git_object_type(file.get()) != GIT_OBJECT_BLOB) return std::nullopt;
   const auto* blob = reinterpret_cast<const git_blob*>(file.get());
@@ -149,36 +139,48 @@ void RefMessages::send(const std::string& name, const std::string& text, long lo
         "git_commit_create"
     );
     git_reference* made = nullptr;
-    const int rc = git_reference_create(&made, repo.get(), ref.c_str(), &commit, 1, nullptr);
+    const int rc = git_reference_create(&made, repo.get(), kOutgoing, &commit, 1, nullptr);
     git_reference_free(made);
     check(rc, "git_reference_create");
   }
-  const auto pushed = remote_git_->push(transfer({"+" + ref + ":" + ref}), "");
+  const auto pushed = remote_git_->push(transfer({std::string("+") + kOutgoing + ":" + ref}), "");
   if (pushed.status != PushStatus::Pushed && pushed.status != PushStatus::UpToDate)
     throw std::runtime_error(pushed.error_message);
 }
 
-std::vector<std::string> RefMessages::fetch(const std::string& part) {
-  const auto under = prefix_ + "/" + (part.empty() ? "" : part + "/");
+std::map<std::string, git_oid> RefMessages::fetch(const std::string& part) {
+  // Into no refs of this repository, only the list that Git makes of what it fetched: as files, two
+  // names that differ only in case would be one on a Mac or Windows.
+  std::filesystem::remove(folder_ / "FETCH_HEAD");
+  remote_git_->fetch(transfer({prefix_ + "/" + (part.empty() ? "" : part + "/") + "*"}));
+  struct Found {
+    const std::string prefix;
+    std::map<std::string, git_oid> names;
+  } found{prefix_ + "/", {}};
+  if (!std::filesystem::exists(folder_ / "FETCH_HEAD")) return {};
   const auto repo = open(folder_);
-  // A fetch leaves the ones that have gone from the server.
-  for (const auto& ref : refs_under(repo.get(), under))
-    check(git_reference_remove(repo.get(), ref.c_str()), "git_reference_remove");
-  remote_git_->fetch(transfer({"+" + under + "*:" + under + "*"}));
-  auto names = refs_under(repo.get(), under);
-  for (auto& name : names)
-    name.erase(0, prefix_.size() + 1);
-  return names;
+  const int rc = git_repository_fetchhead_foreach(
+      repo.get(),
+      [](const char* ref, const char*, const git_oid* id, unsigned int, void* into) {
+        auto& [prefix, names] = *static_cast<Found*>(into);
+        const std::string name = ref == nullptr ? "" : ref;
+        if (name.starts_with(prefix)) names.emplace(name.substr(prefix.size()), *id);
+        return 0;
+      },
+      &found
+  );
+  check(rc, "git_repository_fetchhead_foreach");
+  return std::move(found.names);
 }
 
 std::map<std::string, std::optional<RefMessages::Message>> RefMessages::read_all(
     const std::string& part
 ) {
-  const auto names = fetch(part);
+  const auto found = fetch(part);
   const auto repo = open(folder_);
   std::map<std::string, std::optional<Message>> out;
-  for (const auto& name : names)
-    out.emplace(name, message_at(repo.get(), prefix_ + "/" + name));
+  for (const auto& [name, id] : found)
+    out.emplace(name, message_at(repo.get(), id));
   return out;
 }
 
@@ -192,7 +194,9 @@ std::map<std::string, RefMessages::Message> RefMessages::read(const std::string&
 void RefMessages::remove_all() {
   // A thousand at a time, and not for ever if somebody keeps adding more.
   for (int i = 0; i < 100; ++i) {
-    const auto names = fetch({});
+    std::vector<std::string> names;
+    for (const auto& [name, id] : fetch({}))
+      names.push_back(name);
     if (names.empty()) return;
     remove(names);
   }
@@ -209,7 +213,7 @@ void RefMessages::remove(const std::vector<std::string>& names) {
   // Servers differ in what they say about one that isn't there.
   const auto left = fetch({});
   if (std::ranges::any_of(names, [&](const std::string& name) {
-        return std::ranges::find(left, name) != left.end();
+        return left.contains(name);
       }))
     throw std::runtime_error(pushed.error_message);
 }

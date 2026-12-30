@@ -14,6 +14,8 @@
 #include <git2.h>
 
 #include <algorithm>
+#include <cctype>
+#include <fstream>
 
 namespace fs = std::filesystem;
 using holder::git::GitRepo;
@@ -167,6 +169,31 @@ TEST_CASE("What somebody else leaves there is passed over, and removed", "[home]
   CHECK_FALSE(server.has_messages());
 }
 
+TEST_CASE("Names that differ only in case are kept apart", "[home][add-device]") {
+  Server server;
+  auto messages = server.messages("x");
+  messages.ask("a request", kNow);
+  // Written as a server lists them, since a Mac's disk couldn't have both as files.
+  const auto refs = server.refs(server.root / "server");
+  const auto request = std::ranges::find_if(refs, [](const std::string& ref) {
+    return ref.starts_with("refs/holder/");
+  });
+  REQUIRE(request != refs.end());
+  const std::string prefix = "refs/holder/join/x/";
+  auto place = request->substr(prefix.size());
+  place.resize(place.find('/'));
+  std::ranges::transform(place, place.begin(), [](unsigned char c) {
+    return static_cast<char>(std::toupper(c));
+  });
+  const auto commit = server.repo.head_oid().value();
+  std::ofstream(server.root / "server" / "packed-refs", std::ios::app | std::ios::binary)
+      << commit << " " << prefix << place << (GENERATE(true, false) ? "/request" : "") << "\n";
+
+  CHECK(messages.requests() == std::vector<std::string>{"a request"});
+  messages.remove();
+  CHECK_FALSE(server.has_messages());
+}
+
 TEST_CASE("Old exchanges are cleared, and none in use", "[home][add-device]") {
   Server server;
   server.messages("old").ask("from yesterday", kNow - 86'400);
@@ -186,7 +213,9 @@ TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]
     DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
   }
   SECTION("what isn't a message, beside something of somebody else's") {
-    server.push({"HEAD:refs/holder/join/x/card", "HEAD:refs/holder/other"});
+    server.push(
+        {"HEAD:refs/holder/join/x/card", "HEAD:refs/holder/join/x/it's", "HEAD:refs/holder/other"}
+    );
     DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
     CHECK(
         server.refs(server.root / "server") ==

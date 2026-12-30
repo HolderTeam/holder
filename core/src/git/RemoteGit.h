@@ -4,6 +4,7 @@
 #include "git/PushResult.h"
 #include "git/RemoteProbe.h"
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -36,6 +37,9 @@ struct RemoteAccess {
   std::function<void()> on_progress = {};
 };
 
+// The most that is looked at under one name, as others may be able to add to them for ever.
+inline constexpr std::size_t kMostRefs = 1000;
+
 // Which repository and remote a transfer is for.
 struct RemoteTransfer {
   std::string git_directory; // As libgit2 gives it: UTF-8.
@@ -43,7 +47,9 @@ struct RemoteTransfer {
   // Only this address, after Git's insteadOf rewrites. See GitRepo::fetch_remote.
   std::optional<std::string> expected_url = std::nullopt;
   RemoteAccess access;
-  // What to transfer instead of the branches, as Git writes it: "+refs/a/*:refs/a/*".
+  // What to transfer instead of the branches, as Git writes it: "+refs/a/x:refs/a/x". A fetch can
+  // leave out where to put it, and then it's only noted in FETCH_HEAD. So can one of everything
+  // under a name, "refs/a/*", up to kMostRefs.
   std::vector<std::string> refspecs = {};
 };
 

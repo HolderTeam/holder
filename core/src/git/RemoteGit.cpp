@@ -573,6 +573,36 @@ class RefspecArray {
   git_strarray array_{};
 };
 
+// [refspecs] with what the connected [remote] has now in place of any "refs/a/*": libgit2 fetches
+// only by a whole name when there's no place to put it.
+std::vector<std::string> with_names_there(
+    git_remote* remote,
+    const std::vector<std::string>& refspecs
+) {
+  std::vector<std::string> out;
+  for (const auto& refspec : refspecs) {
+    if (!refspec.ends_with("/*") || refspec.find(':') != std::string::npos) {
+      out.push_back(refspec);
+      continue;
+    }
+    const git_remote_head** heads = nullptr;
+    std::size_t count = 0;
+    const int rc = git_remote_ls(&heads, &count, remote);
+    if (rc != 0) throw git_err("git_remote_ls failed", rc); // LCOV_EXCL_LINE
+    const auto under = std::string_view(refspec).substr(0, refspec.size() - 1);
+    for (std::size_t i = 0, found = 0; i < count && found < kMostRefs; ++i) {
+      const std::string name = heads[i]->name;
+      int valid = 0;
+      if (!name.starts_with(under) || git_reference_name_is_valid(&valid, name.c_str()) != 0 ||
+          valid == 0)
+        continue;
+      out.push_back(name);
+      ++found;
+    }
+  }
+  return out;
+}
+
 // Looks up the transfer's remote, still going where the caller checked. Nothing if there's none.
 Remote find_remote(git_repository* repo, const RemoteTransfer& transfer, int& rc) {
   git_remote* found = nullptr;
@@ -597,9 +627,14 @@ class InProcessRemoteGit final : public RemoteGit {
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
     options.callbacks = connection.callbacks();
     rc = connect_remote(remote.get(), GIT_DIRECTION_FETCH, options.callbacks, connection);
-    const RefspecArray refspecs(transfer.refspecs);
-    if (refspecs.get() != nullptr) options.download_tags = GIT_REMOTE_DOWNLOAD_TAGS_NONE;
-    if (rc == 0) rc = git_remote_fetch(remote.get(), refspecs.get(), &options, nullptr);
+    if (rc == 0 && !transfer.refspecs.empty()) {
+      const auto wanted = with_names_there(remote.get(), transfer.refspecs);
+      if (wanted.empty()) return std::nullopt;
+      options.download_tags = GIT_REMOTE_DOWNLOAD_TAGS_NONE;
+      rc = git_remote_fetch(remote.get(), RefspecArray(wanted).get(), &options, nullptr);
+    } else if (rc == 0) {
+      rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
+    }
     if (rc != 0) throw git_err("git_remote_fetch failed", rc);
 
     // Only known while connected.

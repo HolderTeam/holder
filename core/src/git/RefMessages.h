@@ -2,6 +2,8 @@
 
 #include "git/RemoteGit.h"
 
+#include <git2.h>
+
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -50,8 +52,8 @@ class RefMessages {
   void remove_all();
 
  private:
-  // Brings what is there now under [part], and names it.
-  std::vector<std::string> fetch(const std::string& part);
+  // Brings what is there now under [part]: its names on the server, and their commits.
+  std::map<std::string, git_oid> fetch(const std::string& part);
   RemoteTransfer transfer(std::vector<std::string> refspecs) const;
 
   std::filesystem::path folder_;
