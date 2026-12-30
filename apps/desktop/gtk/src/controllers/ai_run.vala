@@ -179,8 +179,10 @@ public class AiRunController : Object {
 
     internal async void decide_cards(AiCardProposal proposal, bool undo) {
         var api = main_controller.get_api_client() as IAiCardDecisionApi;
-        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone
-            || (undo ? !proposal.applied && !proposal.can_undo_partial_plan() : proposal.applied)) return;
+        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone) return;
+        if (undo) {
+            if (!proposal.applied && !proposal.can_undo_partial_plan()) return;
+        } else if (proposal.applied) return;
         var edit = proposal.edit;
         if (edit != null && !edit_target_open(edit)) {
             proposal.problem = "Reopen the original card in this project before applying or undoing.";
