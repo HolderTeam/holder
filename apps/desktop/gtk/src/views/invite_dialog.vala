@@ -3,6 +3,9 @@ namespace HolderLinux {
 // Invite Someone: signs in to GitHub if needed, asks who and for the file's password, shows what is
 // being done, then hands over what to send them.
 public class InviteDialog : Adw.Dialog {
+    private const string SEND_PASSWORD_APART =
+        "Send the password another way, such as by text or in person. Never with the file.";
+
     private ProjectInvite? invite;
     private GitHubAccountBox account;
     private IFilePicker file_picker;
@@ -12,28 +15,30 @@ public class InviteDialog : Adw.Dialog {
     private Gtk.Stack pages = new Gtk.Stack() { vhomogeneous = false };
     private bool signed_in_here = false;
 
-    private Gtk.Label code_label = text_label("");
-    private Gtk.Label sign_in_note = text_label("");
+    private Gtk.Label code_label = DialogParts.text_label("");
+    private Gtk.Label sign_in_note = DialogParts.text_label("");
     internal Gtk.Button code_btn { get; private set; }
     internal Gtk.Button retry_code_btn { get; private set; }
     internal Adw.EntryRow who_entry { get; private set; }
-    internal Adw.PasswordEntryRow password_entry { get; private set; }
-    private Gtk.Label ask_note = text_label("");
+    internal PasswordField? password_field { get; private set; }
+    private Gtk.Label ask_note = DialogParts.text_label("");
     internal Gtk.Button go_btn { get; private set; }
     private Adw.PreferencesGroup steps = new Adw.PreferencesGroup();
     private Gee.ArrayList<Adw.ActionRow> step_rows = new Gee.ArrayList<Adw.ActionRow>();
-    private Gtk.Label allow_note = text_label("");
+    private Gtk.Label allow_note = DialogParts.text_label("");
     internal Gtk.Button allow_btn { get; private set; }
     private Adw.ActionRow file_row;
     private Adw.ActionRow message_row;
     internal Gtk.Button save_btn { get; private set; }
     internal Gtk.Button copy_btn { get; private set; }
-    private Gtk.Label message_label = text_label("");
+    private Gtk.Label message_label = DialogParts.text_label("");
+    private Adw.ActionRow? password_row;
+    internal Gtk.Button password_copy_btn { get; private set; }
+    private Gtk.Label password_note = DialogParts.text_label(SEND_PASSWORD_APART);
 
     // Without an invitation, this only signs in.
     public InviteDialog(ProjectInvite? invite, GitHubAccountBox account, IFilePicker? file_picker = null,
                         ITextClipboard? clipboard = null, IUriLauncher? launcher = null) {
-        // As tall as each step needs.
         Object(follows_content_size: true, width_request: 340);
         this.invite = invite;
         this.account = account;
@@ -45,14 +50,7 @@ public class InviteDialog : Adw.Dialog {
         pages.add_named(build_working(), "working");
         pages.add_named(build_allow(), "allow");
         pages.add_named(build_send(), "send");
-        var view = new Adw.ToolbarView() {
-            content = new Gtk.ScrolledWindow() {
-                child = new Adw.Clamp() { child = pages, maximum_size = 460 },
-                hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true
-            }
-        };
-        view.add_top_bar(new Adw.HeaderBar());
-        child = view;
+        child = DialogParts.view(pages);
         account.changed.connect(render);
         account.account_changed.connect(signed_in);
         if (invite != null) {
@@ -88,53 +86,54 @@ public class InviteDialog : Adw.Dialog {
         code_label.add_css_class("title-1");
         code_label.xalign = 0.5f;
         code_label.selectable = true;
-        code_btn = main_button("Copy Code and Open GitHub");
+        code_btn = DialogParts.main_button("Copy Code and Open GitHub");
         code_btn.clicked.connect(() => {
             clipboard.set_text(account.user_code);
             account.open_verification_page();
         });
-        retry_code_btn = main_button("Try Again");
+        retry_code_btn = DialogParts.main_button("Try Again");
         retry_code_btn.clicked.connect(() => { account.sign_in.begin(); });
-        return page({
-            text_label("GitHub will open in your browser. Sign in or make an account, then enter this code. Holder " +
+        return DialogParts.page({
+            DialogParts.text_label("GitHub will open in your browser. Sign in or make an account, then enter this code. Holder " +
                        "carries on by itself."),
             code_label, sign_in_note, code_btn, retry_code_btn
         });
     }
 
     private Gtk.Widget build_ask() {
-        go_btn = main_button(invite != null && ((!) invite).invites ? "Invite" : "Make the File");
+        go_btn = DialogParts.main_button(invite != null && ((!) invite).invites ? "Invite" : "Make the File");
         go_btn.clicked.connect(go);
         var group = new Adw.PreferencesGroup();
         who_entry = new Adw.EntryRow() { title = "Their GitHub username" };
         who_entry.entry_activated.connect(go);
         group.add(who_entry);
-        password_entry = new Adw.PasswordEntryRow() { title = "A password for the file" };
-        password_entry.entry_activated.connect(go);
-        group.add(password_entry);
         if (invite != null) {
-            who_entry.visible = ((!) invite).invites;
+            group.visible = ((!) invite).invites;
             who_entry.text = ((!) invite).login;
-            password_entry.visible = ((!) invite).encrypted;
         }
         who_entry.changed.connect(render_go);
-        password_entry.changed.connect(render_go);
-        var advice = text_label(RecoveryDialogPin.ADVICE);
-        advice.add_css_class("dim-label");
-        advice.visible = password_entry.visible;
-        return page({ group, advice, ask_note, go_btn });
+        if (invite == null || !((!) invite).encrypted) return DialogParts.page({ group, ask_note, go_btn });
+        var it = (!) invite;
+        var field = new PasswordField(it, clipboard);
+        password_field = field;
+        // The same one as before, when this was closed and opened again.
+        if (it.password != "") field.fill(it.password, it.own_password);
+        else field.make.begin();
+        field.changed.connect(password_changed);
+        field.activated.connect(go);
+        return DialogParts.page({ group, field, ask_note, go_btn });
     }
 
     private Gtk.Widget build_working() {
-        var note = text_label("You can close this. Holder carries on.");
+        var note = DialogParts.text_label("You can close this. Holder carries on.");
         note.add_css_class("dim-label");
-        return page({ steps, note });
+        return DialogParts.page({ steps, note });
     }
 
     private Gtk.Widget build_allow() {
-        allow_btn = main_button("Open GitHub");
+        allow_btn = DialogParts.main_button("Open GitHub");
         allow_btn.clicked.connect(() => { ((!) invite).open_setup_page.begin(launcher); });
-        return page({ allow_note, allow_btn });
+        return DialogParts.page({ allow_note, allow_btn });
     }
 
     private Gtk.Widget build_send() {
@@ -155,26 +154,40 @@ public class InviteDialog : Adw.Dialog {
         message_row.add_suffix(copy_btn);
         group.add(message_row);
         if (invite != null && ((!) invite).encrypted) {
-            group.add(new Adw.ActionRow() {
-                title = "3. The password",
-                subtitle = "Send it another way, such as by text or in person. Never with the file."
+            password_row = new Adw.ActionRow() {
+                title = "3. The password", use_markup = false, subtitle_selectable = true
+            };
+            password_copy_btn = new Gtk.Button.with_label("Copy") { valign = Gtk.Align.CENTER };
+            password_copy_btn.clicked.connect(() => {
+                password_note.label = PasswordClipboard.copy(clipboard, ((!) invite).password);
             });
+            password_row.add_suffix(password_copy_btn);
+            group.add(password_row);
         }
         message_label.selectable = true;
         message_label.add_css_class("dim-label");
         var done_btn = new Gtk.Button.with_label("Done") { halign = Gtk.Align.CENTER };
         done_btn.add_css_class("pill");
         done_btn.clicked.connect(() => { close(); });
-        return page({ group, message_label, done_btn });
+        password_note.add_css_class("dim-label");
+        password_note.visible = password_row != null;
+        return DialogParts.page({ group, password_note, message_label, done_btn });
     }
 
     private void go() {
-        if (go_btn.sensitive) ((!) invite).start.begin(who_entry.text, password_entry.text);
+        if (go_btn.sensitive) ((!) invite).start.begin(who_entry.text, ((!) invite).password);
+    }
+
+    private void password_changed() {
+        var it = (!) invite;
+        it.password = ((!) password_field).text;
+        it.own_password = ((!) password_field).own;
+        render_go();
     }
 
     private void render_go() {
-        go_btn.sensitive = invite != null && (!who_entry.visible || who_entry.text.strip() != "") &&
-            (!password_entry.visible || RecoveryDialogPin.is_submittable(password_entry.text));
+        go_btn.sensitive = invite != null && (!((!) invite).invites || who_entry.text.strip() != "") &&
+            (!((!) invite).encrypted || RecoveryDialogPin.is_long_enough(((!) invite).password));
     }
 
     private void render() {
@@ -199,7 +212,7 @@ public class InviteDialog : Adw.Dialog {
             render_go();
             var title = "Invite Someone";
             if (!it.invites) title = it.login != "" ? "A File for %s".printf(it.login) : "The Project File";
-            show_page("ask", title, who_entry.visible && who_entry.text == "" ? (Gtk.Widget) who_entry : password_entry);
+            show_page("ask", title, it.invites && who_entry.text == "" ? (Gtk.Widget) who_entry : go_btn);
             break;
         case InviteStage.WORKING:
             render_steps(it);
@@ -211,6 +224,7 @@ public class InviteDialog : Adw.Dialog {
             break;
         case InviteStage.SEND:
             message_label.label = it.message();
+            if (password_row != null) ((!) password_row).subtitle = it.password;
             show_page("send", it.login != "" ? "Now Send It to %s".printf(it.login) : "Now Send It to Them", save_btn);
             break;
         }
@@ -272,27 +286,6 @@ public class InviteDialog : Adw.Dialog {
 
     private void copy_message() {
         message_row.subtitle = clipboard.set_text(((!) invite).message()) ? "Copied." : "Couldn't copy the message.";
-    }
-
-    private static Gtk.Widget page(Gtk.Widget[] parts) {
-        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 18) {
-            margin_top = 12, margin_bottom = 24, margin_start = 24, margin_end = 24, width_request = 292
-        };
-        foreach (var part in parts) box.append(part);
-        return box;
-    }
-
-    private static Gtk.Button main_button(string label) {
-        var button = new Gtk.Button.with_label(label) { halign = Gtk.Align.CENTER };
-        button.add_css_class("suggested-action");
-        button.add_css_class("pill");
-        return button;
-    }
-
-    private static Gtk.Label text_label(string text) {
-        return new Gtk.Label(text) {
-            xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, max_width_chars = 52
-        };
     }
 }
 

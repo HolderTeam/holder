@@ -5,6 +5,22 @@ namespace HolderLinux {
 public interface ITextClipboard : Object {
     // Returns false when no clipboard is available, for example when there is no display.
     public abstract bool set_text(string text);
+
+    // For a password: clipboard managers are asked not to keep it, and it is taken off again after
+    // PasswordClipboard.SECONDS, unless something else has been copied.
+    public virtual bool set_secret(string text) {
+        return set_text(text);
+    }
+}
+
+namespace PasswordClipboard {
+    internal const uint SECONDS = 60;
+
+    // What to tell the person.
+    internal string copy(ITextClipboard clipboard, string password) {
+        return clipboard.set_secret(password)
+            ? "Copied. Holder clears it again in a minute." : "Couldn't copy the password.";
+    }
 }
 
 // LCOV_EXCL_START
@@ -17,6 +33,26 @@ internal class GtkTextClipboard : Object, ITextClipboard {
             return false;
         }
         display.get_clipboard().set_text(text);
+        return true;
+    }
+
+    public bool set_secret(string text) {
+        var display = Gdk.Display.get_default();
+        if (display == null) {
+            return false;
+        }
+        var clipboard = ((!) display).get_clipboard();
+        var value = Value(typeof(string));
+        value.set_string(text);
+        var secret = new Gdk.ContentProvider.union({
+            new Gdk.ContentProvider.for_value(value),
+            new Gdk.ContentProvider.for_bytes("x-kde-passwordManagerHint", new Bytes("secret".data))
+        });
+        if (!clipboard.set_content(secret)) return false;
+        Timeout.add_seconds(PasswordClipboard.SECONDS, () => {
+            if (clipboard.get_content() == secret) clipboard.set_content(null);
+            return Source.REMOVE;
+        });
         return true;
     }
 }

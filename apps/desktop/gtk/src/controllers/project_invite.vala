@@ -10,7 +10,7 @@ public enum InviteStage {
 // Inviting someone to a project over GitHub, then making the file they need to open it. A project
 // that is only on this device gets a private repository first. This carries on when nobody watches.
 // With no invitation to make, it is only the file: for someone invited before, or on another host.
-public class ProjectInvite : Object {
+public class ProjectInvite : Object, IPasswordMaker {
     public const uint SETUP_POLL_MS = 3000;
     private const int SETUP_POLLS = 200;
 
@@ -19,7 +19,6 @@ public class ProjectInvite : Object {
     private uint retry_ms;
     private uint setup_poll_ms;
     private string typed = "";
-    private string password = "";
     private int64 invitation = 0;
     private string outcome = "";
     private string repository;
@@ -36,6 +35,9 @@ public class ProjectInvite : Object {
     public Gee.ArrayList<string> steps { get; private set; default = new Gee.ArrayList<string>(); }
     public int step { get; private set; default = 0; }
     public string file { get; private set; default = ""; }
+    // Kept for as long as this is, to show beside the file.
+    public string password { get; set; default = ""; }
+    public bool own_password { get; set; default = false; }
     // Set by whoever shows this. How it ended is told to `ended` when nobody does.
     public bool watched { get; set; default = false; }
     public bool encrypted {
@@ -65,6 +67,10 @@ public class ProjectInvite : Object {
         this.invites = false;
         this.login = login;
         this.invitation = invitation;
+    }
+
+    public async string make_password() throws Error {
+        return yield api.generate_password();
     }
 
     // Fills in who, for someone whose invitation ran out.
@@ -159,7 +165,7 @@ public class ProjectInvite : Object {
 
     private async void make_file() {
         try {
-            var pin = encrypted ? RecoveryDialogPin.normalize(password) : "";
+            var pin = encrypted ? password : "";
             if (invitation != 0 && github != null) {
                 file = yield ((!) github).write_github_share_file(project.project_id, pin, invitation);
             } else {
@@ -172,7 +178,6 @@ public class ProjectInvite : Object {
             stop_with("Couldn't make the project's file, so there is nothing to send yet. Try again. (%s)".printf(e.message));
             return;
         }
-        password = "";
         stage = InviteStage.SEND;
         changed();
         if (!watched && invites) {

@@ -37,19 +37,34 @@ namespace ProjectFile {
     }
 }
 
+// Core has the last word on passwords, and reads them the same way however they are typed. This only
+// says early what it will say.
 namespace RecoveryDialogPin {
-    // Advice, not a rule: the person chooses how strong a password their project needs. Say it with
-    // these words wherever a password is chosen, on Android too.
-    public const string ADVICE =
+    private const int LEAST_CHARACTERS = 12;
+    private const string KEEP_SEPARATE = "Keep the password separate from the file.";
+    // Say it with these words wherever someone chooses a password, on Android too.
+    private const string ADVICE =
         "Longer passwords are harder to guess. A few unrelated words are better than a short number. " +
-        "Keep the password separate from the file.";
+        KEEP_SEPARATE + " Spaces and capital letters don't matter.";
 
-    internal string normalize(string pin) {
-        return pin.strip();
+    // Beside a password for a new file. One that Holder made up needs no advice on choosing it.
+    internal string advice(string password, bool own) {
+        if (!own) return KEEP_SEPARATE;
+        return is_long_enough(password) ? ADVICE : "Use at least %d characters. %s".printf(LEAST_CHARACTERS, ADVICE);
     }
 
+    internal bool is_long_enough(string password) {
+        var count = 0;
+        unichar c;
+        for (var i = 0; password.get_next_char(ref i, out c);) {
+            if (!c.isspace() && !c.iszerowidth()) count++;
+        }
+        return count >= LEAST_CHARACTERS;
+    }
+
+    // To open a file, any password will do.
     internal bool is_submittable(string pin) {
-        return normalize(pin).length > 0;
+        return pin.strip().length > 0;
     }
 }
 

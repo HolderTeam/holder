@@ -505,6 +505,14 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string import_pull_status = "not_attempted";
     public string? export_failure = null;
 
+    public string made_password = "acorn biscuit cabin dolphin ember flute";
+    public string? make_password_failure = null;
+
+    public async string generate_password() throws Error {
+        if (make_password_failure != null) throw new IOError.FAILED((!) make_password_failure);
+        return made_password;
+    }
+
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id,
         string pin,

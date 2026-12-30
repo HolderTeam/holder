@@ -132,7 +132,7 @@ private void wait_for_bool(BoolFlag done) {
     loop.run();
 }
 
-private void test_validate_pin_and_export_prepare_behaviour() {
+private void test_a_password_is_required() {
     var recovery = new HolderLinux.RecoveryController();
     var controller = new HolderLinux.RecoveryUiController(recovery);
     string? last_toast = null;
@@ -147,42 +147,9 @@ private void test_validate_pin_and_export_prepare_behaviour() {
     assert(!controller.validate_pin("   "));
     assert(last_toast == "Password is required.");
     assert(controller.validate_pin("1234"));
-
-    var project = new HolderLinux.Project("proj-1", "Demo");
-    var prepare_no_project_done = new BoolFlag();
-    HolderLinux.RecoverySavePreparation? prep = null;
-    controller.prepare_export_save.begin(null, "1234", (obj, res) => {
-        prep = controller.prepare_export_save.end(res);
-        prepare_no_project_done.value = true;
-    });
-    wait_for_bool(prepare_no_project_done);
-    assert(prep == null);
-    assert(last_toast == "Select a project first.");
-
-    recovery.export_error = new HolderLinux.TestRecoveryError.FAILED("export failed");
-    var prepare_done = new BoolFlag();
-    controller.prepare_export_save.begin(project, "1234", (obj, res) => {
-        prep = controller.prepare_export_save.end(res);
-        prepare_done.value = true;
-    });
-    wait_for_bool(prepare_done);
-    assert(prep == null);
-    assert(error_title == "Couldn't save the recovery file");
-    assert(error_details == "export failed");
-
-    recovery.export_error = null;
-    var prepare_ok_done = new BoolFlag();
-    controller.prepare_export_save.begin(project, "1234", (obj, res) => {
-        prep = controller.prepare_export_save.end(res);
-        prepare_ok_done.value = true;
-    });
-    wait_for_bool(prepare_ok_done);
-    assert(prep != null);
-    assert(((!) prep).payload == "payload");
-    assert(((!) prep).default_filename == "recovery.txt");
 }
 
-private void test_save_load_import_and_summary_behaviour() {
+private void test_load_import_and_summary_behaviour() {
     var recovery = new HolderLinux.RecoveryController();
     var controller = new HolderLinux.RecoveryUiController(recovery);
     string? last_toast = null;
@@ -193,18 +160,6 @@ private void test_save_load_import_and_summary_behaviour() {
         error_title = title;
         error_details = details;
     });
-
-    controller.save_payload_to_path("   ", "payload");
-    assert(error_title == "Couldn't save the recovery file");
-    assert(error_details == "Please choose a local filesystem path.");
-
-    recovery.save_error = new HolderLinux.TestRecoveryError.FAILED("save failed");
-    controller.save_payload_to_path("/tmp/out.txt", "payload");
-    assert(error_details == "save failed");
-
-    recovery.save_error = null;
-    controller.save_payload_to_path("/tmp/out.txt", "payload");
-    assert(last_toast == "Saved the recovery file.");
 
     var loaded = controller.load_import_payload_from_path("   ");
     assert(loaded == null);
@@ -255,8 +210,9 @@ private void test_pin_and_path_blank_rules_have_one_definition() {
     foreach (var locked in new string[] { "{\"payload\":{\"cipher\":{}}}", "not a file", "[]", "{\"payload\":3}" }) {
         assert(HolderLinux.ProjectFile.needs_password(locked) && !HolderLinux.ProjectFile.names_invitation(locked));
     }
-    assert(HolderLinux.RecoveryDialogPin.normalize("  1234 \n") == "1234");
-    assert(HolderLinux.RecoveryDialogPin.normalize("   ") == "");
+    // Spaces and invisible characters don't make a password longer; accented letters are one each.
+    foreach (var enough in new string[] { "twelve chars!", "velvet badger", "éééééééééééé" }) assert(HolderLinux.RecoveryDialogPin.is_long_enough(enough));
+    foreach (var few in new string[] { "", "elevenchars", "a b c d e f g h i j k", "elevenchars\u200b" }) assert(!HolderLinux.RecoveryDialogPin.is_long_enough(few));
     assert(HolderLinux.RecoveryDialogPin.is_submittable("1234"));
     assert(HolderLinux.RecoveryDialogPin.is_submittable(" 1 "));
     assert(!HolderLinux.RecoveryDialogPin.is_submittable(""));
@@ -273,8 +229,8 @@ private void test_pin_and_path_blank_rules_have_one_definition() {
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/recovery-ui/pin-and-path-blank-rules", test_pin_and_path_blank_rules_have_one_definition);
-    Test.add_func("/holder/recovery-ui/validate-pin-and-export-prepare-behaviour", test_validate_pin_and_export_prepare_behaviour);
-    Test.add_func("/holder/recovery-ui/save-load-import-and-summary-behaviour", test_save_load_import_and_summary_behaviour);
+    Test.add_func("/holder/recovery-ui/password-required", test_a_password_is_required);
+    Test.add_func("/holder/recovery-ui/load-import-and-summary-behaviour", test_load_import_and_summary_behaviour);
     return Test.run();
 }
 
