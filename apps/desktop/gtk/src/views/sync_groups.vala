@@ -35,7 +35,7 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
     private void render() {
         stay_row.visible = overview.offers_new_projects;
         if (stay_row.visible) {
-            stay_row.subtitle = "Normally, Holder keeps a copy of new private projects on %s, as it does for Home."
+            stay_row.subtitle = "They won't sync to %s. If you lose this device, you lose them."
                 .printf(Markup.escape_text(SyncOverview.place_of((!) overview.home())));
         }
         var home_only_here = overview.gap() == SafetyGap.ONLY_HERE;
