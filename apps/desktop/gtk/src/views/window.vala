@@ -2955,6 +2955,7 @@ public class MainWindow : Adw.ApplicationWindow {
             }
         }
         var dialog = new AddDeviceDialog((!) api);
+        dialog.online_requested.connect(show_keep_safe);
         dialog.present(this);
         dialog.start.begin();
     }

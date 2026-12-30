@@ -22,6 +22,23 @@ public class AddDeviceText : Object {
             device_name != "" ? name_or_default(device_name) : "A device");
     }
 
+    public const string MAY_BE_LEFT = "A project that is only on this computer won't arrive until you put it online.";
+
+    // The projects that no server has, which another device can't get. Empty when there are none.
+    public static string left_behind(Gee.List<Project> projects) {
+        var names = new Gee.ArrayList<string>();
+        foreach (var project in projects) {
+            if (project.is_only_here && !project.is_home) names.add("“%s”".printf(project.label));
+        }
+        if (names.is_empty) return "";
+        if (names.size == 1) {
+            return "%s is only on this computer, so it won't arrive until you put it online.".printf(names[0]);
+        }
+        var last = names.remove_at(names.size - 1);
+        return "%s and %s are only on this computer, so they won't arrive until you put them online."
+            .printf(string.joinv(", ", names.to_array()), last);
+    }
+
     // Some messages have a full stop of their own.
     public static string sentence(string message) {
         return message.has_suffix(".") ? message : message + ".";
@@ -71,6 +88,9 @@ internal class AddDeviceDialog : Adw.Dialog {
     private Gtk.Label note = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
     };
+    private Gtk.Label left_behind = new Gtk.Label("") {
+        xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, visible = false
+    };
     private Gtk.Label trouble = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
     };
@@ -81,10 +101,15 @@ internal class AddDeviceDialog : Adw.Dialog {
     internal Gtk.ScrolledWindow scroll;
     internal Gtk.Button add_btn = new Gtk.Button.with_label("Add");
     internal Gtk.Button again_btn = new Gtk.Button.with_label("Start Again");
+    internal Gtk.Button online_btn = new Gtk.Button.with_label("Keep Copies Online…") { visible = false };
     internal Gtk.Button done_btn = new Gtk.Button.with_label("Done");
 
     public string note_text { get { return note.label; } }
+    public string left_behind_text { get { return left_behind.visible ? left_behind.label : ""; } }
     public string trouble_text { get { return trouble.visible ? trouble.label : ""; } }
+
+    // The person wants the projects that were left behind on a server too.
+    public signal void online_requested();
 
     public AddDeviceDialog(IHomeInvitationApi api, uint poll_ms = POLL_MS) {
         Object(title: AddDeviceText.TITLE, follows_content_size: true);
@@ -93,13 +118,17 @@ internal class AddDeviceDialog : Adw.Dialog {
 
         trouble.add_css_class("dim-label");
         number.update_property(Gtk.AccessibleProperty.LABEL, "The number your phone shows", -1);
-        foreach (var button in new Gtk.Button[] { add_btn, again_btn, done_btn }) {
+        foreach (var button in new Gtk.Button[] { add_btn, again_btn, online_btn, done_btn }) {
             button.add_css_class("pill");
             button.halign = Gtk.Align.CENTER;
         }
         add_btn.add_css_class("suggested-action");
         add_btn.clicked.connect(() => { send_number.begin(); });
         again_btn.clicked.connect(() => { start.begin(); });
+        online_btn.clicked.connect(() => {
+            close();
+            online_requested();
+        });
         done_btn.clicked.connect(() => { close(); });
         number.changed.connect(() => {
             if (not_checked == "") return;
@@ -119,6 +148,8 @@ internal class AddDeviceDialog : Adw.Dialog {
         box.append(trouble);
         box.append(add_btn);
         box.append(again_btn);
+        box.append(left_behind);
+        box.append(online_btn);
         box.append(done_btn);
         // So that it fits a small screen.
         scroll = new Gtk.ScrolledWindow() {
@@ -141,6 +172,7 @@ internal class AddDeviceDialog : Adw.Dialog {
             var latest = yield api.start_home_invitation();
             while (current == generation) {
                 show_state(latest);
+                if (latest.status == "sent") yield name_left_behind(current);
                 if (AddDeviceText.ended(latest) != "") return;
                 yield wait();
                 if (current != generation) return;
@@ -195,6 +227,19 @@ internal class AddDeviceDialog : Adw.Dialog {
         } catch (Error e) {
             // It runs out by itself.
         }
+    }
+
+    private async void name_left_behind(uint current) {
+        var text = AddDeviceText.MAY_BE_LEFT;
+        try {
+            var holder = api as IHolderApi;
+            if (holder != null) text = AddDeviceText.left_behind(yield ((!) holder).list_projects());
+        } catch (Error e) {
+            debug("projects: %s", e.message);
+        }
+        if (current != generation) return;
+        left_behind.label = text;
+        left_behind.visible = online_btn.visible = text != "";
     }
 
     private void show_state(HomeInvitationState latest) {

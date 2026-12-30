@@ -8,12 +8,20 @@ internal class FakeHomeInvitationApi : MainControllerFakeApi, HolderLinux.IHomeI
     public string? failure = null;
     public string? typing_failure = null;
     public int reads = 0;
+    public Gee.ArrayList<HolderLinux.Project>? listed = null;
+    public bool cannot_list = false;
     public Gee.ArrayList<string> typed = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> cancelled = new Gee.ArrayList<string>();
 
     public void becomes(string status, string device_name = "", bool wrong_number = false, string message = "") {
         now = new HolderLinux.HomeInvitationState("i1", status, status == "waiting_for_device" ? "HTTPS://CODE" : "",
                                                   device_name, wrong_number, message);
+    }
+
+    public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        if (cannot_list) throw new HolderLinux.ApiError.HTTP("500");
+        if (listed != null) return (!) listed;
+        return yield base.list_projects();
     }
 
     private HolderLinux.HomeInvitationState answer() throws Error {
@@ -176,6 +184,52 @@ private void test_why_a_phone_was_not_added_is_said() {
     f.close();
 }
 
+private Gee.ArrayList<HolderLinux.Project> projects_here(string[] only_here) {
+    var listed = new Gee.ArrayList<HolderLinux.Project>();
+    listed.add(new HolderLinux.Project("h", "Home", "encrypted_git", "/tmp/h", 1, 1) { is_home = true });
+    listed.add(new HolderLinux.Project("s", "Synced", "encrypted_git", "/tmp/s", 1, 1, "git@git.example.com:a/s.git"));
+    foreach (var name in only_here) listed.add(new HolderLinux.Project(name, name, "encrypted_git", "/tmp/" + name, 1, 1));
+    return listed;
+}
+
+private void test_projects_that_will_not_arrive_are_named() {
+    assert(HolderLinux.AddDeviceText.left_behind(projects_here({})) == "");
+    assert(HolderLinux.AddDeviceText.left_behind(projects_here({ "Garden" })) ==
+           "“Garden” is only on this computer, so it won't arrive until you put it online.");
+    assert(HolderLinux.AddDeviceText.left_behind(projects_here({ "Garden", "Recipes", "Letters" })) ==
+           "“Garden”, “Recipes” and “Letters” are only on this computer, so they won't arrive until you put them online.");
+
+    var f = new AddDeviceFixture();
+    f.api.listed = projects_here({ "Garden" });
+    var asked = 0;
+    f.open();
+    f.dialog.online_requested.connect(() => { asked++; });
+    f.hears("waiting_for_device");
+    assert(f.dialog.left_behind_text == "" && !f.dialog.online_btn.visible);
+    f.api.becomes("sent", "Pixel");
+    assert(wait_for_condition(() => f.dialog.online_btn.visible));
+    assert(f.dialog.left_behind_text.has_prefix("“Garden” is only on this computer"));
+    assert(f.dialog.done_btn.visible);
+    f.dialog.online_btn.clicked();
+    assert(wait_for_condition(() => asked == 1 && !f.dialog.get_mapped()));
+
+    // Nothing is said when they all arrive. When that isn't known, they are told what to look for.
+    f = new AddDeviceFixture();
+    f.api.listed = projects_here({});
+    f.open();
+    f.api.becomes("sent", "Pixel");
+    assert(wait_for_condition(() => f.dialog.done_btn.visible));
+    av_settle();
+    assert(f.dialog.left_behind_text == "" && !f.dialog.online_btn.visible);
+    f.close();
+    f = new AddDeviceFixture();
+    f.api.cannot_list = true;
+    f.open();
+    f.api.becomes("sent", "Pixel");
+    assert(wait_for_condition(() => f.dialog.left_behind_text == HolderLinux.AddDeviceText.MAY_BE_LEFT));
+    f.close();
+}
+
 // The squares that every QR code has in three of its corners, and the empty border.
 private void test_a_qr_code_is_drawn() {
     var qr = new HolderLinux.QrCode("code");
@@ -200,6 +254,7 @@ internal void register_add_device_tests() {
     av_add_test("/app_views/add_device/number", test_a_phone_is_added_by_its_number);
     av_add_test("/app_views/add_device/close", test_closing_the_window_ends_the_code);
     av_add_test("/app_views/add_device/ended", test_why_a_phone_was_not_added_is_said);
+    av_add_test("/app_views/add_device/left_behind", test_projects_that_will_not_arrive_are_named);
     av_add_test("/app_views/add_device/qr", test_a_qr_code_is_drawn);
 }
 

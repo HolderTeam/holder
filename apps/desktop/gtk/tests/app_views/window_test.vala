@@ -3879,6 +3879,18 @@ private void test_a_phone_is_added_once_home_is_online() {
         if (f.window.get_visible_dialog() == dialog) dialog.force_close();
         return api.cancelled.size == 1;
     }));
+
+    // A project left behind leads to the same setup.
+    api.listed = new Gee.ArrayList<HolderLinux.Project>();
+    api.listed.add(new HolderLinux.Project("p2", "Garden", "encrypted_git", "/tmp/p2", 1, 1));
+    f.window.activate_action("add-device", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
+    api.becomes("sent", "Pixel");
+    assert(wait_for_condition(() => dialog.online_btn.visible));
+    dialog.online_btn.clicked();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    ((!) f.window.get_visible_dialog()).force_close();
     f.destroy();
 }
 
