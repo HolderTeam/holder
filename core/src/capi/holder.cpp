@@ -5,6 +5,7 @@
 #include "capi/StorageProviders.h"
 #include "git/EcdsaDerSigningCredentialProvider.h"
 #include "platform/DatabaseRebuild.h"
+#include "platform/LogOutput.h"
 #include "platform/Migrations.h"
 #include "platform/time_zone/TimeZones.h"
 #include "privacy/PlatformKeyring.h"
@@ -134,6 +135,7 @@ holder_context* holder::contract::context_open(
     std::string data_dir,
     std::optional<std::string> schema_sql
 ) {
+  holder::platform::follow_stdout_when_logging();
   const std::filesystem::path profile(data_dir);
   auto profile_lock = lock_profile(profile, holder::platform::ProfileLock::Mode::SharedInProcess);
   const std::lock_guard initialization(profile_lock->initialization_mutex());
@@ -214,6 +216,7 @@ holder::contract::DatabaseRebuildReport holder::contract::database_rebuild(
     std::string schema_sql,
     bool dry_run
 ) {
+  holder::platform::follow_stdout_when_logging();
   const auto profile_lock = lock_profile(data_dir, holder::platform::ProfileLock::Mode::Exclusive);
   const auto report =
       rebuild_managed_database(std::filesystem::path(data_dir), schema_sql, dry_run);
