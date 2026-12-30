@@ -6,6 +6,7 @@ namespace HolderLinuxTests {
 internal class FakeHomeInvitationApi : MainControllerFakeApi, HolderLinux.IHomeInvitationApi {
     public HolderLinux.HomeInvitationState now = new HolderLinux.HomeInvitationState("i1", "starting");
     public string? failure = null;
+    public string? typing_failure = null;
     public int reads = 0;
     public Gee.ArrayList<string> typed = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> cancelled = new Gee.ArrayList<string>();
@@ -29,6 +30,7 @@ internal class FakeHomeInvitationApi : MainControllerFakeApi, HolderLinux.IHomeI
 
     public async HolderLinux.HomeInvitationState type_home_invitation_number(string invitation_id,
                                                                             string number) throws Error {
+        if (typing_failure != null) throw new HolderLinux.ApiError.HTTP((!) typing_failure);
         if (failure == null) {
             typed.add(number);
             becomes("sending", now.device_name);
@@ -63,8 +65,20 @@ private class AddDeviceFixture : Object {
         assert(wait_for_condition(() => api.reads > reads + 1));
     }
 
+    // Whether the window grew with what it shows, as far as the tests' small screen allows.
+    public bool fits() {
+        var up = dialog.scroll.vadjustment;
+        return up.page_size > 0 && (up.upper <= up.page_size || up.page_size > 300);
+    }
+
     public void close() {
-        dialog.force_close();
+        var closed = false;
+        dialog.closed.connect(() => { closed = true; });
+        assert(wait_for_condition(() => {
+            // libadwaita 1.5 ignores this while the dialog is still opening.
+            if (!closed) dialog.force_close();
+            return closed;
+        }));
         av_settle();
         window.destroy();
         av_settle();
@@ -80,8 +94,11 @@ private void test_a_phone_is_added_by_its_number() {
     f.hears("waiting_for_device");
     assert(f.dialog.note_text == HolderLinux.AddDeviceText.SCAN);
     assert(f.dialog.qr.visible && f.dialog.qr.has_code);
+    assert(wait_for_condition(() => f.fits()));
     f.hears("waiting_for_device", "", false, "no network");
     assert(f.dialog.trouble_text == "Still trying: no network.");
+    f.hears("waiting_for_device", "", false, "Try again.");
+    assert(f.dialog.trouble_text == "Still trying: Try again.");
 
     // Names are shown as they are, not as markup.
     f.hears("waiting_for_number", "Pixel <3");
@@ -93,6 +110,22 @@ private void test_a_phone_is_added_by_its_number() {
     f.dialog.add_btn.clicked();
     assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.NOT_A_NUMBER);
     assert(f.api.typed.is_empty);
+    // Until the number changes.
+    f.hears("waiting_for_number", "Pixel <3");
+    assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.NOT_A_NUMBER);
+    assert(f.dialog.number.text == "12");
+    f.dialog.number.text = "482 9";
+    assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.NO_NUMBER);
+    assert(wait_for_condition(() => f.fits()));
+
+    f.api.typing_failure = "Git is busy";
+    f.dialog.number.text = "482 913";
+    f.dialog.add_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.trouble_text == "Couldn't check the number: Git is busy"));
+    f.hears("waiting_for_number", "Pixel <3");
+    assert(f.dialog.trouble_text == "Couldn't check the number: Git is busy");
+    assert(f.dialog.number.text == "482 913");
+    f.api.typing_failure = null;
 
     f.dialog.number.text = "482 913";
     f.dialog.add_btn.clicked();

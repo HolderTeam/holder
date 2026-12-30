@@ -3746,8 +3746,11 @@ private void test_a_phone_is_added_once_home_is_online() {
     assert(asking.heading == "Home Isn't Online Yet");
     av_answer(asking, "online");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
-    ((!) f.window.get_visible_dialog()).force_close();
-    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
 
     home.git_remote_url = "git@git.example.com:alice/home.git";
     f.controller().reload_everything.begin();
@@ -3757,8 +3760,10 @@ private void test_a_phone_is_added_once_home_is_online() {
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
     var dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
     assert(wait_for_condition(() => dialog.qr.visible));
-    dialog.force_close();
-    assert(wait_for_condition(() => api.cancelled.size == 1));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() == dialog) dialog.force_close();
+        return api.cancelled.size == 1;
+    }));
     f.destroy();
 }
 

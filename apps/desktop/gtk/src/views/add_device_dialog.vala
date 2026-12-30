@@ -22,6 +22,11 @@ public class AddDeviceText : Object {
             device_name != "" ? name_or_default(device_name) : "A device");
     }
 
+    // Some messages have a full stop of their own.
+    public static string sentence(string message) {
+        return message.has_suffix(".") ? message : message + ".";
+    }
+
     // How it ended; empty while it goes on.
     public static string ended(HomeInvitationState state) {
         switch (state.status) {
@@ -38,7 +43,7 @@ public class AddDeviceText : Object {
             return "Two devices used this code, so neither was added. Somebody else may have seen it. Start again " +
                 "where nobody can see your screen.";
         case "failed":
-            return "Couldn't add your phone: %s.".printf(state.message);
+            return "Couldn't add your phone: %s".printf(sentence(state.message));
         default:
             return "";
         }
@@ -60,6 +65,8 @@ internal class AddDeviceDialog : Adw.Dialog {
     private HomeInvitationState? state = null;
     // The daemon has it, and no later answer has said what came of it.
     private bool checking = false;
+    // Why the number typed wasn't checked. It stays until the person changes the number.
+    private string not_checked = "";
 
     private Gtk.Label note = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
@@ -71,6 +78,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     internal Gtk.Entry number = new Gtk.Entry() {
         input_purpose = Gtk.InputPurpose.DIGITS, max_length = 12, halign = Gtk.Align.CENTER, activates_default = true
     };
+    internal Gtk.ScrolledWindow scroll;
     internal Gtk.Button add_btn = new Gtk.Button.with_label("Add");
     internal Gtk.Button again_btn = new Gtk.Button.with_label("Start Again");
     internal Gtk.Button done_btn = new Gtk.Button.with_label("Done");
@@ -79,7 +87,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     public string trouble_text { get { return trouble.visible ? trouble.label : ""; } }
 
     public AddDeviceDialog(IHomeInvitationApi api, uint poll_ms = POLL_MS) {
-        Object(title: AddDeviceText.TITLE, content_width: 460);
+        Object(title: AddDeviceText.TITLE, follows_content_size: true);
         this.api = api;
         this.poll_ms = poll_ms;
 
@@ -93,9 +101,16 @@ internal class AddDeviceDialog : Adw.Dialog {
         add_btn.clicked.connect(() => { send_number.begin(); });
         again_btn.clicked.connect(() => { start.begin(); });
         done_btn.clicked.connect(() => { close(); });
+        number.changed.connect(() => {
+            if (not_checked == "") return;
+            not_checked = "";
+            render();
+        });
         closed.connect(() => { stop.begin(); });
 
+        // One width for every step, about the QR code's.
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 18) {
+            width_request = 360,
             margin_top = 12, margin_bottom = 24, margin_start = 24, margin_end = 24
         };
         box.append(note);
@@ -106,7 +121,7 @@ internal class AddDeviceDialog : Adw.Dialog {
         box.append(again_btn);
         box.append(done_btn);
         // So that it fits a small screen.
-        var scroll = new Gtk.ScrolledWindow() {
+        scroll = new Gtk.ScrolledWindow() {
             hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true, child = box
         };
         var view = new Adw.ToolbarView() { content = scroll };
@@ -150,11 +165,13 @@ internal class AddDeviceDialog : Adw.Dialog {
         if (state == null || ((!) state).status != "waiting_for_number" || checking) return;
         var digits = number.text.replace(" ", "");
         if (!Regex.match_simple("^[0-9]{6}$", digits)) {
-            say(AddDeviceText.NOT_A_NUMBER);
+            not_checked = AddDeviceText.NOT_A_NUMBER;
+            render();
             return;
         }
         var current = generation;
         checking = true;
+        not_checked = "";
         render();
         try {
             var latest = yield api.type_home_invitation_number(((!) state).invitation_id, digits);
@@ -164,8 +181,8 @@ internal class AddDeviceDialog : Adw.Dialog {
         } catch (Error e) {
             if (current != generation) return;
             checking = false;
+            not_checked = "Couldn't check the number: %s".printf(e.message);
             render();
-            say("Couldn't check the number: %s".printf(e.message));
         }
     }
 
@@ -221,8 +238,10 @@ internal class AddDeviceDialog : Adw.Dialog {
         }
 
         var problem = state != null && ended == "" ? ((!) state).message : "";
-        if (problem != "") {
-            say("Still trying: %s.".printf(problem));
+        if (asked && not_checked != "") {
+            say(not_checked);
+        } else if (problem != "") {
+            say("Still trying: %s".printf(AddDeviceText.sentence(problem)));
         } else if (asked) {
             say(((!) state).wrong_number ? AddDeviceText.WRONG_NUMBER : AddDeviceText.NO_NUMBER);
         } else {
