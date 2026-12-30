@@ -13,6 +13,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public string? edit_revision;
     public string? connections_revision;
     public string? plan_revision;
+    public bool partial_plan = false;
+    public bool plan_unavailable = false;
     public Gee.ArrayList<HolderLinux.CardSummary> candidates = new Gee.ArrayList<HolderLinux.CardSummary>();
     public Gee.HashMap<string, HolderLinux.CardDetail> targets = new Gee.HashMap<string, HolderLinux.CardDetail>();
     public string? edit_id;
@@ -27,6 +29,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         parser.load_from_data(body);
         var results = new Json.Array();
         var request = parser.get_root().get_object();
+        if (plan_unavailable) throw new HolderLinux.ApiError.HTTP("Check the cards it changed.");
         foreach (var change in request.get_array_member("changes").get_elements()) {
             var row = new Json.Object();
             var op = change.get_object();
@@ -34,7 +37,11 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
             var edit = op.get_string_member("kind") == "edit";
             var id = op.get_string_member("source");
             row.set_string_member("card_id", id == "source" ? id : "new-" + id);
-            row.set_string_member("status", locked ? "locked" : create ? "created" : edit ? "updated" : "added");
+            var undo = request.get_string_member("action") == "undo";
+            var status = locked ? "locked" : undo ? "undone" : create ? "created" : edit ? "updated" : "added";
+            if (partial_plan && results.get_length() > 0)
+                status = undo ? "not_attempted" : "locked";
+            row.set_string_member("status", status);
             results.add_object_element((owned) row);
         }
         return results;

@@ -22,7 +22,10 @@ internal class AiPlanItem : AiDraftCard {
             case "added": return "Added";
             case "existing": return "Skipped · already present";
             case "stale": return "Needs fresh review";
-            case "changed": return "Stopped · card changed";
+            case "changed": return "Skipped · card changed";
+            case "kept": return "Kept · later work depends on this card";
+            case "undone": return "Undone";
+            case "undo_pending": return "Undo not attempted";
             case "target_changed": return "Stopped · destination changed";
             case "missing": return "Stopped · card unavailable";
             case "locked": return "Project busy · retry";
@@ -39,6 +42,7 @@ internal class AiPlanItem : AiDraftCard {
 
 internal class AiChangePlan : Object {
     public AiCardEdit source;
+    public AiRunDetails? run_details;
     public Gee.ArrayList<AiPlanItem> rows = new Gee.ArrayList<AiPlanItem>();
     public AiConnectionBatch destinations = new AiConnectionBatch();
     public AiPlanItem? replacement;
@@ -53,6 +57,68 @@ internal class AiChangePlan : Object {
         return key.length == 1 && key[0] >= 'A' && key[0] <= 'H';
     }
 
+    // Keep the reserved draft letters and explicit title references unambiguous.
+    private string reference(string key) {
+        if (key != "" && key == source.title && !letter(key) && !key.has_prefix("title:"))
+            return "source";
+        return key;
+    }
+
+    // Find the end of one flat array. Leave string decoding and field
+    // validation to JSON-GLib, including when bodies contain e.g. "],[".
+    private static int row_end(string text, int start) {
+        bool quoted = false;
+        int length = text.length;
+        for (int i = start + 1; i < length && i - start < 65536; i++) {
+            char c = text[i];
+            if (quoted && c == '\\') i++;
+            else if (c == '"') quoted = !quoted;
+            else if (quoted && c == '\n') return -1;
+            else if (!quoted && c == '[') return -1;
+            else if (!quoted && c == ']') return i + 1;
+        }
+        return -1;
+    }
+
+    private static int skip_space(string text, int pos) {
+        while (text[pos].isspace()) pos++;
+        return pos;
+    }
+
+    // A reply can be JSON lines, comma-separated rows or one enclosing list.
+    // Recover at a newline after bad input, never by searching prose for JSON.
+    private string? next_row(string text, ref int pos, ref bool outer) {
+        int length = text.length;
+        while ((pos = skip_space(text, pos)) < length) {
+            if (text[pos] == ']' && outer) {
+                outer = false;
+                pos++;
+                continue;
+            }
+            if (text[pos] == '[') {
+                int next = skip_space(text, pos + 1);
+                if (!outer && text[next] == '[') {
+                    outer = true;
+                    pos = next;
+                }
+                int end = row_end(text, pos);
+                if (end != -1) {
+                    var row = text.substring(pos, end - pos);
+                    pos = skip_space(text, end);
+                    if (text[pos] == ',') pos++;
+                    return row;
+                }
+            }
+            int newline = text.index_of_char('\n', pos);
+            if (newline == -1) newline = length;
+            var line = text.substring(pos, newline - pos).chomp();
+            if (line != "```" && line != "```json") incomplete = true;
+            pos = newline;
+        }
+        if (outer) incomplete = true;
+        return null;
+    }
+
     // Parse each operation independently, never execute anything in a reply.
     private AiPlanItem? parse_line(string line) throws Error {
         if (line.length > 65536 || line.contains("\\u0000") || !line.has_prefix("[")) return null;
@@ -61,33 +127,37 @@ internal class AiChangePlan : Object {
         var root = parser.get_root();
         if (root == null || root.get_node_type() != Json.NodeType.ARRAY) return null;
         var fields = root.get_array();
-        if (fields.get_length() < 3 || fields.get_length() > 4) return null;
+        var count = fields.get_length();
+        if (count < 3 || count > 5) return null;
         foreach (var field in fields.get_elements()) {
             if (field.get_value_type() != typeof(string)) return null;
         }
         var kind = fields.get_string_element(0);
         var key = fields.get_string_element(1);
         var value = fields.get_string_element(2);
-        if (key != "source" && !letter(key)) return null;
-        if (kind == "edit" && key == "source" && fields.get_length() == 3
-            && value.strip() != "" && value.length <= 32768 && value != source.before)
-            return new AiPlanItem(kind, key, source.title, value);
-        if (fields.get_length() != 4) return null;
-        var last = fields.get_string_element(3);
-        if (kind == "create" && letter(key)) {
-            var card = new AiPlanItem(kind, key, value, last);
+        // Some models append an explanation to every operation.
+        if (kind == "create" && letter(key) && count >= 4) {
+            var card = new AiPlanItem(kind, key, value, fields.get_string_element(3));
             return card.valid() ? card : null;
         }
-        if (last.strip() == "" || last.length > 512 || value.length > 262 || value.strip() == "") return null;
-        var item = new AiPlanItem(kind, key, value);
-        item.reason = last;
+        if (count > 4) return null;
+        var from = reference(key);
+        if (from != "source" && !letter(from)) return null;
+        if (kind == "edit" && from == "source" && value.strip() != ""
+            && value.length <= 32768 && value != source.before)
+            return new AiPlanItem(kind, from, source.title, value);
+        var reason = count == 4 ? fields.get_string_element(3).strip() : "";
+        var target = kind == "link" ? reference(value) : value;
+        if (reason.length > 512 || target.length > 262 || target.strip() == "") return null;
+        var item = new AiPlanItem(kind, from, target);
+        item.reason = reason;
         if (kind == "tag") {
             if (value.has_prefix("#")) item.title = value.substring(1);
             item.included = AiConnectionSuggestion.valid_tag(item.title);
-        } else if (kind == "link" && value != key) {
-            if (value.has_prefix("title:") && value.substring(6).strip() != "")
-                item.existing = new AiConnectionSuggestion(true, value.substring(6).strip(), last);
-            else if (value == "source" || letter(value)) item.destination = value;
+        } else if (kind == "link" && target != from) {
+            if (target.has_prefix("title:") && target.substring(6).strip() != "")
+                item.existing = new AiConnectionSuggestion(true, target.substring(6).strip(), reason);
+            else if (target == "source" || letter(target)) item.destination = target;
             else return null;
         } else return null;
         return item;
@@ -95,16 +165,19 @@ internal class AiChangePlan : Object {
 
     public bool read_reply(string reply) {
         var additions = new Gee.ArrayList<AiPlanItem>();
-        foreach (var raw in reply.split("\n")) {
-            var line = raw.strip();
-            if (line == "" || line == "```" || line == "```json") continue;
+        int pos = 0;
+        bool outer = false;
+        string? line;
+        while ((line = next_row(reply, ref pos, ref outer)) != null) {
             AiPlanItem? row = null;
-            if (rows.size + additions.size + (replacement != null ? 1 : 0) < 16) {
-                try {
-                    row = parse_line(line);
-                } catch (Error e) {
-                    // Other independently readable lines can still be reviewed.
-                }
+            if (rows.size + additions.size + (replacement != null ? 1 : 0) >= 16) {
+                incomplete = true;
+                break;
+            }
+            try {
+                row = parse_line(line);
+            } catch (Error e) {
+                // Other independently readable rows can still be reviewed.
             }
             if (row == null) {
                 incomplete = true;
@@ -144,6 +217,7 @@ internal class AiChangePlan : Object {
     }
 
     public int saved = 0;
+    public int reversed = 0;
     public bool locked = false;
     public bool stale = false;
     private Gee.ArrayList<AiPlanItem> approved = new Gee.ArrayList<AiPlanItem>();
@@ -181,7 +255,7 @@ internal class AiChangePlan : Object {
     }
 
     public void receive(Json.Array results) throws Error {
-        saved = 0;
+        saved = reversed = 0;
         locked = stale = false;
         var ids = new Gee.HashMap<string, string>();
         ids["source"] = source.card_id;
@@ -194,6 +268,7 @@ internal class AiChangePlan : Object {
             row.status = data.get_string_member_with_default("status", "");
             row.card_id = data.get_string_member_with_default("card_id", "");
             if (row.outcome() == "") throw new IOError.INVALID_DATA("Unknown plan result.");
+            if (row.status == "undone") reversed++;
             if (row.status == "locked") locked = true;
             if (row.status == "stale") stale = true;
             if (row.status == "created" || row.status == "updated" || row.status == "added") {

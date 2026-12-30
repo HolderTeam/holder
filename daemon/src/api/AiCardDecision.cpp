@@ -51,18 +51,23 @@ std::string reviewed_assistant(
     const std::string& project,
     const std::string& thread_id,
     const std::string& run_id,
-    const std::string& metadata
+    const std::string& metadata,
+    const char* unavailable
 ) {
   const auto thread = ai::AiThreadRepo(db).get(thread_id);
   const auto run = ai::AiRunRepo(db).get(run_id);
   if (!thread || thread->project_id != project || !run || run->project_id != project ||
       run->thread_id != thread_id || run->status != "completed" || !run->message_id ||
       !run->chosen_model)
-    throw std::invalid_argument("Select the original project and completed draft conversation.");
+    throw std::invalid_argument(
+        unavailable ? unavailable : "Select the original project and completed draft conversation."
+    );
   const auto message = ai::AiMessageRepo(db, fts).get(*run->message_id);
   if (!message || message->thread_id != thread_id || message->role != "assistant" ||
       message->deleted_at || message->meta_json != metadata)
-    throw std::invalid_argument("The completed draft reply is unavailable.");
+    throw std::invalid_argument(
+        unavailable ? unavailable : "The completed draft reply is unavailable."
+    );
   return *run->chosen_model;
 }
 

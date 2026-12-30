@@ -14,10 +14,11 @@ class AiCardOutcome:
     """One result in the order of the approved selection.
 
     Attributes:
-        card_id (str): The target or created card ID, empty if creation could not be confirmed.
+        card_id (str): The affected card ID, empty if the step was not attempted or creation could not be confirmed.
         status (str): created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked
-            or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or
-            not_attempted (an earlier save could not be confirmed).
+            or not_created. Connections and plans may also report added, existing, duplicate, invalid, target_changed or
+            not_attempted. Undo may report kept when later work depends on a created card, or undo_pending for changes it
+            could not reach.
     """
 
     card_id: str

@@ -58,6 +58,11 @@ internal class AiCardReview : Gtk.Box {
         decide.clicked.connect(() => decision_requested(this.proposal, this.proposal.applied));
         if (!proposal.applied) decide.add_css_class("suggested-action");
         actions.append(decide);
+        if (proposal.can_undo_partial_plan()) {
+            var undo = new Gtk.Button.with_label("Undo plan") { sensitive = !proposal.busy };
+            undo.clicked.connect(() => decision_requested(this.proposal, true));
+            actions.append(undo);
+        }
         actions.append(discard);
         append(actions);
         update_action();
@@ -160,12 +165,17 @@ internal class AiCardReview : Gtk.Box {
             section.get_prev_sibling().update_property(Gtk.AccessibleProperty.LABEL, "Include " + title, -1);
         }
         var issue = plan.problem();
-        decide.visible = !proposal.applied;
-        decide.label = proposal.frozen ? "Retry plan" : "Apply selected (%d)".printf(count);
+        decide.visible = !proposal.undone && (!proposal.applied || plan.saved > 0 || plan.locked);
+        if (proposal.applied) decide.label = plan.locked ? "Retry undo" : "Undo plan";
+        else decide.label = proposal.frozen ? "Retry plan" : "Apply selected (%d)".printf(count);
         decide.sensitive = !proposal.busy && count > 0 && issue == "";
         if (proposal.problem != "") feedback.label = proposal.problem;
-        else if (plan.locked) feedback.label = "The project is busy. Retry the same plan when it is free.";
-        else if (proposal.applied) feedback.label = "%d changes saved. Check each result above.".printf(plan.saved);
+        else if (proposal.can_undo_partial_plan())
+            feedback.label = "%d saved before the project became busy. Retry or undo the saved changes.".printf(plan.saved);
+        else if (plan.locked) feedback.label = "The project is busy. Retry when it is free.";
+        else if (proposal.undone) feedback.label = "%d changes undone. Check each result above.".printf(plan.reversed);
+        else if (proposal.applied) feedback.label = plan.saved == 0 ? "Check each result above."
+            : "%d changes saved. Undo moves unchanged new cards to Trash.".printf(plan.saved);
         else feedback.label = issue != "" ? issue : "Only checked changes will be saved.";
     }
 
@@ -174,7 +184,7 @@ internal class AiCardReview : Gtk.Box {
         heading.add_css_class("heading");
         rows.append(heading);
         rows.append(inspect(source, "Inspect source"));
-        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be shown. Review up to eight at a time."));
+        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be read. Check the conversation for missing changes."));
         foreach (var item in batch.items) {
             if (proposal.frozen && !item.selected()) continue;
             var section = new Gtk.Box(Gtk.Orientation.VERTICAL, 5);

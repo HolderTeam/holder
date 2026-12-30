@@ -153,11 +153,27 @@ card, include the card again or uncheck the dependent change.
 **Apply selected** sends the reviewed selection to the local daemon in one
 decision. **Discard** saves nothing. Holder checks the project, conversation,
 source and selected destinations before saving. If a card has changed, review
-a new plan or exclude the obsolete link. A busy project can retry the same
-selection. New cards get their actual IDs before any links are added.
+a new plan or exclude the obsolete link. New cards get their actual IDs
+before any links are added.
+
+If the project becomes busy partway through, **Retry plan** continues the
+same selection. **Undo plan** reverses the changes already saved and leaves
+the remaining steps unattempted. Once undo starts, only undo can be retried.
 
 Each row shows its result. If a save cannot be confirmed, check the card’s
 history. Holder won’t repeat that write or start the remaining changes.
+
+**Undo plan** reverses confirmed changes in reverse order. It leaves later
+edits in place and keeps a new card if it has gained children, attachments
+or incoming links. Other unchanged new cards move to Trash. Keep the review
+open until you are finished. Dismissing it, closing the window or losing the
+original conversation ends the opportunity to retry or undo.
+
+Apply and undo share a local record keyed by project and run. It records the
+assistant, approver, time, affected IDs, revisions and individual outcomes.
+The selection is checked by its digest. Card bodies, titles, tag text and
+reasons are not copied into the approval log. Reviewing, applying, retrying
+and undoing make no additional provider requests.
 
 ### Suggest tags and links
 

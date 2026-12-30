@@ -75,6 +75,10 @@ internal class AiCardProposal : Object {
     private Json.Node? selection;
     public bool frozen { get { return selection != null; } }
 
+    public bool can_undo_partial_plan() {
+        return frozen && !applied && plan != null && plan.locked && plan.saved > 0;
+    }
+
     public AiCardProposal(string run_id, Project project, string thread_id, string assistant,
                           AiCardEdit? edit = null) {
         this.edit = edit;
@@ -170,7 +174,6 @@ internal class AiCardProposal : Object {
     // Freeze exactly what the person approved before the first request.
     // Even a lost HTTP response must leave a retry bound to the same selection.
     public string decision_body(bool undo) throws Error {
-        if (plan != null && undo) throw new IOError.NOT_SUPPORTED("Cannot undo a plan here.");
         if (selection == null) {
             if (connections != null && connections.invalid_selection())
                 throw new IOError.INVALID_ARGUMENT("Correct or uncheck invalid tags.");
@@ -279,7 +282,8 @@ internal class AiCardProposal : Object {
                 selection = null;
                 problem = "A card changed. Nothing was saved. Exclude outdated links or request a fresh plan.";
             }
-            applied = !plan.locked && !plan.stale;
+            applied = undo || (!plan.locked && !plan.stale);
+            undone = undo && !plan.locked;
             return;
         }
         if (connections != null) {

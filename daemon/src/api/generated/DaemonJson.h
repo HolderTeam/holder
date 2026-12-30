@@ -5212,8 +5212,11 @@ inline holder::api::AiPlanDecision codec<holder::api::AiPlanDecision>::decode(co
   }
   if (!value.contains("action")) throw std::invalid_argument("action must be a string");
   if (value.contains("action")) {
-    result.action =
-        check_literal(decode_field<std::string>(value.at("action"), "action"), "action", {"apply"});
+    result.action = check_literal(
+        decode_field<std::string>(value.at("action"), "action"),
+        "action",
+        {"apply", "undo"}
+    );
   }
   if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
   if (value.contains("card_id")) {

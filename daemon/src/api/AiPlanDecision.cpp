@@ -4,6 +4,7 @@
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
+#include "card/CardRepo.h"
 #include "card/TagExtractor.h"
 #include "git/RepoLocks.h"
 #include "project/ProjectRepo.h"
@@ -20,8 +21,9 @@ using review::live_connection_card;
 // Only the reviewed source and creations in this selection are writable.
 // Order is part of the decision, so no addition can precede its dependencies.
 json selection(const AiPlanDecision& request) {
-  if (request.action != "apply" || request.card_id.empty() || request.source_revision.empty() ||
-      request.changes.empty() || request.changes.size() > 16 || request.before.size() > 8192)
+  if ((request.action != "apply" && request.action != "undo") || request.card_id.empty() ||
+      request.source_revision.empty() || request.changes.empty() || request.changes.size() > 16 ||
+      request.before.size() > 8192)
     throw std::invalid_argument("Review one to sixteen changes on a saved card.");
   std::set<std::string> sources{"source"};
   bool edit = false;
@@ -186,6 +188,93 @@ bool apply_plan(
   return false;
 }
 
+// Reverse connections before edits and creations. The current revision advances
+// after each reversal so two changes to one card can be undone together.
+std::string undo_row(
+    holder_context& core,
+    const AiPlanDecision& request,
+    const AiPlanChange& row,
+    json& cards,
+    json& item
+) {
+  const auto& project = request.project_id;
+  const auto id = item.at("card_id").get<std::string>();
+  const auto current = live_connection_card(core, project, id);
+  if (!current) return "missing";
+  if (current->revision != cards.at(row.source).at("revision").get<std::string>()) return "changed";
+  if (row.kind == "create") {
+    // Children, attachments and incoming references can arrive without changing
+    // the card file. Never trash a card that later work still depends on.
+    if (!holder::card::CardRepo(core.db).list_children(project, id).empty() ||
+        !contract::list_card_attachments(core, project, id).empty() ||
+        !contract::list_card_backlinks(
+             core,
+             project,
+             id,
+             contract::ListCardBacklinksScope::AllAvailable,
+             true
+        )
+             .empty())
+      return "kept";
+    contract::trash_card(core, project, id, contract::TrashCardChildren::Promote);
+    return "undone";
+  }
+  if (row.kind == "edit") {
+    if (current->content != row.value) return "changed";
+    contract::CardUpdate update;
+    update.content = request.before;
+    update.base_revision = current->revision;
+    const auto restored = contract::update_card(core, project, id, update);
+    cards[row.source] = snapshot(restored);
+    item["undo_revision"] = restored.revision;
+  } else {
+    review::change_connection(core, project, id, connection(row, cards), true);
+    const auto restored = live_connection_card(core, project, id);
+    if (!restored) return "uncertain";
+    cards[row.source] = snapshot(*restored);
+    item["undo_revision"] = restored->revision;
+  }
+  return "undone";
+}
+
+bool confirmed(const json& item) {
+  const auto& status = item.at("status");
+  return status == "created" || status == "updated" || status == "added";
+}
+
+void undo_plan(
+    holder_context& core,
+    const AiPlanDecision& request,
+    mcp::Creation& approval,
+    json& receipt
+) {
+  if (!receipt.contains("undo_at")) {
+    receipt["undo_by"] = review::local_approver();
+    receipt["undo_at"] = support::now_epoch_seconds();
+    approval.checkpoint(receipt);
+  }
+  auto& items = receipt.at("items");
+  for (std::size_t i = items.size(); i > 0; --i) {
+    auto& item = items.at(i - 1);
+    if (!confirmed(item)) continue;
+    if (item.contains("undo") && item.at("undo") != "locked") {
+      if (item.at("undo") == "uncertain") return;
+      continue;
+    }
+    item["undo"] = "uncertain";
+    approval.checkpoint(receipt);
+    try {
+      item["undo"] = undo_row(core, request, request.changes.at(i - 1), receipt.at("cards"), item);
+    } catch (const contract::RepositoryLocked&) {
+      item["undo"] = "locked";
+    } catch (const contract::Error&) {
+      return;
+    }
+    approval.checkpoint(receipt);
+    if (item.at("undo") == "locked" || item.at("undo") == "uncertain") return;
+  }
+}
+
 } // namespace
 
 AiCardDecisionResponse decide_ai_plan(
@@ -201,13 +290,15 @@ AiCardDecisionResponse decide_ai_plan(
   if (!stored || stored->project_id != project) throw std::invalid_argument("Unknown project.");
   const auto mutex = holder::git::repo_mutex_for(stored->root_path);
   const std::lock_guard lock(*mutex);
+  const bool undo = request.action == "undo";
   const auto assistant = review::reviewed_assistant(
       db,
       fts,
       project,
       request.thread_id,
       run_id,
-      plan_metadata(request.card_id, request.source_revision)
+      plan_metadata(request.card_id, request.source_revision),
+      undo ? "This plan can no longer be undone here. Check the cards it changed." : nullptr
   );
   std::optional<holder::index::FtsIndexer> own_fts;
   holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops);
@@ -222,7 +313,9 @@ AiCardDecisionResponse decide_ai_plan(
       "plan",
       run_id,
       reviewed,
-      fresh ? Mode::Reserve : Mode::Lookup
+      undo    ? Mode::ExistingOnly
+      : fresh ? Mode::Reserve
+              : Mode::Lookup
   );
   json receipt;
   if (approval.previous()) {
@@ -248,12 +341,18 @@ AiCardDecisionResponse decide_ai_plan(
     };
     approval.checkpoint(receipt);
   }
-  const bool locked = apply_plan(core, request, approval, receipt);
+  bool locked = false;
+  if (undo)
+    undo_plan(core, request, approval, receipt);
+  else if (!receipt.contains("undo_at"))
+    locked = apply_plan(core, request, approval, receipt);
   AiCardDecisionResponse result{true, {}};
-  for (const auto& item : receipt.at("items"))
-    result.data.push_back(
-        {item.at("card_id").get<std::string>(), item.at("status").get<std::string>()}
-    );
+  for (const auto& item : receipt.at("items")) {
+    const auto status = receipt.contains("undo_at") && confirmed(item)
+                            ? item.value("undo", std::string("undo_pending"))
+                            : item.at("status").get<std::string>();
+    result.data.push_back({item.at("card_id").get<std::string>(), status});
+  }
   if (locked) result.data.push_back({"", "locked"});
   result.data.resize(request.changes.size(), {"", "not_attempted"});
   return result;

@@ -1019,6 +1019,8 @@ TEST_CASE(
       CHECK_FALSE(request.contains("tools"));
       CHECK(body->find("Private target text") == std::string::npos);
       CHECK((body->find("one JSON array of strings per line") != std::string::npos) == mixed);
+      CHECK((body->find("write the word source") != std::string::npos) == mixed);
+      CHECK((body->find("Mix oil and vinegar.") != std::string::npos) == mixed);
       CHECK((body->find("LINK | exact card title") != std::string::npos) == connections);
       CHECK(body->find("Built in 1843") != std::string::npos);
       CHECK(body->find("Recent conversation text") == std::string::npos);
@@ -1993,7 +1995,7 @@ TEST_CASE(
     REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
     INFO(res.body());
     REQUIRE(res.result_int() == expected);
-    if (expected != 200) return Json::array();
+    if (expected != 200) return Json::parse(res.body());
     return Json(Json::parse(res.body()).at("data"));
   };
   const auto row = [](const std::string& kind,
@@ -2061,6 +2063,17 @@ TEST_CASE(
     request["changes"].erase(7);
     CHECK(post(request).at(0).at("status") == "created");
   }
+  SECTION("Losing the original conversation leaves an actionable undo error") {
+    REQUIRE(post(request).at(0).at("status") == "created");
+    db.exec("UPDATE ai_runs SET message_id=NULL WHERE run_id='r'");
+    request["action"] = "undo";
+    const auto error = post(request, 400);
+    CHECK(
+        error.at("error").at("message").get<std::string>().find("Check the cards it changed") !=
+        std::string::npos
+    );
+    CHECK(card("source").content == "Summary");
+  }
   SECTION("A stale edit prevents every creation") {
     REQUIRE(cards.save_text("home", "source", {.content = "Manual", .updated_at = 10}));
     CHECK(post(request).at(0).at("status") == "stale");
@@ -2079,6 +2092,57 @@ TEST_CASE(
     CHECK(post(request) == recovered);
     CHECK(links("source").empty());
     CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+    request["action"] = "undo";
+    const auto undone = post(request);
+    CHECK(undone.at(0).at("status") == "undone");
+    CHECK(undone.at(3).at("status") == "undone");
+    CHECK(undone.at(4).at("status") == "uncertain");
+    CHECK(undone.at(5).at("status") == "not_attempted");
+    CHECK(card("source").content == "Before");
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+  }
+  SECTION("Undo keeps a later edit and the draft that its surviving link still needs") {
+    const auto applied = post(request);
+    const auto a = applied.at(0).at("card_id").get<std::string>();
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    REQUIRE(cards.save_text("home", "source", {.content = "Later edit", .updated_at = 14}));
+    request["action"] = "undo";
+    const auto undone = post(request);
+    CHECK(undone.at(2).at("status") == "changed");
+    CHECK(undone.at(4).at("status") == "changed");
+    CHECK(undone.at(0).at("status") == "kept");
+    CHECK(card("source").content == "Later edit");
+    REQUIRE(links("source").size() == 1);
+    CHECK(links("source").at(0).target_id == a);
+    CHECK(card(a).removable_tags.empty());
+    CHECK(cards.get(b)->deleted_at);
+    CHECK(post(request) == undone);
+  }
+  SECTION("An incoming link added independently protects the new card") {
+    const auto applied = post(request);
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    holder::contract::NewLink link{};
+    link.target_type = holder::contract::NewLinkTargetType::Card;
+    link.target_id = b;
+    holder::contract::add_card_link(core, "home", "calendar", link);
+    request["action"] = "undo";
+    CHECK(post(request).at(1).at("status") == "kept");
+    CHECK(card(b).title == "Dates");
+    CHECK(links("calendar").at(0).target_id == b);
+  }
+  SECTION("An interrupted undo is never replayed") {
+    const auto applied = post(request);
+    request["action"] = "undo";
+    db.exec("CREATE TRIGGER interrupt_undo BEFORE DELETE ON card_links "
+            "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+    post(request, 500);
+    db.exec("DROP TRIGGER interrupt_undo");
+    const auto stopped = post(request);
+    CHECK(stopped.at(7).at("status") == "uncertain");
+    CHECK(stopped.at(6).at("status") == "undo_pending");
+    CHECK(post(request) == stopped);
+    CHECK(card("source").content == "Summary");
+    CHECK(links(applied.at(1).at("card_id").get<std::string>()).size() == 2);
   }
   SECTION("One retryable approval resolves letters to real IDs, never same-titled cards") {
     const auto lock = root / "home" / ".git" / "index.lock";
@@ -2108,5 +2172,27 @@ TEST_CASE(
     const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
     CHECK(audit.find("Private seed notes") == std::string::npos);
     CHECK(audit.find(card(b).revision) != std::string::npos);
+    ledger.close();
+    request["action"] = "undo";
+    auto wrong = request;
+    wrong["before"] = "Forged undo";
+    post(wrong, 400);
+    std::ofstream(lock) << "busy";
+    CHECK(post(request).at(7).at("status") == "locked");
+    std::filesystem::remove(lock);
+    const auto undone = post(request);
+    for (const auto& result : undone)
+      CHECK(result.at("status") == "undone");
+    CHECK(card("source").content == "Before");
+    CHECK(links("source").empty());
+    REQUIRE(cards.get(a)->deleted_at);
+    REQUIRE(cards.get(b)->deleted_at);
+    cards.restore(a, support::now_epoch_seconds());
+    CHECK(post(request) == undone);
+    request["action"] = "apply";
+    CHECK(post(request) == undone);
+    CHECK_FALSE(cards.get(a)->deleted_at);
+    CHECK(cards.get(b)->deleted_at);
+    CHECK(card("source").content == "Before");
   }
 }
