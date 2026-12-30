@@ -2752,20 +2752,41 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
 
+    // Inviting and removing people carry on after the settings are closed. Kept here, they still say
+    // how they ended, and are shown again when the settings are.
+    private Gee.HashMap<string, SharingSettings> project_sharing = new Gee.HashMap<string, SharingSettings>();
+
     internal void show_project_settings(string project_id) {
         var api = controller.get_api_client();
         var project = imported_project(project_id);
         if (api == null || project == null) return;
-        var sharing = new SharingSettings((!) api, (!) project);
-        sharing.recovery_file_requested.connect(save_home_recovery_file);
-        var dialog = new ProjectSettingsDialog((!) project, sharing);
-        dialog.toast_requested.connect(add_toast);
-        sharing.new_project_requested.connect(() => {
-            var open = get_visible_dialog() as ProjectSettingsDialog;
-            if (open != null) ((!) open).close();
-            show_new_project_dialog();
-        });
-        dialog.present(this);
+        var sharing = project_sharing.get(project_id);
+        if (sharing == null || !((!) sharing).busy) {
+            sharing = new SharingSettings((!) api, (!) project);
+            ((!) sharing).recovery_file_requested.connect(save_home_recovery_file);
+            ((!) sharing).said.connect(say_in_front);
+            ((!) sharing).new_project_requested.connect(leave_settings_for_new_project);
+            project_sharing.set(project_id, (!) sharing);
+        }
+        new ProjectSettingsDialog((!) project, (!) sharing).present(this);
+    }
+
+    private void leave_settings_for_new_project() {
+        var open = get_visible_dialog() as ProjectSettingsDialog;
+        if (open != null) ((!) open).close();
+        show_new_project_dialog();
+    }
+
+    // A toast in the window would be behind open settings.
+    private void say_in_front(string message) {
+        for (uint i = 0; i < dialogs.get_n_items(); i++) {
+            var open = dialogs.get_item(i) as SettingsDialog;
+            if (open != null && ((!) open).get_mapped()) {
+                ((!) open).show_message(message);
+                return;
+            }
+        }
+        add_toast(message);
     }
 
     // Opens Languages, at the one a document needs when that is known.

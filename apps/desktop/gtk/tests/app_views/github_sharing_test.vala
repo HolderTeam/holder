@@ -246,7 +246,7 @@ internal class SharingFixture : Object {
         sharing = new HolderLinux.SharingSettings(api, project, new HolderLinux.GitHubAccountBox(launcher, 1),
                                                   picker, clipboard, launcher, 1, 1);
         dialog = new HolderLinux.ProjectSettingsDialog(project, sharing);
-        dialog.toast_requested.connect((message) => { toasts.add(message); });
+        sharing.said.connect((message) => { toasts.add(message); });
         dialog.present(window);
         assert(wait_for_condition(() => dialog.get_mapped()));
     }
@@ -630,7 +630,7 @@ private void test_the_owner_manages_people() {
     assert(!f.api.calls.contains("remove 2"));
     f.pick("bob", "Remove…");
     av_answer((!) f.sharing.confirming, "confirm");
-    f.expect("Removed bob and their 2 devices.");
+    assert(wait_for_condition(() => f.toasts.contains("Removed bob and their 2 devices.")));
     f.pick("carol", "Cancel Invitation…");
     av_answer((!) f.sharing.confirming, "confirm");
     assert(wait_for_condition(() => f.api.calls.contains("cancel carol")));

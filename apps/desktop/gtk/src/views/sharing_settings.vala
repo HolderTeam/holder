@@ -39,6 +39,19 @@ public class SharingSettings : Object {
     internal InviteDialog? inviting;
     public Adw.PreferencesPage page { get; private set; }
 
+    // Something carries on after the page is closed, so this has to be kept and shown again.
+    internal bool busy {
+        get {
+            return working || still_inviting;
+        }
+    }
+    private bool still_inviting {
+        get {
+            return invite != null &&
+                (((!) invite).stage == InviteStage.WORKING || ((!) invite).stage == InviteStage.ALLOW);
+        }
+    }
+
     public signal void recovery_file_requested();
     public signal void new_project_requested();
     public signal void said(string message);
@@ -324,7 +337,7 @@ public class SharingSettings : Object {
 
     internal void invite_someone() {
         // One that carries on after its window was closed is shown again.
-        if (invite != null && (((!) invite).stage == InviteStage.WORKING || ((!) invite).stage == InviteStage.ALLOW)) {
+        if (still_inviting) {
             show_invite(invite);
             return;
         }

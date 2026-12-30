@@ -542,6 +542,14 @@ private class WindowFixture : Object {
         av_answer(dialog, "continue");
     }
 
+    public bool shows_text(string part, Gtk.Widget? root = null) {
+        foreach (var widget in av_descendants(root ?? window)) {
+            var label = widget as Gtk.Label;
+            if (label != null && ((!) label).get_mapped() && ((!) label).get_text().contains(part)) return true;
+        }
+        return false;
+    }
+
     public bool has_toast(string title) {
         return shows_label(title);
     }
@@ -2799,6 +2807,85 @@ private void test_a_project_opens_its_own_settings() {
     f.destroy();
 }
 
+private HolderLinux.SharingSettings? shown_sharing(WindowFixture f) {
+    for (uint i = 0; i < f.window.dialogs.get_n_items(); i++) {
+        var open = f.window.dialogs.get_item(i) as HolderLinux.ProjectSettingsDialog;
+        if (open != null && ((!) open).get_mapped()) return ((!) open).sharing;
+    }
+    return null;
+}
+
+private void open_sharing(WindowFixture f) {
+    f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => shown_sharing(f) != null));
+}
+
+// libadwaita 1.5 ignores a close while a dialog is still opening.
+private void close_all_dialogs(WindowFixture f) {
+    assert(wait_for_condition(() => {
+        var open = f.window.get_visible_dialog();
+        if (open != null) ((!) open).force_close();
+        return f.window.dialogs.get_n_items() == 0;
+    }));
+}
+
+// Nothing here keeps the settings, as in the app: only the window does.
+private void check_invitation_after_closing(string? failure, string said) {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    open_sharing(f);
+    shown_sharing(f).invite_someone();
+    assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
+    api.held = true;
+    shown_sharing(f).inviting.who_entry.text = "carol";
+    shown_sharing(f).inviting.password_entry.text = "two words";
+    shown_sharing(f).inviting.go_btn.clicked();
+    assert(wait_for_condition(() => shown_sharing(f).busy));
+    close_all_dialogs(f);
+    // Opened again, the same one is shown.
+    open_sharing(f);
+    assert(shown_sharing(f).busy);
+    shown_sharing(f).invite_someone();
+    assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
+    assert(shown_sharing(f).inviting.shown_page() == "working");
+    close_all_dialogs(f);
+    api.failure = failure;
+    api.held = false;
+    assert(wait_for_condition(() => f.shows_text(said)));
+    api.failure = null;
+    // It is over, so the next one starts afresh.
+    open_sharing(f);
+    assert(!shown_sharing(f).busy);
+    f.destroy();
+}
+
+private void test_an_invitation_ends_after_its_settings_close() {
+    check_invitation_after_closing(null, "Invited carol. Send them the file");
+}
+
+private void test_a_failed_invitation_is_said_after_its_settings_close() {
+    check_invitation_after_closing("no network", "no network");
+}
+
+private void test_a_removal_is_said_after_its_settings_close() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    open_sharing(f);
+    api.held = true;
+    shown_sharing(f).remove_person.begin(new HolderLinux.GitHubContributor(2, "bob", false));
+    close_all_dialogs(f);
+    // Said in front of other settings, not behind them.
+    f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => shown_sharing(f) != null));
+    api.held = false;
+    assert(wait_for_condition(() => f.shows_text("Removed bob", f.window.get_visible_dialog())));
+    f.destroy();
+}
+
 private void test_a_newer_release_is_offered_once() {
     var f = new WindowFixture();
     f.updates.body = "{\"schema\": 1, \"product\": \"Holder\", \"channel\": \"stable\", " +
@@ -4212,6 +4299,10 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
+    av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
+    av_add_test("/app_views/window/failed_invite_after_closing",
+                test_a_failed_invitation_is_said_after_its_settings_close);
+    av_add_test("/app_views/window/removal_after_closing", test_a_removal_is_said_after_its_settings_close);
     av_add_test("/app_views/window/update_offer", test_a_newer_release_is_offered_once);
     av_add_test("/app_views/window/preferences_at_startup", test_saved_preferences_are_applied_at_startup);
     av_add_test("/app_views/window/editor_follows_light_and_dark", test_the_editor_follows_the_app_between_light_and_dark);
