@@ -29,7 +29,7 @@ class TranslationPreviewJobs {
       holder::translation::TranslateSegments engine,
       std::unique_ptr<TranslationPackService> packs = {},
       bool manual_model = false,
-      bool (*gpu_available)() = nullptr,
+      bool (*gpu_probe)() = nullptr,
       holder::translation::TranslateSegments reviewed_engine = {}
   );
   ~TranslationPreviewJobs();

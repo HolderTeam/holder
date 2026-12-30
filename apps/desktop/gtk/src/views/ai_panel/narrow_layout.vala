@@ -2,6 +2,13 @@ namespace HolderLinux {
 
 // The Intelligence panel can be 360 pixels wide, so its pages must not need more than that.
 internal class NarrowLayout : Object {
+    [CCode(cname = "gtk_style_context_add_provider_for_display", cheader_filename = "gtk/gtk.h")]
+    private static extern void gtk_style_context_add_provider_for_display(
+        Gdk.Display display,
+        Gtk.StyleProvider provider,
+        uint priority
+    );
+
     private const string TABS_CLASS = "holder-narrow-tabs";
     private static bool styles_installed = false;
 
@@ -49,7 +56,7 @@ internal class NarrowLayout : Object {
         if (styles_installed || display == null) return;
         var provider = new Gtk.CssProvider();
         provider.load_from_string("stackswitcher.%s > button { min-width: 0; }".printf(TABS_CLASS));
-        Gtk.StyleContext.add_provider_for_display(
+        gtk_style_context_add_provider_for_display(
             (!) display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         );
         styles_installed = true;
