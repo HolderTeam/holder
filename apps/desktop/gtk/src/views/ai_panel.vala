@@ -32,7 +32,6 @@ public class AiPanel : Object {
     private bool cloud_allowed = true;
     private bool updating_access;
     private AiConfigPanelView ai_config_panel;
-    internal IntelligenceLanguagesView languages { get; private set; default = new IntelligenceLanguagesView(); }
     private Gtk.Stack page_stack;
     private AiPanelRenderState render_state;
     private string? nudges_project_id;
@@ -110,7 +109,6 @@ public class AiPanel : Object {
             key_targets.clear();
             set_access_project(null);
         }
-        languages.set_api_client(api as ILanguagePackApi);
     }
 
     public void set_access_project(string? project_id) {
@@ -170,12 +168,6 @@ public class AiPanel : Object {
         wanted_model_name = model_name;
         if (local_runners != null) update_run_target_controls();
         apply_render_state();
-    }
-
-    internal void show_languages(string? language) {
-        page_stack.set_visible_child_name("languages");
-        languages.select_language(language);
-        languages.refresh();
     }
 
     public void refresh_nudges(string? project_id = null, string? card_id = null) {
@@ -320,7 +312,6 @@ public class AiPanel : Object {
         refresh.set_tooltip_text("Refresh Intelligence status");
         refresh.clicked.connect(() => {
             status_refresh_requested();
-            languages.refresh();
         });
         header.append(title);
         header.append(refresh);
@@ -443,7 +434,6 @@ public class AiPanel : Object {
 
         stack.add_titled(assistant, "assistant", "Assistant");
         stack.add_titled(ai_config_panel.widget, "config", "Config");
-        stack.add_titled(languages.widget, "languages", "Languages");
         stack.set_visible_child_name("assistant");
 
         var scroll = new Gtk.ScrolledWindow();

@@ -117,7 +117,7 @@ private Gtk.Label? find_label_with_prefix(Gtk.Widget root, string prefix) {
 }
 
 private void collect_dropdowns(Gtk.Widget root, Gee.ArrayList<Gtk.DropDown> dropdowns) {
-    if (root is Gtk.DropDown && root.get_tooltip_text() != "Language") {
+    if (root is Gtk.DropDown) {
         dropdowns.add((Gtk.DropDown) root);
     }
 
@@ -1196,8 +1196,8 @@ private void test_every_page_fits_the_narrowest_panel() {
     assert(collect_widget_text(panel.widget).contains("person@example.test"));
 
     // A list measures its rows only once its page has been shown.
-    var pages = find_languages_stack(panel.widget);
-    foreach (var page in new string[] { "languages", "config", "assistant" }) {
+    var pages = find_pages_stack(panel.widget);
+    foreach (var page in new string[] { "config", "assistant" }) {
         ((!) pages).set_visible_child_name(page);
         settle();
         check_pages_fit(panel.widget);
@@ -1388,273 +1388,18 @@ private void test_dismiss_is_disabled_while_its_request_is_running() {
     assert(api.dismiss_ai_nudge_calls == 1);
 }
 
-private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePackApi {
-    public int scan_installs;
-    public int translation_installs;
-    public bool scans_ready = false;
-    public bool translation_supported = true;
-    public bool fail_first_translation_install = true;
-    public bool timeout_first_translation_poll = false;
-    public int translation_polls;
-    public bool delay_poll;
-    public SourceFunc? finish_poll;
-
-    public bool offer_italian;
-    public int italian_installs;
-
-    public async Gee.ArrayList<HolderLinux.LanguagePackState> list_language_packs(
-            HolderLinux.LanguagePackKind kind) throws Error {
-        var packs = new Gee.ArrayList<HolderLinux.LanguagePackState>();
-        if (kind == HolderLinux.LanguagePackKind.OCR) {
-            var status = scans_ready || scan_installs > 0 ? "installed" : "available";
-            packs.add(new HolderLinux.LanguagePackState("deu", status, 100));
-            return packs;
-        }
-        if (!translation_supported) return packs;
-        if (offer_italian) {
-            packs.add(new HolderLinux.LanguagePackState("it-en", italian_installs > 0 ? "installed" : "available",
-                                                        500, 0, null, "it", "Italian", "en"));
-        }
-        var accepted_install = translation_installs > (fail_first_translation_install ? 1 : 0);
-        if (accepted_install) {
-            translation_polls++;
-            if (timeout_first_translation_poll && translation_polls == 1) {
-                throw new IOError.TIMED_OUT("Timed out checking the translation download");
-            }
-        }
-        packs.add(new HolderLinux.LanguagePackState("de-en", accepted_install ? "installed" : "available",
-                                                    200, 0, null, "de", "German", "en"));
-        if (delay_poll) {
-            finish_poll = list_language_packs.callback;
-            yield;
-        }
-        return packs;
-    }
-
-    public async HolderLinux.LanguagePackState install_language_pack(HolderLinux.LanguagePackKind kind,
-                                                                       string id) throws Error {
-        if (kind == HolderLinux.LanguagePackKind.OCR) {
-            assert(id == "deu");
-            scan_installs++;
-            return new HolderLinux.LanguagePackState("deu", "installed", 100);
-        }
-        if (id == "it-en" && offer_italian) {
-            italian_installs++;
-            return new HolderLinux.LanguagePackState(id, "installing", 500, 100, null, "it", "Italian", "en");
-        }
-        assert(id == "de-en");
-        translation_installs++;
-        if (fail_first_translation_install && translation_installs == 1) {
-            return new HolderLinux.LanguagePackState(id, "failed", 200, 0, "Download failed", "de", "German", "en");
-        }
-        return new HolderLinux.LanguagePackState(id, "installing", 200, 100, null, "de", "German", "en");
-    }
-}
-
-private class PrimaryLanguageApi : GermanLanguageApi, HolderLinux.IPrimaryTranslationApi {
-    public string primary = "en";
-    public int writes;
-
-    public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
-        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
-    }
-
-    public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
-        primary = language;
-        writes++;
-        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
-    }
-
-    public async HolderLinux.AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
-        string project_id, string extraction_id
-    ) throws Error {
-        return new HolderLinux.AutomaticPdfTranslationNeeds({}, {});
-    }
-
-    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
-        string project_id, string extraction_id, string language
-    ) throws Error {
-        return new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
-    }
-}
-
-private void test_primary_translation_language_loads_and_saves() {
-    var api = new PrimaryLanguageApi();
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-    assert(wait_for_condition(() => view.widget.get_first_child().get_next_sibling() is Gtk.Box));
-    var row = (Gtk.Box) view.widget.get_first_child().get_next_sibling();
-    var chooser = (Gtk.DropDown) row.get_last_child();
-    assert(wait_for_condition(() => row.get_visible() && chooser.get_selected() == 0));
-    assert(api.writes == 0);
-    chooser.set_selected(1);
-    assert(wait_for_condition(() => api.primary == "fr" && chooser.get_sensitive()));
-    assert(api.writes == 1);
-    view.refresh();
-    settle();
-    assert(chooser.get_selected() == 1);
-    assert(api.writes == 1);
-    view.set_active(false);
-}
-
-private Gtk.Stack? find_languages_stack(Gtk.Widget root) {
+private Gtk.Stack? find_pages_stack(Gtk.Widget root) {
     var stack = root as Gtk.Stack;
-    if (stack != null && stack.get_child_by_name("languages") != null) {
+    if (stack != null && stack.get_child_by_name("config") != null) {
         return stack;
     }
     for (var child = root.get_first_child(); child != null; child = child.get_next_sibling()) {
-        var match = find_languages_stack(child);
+        var match = find_pages_stack(child);
         if (match != null) {
             return match;
         }
     }
     return null;
-}
-
-private void test_add_german_downloads_missing_support_and_retries_only_failed_support() {
-    var api = new GermanLanguageApi();
-    var panel = new HolderLinux.AiPanel();
-    assert(find_languages_stack(panel.widget) != null);
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    // Exercise the activation used by map/unmap without presenting a native window.
-    view.set_active(true);
-
-    var languages = view.widget;
-    var chooser = (Gtk.MenuButton) languages.get_first_child();
-    assert(chooser.get_label() == "Add languages");
-    var choices = chooser.get_popover();
-    assert(wait_for_condition(() => find_button_with_label(choices, "Add German") != null));
-    var add = (!) find_button_with_label(choices, "Add German");
-    assert(wait_for_condition(() => add.get_sensitive()));
-    assert("300 bytes download" in collect_widget_text(choices));
-    assert(api.scan_installs == 0 && api.translation_installs == 0);
-    add.clicked();
-    assert(wait_for_condition(() => "Download failed" in collect_widget_text(languages)));
-    assert(api.scan_installs == 1 && api.translation_installs == 1);
-    assert("Read text in scans — Ready" in collect_widget_text(languages));
-
-    assert("200 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(!add.get_sensitive());
-    assert(wait_for_condition(() => "Downloading… 50%" in collect_widget_text(languages)));
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(languages)));
-    assert(api.scan_installs == 1 && api.translation_installs == 2);
-
-    var scans_only = new GermanLanguageApi();
-    scans_only.translation_supported = false;
-    view.set_api_client(scans_only);
-    assert(wait_for_condition(() => add.get_sensitive()));
-    assert("100 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(wait_for_condition(() => "Read text in scans — Ready" in collect_widget_text(languages)));
-    assert("Translate to English — Unavailable" in collect_widget_text(languages));
-    assert(scans_only.scan_installs == 1 && scans_only.translation_installs == 0);
-    view.set_active(false);
-}
-
-private void test_translation_only_language() {
-    var api = new GermanLanguageApi();
-    api.offer_italian = true;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.select_language("it");
-    view.set_active(true);
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    var choices = chooser.get_popover();
-    var picker = (Gtk.DropDown) choices.get_child().get_first_child();
-    assert(wait_for_condition(() => picker.get_enable_search() && picker.get_selected() == 1));
-    assert(picker.get_expression() != null);
-    var add = (!) find_button_with_label(choices, "Add Italian");
-    assert(add.sensitive && "500 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(wait_for_condition(() => "Downloading… 20%" in collect_widget_text(view.widget)));
-    assert(api.italian_installs == 1 && api.translation_installs == 0 && api.scan_installs == 0);
-    picker.set_selected(0);
-    assert("300 bytes download" in collect_widget_text(choices));
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
-    assert(picker.get_selected() == 0);
-    picker.set_selected(1);
-    assert(!add.sensitive && "Add Italian" == add.label);
-    view.set_active(false);
-}
-
-private void test_add_language_during_progress_poll() {
-    var api = new GermanLanguageApi();
-    api.offer_italian = true;
-    api.fail_first_translation_install = false;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    var choices = chooser.get_popover();
-    assert(wait_for_condition(() => find_button_with_label(choices, "Add German") != null));
-    var add = (!) find_button_with_label(choices, "Add German");
-    assert(wait_for_condition(() => add.sensitive));
-    add.clicked();
-    assert(wait_for_condition(() => "Downloading… 50%" in collect_widget_text(view.widget)));
-    view.select_language("it");
-    api.delay_poll = true;
-    view.refresh();
-    assert(wait_for_condition(() => api.finish_poll != null));
-    assert(add.sensitive && add.label == "Add Italian");
-    add.clicked();
-    assert(wait_for_condition(() => "Downloading… 20%" in collect_widget_text(view.widget)));
-    assert(api.italian_installs == 1);
-    api.delay_poll = false;
-    api.finish_poll();
-    assert(!add.sensitive && "Downloading… 20%" in collect_widget_text(view.widget));
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
-    assert(!add.sensitive && add.label == "Add Italian");
-    view.set_active(false);
-}
-
-private void test_german_download_recovers_after_a_status_timeout() {
-    var api = new GermanLanguageApi();
-    api.fail_first_translation_install = false;
-    api.timeout_first_translation_poll = true;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    assert(wait_for_condition(() => find_button_with_label(chooser.get_popover(), "Add German") != null));
-    var add = (!) find_button_with_label(chooser.get_popover(), "Add German");
-    assert(wait_for_condition(() => add.get_sensitive()));
-    add.clicked();
-
-    assert(wait_for_condition(() => find_label_with_prefix(view.widget, "Couldn’t check download progress.") != null, 8000));
-    var connection_status = (!) find_label_with_prefix(view.widget, "Couldn’t check download progress.");
-    assert(connection_status.get_visible());
-    assert("Translate to English — Downloading… 50%" in collect_widget_text(view.widget));
-    assert(!add.get_sensitive());
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget), 8000));
-    assert(!connection_status.get_visible());
-    assert(api.translation_polls == 2);
-    assert(api.scan_installs == 1 && api.translation_installs == 1);
-    view.set_active(false);
-}
-
-private void test_add_german_only_downloads_translation_when_ocr_is_ready() {
-    var api = new GermanLanguageApi();
-    api.scans_ready = true;
-    api.fail_first_translation_install = false;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    var choices = chooser.get_popover();
-    assert(wait_for_condition(() => find_button_with_label(choices, "Add German") != null));
-    var add = (!) find_button_with_label(choices, "Add German");
-    assert(wait_for_condition(() => add.get_sensitive()));
-    assert("Read text in scans — Ready" in collect_widget_text(view.widget));
-    assert("200 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
-    assert(api.scan_installs == 0 && api.translation_installs == 1);
-    view.set_active(false);
 }
 
 private void collect_review_fields(Gtk.Widget root, Gee.ArrayList<Gtk.Entry> titles,
@@ -1982,22 +1727,10 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/api-replaced-nudge-load", test_a_nudge_load_for_a_replaced_api_is_not_rendered);
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
-    Test.add_func("/holder/ai-panel/translation-only", test_translation_only_language);
-    Test.add_func("/holder/ai-panel/primary-translation-language", test_primary_translation_language_loads_and_saves);
-    Test.add_func("/holder/ai-panel/locale-primary-language", () => {
-        string[] supported = { "en", "fr" };
-        assert(HolderLinux.primary_language_from_locales({ "de_DE.UTF-8", "fr_CA.UTF-8", "en" }, supported) == "fr");
-        assert(HolderLinux.primary_language_from_locales({ "en_GB", "fr_CA" }, supported) == "en");
-        assert(HolderLinux.primary_language_from_locales({ "de_DE", "C" }, supported) == null);
-    });
-    Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
-    Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
-    Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);
-    Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }
 

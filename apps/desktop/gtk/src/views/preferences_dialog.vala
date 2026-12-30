@@ -1,6 +1,7 @@
 namespace HolderLinux {
 
-public class PreferencesDialog : Adw.PreferencesDialog {
+// The app's own settings. See docs/settings.md for where a new one goes.
+public class PreferencesDialog : SettingsDialog {
     private GtkSource.Buffer editor_buffer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GtkSource.View editor_view; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IEditorSpellcheckPreference? editor_spellcheck; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -14,18 +15,16 @@ public class PreferencesDialog : Adw.PreferencesDialog {
     internal Adw.SwitchRow no_plaintext_recovery_row { get; private set; }
     internal Adw.SwitchRow conflict_markers_row { get; private set; }
 
-    internal Adw.SwitchRow? translation_gpu_row { get; private set; }
-
     public signal void inline_image_previews_changed(bool enabled);
-    internal signal void translation_gpu_changed(bool enabled);
 
     public PreferencesDialog(GtkSource.Buffer editor_buffer,
                              GtkSource.View editor_view,
                              IEditorSpellcheckPreference? editor_spellcheck,
                              Settings? settings,
                              EditorFontStyle editor_font_style,
-                             IFontPicker? font_picker = null) {
-        Object();
+                             IFontPicker? font_picker = null,
+                             Adw.PreferencesPage? languages = null) {
+        base("Preferences");
         this.font_picker = font_picker ?? new GtkFontPicker();
         this.editor_buffer = editor_buffer;
         this.editor_view = editor_view;
@@ -33,19 +32,23 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         this.settings = settings;
         this.editor_font_style = editor_font_style;
         this.scheme_previews = new Gee.HashMap<string, GtkSource.StyleSchemePreview>();
-        this.set_title("Preferences");
-        build_appearance_page();
+        add_category(build_appearance_page(), "Theme and font");
+        add_category(build_editor_page(), "Display and whitespace");
+        if (languages != null) add_category((!) languages, "Translation and scans");
+        add_category(build_sync_page(), "Combining changes");
+        add_category(build_privacy_page(), "Unsaved copies");
+    }
+
+    private static Adw.PreferencesPage new_page(string name, string title, string icon_name) {
+        return new Adw.PreferencesPage() { name = name, title = title, icon_name = icon_name };
     }
 
     // Handlers take their row from the signal rather than capturing it: a closure capturing a local
     // holds the dialog as well, and the row that keeps the closure belongs to the dialog, so a
     // dialog opened and closed would never be freed. Handlers that use only the dialog's own
     // members are connected without holding it.
-    private void build_appearance_page() {
-        var page = new Adw.PreferencesPage();
-        page.set_name("appearance");
-        page.set_title("Appearance");
-        page.set_icon_name("color-select-symbolic");
+    private Adw.PreferencesPage build_appearance_page() {
+        var page = new_page("appearance", "Appearance", "applications-graphics-symbolic");
 
         var style_group = new Adw.PreferencesGroup();
         style_group.set_title("Style");
@@ -56,7 +59,7 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         variant_model.append("Force Dark");
 
         var variant_row = new Adw.ComboRow();
-        variant_row.set_title("Style Variant");
+        variant_row.set_title("Theme");
         variant_row.set_model(variant_model);
         Gtk.Expression variant_expression = new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string");
         variant_row.set_expression(variant_expression);
@@ -89,32 +92,31 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         // The default theme changes with the style variant above.
         editor_buffer.notify["style-scheme"].connect(sync_selected_style_scheme);
 
-        var schemes_scroll = new Gtk.ScrolledWindow();
-        schemes_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
-        schemes_scroll.set_min_content_height(320);
-        schemes_scroll.set_child(flowbox);
-        scheme_group.add(schemes_scroll);
+        scheme_group.add(flowbox);
 
         page.add(scheme_group);
 
         build_font_group(page);
+        return page;
+    }
 
+    private Adw.PreferencesPage build_editor_page() {
+        var page = new_page("editor", "Editor", "document-edit-symbolic");
         var editor_group = new Adw.PreferencesGroup();
-        editor_group.set_title("Editor");
+        editor_group.set_title("Display");
 
         var line_numbers_row = new Adw.SwitchRow();
-        line_numbers_row.set_title("Show line numbers");
-        line_numbers_row.set_subtitle("Display line numbers in the editor gutter.");
-        if (settings != null) {
-            line_numbers_row.set_active(settings.get_boolean(AppSettings.KEY_SHOW_LINE_NUMBERS));
-        } else {
-            line_numbers_row.set_active(editor_view.get_show_line_numbers());
-        }
+        line_numbers_row.set_title("Hide line numbers");
+        line_numbers_row.set_active(
+            settings != null
+                ? settings.get_boolean(AppSettings.KEY_HIDE_LINE_NUMBERS)
+                : !editor_view.get_show_line_numbers()
+        );
         line_numbers_row.notify["active"].connect((row, pspec) => {
-            var enabled = ((Adw.SwitchRow) row).get_active();
-            editor_view.set_show_line_numbers(enabled);
+            var hidden = ((Adw.SwitchRow) row).get_active();
+            editor_view.set_show_line_numbers(!hidden);
             if (settings != null) {
-                settings.set_boolean(AppSettings.KEY_SHOW_LINE_NUMBERS, enabled);
+                settings.set_boolean(AppSettings.KEY_HIDE_LINE_NUMBERS, hidden);
             }
         });
         editor_group.add(line_numbers_row);
@@ -139,14 +141,11 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         editor_group.add(inline_image_previews_row);
 
         var spell_row = new Adw.SwitchRow();
-        spell_row.set_title("Show spell checking");
-        spell_row.set_subtitle("Underline misspelled words in the editor.");
+        spell_row.set_title("Turn off spell checking");
         if (settings != null) {
-            spell_row.set_active(settings.get_boolean(AppSettings.KEY_SHOW_SPELL_CHECKING));
+            spell_row.set_active(settings.get_boolean(AppSettings.KEY_TURN_OFF_SPELL_CHECKING));
         } else if (editor_spellcheck != null) {
-            spell_row.set_active(editor_spellcheck.requested_enabled);
-        } else {
-            spell_row.set_active(true);
+            spell_row.set_active(!editor_spellcheck.requested_enabled);
         }
         if (editor_spellcheck == null || !editor_spellcheck.backend_available) {
             spell_row.set_sensitive(false);
@@ -155,15 +154,19 @@ public class PreferencesDialog : Adw.PreferencesDialog {
             spell_row.set_subtitle("Spell checking is paused while inline images are displayed.");
         }
         spell_row.notify["active"].connect((row, pspec) => {
-            var enabled = ((Adw.SwitchRow) row).get_active();
+            var turned_off = ((Adw.SwitchRow) row).get_active();
             if (editor_spellcheck != null) {
-                editor_spellcheck.set_enabled_preference(enabled);
+                editor_spellcheck.set_enabled_preference(!turned_off);
             }
             if (settings != null) {
-                settings.set_boolean(AppSettings.KEY_SHOW_SPELL_CHECKING, enabled);
+                settings.set_boolean(AppSettings.KEY_TURN_OFF_SPELL_CHECKING, turned_off);
             }
         });
         editor_group.add(spell_row);
+        page.add(editor_group);
+
+        var whitespace_group = new Adw.PreferencesGroup();
+        whitespace_group.set_title("Whitespace");
 
         var preserve_whitespace_row = new Adw.SwitchRow();
         preserve_whitespace_row.set_title("Preserve trailing whitespace");
@@ -173,7 +176,7 @@ public class PreferencesDialog : Adw.PreferencesDialog {
                 settings.get_boolean(AppSettings.KEY_PRESERVE_TRAILING_WHITESPACE)
             );
         }
-        editor_group.add(preserve_whitespace_row);
+        whitespace_group.add(preserve_whitespace_row);
 
         var trim_hard_breaks_row = new Adw.SwitchRow();
         trim_hard_breaks_row.set_title("Trim two-space hard breaks");
@@ -183,7 +186,7 @@ public class PreferencesDialog : Adw.PreferencesDialog {
                 settings.get_boolean(AppSettings.KEY_TRIM_TWO_SPACE_HARD_BREAKS)
             );
         }
-        editor_group.add(trim_hard_breaks_row);
+        whitespace_group.add(trim_hard_breaks_row);
 
         var trim_code_whitespace_row = new Adw.SwitchRow();
         trim_code_whitespace_row.set_title("Trim trailing whitespace in code");
@@ -193,7 +196,7 @@ public class PreferencesDialog : Adw.PreferencesDialog {
                 settings.get_boolean(AppSettings.KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS)
             );
         }
-        editor_group.add(trim_code_whitespace_row);
+        whitespace_group.add(trim_code_whitespace_row);
 
         // Preserve is the escape hatch: the other two have no effect while it's on, so hide
         // them rather than leave two moot switches visible.
@@ -225,15 +228,19 @@ public class PreferencesDialog : Adw.PreferencesDialog {
             }
         });
 
-        page.add(editor_group);
+        page.add(whitespace_group);
+        return page;
+    }
 
+    private Adw.PreferencesPage build_privacy_page() {
+        var page = new_page("privacy", "Privacy", "channel-secure-symbolic");
         var recovery_group = new Adw.PreferencesGroup();
-        recovery_group.set_title("Saving and Recovery");
+        recovery_group.set_title("Recovery");
 
         no_plaintext_recovery_row = new Adw.SwitchRow();
-        no_plaintext_recovery_row.set_title("No plaintext recovery files");
+        no_plaintext_recovery_row.set_title("Don't keep copies of unsaved cards");
         no_plaintext_recovery_row.set_subtitle(
-            "Do not keep readable emergency copies of unsaved cards. Recent changes may be lost if the backend is unavailable."
+            "Emergency copies are readable files. Without them, a crash may lose recent changes."
         );
         no_plaintext_recovery_row.set_active(
             settings != null
@@ -250,9 +257,13 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         });
         recovery_group.add(no_plaintext_recovery_row);
         page.add(recovery_group);
+        return page;
+    }
 
+    private Adw.PreferencesPage build_sync_page() {
+        var page = new_page("sync", "Sync", "view-refresh-symbolic");
         var sync_group = new Adw.PreferencesGroup();
-        sync_group.set_title("Sync");
+        sync_group.set_title("Conflicts");
         conflict_markers_row = new Adw.SwitchRow();
         conflict_markers_row.set_title("Git conflict markers");
         conflict_markers_row.set_subtitle(
@@ -269,43 +280,12 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         });
         sync_group.add(conflict_markers_row);
         page.add(sync_group);
-        add(page);
-    }
-
-    internal void show_translation_gpu(bool enabled) {
-        var page = new Adw.PreferencesPage();
-        page.set_name("translation");
-        page.set_title("Translation");
-        page.set_icon_name("preferences-desktop-locale-symbolic");
-        var group = new Adw.PreferencesGroup();
-        var row = new Adw.SwitchRow();
-        row.set_title("Translate with the GPU");
-        row.set_subtitle(
-            "Experimental. Reviewed PDF translations may be faster and make more mistakes. After a GPU failure, Holder uses the CPU until you turn this off and on again or restart."
-        );
-        row.set_active(enabled);
-        row.notify["active"].connect((object, pspec) => {
-            var toggle = (Adw.SwitchRow) object;
-            if (!toggle.get_sensitive()) return;
-            toggle.set_sensitive(false);
-            translation_gpu_changed(toggle.get_active());
-        });
-        translation_gpu_row = row;
-        group.add(row);
-        page.add(group);
-        add(page);
-    }
-
-    internal void finish_translation_gpu_save(bool enabled, bool failed) {
-        var row = translation_gpu_row;
-        if (row == null) return;
-        row.set_active(enabled);
-        row.set_sensitive(true);
-        if (failed) add_toast(new Adw.Toast("Could not save the GPU translation preference."));
+        return page;
     }
 
     private void build_font_group(Adw.PreferencesPage page) {
         var font_group = new Adw.PreferencesGroup();
+        font_group.set_title("Font");
 
         var stored_font = settings != null
             ? settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
@@ -313,7 +293,7 @@ public class PreferencesDialog : Adw.PreferencesDialog {
         stored_font = EditorFontStyle.canonical_font_description(stored_font);
 
         custom_font_row = new Adw.SwitchRow();
-        custom_font_row.set_title("Custom Font");
+        custom_font_row.set_title("Custom font");
         custom_font_row.set_active(
             settings != null
                 ? settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT)

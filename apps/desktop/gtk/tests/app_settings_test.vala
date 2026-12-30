@@ -307,8 +307,8 @@ private void test_key_constants_are_non_empty() {
     assert(HolderLinux.AppSettings.KEY_STYLE_SCHEME_ID.length > 0);
     assert(HolderLinux.AppSettings.KEY_USE_CUSTOM_EDITOR_FONT.length > 0);
     assert(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT.length > 0);
-    assert(HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS.length > 0);
-    assert(HolderLinux.AppSettings.KEY_SHOW_SPELL_CHECKING.length > 0);
+    assert(HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS.length > 0);
+    assert(HolderLinux.AppSettings.KEY_TURN_OFF_SPELL_CHECKING.length > 0);
     assert(HolderLinux.AppSettings.KEY_WINDOW_WIDTH.length > 0);
     assert(HolderLinux.AppSettings.KEY_WINDOW_HEIGHT.length > 0);
     assert(HolderLinux.AppSettings.KEY_WINDOW_MAXIMIZED.length > 0);

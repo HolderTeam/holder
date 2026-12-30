@@ -29,18 +29,18 @@
         A Pango font description containing the editor font family, face, and size.
       </description>
     </key>
-    <key name="show-line-numbers" type="b">
-      <default>true</default>
-      <summary>Show line numbers in the editor</summary>
+    <key name="hide-line-numbers" type="b">
+      <default>false</default>
+      <summary>Hide line numbers in the editor</summary>
       <description>
-        If true, the editor displays line numbers in the gutter.
+        If true, the editor does not display line numbers in the gutter.
       </description>
     </key>
-    <key name="show-spell-checking" type="b">
-      <default>true</default>
-      <summary>Show spell checking in the editor</summary>
+    <key name="turn-off-spell-checking" type="b">
+      <default>false</default>
+      <summary>Turn off spell checking in the editor</summary>
       <description>
-        If true, misspelled words are underlined in the editor.
+        If true, misspelled words are not underlined in the editor.
       </description>
     </key>
     <key name="show-inline-image-previews" type="b">
