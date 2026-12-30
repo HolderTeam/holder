@@ -72,9 +72,11 @@ public class PasswordField : Gtk.Box {
             if (mine == asked) fill(made, false);
         } catch (Error e) {
             if (mine != asked) return;
-            own = true;
+            // Any words that are there already are still Holder's.
+            if (text.strip() == "") own = true;
             render();
-            copied.label = "Holder couldn't make a password up, so choose one yourself. (%s)".printf(e.message);
+            copied.label = (own ? "Holder couldn't make a password up, so choose one yourself. (%s)"
+                                : "Holder couldn't make other words up. (%s)").printf(e.message);
             copied.visible = true;
         }
     }

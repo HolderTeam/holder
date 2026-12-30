@@ -231,6 +231,12 @@ private void test_typing_wins_over_a_password_still_being_made() {
     field.make.begin();
     assert(wait_for_condition(() => f.says("choose one yourself. (daemon stopped)")));
     assert(field.text == "typed meanwhile" && f.dialog.save_btn.sensitive);
+
+    // The words that were there are still ones that nobody chose.
+    field.fill(f.api.made_password, false);
+    f.click("Different Words");
+    assert(wait_for_condition(() => f.says("Holder couldn't make other words up. (daemon stopped)")));
+    assert(field.text == f.api.made_password && !field.own);
     f.done();
 }
 
