@@ -6,6 +6,7 @@
 #include "api/HttpServer.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
+#include "card/MilestoneRepo.h"
 #include "card/TagRepo.h"
 #include "git/GitOps.h"
 #include "index/FtsIndexer.h"
@@ -417,6 +418,45 @@ TEST_CASE("CLI upgrades a v1 database and backfills card tags", "[cli][migration
       tag_repo.list_tags_for_card(project_id, card_id) == std::vector<std::string>{"legacy-tag"}
   );
   REQUIRE(holder::project::has_project_manifest(project_root));
+}
+
+TEST_CASE("CLI upgrade reads who a milestone is about and its outcome", "[cli][migrations]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto xdg_root = dir / "xdg";
+  std::filesystem::create_directories(xdg_root);
+  holder::test::EnvGuard data_env("XDG_DATA_HOME", (xdg_root / "data").string());
+  holder::test::EnvGuard config_env("XDG_CONFIG_HOME", (xdg_root / "config").string());
+  holder::test::EnvGuard cache_env("XDG_CACHE_HOME", (xdg_root / "cache").string());
+  holder::test::EnvGuard keystore_env("HOLDER_TEST_KEYSTORE_DIR", (xdg_root / "keystore").string());
+  CwdGuard cwd(std::filesystem::path(__FILE__).parent_path().parent_path());
+  const std::string cmd = "\"" + std::string(HOLDER_BIN_PATH) + "\" --reindex";
+  REQUIRE(run_command(cmd) == 0);
+
+  const auto db_path = xdg_root / "data" / "holder" / "server" / "holder.db";
+  holder::model::Milestone milestone;
+  milestone.outcome = "completed";
+  milestone.people = {{"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "responsible"}};
+  {
+    holder::platform::Db db;
+    db.open(db_path);
+    milestone.project_id = holder::project::ProjectRepo(db).list().at(0).project_id;
+    milestone.card_id = holder::card::CardRepo(db).list_all(milestone.project_id).at(0).card_id;
+    holder::index::FtsIndexer fts(db);
+    milestone = holder::card::CardStore(db, &fts).add_milestone(milestone, 100);
+    // As an older Holder leaves it, which synced the card but has nowhere to keep these.
+    db.exec("DELETE FROM milestone_people;");
+    db.exec("UPDATE milestones SET outcome = 'outstanding';");
+    db.exec("UPDATE schema_version SET version = 24;");
+  }
+
+  REQUIRE(run_command(cmd) == 0);
+  holder::platform::Db db;
+  db.open(db_path);
+  const auto now =
+      holder::card::MilestoneRepo(db).list_for_card(milestone.project_id, milestone.card_id);
+  REQUIRE(now.size() == 1);
+  CHECK(now[0].outcome == "completed");
+  CHECK(now[0].people == milestone.people);
 }
 
 TEST_CASE("CLI startup recovers projects from the durable registry", "[cli][recovery]") {
