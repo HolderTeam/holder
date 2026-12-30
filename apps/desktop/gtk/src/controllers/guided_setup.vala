@@ -150,7 +150,9 @@ public class GuidedSetup : Object {
     }
 
     private async void keep_safe(SafeProject item, uint current) {
-        if (!item.connected) {
+        // An address that was saved just before the server or the daemon went away may have no repository.
+        var unsure = place != null && !by_hand && item.project.git_remote_url == ((!) place).address_for(item.project);
+        if (!item.connected || unsure) {
             move(item, SafeStage.MAKING);
             var ready = place != null ? yield make_on_server(item, current) : yield make_on_github(item, current);
             if (current != generation || !ready) return;
@@ -184,8 +186,9 @@ public class GuidedSetup : Object {
     private async bool make_on_server(SafeProject item, uint current) {
         var id = item.project.project_id;
         var address = by_hand ? item.address : ((!) place).address_for(item.project);
+        var server = (!) api;
         try {
-            var found = yield ((!) api).test_project_git_remote(id, address);
+            var found = yield server.test_project_git_remote(id, address);
             if (current != generation) return false;
             var make = found.status == "not_found" && !by_hand;
             if (found.status != "reachable" && !make) {
@@ -196,31 +199,49 @@ public class GuidedSetup : Object {
                 move(item, SafeStage.FAILED, "That repository already has something in it. Make an empty one for this project.");
                 return false;
             }
-            yield ((!) api).set_project_git_remote(id, address);
+            yield server.set_project_git_remote(id, address);
             if (current != generation) return false;
-            if (!make || (yield first_push_worked(id, address))) return current == generation;
-            // It has no server after all, so it mustn't look as if it had.
-            yield ((!) api).set_project_git_remote(id, null);
+            if (!make) return true;
         } catch (Error e) {
             if (current == generation) move(item, SafeStage.FAILED, e.message);
             return false;
         }
+        string status;
+        var problem = yield first_push(server, id, address, out status);
         if (current != generation) return false;
-        refused = none_made();
+        if (problem == "") return true;
+        // As far as Holder knows it has no server, so it mustn't look as if it had. If the repository was made after
+        // all, trying again finds it.
+        try {
+            yield server.set_project_git_remote(id, null);
+            item.connected = false;
+        } catch (Error e) {
+            debug("clear address: %s", e.message);
+        }
+        if (current != generation) return false;
+        // Only this answer means that the server doesn't make them.
+        refused = status == "not_found" && none_made();
         if (refused) move(item, SafeStage.WAITING);
-        else move(item, SafeStage.FAILED, "The server didn't make a repository for it.");
+        else move(item, SafeStage.FAILED, status == "not_found" ? "The server didn't make a repository for it." : problem);
         return false;
     }
 
-    private async bool first_push_worked(string project_id, string address) throws Error {
+    // Why there is no repository after it; empty when there is one.
+    private static async string first_push(IHolderApi server, string project_id, string address, out string status) {
+        status = "";
         try {
-            var pushed = yield ((!) api).push_project_git(project_id);
-            if (pushed.status == "pushed" || pushed.status == "up_to_date") return true;
+            var pushed = yield server.push_project_git(project_id);
+            if (pushed.status == "pushed" || pushed.status == "up_to_date") return "";
         } catch (Error e) {
             debug("first push: %s", e.message);
         }
-        var found = yield ((!) api).test_project_git_remote(project_id, address);
-        return found.status == "reachable";
+        try {
+            var found = yield server.test_project_git_remote(project_id, address);
+            status = found.status;
+            return status == "reachable" ? "" : KeepSafeText.not_connected(status, found.error_message);
+        } catch (Error e) {
+            return e.message;
+        }
     }
 
     private bool none_made() {

@@ -76,6 +76,9 @@ public class ServerAccess : Object {
     // A server this device hasn't met, waiting for someone to say it's the right one.
     public ServerIdentity? stranger { get; private set; }
 
+    // What the server answered last, as the daemon calls it.
+    public string status { get; private set; default = ""; }
+
     public bool can_make_key { get { return home_directory != null && public_key == ""; } }
 
     public ServerAccess(GitSyncController controller, string? home_directory) {
@@ -125,26 +128,45 @@ public class ServerAccess : Object {
 
     public void forget_stranger() {
         stranger = null;
+        status = "";
     }
 
     // Whether the server lets this device in, asked about a repository that needn't be there yet.
     // Says why not; empty when it does.
     public async string check(IHolderApi api, ServerPlace place, Project project) throws Error {
+        var problem = yield check_repository(api, project.project_id, place.address_for(project));
+        return status == "not_found" ? "" : problem;
+    }
+
+    public static bool is_gitlab(string address) {
+        string host, port;
+        return ServerIdentity.parse_address(address, out host, out port) && host == "gitlab.com";
+    }
+
+    // Whether adding this device's key, or trusting the server, is what's missing.
+    public static bool can_help(string status) {
+        return status == "auth_failed" || KeepSafeText.is_unknown_server(status);
+    }
+
+    // The same about a repository that has to be there.
+    public async string check_repository(IHolderApi api, string project_id, string address) throws Error {
         stranger = null;
-        var address = place.address_for(project);
-        var found = yield api.test_project_git_remote(project.project_id, address);
+        status = "";
+        var found = yield api.test_project_git_remote(project_id, address);
+        status = found.status;
         if (KeepSafeText.is_unknown_server(found.status)) {
             var note = yield introduce(address);
-            if (!place.on_gitlab || stranger == null) return note;
+            if (!is_gitlab(address) || stranger == null) return note;
             if (!(((!) stranger).fingerprint in GITLAB_FINGERPRINTS)) {
                 stranger = null;
                 return "Something answered as gitlab.com, but without GitLab's key, so Holder didn't connect. Try " +
                     "again on another network.";
             }
             trust();
-            found = yield api.test_project_git_remote(project.project_id, address);
+            found = yield api.test_project_git_remote(project_id, address);
+            status = found.status;
         }
-        if (found.status == "reachable" || found.status == "not_found") return "";
+        if (found.status == "reachable") return "";
         return KeepSafeText.not_connected(found.status, found.error_message);
     }
 }

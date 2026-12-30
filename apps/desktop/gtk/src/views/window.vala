@@ -2723,8 +2723,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void show_keep_safe() {
-        var dialog = new KeepSafeDialog(guided_setup, guided_setup_account,
-                                        new ServerAccess(new GitSyncController(), Environment.get_home_dir()),
+        var dialog = new KeepSafeDialog(guided_setup, guided_setup_account, server_access(),
                                         new AppInfoUriLauncher(), new GtkTextClipboard());
         dialog.recovery_file_requested.connect((home) => { request_save_recovery_file(home, true); });
         dialog.present(this);
@@ -2871,13 +2870,15 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
-    private async void import_recovery_key_payload(string pin, string recovery_token, bool as_home = false) {
+    private async void import_recovery_key_payload(string pin, string recovery_token, bool as_home = false,
+                                                          bool made_before = false) {
         var result = yield recovery_ui_controller.import_payload(pin, recovery_token);
         if (result == null) {
             return;
         }
 
         var opened = imported_project(((!) result).project_id);
+        var was_new = made_before || ((!) result).project_created;
         var api = controller.get_api_client();
         var github = api as IGitHubSharingApi;
         var has_cards = ((!) result).pull_status == "succeeded";
@@ -2885,16 +2886,16 @@ public class MainWindow : Adw.ApplicationWindow {
         if (opened != null && api != null && github != null && GitSyncPresenter.web_url_from_remote(
                 ((!) opened).git_remote_url ?? "").has_prefix("https://github.com/") &&
             (!has_cards || ProjectFile.names_invitation(recovery_token))) {
-            open_join_dialog((!) api, (!) github, (!) opened, recovery_token, as_home, ((!) result).project_created);
+            open_join_dialog((!) api, (!) github, (!) opened, recovery_token, as_home, was_new);
             return;
         }
         if (has_cards && opened != null && as_home) {
-            yield take_on_home((!) opened, ((!) result).project_created);
+            yield take_on_home((!) opened, was_new);
             return;
         }
         if (as_home && opened != null && !((!) result).remote_hint_present) {
             // Kept, it would only be in the way of the file that works.
-            if (((!) result).project_created) yield take_off_again((!) opened);
+            if (was_new) yield take_off_again((!) opened);
             show_error("Your Home wasn't imported", UseMyHomeText.DOESNT_SYNC);
             return;
         }
@@ -2902,7 +2903,52 @@ public class MainWindow : Adw.ApplicationWindow {
             show_opened_project((!) opened, "");
             return;
         }
+        if (opened != null && api != null &&
+            (yield offer_to_let_in((!) api, (!) opened, pin, recovery_token, as_home, was_new))) return;
         recovery_dialog_adapter.show_import_summary((!) result);
+    }
+
+    // When the server doesn't know this computer yet: helps with that, then opens the file again. False when something
+    // else is wrong.
+    private async bool offer_to_let_in(IHolderApi api, Project project, string pin, string file, bool as_home, bool was_new) {
+        var address = project.git_remote_url ?? "";
+        string host, port;
+        if (!ServerIdentity.parse_address(address, out host, out port)) return false;
+        var access = server_access();
+        string problem;
+        try {
+            var found = yield api.test_project_git_remote(project.project_id, address);
+            if (!ServerAccess.can_help(found.status)) return false;
+            problem = yield access.check_repository(api, project.project_id, address);
+        } catch (Error e) {
+            debug("asking the server: %s", e.message);
+            return false;
+        }
+        if (problem == "") {
+            // GitLab's key is known to Holder, so trusting it can be all that was missing.
+            import_recovery_key_payload.begin(pin, file, as_home, was_new);
+            return true;
+        }
+        var dialog = new LetInDialog(api, access, project, problem, new AppInfoUriLauncher(), new GtkTextClipboard());
+        var done = false;
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.let_in.connect(() => {
+            done = true;
+            dialog.close();
+            import_recovery_key_payload.begin(pin, file, as_home, was_new);
+        }));
+        handlers.add(dialog, dialog.closed.connect(() => {
+            if (done) return;
+            // A second Home among the projects would only confuse.
+            if (as_home && was_new) take_off_again.begin(project);
+            add_toast("“%s” has no cards yet. Open the file again to finish.".printf(project.name));
+        }));
+        dialog.present(this);
+        return true;
+    }
+
+    private static ServerAccess server_access() {
+        return new ServerAccess(new GitSyncController(), Environment.get_home_dir());
     }
 
     private Project? imported_project(string project_id) {

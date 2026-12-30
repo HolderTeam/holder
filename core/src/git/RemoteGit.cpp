@@ -41,11 +41,15 @@ bool missing_over_http(const std::string& message) {
   return contains_icase(message, "status code: 404");
 }
 
-// As GitHub, Forgejo and Gitea, and GitLab say it over SSH.
+// As GitHub, Forgejo and Gitea, GitLab, git itself, Gogs and Gitolite say it over SSH. Gitolite
+// says the same when it only hides the repository, as GitHub and GitLab do.
 bool names_no_repository(const std::string& message) {
   return contains_icase(message, "not found") ||
          contains_icase(message, "cannot find repository") ||
-         contains_icase(message, "could not be found");
+         contains_icase(message, "could not be found") ||
+         contains_icase(message, "does not appear to be a git repository") ||
+         contains_icase(message, "repository does not exist") ||
+         contains_icase(message, "denied by fallthru");
 }
 
 } // namespace
