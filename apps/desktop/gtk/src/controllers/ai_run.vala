@@ -46,6 +46,7 @@ public class AiRunController : Object {
     public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
     public signal void restore_prompt_requested(string prompt);
+    public signal void run_locked(string project_id);
     public signal void set_send_enabled_requested(bool enabled);
 
     public Gee.ArrayList<AiRunnerInfo> get_last_rendered_runners() {
@@ -593,13 +594,14 @@ public class AiRunController : Object {
             );
             var project = main_controller.get_current_project();
             if (e is ApiError.REPOSITORY_LOCKED) {
-                // The client already offered lock removal. Never replay a provider
-                // request or put its text into a different conversation.
+                // Never replay a provider request or put its text into a different conversation.
                 status_changed(e.message);
                 if (api == main_controller.get_api_client() && project != null
-                    && project.project_id == current_project.project_id
-                    && main_controller.get_current_ai_thread()?.thread_id == thread_id)
-                    restore_prompt_requested(prompt);
+                    && project.project_id == current_project.project_id) {
+                    if (main_controller.get_current_ai_thread()?.thread_id == thread_id)
+                        restore_prompt_requested(prompt);
+                    run_locked(current_project.project_id);
+                }
                 return;
             }
             error_reported("AI run failed", e.message);

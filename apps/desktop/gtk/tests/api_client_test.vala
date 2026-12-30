@@ -2633,40 +2633,38 @@ private void test_assistant_reports_locks_for_its_own_project() {
     assert(wait_for_condition(() => refused));
     assert(reported == "home|other|");
 
-    transport.enqueue_stream(409, LOCKED);
+    bool finished = false;
+    check_locked_runs.begin(transport, client, LOCKED, (obj, res) => {
+        check_locked_runs.end(res);
+        finished = true;
+    });
+    assert(wait_for_condition(() => finished));
+}
+
+private async void check_locked_runs(FakeApiHttpTransport transport, HolderLinux.ApiClient client, string locked) {
+    transport.enqueue_stream(409, locked);
     // Even a final frame with no blank line must deliver the failure, once.
     transport.enqueue_stream(200, "event: failed\ndata: {\"error_code\":\"repository_locked\",\"error\":\"Git lock\"}");
     int failed_events = 0;
     foreach (var project in new string[] {"before", "during"}) {
-        refused = false;
-        client.run_ai_stream.begin("Question", project, "t", null, null, null,
-            (name, payload) => { if (name == "failed") failed_events++; },
-            null, null, false, null, null, (obj, res) => {
-                try {
-                    client.run_ai_stream.end(res);
-                } catch (Error e) {
-                    refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED && !e.message.contains("index.lock");
-                }
-            });
-        assert(wait_for_condition(() => refused));
+        try {
+            yield client.run_ai_stream("Question", project, "t", null, null, null,
+                (name, payload) => { if (name == "failed") failed_events++; });
+            assert_not_reached();
+        } catch (Error e) {
+            assert(e is HolderLinux.ApiError.REPOSITORY_LOCKED && !e.message.contains("index.lock"));
+        }
     }
-    assert(failed_events == 1 && reported == "home|other|before|during|");
+    assert(failed_events == 1);
 
     // A model can put anything in a chunk. Only the daemon's terminal event counts.
     transport.enqueue_stream(200, "event: chunk\ndata: {\"error_code\":\"repository_locked\"}\n\n"
         + "event: done\ndata: {}\n\n");
-    bool finished = false;
-    client.run_ai_stream.begin("Question", "home", "t", null, null, null,
-        (name, payload) => {}, null, null, false, null, null, (obj, res) => {
-            try {
-                client.run_ai_stream.end(res);
-                finished = true;
-            } catch (Error e) {
-                assert_not_reached();
-            }
-        });
-    assert(wait_for_condition(() => finished));
-    assert(reported == "home|other|before|during|");
+    try {
+        yield client.run_ai_stream("Question", "home", "t", null, null, null, (name, payload) => {});
+    } catch (Error e) {
+        assert_not_reached();
+    }
 }
 
 private void test_a_locked_project_is_reported_and_can_be_cleared() {

@@ -336,6 +336,7 @@ public class MainWindow : Adw.ApplicationWindow {
         recovery_ui_controller = new RecoveryUiController(recovery_controller);
         recovery_dialog_adapter = new RecoveryDialogAdapter(this, recovery_ui_controller, file_picker);
         ai_run_controller = new AiRunController(controller);
+        ai_run_controller.run_locked.connect(offer_lock_removal);
         ai_nudge_controller = new AiNudgeController(controller);
         asset_preview_controller = new AssetPreviewController();
         find_replace_controller = new FindReplaceController(

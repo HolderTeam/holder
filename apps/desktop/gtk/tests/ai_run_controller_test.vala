@@ -1187,6 +1187,8 @@ private void test_locked_prompt_waits_for_an_explicit_retry() {
     int cleared = 0;
     int restored = 0;
     int locked = 0;
+    int offers = 0;
+    controller.run_locked.connect((id) => { assert(id == "p1"); offers++; });
     bool ready = false;
     controller.clear_prompt_requested.connect(() => { cleared++; });
     controller.restore_prompt_requested.connect((text) => { assert(text == "Question"); restored++; });
@@ -1203,7 +1205,7 @@ private void test_locked_prompt_waits_for_an_explicit_retry() {
     api.stream_locked = true;
     controller.on_send_clicked("Question");
     assert(wait_for_condition(() => ready && locked == 2));
-    assert(cleared == 1 && restored == 1 && api.run_calls == 1);
+    assert(cleared == 1 && restored == 1 && api.run_calls == 1 && offers == 1);
 
     // A response can arrive after the person has changed conversations.
     ready = false;
@@ -1214,14 +1216,24 @@ private void test_locked_prompt_waits_for_an_explicit_retry() {
     });
     controller.on_send_clicked("Private");
     assert(wait_for_condition(() => ready && locked == 3));
-    assert(restored == 1 && api.run_calls == 2);
+    assert(restored == 1 && api.run_calls == 2 && offers == 2);
 
     ready = false;
+    Timeout.add(10, () => {
+        ctx.project = new HolderLinux.Project("p2", "Work", "plain", "/tmp", 1, 1);
+        return Source.REMOVE;
+    });
+    controller.on_send_clicked("Home");
+    assert(wait_for_condition(() => ready && locked == 4));
+    assert(restored == 1 && offers == 2);
+
+    ready = false;
+    ctx.thread = new HolderLinux.AiThreadSummary("work", "p2", "Work", 1, 1);
     api.stream_locked = false;
     api.slow_stream = false;
     controller.on_send_clicked("Again");
-    assert(wait_for_condition(() => ready && api.run_calls == 3));
-    assert(restored == 1);
+    assert(wait_for_condition(() => ready && api.run_calls == 4));
+    assert(restored == 1 && offers == 2);
 }
 
 private void assert_unsuccessful_stream(bool failed, bool empty_error = false) {

@@ -679,28 +679,23 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                     bool draft_cards = false,
                                     string? edit_revision = null,
                                     string? connections_revision = null) throws Error {
-        try {
-            yield ApiClientAiStream.run(
-                transport,
-                base_url,
-                auth_token,
-                prompt,
-                project_id,
-                thread_id,
-                context_card_id,
-                context_card_title,
-                context_card_body,
-                on_event,
-                runner_id,
-                model,
-                draft_cards,
-                edit_revision,
-                connections_revision
-            );
-        } catch (ApiError.REPOSITORY_LOCKED e) {
-            if (project_id != null) repository_locked(project_id);
-            throw e;
-        }
+        yield ApiClientAiStream.run(
+            transport,
+            base_url,
+            auth_token,
+            prompt,
+            project_id,
+            thread_id,
+            context_card_id,
+            context_card_title,
+            context_card_body,
+            on_event,
+            runner_id,
+            model,
+            draft_cards,
+            edit_revision,
+            connections_revision
+        );
     }
 
     public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
