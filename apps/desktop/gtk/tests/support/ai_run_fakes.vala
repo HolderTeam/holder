@@ -77,6 +77,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public bool fail_pull = false;
     public bool fail_stream = false;
     public bool stream_locked = false;
+    public bool emit_lock_progress = false;
+    public Json.Object? lock_failure = null;
     public bool slow_stream = false;
     public SourceFunc? between_chunks = null;
     public bool emit_progress = false;
@@ -406,6 +408,16 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         }
 
         if (stream_locked) throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
+        if (emit_lock_progress) {
+            var waiting = new Json.Object();
+            waiting.set_string_member("error_code", "repository_locked");
+            waiting.set_boolean_member("question_saved", true);
+            on_event("progress", waiting);
+        }
+        if (lock_failure != null) {
+            on_event("failed", (!) lock_failure);
+            throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
+        }
         var chunk_obj = new Json.Object();
         chunk_obj.set_string_member("run_id", emitted_run_id);
         if (emitted_provider.length > 0) {

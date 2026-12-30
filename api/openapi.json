@@ -3224,7 +3224,7 @@
       },
       "post": {
         "summary": "Create and execute an AI run with routing and streaming",
-        "description": "Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID. Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not cancel execution; terminal events follow persisted status.\n\nA Git lock before streaming returns HTTP 409 with code repository_locked. A lock during a run\nends the stream with a failed event and error_code repository_locked. The provider may already\nhave received the prompt. Never resubmit a failed run automatically.",
+        "description": "Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID. Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not cancel execution; terminal events follow persisted status.\n\nA Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an\nanswer save, a progress event can report error_code repository_locked. Keep reading for done\nor failed. On failed with that code, restore the prompt only if question_saved is explicitly\nfalse. The provider may already have received it. Never resubmit a failed run automatically.",
         "requestBody": {
           "required": true,
           "content": {
@@ -22034,7 +22034,19 @@
               }
             ],
             "title": "Error Code",
-            "description": "A machine-readable failure code, such as repository_locked, when available."
+            "description": "A machine-readable code, such as repository_locked while waiting to save or on failure."
+          },
+          "question_saved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Saved",
+            "description": "On repository_locked, whether the question is in the conversation. Missing means unknown."
           },
           "runner_id": {
             "anyOf": [

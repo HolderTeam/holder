@@ -1675,11 +1675,13 @@ paths:
         persisted status.
 
 
-        A Git lock before streaming returns HTTP 409 with code repository_locked. A lock during a run
+        A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
 
-        ends the stream with a failed event and error_code repository_locked. The provider may already
+        answer save, a progress event can report error_code repository_locked. Keep reading for done
 
-        have received the prompt. Never resubmit a failed run automatically.'
+        or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+
+        false. The provider may already have received it. Never resubmit a failed run automatically.'
       requestBody:
         required: true
         content:
@@ -12130,7 +12132,15 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Error Code
-          description: A machine-readable failure code, such as repository_locked, when available.
+          description: A machine-readable code, such as repository_locked while waiting to save or on
+            failure.
+        question_saved:
+          anyOf:
+          - {type: boolean}
+          - {type: 'null'}
+          title: Question Saved
+          description: On repository_locked, whether the question is in the conversation. Missing means
+            unknown.
         runner_id:
           anyOf:
           - {type: string}

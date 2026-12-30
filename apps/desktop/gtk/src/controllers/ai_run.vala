@@ -444,6 +444,11 @@ public class AiRunController : Object {
         }
     }
 
+    private bool active_run_project(IHolderApi api, string project_id) {
+        return api == main_controller.get_api_client()
+            && main_controller.get_current_project()?.project_id == project_id;
+    }
+
     private async void send_prompt_to_ai(string prompt,
                                          string? preferred_thread_id = null,
                                          string? selected_runner_id = null,
@@ -502,6 +507,10 @@ public class AiRunController : Object {
 
         set_send_enabled_requested(false);
         status_changed("Running AI...");
+        // A pre-stream 409 refused the question. Once streaming starts, only
+        // the daemon can confirm that the question wasn't saved.
+        bool restore_on_lock = true;
+        bool lock_offered = false;
         bool received_done = false;
         bool cut_short = false;
         var draft_text = new StringBuilder();
@@ -518,6 +527,15 @@ public class AiRunController : Object {
                 context_card_title,
                 context_card_body,
                 (event_name, data) => {
+                    restore_on_lock = event_name == "failed" && data.has_member("question_saved")
+                        && data.get_member("question_saved").get_value_type() == typeof(bool)
+                        && !data.get_boolean_member("question_saved");
+                    if (event_name == "progress" && !lock_offered
+                        && json_string_member_or_empty(data, "error_code") == "repository_locked"
+                        && active_run_project(api, current_project.project_id)) {
+                        lock_offered = true;
+                        run_locked(current_project.project_id);
+                    }
                     if (event_name == "failed") {
                         var message = json_string_member_or_empty(data, "error");
                         failure_message = message.length > 0 ? message : "Run failed.";
@@ -596,11 +614,10 @@ public class AiRunController : Object {
             if (e is ApiError.REPOSITORY_LOCKED) {
                 // Never replay a provider request or put its text into a different conversation.
                 status_changed(e.message);
-                if (api == main_controller.get_api_client() && project != null
-                    && project.project_id == current_project.project_id) {
-                    if (main_controller.get_current_ai_thread()?.thread_id == thread_id)
+                if (active_run_project(api, current_project.project_id)) {
+                    if (restore_on_lock && main_controller.get_current_ai_thread()?.thread_id == thread_id)
                         restore_prompt_requested(prompt);
-                    run_locked(current_project.project_id);
+                    if (!lock_offered) run_locked(current_project.project_id);
                 }
                 return;
             }

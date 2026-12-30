@@ -79,15 +79,19 @@ a card or open a browser.
 ### If Git locks the project
 
 If another Git client is working, let it finish. If it stopped and left a
-lock behind, choose **Remove Lock and Try Again** in Desktop. Check the
-conversation, then repeat the action if needed. Holder leaves a blocked
-prompt available in the same conversation if the prompt box is still empty.
-Clearing a lock never sends a prompt.
+lock behind, choose **Remove Lock and Try Again** in Desktop. If an answer
+is ready, Holder keeps trying to save it for up to 30 seconds. Clearing
+a lock never sends a prompt. Check the conversation before sending again.
+Desktop puts a blocked prompt back only when it knows the question was
+not saved and the prompt box in the same conversation is still empty.
 
 A thread or message write refused by a Git lock returns HTTP 409 with
-`error.code` set to `repository_locked`. A run can report the same code
-before streaming starts or in a terminal `failed` event as `error_code`.
-An assistant may already have seen the prompt when a reply fails to save.
+`error.code` set to `repository_locked`. A run can return the same error
+before streaming. During streaming, a `progress` event with `error_code`
+set to `repository_locked` means the answer is waiting to be saved. Keep
+reading for `done` or `failed`. On a lock failure, `question_saved` says
+whether the question is in the conversation. If absent, treat that as
+unknown. The assistant may already have received the prompt.
 
 ### Draft cards in the desktop Assistant
 

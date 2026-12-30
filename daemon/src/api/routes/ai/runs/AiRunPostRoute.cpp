@@ -75,6 +75,24 @@ struct RunStreamCompletion {
   std::function<void(const std::string&)> save_reason;
   int exceptions = std::uncaught_exceptions();
   bool locked = false;
+  std::optional<bool> question_saved = std::nullopt;
+
+  void save_question(
+      holder::ai::AiMessageRepo& messages,
+      const holder::model::AiMessage& question
+  ) {
+    try {
+      messages.append(question);
+      question_saved = true;
+    } catch (const holder::model::GitLockedError&) {
+      locked = true;
+      // A lock can arrive during the Git commit, after the row was saved.
+      question_saved = messages.get(question.message_id).has_value();
+      throw;
+    }
+  }
+
+  void save_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiMessage& answer);
 
   // Once headers have gone out, report a Git lock in the terminal event
   // instead of attempting an HTTP error or repeating the model request.
@@ -104,9 +122,10 @@ struct RunStreamCompletion {
             support::now_epoch_seconds()
         );
         AiRunEventData failure{.error = error};
-        if (locked)
+        if (locked) {
           failure.error_code = "repository_locked";
-        else
+          if (question_saved.has_value()) failure.question_saved = *question_saved;
+        } else
           save_reason(error);
         channel->send(
             support::append_run_event(run_id, daemon_events::make_failed, std::move(failure), true)
@@ -151,17 +170,36 @@ std::optional<holder::model::AiLocalModelConfig> load_local_model_config(holder:
   }
 }
 
-// Another Git program may be using the project just as an answer is ready, so tries for a while
-// rather than lose it.
-void append_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiMessage& answer) {
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+// Retry just the write. Give brief Git operations time to finish before
+// asking the user to check for a stale lock while we still have the answer.
+void RunStreamCompletion::save_answer(
+    holder::ai::AiMessageRepo& messages,
+    const holder::model::AiMessage& answer
+) {
+  const auto start = std::chrono::steady_clock::now();
+  bool notified = false;
   while (true) {
     try {
       messages.append(answer);
       return;
     } catch (const holder::model::GitLockedError&) {
       if (messages.get(answer.message_id)) return; // LCOV_EXCL_LINE - only its commit was stopped
-      if (std::chrono::steady_clock::now() >= deadline) throw; // LCOV_EXCL_LINE
+      const auto elapsed = std::chrono::steady_clock::now() - start;
+      if (elapsed >= std::chrono::seconds(30)) {
+        locked = true;
+        throw;
+      }
+      if (!notified && elapsed >= std::chrono::seconds(1)) {
+        notified = true;
+        channel->send(support::append_run_event(
+            run_id,
+            daemon_events::make_progress,
+            {.message = "Git has locked this project. Waiting to save the answer.",
+             .error_code = "repository_locked",
+             .question_saved = true},
+            false
+        ));
+      }
       std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
   }
@@ -635,9 +673,7 @@ RouteDispatchResult execute_cloud_post_path(
         }
         user_msg.content = prompt;
         user_msg.created_at = support::now_epoch_seconds();
-        completion.save([&] {
-          msg_repo.append(user_msg);
-        });
+        completion.save_question(msg_repo, user_msg);
         question = std::move(user_msg);
       }
 
@@ -1285,9 +1321,7 @@ RouteDispatchResult execute_cloud_post_path(
           } else if (!input.draft_prompt.empty()) {
             assistant_msg.meta_json = kCardDraftMetadata;
           }
-          completion.save([&] {
-            append_answer(msg_repo, assistant_msg);
-          });
+          completion.save_answer(msg_repo, assistant_msg);
           message_id = assistant_msg.message_id;
         }
 
@@ -1648,9 +1682,7 @@ RouteDispatchResult execute_local_post_path(
     user_msg.source = "local";
     user_msg.content = prompt;
     user_msg.created_at = support::now_epoch_seconds();
-    completion.save([&] {
-      msg_repo.append(user_msg);
-    });
+    completion.save_question(msg_repo, user_msg);
     question = std::move(user_msg);
   }
 
@@ -1824,9 +1856,7 @@ RouteDispatchResult execute_local_post_path(
       else if (!draft.empty())
         assistant_msg.meta_json = kCardDraftMetadata;
       assistant_msg.created_at = updated_at;
-      completion.save([&] {
-        append_answer(msg_repo, assistant_msg);
-      });
+      completion.save_answer(msg_repo, assistant_msg);
       message_id = assistant_msg.message_id;
     }
     std::optional<std::string> stopgap_title;

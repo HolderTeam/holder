@@ -23,7 +23,10 @@ class AiRunEventData:
         delta (None | str | Unset): The delta.
         message (None | str | Unset): The message.
         error (None | str | Unset): The error.
-        error_code (None | str | Unset): A machine-readable failure code, such as repository_locked, when available.
+        error_code (None | str | Unset): A machine-readable code, such as repository_locked while waiting to save or on
+            failure.
+        question_saved (bool | None | Unset): On repository_locked, whether the question is in the conversation. Missing
+            means unknown.
         runner_id (None | str | Unset): The runner id.
         model_ref (None | str | Unset): The model ref.
         model (None | str | Unset): The model.
@@ -47,6 +50,7 @@ class AiRunEventData:
     message: None | str | Unset = UNSET
     error: None | str | Unset = UNSET
     error_code: None | str | Unset = UNSET
+    question_saved: bool | None | Unset = UNSET
     runner_id: None | str | Unset = UNSET
     model_ref: None | str | Unset = UNSET
     model: None | str | Unset = UNSET
@@ -97,6 +101,12 @@ class AiRunEventData:
             error_code = UNSET
         else:
             error_code = self.error_code
+
+        question_saved: bool | None | Unset
+        if isinstance(self.question_saved, Unset):
+            question_saved = UNSET
+        else:
+            question_saved = self.question_saved
 
         runner_id: None | str | Unset
         if isinstance(self.runner_id, Unset):
@@ -180,6 +190,8 @@ class AiRunEventData:
             field_dict["error"] = error
         if error_code is not UNSET:
             field_dict["error_code"] = error_code
+        if question_saved is not UNSET:
+            field_dict["question_saved"] = question_saved
         if runner_id is not UNSET:
             field_dict["runner_id"] = runner_id
         if model_ref is not UNSET:
@@ -261,6 +273,15 @@ class AiRunEventData:
             return cast(None | str | Unset, data)
 
         error_code = _parse_error_code(d.pop("error_code", UNSET))
+
+        def _parse_question_saved(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        question_saved = _parse_question_saved(d.pop("question_saved", UNSET))
 
         def _parse_runner_id(data: object) -> None | str | Unset:
             if data is None:
@@ -368,6 +389,7 @@ class AiRunEventData:
             message=message,
             error=error,
             error_code=error_code,
+            question_saved=question_saved,
             runner_id=runner_id,
             model_ref=model_ref,
             model=model,

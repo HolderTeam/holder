@@ -5843,6 +5843,10 @@ inline json codec<holder::api::AiRunEventData>::encode(const holder::api::AiRunE
     result["error_code"] = *value.error_code ? codec<std::string>::encode(**value.error_code)
                                              : json(nullptr);
   }
+  if (value.question_saved) {
+    result["question_saved"] = *value.question_saved ? codec<bool>::encode(**value.question_saved)
+                                                     : json(nullptr);
+  }
   if (value.runner_id) {
     result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
                                            : json(nullptr);
@@ -5932,6 +5936,13 @@ inline holder::api::AiRunEventData codec<holder::api::AiRunEventData>::decode(co
       result.error_code.emplace();
     } else {
       result.error_code = decode_field<std::string>(value.at("error_code"), "error_code");
+    }
+  }
+  if (value.contains("question_saved")) {
+    if (value.at("question_saved").is_null()) {
+      result.question_saved.emplace();
+    } else {
+      result.question_saved = decode_field<bool>(value.at("question_saved"), "question_saved");
     }
   }
   if (value.contains("runner_id")) {

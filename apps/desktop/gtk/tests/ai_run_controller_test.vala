@@ -1236,6 +1236,61 @@ private void test_locked_prompt_waits_for_an_explicit_retry() {
     assert(restored == 1 && offers == 2);
 }
 
+private void test_locked_answer_never_prefills_a_saved_question() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t", "p1", "Chat", 1, 1);
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    bool ready = false;
+    int offers = 0;
+    int restored = 0;
+    controller.run_locked.connect((id) => { assert(id == "p1" && !ready); offers++; });
+    controller.restore_prompt_requested.connect((text) => { assert(text == "Unsaved"); restored++; });
+    controller.error_reported.connect((title, details) => { assert_not_reached(); });
+    controller.set_send_enabled_requested.connect((enabled) => { ready = enabled; });
+
+    // A previous daemon cannot tell us whether the question was saved.
+    var failure = new Json.Object();
+    failure.set_string_member("error_code", "repository_locked");
+    api.lock_failure = failure;
+    controller.on_send_clicked("Unknown");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 0 && offers == 1 && api.run_calls == 1);
+
+    ready = false;
+    failure.set_boolean_member("question_saved", false);
+    controller.on_send_clicked("Unsaved");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 2 && api.run_calls == 2);
+
+    // A lock timeout follows the early warning. Don't offer twice.
+    ready = false;
+    failure.set_boolean_member("question_saved", true);
+    api.emit_lock_progress = true;
+    controller.on_send_clicked("Already saved");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 3 && api.run_calls == 3);
+
+    // Recovery while waiting needs neither a failed event nor another request.
+    ready = false;
+    api.lock_failure = null;
+    controller.on_send_clicked("Wait for Git");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 4 && api.run_calls == 4);
+
+    ready = false;
+    api.slow_stream = true;
+    Timeout.add(10, () => {
+        ctx.project = new HolderLinux.Project("p2", "Work", "plain", "/tmp", 1, 1);
+        return Source.REMOVE;
+    });
+    controller.on_send_clicked("Home");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 4 && api.run_calls == 5);
+}
+
 private void assert_unsuccessful_stream(bool failed, bool empty_error = false) {
     var api = new AiRunFakeApi();
     api.emit_failed = failed && !empty_error;
@@ -1527,6 +1582,7 @@ private void test_rewriting_one_card_needs_a_fresh_decision_after_a_change() {
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/ai-run/git-lock", test_locked_prompt_waits_for_an_explicit_retry);
+    Test.add_func("/holder/ai-run/git-lock-answer", test_locked_answer_never_prefills_a_saved_question);
     Test.add_func("/ai_run/a_stored_reply_can_be_copied_to_a_card", test_a_stored_reply_can_be_copied_to_a_card);
     Test.add_func("/holder/ai-run/connection-review", test_connections_are_local_until_selected_and_approved);
     Test.add_func("/holder/ai-run/edit-review", test_rewriting_one_card_needs_a_fresh_decision_after_a_change);

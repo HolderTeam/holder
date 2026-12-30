@@ -470,9 +470,10 @@ def register(contract: Contract) -> None:
 
         Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID. Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not cancel execution; terminal events follow persisted status.
 
-        A Git lock before streaming returns HTTP 409 with code repository_locked. A lock during a run
-        ends the stream with a failed event and error_code repository_locked. The provider may already
-        have received the prompt. Never resubmit a failed run automatically."""
+        A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+        answer save, a progress event can report error_code repository_locked. Keep reading for done
+        or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+        false. The provider may already have received it. Never resubmit a failed run automatically."""
 
 
     @contract.route('GET', '/ai/runs/{run_id}/events', core=False, sse_events={'run_started': AiRunEventData, 'progress': AiRunEventData, 'router': AiRunEventData, 'router_result': AiRunEventData, 'chunk': AiRunEventData, 'fallback': AiRunEventData, 'done': AiRunEventData, 'failed': AiRunEventData, 'resync_required': AiStreamResyncData}, responses={204: {"description": 'The run has finished and Last-Event-ID is past its last event: stop reconnecting'}, 404: {"model": ErrorResponse, "description": 'Not found'}, 503: {"model": ErrorResponse, "description": 'Observer unavailable or stream limit reached'}})
