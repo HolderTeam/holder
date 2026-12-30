@@ -59,6 +59,7 @@ public class KeepSafeDialog : Adw.Dialog {
             text = item.address;
         }
     }
+    private const string ALL_ONLY_HERE = "Your cards are only on this computer. If it's lost or broken, so are they.";
 
     private GuidedSetup setup;
     private ServerAccess access;
@@ -70,6 +71,7 @@ public class KeepSafeDialog : Adw.Dialog {
 
     internal Gtk.Button github_btn { get; private set; }
     private Gtk.Label start_note = text_label("");
+    private Gtk.Label start_heading = heading(ALL_ONLY_HERE);
     private Gtk.Label code_label = text_label("");
     private Gtk.Label sign_in_note = text_label("");
     internal Gtk.Button open_code_btn { get; private set; }
@@ -119,12 +121,30 @@ public class KeepSafeDialog : Adw.Dialog {
         setup.changed.connect(render_run);
         closed.connect(stop);
         if (setup.running) pages.replace({ build_run() });
+        else say_what_is_missing.begin();
     }
 
-    // Why it opened, for someone who asked for something else.
-    public void say_why(string reason) {
-        start_note.label = reason;
-        start_note.visible = true;
+    // Somebody may come back for what was left, or only for the recovery file.
+    private async void say_what_is_missing() {
+        try {
+            yield setup.load();
+        } catch (Error e) {
+            debug("projects: %s", e.message); // Continuing says why, if it still doesn't work.
+            return;
+        }
+        var only_here = 0;
+        foreach (var item in setup.projects) {
+            if (!item.connected) only_here++;
+        }
+        if (only_here == 0 && setup.home != null) {
+            start_heading.label = setup.projects.is_empty
+                ? "All your projects have a copy online."
+                : "All your projects have a server, but some haven't been sent there yet.";
+        } else if (only_here < setup.projects.size + setup.synced_before.size) {
+            start_heading.label = "Some of your cards are only on this computer. If it's lost or broken, so are they.";
+        } else {
+            start_heading.label = ALL_ONLY_HERE;
+        }
     }
 
     internal string shown_page() {
@@ -179,7 +199,7 @@ public class KeepSafeDialog : Adw.Dialog {
 
         start_note.visible = false;
         return page("start", "Keep Your Cards Safe", {
-            heading("Your cards are only on this computer. If it's lost or broken, so are they."),
+            start_heading,
             text_label("Holder can keep a private copy of every project online, and keep it up to date as you write. " +
                        "Nobody else is given access. Sharing is a separate step, if you ever want it."),
             start_note, card, others
@@ -455,7 +475,11 @@ public class KeepSafeDialog : Adw.Dialog {
     // Which projects
 
     private void choose_projects() {
-        var next = setup.projects.is_empty ? build_nothing_left() : build_projects();
+        var choices = 0;
+        foreach (var item in setup.projects) {
+            if (!item.connected) choices++;
+        }
+        var next = choices == 0 ? build_nothing_left() : build_projects();
         pages.replace({ start_page, next });
     }
 
@@ -463,7 +487,11 @@ public class KeepSafeDialog : Adw.Dialog {
         var group = new Adw.PreferencesGroup() {
             description = "Untick any you want to keep only on this computer. If you lose it, you lose those cards."
         };
-        foreach (var item in setup.projects) group.add(new ChoiceRow(item, setup.place != null ? ((!) setup.place).owner : "GitHub"));
+        string[] unsent = {};
+        foreach (var item in setup.projects) {
+            if (item.connected) unsent += item.project.label;
+            else group.add(new ChoiceRow(item, setup.place != null ? ((!) setup.place).owner : "GitHub"));
+        }
         start_btn = main_button("Keep Them Safe");
         start_btn.clicked.connect(() => {
             pages.replace({ build_run() });
@@ -478,6 +506,8 @@ public class KeepSafeDialog : Adw.Dialog {
                 .printf(setup.place == null ? "GitHub" : ((!) setup.place).on_gitlab ? "GitLab" : "Whoever runs the server"))
         };
         if (!setup.synced_before.is_empty) parts += dim_label("Already on a server: %s.".printf(names_of(setup.synced_before)));
+        if (unsent.length > 0)
+            parts += dim_label("They have a server, but nothing was sent yet, so Holder tries again: %s.".printf(string.joinv(", ", unsent)));
         return page("projects", "Your Projects", parts, { start_btn });
     }
 
@@ -489,7 +519,8 @@ public class KeepSafeDialog : Adw.Dialog {
         });
         return page("projects", "Your Projects", {
             heading("Every project here already has a server."),
-            text_label("Next, Holder makes sure that Home is up to date, so that you can save a recovery file.")
+            text_label("Next, Holder makes sure that everything was sent and that Home is up to date, so that you can " +
+                       "save a recovery file.")
         }, { start_btn });
     }
 
@@ -544,7 +575,7 @@ public class KeepSafeDialog : Adw.Dialog {
         foreach (var row in stage_rows) {
             row.render();
             if (row.item.stage == SafeStage.SYNCED) synced++;
-            if (row.item.stage == SafeStage.FAILED) failed++;
+            if (row.item.stage == SafeStage.FAILED || row.item.stage == SafeStage.SYNC_LATER) failed++;
         }
         var asked = setup.needs;
         allow_box.visible = asked != null;
@@ -555,9 +586,11 @@ public class KeepSafeDialog : Adw.Dialog {
         }
         if (asked != null) run_note.label = "GitHub needs something from you first.";
         else if (setup.running) run_note.label = "You can close this and keep writing. Holder carries on.";
-        else if (synced == stage_rows.size) run_note.label = "Everything here is synced.";
-        else run_note.label = "%d of %d synced.".printf(synced, stage_rows.size);
-        again_btn.visible = !setup.running && failed > 0;
+        else if (synced < stage_rows.size) run_note.label = "%d of %d synced.".printf(synced, stage_rows.size);
+        else if (setup.home_is_safe) run_note.label = "Everything here is synced.";
+        else run_note.label = ("Home couldn't sync just now. It has the keys to your other projects, so their copies " +
+                               "can't be relied on until it does.\n" + setup.home_problem).strip();
+        again_btn.visible = !setup.running && setup.home != null && (failed > 0 || !setup.home_is_safe);
         continue_btn.sensitive = !setup.running;
     }
 
@@ -600,7 +633,8 @@ public class KeepSafeDialog : Adw.Dialog {
             if (item.stage == SafeStage.SYNCED) continue;
             left.add(new Adw.ActionRow() {
                 use_markup = false, title = item.project.label,
-                subtitle = item.stage == SafeStage.SYNC_LATER ? "Holder tries again by itself" : "Only on this device"
+                subtitle = item.connected ? "Nothing was sent from this computer yet. Holder tries again by itself"
+                                          : "Only on this device"
             });
             unsafe_ones++;
         }

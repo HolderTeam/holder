@@ -27,7 +27,7 @@ A project that isn't encrypted can be read by anyone who can open its repository
 If you already use Holder somewhere else, your new device can take on the same Home, and your projects follow:
 
 1. On the device you already use, make sure Home syncs.
-2. There, open Home's **Recovery key** tool, choose a password and save the file.
+2. There, choose **Save Recovery File…** in the ☰ menu, choose a password and save the file.
 3. On the new device, choose **I Already Use Holder…** in the ☰ menu, and choose that file.
 
 Only do this with a file you made yourself. If you've already written something in the new device's own Home, nothing is changed: Holder can't merge two Homes yet.

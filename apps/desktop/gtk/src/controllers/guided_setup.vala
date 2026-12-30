@@ -10,6 +10,8 @@ public class SafeProject : Object {
     public string problem { get; internal set; default = ""; }
     // The repository somebody made for it, when the server doesn't let Holder make one.
     public string address { get; set; default = ""; }
+    // It has a server, whether or not anything was sent there.
+    public bool connected { get; internal set; }
 
     public bool encrypted { get { return project.privacy_mode == "encrypted_git"; } }
     // Home has the keys to the others, so they can't be brought back without it.
@@ -17,7 +19,8 @@ public class SafeProject : Object {
 
     public SafeProject(Project project) {
         Object(project: project);
-        included = encrypted;
+        connected = !project.is_only_here;
+        included = encrypted || connected;
     }
 }
 
@@ -34,7 +37,7 @@ public class GuidedSetup : Object {
     private bool page_opened = false;
     private bool skipping = false;
 
-    // Those that are only here, Home first.
+    // Those that no server has a copy of, Home first. Some may have an address already.
     public Gee.ArrayList<SafeProject> projects { get; private set; default = new Gee.ArrayList<SafeProject>(); }
     public Gee.ArrayList<Project> synced_before { get; private set; default = new Gee.ArrayList<Project>(); }
     public Project? home { get; private set; }
@@ -49,6 +52,9 @@ public class GuidedSetup : Object {
     public GitHubSetupResult? needs { get; private set; }
     // Home's server has its list of the others as it is now, so its recovery file finds them all.
     public bool home_is_safe { get; private set; default = false; }
+    // Why it isn't, once a run has ended.
+    public string home_problem { get; private set; default = ""; }
+    private uint loads = 0;
 
     public bool available { get { return github != null; } }
 
@@ -65,6 +71,12 @@ public class GuidedSetup : Object {
         this.api = api;
         github = api as IGitHubSharingApi;
         generation++;
+        foreach (var item in projects) {
+            if (item.stage == SafeStage.MAKING || item.stage == SafeStage.SYNCING || (running && item.stage == SafeStage.WAITING)) {
+                item.stage = SafeStage.FAILED;
+                item.problem = "Holder was interrupted. Close this and open it again to go on.";
+            }
+        }
         projects.clear();
         synced_before.clear();
         home = null;
@@ -78,15 +90,16 @@ public class GuidedSetup : Object {
     public async void load() throws Error {
         if (running || api == null) return;
         var current = generation;
+        var ticket = ++loads;
         var listed = yield ((!) api).list_projects();
-        if (current != generation || running) return;
+        if (current != generation || ticket != loads || running) return;
         projects.clear();
         synced_before.clear();
         home = null;
         home_is_safe = false;
         foreach (var project in listed) {
             if (project.is_home) home = project;
-            if (!project.is_only_here) synced_before.add(project);
+            if (project.was_sent) synced_before.add(project);
             else if (project.is_home) projects.insert(0, new SafeProject(project));
             else projects.add(new SafeProject(project));
         }
@@ -107,8 +120,10 @@ public class GuidedSetup : Object {
         running = true;
         home_is_safe = false;
         refused = false;
+        home_problem = "";
         foreach (var item in projects) {
-            if (chosen(item) && item.stage == SafeStage.FAILED) item.stage = SafeStage.WAITING;
+            if (chosen(item) && (item.stage == SafeStage.FAILED || item.stage == SafeStage.SYNC_LATER))
+                item.stage = SafeStage.WAITING;
         }
         changed();
         foreach (var item in projects.to_array()) {
@@ -129,39 +144,39 @@ public class GuidedSetup : Object {
     }
 
     public bool chosen(SafeProject item) {
+        if (item.connected) return true;
         if (by_hand && item.address == "") return false;
         return item.included || item.always_included;
     }
 
     private async void keep_safe(SafeProject item, uint current) {
-        move(item, SafeStage.MAKING);
-        var ready = place != null ? yield make_on_server(item, current) : yield make_on_github(item, current);
-        if (current != generation || !ready) return;
-        project_connected(item.project.project_id);
+        if (!item.connected) {
+            move(item, SafeStage.MAKING);
+            var ready = place != null ? yield make_on_server(item, current) : yield make_on_github(item, current);
+            if (current != generation || !ready) return;
+            item.connected = true;
+            project_connected(item.project.project_id);
+        }
         move(item, SafeStage.SYNCING);
         var problem = yield SharedProjectSync.run((!) api, item.project.project_id, true, retry_ms);
         if (current != generation) return;
         move(item, problem == "" ? SafeStage.SYNCED : SafeStage.SYNC_LATER, problem);
     }
 
-    // True once the project has a repository; otherwise it has said why not.
+    // True once the project has one; otherwise it has said why not.
     private async bool make_on_github(SafeProject item, uint current) {
         try {
             var made = yield ((!) github).set_up_github_repository(item.project.project_id);
             if (current != generation) return false;
-            if (made.outcome != "ready") {
-                var allowed = yield wait_for_github(item, made, current);
-                if (current != generation) return false;
-                if (!allowed) {
-                    move(item, SafeStage.FAILED, "GitHub isn't ready for it yet.");
-                    return false;
-                }
-            }
+            if (made.outcome == "ready") return true;
+            var allowed = yield wait_for_github(item, made, current);
+            if (current != generation) return false;
+            if (!allowed) move(item, SafeStage.FAILED, "GitHub isn't ready for it yet.");
+            return allowed;
         } catch (Error e) {
             if (current == generation) move(item, SafeStage.FAILED, e.message);
             return false;
         }
-        return true;
     }
 
     // Servers that make repositories do it on the first push. What that push reports isn't to be
@@ -285,6 +300,7 @@ public class GuidedSetup : Object {
         }
         var problem = yield SharedProjectSync.run((!) api, id, true, retry_ms);
         if (current != generation) return false;
+        home_problem = problem;
         foreach (var item in projects) {
             if (item.project.project_id == id) move(item, problem == "" ? SafeStage.SYNCED : SafeStage.SYNC_LATER, problem);
         }

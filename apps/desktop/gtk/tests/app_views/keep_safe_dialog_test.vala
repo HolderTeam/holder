@@ -49,6 +49,7 @@ private class GuidedSetupFixture : Object {
         shelf[1].is_home = true;
         shelf.add(project("work", "Work & Notes", "plain"));
         shelf.add(project("bob", "Allotment", "encrypted_git", "git@github.com:bob/allotment.git"));
+        shelf[3].sync = new HolderLinux.ProjectSyncState(null, 900);
         api.shelf = shelf;
         access = new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(commands), home_folder);
         account = new HolderLinux.GitHubAccountBox(launcher, 1);
@@ -352,6 +353,78 @@ private void test_nothing_left_still_offers_the_recovery_file() {
     f.expect_page("recovery");
 }
 
+private void test_homes_last_sync_can_be_what_fails() {
+    var f = new GuidedSetupFixture();
+    f.start();
+    f.finish();
+    f.dialog.force_close();
+    f.api.wont_sync.add("home");
+    f.open();
+    f.expect("Some of your cards are only on this computer.");
+    f.api.shelf.remove_at(2);
+    f.dialog.force_close();
+    f.open();
+    f.expect("All your projects have a copy online.");
+    f.to_projects();
+    f.dialog.start_btn.clicked();
+    f.finish();
+    // Home has no row, as it was sent before.
+    f.expect("Home couldn't sync just now.");
+    f.expect("access denied");
+    assert(!f.says("Everything here is synced.") && f.dialog.again_btn.visible);
+    f.api.wont_sync.clear();
+    f.dialog.again_btn.clicked();
+    f.finish();
+    f.expect("Everything here is synced.");
+    assert(!f.dialog.again_btn.visible);
+}
+
+private void test_an_address_is_not_a_copy() {
+    var f = new GuidedSetupFixture();
+    f.api.shelf.remove_at(2);
+    f.api.wont_sync.add("garden");
+    f.start();
+    f.finish();
+    assert(f.stage("garden") == HolderLinux.SafeStage.SYNC_LATER && f.dialog.again_btn.visible);
+    // Not even once it has pulled, which works from an empty repository.
+    f.api.shelf[0].sync = new HolderLinux.ProjectSyncState(null, null, 900);
+    f.dialog.force_close();
+    f.api.calls.clear();
+    f.open();
+    f.expect("All your projects have a server, but some haven't been sent there yet.");
+    f.to_projects();
+    f.dialog.start_btn.clicked();
+    f.finish();
+    f.expect("0 of 1 synced.");
+    f.dialog.continue_btn.clicked();
+    f.expect_page("recovery");
+    f.dialog.recovery_file_saved();
+    f.expect("Nothing was sent from this computer yet.");
+    assert(!f.says("All Set"));
+
+    f.api.wont_sync.clear();
+    f.dialog.force_close();
+    f.api.calls.clear();
+    f.open();
+    f.to_projects();
+    f.dialog.start_btn.clicked();
+    f.finish();
+    // It has its repository, so it isn't given another.
+    assert(f.work_done() == "sync garden, sync home");
+    f.expect("Everything here is synced.");
+}
+
+private void test_losing_the_daemon_ends_the_work() {
+    var f = new GuidedSetupFixture();
+    f.api.held = true;
+    f.start();
+    f.expect("Getting its repository ready…");
+    f.setup.set_api_client(null);
+    f.expect("Holder was interrupted.");
+    assert(!f.says("Getting its repository ready…") && !f.dialog.again_btn.visible);
+    f.api.held = false;
+}
+
 private void test_gitlab_makes_every_repository() {
     var f = new GuidedSetupFixture();
     var server = f.server("GitLab", " @alice ");
@@ -531,6 +604,9 @@ public void register_keep_safe_dialog_tests() {
     av_add_test(prefix + "skip", test_a_project_github_wont_take_can_be_skipped);
     av_add_test(prefix + "closing", test_closing_stops_waiting_for_github_but_not_the_work);
     av_add_test(prefix + "nothing-left", test_nothing_left_still_offers_the_recovery_file);
+    av_add_test(prefix + "home-last", test_homes_last_sync_can_be_what_fails);
+    av_add_test(prefix + "address-only", test_an_address_is_not_a_copy);
+    av_add_test(prefix + "daemon-lost", test_losing_the_daemon_ends_the_work);
     av_add_test(prefix + "gitlab", test_gitlab_makes_every_repository);
     av_add_test(prefix + "gitlab-key", test_gitlab_is_known_by_its_own_key);
     av_add_test(prefix + "gitlab-name", test_a_wrong_gitlab_name_can_be_put_right);

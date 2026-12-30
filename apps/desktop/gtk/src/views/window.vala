@@ -2676,18 +2676,57 @@ public class MainWindow : Adw.ApplicationWindow {
         if (home == null) {
             add_toast("Home isn't ready yet.");
         } else if (((!) home).is_only_here) {
-            show_keep_safe("A recovery file brings back what's online, so set that up first.");
+            offer_file_without_server((!) home);
         } else {
-            request_save_recovery_file(home, false);
+            save_file_of_synced_home.begin((!) home);
         }
     }
 
-    internal void show_keep_safe(string reason = "") {
+    private async void save_file_of_synced_home(Project home) {
+        // The list may be from before its first sync.
+        var status = controller.get_api_client() as IProjectSyncStatusApi;
+        try {
+            if (status != null && !home.was_sent) home.sync = yield ((!) status).get_project_sync_status(home.project_id);
+        } catch (Error e) {
+            debug("sync state of Home: %s", e.message);
+        }
+        request_save_recovery_file(home, false, home.was_sent ? ""
+            : "Home hasn't been sent to its server yet, so this file can't bring anything back until it has.");
+    }
+
+    // The file has keys and no cards, so it needs a copy of them to open: online, or one they made.
+    private void offer_file_without_server(Project home) {
+        var others_online = false;
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            if (!((Project) project_store.get_item(i)).is_only_here) others_online = true;
+        }
+        var dialog = new Adw.AlertDialog(
+            others_online ? "Home Isn't Online Yet" : "Your Cards Aren't Online Yet",
+            others_online
+                ? "Home has the keys to your other projects. If you lose this computer without a copy of Home, a " +
+                  "recovery file can't open them.\n\nPut Home online too, or make your own copy of the whole Holder folder."
+                : "A recovery file has your keys, but not your cards. On its own it can't bring anything back." +
+                  "\n\nKeep copies online, or make your own copy of the whole Holder folder. The file then opens it."
+        );
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("save", "Save File Anyway…");
+        dialog.add_response("online", "Keep Copies Online…");
+        dialog.set_response_appearance("online", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("online");
+        dialog.set_close_response("cancel");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response == "online") show_keep_safe();
+            else if (response == "save") request_save_recovery_file(home, false, "", true);
+        }));
+        dialog.present(this);
+    }
+
+    internal void show_keep_safe() {
         var dialog = new KeepSafeDialog(guided_setup, guided_setup_account,
                                         new ServerAccess(new GitSyncController(), Environment.get_home_dir()),
                                         new AppInfoUriLauncher(), new GtkTextClipboard());
         dialog.recovery_file_requested.connect((home) => { request_save_recovery_file(home, true); });
-        if (reason != "") dialog.say_why(reason);
         dialog.present(this);
     }
 
@@ -2712,12 +2751,44 @@ public class MainWindow : Adw.ApplicationWindow {
             "Note: Longer passwords offer better protection. A few unrelated words are harder to " +
             "guess than a short number.";
 
-    private void request_save_recovery_file(Project? project, bool from_setup) {
+    // The keys open only a copy of the folder, so say where it is and what else that takes.
+    private void show_folder_to_copy(Project home) {
+        var projects_folder = Path.get_dirname(home.root_path);
+        var folder = Path.get_dirname(projects_folder);
+        string[] elsewhere = {};
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (!project.root_path.has_prefix(folder + "/")) elsewhere += "%s: %s".printf(project.label, project.root_path);
+        }
+        var body = "Quit Holder first, then copy this whole folder:\n%s\n\n".printf(folder) +
+            "To use the copy, put it back in exactly the same place, under the same username.";
+        if (elsewhere.length > 0) body += "\n\nThese projects are somewhere else, so copy them too:\n" + string.joinv("\n", elsewhere);
+        var dialog = new Adw.AlertDialog("Now Copy Your Holder Folder", body);
+        dialog.add_response("close", "Close");
+        dialog.add_response("show", "Show Folder");
+        dialog.set_response_appearance("show", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("show");
+        dialog.set_close_response("close");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response != "show") return;
+            try {
+                uri_launcher.launch(File.new_for_path(folder).get_uri());
+            } catch (Error e) {
+                add_toast("Couldn't open %s".printf(folder));
+            }
+        }));
+        dialog.present(this);
+    }
+
+    private void request_save_recovery_file(Project? project, bool from_setup, string warning = "", bool for_own_copy = false) {
         recovery_dialog_adapter.request_pin(
             "Save Recovery File",
-            "Choose a password. You need both the file and its password to open your cards.",
+            (warning != "" ? warning + "\n\n" : "") +
+            "Choose a password. You need both the file and its password to open your cards.\n\n" +
+            "Keep them to yourself, as they open all your projects. To share one project, use Sharing.",
             (pin) => {
-                save_recovery_file.begin(project, pin, from_setup);
+                save_recovery_file.begin(project, pin, from_setup, for_own_copy);
             },
             RECOVERY_PASSWORD_NOTE
         );
@@ -2729,7 +2800,7 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
-    private async void save_recovery_file(Project? project, string pin, bool from_setup) {
+    private async void save_recovery_file(Project? project, string pin, bool from_setup, bool for_own_copy) {
         var prepared = yield recovery_ui_controller.prepare_export_save(
             project,
             pin
@@ -2740,8 +2811,13 @@ public class MainWindow : Adw.ApplicationWindow {
 
         recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
             var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
+            if (!saved) return;
+            if (for_own_copy && project != null) show_folder_to_copy((!) project);
+            // Its toast would be behind the dialog.
+            var preferences = get_visible_dialog() as PreferencesDialog;
+            if (preferences != null) ((!) preferences).show_message("Saved the recovery file.");
             var setup_dialog = get_visible_dialog() as KeepSafeDialog;
-            if (saved && from_setup && setup_dialog != null) ((!) setup_dialog).recovery_file_saved();
+            if (from_setup && setup_dialog != null) ((!) setup_dialog).recovery_file_saved();
         });
     }
 

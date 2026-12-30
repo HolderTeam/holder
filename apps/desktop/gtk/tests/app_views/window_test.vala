@@ -3648,14 +3648,35 @@ private void test_the_recovery_file_is_always_homes() {
     f.controller().reload_everything.begin();
     av_settle();
     assert(f.controller().get_current_project().project_id != "h1");
-    // Nothing to bring back yet, so it says what comes first.
+    // With nothing online, it says what the file needs, and leads to the setup.
     f.window.activate_action("save-recovery-file", null);
+    var asking = f.wait_for_dialog();
+    // The other project is on a server, but Home has its key.
+    assert(asking.heading == "Home Isn't Online Yet");
+    av_answer(asking, "online");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
-    assert(wait_for_condition(() => f.shows_label("A recovery file brings back what's online, so set that up first.")));
     ((!) f.window.get_visible_dialog()).force_close();
+    assert(f.api.last_exported_project_id != "h1");
+
+    // Someone who makes their own copies can have the file anyway.
+    f.controller().get_current_project().git_remote_url = null;
+    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
+    f.window.activate_action("save-recovery-file", null);
+    asking = f.wait_for_dialog();
+    assert(asking.heading == "Your Cards Aren't Online Yet");
+    av_answer(asking, "save");
+    f.enter_pin("four unrelated words", asking);
+    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    assert(f.api.last_exported_project_id == "h1");
+    f.api.last_exported_project_id = "";
+    // The file opens only a copy of the folder, which is hidden on most systems.
+    var copy = f.wait_for_dialog();
+    assert(copy.heading == "Now Copy Your Holder Folder" && "Quit Holder first" in copy.body);
+    av_answer(copy, "show");
+    assert(wait_for_condition(() => f.launcher.launched.size == 1));
+    assert(f.launcher.launched[0].has_prefix("file:///"));
 
     home.git_remote_url = "git@github.com:alice/home.git";
-    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
     f.window.handle_show_preferences_action();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
     ((HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog()).recovery_file_btn.clicked();
