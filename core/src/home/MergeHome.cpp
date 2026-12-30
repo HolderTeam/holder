@@ -538,7 +538,9 @@ std::vector<std::string> copy_files_into(
   const auto current = [&](const std::string& revision, const std::string& extraction) {
     const auto path = holder::resource::resource_rel_path(extraction);
     try {
-      return old_head && old.blob_oid_at(revision, path) == old.blob_oid_at(*old_head, path);
+      // Not there under this ID if it was given a new one: then nobody can tell.
+      const auto now_there = old_head ? old.blob_oid_at(*old_head, path) : std::nullopt;
+      return now_there && old.blob_oid_at(revision, path) == now_there;
     } catch (const std::runtime_error&) {
       return false; // Already out of date: its source has gone from the history.
     }
@@ -654,6 +656,23 @@ std::vector<std::string> save_readable_into(
   auto files = files_in_database(db, from);
   if (may_be_elsewhere(db, from)) files = with_new_ids(files, from, to);
   return copy_files_into(git, from, to, std::move(files), false, now);
+}
+
+bool undo_saving(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const Project& from,
+    const Project& to
+) {
+  std::vector<std::string> copies;
+  for (const auto& [path, text] : with_new_ids(files_in_database(db, from), from, to))
+    for (const auto& copy : {path, other_side(path)})
+      // People keep their IDs, so one here may not be a copy.
+      if (!below(path, "identities/") && !below(path, "claims/") &&
+          fs::exists(fs::path(to.root_path) / copy))
+        copies.push_back(copy);
+  remove_copies(git, to, copies);
+  return !copies.empty();
 }
 
 void remove_copies(

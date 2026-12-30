@@ -1331,3 +1331,42 @@ TEST_CASE(
     CHECK(contract::get_resource(phone.context, own, resource).assets.size() == 1);
   });
 }
+
+TEST_CASE(
+    "A stopped switch is undone if the key of a Home that syncs comes back",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const auto own = phone.first_home;
+  phone.write(own, "Mine");
+  phone.use([&] {
+    contract::ProjectUpdate update;
+    update.git_remote_url = world.server("phone-home");
+    contract::update_project(phone.context, own, update);
+  });
+  phone.push(own);
+  phone.open(world.laptop.file_of(home));
+  const auto before = phone.titles(home);
+  const auto from = *phone.stored(own);
+  const auto chosen = *phone.stored(home);
+  const auto note = fs::path(chosen.root_path) / ".git/holder-taking-in-home";
+  const auto key = phone.root / "keys" / (*from.project_key_id + ".key");
+  fs::rename(key, world.dir / "kept.key");
+  phone.use([&] {
+    holder::core::RealFs().write_file(note, own);
+    REQUIRE_FALSE(holder::home::save_readable_into(phone.db, phone.git, from, chosen, 7).empty());
+  });
+  fs::rename(world.dir / "kept.key", key);
+
+  phone.use([&] {
+    contract::ensure_home_project(phone.context);
+  });
+  CHECK(phone.is_home(own));
+  CHECK_FALSE(phone.is_home(home));
+  CHECK_FALSE(fs::exists(note));
+  phone.sync(home);
+  CHECK(phone.titles(home) == before);
+  CHECK(phone.titles(own) == std::vector<std::string>{"Mine", "Welcome to Holder"});
+}
