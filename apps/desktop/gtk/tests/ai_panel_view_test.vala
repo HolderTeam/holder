@@ -1733,6 +1733,32 @@ private void test_plan_model_replies() {
     assert(!reserved.incomplete && reserved.rows[1].destination == "A");
 }
 
+private void test_plan_copied_examples() {
+    var card = new HolderLinux.CardDetail("c", "home", "Garden", "Original", 1);
+    var source = new HolderLinux.AiCardEdit(card, false, true);
+    var example = new HolderLinux.AiChangePlan(source);
+    assert(!example.read_reply("""["create","A","{new title}","{details moved to the new card}"]
+["edit","source","{complete revised text of the original card}"]
+["link","source","A","{why these cards belong together}"]"""));
+    assert(example.incomplete && example.replacement == null);
+
+    var mixed = new HolderLinux.AiChangePlan(source);
+    assert(mixed.read_reply("""["create","A","Watering","Daily \u007bdetails moved to the new card\u007d"]
+["create","B","Sowing"," Markdown body "]
+["create","C","{new title}","Spring"]
+["create","D","Reason","Keep {soil} in this Markdown body"]
+["link","source","D","Because {why these cards belong together}"]
+["link","source","A","Watering"]
+["tag","D","tag-name","Reason"]
+["edit","source","Summary"]"""));
+    assert(mixed.incomplete && mixed.rows.size == 2 && mixed.selected_count() == 1);
+    assert(mixed.rows[0].source == "D" && !mixed.replacement.included);
+
+    var edit = new HolderLinux.AiChangePlan(source);
+    assert(!edit.read_reply("""["edit","source","Complete replacement Markdown body"]"""));
+    assert(edit.incomplete && edit.replacement == null);
+}
+
 private void test_plan_missing_draft_preserves_source() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Notes", "Water daily. Sow in spring.", 1);
@@ -2066,6 +2092,7 @@ public static int main(string[] args) {
     Adw.init();
 
     Test.add_func("/holder/ai-panel/plan-model-replies", test_plan_model_replies);
+    Test.add_func("/holder/ai-panel/plan-copied-examples", test_plan_copied_examples);
     Test.add_func("/holder/ai-panel/plan-missing-draft", test_plan_missing_draft_preserves_source);
     Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);

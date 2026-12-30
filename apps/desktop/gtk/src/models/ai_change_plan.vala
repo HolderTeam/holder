@@ -121,6 +121,19 @@ internal class AiChangePlan : Object {
         return null;
     }
 
+    // Some models echo the split example from AiRunPostRoute. Check decoded
+    // fields so JSON escapes cannot turn an example into a proposed change.
+    private static bool has_plan_placeholder(string text) {
+        return text.contains("{new title}") || text.contains("{details moved to the new card}")
+            || text.contains("{complete revised text of the original card}")
+            || text.contains("{why these cards belong together}");
+    }
+
+    private static bool example_body(string text) {
+        var body = text.strip();
+        return body == "Markdown body" || body == "Complete replacement Markdown body";
+    }
+
     // Parse each operation independently, never execute anything in a reply.
     private AiPlanItem? parse_line(string line) throws Error {
         if (line.length > 65536 || line.contains("\\u0000") || !line.has_prefix("[")) return null;
@@ -132,23 +145,26 @@ internal class AiChangePlan : Object {
         var count = fields.get_length();
         if (count < 3 || count > 5) return null;
         foreach (var field in fields.get_elements()) {
-            if (field.get_value_type() != typeof(string)) return null;
+            if (field.get_value_type() != typeof(string) || has_plan_placeholder(field.get_string())) return null;
         }
         var kind = fields.get_string_element(0);
         var key = fields.get_string_element(1);
         var value = fields.get_string_element(2);
         // Some models append an explanation to every operation.
         if (kind == "create" && letter(key) && count >= 4) {
-            var card = new AiPlanItem(kind, key, value, fields.get_string_element(3));
+            var body = fields.get_string_element(3);
+            if (example_body(body)) return null;
+            var card = new AiPlanItem(kind, key, value, body);
             return card.valid() ? card : null;
         }
         if (count > 4) return null;
         var from = reference(key);
         if (from != "source" && !letter(from)) return null;
         if (kind == "edit" && from == "source" && value.strip() != ""
-            && value.length <= 32768 && value != source.before)
+            && value.length <= 32768 && value != source.before && !example_body(value))
             return new AiPlanItem(kind, from, source.title, value);
         var reason = count == 4 ? fields.get_string_element(3).strip() : "";
+        if (reason == "Reason") return null;
         var target = kind == "link" ? reference(value) : value;
         if (reason.length > 512 || target.length > 262 || target.strip() == "") return null;
         var item = new AiPlanItem(kind, from, target);
