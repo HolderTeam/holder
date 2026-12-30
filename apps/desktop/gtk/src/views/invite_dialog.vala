@@ -225,7 +225,8 @@ public class InviteDialog : Adw.Dialog {
     }
 
     private void render_steps(ProjectInvite it) {
-        if (it.step == 0) {
+        // A window opened later has none yet.
+        if (it.step == 0 || step_rows.size == 0) {
             foreach (var row in step_rows) steps.remove(row);
             step_rows.clear();
             foreach (var name in it.steps) {

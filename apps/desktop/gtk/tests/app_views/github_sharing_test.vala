@@ -35,6 +35,7 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
     public string outcome = "invited";
     public string? failure = null;
     public bool held = false;
+    public string held_at = ""; // one call to hold
     public HolderLinux.GitHubRemovalResult removal = new HolderLinux.GitHubRemovalResult("removed", false, 2);
     public HolderLinux.GitHubContributorList people = new HolderLinux.GitHubContributorList();
 
@@ -43,7 +44,7 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
         do {
             Idle.add(answer.callback);
             yield;
-        } while (held);
+        } while (held || call == held_at);
         if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
     }
 
@@ -580,6 +581,22 @@ private void test_inviting_carries_on_without_its_window() {
     f.done();
 }
 
+private void test_a_window_opened_later_shows_the_steps() {
+    var f = new SharingFixture();
+    f.open(f.notes);
+    f.expect("Everyone here can read");
+    f.api.held_at = "invite carol";
+    f.invite("carol", "two words");
+    assert(wait_for_condition(() => f.api.calls.contains("invite carol")));
+    f.close(f.invite_dialog);
+    f.click("Invite Someone…");
+    f.expect("Sending the cards", f.invite_dialog);
+    assert(f.says("Making the file", f.invite_dialog));
+    f.api.held_at = "";
+    f.expect("Now Send It to carol", f.invite_dialog);
+    f.done();
+}
+
 private void test_signing_in_with_a_code() {
     var f = new SharingFixture();
     f.api.login = "";
@@ -1055,6 +1072,7 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/not-invited", test_nobody_is_sent_a_file_they_cant_use);
     av_add_test("/app_views/github_sharing/other-hosts", test_other_hosts_get_a_file);
     av_add_test("/app_views/github_sharing/invite-then-close", test_inviting_carries_on_without_its_window);
+    av_add_test("/app_views/github_sharing/steps-again", test_a_window_opened_later_shows_the_steps);
     av_add_test("/app_views/github_sharing/sign-in", test_signing_in_with_a_code);
     av_add_test("/app_views/github_sharing/manage", test_the_owner_manages_people);
     av_add_test("/app_views/github_sharing/remove-then-close", test_a_removal_is_said_after_closing);
