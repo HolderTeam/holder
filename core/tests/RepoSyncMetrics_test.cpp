@@ -48,6 +48,32 @@ TEST_CASE("RepoSyncMetrics ignores .holder/privacy.json in uncommitted count", "
   REQUIRE(metrics.uncommitted_changes_count == 1);
 }
 
+TEST_CASE("RepoSyncMetrics leaves out what Holder never commits", "[git][sync]") {
+  const auto dir = make_temp_dir();
+  holder::git::GitRepo repo;
+  repo.open_or_init(dir);
+  repo.write_file("cards/a.md", "hello");
+  repo.stage_path("cards/a.md");
+  repo.commit("seed");
+  const auto changes = [&] {
+    return holder::git::inspect_repo_sync_metrics(dir).uncommitted_changes_count;
+  };
+
+  // Looking at the folder in a file manager isn't a change to a card.
+  for (const auto* name : {".DS_Store", "cards/.DS_Store", "cards/._a.md", "resources/Thumbs.db"})
+    repo.write_file(name, "x");
+  REQUIRE(changes() == 0);
+  repo.write_file("cards/b.md", "a card");
+  REQUIRE(changes() == 1);
+
+  // Somebody committed this one, so changing it is a change.
+  repo.stage_path(".DS_Store");
+  repo.commit("with a leftover");
+  REQUIRE(changes() == 1);
+  repo.write_file(".DS_Store", "changed");
+  REQUIRE(changes() == 2);
+}
+
 TEST_CASE("RepoSyncMetrics returns zero metrics when repo is missing", "[git][sync]") {
   const auto dir = make_temp_dir();
   const auto missing = dir / "missing";

@@ -7,6 +7,7 @@
 #include "git/GitLocks.h"
 #include "git/GitSocketStream.h"
 #include "git/InterruptedPull.h"
+#include "git/Leftovers.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "privacy/ProjectPrivacy.h"
 
@@ -261,15 +262,6 @@ static git_oid remote_branch_target_oid_or_throw(
   git_oid_cpy(&out, oid);
   git_reference_free(ref);
   return out;
-}
-
-// An untracked file such as .DS_Store, or one Holder was stopped while writing. Holder never
-// commits these, so there is nothing to lose.
-static bool is_untracked_leftover(const git_status_entry& entry) {
-  return entry.status == GIT_STATUS_WT_NEW &&
-         holder::privacy::never_committed(
-             fs::path(entry.index_to_workdir->new_file.path).filename().string()
-         );
 }
 
 static void check_pull_worktree(git_repository* repo, bool diverged = false) {
