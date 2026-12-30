@@ -95,12 +95,6 @@ public class KeepSafeDialog : Adw.Dialog {
         if (setup.running) pages.replace({ build_run() });
     }
 
-    // Why it opened, for someone who asked for something else.
-    public void say_why(string reason) {
-        start_note.label = reason;
-        start_note.visible = true;
-    }
-
     internal string shown_page() {
         return pages.visible_page.tag;
     }

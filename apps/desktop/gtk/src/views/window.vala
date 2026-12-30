@@ -2676,17 +2676,44 @@ public class MainWindow : Adw.ApplicationWindow {
         if (home == null) {
             add_toast("Home isn't ready yet.");
         } else if (((!) home).is_only_here) {
-            show_keep_safe("A recovery file brings back what's online, so set that up first.");
+            offer_file_without_server((!) home);
         } else {
             request_save_recovery_file(home, false);
         }
     }
 
-    internal void show_keep_safe(string reason = "") {
+    // The file has keys and no cards, so it needs a copy of them to open: online, or one they made.
+    private void offer_file_without_server(Project home) {
+        var others_online = false;
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            if (!((Project) project_store.get_item(i)).is_only_here) others_online = true;
+        }
+        var dialog = new Adw.AlertDialog(
+            others_online ? "Home Isn't Online Yet" : "Your Cards Aren't Online Yet",
+            others_online
+                ? "Home has the keys to your other projects. If you lose this computer without a copy of Home, a " +
+                  "recovery file can't open them.\n\nPut Home online too, or make your own copy of the whole Holder folder."
+                : "A recovery file has your keys, but not your cards. On its own it can't bring anything back." +
+                  "\n\nKeep copies online, or make your own copy of the whole Holder folder. The file then opens it."
+        );
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("save", "Save File Anyway…");
+        dialog.add_response("online", "Keep Copies Online…");
+        dialog.set_response_appearance("online", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("online");
+        dialog.set_close_response("cancel");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response == "online") show_keep_safe();
+            else if (response == "save") request_save_recovery_file(home, false);
+        }));
+        dialog.present(this);
+    }
+
+    internal void show_keep_safe() {
         var dialog = new KeepSafeDialog(guided_setup, guided_setup_account, new AppInfoUriLauncher(), new GtkTextClipboard());
         dialog.recovery_file_requested.connect((home) => { request_save_recovery_file(home, true); });
         dialog.other_server_requested.connect(show_git_sync_tool);
-        if (reason != "") dialog.say_why(reason);
         dialog.present(this);
     }
 
