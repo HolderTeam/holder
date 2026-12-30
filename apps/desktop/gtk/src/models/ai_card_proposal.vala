@@ -170,13 +170,14 @@ internal class AiCardProposal : Object {
     // Freeze exactly what the person approved before the first request.
     // Even a lost HTTP response must leave a retry bound to the same selection.
     public string decision_body(bool undo) throws Error {
-        if (plan != null) throw new IOError.NOT_SUPPORTED("This plan is a preview only.");
+        if (plan != null && undo) throw new IOError.NOT_SUPPORTED("Cannot undo a plan here.");
         if (selection == null) {
             if (connections != null && connections.invalid_selection())
                 throw new IOError.INVALID_ARGUMENT("Correct or uncheck invalid tags.");
             if (undo || selected_count() == 0) throw new IOError.INVALID_ARGUMENT("Choose valid drafts first.");
             var selected = new Json.Builder();
             selected.begin_array();
+            if (plan != null) plan.append_selection(selected);
             if (connections != null) connections.append_selection(selected);
             foreach (var card in cards) {
                 if (!card.included) continue;
@@ -206,6 +207,14 @@ internal class AiCardProposal : Object {
             request.add_string_value(edit.card_id);
             request.set_member_name("source_revision");
             request.add_string_value(edit.source_revision);
+            if (plan != null) {
+                request.set_member_name("before");
+                request.add_string_value(plan.edits_source() ? edit.before : "");
+                request.set_member_name("changes");
+                request.add_value(((!) selection).copy());
+                request.end_object();
+                return Json.to_string(request.get_root(), false);
+            }
             request.set_member_name("base_revision");
             request.add_string_value(edit.base_revision);
             if (connections != null) {
@@ -264,6 +273,15 @@ internal class AiCardProposal : Object {
     public void receive(Json.Array results, bool undo) throws Error {
         if (selection == null || results.get_length() != ((!) selection).get_array().get_length())
             throw new IOError.INVALID_DATA("Unexpected number of card results.");
+        if (plan != null) {
+            plan.receive(results);
+            if (plan.stale) {
+                selection = null;
+                problem = "A card changed. Nothing was saved. Exclude outdated links or request a fresh plan.";
+            }
+            applied = !plan.locked && !plan.stale;
+            return;
+        }
         if (connections != null) {
             connections.receive(results, edit.card_id);
             applied = undo || (!connections.stale && !connections.locked);

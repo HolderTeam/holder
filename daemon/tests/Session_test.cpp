@@ -366,6 +366,7 @@ TEST_CASE("Session prepare_request classifies card writes as save lane", "[sessi
         "/projects/project-123/cards/card-123/tags/work",
         "/ai/runs/run-1/cards",
         "/ai/runs/run-1/connections",
+        "/ai/runs/run-1/plan",
         "/ai/runs/run-1/edit"}) {
     CAPTURE(target);
     SocketPair pair;

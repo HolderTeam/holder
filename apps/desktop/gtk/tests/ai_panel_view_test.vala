@@ -818,6 +818,10 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
                                   HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        assert_not_reached();
+    }
+
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         assert_not_reached();
     }
@@ -1445,8 +1449,10 @@ not a change""";
     assert(find_label_with_prefix(review, "Link A · Peas → B · Schedule") != null);
     plan.rows[1].included = false;
     assert(plan.problem().contains("B · Schedule") && plan.selected_count() == 4);
+    assert(!((!) find_button_with_label(review, "Apply selected (4)")).sensitive);
     plan.rows[3].included = false;
     assert(plan.problem() == "" && plan.selected_count() == 3);
+    assert(((!) find_button_with_label(review, "Apply selected (3)")).sensitive);
     plan.replacement.content = "Carrots";
     assert(plan.problem() != "");
     plan.replacement.included = false;

@@ -19,6 +19,27 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public string edit_status = "updated";
     public HolderLinux.CardDetail? latest_card;
 
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        assert(run_id == emitted_run_id);
+        decisions.add(body);
+        if (lose_reply) throw new IOError.FAILED("Lost reply");
+        var parser = new Json.Parser();
+        parser.load_from_data(body);
+        var results = new Json.Array();
+        var request = parser.get_root().get_object();
+        foreach (var change in request.get_array_member("changes").get_elements()) {
+            var row = new Json.Object();
+            var op = change.get_object();
+            var create = op.get_string_member("kind") == "create";
+            var edit = op.get_string_member("kind") == "edit";
+            var id = op.get_string_member("source");
+            row.set_string_member("card_id", id == "source" ? id : "new-" + id);
+            row.set_string_member("status", locked ? "locked" : create ? "created" : edit ? "updated" : "added");
+            results.add_object_element((owned) row);
+        }
+        return results;
+    }
+
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         assert(run_id == emitted_run_id);
         decisions.add(body);

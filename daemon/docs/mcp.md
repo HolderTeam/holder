@@ -150,7 +150,14 @@ to choose between matches. An unreadable suggestion triggers a warning.
 Uncheck a change to leave it out. If a link or tag depends on an excluded
 card, include the card again or uncheck the dependent change.
 
-This preview makes no changes. **Discard** closes it.
+**Apply selected** sends the reviewed selection to the local daemon in one
+decision. **Discard** saves nothing. Holder checks the project, conversation,
+source and selected destinations before saving. If a card has changed, review
+a new plan or exclude the obsolete link. A busy project can retry the same
+selection. New cards get their actual IDs before any links are added.
+
+Each row shows its result. If a save cannot be confirmed, check the card’s
+history. Holder won’t repeat that write or start the remaining changes.
 
 ### Suggest tags and links
 

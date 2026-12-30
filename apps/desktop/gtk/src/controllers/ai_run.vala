@@ -198,11 +198,16 @@ public class AiRunController : Object {
             var body = proposal.decision_body(undo);
             proposal_changed(proposal);
             Json.Array results;
-            if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
+            if (proposal.plan != null) results = yield api.decide_ai_plan(proposal.run_id, body);
+            else if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
             else if (edit != null) results = yield api.decide_ai_edit(proposal.run_id, body);
             else results = yield api.decide_ai_cards(proposal.run_id, body);
             proposal.receive(results, undo);
-            if (edit != null) {
+            if (proposal.plan != null) {
+                if (proposal.plan.stale || proposal.plan.saved == 0) return;
+                activity_requested("result.ai.plan", "%d reviewed changes saved".printf(proposal.plan.saved),
+                    proposal.project_id, edit.card_id, null);
+            } else if (edit != null) {
                 var batch = proposal.connections;
                 var status = batch == null ? proposal.cards[0].status : "";
                 if (status == "stale" || (batch != null && batch.stale)) {

@@ -132,6 +132,7 @@ internal class AiCardReview : Gtk.Box {
                 if (!item.included) section.expanded = true;
             }
             if (item.reason != "") details.append(wrapped(item.reason));
+            if (item.kind == "create" && item.status == "created") details.append(result_row(item));
         }
     }
 
@@ -150,14 +151,22 @@ internal class AiCardReview : Gtk.Box {
                     : target.choices.is_empty ? " · unavailable" : " · choose destination";
                 title = "Link " + name + " → " + to;
             }
+            if (proposal.frozen && item.chosen() && item.status != "")
+                title += " · " + item.outcome();
             var section = plan_sections[i];
+            section.get_parent().visible = !proposal.frozen || item.chosen();
             ((Gtk.Label) section.label_widget).label = title;
             section.update_property(Gtk.AccessibleProperty.LABEL, title, -1);
             section.get_prev_sibling().update_property(Gtk.AccessibleProperty.LABEL, "Include " + title, -1);
         }
-        decide.visible = false;
-        feedback.label = plan.problem() != "" ? plan.problem()
-            : "%d changes selected · preview only".printf(count);
+        var issue = plan.problem();
+        decide.visible = !proposal.applied;
+        decide.label = proposal.frozen ? "Retry plan" : "Apply selected (%d)".printf(count);
+        decide.sensitive = !proposal.busy && count > 0 && issue == "";
+        if (proposal.problem != "") feedback.label = proposal.problem;
+        else if (plan.locked) feedback.label = "The project is busy. Retry the same plan when it is free.";
+        else if (proposal.applied) feedback.label = "%d changes saved. Check each result above.".printf(plan.saved);
+        else feedback.label = issue != "" ? issue : "Only checked changes will be saved.";
     }
 
     private void build_connections(Gtk.Box rows, AiCardEdit source, AiConnectionBatch batch) {
