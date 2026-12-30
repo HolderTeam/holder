@@ -2867,6 +2867,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private void guided_setup_moved() {
         update_sync_quiet();
         var ended = guided_setup_was_running && !guided_setup.running;
+        if (guided_setup.running && !guided_setup_was_running) new_project_sync.leave_out(guided_setup.left_out());
         guided_setup_was_running = guided_setup.running;
         if (ended) sync_overview.refresh.begin();
     }

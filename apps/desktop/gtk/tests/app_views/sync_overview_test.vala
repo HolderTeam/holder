@@ -354,6 +354,35 @@ private void test_a_project_made_offline_goes_later() {
     assert(said[0] == "“Garden & <Shed>” now syncs with git.example.com." && said[1] == "“Shed” now syncs with git.example.com.");
     assert(f.garden.was_sent && shed.was_sent && so_waiting(f) == 0);
 
+    // However many there are, and in the order they were made.
+    f.home.sync = new HolderLinux.ProjectSyncState();
+    sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.set_api_client(f.api);
+    var expected = "";
+    for (var i = 1; i <= 9; i++) {
+        var id = "new-%d".printf(i);
+        ((!) f.api.shelf).add(new HolderLinux.Project(id, id, "encrypted_git", "/tmp/" + id, 1, 1));
+        // Home has a server, but hasn't been sent there yet, so they wait for it.
+        assert(so_add_new(sync, f, id) == "nothing" && f.api.calls.is_empty);
+        expected += id + " ";
+        assert(string.joinv(" ", ((!) f.settings).get_strv(HolderLinux.AppSettings.KEY_NEW_PROJECTS_WAITING)) + " " == expected);
+    }
+    // Unticked in the setup, they stay here.
+    var setup = new HolderLinux.GuidedSetup(1);
+    setup.set_api_client(f.api);
+    setup.load.begin();
+    assert(wait_for_condition(() => setup.projects.size == 10, 5000));
+    foreach (var item in setup.projects) item.included = item.project.project_id == "new-1";
+    sync.leave_out(setup.left_out());
+    assert(so_waiting(f) == 1);
+    f.home.sync = new HolderLinux.ProjectSyncState(null, 900);
+    sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.set_api_client(f.api);
+    assert(wait_for_condition(() => so_waiting(f) == 0, 5000));
+    foreach (var project in (!) f.api.shelf) {
+        if (project.project_id.has_prefix("new-")) assert(project.is_only_here == (project.project_id != "new-1"));
+    }
+
     // One that is gone by then is forgotten.
     ((!) f.settings).set_strv(HolderLinux.AppSettings.KEY_NEW_PROJECTS_WAITING, { "deleted" });
     sync = new HolderLinux.NewProjectSync(f.settings, 1);

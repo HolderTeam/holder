@@ -151,6 +151,14 @@ public class GuidedSetup : Object {
         changed();
     }
 
+    public Gee.ArrayList<string> left_out() {
+        var ids = new Gee.ArrayList<string>();
+        foreach (var item in projects) {
+            if (!chosen(item)) ids.add(item.project.project_id);
+        }
+        return ids;
+    }
+
     public bool chosen(SafeProject item) {
         if (only != "" && item.project.project_id != only) return false;
         if (item.connected) return true;

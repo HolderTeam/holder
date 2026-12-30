@@ -36,6 +36,13 @@ public class NewProjectSync : Object {
         if (api != null) try_waiting.begin();
     }
 
+    // For those somebody chose to keep here after all.
+    public void leave_out(Gee.Collection<string> ids) {
+        foreach (var id in ids) {
+            if (waiting.contains(id)) forget(id);
+        }
+    }
+
     // Whether Holder can make a repository beside Home's. Not where somebody made Home's by hand.
     public static bool can_follow(Project home) {
         return home.was_sent && ServerPlace.beside(home) != null;
@@ -79,8 +86,12 @@ public class NewProjectSync : Object {
         if (current != connection || setup.home == null) return;
         var home = (!) setup.home;
         var stay = settings != null && ((!) settings).get_boolean(AppSettings.KEY_NEW_PROJECTS_STAY_HERE);
+        var place = ServerPlace.beside(home);
+        // Home comes first: they need it to be found again.
+        if (!stay && place != null && !home.was_sent) return;
         foreach (var id in ids) {
-            var item = stay || !can_follow(home) ? null : still_to_do(id, (!) ServerPlace.beside(home));
+            if (!waiting.contains(id)) continue;
+            var item = stay || place == null ? null : still_to_do(id, (!) place);
             if (item == null) forget(id);
             else if (tried.add(id)) yield put_beside(home, (!) item, current);
             if (current != connection) return;
@@ -146,7 +157,11 @@ public class NewProjectSync : Object {
     }
 
     private void remember() {
-        if (settings != null) ((!) settings).set_strv(AppSettings.KEY_NEW_PROJECTS_WAITING, waiting.to_array());
+        if (settings == null) return;
+        // Not waiting.to_array(): it has no null at the end, which set_strv() reads up to.
+        string[] ids = {};
+        foreach (var id in waiting) ids += id;
+        ((!) settings).set_strv(AppSettings.KEY_NEW_PROJECTS_WAITING, ids);
     }
 }
 
