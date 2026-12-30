@@ -510,6 +510,64 @@ TEST_CASE("Restoring a letter reconnects every role to the same new person", "[r
   );
 }
 
+TEST_CASE("A rebuilt and recovered promise follows the original people", "[recovery][people]") {
+  Host host;
+  const auto& id = host.project_id;
+  const auto alice = contract::create_identity(host.context, id).identity_id;
+  const auto bob = contract::create_identity(host.context, id).identity_id;
+  const auto card = host.card("Discussion");
+  host.link(card, contract::NewLinkTargetType::Identity, alice, "mentions");
+  using Role = contract::MilestonePersonRole;
+  contract::NewMilestone promise;
+  promise.people =
+      std::vector<contract::MilestonePerson>{{alice, Role::Responsible}, {bob, Role::PromisedTo}};
+  contract::add_card_milestone(host.context, id, card, promise);
+
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+  const auto lines = host.lines(id, 1);
+  REQUIRE(lines.size() == 3);
+  CHECK(host.lines(id, 2) == lines);
+  std::string payload;
+  for (const auto& line : lines) {
+    CHECK(json::parse(line).at("version") == 3);
+    payload += line + "\n";
+  }
+  CHECK(contract::capture_recovery_snapshot(host.context, id, 16384) == payload);
+
+  SECTION("links and roles share the same ID remapping") {
+    const auto copy = host.restore(lines).project_id;
+    const auto note = host.by_title(copy).at("Discussion");
+    REQUIRE(note.links.size() == 1);
+    REQUIRE(note.milestones.size() == 1);
+    const auto& saved = note.milestones.front();
+    CHECK(saved.dates.empty());
+    REQUIRE(saved.people.size() == 2);
+    CHECK(saved.people[0].role == Role::Responsible);
+    CHECK(saved.people[0].identity_id == note.links.front().target_id);
+    CHECK(saved.people[1].role == Role::PromisedTo);
+    CHECK(saved.people[1].identity_id != saved.people[0].identity_id);
+    for (const auto& person : saved.people) {
+      CHECK(person.identity_id != alice);
+      CHECK(person.identity_id != bob);
+      CHECK(contract::get_identity(host.context, copy, person.identity_id).project_id == copy);
+    }
+  }
+
+  SECTION("invalid roles cannot silently change a promise") {
+    const auto before = host.project_count();
+    auto broken = json::parse(lines.back());
+    auto& people = broken.at("card").at("milestones").at(0).at("people");
+    people.at(1)["role"] = "unknown";
+    REQUIRE_THROWS_AS(host.restore({broken.dump()}), contract::InvalidArgument);
+    people.at(1) = people.at(0);
+    REQUIRE_THROWS_AS(host.restore({broken.dump()}), contract::InvalidArgument);
+    broken["version"] = 2;
+    REQUIRE_THROWS_AS(host.restore({broken.dump()}), contract::InvalidArgument);
+    CHECK(host.project_count() == before);
+  }
+}
+
 TEST_CASE("A mistyped person link does not prevent recovery of the card", "[recovery][people]") {
   Host host;
   const auto& id = host.project_id;
@@ -1060,7 +1118,7 @@ TEST_CASE("Restore refuses a snapshot it cannot read and leaves no project behin
   const auto good = line_of(bare_card("card-1", "Card"));
 
   auto future = json::parse(good);
-  future["version"] = 3;
+  future["version"] = 4;
   auto other_format = json::parse(good);
   other_format["format"] = "something-else";
   auto missing_field = bare_card("card-1", "Card");

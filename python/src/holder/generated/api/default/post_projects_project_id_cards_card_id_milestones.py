@@ -100,9 +100,11 @@ def sync_detailed(
 ) -> Response[ErrorResponse | MilestoneResponse]:
     """Put a milestone on a card.
 
-     The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
-    another project
-    is not found.
+     The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's
+    project
+    for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person
+    in
+    another project is not found.
 
     Args:
         project_id (str):
@@ -139,9 +141,11 @@ def sync(
 ) -> ErrorResponse | MilestoneResponse | None:
     """Put a milestone on a card.
 
-     The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
-    another project
-    is not found.
+     The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's
+    project
+    for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person
+    in
+    another project is not found.
 
     Args:
         project_id (str):
@@ -173,9 +177,11 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | MilestoneResponse]:
     """Put a milestone on a card.
 
-     The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
-    another project
-    is not found.
+     The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's
+    project
+    for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person
+    in
+    another project is not found.
 
     Args:
         project_id (str):
@@ -210,9 +216,11 @@ async def asyncio(
 ) -> ErrorResponse | MilestoneResponse | None:
     """Put a milestone on a card.
 
-     The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
-    another project
-    is not found.
+     The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's
+    project
+    for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person
+    in
+    another project is not found.
 
     Args:
         project_id (str):

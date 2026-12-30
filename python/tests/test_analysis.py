@@ -38,7 +38,7 @@ def test_adapters_explain_missing_extra(records, monkeypatch, adapter, package, 
         adapter(records)
 
 
-def test_dataframes_keep_typed_columns_and_detach_dates(records):
+def test_dataframes_keep_typed_columns_and_detach_dates_and_people(records):
     pandas = pytest.importorskip("pandas")
     empty = to_dataframes(records)
     assert all(
@@ -59,6 +59,7 @@ def test_dataframes_keep_typed_columns_and_detach_dates(records):
             "project_id": "one",
             "card_id": "card",
             "milestone_id": "milestone",
+            "people": [{"identity_id": "alice", "role": "participant"}],
             "dates": [{"role": "due", "date": "2026-11-30"}],
             "kind": None,
             "description": "Read paper",
@@ -66,7 +67,10 @@ def test_dataframes_keep_typed_columns_and_detach_dates(records):
             "updated_at": 2,
         }
     )
-    dates = to_dataframes(records)["milestones"].loc[0, "dates"]
+    frame = to_dataframes(records)["milestones"]
+    frame.loc[0, "people"][0]["role"] = "responsible"
+    assert records["milestones"][0]["people"][0]["role"] == "participant"
+    dates = frame.loc[0, "dates"]
     assert dates == records["milestones"][0]["dates"]
     dates[0]["role"] = "changed"
     assert records["milestones"][0]["dates"][0]["role"] == "due"

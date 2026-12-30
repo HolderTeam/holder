@@ -105,10 +105,12 @@ def sync_detailed(
     """Change a milestone.
 
      Each field left out keeps its value, and an update that changes nothing writes nothing. Each date
-    must be a real
-    day or instant. A card in the trash or in another project is not found, and neither is a milestone
-    that is not
-    on the card.
+    must be a
+    real day or instant. Supplied people must exist in the card's project. Supply the full list of roles
+    to
+    correct them. A card in the trash or in another project is not found, and neither is a milestone
+    that is
+    not on the card.
 
     Args:
         project_id (str):
@@ -150,10 +152,12 @@ def sync(
     """Change a milestone.
 
      Each field left out keeps its value, and an update that changes nothing writes nothing. Each date
-    must be a real
-    day or instant. A card in the trash or in another project is not found, and neither is a milestone
-    that is not
-    on the card.
+    must be a
+    real day or instant. Supplied people must exist in the card's project. Supply the full list of roles
+    to
+    correct them. A card in the trash or in another project is not found, and neither is a milestone
+    that is
+    not on the card.
 
     Args:
         project_id (str):
@@ -190,10 +194,12 @@ async def asyncio_detailed(
     """Change a milestone.
 
      Each field left out keeps its value, and an update that changes nothing writes nothing. Each date
-    must be a real
-    day or instant. A card in the trash or in another project is not found, and neither is a milestone
-    that is not
-    on the card.
+    must be a
+    real day or instant. Supplied people must exist in the card's project. Supply the full list of roles
+    to
+    correct them. A card in the trash or in another project is not found, and neither is a milestone
+    that is
+    not on the card.
 
     Args:
         project_id (str):
@@ -233,10 +239,12 @@ async def asyncio(
     """Change a milestone.
 
      Each field left out keeps its value, and an update that changes nothing writes nothing. Each date
-    must be a real
-    day or instant. A card in the trash or in another project is not found, and neither is a milestone
-    that is not
-    on the card.
+    must be a
+    real day or instant. Supplied people must exist in the card's project. Supply the full list of roles
+    to
+    correct them. A card in the trash or in another project is not found, and neither is a milestone
+    that is
+    not on the card.
 
     Args:
         project_id (str):
