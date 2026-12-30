@@ -175,7 +175,9 @@ public class InviteDialog : Adw.Dialog {
     }
 
     private void go() {
-        if (go_btn.sensitive) ((!) invite).start.begin(who_entry.text, ((!) invite).password);
+        if (!go_btn.sensitive) return;
+        if (password_field != null) ((!) password_field).keep();
+        ((!) invite).start.begin(who_entry.text, ((!) invite).password);
     }
 
     private void password_changed() {

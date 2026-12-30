@@ -25,10 +25,10 @@ private class RecoveryFileFixture : Object {
 
     public MainControllerFakeApi api { get { return (!) context.api; } }
 
-    public void open(string warning = "") {
+    public void open(string warning = "", string folder_to_copy = "") {
         var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
         dialog = new HolderLinux.RecoveryFileDialog(new HolderLinux.RecoveryController(context), home, warning,
-                                                    picker, clipboard);
+                                                    picker, clipboard, folder_to_copy);
         dialog.saved.connect(() => { saved++; });
         dialog.present(window);
         assert(wait_for_condition(() => dialog.get_mapped()));
@@ -148,6 +148,43 @@ private void test_leaving_before_writing_it_down_asks_first() {
     f.done();
 }
 
+private void test_the_words_shown_are_the_ones_that_open_the_file() {
+    var f = new RecoveryFileFixture();
+    f.open();
+    assert(wait_for_condition(() => f.dialog.save_btn.sensitive));
+    var used = f.api.made_password;
+    f.api.made_password = "gravel harp igloo jigsaw kettle lemon";
+    f.api.make_password_ms = 30;
+    f.api.export_ms = 150;
+    f.click("Different Words");
+    f.dialog.save_btn.clicked();
+    // It can't be closed while the file is being made, as the chooser would open all the same.
+    f.dialog.close();
+    assert(wait_for_condition(() => f.dialog.shown_page() == "write"));
+    assert(f.dialog.get_mapped() && f.api.last_export_pin == used);
+    foreach (var word in used.split(" ")) assert(f.says(word));
+    f.click("Copy");
+    assert(f.clipboard.text == used);
+    f.dialog.written_btn.clicked();
+    f.dialog.word_entry.text = used.split(" ")[f.dialog.asked_word - 1];
+    f.dialog.check_btn.clicked();
+    assert(f.dialog.title == "All Done");
+    f.done();
+}
+
+private void test_leaving_still_says_to_copy_the_cards() {
+    var f = new RecoveryFileFixture();
+    f.open("", "Quit Holder first");
+    assert(wait_for_condition(() => f.dialog.save_btn.sensitive));
+    f.dialog.save_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.shown_page() == "write"));
+    f.leave("leave");
+    assert(f.dialog.shown_page() == "copy" && f.says("Quit Holder first"));
+    f.click("Close");
+    assert(wait_for_condition(() => !f.dialog.get_mapped()));
+    f.done();
+}
+
 private void test_a_password_of_ones_own() {
     var f = new RecoveryFileFixture();
     f.open("Home hasn't been sent yet.");
@@ -222,6 +259,8 @@ public void register_recovery_file_dialog_tests() {
     var prefix = "/app-views/recovery-file/";
     av_add_test(prefix + "written-down", test_the_made_up_password_is_written_down);
     av_add_test(prefix + "leaving", test_leaving_before_writing_it_down_asks_first);
+    av_add_test(prefix + "same-words", test_the_words_shown_are_the_ones_that_open_the_file);
+    av_add_test(prefix + "leaving-with-cards-to-copy", test_leaving_still_says_to_copy_the_cards);
     av_add_test(prefix + "own-password", test_a_password_of_ones_own);
     av_add_test(prefix + "typing-wins", test_typing_wins_over_a_password_still_being_made);
     av_add_test(prefix + "not-saved", test_a_file_that_could_not_be_saved);

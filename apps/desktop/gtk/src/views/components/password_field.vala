@@ -79,6 +79,11 @@ public class PasswordField : Gtk.Box {
         }
     }
 
+    // Stays with this password, even if other words are on their way.
+    public void keep() {
+        asked++;
+    }
+
     private void edited() {
         if (filling) return;
         asked++;

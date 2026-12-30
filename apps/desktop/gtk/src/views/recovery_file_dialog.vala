@@ -9,6 +9,8 @@ public class RecoveryFileDialog : Adw.Dialog {
     private ITextClipboard clipboard;
     private Gtk.Stack pages = new Gtk.Stack() { vhomogeneous = false };
     private bool saving = false;
+    // The one that opens the saved file.
+    private string password = "";
     private bool leaving = false;
 
     internal PasswordField password_field { get; private set; }
@@ -82,7 +84,7 @@ public class RecoveryFileDialog : Adw.Dialog {
         var copy_btn = new Gtk.Button.with_label("Copy") { halign = Gtk.Align.CENTER };
         copy_btn.add_css_class("pill");
         copy_btn.clicked.connect(() => {
-            copied.label = PasswordClipboard.copy(clipboard, password_field.text);
+            copied.label = PasswordClipboard.copy(clipboard, password);
             copied.visible = true;
         });
         written_btn = DialogParts.main_button("I've Written It Down");
@@ -158,11 +160,14 @@ public class RecoveryFileDialog : Adw.Dialog {
         var window = get_root() as Gtk.Window;
         if (window == null) return;
         saving = true;
+        can_close = false;
+        password_field.keep();
         password_field.sensitive = false;
+        password = password_field.text;
         render_save();
         problem.visible = false;
         try {
-            var file = yield recovery.export_recovery_token(project.project_id, password_field.text);
+            var file = yield recovery.export_recovery_token(project.project_id, password);
             var chosen = yield file_picker.save_file((!) window, "Save Recovery File",
                                                      recovery.build_default_filename(project.name));
             if (chosen != null) {
@@ -182,20 +187,20 @@ public class RecoveryFileDialog : Adw.Dialog {
         saving = false;
         password_field.sensitive = true;
         render_save();
+        can_close = !has_saved;
         if (!has_saved) return;
-        can_close = false;
         saved();
         fill_words();
         show_words();
     }
 
     private void fill_words() {
-        own_words.label = password_field.text;
+        own_words.label = password;
         own_words.visible = password_field.own;
         words.visible = !password_field.own;
         if (password_field.own) return;
         var i = 0;
-        foreach (var word in password_field.text.split(" ")) {
+        foreach (var word in password.split(" ")) {
             var place = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
             var number = new Gtk.Label((i + 1).to_string());
             number.add_css_class("dim-label");
@@ -219,7 +224,7 @@ public class RecoveryFileDialog : Adw.Dialog {
             finish();
             return;
         }
-        asked_word = Random.int_range(0, password_field.text.split(" ").length) + 1;
+        asked_word = Random.int_range(0, password.split(" ").length) + 1;
         word_entry.title = "Word %d".printf(asked_word);
         word_entry.text = "";
         wrong.visible = false;
@@ -229,7 +234,7 @@ public class RecoveryFileDialog : Adw.Dialog {
     private void check() {
         var typed = word_entry.text.strip().down();
         if (typed == "") return;
-        if (typed == password_field.text.split(" ")[asked_word - 1]) {
+        if (typed == password.split(" ")[asked_word - 1]) {
             finish();
             return;
         }
@@ -245,7 +250,7 @@ public class RecoveryFileDialog : Adw.Dialog {
     }
 
     private void ask_before_leaving() {
-        if (leaving) return;
+        if (leaving || saving) return;
         leaving = true;
         var asking = new Adw.AlertDialog(
             "Leave Without Writing It Down?",
@@ -259,7 +264,10 @@ public class RecoveryFileDialog : Adw.Dialog {
         var handlers = SignalScope.until_closed(asking);
         handlers.add(asking, asking.response.connect((response) => {
             leaving = false;
-            if (response == "leave") force_close();
+            if (response != "leave") return;
+            // They still need to hear that the file has no cards in it.
+            if (needs_copy) finish();
+            else force_close();
         }));
         asking.present(this);
     }

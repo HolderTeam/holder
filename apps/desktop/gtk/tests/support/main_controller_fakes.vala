@@ -507,10 +507,21 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
 
     public string made_password = "acorn biscuit cabin dolphin ember flute";
     public string? make_password_failure = null;
+    // How long each takes, for what can happen meanwhile.
+    public uint make_password_ms = 0;
+    public uint export_ms = 0;
+
+    private async void take(uint ms) {
+        if (ms == 0) return;
+        Timeout.add(ms, take.callback);
+        yield;
+    }
 
     public async string generate_password() throws Error {
         if (make_password_failure != null) throw new IOError.FAILED((!) make_password_failure);
-        return made_password;
+        var made = made_password;
+        yield take(make_password_ms);
+        return made;
     }
 
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
@@ -520,6 +531,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     ) throws Error {
         last_export_pin = pin;
         last_exported_project_id = project_id;
+        yield take(export_ms);
         if (export_failure != null) throw new IOError.FAILED((!) export_failure);
         return new HolderLinux.ProjectRecoveryTokenExport(project_id, "key-1", "{\"token\":\"fake\"}");
     }

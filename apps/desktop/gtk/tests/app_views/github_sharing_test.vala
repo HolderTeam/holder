@@ -412,9 +412,15 @@ private void test_an_invitation_comes_with_a_password() {
     f.expect("Use at least 12 characters.");
     f.click("Make One for Me");
     assert(wait_for_condition(() => f.invite_dialog.go_btn.sensitive));
+    // Words that come too late change neither the file nor what is shown to send.
+    var used = f.api.made_password;
+    f.api.made_password = "gravel harp igloo jigsaw kettle lemon";
+    f.api.make_password_ms = 30;
+    f.api.export_ms = 150;
+    f.click("Different Words");
     f.invite_dialog.go_btn.clicked();
-    f.expect(f.api.made_password);
-    assert(f.api.last_export_pin == f.api.made_password);
+    f.expect(used);
+    assert(f.api.last_export_pin == used);
     f.done();
 }
 
