@@ -103,17 +103,18 @@ def sync_detailed(
 ) -> Response[ErrorResponse | RecoveryTokenGlobalImportResultResponse]:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
+    If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -141,17 +142,18 @@ def sync(
 ) -> ErrorResponse | RecoveryTokenGlobalImportResultResponse | None:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
+    If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -174,17 +176,18 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | RecoveryTokenGlobalImportResultResponse]:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
+    If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -210,17 +213,18 @@ async def asyncio(
 ) -> ErrorResponse | RecoveryTokenGlobalImportResultResponse | None:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
+    If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

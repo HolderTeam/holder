@@ -10,6 +10,7 @@
 #include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "message/HolderMessage.h"
 #include "project/ProjectRegistry.h"
 
 #include <git2.h>
@@ -261,8 +262,11 @@ TEST_CASE("An encrypted project's file still needs a PIN", "[contract][recovery]
       contract::export_project_recovery_token(owner.context, project.project_id, {""}),
       contract::InvalidArgument
   );
-  const auto exported =
-      contract::export_project_recovery_token(owner.context, project.project_id, {"1234"});
+  const auto exported = contract::export_project_recovery_token(
+      owner.context,
+      project.project_id,
+      {"velvet badger lantern"}
+  );
   CHECK_FALSE(exported.key_id.empty());
 
   Host other;
@@ -273,6 +277,44 @@ TEST_CASE("An encrypted project's file still needs a PIN", "[contract][recovery]
       ),
       contract::RecoveryTokenInvalid
   );
+}
+
+TEST_CASE("A new file needs a password of 12 characters", "[contract][recovery]") {
+  Host owner;
+  const auto project = make(owner, contract::NewProjectPrivacyMode::EncryptedGit, std::nullopt);
+  const auto save = [&](std::string typed) {
+    return contract::export_project_recovery_token(owner.context, project.project_id, {typed});
+  };
+  // Spaces and invisible characters don't make it longer, and an accent isn't two characters.
+  for (const std::string typed :
+       {"elevenchars", "a b c d e f g h i j k", "elevenchars\u200b", "\u00e9levenchars", "\xff"})
+    CHECK_THROWS_AS(save(typed), contract::InvalidArgument);
+  CHECK_NOTHROW(save("twelve chars!"));
+}
+
+TEST_CASE("A file from another version of Holder says so", "[contract][recovery]") {
+  Host owner;
+  const auto project = make(owner, contract::NewProjectPrivacyMode::EncryptedGit, std::nullopt);
+  const auto exported = contract::export_project_recovery_token(
+      owner.context,
+      project.project_id,
+      {"velvet badger lantern"}
+  );
+  const auto said = [&](int version) {
+    auto message = holder::message::read(exported.recovery_token);
+    message.payload["version"] = version;
+    const auto request =
+        import_request(holder::message::write(std::move(message)), "velvet badger lantern");
+    try {
+      contract::import_recovery_token_global(owner.context, request);
+    } catch (const contract::RecoveryTokenInvalid& error) {
+      return std::string(error.what());
+    }
+    return std::string("opened");
+  };
+  CHECK(said(1).find("older Holder") != std::string::npos);
+  CHECK(said(2) == "opened");
+  CHECK(said(3).find("newer Holder") != std::string::npos);
 }
 
 TEST_CASE("A plain project's file is refused where it can't apply", "[contract][recovery]") {
@@ -287,7 +329,7 @@ TEST_CASE("A plain project's file is refused where it can't apply", "[contract][
       contract::import_project_recovery_token(
           owner.context,
           plain.project_id,
-          import_request(token, "1234")
+          import_request(token, "velvet badger lantern")
       ),
       contract::RecoveryTokenInvalid
   );

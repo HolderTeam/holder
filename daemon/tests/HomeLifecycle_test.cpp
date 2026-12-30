@@ -360,7 +360,8 @@ TEST_CASE("Explicit recovery re-registers a removed encrypted Home", "[home-life
   namespace http = boost::beast::http;
   const std::string target = "/recovery-token/import";
   http::request<http::string_body> request{http::verb::post, target, 11};
-  request.body() = nlohmann::json{{"pin", "1234"}, {"recovery_token", token}}.dump();
+  request.body() = nlohmann::json{{"pin", "velvet badger lantern"}, {"recovery_token", token}}.dump(
+  );
   request.prepare_payload();
   http::response<http::string_body> response;
   REQUIRE(route_project(request, response, fixture.db, nullptr));

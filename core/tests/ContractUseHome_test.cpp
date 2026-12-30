@@ -112,7 +112,7 @@ struct Device {
   std::string file_of(const std::string& project_id) {
     return use([&] {
       contract::RecoveryTokenExportRequest request;
-      request.pin = "123456";
+      request.pin = "velvet badger lantern";
       request.purpose = contract::RecoveryTokenExportRequestPurpose::Recover;
       return contract::export_project_recovery_token(context, project_id, request).recovery_token;
     });
@@ -122,7 +122,7 @@ struct Device {
     return use([&] {
       return contract::import_recovery_token_global(
           context,
-          {.pin = "123456", .recovery_token = file}
+          {.pin = "velvet badger lantern", .recovery_token = file}
       );
     });
   }

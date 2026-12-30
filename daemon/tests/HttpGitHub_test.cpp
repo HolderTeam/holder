@@ -462,7 +462,10 @@ TEST_CASE("Home isn't shared over GitHub", "[github][http][home]") {
   const std::string github = "/projects/shared/github";
   for (const auto& [path, body] :
        {std::pair{github + "/invitations", json{{"login", "carol"}}},
-        std::pair{github + "/share-file", json{{"pin", "1234"}, {"invitation_id", nullptr}}}}) {
+        std::pair{
+            github + "/share-file",
+            json{{"pin", "velvet badger lantern"}, {"invitation_id", nullptr}}
+        }}) {
     const auto refused = f.call(http::verb::post, path, body, http::status::conflict);
     CHECK(refused["code"] == "home_is_private");
     CHECK(refused["message"] == std::string(contract::HOME_IS_PRIVATE));

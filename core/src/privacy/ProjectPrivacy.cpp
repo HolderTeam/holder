@@ -2,12 +2,14 @@
 #include "platform/Fs.h"
 
 #include "privacy/CryptoService.h"
+#include "privacy/Password.h"
 #include "privacy/PlatformKeyring.h"
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
+#include <sodium.h>
 
 #if CARD_SERVER_HAVE_LIBGIT2
 #include <git2.h>
@@ -16,6 +18,7 @@
 #include <nlohmann/json.hpp>
 
 #include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -32,12 +35,16 @@
 
 namespace holder::privacy {
 namespace {
-constexpr const char* kRecoveryTokenWrapKeyIdV1 = "holder-recovery-token-v1";
+constexpr const char* kRecoveryTokenWrapKeyId = "holder-recovery-token-v2";
+constexpr const char* kKdfName = "Argon2id";
+constexpr const char* kCipherName = "holder-privacy-envelope-v1";
 
-struct DecryptedRecoveryTokenPayload {
-  RecoveryTokenMetadata metadata;
-  std::string project_key_material_b64;
-};
+// What a new file asks for, and the most that opening one will do: a file comes from somebody
+// else, and mustn't be able to take all the memory or never finish.
+constexpr std::int64_t kKdfMemoryKiB = 64 * 1024;
+constexpr std::int64_t kKdfMaxMemoryKiB = 256 * 1024;
+constexpr std::int64_t kKdfPasses = 3;
+constexpr std::int64_t kKdfMaxPasses = 10;
 
 std::vector<unsigned char> random_bytes(std::size_t n) {
   std::vector<unsigned char> out(n);
@@ -78,26 +85,58 @@ std::vector<unsigned char> b64_decode(const std::string& text) {
   return out;
 }
 
-std::array<unsigned char, holder::privacy::kPrivacyKeyBytes> derive_wrap_key(
-    const std::string& pin,
+using WrapKey = std::array<unsigned char, holder::privacy::kPrivacyKeyBytes>;
+
+WrapKey derive_wrap_key(
+    const std::string& typed,
     const std::vector<unsigned char>& salt,
-    int iterations
+    std::int64_t memory_kib,
+    std::int64_t passes
 ) {
-  std::array<unsigned char, holder::privacy::kPrivacyKeyBytes> key{};
-  const int rc = PKCS5_PBKDF2_HMAC(
-      pin.c_str(),
-      static_cast<int>(pin.size()),
+  static_assert(crypto_pwhash_argon2id_SALTBYTES == 16);
+  if (sodium_init() < 0)
+    throw PrivacyError(PrivacyErrorCode::PrivacyCryptoFailed, "failed to initialize libsodium");
+  if (salt.size() != crypto_pwhash_argon2id_SALTBYTES) throw std::runtime_error("bad salt");
+  auto password = normalize_password(typed);
+  WrapKey key{};
+  // libsodium always uses one lane.
+  const int rc = crypto_pwhash_argon2id(
+      key.data(),
+      key.size(),
+      password.data(),
+      password.size(),
       salt.data(),
-      static_cast<int>(salt.size()),
-      iterations,
-      EVP_sha256(),
-      static_cast<int>(key.size()),
-      key.data()
+      static_cast<unsigned long long>(passes),
+      static_cast<std::size_t>(memory_kib) * 1024,
+      crypto_pwhash_argon2id_ALG_ARGON2ID13
   );
-  if (rc != 1) {
-    throw std::runtime_error("PKCS5_PBKDF2_HMAC failed"); // LCOV_EXCL_LINE
-  }
+  sodium_memzero(password.data(), password.size());
+  if (rc != 0) // Too little memory. LCOV_EXCL_START
+    throw PrivacyError(
+        PrivacyErrorCode::PrivacyCryptoFailed,
+        "couldn't make a key from the password"
+    );
+  // LCOV_EXCL_STOP
   return key;
+}
+
+std::int64_t number_between(
+    const nlohmann::json& object,
+    const char* name,
+    std::int64_t least,
+    std::int64_t most
+) {
+  const auto& value = object.at(name);
+  const auto number = value.is_number_integer() ? value.get<std::int64_t>() : least - 1;
+  if (number < least || number > most) throw std::runtime_error(std::string("unsupported ") + name);
+  return number;
+}
+
+// Everything in a token but the encrypted text itself. It is authenticated with that text, so no
+// part of it can be changed.
+std::string token_header(nlohmann::json token) {
+  token.at("cipher").erase("wrapped");
+  return token.dump();
 }
 
 void store_key_test_override(
@@ -246,31 +285,34 @@ void write_privacy_meta(
   out << body.dump(2) << '\n';
 }
 
-DecryptedRecoveryTokenPayload decrypt_recovery_payload(
+OpenedRecoveryToken decrypt_recovery_payload(
     const std::string& pin,
     const std::string& token_json
 ) {
-  if (pin.empty()) {
-    throw std::runtime_error("pin must not be empty");
-  }
-
   const auto token = nlohmann::json::parse(token_json);
-  if (!token.contains("version") || token.at("version").get<int>() != 1) {
-    throw std::runtime_error("unsupported recovery token version");
-  }
+  number_between(token, "version", kRecoveryTokenVersion, kRecoveryTokenVersion);
 
   const auto& kdf = token.at("kdf");
-  const int iterations = kdf.at("iterations").get<int>();
-  const auto salt = b64_decode(kdf.at("salt_b64").get<std::string>());
-  const auto wrap_key = derive_wrap_key(pin, salt, iterations);
-
   const auto& cipher = token.at("cipher");
-  const auto wrapped = cipher.at("wrapped").get<std::string>();
-  const auto decrypted_payload =
-      holder::privacy::decrypt_envelope_v1(wrapped, wrap_key, kRecoveryTokenWrapKeyIdV1);
+  if (kdf.at("name") != kKdfName || cipher.at("name") != kCipherName)
+    throw std::runtime_error("unsupported encryption");
+  number_between(kdf, "lanes", 1, 1);
+  auto wrap_key = derive_wrap_key(
+      pin,
+      b64_decode(kdf.at("salt_b64").get<std::string>()),
+      number_between(kdf, "memory_kib", kKdfMemoryKiB, kKdfMaxMemoryKiB),
+      number_between(kdf, "passes", kKdfPasses, kKdfMaxPasses)
+  );
+  const auto decrypted_payload = holder::privacy::decrypt_envelope_v1(
+      cipher.at("wrapped").get<std::string>(),
+      wrap_key,
+      kRecoveryTokenWrapKeyId,
+      token_header(token)
+  );
+  sodium_memzero(wrap_key.data(), wrap_key.size());
   const auto payload = nlohmann::json::parse(decrypted_payload);
 
-  DecryptedRecoveryTokenPayload out;
+  OpenedRecoveryToken out;
   out.metadata.project_id = payload.at("project_id").get<std::string>();
   out.metadata.project_key_id = payload.at("project_key_id").get<std::string>();
   if (payload.contains("project_name") && !payload.at("project_name").is_null()) {
@@ -377,17 +419,12 @@ std::string export_recovery_token(
     const std::optional<std::string>& git_remote_url,
     std::optional<holder::model::IdScheme> id_scheme
 ) {
-  if (pin.empty()) {
-    throw std::runtime_error("pin must not be empty");
-  }
-
   const std::string key_material_b64 = load_key_material(project_id, project_key_id);
   // Validate key shape early.
   (void)holder::privacy::key_from_base64(key_material_b64);
 
-  constexpr int kdf_iterations = 210000;
-  const auto salt = random_bytes(16);
-  const auto wrap_key = derive_wrap_key(pin, salt, kdf_iterations);
+  const auto salt = random_bytes(crypto_pwhash_argon2id_SALTBYTES);
+  auto wrap_key = derive_wrap_key(pin, salt, kKdfMemoryKiB, kKdfPasses);
 
   nlohmann::json wrapped_payload;
   wrapped_payload["project_id"] = project_id;
@@ -406,23 +443,23 @@ std::string export_recovery_token(
   }
   wrapped_payload["exported_at"] = static_cast<long long>(std::time(nullptr));
 
-  const std::string wrapped = holder::privacy::encrypt_envelope_v1(
-      wrapped_payload.dump(),
-      wrap_key,
-      kRecoveryTokenWrapKeyIdV1
-  );
-
   nlohmann::json token;
-  token["version"] = 1;
+  token["version"] = kRecoveryTokenVersion;
   token["kdf"] = {
-      {"name", "PBKDF2-HMAC-SHA256"},
-      {"iterations", kdf_iterations},
+      {"name", kKdfName},
+      {"memory_kib", kKdfMemoryKiB},
+      {"passes", kKdfPasses},
+      {"lanes", 1},
       {"salt_b64", b64_encode(salt.data(), salt.size())},
   };
-  token["cipher"] = {
-      {"name", "holder-privacy-envelope-v1"},
-      {"wrapped", wrapped},
-  };
+  token["cipher"] = {{"name", kCipherName}};
+  token["cipher"]["wrapped"] = holder::privacy::encrypt_envelope_v1(
+      wrapped_payload.dump(),
+      wrap_key,
+      kRecoveryTokenWrapKeyId,
+      token_header(token)
+  );
+  sodium_memzero(wrap_key.data(), wrap_key.size());
   return token.dump();
 }
 
@@ -470,6 +507,28 @@ std::string decrypt_project_blob(
   // LCOV_EXCL_STOP
 }
 
+void store_recovery_token(
+    holder::project::ProjectRepo& repo,
+    const std::string& project_id,
+    const OpenedRecoveryToken& opened,
+    long long updated_at
+) {
+  if (opened.metadata.project_id != project_id)
+    throw PrivacyError(
+        PrivacyErrorCode::RecoveryTokenInvalid,
+        "invalid recovery token: recovery token project_id mismatch"
+    );
+  store_key_material(project_id, opened.metadata.project_key_id, opened.project_key_material_b64);
+  repo.update_project_key_id(project_id, opened.metadata.project_key_id, updated_at);
+  // A token's remote only fills in a missing one: an old token mustn't send syncing back to
+  // a repository the project has moved from.
+  const auto current = repo.get(project_id);
+  const bool has_remote = current && current->git_remote_url && !current->git_remote_url->empty();
+  const auto& remote = opened.metadata.git_remote_url;
+  if (remote && !remote->empty() && !has_remote)
+    repo.update_git_remote(project_id, *remote, updated_at);
+}
+
 void import_recovery_token(
     holder::project::ProjectRepo& repo,
     const std::string& project_id,
@@ -477,47 +536,7 @@ void import_recovery_token(
     const std::string& token_json,
     long long updated_at
 ) {
-  try {
-    const auto payload = decrypt_recovery_payload(pin, token_json);
-
-    if (payload.metadata.project_id != project_id) {
-      throw std::runtime_error("recovery token project_id mismatch");
-    }
-
-    // Validate key shape before storing.
-    (void)holder::privacy::key_from_base64(payload.project_key_material_b64);
-    store_key_material(
-        project_id,
-        payload.metadata.project_key_id,
-        payload.project_key_material_b64
-    );
-    repo.update_project_key_id(project_id, payload.metadata.project_key_id, updated_at);
-    // A token's remote only fills in a missing one: an old token mustn't send syncing back to
-    // a repository the project has moved from.
-    const auto current = repo.get(project_id);
-    const bool has_remote = current && current->git_remote_url && !current->git_remote_url->empty();
-    if (payload.metadata.git_remote_url.has_value() && !has_remote) {
-      const auto& remote = payload.metadata.git_remote_url.value();
-      if (!remote.empty()) {
-        repo.update_git_remote(project_id, remote, updated_at);
-      }
-    }
-  } catch (const PrivacyError& ex) {
-    if (ex.code() == PrivacyErrorCode::EnvelopeInvalid ||
-        ex.code() == PrivacyErrorCode::EnvelopeMetadataMismatch ||
-        ex.code() == PrivacyErrorCode::PrivacyCryptoFailed) {
-      throw PrivacyError(
-          PrivacyErrorCode::RecoveryTokenInvalid,
-          std::string("invalid recovery token: ") + ex.what()
-      );
-    }
-    throw;
-  } catch (const std::exception& ex) {
-    throw PrivacyError(
-        PrivacyErrorCode::RecoveryTokenInvalid,
-        std::string("invalid recovery token: ") + ex.what()
-    );
-  }
+  store_recovery_token(repo, project_id, open_recovery_token(pin, token_json), updated_at);
 }
 
 std::string export_plain_project_token(
@@ -566,31 +585,25 @@ std::optional<RecoveryTokenMetadata> inspect_plain_project_token(const std::stri
   }
 }
 
-RecoveryTokenMetadata inspect_recovery_token(
-    const std::string& pin,
-    const std::string& token_json
-) {
+OpenedRecoveryToken open_recovery_token(const std::string& pin, const std::string& token_json) {
   try {
-    return decrypt_recovery_payload(pin, token_json).metadata;
-  } catch (const PrivacyError& ex) {
-    // decrypt_recovery_payload only emits EnvelopeInvalid/EnvelopeMetadataMismatch for token crypto
-    // faults. LCOV_EXCL_START
-    if (ex.code() == PrivacyErrorCode::EnvelopeInvalid ||
-        ex.code() == PrivacyErrorCode::EnvelopeMetadataMismatch ||
-        ex.code() == PrivacyErrorCode::PrivacyCryptoFailed) {
-      throw PrivacyError(
-          PrivacyErrorCode::RecoveryTokenInvalid,
-          std::string("invalid recovery token: ") + ex.what()
-      );
-    }
-    throw;
-    // LCOV_EXCL_STOP
+    auto opened = decrypt_recovery_payload(pin, token_json);
+    // Validate key shape before anything is stored.
+    (void)holder::privacy::key_from_base64(opened.project_key_material_b64);
+    return opened;
   } catch (const std::exception& ex) {
     throw PrivacyError(
         PrivacyErrorCode::RecoveryTokenInvalid,
         std::string("invalid recovery token: ") + ex.what()
     );
   }
+}
+
+RecoveryTokenMetadata inspect_recovery_token(
+    const std::string& pin,
+    const std::string& token_json
+) {
+  return open_recovery_token(pin, token_json).metadata;
 }
 
 bool left_by_the_system(const std::string& name) {

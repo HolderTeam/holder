@@ -4,4 +4,4 @@ from authoring import HolderError
 
 
 class RecoveryTokenInvalid(HolderError):
-    """The recovery token or its PIN is invalid, or the token belongs to another project."""
+    """The recovery token or its password is invalid, or the token belongs to another project."""
