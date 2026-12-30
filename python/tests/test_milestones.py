@@ -22,6 +22,7 @@ def row(
         "card_id": "c-0000",
         "dates": list(dates),
         "people": [],
+        "resolution": {"outcome": "outstanding"},
         "kind": kind,
         "description": description,
         "created_at": created_at,
@@ -100,6 +101,7 @@ def test_create_partial_update_remove_and_refresh_cache():
                 description=body.get("description"),
             )
             saved["people"] = body.get("people", [])
+            saved["resolution"] = body.get("resolution", {"outcome": "outstanding"})
             records.append(saved)
             return created(saved)
         if request.url.path.startswith("/projects/p-0/cards/c-0000/milestones/"):
@@ -125,6 +127,7 @@ def test_create_partial_update_remove_and_refresh_cache():
         assert list(milestones) == []
         undated = milestones.create(kind="task")
         assert undated.dates == ()
+        assert undated.outcome == "outstanding"
         assert writes[0] == ("POST", {"dates": [], "kind": "task", "description": None})
         assert [item.id for item in milestones] == [undated.id]
         alice = MilestonePerson(FIRST_ID, "promised_to")
@@ -166,7 +169,10 @@ def test_create_partial_update_remove_and_refresh_cache():
                 ]
             },
         )
+        assert dated.update(outcome="skipped").outcome == "skipped"
+        assert writes[-1] == ("PATCH", {"resolution": {"outcome": "skipped"}})
         assert dated.update(people=[]).people == ()
+        assert dated.outcome == "skipped"
         assert writes[-1] == ("PATCH", {"people": []})
         assert undated.remove() is None
         assert [item.id for item in milestones] == [dated.id]
@@ -212,4 +218,6 @@ def test_invalid_dates_and_empty_updates_do_not_write():
             MilestonePerson(FIRST_ID, "due")
         with pytest.raises(TypeError):
             milestone.update(people=[FIRST_ID])
+        with pytest.raises(ValueError):
+            milestone.update(outcome="done")
         assert writes == []

@@ -175,7 +175,8 @@ std::optional<CardText> read_card_text_under(
       parsed.has_front_matter ? std::move(parsed.card.title) : std::string(),
       holder::git::GitRepo::blob_id(raw),
       std::move(parsed.card.card_type),
-      std::move(parsed.prompted)
+      std::move(parsed.prompted),
+      std::move(parsed.milestones)
   };
 }
 
@@ -1187,11 +1188,13 @@ std::optional<holder::model::Milestone> CardStore::update_milestone(
         if (update.has_kind) updated.kind = update.kind;
         if (update.has_description) updated.description = update.description;
         if (update.people) updated.people = *update.people;
+        if (update.outcome) updated.outcome = *update.outcome;
         for (const auto& value : updated.dates)
           holder::model::validate_milestone_date(value);
         const bool changed = updated.dates != position->dates || updated.kind != position->kind ||
                              updated.description != position->description ||
-                             updated.people != position->people;
+                             updated.people != position->people ||
+                             updated.outcome != position->outcome;
         if (changed) {
           updated.updated_at = updated_at;
           *position = updated;

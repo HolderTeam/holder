@@ -34,6 +34,7 @@ struct CardText {
   std::string revision; // The Git blob ID of the file's exact bytes.
   std::optional<std::string> card_type;
   std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
+  std::vector<holder::model::Milestone> milestones{};
 };
 
 // New text for a card, saved by CardStore::save_text.
@@ -80,6 +81,7 @@ struct MilestoneUpdate {
   bool has_description = false;
   std::optional<std::string> description;
   std::optional<std::vector<holder::model::MilestonePerson>> people;
+  std::optional<std::string> outcome;
 };
 
 // One card's worth of input to CardStore::create_batch: the card, its place in the card tree,
