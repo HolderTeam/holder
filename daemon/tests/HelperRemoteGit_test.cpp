@@ -1,5 +1,6 @@
 #include "git/GitRepo.h"
 #include "git/HelperRemoteGit.h"
+#include "git/RefMessages.h"
 #include "http_test_helpers.h"
 #include "storage_http_test_server.h"
 
@@ -86,6 +87,14 @@ TEST_CASE("A helper fetches, pushes and tests remotes as Holder does itself", "[
   const auto probed = project.repo.probe_remote_url(project.server);
   CHECK(probed.status == git::RemoteProbeStatus::Reachable);
   CHECK(probed.remote_has_head);
+
+  // Messages between devices go through it too.
+  {
+    const git::RemoteGitScope helper(git::helper_remote_git({.program = HOLDER_BIN_PATH}));
+    git::RefMessages messages(project.dir / "messages", project.server, "refs/holder/x", {});
+    messages.send("one", "hello", 5);
+    CHECK(messages.read().at("one").text == "hello");
+  }
 
   // Errors arrive as the ones Holder knows.
   CHECK_THROWS_AS(

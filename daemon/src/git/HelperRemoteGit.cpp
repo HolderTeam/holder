@@ -301,6 +301,7 @@ class HelperRemoteGit final : public RemoteGit {
         {"remote", transfer.remote}
     };
     if (transfer.expected_url) asked["expected_url"] = *transfer.expected_url;
+    if (!transfer.refspecs.empty()) asked["refspecs"] = transfer.refspecs;
     return asked;
   }
 

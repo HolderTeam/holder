@@ -173,6 +173,7 @@ add_executable(holder_core_tests
   Home_test.cpp
   ProjectList_test.cpp
   AddDevice_test.cpp
+  DeviceMessages_test.cpp
   Db_test.cpp
   FsAdapterFailure_test.cpp
   FtsIndexer_test.cpp

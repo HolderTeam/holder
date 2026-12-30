@@ -1,0 +1,97 @@
+#include "home/DeviceMessages.h"
+
+#include <sodium.h>
+
+#include <array>
+#include <stdexcept>
+#include <utility>
+
+namespace holder::home {
+namespace {
+
+constexpr const char* kExchanges = "refs/holder/join";
+constexpr const char* kRequest = "/request";
+constexpr long long kOldAfterSeconds = 60 * 60;
+
+// Where one device's messages are. Named after its request, so no two devices share one.
+std::string place_of(const std::string& request) {
+  if (sodium_init() < 0) throw std::runtime_error("libsodium couldn't start");
+  std::array<unsigned char, 16> hash{};
+  crypto_generichash(
+      hash.data(),
+      hash.size(),
+      reinterpret_cast<const unsigned char*>(request.data()),
+      request.size(),
+      nullptr,
+      0
+  );
+  std::string out(hash.size() * 2 + 1, '\0');
+  sodium_bin2hex(out.data(), out.size(), hash.data(), hash.size());
+  out.pop_back(); // Its terminator.
+  return out;
+}
+
+std::string answer_name(const std::string& request, DeviceMessages::Answer kind) {
+  return place_of(request) + (kind == DeviceMessages::Answer::Number ? "/number" : "/home");
+}
+
+} // namespace
+
+DeviceMessages::DeviceMessages(
+    std::filesystem::path folder,
+    const std::string& home_address,
+    const std::string& id,
+    holder::git::RemoteAccess access
+)
+    : messages_(
+          std::move(folder),
+          home_address,
+          std::string(kExchanges) + "/" + id,
+          std::move(access)
+      ) {}
+
+void DeviceMessages::ask(const std::string& request, long long now) {
+  messages_.send(place_of(request) + kRequest, request, now);
+}
+
+std::optional<std::string> DeviceMessages::answer_to(const std::string& request, Answer kind) {
+  auto found = messages_.read(place_of(request));
+  const auto message = found.find(answer_name(request, kind));
+  if (message == found.end()) return std::nullopt;
+  return std::move(message->second.text);
+}
+
+std::vector<std::string> DeviceMessages::requests() {
+  std::vector<std::string> out;
+  for (auto& [name, message] : messages_.read())
+    if (name == place_of(message.text) + kRequest) out.push_back(std::move(message.text));
+  return out;
+}
+
+void DeviceMessages::answer(
+    const std::string& request,
+    Answer kind,
+    const std::string& message,
+    long long now
+) {
+  messages_.send(answer_name(request, kind), message, now);
+}
+
+void DeviceMessages::remove() { messages_.remove_all(); }
+
+void DeviceMessages::remove_old(
+    std::filesystem::path folder,
+    const std::string& home_address,
+    holder::git::RemoteAccess access,
+    long long now
+) {
+  holder::git::RefMessages all(std::move(folder), home_address, kExchanges, std::move(access));
+  std::vector<std::string> old;
+  for (const auto& [name, message] : all.read())
+    // One from the future was sent by a device whose clock is wrong.
+    if (message.sent_at < now - kOldAfterSeconds || message.sent_at > now + kOldAfterSeconds)
+      old.push_back(name);
+  all.remove(old);
+}
+
+} // namespace holder::home

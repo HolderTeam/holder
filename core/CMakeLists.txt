@@ -231,6 +231,7 @@ set(HOLDER_CORE_SOURCES
   src/git/GitErrors.cpp
   src/git/GitRepo.cpp
   src/git/GitSocketStream.cpp
+  src/git/RefMessages.cpp
   src/git/RemoteGit.cpp
   src/git/GitHubHostTrust.cpp
   src/git/RepoLocks.cpp
@@ -275,6 +276,7 @@ set(HOLDER_CORE_SOURCES
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
   src/home/AddDevice.cpp
+  src/home/DeviceMessages.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
   src/home/MergeHome.cpp

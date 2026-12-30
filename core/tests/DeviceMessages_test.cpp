@@ -1,0 +1,191 @@
+#include "home/DeviceMessages.h"
+
+#include "core_test_helpers.h"
+#include "git/GitRepo.h"
+#include "home/AddDevice.h"
+
+#include <git2.h>
+
+#include <algorithm>
+
+namespace fs = std::filesystem;
+using holder::git::GitRepo;
+using holder::git::RefMessages;
+using holder::home::DeviceInvitation;
+using holder::home::DeviceJoining;
+using holder::home::DeviceMessages;
+using Answer = DeviceMessages::Answer;
+
+namespace {
+
+constexpr long long kNow = 1'000'000;
+
+// Home's repository on a server, which already has a card.
+struct Server {
+  fs::path root = holder::test::make_temp_dir();
+  std::string address = (root / "server").string();
+  GitRepo repo;
+  int folders = 0;
+
+  Server() {
+    git_repository* made = nullptr;
+    REQUIRE(git_repository_init(&made, (root / "server").generic_string().c_str(), 1) == 0);
+    git_repository_free(made);
+    repo.open_or_init(root / "home");
+    repo.write_file("card.md", "one");
+    repo.stage_path("card.md");
+    repo.commit("Add card");
+    repo.set_remote("origin", address);
+    REQUIRE(repo.push_branch("origin", "main", false).status == holder::git::PushStatus::Pushed);
+  }
+
+  fs::path folder() { return root / ("messages" + std::to_string(++folders)); }
+  DeviceMessages messages(const std::string& id) { return {folder(), address, id, {}}; }
+
+  std::vector<std::string> refs(const fs::path& where) const {
+    git_repository* opened = nullptr;
+    REQUIRE(git_repository_open(&opened, where.generic_string().c_str()) == 0);
+    git_strarray names{};
+    REQUIRE(git_reference_list(&names, opened) == 0);
+    std::vector<std::string> out(names.strings, names.strings + names.count);
+    git_strarray_dispose(&names);
+    git_repository_free(opened);
+    return out;
+  }
+  bool has_messages() const {
+    return std::ranges::any_of(refs(root / "server"), [](const std::string& ref) {
+      return ref.starts_with("refs/holder/");
+    });
+  }
+};
+
+} // namespace
+
+TEST_CASE("Two devices exchange Home's key through its repository", "[home][add-device]") {
+  Server server;
+  DeviceInvitation laptop({"https://git.example.com/alice/home.git", {}}, kNow);
+  DeviceJoining phone(laptop.code());
+  auto from_laptop = server.messages(laptop.id());
+  auto from_phone = server.messages(phone.id());
+  CHECK(from_laptop.requests().empty());
+
+  const auto request = phone.request("Alice's Pixel");
+  from_phone.ask(request, kNow);
+  from_phone.ask(request, kNow + 1); // As when the first try seemed to fail.
+  CHECK_FALSE(from_phone.answer_to(request, Answer::Number));
+
+  const auto requests = from_laptop.requests();
+  REQUIRE(requests == std::vector{request});
+  std::string answer;
+  REQUIRE(laptop.receive_request(requests[0], answer, kNow) == DeviceInvitation::Request::Answered);
+  from_laptop.answer(request, Answer::Number, answer, kNow);
+  const auto number = phone.receive_number(from_phone.answer_to(request, Answer::Number).value());
+  REQUIRE(number);
+  CHECK_FALSE(from_phone.answer_to(request, Answer::Home));
+
+  std::string opens_home;
+  REQUIRE(
+      laptop.confirm(*number, "what opens Home", opens_home, kNow) == DeviceInvitation::Typed::Right
+  );
+  from_laptop.answer(request, Answer::Home, opens_home, kNow);
+  CHECK(
+      phone.receive_home(from_phone.answer_to(request, Answer::Home).value()) == "what opens Home"
+  );
+
+  // Another device that syncs Home meanwhile gets none of it.
+  server.repo.fetch_remote("origin", server.address);
+  CHECK(std::ranges::none_of(server.refs(server.root / "home"), [](const std::string& ref) {
+    return ref.starts_with("refs/holder/");
+  }));
+  CHECK(server.has_messages());
+  from_phone.remove();
+  CHECK_FALSE(server.has_messages());
+  from_laptop.remove(); // The other side may do it as well.
+  CHECK(from_laptop.requests().empty());
+  CHECK(server.refs(server.root / "server") == std::vector<std::string>{"refs/heads/main"});
+}
+
+TEST_CASE("Every device that asks is seen", "[home][add-device]") {
+  Server server;
+  auto laptop = server.messages("x");
+  auto one = server.messages("x");
+  auto two = server.messages("x");
+  one.ask("first", kNow);
+  two.ask("second", kNow);
+  server.messages("y").ask("for another code", kNow);
+  auto requests = laptop.requests();
+  std::ranges::sort(requests);
+  CHECK(requests == std::vector<std::string>{"first", "second"});
+
+  // Each gets its own answer.
+  laptop.answer("first", Answer::Number, "for the first", kNow);
+  CHECK(one.answer_to("first", Answer::Number) == "for the first");
+  CHECK_FALSE(two.answer_to("second", Answer::Number));
+  laptop.remove();
+  CHECK(server.messages("y").requests().size() == 1);
+}
+
+TEST_CASE("What somebody else leaves there is passed over, and removed", "[home][add-device]") {
+  Server server;
+  auto laptop = server.messages("x");
+  server.messages("x").ask("a request", kNow);
+  RefMessages other(server.folder(), server.address, "refs/holder/join/x", {});
+  other.send("junk", "not a request", kNow);
+  other.send("0123/request", "in the wrong place", kNow);
+  // A project's own commit, and one with too much in it.
+  server.repo.write_file("message", std::string(RefMessages::kLongest + 1, 'x'));
+  server.repo.stage_path("message");
+  server.repo.commit("Too long");
+  const auto push = [&](const std::string& refspec) {
+    const auto pushed = holder::git::in_process_remote_git()->push(
+        {.git_directory = (server.root / "home" / ".git").generic_string(),
+         .remote = "origin",
+         .access = {},
+         .refspecs = {refspec}},
+        ""
+    );
+    REQUIRE(pushed.status == holder::git::PushStatus::Pushed);
+  };
+  push("refs/remotes/origin/main:refs/holder/join/x/card");
+  push("HEAD:refs/holder/join/x/long");
+  CHECK_THROWS_AS(
+      other.send("long", std::string(RefMessages::kLongest + 1, 'x'), kNow),
+      std::invalid_argument
+  );
+
+  CHECK(laptop.requests() == std::vector<std::string>{"a request"});
+  laptop.remove();
+  CHECK_FALSE(server.has_messages());
+}
+
+TEST_CASE("Old exchanges are cleared, and none in use", "[home][add-device]") {
+  Server server;
+  server.messages("old").ask("from yesterday", kNow - 86'400);
+  server.messages("wrong").ask("from a wrong clock", kNow + 86'400);
+  server.messages("new").ask("from now", kNow - 60);
+  DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+  CHECK(server.messages("old").requests().empty());
+  CHECK(server.messages("wrong").requests().empty());
+  CHECK(server.messages("new").requests().size() == 1);
+}
+
+TEST_CASE("Messages say when they couldn't be sent, and leave no folder", "[home][add-device]") {
+  Server server;
+  const auto folder = server.folder();
+  {
+    DeviceMessages messages(folder, server.address, "x", {});
+    CHECK(fs::exists(folder));
+    CHECK_THROWS_AS(DeviceMessages(folder, server.address, "x", {}), std::invalid_argument);
+    messages.ask("a request", kNow);
+  }
+  CHECK_FALSE(fs::exists(folder));
+  {
+    // The server can't have a message where it has a folder of them.
+    RefMessages messages(folder, server.address, "refs/holder/join", {});
+    CHECK_THROWS_AS(messages.send("x", "in the way", kNow), std::runtime_error);
+    messages.remove({"never/there"});
+  }
+  DeviceMessages nowhere(folder, (server.root / "nowhere").string(), "x", {});
+  CHECK_THROWS_AS(nowhere.ask("a request", kNow), std::runtime_error);
+  CHECK_THROWS_AS(nowhere.requests(), std::runtime_error);
+}

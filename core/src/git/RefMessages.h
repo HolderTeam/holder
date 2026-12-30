@@ -1,0 +1,60 @@
+#pragma once
+
+#include "git/RemoteGit.h"
+
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace holder::git {
+
+// Short messages left on a Git server for another device, each on a ref of its own. They are
+// outside refs/heads, so nobody gets one by cloning or fetching the repository. The server can
+// keep what it was sent, even after it's removed.
+//
+// Everything here waits for the network, and throws std::runtime_error with the server's or
+// libgit2's reason (classify_remote_probe_error).
+class RefMessages {
+ public:
+  struct Message {
+    std::string text;
+    long long sent_at = 0; // By the sender's clock.
+  };
+  static constexpr std::size_t kLongest = 64 * 1024;
+
+  // For the messages under [prefix], such as "refs/holder/join/x". It works in [folder], which it
+  // makes and removes.
+  RefMessages(
+      std::filesystem::path folder,
+      const std::string& address,
+      std::string prefix,
+      RemoteAccess access
+  );
+  ~RefMessages();
+  RefMessages(const RefMessages&) = delete;
+  RefMessages& operator=(const RefMessages&) = delete;
+
+  // Replaces one with the same name, so it can be sent again after an error.
+  void send(const std::string& name, const std::string& text, long long now);
+  // What is there now under [part], or everything, by name. Others can write there too, so leaves
+  // out what this couldn't have sent.
+  std::map<std::string, Message> read(const std::string& part = {});
+  // One that has already gone is no error.
+  void remove(const std::vector<std::string>& names);
+  // Whatever is there, even what read() leaves out.
+  void remove_all() { remove(fetch({})); }
+
+ private:
+  // Brings what is there now under [part], and names it.
+  std::vector<std::string> fetch(const std::string& part);
+  RemoteTransfer transfer(std::vector<std::string> refspecs) const;
+
+  std::filesystem::path folder_;
+  std::string prefix_;
+  RemoteAccess access_;
+  std::shared_ptr<RemoteGit> remote_git_;
+};
+
+} // namespace holder::git

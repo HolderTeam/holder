@@ -163,6 +163,7 @@ json run(const json& request, Parent& parent) {
       .remote = request.at("remote").get<std::string>(),
       .expected_url = std::nullopt,
       .access = access,
+      .refspecs = request.value("refspecs", std::vector<std::string>{}),
   };
   if (request.contains("expected_url"))
     transfer.expected_url = request["expected_url"].get<std::string>();

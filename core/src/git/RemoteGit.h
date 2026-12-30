@@ -9,6 +9,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace holder::git {
 
@@ -42,6 +43,8 @@ struct RemoteTransfer {
   // Only this address, after Git's insteadOf rewrites. See GitRepo::fetch_remote.
   std::optional<std::string> expected_url = std::nullopt;
   RemoteAccess access;
+  // What to transfer instead of the branches, as Git writes it: "+refs/a/*:refs/a/*".
+  std::vector<std::string> refspecs = {};
 };
 
 // Everything Git does over a network, and nothing it does without one. It takes a repository's
@@ -55,7 +58,7 @@ class RemoteGit {
   // branch, or nothing when it names none.
   virtual std::optional<std::string> fetch(const RemoteTransfer& transfer) = 0;
 
-  // Pushes HEAD to [branch].
+  // Pushes HEAD to [branch], unless the transfer has refspecs of its own.
   virtual PushResult push(const RemoteTransfer& transfer, const std::string& branch) = 0;
 
   // Whether [url] answers, and has any branches.
