@@ -47,6 +47,8 @@ class AiRunCreateRequest:
         connections_revision (str | Unset): Suggest tags and outgoing links for the saved context.card_id at this
             revision. Shares its title, body and tags and a bounded set of relevant tag names and card titles with the
             chosen assistant. Read-only and exclusive of draft_cards and edit_revision.
+        plan_revision (str | Unset): Request a mixed proposal for the saved context.card_id at this revision. Shares the
+            same limited context as connections_revision. Exclusive of other proposal modes. The run never writes cards.
     """
 
     prompt: str
@@ -61,6 +63,7 @@ class AiRunCreateRequest:
     draft_cards: bool | Unset = UNSET
     edit_revision: str | Unset = UNSET
     connections_revision: str | Unset = UNSET
+    plan_revision: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -128,6 +131,8 @@ class AiRunCreateRequest:
 
         connections_revision = self.connections_revision
 
+        plan_revision = self.plan_revision
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -157,6 +162,8 @@ class AiRunCreateRequest:
             field_dict["edit_revision"] = edit_revision
         if connections_revision is not UNSET:
             field_dict["connections_revision"] = connections_revision
+        if plan_revision is not UNSET:
+            field_dict["plan_revision"] = plan_revision
 
         return field_dict
 
@@ -267,6 +274,8 @@ class AiRunCreateRequest:
 
         connections_revision = d.pop("connections_revision", UNSET)
 
+        plan_revision = d.pop("plan_revision", UNSET)
+
         ai_run_create_request = cls(
             prompt=prompt,
             mode=mode,
@@ -280,6 +289,7 @@ class AiRunCreateRequest:
             draft_cards=draft_cards,
             edit_revision=edit_revision,
             connections_revision=connections_revision,
+            plan_revision=plan_revision,
         )
 
         ai_run_create_request.additional_properties = d

@@ -1,4 +1,4 @@
-#include "api/AiRuns.h"
+#include "api/AiCardReview.h"
 
 #include "ai/AiMessageRepo.h"
 #include "ai/AiRunRepo.h"
@@ -23,11 +23,17 @@
 #endif
 
 namespace holder::api {
-namespace {
+using review::change_connection;
+using review::check_addition;
+using review::live_connection_card;
+using review::local_approver;
+using review::reviewed_assistant;
+using review::validate_draft;
 
 using nlohmann::json;
 namespace contract = holder::contract;
 
+namespace review {
 // Holder's local API authenticates the device profile, not a cloud account.
 // Never take the approver or assistant identity from the draft text or POST.
 std::string local_approver() {
@@ -45,21 +51,41 @@ std::string reviewed_assistant(
     const std::string& project,
     const std::string& thread_id,
     const std::string& run_id,
-    const std::string& metadata
+    const std::string& metadata,
+    const char* unavailable
 ) {
   const auto thread = ai::AiThreadRepo(db).get(thread_id);
   const auto run = ai::AiRunRepo(db).get(run_id);
   if (!thread || thread->project_id != project || !run || run->project_id != project ||
       run->thread_id != thread_id || run->status != "completed" || !run->message_id ||
       !run->chosen_model)
-    throw std::invalid_argument("Select the original project and completed draft conversation.");
+    throw std::invalid_argument(
+        unavailable ? unavailable : "Select the original project and completed draft conversation."
+    );
   const auto message = ai::AiMessageRepo(db, fts).get(*run->message_id);
   if (!message || message->thread_id != thread_id || message->role != "assistant" ||
       message->deleted_at || message->meta_json != metadata)
-    throw std::invalid_argument("The completed draft reply is unavailable.");
+    throw std::invalid_argument(
+        unavailable ? unavailable : "The completed draft reply is unavailable."
+    );
   return *run->chosen_model;
 }
 
+void validate_draft(const AiCardDraft& card) {
+  if (card.title.size() > 512 || ai::title_text::trim_copy(card.title).empty() ||
+      std::ranges::any_of(
+          card.title,
+          [](unsigned char c) {
+            return c < 32 || c == 127;
+          }
+      ) ||
+      card.content.size() > 32768 || card.content.find('\0') != std::string::npos)
+    throw std::invalid_argument("Invalid card title or body.");
+}
+
+} // namespace review
+
+namespace {
 json selection(const AiCardDecision& request) {
   if (request.action != "create" && request.action != "undo")
     throw std::invalid_argument("Unknown card decision.");
@@ -67,15 +93,7 @@ json selection(const AiCardDecision& request) {
     throw std::invalid_argument("Choose one to eight cards.");
   auto cards = json::array();
   for (const auto& card : request.cards) {
-    if (card.title.size() > 512 || ai::title_text::trim_copy(card.title).empty() ||
-        std::ranges::any_of(
-            card.title,
-            [](unsigned char c) {
-              return c < 32 || c == 127;
-            }
-        ) ||
-        card.content.size() > 32768 || card.content.find('\0') != std::string::npos)
-      throw std::invalid_argument("Invalid card title or body.");
+    validate_draft(card);
     cards.push_back({{"title", card.title}, {"content", card.content}});
   }
   return {{"thread_id", request.thread_id}, {"cards", std::move(cards)}};
@@ -321,7 +339,7 @@ AiCardDecisionResponse decide_ai_edit(
   return result(receipt.at("status").get<std::string>());
 }
 
-namespace {
+namespace review {
 
 std::optional<contract::Card> live_connection_card(
     holder_context& core,
@@ -390,7 +408,7 @@ void change_connection(
     contract::add_card_link(core, project, id, link);
   }
 }
-} // namespace
+} // namespace review
 
 AiCardDecisionResponse decide_ai_connections(
     holder::platform::Db& db,

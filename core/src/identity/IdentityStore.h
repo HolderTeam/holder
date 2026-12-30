@@ -86,6 +86,8 @@ class IdentityStore {
   );
 
   std::optional<model::Identity> get(const std::string& project_id, const std::string& id);
+  // Check access even for an empty choice. Home can arrive before a project's first pull.
+  bool available(const model::Project& project, const std::optional<std::string>& id);
   std::optional<model::Claim> get_claim(const std::string& project_id, const std::string& id);
   model::Identity create(const std::string& project_id, std::int64_t now);
   model::Identity set_preferred_name(

@@ -29,6 +29,17 @@ Notes:
 - `project_name` is non-authoritative; name collisions are acceptable.
 - Two projects named `Home` are valid if they have different `project_id`s.
 
+## Scenario 2: A Copy of the Holder Folder, Without a Server
+
+The project keys are in the system's keyring, so a copy of the Holder folder
+doesn't have them. Home has the keys of the other projects in its own encrypted
+records. Opening Home's recovery file gives Holder Home's key, and Holder then
+takes each missing key from Home. A key that is already on the device is never
+replaced.
+
+The copy must include Home and Holder's database, and go back to the same path:
+the database has the full path of each project's folder.
+
 ## Derived Requirements
 
 Must have:

@@ -139,6 +139,26 @@ TEST_CASE(
   );
 }
 
+TEST_CASE("A project with nothing in it isn't offered back", "[contract][projects][project-list]") {
+  Host host;
+  const auto empty = host.make("Empty");
+  contract::delete_project(host.context, empty.project_id);
+  CHECK(contract::list_missing_projects(host.context).empty());
+  // A file the person put in its folder is theirs, whatever it is.
+  std::ofstream(fs::path(empty.root_path) / ".DS_Store") << "x";
+  CHECK(contract::list_missing_projects(host.context).empty());
+  std::ofstream(fs::path(empty.root_path) / "notes.txt") << "mine";
+  CHECK(contract::list_missing_projects(host.context).size() == 1);
+
+  // With a server, there may be cards to fetch.
+  contract::NewProject request;
+  request.name = "Garden";
+  request.git_remote_url = (host.dir / "nowhere.git").string();
+  const auto garden = contract::create_project(host.context, request);
+  contract::delete_project(host.context, garden.project_id);
+  CHECK(contract::list_missing_projects(host.context).size() == 2);
+}
+
 TEST_CASE("The folder a project had last is brought back", "[contract][projects][project-list]") {
   Host host;
   const auto add_card = [&](const std::string& project_id, const std::string& title) {

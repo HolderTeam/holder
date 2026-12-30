@@ -657,7 +657,7 @@ TEST_CASE(
   CHECK(read("unrelated.txt") == "unrelated local work\n");
 }
 
-TEST_CASE("Files left by the system don't stop a diverged pull", "[git][checkout-failure]") {
+TEST_CASE("Files that are never committed don't stop a diverged pull", "[git][checkout-failure]") {
   const auto dir = make_temp_dir();
   const auto remote_dir = dir / "remote";
   const auto local_dir = dir / "local";
@@ -688,6 +688,7 @@ TEST_CASE("Files left by the system don't stop a diverged pull", "[git][checkout
       ".DS_Store",
       "cards/.DS_Store",
       "cards/._a.md",
+      "cards/.holder-write-6b451425-7056-48ed-b11b-848712da62c1",
       "resources/new/Thumbs.db"
   };
   for (const auto& path : system_files)

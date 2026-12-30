@@ -27,6 +27,7 @@ from .models import (
     AiNudgeDismissResponse,
     AiNudgeEvaluateResponse,
     AiNudgeListResponse,
+    AiPlanDecision,
     AiProjectAccessResponse,
     AiProjectAccessUpdate,
     AiProviderAccountsResponse,
@@ -348,6 +349,18 @@ def register(contract: Contract) -> None:
         drafts returns the original IDs. Changing the selection after approval is rejected.
         Undo targets only those IDs and skips cards that have changed. This operation is never
         available as an assistant lookup or external MCP tool."""
+
+
+    @contract.route("POST", "/ai/runs/{run_id}/plan", core=False, raw_media_type="application/json")
+    def decide_ai_plan(
+        run_id: Annotated[str, Path()],
+        request: Annotated[AiPlanDecision, Body()],
+    ) -> AiCardDecisionResponse:
+        """Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+
+        Validate all dependencies and revisions before writing. Stale plans require fresh review.
+        Return one result per selected change in order. Retry or undo with the same selection.
+        Undo reverses confirmed changes only where saved revisions still match."""
 
 
     @contract.route("POST", "/ai/runs/{run_id}/connections", core=False, raw_media_type="application/json")

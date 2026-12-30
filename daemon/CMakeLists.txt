@@ -491,6 +491,7 @@ add_executable(holderd
   src/api/AssetImportRead.cpp
   src/api/AiRuns.cpp
   src/api/AiCardDecision.cpp
+  src/api/AiPlanDecision.cpp
   src/api/AiStatus.cpp
   src/api/AiThreadRead.cpp
   src/api/AiThreadWrite.cpp

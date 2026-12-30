@@ -97,9 +97,10 @@ def register(contract: Contract) -> None:
         Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then
         given every project on this device, with its key. The person's other projects follow from its list.
 
-        The Home this device made when it first started goes, if nobody has used it. If it holds anything of the person's
-        own, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a
-        Home is InvalidArgument. Doing it again changes nothing.
+        The Home this device made when it first started goes. Anything the person put in it moves into the other first,
+        and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder doesn't know, that is a Conflict
+        and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.
+        Doing it again changes nothing.
         """
 
 

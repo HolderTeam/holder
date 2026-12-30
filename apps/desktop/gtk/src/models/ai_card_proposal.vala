@@ -36,7 +36,10 @@ internal class AiCardEdit : Object {
 
     public bool suggest_connections { get; private set; }
 
-    public AiCardEdit(CardDetail card, bool suggest_connections = false) {
+    public bool suggest_plan { get; private set; }
+
+    public AiCardEdit(CardDetail card, bool suggest_connections = false, bool suggest_plan = false) {
+        this.suggest_plan = suggest_plan;
         this.suggest_connections = suggest_connections;
         card_id = card.card_id;
         project_id = card.project_id;
@@ -56,6 +59,7 @@ internal class AiCardEdit : Object {
 
 internal class AiCardProposal : Object {
     public AiCardEdit? edit { get; private set; }
+    public AiChangePlan? plan { get; private set; }
     public AiConnectionBatch? connections { get; private set; }
     public string run_id;
     public string project_id;
@@ -71,10 +75,15 @@ internal class AiCardProposal : Object {
     private Json.Node? selection;
     public bool frozen { get { return selection != null; } }
 
+    public bool can_undo_partial_plan() {
+        return frozen && !applied && plan != null && plan.locked && plan.saved > 0;
+    }
+
     public AiCardProposal(string run_id, Project project, string thread_id, string assistant,
                           AiCardEdit? edit = null) {
         this.edit = edit;
-        if (edit != null && edit.suggest_connections) connections = new AiConnectionBatch();
+        if (edit != null && edit.suggest_plan) plan = new AiChangePlan(edit);
+        else if (edit != null && edit.suggest_connections) connections = new AiConnectionBatch();
         this.run_id = run_id;
         project_id = project.project_id;
         project_label = project.label;
@@ -111,6 +120,7 @@ internal class AiCardProposal : Object {
 
     // A level-two Markdown heading separates drafts. Keep code examples intact.
     public bool read_reply(string text) {
+        if (plan != null) return plan.read_reply(text);
         if (connections != null) return connections.read_reply(text);
         if (edit != null) {
             var replacement = proposed_body(edit.before, text);
@@ -144,6 +154,7 @@ internal class AiCardProposal : Object {
     }
 
     public int selected_count() {
+        if (plan != null) return plan.selected_count();
         if (connections != null) return connections.selected_count();
         if (edit != null) {
             var card = cards[0];
@@ -169,6 +180,7 @@ internal class AiCardProposal : Object {
             if (undo || selected_count() == 0) throw new IOError.INVALID_ARGUMENT("Choose valid drafts first.");
             var selected = new Json.Builder();
             selected.begin_array();
+            if (plan != null) plan.append_selection(selected);
             if (connections != null) connections.append_selection(selected);
             foreach (var card in cards) {
                 if (!card.included) continue;
@@ -198,6 +210,14 @@ internal class AiCardProposal : Object {
             request.add_string_value(edit.card_id);
             request.set_member_name("source_revision");
             request.add_string_value(edit.source_revision);
+            if (plan != null) {
+                request.set_member_name("before");
+                request.add_string_value(plan.edits_source() ? edit.before : "");
+                request.set_member_name("changes");
+                request.add_value(((!) selection).copy());
+                request.end_object();
+                return Json.to_string(request.get_root(), false);
+            }
             request.set_member_name("base_revision");
             request.add_string_value(edit.base_revision);
             if (connections != null) {
@@ -256,6 +276,16 @@ internal class AiCardProposal : Object {
     public void receive(Json.Array results, bool undo) throws Error {
         if (selection == null || results.get_length() != ((!) selection).get_array().get_length())
             throw new IOError.INVALID_DATA("Unexpected number of card results.");
+        if (plan != null) {
+            plan.receive(results);
+            if (plan.stale) {
+                selection = null;
+                problem = "A card changed. Nothing was saved. Exclude outdated links or request a fresh plan.";
+            }
+            applied = undo || (!plan.locked && !plan.stale);
+            undone = undo && !plan.locked;
+            return;
+        }
         if (connections != null) {
             connections.receive(results, edit.card_id);
             applied = undo || (!connections.stale && !connections.locked);

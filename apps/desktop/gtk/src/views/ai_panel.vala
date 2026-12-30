@@ -20,6 +20,7 @@ public class AiPanel : Object {
     private Gtk.Button draft_btn;
     private Gtk.Button edit_btn;
     private Gtk.Button connections_btn;
+    private Gtk.Button plan_btn;
     private Gtk.ToggleButton review_btn;
     private Gtk.Stack transcript_stack;
     private AiCardReview? review;
@@ -55,6 +56,7 @@ public class AiPanel : Object {
     internal signal void draft_requested();
     internal signal void edit_requested();
     internal signal void connections_requested();
+    internal signal void plan_requested();
     internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
     internal signal void drafts_dismissed(AiCardProposal proposal);
     internal signal void card_requested(string reference);
@@ -255,6 +257,7 @@ public class AiPanel : Object {
         if (proposal == null) return;
         if (reviewing) review_btn.label = "Back to conversation";
         else if (proposal.applied) review_btn.label = "View card results";
+        else if (proposal.plan != null) review_btn.label = "Review plan";
         else if (proposal.connections != null) review_btn.label = "Review tags and links";
         else if (proposal.edit != null) review_btn.label = "Review edit";
         else review_btn.label = "Review drafts (%d)".printf(proposal.cards.size);
@@ -421,7 +424,13 @@ public class AiPanel : Object {
             if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
             connections_requested();
         });
-        assistant.append(NarrowLayout.wrapping_row({ send_btn, draft_btn, edit_btn, connections_btn, new_thread_btn }));
+        plan_btn = new Gtk.Button.with_label("Plan changes");
+        plan_btn.clicked.connect(() => {
+            if (!run_target_ready() || proposal != null || access_project == null) return;
+            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
+            plan_requested();
+        });
+        assistant.append(NarrowLayout.wrapping_row({ send_btn, draft_btn, edit_btn, connections_btn, plan_btn, new_thread_btn }));
 
         stack.add_titled(assistant, "assistant", "Assistant");
         stack.add_titled(ai_config_panel.widget, "config", "Config");
@@ -474,12 +483,17 @@ public class AiPanel : Object {
                    + "The assistant may search this project and send relevant card contents to the provider. "
                    + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
                    + "Suggest edit sends the open card’s saved title and body to this provider. "
-                   + "Suggest tags and links shares the saved card and relevant tag names and card titles. "
+                   + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
                    + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
         }
         var ready = run_target_ready();
         draft_btn.visible = api_client is IAiCardDecisionApi && access_project != null && proposal == null;
         draft_btn.sensitive = render_state.send_enabled && ready;
+        plan_btn.visible = draft_btn.visible;
+        plan_btn.sensitive = draft_btn.sensitive;
+        plan_btn.tooltip_text = ready
+            ? "Share the saved card and relevant titles and tags with the assistant. Review proposed changes together."
+            : unavailable_reason();
         connections_btn.visible = draft_btn.visible;
         connections_btn.sensitive = draft_btn.sensitive;
         connections_btn.tooltip_text = ready

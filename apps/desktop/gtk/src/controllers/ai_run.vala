@@ -179,8 +179,10 @@ public class AiRunController : Object {
 
     internal async void decide_cards(AiCardProposal proposal, bool undo) {
         var api = main_controller.get_api_client() as IAiCardDecisionApi;
-        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone
-            || proposal.applied != undo) return;
+        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone) return;
+        if (undo) {
+            if (!proposal.applied && !proposal.can_undo_partial_plan()) return;
+        } else if (proposal.applied) return;
         var edit = proposal.edit;
         if (edit != null && !edit_target_open(edit)) {
             proposal.problem = "Reopen the original card in this project before applying or undoing.";
@@ -196,13 +198,25 @@ public class AiRunController : Object {
         proposal.busy = true;
         try {
             var body = proposal.decision_body(undo);
+            // From here even a lost reply must retry undo, never resume saving.
+            if (undo && proposal.can_undo_partial_plan()) proposal.applied = true;
             proposal_changed(proposal);
             Json.Array results;
-            if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
+            if (proposal.plan != null) results = yield api.decide_ai_plan(proposal.run_id, body);
+            else if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
             else if (edit != null) results = yield api.decide_ai_edit(proposal.run_id, body);
             else results = yield api.decide_ai_cards(proposal.run_id, body);
             proposal.receive(results, undo);
-            if (edit != null) {
+            if (proposal.plan != null) {
+                if (proposal.plan.stale) return;
+                var count = undo ? proposal.plan.reversed : proposal.plan.saved;
+                if (!proposal.plan.locked) {
+                    var summary = undo ? "%d reviewed changes undone".printf(count)
+                        : "%d reviewed changes saved".printf(count);
+                    activity_requested(undo ? "result.ai.plan.undo" : "result.ai.plan", summary,
+                        proposal.project_id, edit.card_id, proposal.plan.run_details);
+                }
+            } else if (edit != null) {
                 var batch = proposal.connections;
                 var status = batch == null ? proposal.cards[0].status : "";
                 if (status == "stale" || (batch != null && batch.stale)) {
@@ -233,7 +247,9 @@ public class AiRunController : Object {
                 && main_controller.selected_project_id() == proposal.project_id)
                 yield main_controller.refresh_ai_cards(proposal.project_id, edit != null ? edit.card_id : null);
         } catch (Error e) {
-            proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
+            if (undo && proposal.plan != null && e is ApiError.HTTP)
+                proposal.problem = e.message;
+            else proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
         } finally {
             proposal.busy = false;
             proposal_changed(current_proposal());
@@ -300,19 +316,20 @@ public class AiRunController : Object {
                                 string? selected_model_name = null,
                                 bool draft_cards = false,
                                 bool edit_card = false,
-                                bool connections = false) {
+                                bool connections = false,
+                                bool plan = false) {
         if (ai_run_in_flight) {
             status_changed("AI run already in progress...");
             return;
         }
 
-        if ((draft_cards || edit_card || connections) && current_proposal() != null) {
+        if ((draft_cards || edit_card || connections || plan) && current_proposal() != null) {
             status_changed("Review or dismiss the existing drafts first.");
             return;
         }
         var prompt = prompt_text.strip();
         AiCardEdit? edit = null;
-        if (edit_card || connections) {
+        if (edit_card || connections || plan) {
             var card = main_controller.get_current_card();
             if (card == null || card.project_id != main_controller.selected_project_id()
                 || card.revision == "" || editor_busy()) {
@@ -323,8 +340,9 @@ public class AiRunController : Object {
                 error_reported("Card too long", "The body exceeds the 8 KiB limit for Assistant proposals.");
                 return;
             }
-            edit = new AiCardEdit(card, connections);
-            if (prompt == "") prompt = connections ? "Suggest missing tags and links to related cards."
+            edit = new AiCardEdit(card, connections, plan);
+            if (prompt == "") prompt = plan ? "Organise this card into related cards, tags and links."
+                : connections ? "Suggest missing tags and links to related cards."
                                                    : "Rewrite this card for clarity.";
         }
         if (draft_cards && prompt == "") {
@@ -531,8 +549,9 @@ public class AiRunController : Object {
                 selected_runner_id,
                 selected_model_name,
                 draft_cards,
-                edit != null && !edit.suggest_connections ? edit.source_revision : null,
-                edit != null && edit.suggest_connections ? edit.source_revision : null
+                edit != null && !edit.suggest_plan && !edit.suggest_connections ? edit.source_revision : null,
+                edit != null && edit.suggest_connections ? edit.source_revision : null,
+                edit != null && edit.suggest_plan ? edit.source_revision : null
             );
             if (failure_message != null) {
                 throw new IOError.FAILED(failure_message);
@@ -544,6 +563,11 @@ public class AiRunController : Object {
                 var drafts = new AiCardProposal(current_run_id, current_project, thread_id,
                     reply_heading(current_run_provider, current_run_model), edit);
                 if (drafts.read_reply(draft_text.str)) {
+                    if (drafts.plan != null) {
+                        // A later question in this thread must not change the plan's attribution.
+                        drafts.plan.run_details = build_current_run_details(true);
+                        yield resolve_connections(api, (!) edit, drafts.plan.destinations);
+                    }
                     if (drafts.connections != null)
                         yield resolve_connections(api, (!) edit, drafts.connections);
                     if (api != main_controller.get_api_client()) return;
@@ -552,7 +576,8 @@ public class AiRunController : Object {
                     proposals[thread_id] = drafts;
                     proposal_changed(current_proposal());
                 } else {
-                    toast_requested(drafts.connections != null ? "No tag or link suggestions were returned."
+                    toast_requested(drafts.plan != null ? "No usable plan returned. Try a simpler request."
+                        : drafts.connections != null ? "No tag or link suggestions were returned."
                         : edit != null ? "The assistant did not return an edit."
                         : "No drafts found. Ask for up to eight cards with ## headings.");
                 }

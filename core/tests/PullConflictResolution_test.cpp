@@ -903,7 +903,7 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   milestone.card_id = parent_copy->card_id;
   milestone.description = "Only on the copy";
   milestone.dates = {{"start", "2026-11-20", std::nullopt}};
-  store.add_milestone(milestone, 7);
+  const auto copy_milestone = store.add_milestone(milestone, 7);
   store.update_content(parent_copy->card_id, "# Local notes\n\n#copy-only", std::nullopt, 7);
   const auto save_parent_result = [&] {
     REQUIRE(
@@ -993,6 +993,17 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   see_child.label = "the child";
   contract::add_card_link(context, project_id, parent_copy->card_id, see_child);
   const auto author = contract::create_identity(context, project_id);
+  contract::MilestoneUpdate promise;
+  promise.people = std::vector<contract::MilestonePerson>{
+      {author.identity_id, contract::MilestonePersonRole::Responsible}
+  };
+  contract::update_card_milestone(
+      context,
+      project_id,
+      parent_copy->card_id,
+      copy_milestone.milestone_id,
+      promise
+  );
   contract::NewLink credit;
   credit.target_type = contract::NewLinkTargetType::Identity;
   credit.target_id = author.identity_id;
@@ -1087,8 +1098,10 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   }));
   const auto original_milestones =
       contract::list_card_milestones(context, project_id, parent.card_id);
-  CHECK(std::ranges::any_of(original_milestones, [](const auto& milestone) {
-    return milestone.description == "Only on the copy";
+  CHECK(std::ranges::any_of(original_milestones, [&](const auto& milestone) {
+    return milestone.description == "Only on the copy" && milestone.people.size() == 1 &&
+           milestone.people.front().identity_id == author.identity_id &&
+           milestone.people.front().role == contract::MilestonePersonRole::Responsible;
   }));
   const auto original = store.get_text(*store.get(parent.card_id));
   CHECK(original->content == "parent remote");

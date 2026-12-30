@@ -49,6 +49,22 @@ bool save_translation_title(
     const std::string& title
 );
 
+// For an extraction whose record moves to another project: the IDs of its automatic translation,
+// and of the note that nobody wants it, before and after.
+std::vector<std::pair<std::string, std::string>> translation_ids_after_move(
+    const std::string& from_project,
+    const std::string& from_extraction,
+    const std::string& to_project,
+    const std::string& to_extraction,
+    const std::string& language
+);
+std::optional<std::string> translation_language(const holder::model::Resource& translation);
+// The version of the text a translation was made from; nullopt for anything else.
+std::optional<holder::contract::DocumentRevision> translation_source(
+    const holder::model::Resource& translation
+);
+void set_translation_revision(holder::model::Resource& translation, const std::string& revision);
+
 std::optional<std::string> automatic_translation_suppression_id(
     const holder::model::Resource& translation
 );

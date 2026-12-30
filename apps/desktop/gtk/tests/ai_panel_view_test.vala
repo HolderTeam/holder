@@ -818,6 +818,10 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
                                   HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        assert_not_reached();
+    }
+
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         assert_not_reached();
     }
@@ -906,6 +910,9 @@ private void test_cloud_notice_and_project_block() {
     assert(notice.label.contains("eight recent messages"));
     assert(notice.label.contains("Suggest edit"));
     var edit = (!) find_button_with_label(panel.widget, "Suggest edit");
+    var plan = (!) find_button_with_label(panel.widget, "Plan changes");
+    int plans = 0;
+    panel.plan_requested.connect(() => { plans++; });
     var connections = (!) find_button_with_label(panel.widget, "Suggest tags and links");
     assert(notice.label.contains("relevant tag names and card titles"));
     int connection_requests = 0;
@@ -932,6 +939,8 @@ private void test_cloud_notice_and_project_block() {
     assert(!edit.sensitive && edit_requests == 0);
     connections.clicked();
     assert(!connections.sensitive && connection_requests == 0);
+    plan.clicked();
+    assert(!plan.sensitive && plans == 0);
     assert(notice.visible && notice.label.contains("unavailable"));
     send.clicked();
     assert(sends == 1);
@@ -953,6 +962,8 @@ private void test_cloud_notice_and_project_block() {
     assert(edit_requests == 1);
     connections.clicked();
     assert(connection_requests == 1);
+    plan.clicked();
+    assert(plans == 1);
 
     api.fail_access = true;
     block.active = true;
@@ -1415,6 +1426,176 @@ private Json.Array connection_results(string card_id, string[] statuses) {
     return results;
 }
 
+private void test_plan_model_replies() {
+    var card = new HolderLinux.CardDetail("c", "home", "Growing tomatoes", "Original", 1);
+    var source = new HolderLinux.AiCardEdit(card, false, true);
+    // Variants from local models, including an exact title on either end.
+    var list = new HolderLinux.AiChangePlan(source);
+    assert(list.read_reply("""[
+["create","A","Tomato varieties","Keep \"red\"],[\"green\"","Reason: separate detail"],
+["link","Growing tomatoes","A","Link to varieties"],["tag","A","sowing"],
+["edit",
+ "Growing tomatoes","Summary","Shorter"],["tag","Growing tomatoes","vegetables",""],
+["link","A","Growing tomatoes"]
+]"""));
+    assert(!list.incomplete && list.selected_count() == 6 && list.problem() == "");
+    assert(list.rows[0].content == "Keep \"red\"],[\"green\"");
+    assert(list.rows[1].source == "source" && list.rows[1].content == "Summary");
+    assert(list.rows[2].source == "source" && list.rows[2].destination == "A");
+    assert(list.rows[2].reason == "Link to varieties" && list.rows[3].reason == "");
+    assert(list.rows[4].source == "source" && list.rows[4].reason == "");
+    assert(list.rows[5].destination == "source");
+
+    var inline = new HolderLinux.AiChangePlan(source);
+    assert(inline.read_reply("""["create","A","Peas","Body"],["edit","source","Short"],["link","A","title:Dates"]"""));
+    assert(!inline.incomplete && inline.rows.size == 3 && inline.destinations.items[0].name == "Dates");
+    var bad = new HolderLinux.AiChangePlan(source);
+    assert(bad.read_reply("""["tag","growing tomatoes","case"]
+["link","source","Growing tomatoes"]
+["create","B","Other","Body",7]
+["tag","source","extra","reason","field"]
+["edit","source","Truncated
+["tag","source","valid"]"""));
+    assert(bad.incomplete && bad.rows.size == 1 && bad.rows[0].title == "valid");
+    var grouped = new HolderLinux.AiChangePlan(source);
+    assert(grouped.read_reply("""[["create","A","First","One"],
+[["create","B","Second","Two"],[["link","A","B"]]],["edit","source","Summary"]]"""));
+    assert(!grouped.incomplete && grouped.selected_count() == 4 && grouped.replacement.included);
+    var cut_short = new HolderLinux.AiChangePlan(source);
+    assert(cut_short.read_reply("""[["edit","source","Summary"],[["create","A","Only","One"]]"""));
+    assert(cut_short.incomplete && cut_short.selected_count() == 1 && !cut_short.replacement.included);
+    var duplicate = new HolderLinux.AiChangePlan(source);
+    assert(!duplicate.read_reply("""[["edit","Growing tomatoes","One"],["edit","source","Two"]]"""));
+    var many = new HolderLinux.AiChangePlan(source);
+    string repeated = "";
+    for (int i = 0; i < 17; i++) repeated += "[\"tag\",\"source\",\"one\"],";
+    assert(many.read_reply(repeated));
+    assert(many.incomplete && many.rows.size == 16);
+
+    var letter = new HolderLinux.AiCardEdit(new HolderLinux.CardDetail("c", "home", "A", "Body", 1));
+    var reserved = new HolderLinux.AiChangePlan(letter);
+    assert(reserved.read_reply("""[["create","A","New","Text"],["link","source","A"]]"""));
+    assert(!reserved.incomplete && reserved.rows[1].destination == "A");
+}
+
+private void test_plan_copied_examples() {
+    var card = new HolderLinux.CardDetail("c", "home", "Garden", "Original", 1);
+    var source = new HolderLinux.AiCardEdit(card, false, true);
+    var example = new HolderLinux.AiChangePlan(source);
+    assert(!example.read_reply("""["create","A","{new title}","{details moved to the new card}"]
+["edit","source","{complete revised text of the original card}"]
+["link","source","A","{why these cards belong together}"]"""));
+    assert(example.incomplete && example.replacement == null);
+
+    var mixed = new HolderLinux.AiChangePlan(source);
+    assert(mixed.read_reply("""["create","A","Watering","Daily \u007bdetails moved to the new card\u007d"]
+["create","B","Sowing"," Markdown body "]
+["create","C","{new title}","Spring"]
+["create","D","Reason","Keep {soil} in this Markdown body"]
+["link","source","D","Because {why these cards belong together}"]
+["link","source","A","Watering"]
+["tag","D","tag-name","Reason"]
+["edit","source","Summary"]"""));
+    assert(mixed.incomplete && mixed.rows.size == 2 && mixed.selected_count() == 1);
+    assert(mixed.rows[0].source == "D" && !mixed.replacement.included);
+
+    var edit = new HolderLinux.AiChangePlan(source);
+    assert(!edit.read_reply("""["edit","source","Complete replacement Markdown body"]"""));
+    assert(edit.incomplete && edit.replacement == null);
+}
+
+private void test_plan_missing_draft_preserves_source() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c", "home", "Notes", "Water daily. Sow in spring.", 1);
+    card.revision = "first";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, false, true));
+    assert(proposal.read_reply("""["create","A","Sowing","Sow in spring."]
+["create","B","Watering","Water
+daily."]
+["edit","source","Summary"]
+["link","source","B"]"""));
+    var plan = (!) proposal.plan;
+    assert(plan.incomplete && plan.rows.size == 2 && plan.selected_count() == 1);
+    assert(!plan.replacement.included && plan.replacement.content == "Summary");
+    try {
+        var parser = new Json.Parser();
+        parser.load_from_data(proposal.decision_body(false));
+        var request = parser.get_root().get_object();
+        assert(request.get_string_member("before") == "");
+        var changes = request.get_array_member("changes");
+        assert(changes.get_length() == 1 && changes.get_object_element(0).get_string_member("kind") == "create");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+}
+
+private void test_plan_reviews_one_selection() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
+    card.revision = "first";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, false, true));
+    var reply = """["link","A","B","See the planting dates"]
+["create","A","Peas","Seed | list"]
+["edit","source","Sowing notes"]
+["create","B","Dates","March\nApril"]
+["tag","A","spring","Season"]
+["delete","source"]
+not a change""";
+    assert(proposal.read_reply(reply));
+    var plan = (!) proposal.plan;
+    assert(plan.incomplete && plan.selected_count() == 4 && plan.problem() == "");
+    assert(!plan.replacement.included);
+    assert(plan.rows[1].content == "March\nApril");
+    var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "Some suggestions could not be read. Check for missing text") != null);
+    assert(((!) find_button_with_label(review, "Apply selected (4)")).sensitive);
+    plan.replacement.included = true;
+    assert(((!) find_button_with_label(review, "Apply selected (5)")).sensitive);
+    assert(find_label_with_prefix(review, "Link A · Peas → B · Dates") != null);
+    plan.rows[1].title = "Schedule";
+    assert(find_label_with_prefix(review, "Link A · Peas → B · Schedule") != null);
+    plan.rows[1].included = false;
+    assert(plan.problem().contains("B · Schedule") && plan.selected_count() == 4);
+    assert(!((!) find_button_with_label(review, "Apply selected (4)")).sensitive);
+    plan.rows[3].included = false;
+    assert(plan.problem() == "" && plan.selected_count() == 3);
+    assert(((!) find_button_with_label(review, "Apply selected (3)")).sensitive);
+    plan.replacement.content = "Carrots";
+    assert(plan.problem() != "");
+    plan.replacement.included = false;
+    assert(plan.problem() == "");
+    try {
+        proposal.decision_body(false);
+        proposal.receive(connection_results("", {"locked", "not_attempted"}), false);
+        var busy = new HolderLinux.AiCardReview(proposal);
+        assert(find_button_with_label(busy, "Undo plan") == null);
+        proposal.receive(connection_results("new-A", {"created", "locked"}), false);
+        var partial = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(partial, "1 saved before") != null);
+        assert(((!) find_button_with_label(partial, "Retry plan")).sensitive);
+        bool undo_requested = false;
+        partial.decision_requested.connect((reviewed, undo) => { undo_requested = reviewed == proposal && undo; });
+        ((!) find_button_with_label(partial, "Undo plan")).clicked();
+        assert(undo_requested);
+        proposal.receive(connection_results("new-A", {"created", "added"}), false);
+        var saved = new HolderLinux.AiCardReview(proposal);
+        assert(((!) find_button_with_label(saved, "Undo plan")).visible);
+        proposal.decision_body(true);
+        proposal.receive(connection_results("new-A", {"kept", "undone"}), true);
+        var reversed = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(reversed, "Create A · Peas · Kept") != null);
+        assert(find_label_with_prefix(reversed, "Tag A · Peas · #spring · Undone") != null);
+        assert(!((!) find_button_with_label(reversed, "Undo plan")).visible);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var comma = new HolderLinux.AiChangePlan((!) proposal.edit);
+    assert(comma.read_reply("[\"create\",\"A\",\"Peas\",\"Keep this comma,\"],\r\n[\"tag\",\"A\",\"green\",\"Colour\"]"));
+    assert(!comma.incomplete && comma.selected_count() == 2 && comma.rows[0].content == "Keep this comma,");
+    var ambiguous = new HolderLinux.AiChangePlan((!) proposal.edit);
+    assert(!ambiguous.read_reply(reply + "\n[\"create\",\"A\",\"Other\",\"Text\"]"));
+}
+
 private void test_connection_retry_after_source_change() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
@@ -1442,7 +1623,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
     card.revision = "first";
     var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, true));
-    assert(proposal.read_reply("TAG | autumn | Plant this season\nLINK | Bed | Where to sow"));
+    assert(proposal.read_reply("Here are some suggestions:\nTAG | autumn | Plant this season\nLINK | Bed | Where to sow"));
     var link = proposal.connections.items[1];
     link.included = false;
     foreach (var id in new string[] {"north", "south"}) {
@@ -1451,6 +1632,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
         link.choices.add(new HolderLinux.AiCardEdit(target));
     }
     var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "Some suggestions could not be read") != null);
     assert(find_label_with_prefix(review, "Seeds → Bed") != null);
     assert(find_label_with_prefix(review, "Where to sow") != null);
     assert(find_label_with_prefix(review, "Plant this season") != null);
@@ -1654,6 +1836,10 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/ai-panel/plan-model-replies", test_plan_model_replies);
+    Test.add_func("/holder/ai-panel/plan-copied-examples", test_plan_copied_examples);
+    Test.add_func("/holder/ai-panel/plan-missing-draft", test_plan_missing_draft_preserves_source);
+    Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
     Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);
     Test.add_func("/holder/ai-panel/edit-diff", test_edit_comparison_follows_the_reviewed_body);
