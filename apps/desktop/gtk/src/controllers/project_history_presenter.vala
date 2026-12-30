@@ -44,6 +44,73 @@ public class ProjectHistoryPresentation : Object {
 public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage artifact
     public const string EMPTY_TEXT = "No project activity yet";
 
+    public static string assignment_summary(AssistantAssignment entry) {
+        if (entry.changes.length == 0) return "Assignment record unavailable";
+        var cards = new Gee.HashSet<string>();
+        int saved = 0;
+        int reversed = 0;
+        bool attention = false;
+        foreach (var change in entry.changes) {
+            if (change.saved()) {
+                saved++;
+                cards.add(change.card_id);
+                if (change.commit_oid == "") attention = true;
+            } else if (change.status != "existing" && change.status != "duplicate") {
+                attention = true;
+            }
+            if (change.undo_status == "undone") {
+                reversed++;
+                if (change.undo_oid == "") attention = true;
+            } else if (change.undo_status != "") attention = true;
+        }
+        string count = cards.size == 1 ? "1 card" : "%d cards".printf(cards.size);
+        string result = "%d of %d saved".printf(saved, entry.changes.length);
+        if (reversed > 0) result += " · %d undone".printf(reversed);
+        if (attention) result += " · Needs attention";
+        return count + " · " + result;
+    }
+
+    public static string assignment_operation(string kind) {
+        switch (kind) {
+            case "create": return "Create card";
+            case "edit": return "Edit card";
+            case "link": return "Add link";
+            case "tag": return "Add tag";
+            default: return "Change";
+        }
+    }
+
+    public static string assignment_outcome(string status) {
+        switch (status) {
+            case "added":
+            case "created":
+            case "updated": return "Saved";
+            case "undone": return "Undone";
+            case "existing":
+            case "duplicate": return "Already present";
+            case "locked": return "Blocked by Git";
+            case "uncertain": return "Save unconfirmed — check history";
+            case "not_attempted": return "Not attempted";
+            case "undo_pending": return "Undo pending";
+            case "kept": return "Kept to protect later work";
+            case "changed":
+            case "target_changed": return "Skipped because the card changed";
+            case "missing": return "Card unavailable";
+            default: return "Not saved";
+        }
+    }
+
+    public static string assignment_diff(CardHistoryComparison comparison) {
+        var text = new StringBuilder();
+        var title = comparison.to_version.exists ? comparison.to_version.title : comparison.from_version.title;
+        text.append(title);
+        foreach (var line in HistoryPresenter.shown_lines(comparison)) {
+            text.append_printf("\n%s %s", line.origin, line.text);
+        }
+        if (comparison.truncated) text.append("\nDiff shortened");
+        return text.str;
+    }
+
     public static ProjectHistoryPresentation present(ProjectHistoryActivity activity) {
         var kinds = "";
         int unknown_paths = 0;
