@@ -66,7 +66,6 @@ private class ToolboxFixture : Object {
         });
         t.history_card_open_requested.connect((id) => { events.add("history_card_open_requested|" + id); });
         t.history_ai_thread_open_requested.connect((id) => { events.add("history_ai_thread_open_requested|" + id); });
-        t.send_card_as_email_requested.connect(() => { events.add("send_card_as_email_requested"); });
         t.save_recovery_file_requested.connect(() => { events.add("save_recovery_file_requested"); });
         t.terminal_copy_to_card_requested.connect((text) => { events.add("terminal_copy_to_card_requested|" + text); });
         t.activity_requested.connect((kind, message, project_id, card_id, details) => {
@@ -181,7 +180,6 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.history_tool.restore_succeeded("p1", "c1");
     t.history_tool.project_history_card_open_requested("c6");
     t.history_tool.project_history_ai_thread_open_requested("t1");
-    t.sharing_tool.send_card_as_email_requested();
     t.terminal_tool.toast_requested("terminal toast");
     t.terminal_tool.copy_to_card_requested("$ make");
     t.git_sync_tool.error_reported("Git failed", "why");
@@ -221,7 +219,6 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
         "history_restore_succeeded|p1|c1",
         "history_card_open_requested|c6",
         "history_ai_thread_open_requested|t1",
-        "send_card_as_email_requested",
         "toast_requested|terminal toast",
         "terminal_copy_to_card_requested|$ make",
         "error_reported|Git failed|why",
@@ -301,26 +298,6 @@ private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
     f.card_store.append(new HolderLinux.CardSummary("c3", "p1", "Card 3", "c3.md", 4096.0, null, 22, 22));
     var rebuilt = f.breadcrumb("Project 1");
     assert(rebuilt != null && rebuilt != project);
-    f.destroy();
-}
-
-private void test_sharing_needs_a_selected_card() {
-    var f = new ToolboxFixture();
-    f.bind_context();
-    Gtk.Button? email = null;
-    foreach (var widget in av_descendants(f.toolbox.sharing_tool.widget)) {
-        if (widget is Gtk.Button) {
-            email = (Gtk.Button) widget;
-        }
-    }
-    assert(email != null);
-
-    assert(!((!) email).get_sensitive());
-    f.project_selection.set_selected(0);
-    f.card_selection.set_selected(0);
-    assert(((!) email).get_sensitive());
-    f.card_selection.set_selected(Gtk.INVALID_LIST_POSITION);
-    assert(!((!) email).get_sensitive());
     f.destroy();
 }
 
@@ -422,7 +399,6 @@ internal void register_toolbox_tests() {
     av_add_test("/app_views/toolbox/history_resource", test_a_history_resource_opens_the_resources_tool);
     av_add_test("/app_views/toolbox/api_and_context", test_the_api_and_context_reach_the_tools);
     av_add_test("/app_views/toolbox/breadcrumbs", test_the_breadcrumbs_follow_the_selection_and_lead_back);
-    av_add_test("/app_views/toolbox/sharing_needs_card", test_sharing_needs_a_selected_card);
     av_add_test("/app_views/toolbox/new_card", test_new_card_goes_under_the_selected_card_or_to_the_flowboard);
     av_add_test("/app_views/toolbox/tools_and_roots", test_showing_tools_and_roots);
     av_add_test("/app_views/toolbox/loading_reveal_terminal", test_loading_and_reveal_and_terminal_focus);

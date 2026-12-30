@@ -44,10 +44,6 @@ internal class ToolHelpController : Object {
             return "Milestones";
         case "history":
             return "History";
-        case "sharing":
-            return "Sharing";
-        case "contributors":
-            return "Contributors";
         case "terminals":
             return "Terminals";
         case "git":
