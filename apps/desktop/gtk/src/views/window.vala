@@ -2757,13 +2757,14 @@ public class MainWindow : Adw.ApplicationWindow {
             "guess than a short number.";
 
     // The keys open only a copy of the folder, so say where it is and what else that takes.
-    private void show_folder_to_copy(Project home) {
-        var projects_folder = Path.get_dirname(home.root_path);
-        var folder = Path.get_dirname(projects_folder);
+    private void show_folder_to_copy() {
+        var folder = Discovery.data_folder();
+        var inside = File.new_for_path(folder);
         string[] elsewhere = {};
         for (uint i = 0; i < project_store.get_n_items(); i++) {
             var project = (Project) project_store.get_item(i);
-            if (!project.root_path.has_prefix(folder + "/")) elsewhere += "%s: %s".printf(project.label, project.root_path);
+            // Asked of File, as it knows how paths are written on each system.
+            if (inside.get_relative_path(File.new_for_path(project.root_path)) == null) elsewhere += "%s: %s".printf(project.label, project.root_path);
         }
         var body = "Quit Holder first, then copy this whole folder:\n%s\n\n".printf(folder) +
             "To use the copy, put it back in exactly the same place, under the same username.";
@@ -2817,7 +2818,7 @@ public class MainWindow : Adw.ApplicationWindow {
         recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
             var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
             if (!saved) return;
-            if (for_own_copy && project != null) show_folder_to_copy((!) project);
+            if (for_own_copy) show_folder_to_copy();
             // Its toast would be behind the dialog.
             var preferences = get_visible_dialog() as PreferencesDialog;
             if (preferences != null) ((!) preferences).show_message("Saved the recovery file.");
