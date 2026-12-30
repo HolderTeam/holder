@@ -93,7 +93,15 @@ TEST_CASE("A helper fetches, pushes and tests remotes as Holder does itself", "[
     const git::RemoteGitScope helper(git::helper_remote_git({.program = HOLDER_BIN_PATH}));
     git::RefMessages messages(project.dir / "messages", project.server, "refs/holder/x", {});
     messages.send("one", "hello", 5);
+#ifdef __linux__ // Where the server's disk can have it.
+    // Somebody else can add a name that isn't UTF-8.
+    std::ofstream(fs::path(project.server) / "packed-refs", std::ios::binary)
+        << project.repo.head_oid().value() << " refs/holder/x/caf\xE9\n";
     CHECK(messages.read().at("one").text == "hello");
+    CHECK(messages.read_all().size() == 2);
+#endif
+    messages.remove_all();
+    CHECK(messages.read_all().empty());
   }
 
   // Errors arrive as the ones Holder knows.

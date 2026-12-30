@@ -186,8 +186,14 @@ TEST_CASE("Names that differ only in case are kept apart", "[home][add-device]")
     return static_cast<char>(std::toupper(c));
   });
   const auto commit = server.repo.head_oid().value();
-  std::ofstream(server.root / "server" / "packed-refs", std::ios::app | std::ios::binary)
-      << commit << " " << prefix << place << (GENERATE(true, false) ? "/request" : "") << "\n";
+  const auto bare = server.root / "server";
+  std::string sent;
+  std::ifstream(bare / *request) >> sent;
+  // The request too: as a file, it would keep this server from removing the other on a Mac.
+  fs::remove_all(bare / "refs" / "holder");
+  std::ofstream(bare / "packed-refs", std::ios::binary)
+      << commit << " " << prefix << place << (GENERATE(true, false) ? "/request" : "") << "\n"
+      << sent << " " << *request << "\n";
 
   CHECK(messages.requests() == std::vector<std::string>{"a request"});
   messages.remove();
