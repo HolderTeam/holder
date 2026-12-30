@@ -240,7 +240,8 @@ RecoverySnapshotCard to_snapshot(
     holder_context& context,
     const holder::model::Project& project,
     const holder::model::Card& card,
-    holder::card::CardText text
+    holder::card::CardText text,
+    int version
 ) {
   RecoverySnapshotCard out;
   out.card_id = card.card_id;
@@ -283,7 +284,7 @@ RecoverySnapshotCard to_snapshot(
       item.dates.push_back({date.role, date.date, date.datetime});
     item.kind = milestone.kind;
     item.description = milestone.description;
-    item.people = milestone_people(milestone);
+    if (version == WITH_MILESTONE_PEOPLE) item.people = milestone_people(milestone);
     out.milestones.push_back(std::move(item));
   }
   return out;
@@ -741,7 +742,7 @@ void replace_all(std::string& text, const std::string& from, const std::string& 
 RecoverySnapshotPage read(
     holder_context& context,
     const std::string& project_id,
-    const std::optional<std::string>& cursor,
+    std::optional<std::string> cursor,
     std::int32_t limit
 ) {
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
@@ -752,9 +753,16 @@ RecoverySnapshotPage read(
   card::CardPageQuery query;
   query.order = card::CardPageOrder::UpdatedDesc;
   RecoverySnapshotPage out;
-  int version = CARDS_ONLY;
-  // The first pages contain the independent project records. Continue with
-  // cards in the usual order, using the original card cursor for v1 projects.
+  // Only the first page chooses the format. A role added or removed between
+  // pages must never produce a mixed-version backup. Keep the original bare
+  // card cursors for v1 and the people: and cards: prefixes for v2.
+  const bool v3 = cursor && cursor->starts_with("v3:");
+  if (v3) cursor->erase(0, 3);
+  int version = v3 ? WITH_MILESTONE_PEOPLE : WITH_PEOPLE;
+  auto next_cursor = [&](const std::string& phase, const json& fields) {
+    out.next_cursor = (version == WITH_MILESTONE_PEOPLE ? "v3:" : "") + phase +
+                      encode_cursor(fields);
+  };
   std::string after;
   if (!cursor || cursor->starts_with("people:")) {
     if (cursor) {
@@ -768,37 +776,38 @@ RecoverySnapshotPage read(
     identity::IdentityStore store(context.db, context.git);
     const auto records =
         identity::IdentityStore::RecoveryReader(store, project_id).read(after, limit + 1);
-    version = snapshot_version(context, project_id, cursor || !records.empty());
+    if (!cursor) version = snapshot_version(context, project_id, !records.empty());
     for (const auto& record : records) {
       if (out.lines.size() == static_cast<std::size_t>(limit)) {
-        out.next_cursor = "people:" + encode_cursor({{"query", scope}, {"after", after}});
+        next_cursor("people:", {{"query", scope}, {"after", after}});
         return out;
       }
       out.lines.push_back(encode_record(context, project_id, record, version));
       after = record_key(record);
     }
   } else if (cursor->starts_with("cards:")) {
-    version = snapshot_version(context, project_id, true);
     query.cursor = decode_cursor(cursor->substr(6), scope, query.order);
   } else {
-    version = snapshot_version(context, project_id, false);
+    if (v3) throw InvalidArgument("invalid recovery cursor");
+    version = CARDS_ONLY;
     query.cursor = decode_cursor(*cursor, scope, query.order);
   }
   const int remaining = limit - static_cast<int>(out.lines.size());
   auto page = card_store(context)
                   .list_collection_page(project_id, query, std::max(1, remaining), remaining > 0);
   if (!remaining) {
-    if (!page.cards.empty())
-      out.next_cursor = "people:" + encode_cursor({{"query", scope}, {"after", after}});
+    if (!page.cards.empty()) next_cursor("people:", {{"query", scope}, {"after", after}});
     return out;
   }
   for (auto& [card, body] : page.cards) {
-    out.cards.push_back(to_snapshot(context, *project, card, std::move(body)));
+    out.cards.push_back(to_snapshot(context, *project, card, std::move(body), version));
     out.lines.push_back(encode_line(out.cards.back(), version));
   }
   if (page.next_cursor) {
-    out.next_cursor = (version != CARDS_ONLY ? "cards:" : "") +
-                      encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
+    next_cursor(
+        version == CARDS_ONLY ? "" : "cards:",
+        cursor_fields(scope, query.order, *page.next_cursor)
+    );
   }
   return out;
 }
@@ -1079,7 +1088,8 @@ void visit_recovery_snapshot(
           // JSON escapes can only add bytes to the body; reject an obvious overflow
           // before gathering related records or encoding the line.
           check_body(text.content.size());
-          write(encode_line(to_snapshot(context, *project, card, std::move(text)), version));
+          write(encode_line(to_snapshot(context, *project, card, std::move(text), version), version)
+          );
         }
     );
   } while (query.cursor);
@@ -1127,7 +1137,7 @@ RecoverySnapshotPage read_recovery_snapshot(
     std::int32_t limit
 ) {
   return with_contract_errors([&] {
-    return read(context, project_id, cursor, limit);
+    return read(context, project_id, std::move(cursor), limit);
   });
 }
 

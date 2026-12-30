@@ -568,6 +568,57 @@ TEST_CASE("A rebuilt and recovered promise follows the original people", "[recov
   }
 }
 
+TEST_CASE(
+    "Paged recovery keeps its format when a role changes between pages",
+    "[recovery][people]"
+) {
+  // Continue once from the people phase and once from the cards phase.
+  for (const int limit : {1, 3}) {
+    for (const bool initially_assigned : {false, true}) {
+      CAPTURE(limit, initially_assigned);
+      Host host;
+      const auto& id = host.project_id;
+      const auto alice = contract::create_identity(host.context, id);
+      contract::create_identity(host.context, id);
+      const auto oldest = host.card("Promise");
+      const auto middle = host.card("Meeting");
+      const auto newest = host.card("Notes");
+      std::vector<contract::MilestonePerson> people{
+          {alice.identity_id, contract::MilestonePersonRole::Responsible}
+      };
+      contract::NewMilestone promise;
+      if (initially_assigned) promise.people = people;
+      const auto saved = contract::add_card_milestone(host.context, id, oldest, promise);
+      holder::card::CardRepo cards(host.db);
+      cards.touch_updated(oldest, 100);
+      cards.touch_updated(middle, 200);
+      cards.touch_updated(newest, 300);
+
+      auto page = host.read(id, {}, limit);
+      REQUIRE(page.next_cursor);
+      auto lines = page.lines;
+      contract::MilestoneUpdate change;
+      if (initially_assigned) people.clear();
+      change.people = people;
+      contract::update_card_milestone(host.context, id, oldest, saved.milestone_id, change);
+      cards.touch_updated(oldest, 100); // Keep the edited card on a later page.
+      while (page.next_cursor) {
+        page = host.read(id, page.next_cursor, limit);
+        lines.insert(lines.end(), page.lines.begin(), page.lines.end());
+      }
+      REQUIRE(lines.size() == 5);
+      for (const auto& line : lines)
+        CHECK(json::parse(line).at("version") == (initially_assigned ? 3 : 2));
+      REQUIRE_FALSE(page.cards.empty());
+      REQUIRE(page.cards.back().milestones.size() == 1);
+      CHECK(page.cards.back().milestones[0].people.empty());
+      const auto restored = host.restore(lines);
+      CHECK(host.by_title(restored.project_id).size() == 3);
+      CHECK(json::parse(host.lines(id).front()).at("version") == (initially_assigned ? 2 : 3));
+    }
+  }
+}
+
 TEST_CASE("A mistyped person link does not prevent recovery of the card", "[recovery][people]") {
   Host host;
   const auto& id = host.project_id;

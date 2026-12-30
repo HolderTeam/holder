@@ -14,6 +14,11 @@ come first, then claims, then live cards in descending update order. The
 `cards` field previews only the card lines at the end of a page and can be
 empty even when there are more pages. An empty project has no lines.
 
+The cursor keeps the format selected on the first page. If the first
+milestone role is added during a version 1 or 2 backup, the next backup can
+include it. For a consistent view of all records during edits, use the daemon
+download.
+
 Each line has `format` set to `holder-recovery-snapshot`, an integer `version`
 and exactly one of these records.
 
