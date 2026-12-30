@@ -420,6 +420,28 @@ template <> struct codec<holder::contract::LinkTargetType> {
   }
 };
 
+template <> struct codec<holder::contract::MilestonePersonRole> {
+  static json encode(holder::contract::MilestonePersonRole value) {
+    switch (value) {
+    case holder::contract::MilestonePersonRole::Participant:
+      return "participant";
+    case holder::contract::MilestonePersonRole::Responsible:
+      return "responsible";
+    case holder::contract::MilestonePersonRole::PromisedTo:
+      return "promised_to";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::MilestonePersonRole decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "participant") return holder::contract::MilestonePersonRole::Participant;
+    if (text == "responsible") return holder::contract::MilestonePersonRole::Responsible;
+    if (text == "promised_to") return holder::contract::MilestonePersonRole::PromisedTo;
+    throw std::invalid_argument("must be one of participant, responsible, promised_to");
+  }
+};
+
 template <> struct codec<holder::contract::AssetPlacementEncoding> {
   static json encode(holder::contract::AssetPlacementEncoding value) {
     switch (value) {
@@ -1720,6 +1742,10 @@ template <> struct codec<holder::contract::Link> {
 template <> struct codec<holder::contract::MilestoneDate> {
   static json encode(const holder::contract::MilestoneDate& value);
   static holder::contract::MilestoneDate decode(const json& value);
+};
+template <> struct codec<holder::contract::MilestonePerson> {
+  static json encode(const holder::contract::MilestonePerson& value);
+  static holder::contract::MilestonePerson decode(const json& value);
 };
 template <> struct codec<holder::contract::Milestone> {
   static json encode(const holder::contract::Milestone& value);
@@ -4602,6 +4628,42 @@ inline holder::contract::MilestoneDate codec<holder::contract::MilestoneDate>::d
   return out;
 }
 
+inline json codec<holder::contract::MilestonePerson>::encode(
+    const holder::contract::MilestonePerson& value
+) {
+  json result = json::object();
+  result["identity_id"] = codec<std::string>::encode(value.identity_id);
+  result["role"] = codec<holder::contract::MilestonePersonRole>::encode(value.role);
+  return result;
+}
+inline holder::contract::MilestonePerson codec<holder::contract::MilestonePerson>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MilestonePerson object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "identity_id" && it.key() != "role")
+      throw std::invalid_argument("MilestonePerson has no field " + it.key());
+  holder::contract::MilestonePerson out;
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identity_id is required and must not be null");
+  }
+  if (value.contains("role") && !value.at("role").is_null()) {
+    const auto& item = value.at("role");
+    out.role = decode_field<holder::contract::MilestonePersonRole>(item, "role");
+  } else {
+    throw std::invalid_argument("role is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::Milestone>::encode(const holder::contract::Milestone& value) {
   json result = json::object();
   result["milestone_id"] = codec<std::string>::encode(value.milestone_id);
@@ -4613,6 +4675,7 @@ inline json codec<holder::contract::Milestone>::encode(const holder::contract::M
                                             : json(nullptr);
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["updated_at"] = codec<long long>::encode(value.updated_at);
+  result["people"] = codec<std::vector<holder::contract::MilestonePerson>>::encode(value.people);
   return result;
 }
 inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(const json& value) {
@@ -4620,7 +4683,7 @@ inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(co
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "milestone_id" && it.key() != "project_id" && it.key() != "card_id" &&
         it.key() != "dates" && it.key() != "kind" && it.key() != "description" &&
-        it.key() != "created_at" && it.key() != "updated_at")
+        it.key() != "created_at" && it.key() != "updated_at" && it.key() != "people")
       throw std::invalid_argument("Milestone has no field " + it.key());
   holder::contract::Milestone out;
   if (value.contains("milestone_id") && !value.at("milestone_id").is_null()) {
@@ -4696,6 +4759,12 @@ inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(co
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
   }
+  if (value.contains("people") && !value.at("people").is_null()) {
+    const auto& item = value.at("people");
+    out.people = decode_field<std::vector<holder::contract::MilestonePerson>>(item, "people");
+  } else {
+    throw std::invalid_argument("people is required and must not be null");
+  }
   return out;
 }
 
@@ -4712,6 +4781,7 @@ inline json codec<holder::contract::CalendarMilestone>::encode(
                                             : json(nullptr);
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["updated_at"] = codec<long long>::encode(value.updated_at);
+  result["people"] = codec<std::vector<holder::contract::MilestonePerson>>::encode(value.people);
   result["card_title"] = codec<std::string>::encode(value.card_title);
   return result;
 }
@@ -4722,7 +4792,8 @@ inline holder::contract::CalendarMilestone codec<holder::contract::CalendarMiles
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "milestone_id" && it.key() != "project_id" && it.key() != "card_id" &&
         it.key() != "dates" && it.key() != "kind" && it.key() != "description" &&
-        it.key() != "created_at" && it.key() != "updated_at" && it.key() != "card_title")
+        it.key() != "created_at" && it.key() != "updated_at" && it.key() != "people" &&
+        it.key() != "card_title")
       throw std::invalid_argument("CalendarMilestone has no field " + it.key());
   holder::contract::CalendarMilestone out;
   if (value.contains("milestone_id") && !value.at("milestone_id").is_null()) {
@@ -4797,6 +4868,12 @@ inline holder::contract::CalendarMilestone codec<holder::contract::CalendarMiles
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else {
     throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  if (value.contains("people") && !value.at("people").is_null()) {
+    const auto& item = value.at("people");
+    out.people = decode_field<std::vector<holder::contract::MilestonePerson>>(item, "people");
+  } else {
+    throw std::invalid_argument("people is required and must not be null");
   }
   if (value.contains("card_title") && !value.at("card_title").is_null()) {
     const auto& item = value.at("card_title");
@@ -7216,6 +7293,7 @@ inline json codec<holder::contract::RecoverySnapshotMilestone>::encode(
   result["kind"] = value.kind ? codec<std::string>::encode(*value.kind) : json(nullptr);
   result["description"] = value.description ? codec<std::string>::encode(*value.description)
                                             : json(nullptr);
+  result["people"] = codec<std::vector<holder::contract::MilestonePerson>>::encode(value.people);
   return result;
 }
 inline holder::contract::RecoverySnapshotMilestone codec<
@@ -7223,7 +7301,8 @@ inline holder::contract::RecoverySnapshotMilestone codec<
   if (!value.is_object())
     throw std::invalid_argument("expected a RecoverySnapshotMilestone object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "dates" && it.key() != "kind" && it.key() != "description")
+    if (it.key() != "dates" && it.key() != "kind" && it.key() != "description" &&
+        it.key() != "people")
       throw std::invalid_argument("RecoverySnapshotMilestone has no field " + it.key());
   holder::contract::RecoverySnapshotMilestone out;
   if (value.contains("dates") && !value.at("dates").is_null()) {
@@ -7253,6 +7332,12 @@ inline holder::contract::RecoverySnapshotMilestone codec<
     );
   } else if (!value.contains("description")) {
     throw std::invalid_argument("description is required");
+  }
+  if (value.contains("people") && !value.at("people").is_null()) {
+    const auto& item = value.at("people");
+    out.people = decode_field<std::vector<holder::contract::MilestonePerson>>(item, "people");
+  } else {
+    throw std::invalid_argument("people is required and must not be null");
   }
   return out;
 }
@@ -14125,6 +14210,8 @@ inline json codec<holder::contract::NewMilestone>::encode(
   result["kind"] = value.kind ? codec<std::string>::encode(*value.kind) : json(nullptr);
   result["description"] = value.description ? codec<std::string>::encode(*value.description)
                                             : json(nullptr);
+  if (value.people)
+    result["people"] = codec<std::vector<holder::contract::MilestonePerson>>::encode(*value.people);
   return result;
 }
 inline holder::contract::NewMilestone codec<holder::contract::NewMilestone>::decode(
@@ -14132,7 +14219,8 @@ inline holder::contract::NewMilestone codec<holder::contract::NewMilestone>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a NewMilestone object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "dates" && it.key() != "kind" && it.key() != "description")
+    if (it.key() != "dates" && it.key() != "kind" && it.key() != "description" &&
+        it.key() != "people")
       throw std::invalid_argument("NewMilestone has no field " + it.key());
   holder::contract::NewMilestone out;
   if (value.contains("dates") && !value.at("dates").is_null()) {
@@ -14159,6 +14247,12 @@ inline holder::contract::NewMilestone codec<holder::contract::NewMilestone>::dec
         std::numeric_limits<std::size_t>::max()
     );
   }
+  if (value.contains("people") && !value.at("people").is_null()) {
+    const auto& item = value.at("people");
+    out.people = decode_field<std::vector<holder::contract::MilestonePerson>>(item, "people");
+  } else if (value.contains("people")) {
+    throw std::invalid_argument("people must not be null");
+  }
   return out;
 }
 
@@ -14173,6 +14267,8 @@ inline json codec<holder::contract::MilestoneUpdate>::encode(
   if (value.description)
     result["description"] = *value.description ? codec<std::string>::encode(**value.description)
                                                : json(nullptr);
+  if (value.people)
+    result["people"] = codec<std::vector<holder::contract::MilestonePerson>>::encode(*value.people);
   return result;
 }
 inline holder::contract::MilestoneUpdate codec<holder::contract::MilestoneUpdate>::decode(
@@ -14180,7 +14276,8 @@ inline holder::contract::MilestoneUpdate codec<holder::contract::MilestoneUpdate
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a MilestoneUpdate object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "dates" && it.key() != "kind" && it.key() != "description")
+    if (it.key() != "dates" && it.key() != "kind" && it.key() != "description" &&
+        it.key() != "people")
       throw std::invalid_argument("MilestoneUpdate has no field " + it.key());
   holder::contract::MilestoneUpdate out;
   if (value.contains("dates") && !value.at("dates").is_null()) {
@@ -14210,6 +14307,12 @@ inline holder::contract::MilestoneUpdate codec<holder::contract::MilestoneUpdate
     );
   } else if (value.contains("description")) {
     out.description.emplace();
+  }
+  if (value.contains("people") && !value.at("people").is_null()) {
+    const auto& item = value.at("people");
+    out.people = decode_field<std::vector<holder::contract::MilestonePerson>>(item, "people");
+  } else if (value.contains("people")) {
+    throw std::invalid_argument("people must not be null");
   }
   return out;
 }

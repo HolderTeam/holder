@@ -724,6 +724,35 @@ struct CardLinkDeleteRequest {
   std::optional<std::optional<std::string>> kind{};
 };
 
+struct AiPlanChange {
+  std::string kind{};
+  std::string source{};
+  std::string title{};
+  std::string value{};
+  std::string target_id{};
+  std::string target_revision{};
+};
+
+struct AiPlanDecision {
+  std::string project_id{};
+  std::string thread_id{};
+  std::string action{};
+  std::string card_id{};
+  std::string source_revision{};
+  std::string before{};
+  std::vector<holder::api::AiPlanChange> changes{};
+};
+
+struct AiCardOutcome {
+  std::string card_id{};
+  std::string status{};
+};
+
+struct AiCardDecisionResponse {
+  bool ok{};
+  std::vector<holder::api::AiCardOutcome> data{};
+};
+
 struct AiConnectionAddition {
   std::string kind{};
   std::string value{};
@@ -738,16 +767,6 @@ struct AiConnectionDecision {
   std::string source_revision{};
   std::string base_revision{};
   std::vector<holder::api::AiConnectionAddition> additions{};
-};
-
-struct AiCardOutcome {
-  std::string card_id{};
-  std::string status{};
-};
-
-struct AiCardDecisionResponse {
-  bool ok{};
-  std::vector<holder::api::AiCardOutcome> data{};
 };
 
 struct AiCardEditDecision {
@@ -1388,6 +1407,14 @@ holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
     holder::index::FtsIndexer* fts,
     std::string message_id,
     holder::api::CardLinkDeleteRequest request
+);
+
+holder::api::AiCardDecisionResponse decide_ai_plan(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string run_id,
+    holder::api::AiPlanDecision request
 );
 
 holder::api::AiCardDecisionResponse decide_ai_connections(

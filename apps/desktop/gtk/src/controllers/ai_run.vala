@@ -179,8 +179,10 @@ public class AiRunController : Object {
 
     internal async void decide_cards(AiCardProposal proposal, bool undo) {
         var api = main_controller.get_api_client() as IAiCardDecisionApi;
-        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone
-            || proposal.applied != undo) return;
+        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone) return;
+        if (undo) {
+            if (!proposal.applied && !proposal.can_undo_partial_plan()) return;
+        } else if (proposal.applied) return;
         var edit = proposal.edit;
         if (edit != null && !edit_target_open(edit)) {
             proposal.problem = "Reopen the original card in this project before applying or undoing.";
@@ -196,13 +198,25 @@ public class AiRunController : Object {
         proposal.busy = true;
         try {
             var body = proposal.decision_body(undo);
+            // From here even a lost reply must retry undo, never resume saving.
+            if (undo && proposal.can_undo_partial_plan()) proposal.applied = true;
             proposal_changed(proposal);
             Json.Array results;
-            if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
+            if (proposal.plan != null) results = yield api.decide_ai_plan(proposal.run_id, body);
+            else if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
             else if (edit != null) results = yield api.decide_ai_edit(proposal.run_id, body);
             else results = yield api.decide_ai_cards(proposal.run_id, body);
             proposal.receive(results, undo);
-            if (edit != null) {
+            if (proposal.plan != null) {
+                if (proposal.plan.stale) return;
+                var count = undo ? proposal.plan.reversed : proposal.plan.saved;
+                if (!proposal.plan.locked) {
+                    var summary = undo ? "%d reviewed changes undone".printf(count)
+                        : "%d reviewed changes saved".printf(count);
+                    activity_requested(undo ? "result.ai.plan.undo" : "result.ai.plan", summary,
+                        proposal.project_id, edit.card_id, proposal.plan.run_details);
+                }
+            } else if (edit != null) {
                 var batch = proposal.connections;
                 var status = batch == null ? proposal.cards[0].status : "";
                 if (status == "stale" || (batch != null && batch.stale)) {
@@ -233,7 +247,9 @@ public class AiRunController : Object {
                 && main_controller.selected_project_id() == proposal.project_id)
                 yield main_controller.refresh_ai_cards(proposal.project_id, edit != null ? edit.card_id : null);
         } catch (Error e) {
-            proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
+            if (undo && proposal.plan != null && e is ApiError.HTTP)
+                proposal.problem = e.message;
+            else proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
         } finally {
             proposal.busy = false;
             proposal_changed(current_proposal());
@@ -547,8 +563,11 @@ public class AiRunController : Object {
                 var drafts = new AiCardProposal(current_run_id, current_project, thread_id,
                     reply_heading(current_run_provider, current_run_model), edit);
                 if (drafts.read_reply(draft_text.str)) {
-                    if (drafts.plan != null)
+                    if (drafts.plan != null) {
+                        // A later question in this thread must not change the plan's attribution.
+                        drafts.plan.run_details = build_current_run_details(true);
                         yield resolve_connections(api, (!) edit, drafts.plan.destinations);
+                    }
                     if (drafts.connections != null)
                         yield resolve_connections(api, (!) edit, drafts.connections);
                     if (api != main_controller.get_api_client()) return;

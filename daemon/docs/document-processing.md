@@ -121,11 +121,11 @@ a separate runtime install for those builds.
 
 ### Adding languages
 
-The desktop and `holderctl` use the same daemon catalogue. In **Intelligence →
-Languages → Add languages**, search for a language and check the download size
-before confirming. German includes scan recognition when the system doesn't
-already provide it. Other translation downloads work with saved text independently
-of OCR language availability.
+The desktop and `holderctl` use the same daemon catalogue. In **Preferences →
+Languages**, find the language and choose **Add**. The download size is shown
+first. German includes scan recognition when the system doesn't already provide
+it. Other translation downloads work with saved text independently of OCR
+language availability.
 
 Holder supports all 49 English-bound archives in the
 [pinned Argos index](https://github.com/argosopentech/argospm-index/blob/ff90de60728f7c1338ff6b75974e4c89b2442d22/index.json)

@@ -4059,6 +4059,75 @@
         }
       }
     },
+    "/ai/runs/{run_id}/plan": {
+      "post": {
+        "summary": "Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.",
+        "description": "Validate all dependencies and revisions before writing. Stale plans require fresh review.\nReturn one result per selected change in order. Retry or undo with the same selection.\nUndo reverses confirmed changes only where saved revisions still match.",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiPlanDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiCardDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/status": {
       "get": {
         "summary": "Get live AI runtime status",
@@ -9637,7 +9706,7 @@
       },
       "post": {
         "summary": "Put a milestone on a card.",
-        "description": "The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in another project\nis not found.",
+        "description": "The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's project\nfor each role. Repeating a person and role pair is invalid. A card in the trash or a card or person in\nanother project is not found.",
         "parameters": [
           {
             "name": "project_id",
@@ -9743,7 +9812,7 @@
     "/projects/{project_id}/cards/{card_id}/milestones/{milestone_id}": {
       "patch": {
         "summary": "Change a milestone.",
-        "description": "Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a real\nday or instant. A card in the trash or in another project is not found, and neither is a milestone that is not\non the card.",
+        "description": "Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a\nreal day or instant. Supplied people must exist in the card's project. Supply the full list of roles to\ncorrect them. A card in the trash or in another project is not found, and neither is a milestone that is\nnot on the card.",
         "parameters": [
           {
             "name": "project_id",
@@ -15727,7 +15796,7 @@
     "/projects/{project_id}/recovery-snapshot": {
       "get": {
         "summary": "Download a consistent recovery snapshot of the project's live cards, people and claims.",
-        "description": "Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even\nwithout cards. Version 1 card snapshots remain readable. The default\nresponse is capped at 2 MiB. With stream=true, the daemon captures to a temporary file\nbefore transferring it, and the total size is limited by available storage.\nAn empty project returns zero bytes. The download includes plaintext names, claims and\nMarkdown even for encrypted projects. It includes linked and cited resource declarations\nbut omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.",
+        "description": "Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have separate\nrecords from version 2. Milestone roles require version 3. The default\nresponse is capped at 2 MiB. With stream=true, the daemon captures to a temporary file\nbefore transferring it, and the total size is limited by available storage.\nAn empty project returns zero bytes. The download includes plaintext names, claims and\nMarkdown even for encrypted projects. It includes linked and cited resource declarations\nbut omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.",
         "parameters": [
           {
             "name": "project_id",
@@ -19697,7 +19766,7 @@
           "data"
         ],
         "title": "AiCardDecisionResponse",
-        "description": "The result of applying or undoing a reviewed creation, edit or connection batch."
+        "description": "The result of applying or undoing a reviewed creation, edit, connection batch or mixed plan."
       },
       "AiCardDraft": {
         "properties": {
@@ -19788,12 +19857,12 @@
           "card_id": {
             "type": "string",
             "title": "Card Id",
-            "description": "The target or created card ID, empty if creation could not be confirmed."
+            "description": "The affected card ID, empty if the step was not attempted or creation could not be confirmed."
           },
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier save could not be confirmed)."
+            "description": "created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connections and plans may also report added, existing, duplicate, invalid, target_changed or not_attempted. Undo may report kept when later work depends on a created card, or undo_pending for changes it could not reach."
           }
         },
         "additionalProperties": false,
@@ -20977,6 +21046,117 @@
         ],
         "title": "AiNudgeListResponse",
         "description": "AI NudgeList response."
+      },
+      "AiPlanChange": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "create",
+              "edit",
+              "tag",
+              "link"
+            ],
+            "title": "Kind",
+            "description": "Create a draft, replace the source body, add a tag or add a directed link."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "The word source for the original card, or a letter declared by one selected creation."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The new card title for creation, empty otherwise."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "The proposed body, tag name, or link destination (source, a letter or existing)."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Full ID for an existing destination outside the plan. Empty otherwise."
+          },
+          "target_revision": {
+            "type": "string",
+            "title": "Target Revision",
+            "description": "Reviewed revision of that destination. Empty otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "source",
+          "title",
+          "value",
+          "target_id",
+          "target_revision"
+        ],
+        "title": "AiPlanChange",
+        "description": "One reviewed change. New cards use batch-local letters A through H."
+      },
+      "AiPlanDecision": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing every card and the run."
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id",
+            "description": "Conversation containing the completed plan."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "apply",
+              "undo"
+            ],
+            "title": "Action",
+            "description": "Apply once or reverse the confirmed changes of the identical selection in reverse order."
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id",
+            "description": "Full ID of the saved source used in this run."
+          },
+          "source_revision": {
+            "type": "string",
+            "title": "Source Revision",
+            "description": "Revision shown to the assistant."
+          },
+          "before": {
+            "type": "string",
+            "title": "Before",
+            "description": "Original saved body for a selected edit, empty otherwise."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiPlanChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "One to sixteen changes. Creations first, then an optional edit, then tags and links."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "thread_id",
+          "action",
+          "card_id",
+          "source_revision",
+          "before",
+          "changes"
+        ],
+        "title": "AiPlanDecision",
+        "description": "The exact ordered selection reviewed in Holder, frozen across retries."
       },
       "AiProjectAccessResponse": {
         "properties": {
@@ -23781,6 +23961,14 @@
             "title": "Updated At",
             "description": "When the milestone was last changed."
           },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/MilestonePerson"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+          },
           "card_title": {
             "type": "string",
             "title": "Card Title",
@@ -23798,6 +23986,7 @@
           "description",
           "created_at",
           "updated_at",
+          "people",
           "card_title"
         ],
         "title": "CalendarMilestone",
@@ -30238,6 +30427,14 @@
             "format": "int64",
             "title": "Updated At",
             "description": "When the milestone was last changed."
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/MilestonePerson"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
           }
         },
         "additionalProperties": false,
@@ -30250,7 +30447,8 @@
           "kind",
           "description",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "people"
         ],
         "title": "Milestone",
         "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -30303,6 +30501,32 @@
           "data"
         ],
         "title": "MilestoneListResponse"
+      },
+      "MilestonePerson": {
+        "properties": {
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "A person in the card's project. A name alone cannot identify them."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "participant",
+              "responsible",
+              "promised_to"
+            ],
+            "title": "Role",
+            "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "identity_id",
+          "role"
+        ],
+        "title": "MilestonePerson",
+        "description": "One person's role on this particular milestone."
       },
       "MilestoneResponse": {
         "properties": {
@@ -30361,6 +30585,14 @@
               }
             ],
             "description": "A note on the milestone; null for none."
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/MilestonePerson"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Replace the people and roles. An empty list clears them. Omit to keep them."
           }
         },
         "additionalProperties": false,
@@ -30745,6 +30977,14 @@
               }
             ],
             "description": "A note on the milestone; null or omitted for none."
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/MilestonePerson"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "People and their roles. Omit for none."
           }
         },
         "additionalProperties": false,

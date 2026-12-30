@@ -456,12 +456,24 @@ struct MilestoneDate {
   std::optional<std::string> datetime; ///< The instant; present when the date is an instant.
 };
 
+/// A participant has no implied obligation. A responsible person owes the action to the person
+/// promised_to.
+enum class MilestonePersonRole { Participant, Responsible, PromisedTo };
+
+/// One person's role on this particular milestone.
+struct MilestonePerson {
+  std::string identity_id; ///< A person in the card's project. A name alone cannot identify them.
+  MilestonePersonRole role; ///< A participant has no implied obligation. A responsible person owes
+                            ///< the action to the person promised_to.
+};
+
 /// A milestone to put on a card.
 struct NewMilestone {
   std::vector<MilestoneDate>
       dates; ///< The milestone's dates, in order; empty for a milestone without a date.
   std::optional<std::string> kind; ///< What kind of milestone it is; null or omitted for none.
   std::optional<std::string> description; ///< A note on the milestone; null or omitted for none.
+  std::optional<std::vector<MilestonePerson>> people; ///< People and their roles. Omit for none.
 };
 
 /// A change to a milestone. Each field left out keeps its value.
@@ -470,6 +482,8 @@ struct MilestoneUpdate {
       dates; ///< The milestone's new dates, replacing all of them; empty for none.
   Change<std::string> kind; ///< What kind of milestone it is; null for none.
   Change<std::string> description; ///< A note on the milestone; null for none.
+  std::optional<std::vector<MilestonePerson>>
+      people; ///< Replace the people and roles. An empty list clears them. Omit to keep them.
 };
 
 /// A local file to import into a project resource and attach to a card.
@@ -1373,6 +1387,8 @@ struct Milestone {
   std::optional<std::string> description; ///< A note on the milestone; null when it has none.
   long long created_at{}; ///< When the milestone was made.
   long long updated_at{}; ///< When the milestone was last changed.
+  std::vector<MilestonePerson> people; ///< People in recorded order. Each person and role pair can
+                                       ///< appear once. Roles do not imply completion.
 };
 
 /// A milestone on a calendar, with the title of its card.
@@ -1697,6 +1713,8 @@ struct RecoverySnapshotMilestone {
   std::vector<MilestoneDate> dates; ///< The milestone's dates.
   std::optional<std::string> kind; ///< What the milestone is; null when unset.
   std::optional<std::string> description; ///< More about the milestone; null when unset.
+  std::vector<MilestonePerson> people; ///< People with roles on this milestone. Restore remaps them
+                                       ///< with the project's other identity references.
 };
 
 /// How the copy's bytes are stored.
@@ -3212,8 +3230,9 @@ std::vector<Milestone> list_card_milestones(
 );
 
 /// Put a milestone on a card.
-/// The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
-/// another project is not found.
+/// The milestone gets a new ID. Each date must be a real day or instant. Use a person from the
+/// card's project for each role. Repeating a person and role pair is invalid. A card in the trash
+/// or a card or person in another project is not found.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Milestone add_card_milestone(
     holder_context& context,
@@ -3224,7 +3243,8 @@ Milestone add_card_milestone(
 
 /// Change a milestone.
 /// Each field left out keeps its value, and an update that changes nothing writes nothing. Each
-/// date must be a real day or instant. A card in the trash or in another project is not found, and
+/// date must be a real day or instant. Supplied people must exist in the card's project. Supply the
+/// full list of roles to correct them. A card in the trash or in another project is not found, and
 /// neither is a milestone that is not on the card.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Milestone update_card_milestone(
@@ -3720,8 +3740,8 @@ RecoverySnapshotPage read_recovery_snapshot(
 
 /// Make a new project from a recovery snapshot's lines and commit the restored cards to it.
 /// Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
-/// relationships, holder://resource/ references and the card tree follow them. Supply version 1
-/// or version 2 lines in any order. Historical claims and links to people can outlive their
+/// milestone roles, relationships, holder://resource/ references and the card tree follow them.
+/// Supply lines of one version (1, 2 or 3) in any order. Claims and roles can outlive their
 /// targets. Each absent target gets one fresh ID without creating a record. Invalid records
 /// or missing required storage locations leave no project.
 /// The daemon does not serve this.

@@ -4,6 +4,7 @@
 
 #include "api/CardAccess.h"
 #include "api/CoreErrors.h"
+#include "api/MilestonePeople.h"
 
 #include "card/CardRepo.h"
 #include "card/MilestoneRepo.h"
@@ -33,7 +34,8 @@ Milestone to_milestone(const holder::model::Milestone& milestone) {
       milestone.kind,
       milestone.description,
       milestone.created_at,
-      milestone.updated_at
+      milestone.updated_at,
+      milestone_people(milestone)
   };
   for (const auto& date : milestone.dates)
     out.dates.push_back({date.role, date.date, date.datetime});
@@ -96,6 +98,17 @@ std::vector<Milestone> list(
   return card_milestones(context, project_id, card_id);
 }
 
+std::vector<model::MilestonePerson> checked_people(
+    holder_context& context,
+    const std::string& project_id,
+    const std::vector<MilestonePerson>& people
+) {
+  auto result = to_people(people);
+  for (const auto& person : result)
+    get_identity(context, project_id, person.identity_id);
+  return result;
+}
+
 Milestone add(
     holder_context& context,
     const std::string& project_id,
@@ -110,6 +123,7 @@ Milestone add(
   milestone.description = request.description;
   auto store = card_store(context);
   live_card(store, project_id, card_id);
+  if (request.people) milestone.people = checked_people(context, project_id, *request.people);
   return to_milestone(store.add_milestone(std::move(milestone), now_epoch_seconds()));
 }
 
@@ -128,6 +142,7 @@ Milestone update(
   change.description = request.description.value_or(std::nullopt);
   auto store = card_store(context);
   live_card(store, project_id, card_id);
+  if (request.people) change.people = checked_people(context, project_id, *request.people);
   const auto updated =
       store.update_milestone(project_id, card_id, milestone_id, change, now_epoch_seconds());
   if (!updated) throw NotFound("milestone not found: " + milestone_id);

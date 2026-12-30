@@ -188,6 +188,42 @@ class AiRunCreateRequest(OpenRecord):
     """Request a mixed proposal for the saved context.card_id at this revision. Shares the same limited context as connections_revision. Exclusive of other proposal modes. The run never writes cards."""
 
 
+class AiPlanChange(Record):
+    """One reviewed change. New cards use batch-local letters A through H."""
+
+    kind: Literal["create", "edit", "tag", "link"]
+    """Create a draft, replace the source body, add a tag or add a directed link."""
+    source: str
+    """The word source for the original card, or a letter declared by one selected creation."""
+    title: str
+    """The new card title for creation, empty otherwise."""
+    value: str
+    """The proposed body, tag name, or link destination (source, a letter or existing)."""
+    target_id: str
+    """Full ID for an existing destination outside the plan. Empty otherwise."""
+    target_revision: str
+    """Reviewed revision of that destination. Empty otherwise."""
+
+
+class AiPlanDecision(Record):
+    """The exact ordered selection reviewed in Holder, frozen across retries."""
+
+    project_id: str
+    """Project containing every card and the run."""
+    thread_id: str
+    """Conversation containing the completed plan."""
+    action: Literal["apply", "undo"]
+    """Apply once or reverse the confirmed changes of the identical selection in reverse order."""
+    card_id: str
+    """Full ID of the saved source used in this run."""
+    source_revision: str
+    """Revision shown to the assistant."""
+    before: str
+    """Original saved body for a selected edit, empty otherwise."""
+    changes: list[AiPlanChange]
+    """One to sixteen changes. Creations first, then an optional edit, then tags and links."""
+
+
 class AiConnectionAddition(Record):
     """One addition chosen in the local review. The model cannot approve it."""
 
@@ -265,13 +301,13 @@ class AiCardOutcome(Record):
     """One result in the order of the approved selection."""
 
     card_id: str
-    """The target or created card ID, empty if creation could not be confirmed."""
+    """The affected card ID, empty if the step was not attempted or creation could not be confirmed."""
     status: str
-    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connection decisions may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier save could not be confirmed)."""
+    """created, updated, stale (review the latest version), undone, changed, missing, uncertain, locked or not_created. Connections and plans may also report added, existing, duplicate, invalid, target_changed or not_attempted. Undo may report kept when later work depends on a created card, or undo_pending for changes it could not reach."""
 
 
 class AiCardDecisionResponse(Record):
-    """The result of applying or undoing a reviewed creation, edit or connection batch."""
+    """The result of applying or undoing a reviewed creation, edit, connection batch or mixed plan."""
 
     ok: bool
     """Whether the decision was processed. Check each individual outcome."""

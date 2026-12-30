@@ -32,7 +32,7 @@ from .intelligence_device import (
     Runner,
 )
 from .link import CardLink
-from .milestone import Milestone, MilestoneDate
+from .milestone import Milestone, MilestoneDate, MilestonePerson
 from .project import (
     EncryptionCheck,
     HierarchyRepair,
@@ -83,6 +83,7 @@ __all__ = [
     "MessageSearchResult",
     "Milestone",
     "MilestoneDate",
+    "MilestonePerson",
     "ModelPreferences",
     "ModelPullJob",
     "Project",

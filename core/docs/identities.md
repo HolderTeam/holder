@@ -174,6 +174,42 @@ name. The words of the letter stay as written.
   unresolved ID in the copy. The same rule keeps historical citations to
   unavailable cards, resources and claims together.
 
+## Who promised what at a meeting
+
+One meeting note can record three separate milestones. Each has its own
+`milestone_id` and an ordered `people` list. Each entry pairs an `identity_id`
+in the card's project with a role.
+
+| Milestone | Alice | Bob | Dates |
+| --- | --- | --- | --- |
+| Discuss the paper | `participant` | `participant` | Start on 1 June |
+| Send the draft | `promised_to` | `responsible` | Due on 3 June |
+| Return comments | `responsible` | `promised_to` | Undated |
+
+Bob owes Alice the draft. Alice owes Bob comments. Participation alone
+creates no obligation. Each role can have several people and one person can
+have several roles. A person and role pair may appear only once per
+milestone. These roles are independent of card links and name claims.
+
+Use `add_card_milestone` and `update_card_milestone` to record or correct
+the roles. Supply the full list to replace it, or `[]` to clear it. Omitting it
+keeps the existing roles when rescheduling. Holder checks that each supplied
+person exists in this project. A missing person or a person in another
+project gives `NotFound`. A malformed ID or duplicate pair gives
+`InvalidArgument`.
+
+`list_card_milestones` includes undated commitments. Calendar and date
+searches return the people on matching milestones. Their `role` filter
+selects a date label such as `due`. A past date says nothing about completion.
+Use the project, card and milestone IDs to return to the source.
+
+Core stores the roles beside the dates in the card's front matter. Schema
+25 indexes them in `milestone_people`. Rebuild and Git sync preserve the IDs
+even if a person's file arrives later. Removing a milestone removes its
+roles. Trashing the card hides all its milestones until restore. Purging the
+card removes them. A [project copy](../../contract/interface/recovery/README.md#project-snapshots)
+remaps each person consistently across milestones, links and claims.
+
 ## Finding someone from a conversation
 
 If all you remember is a conversation about manuscripts, try

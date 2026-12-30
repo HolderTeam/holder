@@ -224,7 +224,7 @@
     },
     {
       "name": "add_card_milestone",
-      "description": "Put a milestone on a card.\n\nThe milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in another project\nis not found.",
+      "description": "Put a milestone on a card.\n\nThe milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's project\nfor each role. Repeating a person and role pair is invalid. A card in the trash or a card or person in\nanother project is not found.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -297,6 +297,14 @@
                   }
                 ],
                 "description": "A note on the milestone; null or omitted for none."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People and their roles. Omit for none."
               }
             },
             "additionalProperties": false,
@@ -345,6 +353,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -447,6 +485,14 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               }
             },
             "additionalProperties": false,
@@ -459,7 +505,8 @@
               "kind",
               "description",
               "created_at",
-              "updated_at"
+              "updated_at",
+              "people"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -514,6 +561,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -4593,6 +4670,14 @@
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
               },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
               "card_title": {
                 "type": "string",
                 "title": "Card Title",
@@ -4610,6 +4695,7 @@
               "description",
               "created_at",
               "updated_at",
+              "people",
               "card_title"
             ],
             "title": "CalendarMilestone",
@@ -4665,6 +4751,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           },
@@ -8909,6 +9025,14 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               }
             },
             "additionalProperties": false,
@@ -8921,7 +9045,8 @@
               "kind",
               "description",
               "created_at",
-              "updated_at"
+              "updated_at",
+              "people"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -8976,6 +9101,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -10678,6 +10833,14 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               }
             },
             "additionalProperties": false,
@@ -10690,7 +10853,8 @@
               "kind",
               "description",
               "created_at",
-              "updated_at"
+              "updated_at",
+              "people"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -10745,6 +10909,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -10885,6 +11079,14 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               }
             },
             "additionalProperties": false,
@@ -10897,7 +11099,8 @@
               "kind",
               "description",
               "created_at",
-              "updated_at"
+              "updated_at",
+              "people"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -10952,6 +11155,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -12779,6 +13012,14 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               }
             },
             "additionalProperties": false,
@@ -12791,7 +13032,8 @@
               "kind",
               "description",
               "created_at",
-              "updated_at"
+              "updated_at",
+              "people"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -12846,6 +13088,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -16299,7 +16571,7 @@
     },
     {
       "name": "update_card_milestone",
-      "description": "Change a milestone.\n\nEach field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a real\nday or instant. A card in the trash or in another project is not found, and neither is a milestone that is not\non the card.",
+      "description": "Change a milestone.\n\nEach field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a\nreal day or instant. Supplied people must exist in the card's project. Supply the full list of roles to\ncorrect them. A card in the trash or in another project is not found, and neither is a milestone that is\nnot on the card.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -16373,6 +16645,14 @@
                   }
                 ],
                 "description": "A note on the milestone; null for none."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "Replace the people and roles. An empty list clears them. Omit to keep them."
               }
             },
             "additionalProperties": false,
@@ -16418,6 +16698,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }
@@ -16494,6 +16804,14 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               }
             },
             "additionalProperties": false,
@@ -16506,7 +16824,8 @@
               "kind",
               "description",
               "created_at",
-              "updated_at"
+              "updated_at",
+              "people"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -16561,6 +16880,36 @@
             "minLength": 20
           },
           "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "IdentityId": {
             "type": "string",
             "minLength": 1
           }

@@ -9,6 +9,7 @@ endif()
 foreach(
   slow_test IN
   ITEMS "concurrent CardStore operations on one project keep the Git repo intact"
+        "A pull that stops anywhere loses nothing"
         "An encrypted pull that stops anywhere loses nothing"
         "A pull with Windows line endings that stops anywhere loses nothing"
         "A push after a pull that stopped sends nothing unsettled"

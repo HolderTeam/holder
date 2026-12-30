@@ -408,11 +408,10 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
         expected = (
             "Appearance",
-            "Style Variant",
+            "Theme",
             "Editor Theme",
             "Editor",
-            "Show line numbers",
-            "Show spell checking",
+            "Privacy",
         )
         return all(self._find_named(dialog, name) is not None for name in expected)
 

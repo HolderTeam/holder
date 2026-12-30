@@ -544,7 +544,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.translate_requested.connect((language) => translate_pdf.begin(language));
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
-        asset_preview.translation_languages_requested.connect(workspace.show_ai_languages);
+        asset_preview.translation_languages_requested.connect(show_language_preferences);
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
             var extraction_id = saved_pdf_extraction_id;
@@ -2059,6 +2059,7 @@ public class MainWindow : Adw.ApplicationWindow {
             repository_locked_handler = diagnostic_client.repository_locked.connect(offer_lock_removal);
         }
         ai_panel.set_api_client(api_client);
+        workspace.languages.set_api_client(api_client as ILanguagePackApi);
         refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
             ai_panel.refresh_config(controller.selected_project_id());
@@ -2561,13 +2562,13 @@ public class MainWindow : Adw.ApplicationWindow {
         var style_key = settings.get_string(AppSettings.KEY_STYLE_VARIANT);
         Adw.StyleManager.get_default().set_color_scheme(AppSettings.key_to_color_scheme(style_key));
 
-        editor_view.set_show_line_numbers(settings.get_boolean(AppSettings.KEY_SHOW_LINE_NUMBERS));
+        editor_view.set_show_line_numbers(!settings.get_boolean(AppSettings.KEY_HIDE_LINE_NUMBERS));
         editor_font_style.apply(
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT),
             settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
         );
         workspace.set_spell_check_enabled(
-            settings.get_boolean(AppSettings.KEY_SHOW_SPELL_CHECKING)
+            !settings.get_boolean(AppSettings.KEY_TURN_OFF_SPELL_CHECKING)
         );
         set_inline_image_previews_enabled(
             settings.get_boolean(AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS)
@@ -2635,47 +2636,31 @@ public class MainWindow : Adw.ApplicationWindow {
         if (controller.select_ai_thread_by_id(thread_id)) workspace.show_ai_assistant();
     }
 
-    private void show_preferences_dialog() {
+    private PreferencesDialog show_preferences_dialog() {
+        var open = get_visible_dialog() as PreferencesDialog;
+        if (open != null) return (!) open;
         var dialog = window_actions_adapter.show_preferences(
             editor_buffer,
             editor_view,
             workspace.editor_spellcheck,
             settings,
-            editor_font_style
+            editor_font_style,
+            workspace.languages.page
         );
         dialog.inline_image_previews_changed.connect((enabled) => {
             set_inline_image_previews_enabled(enabled);
         });
-        if (PLATFORM == "darwin") {
-            var api = controller.get_api_client() as ITranslationGpuApi;
-            if (api != null) load_translation_gpu_preference.begin(dialog, api);
-        }
+        workspace.languages.failed.connect(dialog.show_message);
+        workspace.languages.language_found.connect(dialog.reveal);
+        workspace.languages.rows_changed.connect(dialog.search_again);
+        workspace.languages.load();
+        return dialog;
     }
 
-    private async void load_translation_gpu_preference(PreferencesDialog dialog, ITranslationGpuApi api) {
-        try {
-            var state = yield api.get_translation_gpu_settings();
-            if (!state.available || api != (controller.get_api_client() as ITranslationGpuApi)) return;
-            dialog.show_translation_gpu(state.enabled);
-            weak PreferencesDialog weak_dialog = dialog;
-            dialog.translation_gpu_changed.connect((enabled) => {
-                var current = weak_dialog;
-                if (current != null) save_translation_gpu_preference.begin(current, api, enabled);
-            });
-        } catch (Error e) {
-            debug("Could not load the GPU translation preference: %s", e.message);
-        }
-    }
-
-    private async void save_translation_gpu_preference(
-        PreferencesDialog dialog, ITranslationGpuApi api, bool enabled
-    ) {
-        try {
-            var state = yield api.set_translation_gpu_enabled(enabled);
-            dialog.finish_translation_gpu_save(state.enabled, false);
-        } catch (Error e) {
-            dialog.finish_translation_gpu_save(!enabled, true);
-        }
+    // Opens Languages, at the one a document needs when that is known.
+    internal void show_language_preferences(string? language) {
+        show_preferences_dialog().show_category(workspace.languages.page.name);
+        workspace.languages.find_language(language);
     }
 
     internal void send_current_card_as_email() {

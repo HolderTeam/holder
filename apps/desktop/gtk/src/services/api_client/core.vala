@@ -712,6 +712,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield send_card_decision(run_id, "cards", body);
     }
 
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        return yield send_card_decision(run_id, "plan", body);
+    }
+
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         return yield send_card_decision(run_id, "connections", body);
     }

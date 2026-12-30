@@ -7,8 +7,8 @@ public class AppSettings : Object {
     public const string KEY_STYLE_SCHEME_ID = "style-scheme-id";
     public const string KEY_USE_CUSTOM_EDITOR_FONT = "use-custom-editor-font";
     public const string KEY_CUSTOM_EDITOR_FONT = "custom-editor-font";
-    public const string KEY_SHOW_LINE_NUMBERS = "show-line-numbers";
-    public const string KEY_SHOW_SPELL_CHECKING = "show-spell-checking";
+    public const string KEY_HIDE_LINE_NUMBERS = "hide-line-numbers";
+    public const string KEY_TURN_OFF_SPELL_CHECKING = "turn-off-spell-checking";
     public const string KEY_SHOW_INLINE_IMAGE_PREVIEWS = "show-inline-image-previews";
     public const string KEY_PRESERVE_TRAILING_WHITESPACE = "preserve-trailing-whitespace";
     public const string KEY_TRIM_TWO_SPACE_HARD_BREAKS = "trim-two-space-hard-breaks";

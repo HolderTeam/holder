@@ -319,7 +319,24 @@ class ProjectList {
 
   void write_seen() const { holder::core::RealFs().write_file(seen_path_, seen_.dump(2) + '\n'); }
 
+  // Home's record has the key as it was when the project was made or came here. Only a key that is
+  // known to be gone is put back: a keyring that can't be read may still have it.
+  void unlock(const Project& project, const json& record) {
+    if (!encrypted(project) || !project.project_key_id) return;
+    const auto listed = text(record, kKeyField + *project.project_key_id);
+    if (!listed) return;
+    try {
+      (void)holder::privacy::load_project_key_bytes(project.project_id, *project.project_key_id);
+      return;
+    } catch (const holder::privacy::PrivacyError& error) {
+      if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing) return;
+    }
+    holder::privacy::import_project_key(project.project_id, *project.project_key_id, *listed);
+    ++changes_.unlocked;
+  }
+
   void settle_one(const Project& project, json record) {
+    unlock(project, record);
     const auto before = record;
     const auto seen = seen_.value(project.project_id, json::object());
     // Without what was last seen, only what the list lacks is news.
