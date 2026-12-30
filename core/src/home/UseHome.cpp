@@ -16,6 +16,7 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "project/Rebuilder.h"
+#include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
 #include <sqlite3.h>
@@ -178,6 +179,7 @@ void use_home(
 ) {
   const auto list_lock = hold_project_list();
   holder::project::ProjectRepo repo(db);
+  holder::sync::read_unread_projects(db, fts);
   const auto projects = repo.list();
   const auto chosen = std::ranges::find(projects, project_id, &Project::project_id);
   if (chosen == projects.end()) throw std::invalid_argument("that project isn't here");
@@ -220,6 +222,8 @@ void use_home(
     const auto operation = git.lock_operation(own->root_path);
     // Nothing in its folder can be read any more, so it can't sync either, wherever it did.
     const bool gone = key_is_gone(*own);
+    if (!gone && holder::project::is_unread(own->root_path))
+      throw holder::model::ConflictError("this device's Home can't be read yet");
     const bool nothing_in_it = !gone && unused(db, *own);
     if (!gone && !nothing_in_it && own->git_remote_url && !own->git_remote_url->empty())
       throw holder::model::ConflictError(

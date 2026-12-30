@@ -191,34 +191,35 @@ std::size_t backfill_thread_compaction_states(holder::platform::Db& db) {
   return count;
 }
 
-std::size_t restore_thread_compaction_states(holder::platform::Db& db) {
+std::size_t restore_thread_compaction_states(
+    holder::platform::Db& db,
+    const holder::model::Project& project
+) {
   std::size_t count = 0;
-  for (const auto& project : holder::project::ProjectRepo(db).list()) {
-    const auto root = std::filesystem::path(project.root_path) / "ai_thread_state";
-    if (!std::filesystem::exists(root)) continue;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
-      if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
-      std::ifstream in(entry.path(), std::ios::binary);
-      if (!in) throw std::runtime_error("failed to open AI thread state: " + entry.path().string());
-      std::ostringstream raw;
-      raw << in.rdbuf();
-      const auto state = decode(project, raw.str());
-      if (entry.path().filename() != state.thread_id + ".json") {
-        throw std::runtime_error("AI thread state path does not match thread_id");
-      }
-      const auto thread = holder::ai::AiThreadRepo(db).get(state.thread_id);
-      // Older versions left this file behind when the thread was deleted.
-      if (!thread.has_value()) {
-        spdlog::warn("Skipping the saved state of missing AI thread {}", state.thread_id);
-        continue;
-      }
-      if (thread->project_id != project.project_id) {
-        throw std::runtime_error("AI thread state belongs to a thread in another project");
-      }
-      upsert_projection(db, state);
-      ++count;
+  const auto root = std::filesystem::path(project.root_path) / "ai_thread_state";
+  if (!std::filesystem::exists(root)) return count;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+    if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
+    std::ifstream in(entry.path(), std::ios::binary);
+    if (!in) throw std::runtime_error("failed to open AI thread state: " + entry.path().string());
+    std::ostringstream raw;
+    raw << in.rdbuf();
+    const auto state = decode(project, raw.str());
+    if (entry.path().filename() != state.thread_id + ".json") {
+      throw std::runtime_error("AI thread state path does not match thread_id");
     }
+    const auto thread = holder::ai::AiThreadRepo(db).get(state.thread_id);
+    // Older versions left this file behind when the thread was deleted.
+    if (!thread.has_value()) {
+      spdlog::warn("Skipping the saved state of missing AI thread {}", state.thread_id);
+      continue;
+    }
+    if (thread->project_id != project.project_id) {
+      throw std::runtime_error("AI thread state belongs to a thread in another project");
+    }
+    upsert_projection(db, state);
+    ++count;
   }
   return count;
 }

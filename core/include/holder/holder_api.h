@@ -3994,7 +3994,8 @@ int holder_register_text_segmenter(
 
 /* List a project's storage declarations, with this device's binding status and preferred location.
  * Locations are most recently updated first. A project with none, or one this device does not have,
- * lists none. The daemon serves this as GET /locations.
+ * lists none. The daemon serves this as GET /locations. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_storage_locations(
     holder_context* context,
@@ -4353,7 +4354,8 @@ int holder_remove_card_tag(
 
 /* List a project's tags.
  * Each tag carried by a live card in the project, with how many carry it, by descending count and
- * then by tag. Errors: HOLDER_ERROR_NOT_FOUND.
+ * then by tag. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_project_tags(
     holder_context* context,
@@ -4536,7 +4538,8 @@ int holder_remove_card_milestone(
  * The range holds first_day, last_day and the days between; it is empty when first_day is after
  * last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones on
  * cards in the trash are left out. role: Only dates with this role; omit for any. May be NULL.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_milestones_by_day(
     holder_context* context,
@@ -4553,7 +4556,9 @@ int holder_list_milestones_by_day(
  * The range holds first_instant, last_instant and the instants between; it is empty when
  * first_instant is after last_instant. A milestone is listed once, by its first instant in the
  * range and then by ID. Milestones on cards in the trash are left out. role: Only dates with this
- * role; omit for any. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND.
+ * role; omit for any. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_milestones_by_instant(
     holder_context* context,
@@ -4576,7 +4581,8 @@ int holder_list_milestones_by_instant(
  * are empty, for a client that wants only the milestones over a long window. time_zone: The zone
  * the days are in, such as Europe/London; omit for this device's zone. May be NULL. include_cards:
  * Whether to list the cards made and changed in the window; false for milestones only. NULL for
- * true. Errors: HOLDER_ERROR_NOT_FOUND.
+ * true. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_get_calendar(
     holder_context* context,
@@ -4629,7 +4635,8 @@ int holder_retrieve_asset_file(
 
 /* List a project's resources.
  * By when they last changed, latest first, then by ID.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_resources(
     holder_context* context,
@@ -5258,7 +5265,8 @@ int holder_reindex_search(
  * card previews. The daemon serves the complete snapshot separately.
  * cursor: May be NULL.
  * limit: NULL for 500.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_read_recovery_snapshot(
     holder_context* context,
@@ -6033,6 +6041,8 @@ int holder_withdraw_claim(
  * A project that is not registered has an empty Trash.
  * project_id: The project whose Trash is listed.
  * type: card, ai_message, or all; an unknown type lists nothing. May be NULL.
+ * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_trash(
     holder_context* context,

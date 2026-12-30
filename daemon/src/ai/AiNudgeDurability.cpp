@@ -244,26 +244,27 @@ std::size_t backfill_nudge_dismissals(holder::platform::Db& db) {
   return count;
 }
 
-std::size_t restore_nudge_dismissals(holder::platform::Db& db) {
+std::size_t restore_nudge_dismissals(
+    holder::platform::Db& db,
+    const holder::model::Project& project
+) {
   std::size_t count = 0;
-  for (const auto& project : holder::project::ProjectRepo(db).list()) {
-    const auto root = std::filesystem::path(project.root_path) / "ai_nudge_dismissals";
-    if (!std::filesystem::exists(root)) continue;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
-      if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
-      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
-      std::ifstream in(entry.path(), std::ios::binary);
-      if (!in) throw std::runtime_error("failed to open nudge dismissal: " + entry.path().string());
-      std::ostringstream raw;
-      raw << in.rdbuf();
-      const auto nudge = decode(project, raw.str());
-      if (nudge.project_id != project.project_id ||
-          entry.path().filename() != nudge.nudge_id + ".json") {
-        throw std::runtime_error("nudge dismissal path or project mismatch");
-      }
-      insert(db, nudge);
-      ++count;
+  const auto root = std::filesystem::path(project.root_path) / "ai_nudge_dismissals";
+  if (!std::filesystem::exists(root)) return count;
+  for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+    if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+    if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
+    std::ifstream in(entry.path(), std::ios::binary);
+    if (!in) throw std::runtime_error("failed to open nudge dismissal: " + entry.path().string());
+    std::ostringstream raw;
+    raw << in.rdbuf();
+    const auto nudge = decode(project, raw.str());
+    if (nudge.project_id != project.project_id ||
+        entry.path().filename() != nudge.nudge_id + ".json") {
+      throw std::runtime_error("nudge dismissal path or project mismatch");
     }
+    insert(db, nudge);
+    ++count;
   }
   return count;
 }

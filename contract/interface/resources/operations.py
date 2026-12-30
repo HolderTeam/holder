@@ -56,7 +56,7 @@ def register(contract: Contract) -> None:
 
         By when they last changed, latest first, then by ID.
         """,
-        errors=[NotFound],
+        errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
 
     contract.resource(

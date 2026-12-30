@@ -90,6 +90,7 @@ const char* order_name(ListCardsOrder order) {
 }
 
 Card find_card(holder_context& context, const std::string& project_id, const std::string& card_id) {
+  require_read(context, project_id);
   auto store = card_store(context);
   return full_card(store, live_card(store, project_id, card_id));
 }
@@ -137,6 +138,7 @@ Page<CardListItem> list_page(
   if (cursor) query.cursor = decode_cursor(*cursor, scope, query.order);
   if (!holder::project::ProjectRepo(context.db).get(project_id))
     throw NotFound("project not found: " + project_id);
+  require_read(context, project_id);
 
   holder::card::CollectionCardPage page;
   holder::card::CardRepo cards(context.db);
@@ -477,6 +479,7 @@ Card remove_tag(
 std::vector<TagCount> project_tags(holder_context& context, const std::string& project_id) {
   if (!holder::project::ProjectRepo(context.db).get(project_id))
     throw NotFound("project not found: " + project_id);
+  require_read(context, project_id);
   std::vector<TagCount> out;
   for (auto& [tag, card_count] : holder::card::TagRepo(context.db).list_project_tags(project_id))
     out.push_back({std::move(tag), card_count});

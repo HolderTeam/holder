@@ -20,6 +20,13 @@ std::string project_readme();
 // Device-local marker for a recovery waiting on a remote. It is never tracked by Git.
 inline constexpr const char* kPendingRecoveryPath = ".git/holder-recovery-pending";
 inline constexpr const char* kDeletedHerePath = ".git/holder-deleted-here";
+// On a project whose key couldn't be had when the database was rebuilt: the database has the
+// project, under a name taken from its folder, but nothing in it. It is read once its key is back
+// (sync/UnreadProject.h). Until then what the database says of it goes nowhere else.
+inline constexpr const char* kUnreadPath = ".git/holder-unread";
+void mark_unread(const std::filesystem::path& root_path);
+bool is_unread(const std::filesystem::path& root_path);
+void clear_unread(const std::filesystem::path& root_path);
 // The marker names the project when Home's list has it, so that its folder can be found and the
 // project opened again if the database is lost first. Empty without a marker, or for one that says
 // nothing: a project opened from a file, which nothing else on this device knows about.
@@ -58,6 +65,9 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
 // The remote's address comes from the repository's Git configuration, or from a
 // manifest an older version of Holder wrote when that has none.
 holder::model::Project read_project_manifest(const std::filesystem::path& root_path);
+
+// The same without the key: only what the files say in the clear.
+holder::model::Project describe_without_key(const std::filesystem::path& root_path);
 
 bool has_project_manifest(const std::filesystem::path& root_path);
 
