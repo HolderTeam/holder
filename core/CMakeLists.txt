@@ -239,6 +239,7 @@ set(HOLDER_CORE_SOURCES
   src/git/RevisionReferenceResolver.cpp
   src/git/SshAgentAndFileCredentialProvider.cpp
   src/history/CardHistory.cpp
+  src/history/FirstPush.cpp
   src/history/HistoryNames.cpp
   src/history/ProjectHistory.cpp
   src/identity/IdentityManifest.cpp
