@@ -85,21 +85,23 @@ internal class AiChangePlan : Object {
         return pos;
     }
 
-    // A reply can be JSON lines, comma-separated rows or one enclosing list.
+    // A reply can be JSON lines, comma-separated rows or lists of rows.
     // Recover at a newline after bad input, never by searching prose for JSON.
-    private string? next_row(string text, ref int pos, ref bool outer) {
+    private string? next_row(string text, ref int pos, ref int depth) {
         int length = text.length;
         while ((pos = skip_space(text, pos)) < length) {
-            if (text[pos] == ']' && outer) {
-                outer = false;
-                pos++;
+            if (text[pos] == ']' && depth > 0) {
+                depth--;
+                pos = skip_space(text, pos + 1);
+                if (text[pos] == ',') pos++;
                 continue;
             }
             if (text[pos] == '[') {
                 int next = skip_space(text, pos + 1);
-                if (!outer && text[next] == '[') {
-                    outer = true;
+                if (text[next] == '[') {
+                    depth++;
                     pos = next;
+                    continue;
                 }
                 int end = row_end(text, pos);
                 if (end != -1) {
@@ -115,8 +117,21 @@ internal class AiChangePlan : Object {
             if (line != "```" && line != "```json") incomplete = true;
             pos = newline;
         }
-        if (outer) incomplete = true;
+        if (depth != 0) incomplete = true;
         return null;
+    }
+
+    // Some models echo the split example from AiRunPostRoute. Check decoded
+    // fields so JSON escapes cannot turn an example into a proposed change.
+    private static bool has_plan_placeholder(string text) {
+        return text.contains("{new title}") || text.contains("{details moved to the new card}")
+            || text.contains("{complete revised text of the original card}")
+            || text.contains("{why these cards belong together}");
+    }
+
+    private static bool example_body(string text) {
+        var body = text.strip();
+        return body == "Markdown body" || body == "Complete replacement Markdown body";
     }
 
     // Parse each operation independently, never execute anything in a reply.
@@ -130,23 +145,26 @@ internal class AiChangePlan : Object {
         var count = fields.get_length();
         if (count < 3 || count > 5) return null;
         foreach (var field in fields.get_elements()) {
-            if (field.get_value_type() != typeof(string)) return null;
+            if (field.get_value_type() != typeof(string) || has_plan_placeholder(field.get_string())) return null;
         }
         var kind = fields.get_string_element(0);
         var key = fields.get_string_element(1);
         var value = fields.get_string_element(2);
         // Some models append an explanation to every operation.
         if (kind == "create" && letter(key) && count >= 4) {
-            var card = new AiPlanItem(kind, key, value, fields.get_string_element(3));
+            var body = fields.get_string_element(3);
+            if (example_body(body)) return null;
+            var card = new AiPlanItem(kind, key, value, body);
             return card.valid() ? card : null;
         }
         if (count > 4) return null;
         var from = reference(key);
         if (from != "source" && !letter(from)) return null;
         if (kind == "edit" && from == "source" && value.strip() != ""
-            && value.length <= 32768 && value != source.before)
+            && value.length <= 32768 && value != source.before && !example_body(value))
             return new AiPlanItem(kind, from, source.title, value);
         var reason = count == 4 ? fields.get_string_element(3).strip() : "";
+        if (reason == "Reason") return null;
         var target = kind == "link" ? reference(value) : value;
         if (reason.length > 512 || target.length > 262 || target.strip() == "") return null;
         var item = new AiPlanItem(kind, from, target);
@@ -166,9 +184,9 @@ internal class AiChangePlan : Object {
     public bool read_reply(string reply) {
         var additions = new Gee.ArrayList<AiPlanItem>();
         int pos = 0;
-        bool outer = false;
+        int depth = 0;
         string? line;
-        while ((line = next_row(reply, ref pos, ref outer)) != null) {
+        while ((line = next_row(reply, ref pos, ref depth)) != null) {
             AiPlanItem? row = null;
             if (rows.size + additions.size + (replacement != null ? 1 : 0) >= 16) {
                 incomplete = true;
@@ -203,6 +221,9 @@ internal class AiChangePlan : Object {
             if (row.existing != null) destinations.items.add(row.existing);
             rows.add(row);
         }
+        // The edit may remove text intended for a draft we couldn't read.
+        // Set this once so reopening the review respects the person's choice.
+        if (incomplete && replacement != null) replacement.included = false;
         return !rows.is_empty;
     }
 

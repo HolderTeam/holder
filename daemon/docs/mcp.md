@@ -146,7 +146,11 @@ Review up to 16 proposed changes together. Expand a row to edit a new card,
 compare the proposed replacement with the saved body, correct a tag or
 inspect a link. Letters A through H identify new cards even if you rename
 them. For other destinations, Holder resolves titles locally and asks you
-to choose between matches. An unreadable suggestion triggers a warning.
+to choose between matches. Holder skips suggestions that copy example
+placeholders from the instructions. If it skips a suggestion or cannot
+read the whole plan, it shows a warning and leaves the edit to the
+original card unchecked. Check that
+the new cards contain any text the edit removes before including it.
 Uncheck a change to leave it out. If a link or tag depends on an excluded
 card, include the card again or uncheck the dependent change.
 
