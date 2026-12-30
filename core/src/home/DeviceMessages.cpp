@@ -63,8 +63,12 @@ std::optional<std::string> DeviceMessages::answer_to(const std::string& request,
 
 std::vector<std::string> DeviceMessages::requests() {
   std::vector<std::string> out;
-  for (auto& [name, message] : messages_.read())
-    if (name == place_of(message.text) + kRequest) out.push_back(std::move(message.text));
+  auto all = messages_.read_all();
+  if (all.size() >= holder::git::kMostRefs)
+    throw std::runtime_error("too many messages in this exchange to see every request");
+  for (auto& [name, message] : all)
+    if (message && name == place_of(message->text) + kRequest)
+      out.push_back(std::move(message->text));
   return out;
 }
 

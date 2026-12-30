@@ -233,6 +233,7 @@ TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]
     for (int i = 0; i < 1100; ++i)
       many.push_back("HEAD:refs/holder/join/x/" + std::to_string(i));
     server.push(many);
+    CHECK_THROWS_AS(server.messages("x").requests(), std::runtime_error);
     if (GENERATE(true, false))
       server.messages("x").remove();
     else

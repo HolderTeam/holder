@@ -28,7 +28,7 @@ class DeviceMessages {
   std::optional<std::string> answer_to(const std::string& request, Answer kind);
 
   // The side with Home. Each device that asks has its own place, so that none can hide another's
-  // request: DeviceInvitation has to see them all.
+  // request: DeviceInvitation has to see them all. Throws when there's too much to be sure of that.
   std::vector<std::string> requests();
   void answer(const std::string& request, Answer kind, const std::string& message, long long now);
 
