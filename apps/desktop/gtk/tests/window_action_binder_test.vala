@@ -36,6 +36,8 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public void on_find_replace_requested() { find_replace_calls++; }
     public void on_print_requested() { print_calls++; }
     public void on_show_local_info_requested() { show_local_info_calls++; }
+    public int email_card_calls = 0;
+    public void on_email_card_requested() { email_card_calls++; }
     public void on_show_preferences_requested() { show_preferences_calls++; }
     public void on_show_about_requested() { show_about_calls++; }
 }
@@ -72,6 +74,7 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     activate(action_group, "toggle-toolbox");
     activate(action_group, "find-replace");
     activate(action_group, "print");
+    activate(action_group, "email-card");
     activate(action_group, "show-local-info");
     activate(action_group, "show-preferences");
     activate(action_group, "show-about");
@@ -85,6 +88,7 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     assert(sink.toggle_toolbox_calls == 1);
     assert(sink.find_replace_calls == 1);
     assert(sink.print_calls == 1);
+    assert(sink.email_card_calls == 1);
     assert(sink.show_local_info_calls == 1);
     assert(sink.show_preferences_calls == 1);
     assert(sink.show_about_calls == 1);

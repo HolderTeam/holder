@@ -230,10 +230,6 @@ internal class WindowToolboxEventSink : Object, IToolboxEventSink {
         owner.select_ai_thread_from_history(thread_id);
     }
 
-    public void send_current_card_as_email() {
-        owner.send_current_card_as_email();
-    }
-
     public void save_home_recovery_file() {
         owner.save_home_recovery_file();
     }
@@ -303,9 +299,6 @@ internal class WindowToolboxEventSource : Object, IToolboxEventSource {
         });
         toolbox.history_card_open_requested.connect((card_id) => { history_card_open_requested(card_id); });
         toolbox.history_ai_thread_open_requested.connect((thread_id) => { history_ai_thread_open_requested(thread_id); });
-        toolbox.send_card_as_email_requested.connect(() => {
-            send_card_as_email_requested();
-        });
         toolbox.save_recovery_file_requested.connect(() => {
             save_recovery_file_requested();
         });
@@ -395,6 +388,10 @@ internal class WindowActionSink : Object, IWindowActionSink {
 
     public void on_print_requested() {
         owner.handle_print_action();
+    }
+
+    public void on_email_card_requested() {
+        owner.send_current_card_as_email();
     }
 
     public void on_show_local_info_requested() {

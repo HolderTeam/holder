@@ -44,8 +44,6 @@ private void test_tool_views_are_freed() {
     lt_check("GitSyncToolView", new HolderLinux.GitSyncToolView(false));
     lt_check("TrashToolView", new HolderLinux.TrashToolView());
     lt_check("DebugToolView", new HolderLinux.DebugToolView());
-    lt_check("SharingToolView", new HolderLinux.SharingToolView());
-    lt_check("ContributorsToolView", new HolderLinux.ContributorsToolView());
     lt_check("AiPanel", new HolderLinux.AiPanel());
 }
 
@@ -54,6 +52,15 @@ private void test_preferences_dialog_is_freed() {
     var buffer = (GtkSource.Buffer) view.get_buffer();
     var dialog = new HolderLinux.PreferencesDialog(buffer, view, null, null, new HolderLinux.EditorFontStyle(view));
     lt_check("PreferencesDialog", (owned) dialog);
+}
+
+private void test_project_settings_are_freed() {
+    var api = new FakeGitHubApi();
+    var project = SharingFixture.project("p1", "Notes", "plain", null);
+    var sharing = new HolderLinux.SharingSettings(api, project);
+    lt_check("ProjectSettingsDialog", new HolderLinux.ProjectSettingsDialog(project, (owned) sharing));
+    lt_check("InviteDialog", new HolderLinux.InviteDialog(new HolderLinux.ProjectInvite(api, project),
+                                                          new HolderLinux.GitHubAccountBox()));
 }
 
 private void test_keep_safe_dialog_is_freed() {
@@ -117,6 +124,7 @@ public void register_lifetime_tests() {
     av_add_test("/app-views/lifetime/tool-views", test_tool_views_are_freed);
     av_add_test("/app-views/lifetime/preferences-dialog", test_preferences_dialog_is_freed);
     av_add_test("/app-views/lifetime/keep-safe-dialog", test_keep_safe_dialog_is_freed);
+    av_add_test("/app-views/lifetime/project-settings", test_project_settings_are_freed);
 }
 
 }

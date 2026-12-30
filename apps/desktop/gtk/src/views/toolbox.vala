@@ -8,8 +8,6 @@ public class ToolboxPane : Object {
     internal ResourcesToolView resources_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal MilestonesToolView milestones_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal HistoryToolView history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    internal SharingToolView sharing_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    internal ContributorsToolView contributors_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal DebugToolView debug_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TerminalToolView terminal_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal FlowboardToolView flowboard_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -53,7 +51,6 @@ public class ToolboxPane : Object {
     public signal void history_restore_succeeded(string project_id, string card_id);
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
-    public signal void send_card_as_email_requested();
     public signal void save_recovery_file_requested();
     public signal void terminal_copy_to_card_requested(string text);
     public signal void activity_requested(string kind,
@@ -96,12 +93,6 @@ public class ToolboxPane : Object {
         }
         if (trash_tool != null) {
             trash_tool.set_api_client(api);
-        }
-        if (sharing_tool != null) {
-            sharing_tool.set_api_client(api);
-        }
-        if (contributors_tool != null) {
-            contributors_tool.set_api_client(api);
         }
     }
 
@@ -146,18 +137,14 @@ public class ToolboxPane : Object {
         }
 
         project_selection.notify["selected"].connect(() => {
-            refresh_sharing_action_state();
             apply_shell_state();
         });
         card_selection.notify["selected"].connect(() => {
-            refresh_sharing_action_state();
             apply_shell_state();
         });
         card_store.items_changed.connect((position, removed, added) => {
-            refresh_sharing_action_state();
             apply_shell_state();
         });
-        refresh_sharing_action_state();
         apply_shell_state();
         if (git_sync_tool != null) {
             git_sync_tool.set_project_selection(project_selection);
@@ -167,12 +154,6 @@ public class ToolboxPane : Object {
         }
         if (trash_tool != null) {
             trash_tool.set_project_selection(project_selection);
-        }
-        if (sharing_tool != null) {
-            sharing_tool.set_project_selection(project_selection);
-        }
-        if (contributors_tool != null) {
-            contributors_tool.set_project_selection(project_selection);
         }
     }
 
@@ -435,24 +416,6 @@ public class ToolboxPane : Object {
         history_page.set_icon_name("document-open-recent-symbolic");
         history_tool.set_tool_visible(false);
 
-        var sharing_page = stack.add_titled(
-            build_sharing_tab(),
-            "sharing",
-            "Sharing"
-        );
-        sharing_page.set_icon_name("send-to-symbolic");
-
-        contributors_tool = new ContributorsToolView();
-        tool_adapters.set("contributors", contributors_tool);
-        contributors_tool.share_project_requested.connect(() => {
-            show_tool("sharing");
-        });
-        contributors_tool.toast_requested.connect((message) => {
-            toast_requested(message);
-        });
-        var contributors_page = stack.add_titled(contributors_tool.widget, "contributors", "Contributors");
-        contributors_page.set_icon_name("system-users-symbolic");
-
         terminal_tool = new TerminalToolView();
         tool_adapters.set("terminals", terminal_tool);
         terminal_tool.debug_log_requested.connect((line) => {
@@ -545,12 +508,6 @@ public class ToolboxPane : Object {
             if (history_tool != null) {
                 history_tool.set_tool_visible(page != null && page.name == "history");
             }
-            if (sharing_tool != null) {
-                sharing_tool.set_tool_visible(page != null && page.name == "sharing");
-            }
-            if (contributors_tool != null) {
-                contributors_tool.set_tool_visible(page != null && page.name == "contributors");
-            }
             apply_shell_state();
             if (page.title == "Trash") {
                 refresh_trash();
@@ -620,32 +577,6 @@ public class ToolboxPane : Object {
         if (flowboard_tool != null) {
             flowboard_tool.request_create_card_here();
         }
-    }
-
-    private Gtk.Widget build_sharing_tab() {
-        sharing_tool = new SharingToolView();
-        tool_adapters.set("sharing", sharing_tool);
-        sharing_tool.send_card_as_email_requested.connect(() => {
-            send_card_as_email_requested();
-        });
-        sharing_tool.contributors_requested.connect(() => {
-            show_tool("contributors");
-        });
-        sharing_tool.toast_requested.connect((message) => {
-            toast_requested(message);
-        });
-        refresh_sharing_action_state();
-        return sharing_tool.widget;
-    }
-
-    private void refresh_sharing_action_state() {
-        if (sharing_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_sharing_tab creates the sharing tool before its first refresh
-        }
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
-        sharing_tool.set_has_selected_card(selected_card != null);
     }
 
     private void refresh_tool_actions_row() {

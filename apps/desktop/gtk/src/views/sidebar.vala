@@ -11,6 +11,8 @@ public class SidebarPane : Object {
     public signal void card_move_to_trash_requested(string card_id);
     public signal void card_context_selection_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
+    public signal void card_email_requested(string card_id);
+    public signal void project_settings_requested(string project_id);
 
     public SidebarPane(Gtk.SelectionModel project_selection,
                        Gtk.SelectionModel card_selection,
@@ -49,22 +51,30 @@ public class SidebarPane : Object {
         var project_factory = new Gtk.SignalListItemFactory();
         project_factory.setup.connect((item) => {
             var list_item = (Gtk.ListItem) item;
-            var row = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
-            var label = new Gtk.Label("") { xalign = 0.0f };
+            var line = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+            var row = new Gtk.Box(Gtk.Orientation.VERTICAL, 0) { hexpand = true, valign = Gtk.Align.CENTER };
+            var label = new Gtk.Label("") { xalign = 0.0f, ellipsize = Pango.EllipsizeMode.END };
             label.add_css_class("title-4");
             row.append(label);
             var note = new Gtk.Label("Only on this device") { xalign = 0.0f };
             note.add_css_class("caption");
             note.add_css_class("dim-label");
             row.append(note);
-            list_item.set_child(row);
+            line.append(row);
+            var more = new Gtk.MenuButton() { icon_name = "view-more-symbolic", valign = Gtk.Align.CENTER };
+            more.add_css_class("flat");
+            line.append(more);
+            list_item.set_child(line);
         });
         project_factory.bind.connect((item) => {
             var list_item = (Gtk.ListItem) item;
             var project = list_item.get_item() as Project;
-            var row = list_item.get_child() as Gtk.Box;
+            var row = list_item.get_child().get_first_child() as Gtk.Box;
             var label = row.get_first_child() as Gtk.Label;
             label.set_text(project != null ? project.label : "");
+            var more = (Gtk.MenuButton) row.get_next_sibling();
+            more.menu_model = project != null ? project_menu((!) project) : null;
+            more.update_property(Gtk.AccessibleProperty.LABEL, "More for %s".printf(label.label), -1);
             // A quiet note, not a warning: keeping a project here only is fine.
             var note = label.get_next_sibling();
             note.set_visible(project != null && ((!) project).is_only_here);
@@ -81,6 +91,12 @@ public class SidebarPane : Object {
             var watch = list_item.steal_data<ulong>("server-watch");
             if (project != null && watch != 0) ((!) project).disconnect(watch);
         });
+
+        var project_actions = new SimpleActionGroup();
+        var settings_action = new SimpleAction("settings", VariantType.STRING);
+        settings_action.activate.connect((id) => { project_settings_requested(((!) id).get_string()); });
+        project_actions.add_action(settings_action);
+        box.insert_action_group("project", project_actions);
 
         var project_list = new Gtk.ListView(project_selection, project_factory);
         project_list.set_vexpand(false);
@@ -241,6 +257,20 @@ public class SidebarPane : Object {
         return box;
     }
 
+    // Home is private to one person, so sharing it isn't offered.
+    private static GLib.Menu project_menu(Project project) {
+        var menu = new GLib.Menu();
+        string[] entries = {};
+        if (project.can_be_shared) entries += "Share Project…";
+        entries += "Project Settings…";
+        foreach (var name in entries) {
+            var entry = new GLib.MenuItem(name, null);
+            entry.set_action_and_target_value("project.settings", new Variant.string(project.project_id));
+            menu.append_item(entry);
+        }
+        return menu;
+    }
+
     // Says that some projects aren't here, or nothing for "".
     public void set_missing_projects_summary(string summary) {
         missing_btn.set_label(summary);
@@ -288,6 +318,14 @@ public class SidebarPane : Object {
             card_create_child_requested(card_id);
         });
         menu_box.append(child_btn);
+
+        var email_btn = new Gtk.Button.with_label("Send by Email…");
+        email_btn.add_css_class("flat");
+        email_btn.clicked.connect(() => {
+            popover.popdown();
+            card_email_requested(card_id);
+        });
+        menu_box.append(email_btn);
 
         var trash_btn = new Gtk.Button.with_label("Move to Trash");
         trash_btn.add_css_class("flat");

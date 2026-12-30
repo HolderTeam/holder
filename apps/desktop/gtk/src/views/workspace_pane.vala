@@ -485,6 +485,7 @@ public class WorkspacePane : Object {
         editing_section.append("Find/Replace", "win.find-replace");
         editing_section.append("Move Card to Trash", "win.move-selected-card-to-trash");
         editing_section.append("Print", "win.print");
+        editing_section.append("Send Card by Email…", "win.email-card");
         var local_section = new GLib.Menu();
         local_section.append("Local info", "win.show-local-info");
         var app_section = new GLib.Menu();
