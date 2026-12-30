@@ -413,6 +413,8 @@ public class MainWindow : Adw.ApplicationWindow {
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
         sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
+        sidebar.project_settings_requested.connect(show_project_settings);
+        sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -2750,6 +2752,22 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
 
+    internal void show_project_settings(string project_id) {
+        var api = controller.get_api_client();
+        var project = imported_project(project_id);
+        if (api == null || project == null) return;
+        var sharing = new SharingSettings((!) api, (!) project);
+        sharing.recovery_file_requested.connect(save_home_recovery_file);
+        var dialog = new ProjectSettingsDialog((!) project, sharing);
+        dialog.toast_requested.connect(add_toast);
+        sharing.new_project_requested.connect(() => {
+            var open = get_visible_dialog() as ProjectSettingsDialog;
+            if (open != null) ((!) open).close();
+            show_new_project_dialog();
+        });
+        dialog.present(this);
+    }
+
     // Opens Languages, at the one a document needs when that is known.
     internal void show_language_preferences(string? language) {
         show_preferences_dialog().show_category(workspace.languages.page.name);
@@ -2763,6 +2781,24 @@ public class MainWindow : Adw.ApplicationWindow {
         editor_buffer.get_bounds(out start, out end);
         var body_text = editor_buffer.get_text(start, end, false);
         share_controller.send_card_as_email(card, body_text);
+    }
+
+    // The card whose menu was used may not be the one in the editor yet.
+    private async void send_card_as_email(string card_id) {
+        var current = controller.get_current_card();
+        if (current != null && ((!) current).card_id == card_id) {
+            send_current_card_as_email();
+            return;
+        }
+        var api = controller.get_api_client();
+        var project = project_selection.get_selected_item() as Project;
+        if (api == null || project == null) return;
+        try {
+            var card = yield ((!) api).get_card(((!) project).project_id, card_id);
+            share_controller.send_card_as_email(card, card.content);
+        } catch (Error e) {
+            add_toast("Couldn't open the card. %s".printf(e.message));
+        }
     }
 
     // Advice, not a rule: the person chooses how strong a password their project needs.
@@ -2806,7 +2842,7 @@ public class MainWindow : Adw.ApplicationWindow {
             "Save Recovery File",
             (warning != "" ? warning + "\n\n" : "") +
             "Choose a password. You need both the file and its password to open your cards.\n\n" +
-            "Keep them to yourself, as they open all your projects. To share one project, use Sharing.",
+            "Keep them to yourself, as they open all your projects. To share one project, use Share Project… in its menu.",
             (pin) => {
                 save_recovery_file.begin(project, pin, from_setup, for_own_copy);
             },
@@ -2835,8 +2871,8 @@ public class MainWindow : Adw.ApplicationWindow {
             if (project != null && ((!) project).is_home) sync_overview.note_recovery_file((!) project);
             if (for_own_copy) show_folder_to_copy();
             // Its toast would be behind the dialog.
-            var preferences = get_visible_dialog() as PreferencesDialog;
-            if (preferences != null) ((!) preferences).show_message("Saved the recovery file.");
+            var settings_dialog = get_visible_dialog() as SettingsDialog;
+            if (settings_dialog != null) ((!) settings_dialog).show_message("Saved the recovery file.");
             var setup_dialog = get_visible_dialog() as KeepSafeDialog;
             if (from_setup && setup_dialog != null) ((!) setup_dialog).recovery_file_saved();
         });
@@ -3095,6 +3131,10 @@ public class MainWindow : Adw.ApplicationWindow {
     // itself never reads them, and valac warns about methods nothing in a program calls.
     internal MainController controller_for_tests {
         get { return controller; }
+    }
+
+    internal SidebarPane sidebar_for_tests {
+        get { return sidebar; }
     }
 
     internal WorkspacePane workspace_for_tests {

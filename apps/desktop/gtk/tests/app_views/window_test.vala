@@ -2761,6 +2761,37 @@ private void test_sharing_a_card_opens_an_email() {
 
     assert(f.launcher.launched.size == 1);
     assert(f.launcher.launched[0].has_prefix("mailto:"));
+
+    // From the menu of another card, it's that one's text.
+    f.api.content_elsewhere = "# Card 2\n\nAnother";
+    f.window.sidebar_for_tests.card_email_requested("c2");
+    assert(wait_for_condition(() => f.launcher.launched.size == 2));
+    assert(f.launcher.launched[1].contains("Another") && !f.launcher.launched[0].contains("Another"));
+    f.destroy();
+}
+
+private void test_a_project_opens_its_own_settings() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    // From the project's menu.
+    var opened = false;
+    foreach (var widget in av_descendants(f.window.sidebar_for_tests.widget)) {
+        var more = widget as Gtk.MenuButton;
+        if (opened || more == null || ((!) more).menu_model == null) continue;
+        var menu = (!) ((!) more).menu_model;
+        opened = widget.activate_action_variant("project.settings",
+            menu.get_item_attribute_value(0, Menu.ATTRIBUTE_TARGET, VariantType.STRING));
+    }
+    assert(opened);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
+    var dialog = (HolderLinux.ProjectSettingsDialog) f.window.get_visible_dialog();
+    assert(dialog.shown_category() == "sharing");
+    f.window.show_project_settings("not here");
+    assert(f.window.get_visible_dialog() == dialog);
+    dialog.sharing.new_project_requested();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() != dialog));
     f.destroy();
 }
 
@@ -3441,14 +3472,7 @@ private void test_opening_a_project_somebody_shared() {
     f.picker.chosen = File.new_for_path(path);
 
     // An unlocked file asks for no password; the invitation is accepted and the cards fetched.
-    f.window.workspace_for_tests.toolbox.show_tool("sharing");
-    Gtk.Button? open_shared = null;
-    foreach (var widget in av_descendants(f.window.workspace_for_tests.toolbox.sharing_tool.widget)) {
-        var button = widget as Gtk.Button;
-        if (button != null && ((!) button).get_label() == "Open Shared Project…") open_shared = button;
-    }
-    assert(open_shared != null && ((!) open_shared).get_sensitive());
-    ((!) open_shared).clicked();
+    f.window.activate_action("open-shared-project", null);
     assert(wait_for_condition(() => f.has_toast("“Project 1” is ready.")));
     assert(api.last_import_pin == "" && api.joined_with == shared && api.sync_project_git_calls == 1);
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
@@ -4183,6 +4207,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
+    av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/update_offer", test_a_newer_release_is_offered_once);
     av_add_test("/app_views/window/preferences_at_startup", test_saved_preferences_are_applied_at_startup);
     av_add_test("/app_views/window/editor_follows_light_and_dark", test_the_editor_follows_the_app_between_light_and_dark);
