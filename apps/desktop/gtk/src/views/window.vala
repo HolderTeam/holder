@@ -2519,8 +2519,12 @@ public class MainWindow : Adw.ApplicationWindow {
         } catch (Error e) {
             log_debug_line("PROJECTS could not refresh the list: %s".printf(e.message));
         }
-        yield controller.reload_everything_with_selection(home, card_id);
+        yield controller.reload_everything_with_selection(home, null);
         refresh_missing_projects.begin();
+        // Opening a project closes the card that was open, so only once that is done.
+        if (home != null) yield selection_intent_orchestrator.select_project_with_transition((!) home);
+        if (card_id != null && controller.selected_project_id() == home && controller.selected_card_id() == null &&
+            controller.has_card_summary((!) card_id)) request_card_selection(card_id);
     }
 
     private bool is_home_project(string project_id) {

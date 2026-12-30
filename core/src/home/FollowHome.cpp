@@ -116,7 +116,23 @@ bool tell_other_devices(
   return true;
 }
 
-void send_own_home(
+void push_own_home(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    long long now
+) {
+  if (const auto own = own_home(db))
+    (void)holder::sync::run_project_sync(
+        db,
+        fts,
+        git,
+        own->project_id,
+        {.pull = false, .push = true, .branch = "", .now = now}
+    );
+}
+
+void sync_own_home(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,

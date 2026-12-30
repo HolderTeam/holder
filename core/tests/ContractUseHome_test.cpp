@@ -1467,6 +1467,12 @@ struct TwoSyncedHomes : World {
     REQUIRE_FALSE(tablet.stored(tablet.first_home));
   }
 
+  std::string tablets_late_card(Device& device) {
+    for (const auto& card : holder::card::CardRepo(device.db).list_all(kept))
+      if (card.title == "Tablet's late card") return card.card_id;
+    return {};
+  }
+
   void phone_uses_kept() {
     phone.open(laptop.file_of(kept));
     phone.sync(kept);
@@ -1678,6 +1684,25 @@ TEST_CASE(
     });
     CHECK(phone.is_home(world.other));
     phone.use_as_home(world.kept);
+  }
+  SECTION("After it was stopped, while another device sent something too") {
+    phone.sync(world.other);
+    tablet.write(world.other, "Tablet's late card");
+    tablet.sync(world.other);
+    phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    phone.use_as_home(world.kept);
+    CHECK(phone.is_home(world.kept));
+    CHECK(phone.titles(world.kept).size() == 6);
+    phone.use([&] {
+      contract::trash_card(
+          phone.context,
+          world.kept,
+          world.tablets_late_card(phone),
+          contract::TrashCardChildren::Promote
+      );
+    });
   }
   SECTION("After it was stopped, and its old Home synced") {
     phone.sync(world.other);

@@ -29,8 +29,17 @@ bool tell_other_devices(
     long long now
 );
 
-// Syncs this device's own Home, for what was saved in it since (NotSentYet).
-void send_own_home(
+// Sends what was saved in this device's own Home since it synced (NotSentYet). For use_home's
+// [send], as it needs no lock that use_home holds. If it can't be sent, NotSentYet comes again.
+void push_own_home(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    long long now
+);
+
+// The same with a pull first. Not while holding a lock.
+void sync_own_home(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,

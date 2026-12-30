@@ -26,7 +26,8 @@ namespace holder::home {
 // (home/FollowHome.h). If one of them has made it part of the chosen Home already, only what
 // changed here since then is moved (home/MergeHome.h), and the chosen one should sync again after.
 // If none has, and something was saved here after the last sync, that throws NotSentYet
-// (home/MergeHome.h): sync this device's own Home and call it again.
+// (home/MergeHome.h), unless [send] sends it then (push_own_home). That is called with the locks
+// held, so whoever is writing in that Home waits: otherwise there could always be something newer.
 //
 // Throws std::invalid_argument for a project that isn't a Home, and ConflictError, having changed
 // nothing, for a Home that hasn't had its first sync, or when this device's own has files Holder
@@ -37,7 +38,8 @@ void use_home(
     holder::git::GitOps& git,
     const std::string& project_id,
     const std::function<void(const holder::model::Project&)>& before_removal,
-    long long now
+    long long now,
+    const std::function<void()>& send = {}
 );
 
 // The Home that was taking in another when Holder was stopped, if there is one. Give it to use_home

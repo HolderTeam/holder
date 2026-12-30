@@ -175,7 +175,8 @@ void use_home(
     holder::git::GitOps& git,
     const std::string& project_id,
     const std::function<void(const Project&)>& before_removal,
-    long long now
+    long long now,
+    const std::function<void()>& send
 ) {
   const auto list_lock = hold_project_list();
   holder::project::ProjectRepo repo(db);
@@ -231,8 +232,15 @@ void use_home(
     try {
       if (!nothing_in_it) {
         const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
-        if (!gone && !taken_in && own->git_remote_url && !own->git_remote_url->empty())
-          check_is_sent(*own);
+        if (!gone && !taken_in && own->git_remote_url && !own->git_remote_url->empty()) {
+          try {
+            check_is_sent(*own);
+          } catch (const NotSentYet&) {
+            if (!send) throw;
+            send();
+            check_is_sent(*own);
+          }
+        }
         // Its cards are in both until the end. This says to go on, if Holder is stopped before
         // that.
         holder::core::RealFs().write_file(note, own->project_id);

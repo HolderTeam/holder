@@ -416,18 +416,22 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
               holder::core::ProjectRegistry(context.registry_path).forget(replaced);
               forgotten = replaced;
             },
-            now_epoch_seconds()
+            now_epoch_seconds(),
+            [&] {
+              holder::home::push_own_home(context.db, &context.fts, git, now_epoch_seconds());
+            }
         );
       };
-      // Someone may be writing in it: whatever was saved since it synced has to go too.
-      constexpr int kTries = 5;
+      // That can only push. If another device sent something in between, this one has to pull
+      // first.
+      constexpr int kTries = 3;
       for (int left = kTries;; --left) {
         try {
           use();
           break;
         } catch (const holder::home::NotSentYet&) {
           if (left == 1) throw;
-          holder::home::send_own_home(context.db, &context.fts, git, now_epoch_seconds());
+          holder::home::sync_own_home(context.db, &context.fts, git, now_epoch_seconds());
         }
       }
       if (told) {

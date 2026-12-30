@@ -4030,10 +4030,7 @@ private void test_a_home_that_became_part_of_another_is_followed_with_the_text_b
     var f = new WindowFixture();
     var api = new HomeThatGoesApi();
     f.api = api;
-    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
     f.open_loaded();
-    f.controller().project_selection_requested("p1");
-    assert(wait_for_condition(() => f.controller().selected_project_id() == "p1"));
     f.open_card("c1");
 
     // One that wasn't open only leaves the list, and news of an unknown one changes nothing.
@@ -4042,6 +4039,7 @@ private void test_a_home_that_became_part_of_another_is_followed_with_the_text_b
     assert(f.controller().selected_project_id() == "p1");
 
     f.window.workspace_for_tests.editor_buffer.set_text("# Card 1\n\nHalf a sent", -1);
+    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
     api.gone = true;
     api.fail_update_card = true;
     f.presence.project_removed("p1");
