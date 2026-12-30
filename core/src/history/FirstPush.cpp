@@ -3,7 +3,6 @@
 #include "ai/AiMessageFile.h"
 #include "card/ConflictCopy.h"
 #include "git/GitErrors.h"
-#include "git/GitRepo.h"
 #include "history/HistoryNames.h"
 #include "identity/Uuid.h"
 #include "platform/Fs.h"
@@ -84,7 +83,8 @@ struct Wording {
   Named named;
 };
 
-// Every wording that is followed by a name, in this version of Holder and older ones.
+// Every wording that is followed by a name, in this version of Holder and older
+// ones.
 constexpr std::array kWordings{
     Wording{"Add card ", Named::Card},
     Wording{"Update card ", Named::Card},
@@ -126,9 +126,7 @@ class Cleaning {
   Cleaning(git_repository* repo, const holder::model::Project& project, bool keep_names)
       : repo_(repo),
         project_(project),
-        keep_names_(keep_names) {
-    reader_.open_existing(project.root_path);
-  }
+        keep_names_(keep_names) {}
 
   std::size_t run() {
     git_reference* raw = nullptr;
@@ -151,14 +149,16 @@ class Cleaning {
 
     if (changed_ == 0 || on_a_remote(first_)) return 0;
     const auto after = now(before);
-    // The project's files and Git's list of them match the last commit, so its files can't change.
+    // The project's files and Git's list of them match the last commit, so its
+    // files can't change.
     if (!git_oid_equal(
             git_commit_tree_id(find(before).get()),
             git_commit_tree_id(find(after).get())
         ))
       throw std::runtime_error("the last commit still has an unencrypted AI message");
     git_reference* moved = nullptr;
-    // Only if nothing else has committed meanwhile. Git's log of the branch keeps the old commits.
+    // Only if nothing else has committed meanwhile. Git's log of the branch
+    // keeps the old commits.
     check(
         git_reference_create_matching(
             &moved,
@@ -250,8 +250,9 @@ class Cleaning {
     replaced_.emplace(hex(oid), made);
   }
 
-  // A folder with the AI messages below it encrypted; [path] is empty for the whole project.
-  // The same folder is in many commits, so each is looked at once.
+  // A folder with the AI messages below it encrypted; [path] is empty for the
+  // whole project. The same folder is in many commits, so each is looked at
+  // once.
   git_oid encrypted(const git_oid& folder, const std::string& path) {
     const auto known = folders_.find({hex(folder), path});
     if (known != folders_.end()) return known->second;
@@ -360,48 +361,115 @@ class Cleaning {
     }
     if (holder::identity::is_valid_uuid(name)) return rest;
 
-    const auto ids = changed(commit, named);
-    std::vector<std::string> commits{hex(*git_commit_id(commit))};
-    if (git_commit_parentcount(commit) > 0)
-      commits.push_back(hex(*git_commit_parent_id(commit, 0)));
+    const auto things = changed(commit, named);
     // The whole first: a name can itself end like that.
     for (const std::string* wanted : std::initializer_list<const std::string*>{&rest, &name}) {
-      for (const auto& id : ids) {
-        for (const auto& at : commits) {
-          if (name_at(reader_, project_, at, id) != *wanted) continue;
+      for (const auto& thing : things) {
+        for (const auto& version : {thing.now, thing.before}) {
+          if (!version || name_of(*version) != *wanted) continue;
           const bool copy = wanted->ends_with(holder::card::kConflictCopySuffix);
-          return id + (wanted == &name ? end : copy ? holder::card::kConflictCopySuffix : "");
+          return thing.id + (wanted == &name ? end : copy ? holder::card::kConflictCopySuffix : "");
         }
       }
     }
     // It can't be told which; the name goes all the same.
-    return (ids.size() == 1 ? ids.front() : "(unknown)") + end;
+    return (things.size() == 1 ? things.front().id : "(unknown)") + end;
   }
 
-  std::vector<std::string> changed(const git_commit* commit, Named named) const {
-    const auto tree_of = [](const git_commit* of) {
-      git_tree* raw = nullptr;
-      check(git_commit_tree(&raw, of), "files");
-      return Tree(raw);
-    };
-    const auto tree = tree_of(commit);
-    Tree before;
+  // A card, file or storage location a commit changed, with its file at that
+  // commit and before.
+  struct Version {
+    std::string path;
+    git_oid file;
+  };
+  struct Changed {
+    std::string id;
+    std::optional<Version> before;
+    std::optional<Version> now;
+  };
+
+  std::vector<Changed> changed(const git_commit* commit, Named named) const {
+    std::vector<Changed> out;
+    // The parent's folders were read for the parent, and are the ones kept.
+    earlier_ = std::exchange(folders_read_, {});
+    std::shared_ptr<git_tree> before;
     if (git_commit_parentcount(commit) > 0)
-      before = tree_of(find(*git_commit_parent_id(commit, 0)).get());
-    git_diff* raw = nullptr;
-    check(git_diff_tree_to_tree(&raw, repo_, before.get(), tree.get(), nullptr), "changes");
-    const Owned<git_diff, git_diff_free> diff(raw);
-    std::vector<std::string> ids;
-    for (std::size_t i = 0; i < git_diff_num_deltas(diff.get()); ++i) {
-      const std::string path = git_diff_get_delta(diff.get(), i)->new_file.path;
-      if (kind_of(path) != named) continue;
-      const auto id = fs::path(path).stem().string();
-      if (std::ranges::find(ids, id) == ids.end()) ids.push_back(id);
-    }
-    return ids;
+      before = folder(git_commit_tree_id(find(*git_commit_parent_id(commit, 0)).get()));
+    find_changed(before.get(), folder(git_commit_tree_id(commit)).get(), "", named, out);
+    return out;
   }
 
-  // "Restore resource metadata <id> from <commit>": the commit has another ID now.
+  // Most of a project's cards can be in one folder, too big for libgit2 to
+  // keep. Reading it once for each commit, and not for each question about it,
+  // is most of what this has to be quick.
+  std::shared_ptr<git_tree> folder(const git_oid* oid) const {
+    auto& kept = folders_read_[hex(*oid)];
+    if (kept) return kept;
+    if (const auto found = earlier_.find(hex(*oid)); found != earlier_.end())
+      return kept = found->second;
+    git_tree* raw = nullptr;
+    check(git_tree_lookup(&raw, repo_, oid), "files");
+    return kept = std::shared_ptr<git_tree>(raw, git_tree_free);
+  }
+
+  void find_changed(
+      const git_tree* before,
+      const git_tree* after,
+      const std::string& path,
+      Named named,
+      std::vector<Changed>& out
+  ) const {
+    const auto count = [](const git_tree* tree) {
+      return tree == nullptr ? 0 : git_tree_entrycount(tree);
+    };
+    const auto opened = [&](const git_tree_entry* entry) -> std::shared_ptr<git_tree> {
+      if (entry == nullptr || git_tree_entry_type(entry) != GIT_OBJECT_TREE) return nullptr;
+      return folder(git_tree_entry_id(entry));
+    };
+    std::size_t i = 0;
+    std::size_t j = 0;
+    while (i < count(before) || j < count(after)) {
+      const auto* old = i < count(before) ? git_tree_entry_byindex(before, i) : nullptr;
+      const auto* now = j < count(after) ? git_tree_entry_byindex(after, j) : nullptr;
+      const int order = old == nullptr ? 1 : now == nullptr ? -1 : git_tree_entry_cmp(old, now);
+      if (order > 0) old = nullptr;
+      if (order < 0) now = nullptr;
+      if (old != nullptr) ++i;
+      if (now != nullptr) ++j;
+      if (old != nullptr && now != nullptr &&
+          git_oid_equal(git_tree_entry_id(old), git_tree_entry_id(now)))
+        continue;
+      const auto here = path + git_tree_entry_name(now != nullptr ? now : old);
+      const auto old_folder = opened(old);
+      const auto new_folder = opened(now);
+      if (old_folder || new_folder) {
+        find_changed(old_folder.get(), new_folder.get(), here + "/", named, out);
+        continue;
+      }
+      if (kind_of(here) != named) continue;
+      const auto id = fs::path(here).stem().string();
+      auto found = std::ranges::find(out, id, &Changed::id);
+      // One that moves to the Trash is in two places.
+      if (found == out.end()) found = out.insert(out.end(), Changed{id, {}, {}});
+      if (old != nullptr) found->before = Version{here, *git_tree_entry_id(old)};
+      if (now != nullptr) found->now = Version{here, *git_tree_entry_id(now)};
+    }
+  }
+
+  std::optional<std::string> name_of(const Version& version) const {
+    git_blob* raw = nullptr;
+    check(git_blob_lookup(&raw, repo_, &version.file), "file");
+    const Owned<git_blob, git_blob_free> blob(raw);
+    return name_in(
+        project_,
+        version.path,
+        {static_cast<const char*>(git_blob_rawcontent(blob.get())),
+         static_cast<std::size_t>(git_blob_rawsize(blob.get()))}
+    );
+  }
+
+  // "Restore resource metadata <id> from <commit>": the commit has another ID
+  // now.
   std::string with_new_ids(std::string message) const {
     if (message.size() < GIT_OID_HEXSZ) return message;
     const auto at = message.size() - GIT_OID_HEXSZ;
@@ -412,11 +480,13 @@ class Cleaning {
 
   git_repository* repo_;
   const holder::model::Project& project_;
-  mutable holder::git::GitRepo reader_;
   bool keep_names_;
   std::map<std::string, git_oid> replaced_; // By the old commit's ID.
   std::map<std::pair<std::string, std::string>, git_oid> folders_; // By the old ID and the path.
   std::map<std::string, git_oid> messages_; // By the old ID.
+  // The folders read for this commit and the one before it.
+  mutable std::map<std::string, std::shared_ptr<git_tree>> folders_read_;
+  mutable std::map<std::string, std::shared_ptr<git_tree>> earlier_;
   std::size_t changed_ = 0;
   git_oid first_{}; // The oldest commit with something to hide.
 };
