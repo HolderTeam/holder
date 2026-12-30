@@ -36,8 +36,10 @@ class DeviceMessages {
   // the code has ended without that.
   void remove();
 
-  // What earlier exchanges left behind, as when a device was closed halfway through. Leaves alone
-  // any from the last hour, which another device may be using.
+  // What earlier exchanges left behind, as when a device was closed halfway through, and anything
+  // else in their place that would stop a new one. Leaves alone any from the last hour, which
+  // another device may be using. That goes by the clock of the device that sent it, and one with a
+  // wrong clock would lose its exchange: call this only before showing a new code.
   static void remove_old(
       std::filesystem::path folder,
       const std::string& home_address,

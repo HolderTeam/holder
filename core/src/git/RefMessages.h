@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -38,13 +39,15 @@ class RefMessages {
 
   // Replaces one with the same name, so it can be sent again after an error.
   void send(const std::string& name, const std::string& text, long long now);
-  // What is there now under [part], or everything, by name. Others can write there too, so leaves
-  // out what this couldn't have sent.
+  // What is there now under [part], or everything, by name, up to a thousand. Others can write
+  // there too: what this couldn't have sent has no message.
+  std::map<std::string, std::optional<Message>> read_all(const std::string& part = {});
+  // Only the messages.
   std::map<std::string, Message> read(const std::string& part = {});
   // One that has already gone is no error.
   void remove(const std::vector<std::string>& names);
-  // Whatever is there, even what read() leaves out.
-  void remove_all() { remove(fetch({})); }
+  // Whatever is there, even if it isn't a message.
+  void remove_all();
 
  private:
   // Brings what is there now under [part], and names it.

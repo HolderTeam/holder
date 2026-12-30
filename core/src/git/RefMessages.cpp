@@ -171,14 +171,32 @@ std::vector<std::string> RefMessages::fetch(const std::string& part) {
   return names;
 }
 
-std::map<std::string, RefMessages::Message> RefMessages::read(const std::string& part) {
+std::map<std::string, std::optional<RefMessages::Message>> RefMessages::read_all(
+    const std::string& part
+) {
   const auto names = fetch(part);
   const auto repo = open(folder_);
-  std::map<std::string, Message> out;
+  std::map<std::string, std::optional<Message>> out;
   for (const auto& name : names)
-    if (auto message = message_at(repo.get(), prefix_ + "/" + name))
-      out.emplace(name, std::move(*message));
+    out.emplace(name, message_at(repo.get(), prefix_ + "/" + name));
   return out;
+}
+
+std::map<std::string, RefMessages::Message> RefMessages::read(const std::string& part) {
+  std::map<std::string, Message> out;
+  for (auto& [name, message] : read_all(part))
+    if (message) out.emplace(name, std::move(*message));
+  return out;
+}
+
+void RefMessages::remove_all() {
+  // A thousand at a time, and not for ever if somebody keeps adding more.
+  for (int i = 0; i < 100; ++i) {
+    const auto names = fetch({});
+    if (names.empty()) return;
+    remove(names);
+  }
+  throw std::runtime_error("more messages keep coming");
 }
 
 void RefMessages::remove(const std::vector<std::string>& names) {

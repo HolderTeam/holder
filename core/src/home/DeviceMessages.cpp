@@ -85,13 +85,21 @@ void DeviceMessages::remove_old(
     holder::git::RemoteAccess access,
     long long now
 ) {
-  holder::git::RefMessages all(std::move(folder), home_address, kExchanges, std::move(access));
-  std::vector<std::string> old;
-  for (const auto& [name, message] : all.read())
-    // One from the future was sent by a device whose clock is wrong.
-    if (message.sent_at < now - kOldAfterSeconds || message.sent_at > now + kOldAfterSeconds)
-      old.push_back(name);
-  all.remove(old);
+  // From one level up, to find something that is where the folder of exchanges should be.
+  holder::git::RefMessages all(std::move(folder), home_address, "refs/holder", std::move(access));
+  // As there can be more than one reading gives. Not for ever, if somebody keeps adding them.
+  for (int i = 0; i < 100; ++i) {
+    std::vector<std::string> old;
+    for (const auto& [name, message] : all.read_all()) {
+      if (name != "join" && !name.starts_with("join/")) continue;
+      // One from the future was sent by a device whose clock is wrong.
+      if (name == "join" || !message || message->sent_at < now - kOldAfterSeconds ||
+          message->sent_at > now + kOldAfterSeconds)
+        old.push_back(name);
+    }
+    if (old.empty()) return;
+    all.remove(old);
+  }
 }
 
 } // namespace holder::home

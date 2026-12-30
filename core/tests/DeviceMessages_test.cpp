@@ -1,3 +1,10 @@
+#if __has_include(<catch2/catch_test_macros.hpp>)
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#else
+#include <catch2/catch.hpp>
+#endif
+
 #include "home/DeviceMessages.h"
 
 #include "core_test_helpers.h"
@@ -41,6 +48,18 @@ struct Server {
 
   fs::path folder() { return root / ("messages" + std::to_string(++folders)); }
   DeviceMessages messages(const std::string& id) { return {folder(), address, id, {}}; }
+
+  // As somebody else who can write to Home's repository.
+  void push(std::vector<std::string> refspecs) {
+    const auto pushed = holder::git::in_process_remote_git()->push(
+        {.git_directory = (root / "home" / ".git").generic_string(),
+         .remote = "origin",
+         .access = {},
+         .refspecs = std::move(refspecs)},
+        ""
+    );
+    REQUIRE(pushed.status == holder::git::PushStatus::Pushed);
+  }
 
   std::vector<std::string> refs(const fs::path& where) const {
     git_repository* opened = nullptr;
@@ -136,18 +155,8 @@ TEST_CASE("What somebody else leaves there is passed over, and removed", "[home]
   server.repo.write_file("message", std::string(RefMessages::kLongest + 1, 'x'));
   server.repo.stage_path("message");
   server.repo.commit("Too long");
-  const auto push = [&](const std::string& refspec) {
-    const auto pushed = holder::git::in_process_remote_git()->push(
-        {.git_directory = (server.root / "home" / ".git").generic_string(),
-         .remote = "origin",
-         .access = {},
-         .refspecs = {refspec}},
-        ""
-    );
-    REQUIRE(pushed.status == holder::git::PushStatus::Pushed);
-  };
-  push("refs/remotes/origin/main:refs/holder/join/x/card");
-  push("HEAD:refs/holder/join/x/long");
+  server.push({"refs/remotes/origin/main:refs/holder/join/x/card"});
+  server.push({"HEAD:refs/holder/join/x/long"});
   CHECK_THROWS_AS(
       other.send("long", std::string(RefMessages::kLongest + 1, 'x'), kNow),
       std::invalid_argument
@@ -167,6 +176,37 @@ TEST_CASE("Old exchanges are cleared, and none in use", "[home][add-device]") {
   CHECK(server.messages("old").requests().empty());
   CHECK(server.messages("wrong").requests().empty());
   CHECK(server.messages("new").requests().size() == 1);
+}
+
+TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]") {
+  Server server;
+  SECTION("something where the exchanges should be") {
+    server.push({"HEAD:refs/holder/join"});
+    CHECK_THROWS(server.messages("x").ask("a request", kNow));
+    DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+  }
+  SECTION("what isn't a message, beside something of somebody else's") {
+    server.push({"HEAD:refs/holder/join/x/card", "HEAD:refs/holder/other"});
+    DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+    CHECK(
+        server.refs(server.root / "server") ==
+        std::vector<std::string>{"refs/heads/main", "refs/holder/other"}
+    );
+  }
+  SECTION("more than is read at once") {
+    std::vector<std::string> many;
+    for (int i = 0; i < 1100; ++i)
+      many.push_back("HEAD:refs/holder/join/x/" + std::to_string(i));
+    server.push(many);
+    if (GENERATE(true, false))
+      server.messages("x").remove();
+    else
+      DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+    CHECK_FALSE(server.has_messages());
+  }
+  auto messages = server.messages("x");
+  messages.ask("a request", kNow);
+  CHECK(messages.requests().size() == 1);
 }
 
 TEST_CASE("Messages say when they couldn't be sent, and leave no folder", "[home][add-device]") {
