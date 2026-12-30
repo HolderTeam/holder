@@ -1,0 +1,254 @@
+using GLib;
+
+namespace HolderLinuxTests {
+
+private class SyncOverviewApi : FakeGitHubApi, HolderLinux.IProjectSyncStatusApi {
+    public Gee.HashMap<string, HolderLinux.ProjectSyncState> states = new Gee.HashMap<string, HolderLinux.ProjectSyncState>();
+    public Gee.ArrayList<string> asked = new Gee.ArrayList<string>();
+
+    public async HolderLinux.ProjectSyncState get_project_sync_status(string project_id) throws Error {
+        asked.add(project_id);
+        if (!states.has_key(project_id)) throw new IOError.FAILED("no state");
+        return states[project_id];
+    }
+}
+
+private class SyncOverviewFixture : Object {
+    public SyncOverviewApi api = new SyncOverviewApi();
+    public GLib.ListStore store = new GLib.ListStore(typeof(HolderLinux.Project));
+    public Settings? settings;
+    public HolderLinux.Project home;
+    public HolderLinux.Project garden;
+    public HolderLinux.SyncOverview overview;
+
+    public SyncOverviewFixture(bool with_settings = true) {
+        settings = with_settings ? new Settings.with_backend(HolderLinux.AppSettings.SCHEMA_ID,
+                                                             SettingsBackend.memory_settings_backend_new()) : null;
+        if (settings != null) {
+            ((!) settings).reset(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR);
+            ((!) settings).reset(HolderLinux.AppSettings.KEY_SAFETY_LINE_DISMISSED);
+        }
+        garden = new HolderLinux.Project("garden", "Garden & <Shed>", "encrypted_git", "/tmp/garden", 1, 1);
+        home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1) { is_home = true };
+        store.append(garden);
+        store.append(home);
+        overview = new HolderLinux.SyncOverview(store, settings);
+        overview.set_api_client(api);
+        overview.quiet = false;
+    }
+
+    public void send(HolderLinux.Project project) {
+        project.git_remote_url = "git@github.com:alice/%s.git".printf(project.project_id);
+        api.states[project.project_id] = new HolderLinux.ProjectSyncState(null, 900);
+        project.sync = api.states[project.project_id];
+        overview.changed();
+    }
+
+    public string says(HolderLinux.Project project) {
+        return overview.describe(project, 1000);
+    }
+}
+
+private void test_the_line_says_what_is_missing() {
+    foreach (var with_settings in new bool[] { true, false }) {
+        var f = new SyncOverviewFixture(with_settings);
+        var line = new HolderLinux.SafetyLine(f.overview);
+        var set_up = 0;
+        var file = 0;
+        line.set_up_requested.connect(() => { set_up++; });
+        line.recovery_file_requested.connect(() => { file++; });
+        assert(line.visible && f.overview.mention() == "Your cards are only on this device.");
+        line.act_btn.clicked();
+        assert(set_up == 1 && file == 0);
+        f.overview.quiet = true;
+        assert(!line.visible);
+        f.overview.quiet = false;
+        // An address isn't a copy.
+        f.garden.git_remote_url = "git@github.com:alice/garden.git";
+        assert(f.overview.mention() == "Your cards are only on this device.");
+        f.send(f.garden);
+        assert(f.overview.mention() == "Some of your cards are only on this device.");
+
+        // Put away, it stays away until there's something else to say.
+        line.dismiss_btn.clicked();
+        assert(!line.visible);
+        // Having pulled from an empty repository isn't having sent anything.
+        f.home.git_remote_url = "git@github.com:alice/home.git";
+        f.home.sync = new HolderLinux.ProjectSyncState(null, null, 900);
+        f.overview.changed();
+        assert(line.visible && f.overview.mention().has_prefix("Home hasn't been sent to GitHub yet"));
+        line.act_btn.clicked();
+        assert(set_up == 2 && file == 0);
+        f.send(f.home);
+        assert(line.visible && line.act_btn.label == "Save Recovery File…");
+        line.act_btn.clicked();
+        assert(set_up == 2 && file == 1);
+        f.overview.note_recovery_file(f.home);
+        assert(!line.visible && f.overview.has_recovery_file);
+        // The file says where Home is, so it's no use once Home has moved.
+        f.home.git_remote_url = "git@gitlab.com:alice/home.git";
+        assert(line.visible && !f.overview.has_recovery_file);
+        f.home.git_remote_url = "git@github.com:alice/home.git";
+        assert(!line.visible);
+
+        // A Home from another device has another file.
+        var other = new HolderLinux.Project("other", "Home", "encrypted_git", "/tmp/other", 1, 1, "git@github.com:alice/other.git");
+        other.is_home = true;
+        other.sync = new HolderLinux.ProjectSyncState(null, 900);
+        f.store.splice(1, 1, { other });
+        assert(line.visible && !f.overview.has_recovery_file);
+        // One that has gone isn't listened to any more.
+        f.store.remove_all();
+        assert(!line.visible && f.overview.gap() == HolderLinux.SafetyGap.NONE);
+    }
+}
+
+private void test_projects_say_how_their_syncing_goes() {
+    var f = new SyncOverviewFixture();
+    assert(f.says(f.garden) == "Only on this device" && !HolderLinux.SyncOverview.is_behind(f.garden));
+    f.garden.git_remote_url = "git@github.com:alice/garden.git";
+    assert(f.says(f.garden) == "Nothing sent to GitHub from this device yet" && HolderLinux.SyncOverview.is_behind(f.garden));
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, 700, 880);
+    assert(f.says(f.garden) == "Synced with GitHub 2m ago" && !HolderLinux.SyncOverview.is_behind(f.garden));
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, 880, null, 0, 2);
+    assert(f.says(f.garden) == "Has changes that aren't on GitHub yet" && HolderLinux.SyncOverview.is_behind(f.garden));
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, 880, null, 0, 0, "", "", "No network.", 990, 1, 1200);
+    assert(f.says(f.garden) == "Couldn't sync with GitHub. Holder tries again by itself.\nNo network.");
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, 880, null, 0, 0, "", "", "It's gone.", 990);
+    assert(f.says(f.garden) == "Couldn't sync with GitHub.\nIt's gone.");
+
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, null, 880);
+    assert(f.says(f.garden) == "Nothing sent to GitHub from this device yet" && HolderLinux.SyncOverview.is_behind(f.garden));
+    // The fetch that worked after it cleared the error.
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, 700, 880, 0, 0, "auth_failed", "succeeded");
+    assert(f.says(f.garden) == "Couldn't send to GitHub. Holder tries again by itself." &&
+           HolderLinux.SyncOverview.is_behind(f.garden));
+
+    var work = new HolderLinux.Project("work", "Work", "plain", "/tmp/work", 1, 1);
+    assert(f.says(work) == "Only on this device · Not encrypted");
+    string[,] places = {
+        { "git@gitlab.com:alice/w.git", "GitLab" }, { "ssh://git@git.example.com:22/w.git", "git.example.com" },
+        { "https://github.com/alice/w.git", "GitHub" }, { "/srv/w.git", "its server" }, { "http://[", "its server" }
+    };
+    for (var i = 0; i < places.length[0]; i++) {
+        work.git_remote_url = places[i, 0];
+        assert(HolderLinux.SyncOverview.place_of(work) == places[i, 1]);
+    }
+}
+
+private Adw.ActionRow so_row(Gtk.Widget group, string title) {
+    foreach (var widget in av_descendants(group)) {
+        var row = widget as Adw.ActionRow;
+        if (row != null && ((!) row).title == title) return (!) row;
+    }
+    Test.message("no row: %s", title);
+    assert_not_reached();
+}
+
+private Gtk.Button so_sync_btn(Adw.ActionRow row) {
+    foreach (var widget in av_descendants(row)) {
+        if (widget is Gtk.Button && ((Gtk.Button) widget).label == "Sync Now") return (Gtk.Button) widget;
+    }
+    assert_not_reached();
+}
+
+private void test_preferences_list_every_project() {
+    var f = new SyncOverviewFixture();
+    f.api.shelf = f.overview.projects();
+    f.garden.git_remote_url = "git@github.com:alice/garden.git";
+    f.api.states["garden"] = new HolderLinux.ProjectSyncState(null, 880, null, 0, 1);
+    var synced = new Gee.ArrayList<string>();
+    f.overview.synced.connect((id) => { synced.add(id); });
+    var group = new HolderLinux.ProjectSyncGroup(f.overview);
+    var window = new Adw.Window() { content = group };
+    window.present();
+    var row = so_row(group, "Garden & <Shed>");
+    assert(wait_for_condition(() => row.subtitle == "Has changes that aren't on GitHub yet", 5000));
+    // Nothing is asked about one that has no server.
+    assert(string.joinv(",", f.api.asked.to_array()) == "garden");
+    assert(so_row(group, "Home").subtitle == "Only on this device" && !so_sync_btn(so_row(group, "Home")).visible);
+
+    f.api.held = true;
+    so_sync_btn(row).clicked();
+    assert(row.subtitle == "Syncing with GitHub…" && !so_sync_btn(row).sensitive);
+    f.api.states["garden"] = new HolderLinux.ProjectSyncState(null, new DateTime.now_utc().to_unix() - 120);
+    f.api.held = false;
+    assert(wait_for_condition(() => row.subtitle == "Synced with GitHub 2m ago", 5000));
+    assert(!so_sync_btn(row).visible && synced.size == 1 && synced[0] == "garden");
+
+    // A sync that fails is told by what the daemon kept about it.
+    f.api.states["garden"] = new HolderLinux.ProjectSyncState(null, 880, null, 0, 0, "", "", "No network.", 990);
+    f.api.fail_sync_project_git = true;
+    f.overview.sync_now.begin(f.garden);
+    assert(wait_for_condition(() => row.subtitle.has_suffix("No network."), 5000));
+
+    f.store.remove(0);
+    assert(so_row(group, "Home").visible);
+    f.store.remove_all();
+    assert(!group.visible);
+    window.destroy();
+}
+
+private void test_preferences_say_what_is_missing() {
+    var f = new SyncOverviewFixture();
+    var group = new HolderLinux.KeepSafeGroup(f.overview);
+    so_row(group, "Only on this device");
+    so_row(group, "No recovery file saved yet");
+    assert(group.set_up_btn.label == "Set Up…" && group.set_up_btn.has_css_class("suggested-action"));
+    f.send(f.home);
+    so_row(group, "Some projects are only on this device");
+    assert(group.set_up_btn.label == "Add Projects…" && !group.set_up_btn.has_css_class("suggested-action"));
+    assert(group.save_file_btn.has_css_class("suggested-action"));
+    f.garden.git_remote_url = "git@github.com:alice/garden.git";
+    f.overview.note_recovery_file(f.home);
+    so_row(group, "Some projects haven't been sent yet");
+    assert(!group.set_up_btn.visible);
+    f.send(f.garden);
+    so_row(group, "Every project has a copy online");
+    so_row(group, "Recovery file saved");
+    assert(!group.set_up_btn.visible && group.save_file_btn.label == "Save Again…");
+    assert(!group.save_file_btn.has_css_class("suggested-action"));
+}
+
+private void test_what_is_shown_looks_again() {
+    var usual = HolderLinux.SyncOverview.look_again_ms;
+    HolderLinux.SyncOverview.look_again_ms = 20;
+    var f = new SyncOverviewFixture();
+    f.home.git_remote_url = "git@github.com:alice/home.git";
+    var line = new HolderLinux.SafetyLine(f.overview);
+    var window = new Adw.Window() { content = line };
+    window.present();
+    assert(line.visible);
+    // The daemon sends it by itself.
+    f.api.states["home"] = new HolderLinux.ProjectSyncState(null, 900);
+    assert(wait_for_condition(() => f.overview.gap() == HolderLinux.SafetyGap.NO_RECOVERY_FILE, 5000));
+    f.overview.note_recovery_file(f.home);
+    // Nothing is asked once there's nothing to say.
+    assert(!line.visible);
+    av_settle();
+    var asked = f.api.asked.size;
+    var waited = false;
+    Timeout.add(100, () => { waited = true; return Source.REMOVE; });
+    assert(wait_for_condition(() => waited, 5000) && f.api.asked.size == asked);
+    window.destroy();
+    HolderLinux.SyncOverview.look_again_ms = usual;
+}
+
+private void test_sync_groups_are_freed() {
+    var f = new SyncOverviewFixture();
+    lt_check("SafetyLine", new HolderLinux.SafetyLine(f.overview));
+    lt_check("KeepSafeGroup", new HolderLinux.KeepSafeGroup(f.overview));
+    lt_check("ProjectSyncGroup", new HolderLinux.ProjectSyncGroup(f.overview));
+}
+
+public void register_sync_overview_tests() {
+    var prefix = "/app-views/keep-safe/overview/";
+    av_add_test(prefix + "line", test_the_line_says_what_is_missing);
+    av_add_test(prefix + "words", test_projects_say_how_their_syncing_goes);
+    av_add_test(prefix + "projects", test_preferences_list_every_project);
+    av_add_test(prefix + "groups", test_preferences_say_what_is_missing);
+    av_add_test(prefix + "looks-again", test_what_is_shown_looks_again);
+    av_add_test(prefix + "freed", test_sync_groups_are_freed);
+}
+
+}

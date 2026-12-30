@@ -278,6 +278,9 @@ sources = [
   'src/views/toolbox/flowboard_tool_view.vala',
   'src/services/server_identity.vala',
   'src/controllers/keep_safe_text.vala',
+  'src/controllers/sync_overview.vala',
+  'src/views/sync_groups.vala',
+  'src/views/components/safety_line.vala',
   'src/controllers/server_access.vala',
   'src/views/toolbox/keep_safe_section.vala',
   'src/views/toolbox/git_sync_tool_view.vala',
@@ -4301,6 +4304,7 @@ app_views_test_sources = [
   'tests/app_views/toolbox_test.vala',
   'tests/app_views/github_sharing_test.vala',
   'tests/app_views/keep_safe_dialog_test.vala',
+  'tests/app_views/sync_overview_test.vala',
   'tests/app_views/missing_projects_test.vala',
   'tests/app_views/workspace_pane_test.vala',
   'tests/app_views/window_test.vala',
@@ -4357,6 +4361,8 @@ app_views_test_groups = {
   'conflict-keep-other': '/app_views/conflict_comparison/keep_other',
   'conflict-keep-both': '/app_views/conflict_comparison/keep_both',
   'keep-safe': '/app-views/keep-safe',
+  # GLib leaves out whatever is a level deeper, so it needs its own.
+  'sync-overview': '/app-views/keep-safe/overview',
   'lifetime': '/app-views/lifetime',
 }
 if terminal_backend == 'vte'

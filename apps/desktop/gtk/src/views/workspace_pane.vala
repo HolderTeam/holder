@@ -11,6 +11,8 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton ai_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label save_state_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Revealer message_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // Below everything else, for one quiet line.
+    public Gtk.Box footer { get; private set; }
     private Gtk.Label message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button message_debug_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box search_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -730,6 +732,8 @@ public class WorkspacePane : Object {
         });
 
         outer.append(ai_split);
+        footer = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+        outer.append(footer);
         return outer;
     }
 

@@ -3620,13 +3620,40 @@ private void test_the_preferences_turn_inline_previews_on() {
     f.destroy();
 }
 
+private void wt_open_with_home(WindowFixture f) {
+    f.open_loaded();
+    f.api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.controller().reload_everything.begin();
+    av_settle();
+}
+
+private void wt_click(Gtk.Widget within, string label) {
+    foreach (var widget in av_descendants(within)) {
+        if (widget is Gtk.Button && ((Gtk.Button) widget).label == label) {
+            ((Gtk.Button) widget).clicked();
+            return;
+        }
+    }
+    Test.message("no button: %s", label);
+    assert_not_reached();
+}
+
+private void test_the_window_mentions_cards_that_are_only_here() {
+    var f = new WindowFixture();
+    wt_open_with_home(f);
+    assert(wait_for_condition(() => f.shows_label("Some of your cards are only on this device.")));
+    wt_click(f.window, "Keep Them Safe…");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    f.destroy();
+}
+
 private void test_preferences_lead_to_keeping_cards_safe() {
     var f = new WindowFixture();
-    f.open_loaded();
+    wt_open_with_home(f);
     var w = f.window;
     w.handle_show_preferences_action();
     assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
-    ((HolderLinux.PreferencesDialog) (!) w.get_visible_dialog()).keep_safe_btn.clicked();
+    wt_click((!) w.get_visible_dialog(), "Set Up…");
     assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.KeepSafeDialog));
     var setup = (HolderLinux.KeepSafeDialog) (!) w.get_visible_dialog();
 
@@ -3686,10 +3713,11 @@ private void test_the_recovery_file_is_always_homes() {
     home.git_remote_url = "git@github.com:alice/home.git";
     f.window.handle_show_preferences_action();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
-    ((HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog()).recovery_file_btn.clicked();
+    wt_click((!) f.window.get_visible_dialog(), "Save…");
     f.enter_pin("four unrelated words");
     assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
     assert(f.api.last_exported_project_id == "h1");
+    assert(f.settings.get_string(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) == "h1 git@github.com:alice/home.git");
     f.destroy();
 }
 
@@ -4186,6 +4214,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
     av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
+    av_add_test("/app_views/window/safety_line", test_the_window_mentions_cards_that_are_only_here);
     av_add_test("/app_views/window/home_recovery_file", test_the_recovery_file_is_always_homes);
     av_add_test("/app_views/window/preferences_language_search", test_searching_the_preferences_finds_a_language);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);

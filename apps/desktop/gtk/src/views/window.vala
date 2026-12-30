@@ -31,6 +31,8 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private GuidedSetup guided_setup = new GuidedSetup();
+    private bool guided_setup_was_running = false;
+    private SyncOverview sync_overview;
     private GitHubAccountBox guided_setup_account = new GitHubAccountBox();
     private Adw.ToastOverlay toast_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
@@ -661,6 +663,15 @@ public class MainWindow : Adw.ApplicationWindow {
                 ai_panel.refresh_nudges(project_id, controller.selected_card_id());
             }
         });
+        sync_overview = new SyncOverview(project_store, settings);
+        sync_overview.synced.connect((project_id) => { check_pull_report.begin(project_id, true); });
+        var safety_line = new SafetyLine(sync_overview);
+        safety_line.set_up_requested.connect(() => { show_keep_safe(); });
+        safety_line.recovery_file_requested.connect(save_home_recovery_file);
+        workspace.footer.append(safety_line);
+        guided_setup.changed.connect(guided_setup_moved);
+        // The daemon doesn't announce its own syncs.
+        notify["is-active"].connect(() => { if (is_active) sync_overview.refresh.begin(); });
         project_store.items_changed.connect(() => update_use_my_home_offer());
         card_store.items_changed.connect(() => update_use_my_home_offer());
         controller.bootstrap.begin();
@@ -2067,6 +2078,7 @@ public class MainWindow : Adw.ApplicationWindow {
         ai_panel.set_api_client(api_client);
         workspace.languages.set_api_client(api_client as ILanguagePackApi);
         guided_setup.set_api_client(api_client);
+        sync_overview.set_api_client(api_client);
         guided_setup_account.set_api_client(api_client as IGitHubSharingApi);
         refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
@@ -2647,19 +2659,21 @@ public class MainWindow : Adw.ApplicationWindow {
     private PreferencesDialog show_preferences_dialog() {
         var open = get_visible_dialog() as PreferencesDialog;
         if (open != null) return (!) open;
+        var safe_group = new KeepSafeGroup(sync_overview);
+        safe_group.set_up_requested.connect(() => { show_keep_safe(); });
+        safe_group.recovery_file_requested.connect(save_home_recovery_file);
         var dialog = window_actions_adapter.show_preferences(
             editor_buffer,
             editor_view,
             workspace.editor_spellcheck,
             settings,
             editor_font_style,
-            workspace.languages.page
+            workspace.languages.page,
+            { safe_group, new ProjectSyncGroup(sync_overview) }
         );
         dialog.inline_image_previews_changed.connect((enabled) => {
             set_inline_image_previews_enabled(enabled);
         });
-        dialog.keep_safe_requested.connect(() => { show_keep_safe(); });
-        dialog.recovery_file_requested.connect(save_home_recovery_file);
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
         workspace.languages.rows_changed.connect(dialog.search_again);
@@ -2813,6 +2827,7 @@ public class MainWindow : Adw.ApplicationWindow {
         recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
             var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
             if (!saved) return;
+            if (project != null && ((!) project).is_home) sync_overview.note_recovery_file((!) project);
             if (for_own_copy) show_folder_to_copy();
             // Its toast would be behind the dialog.
             var preferences = get_visible_dialog() as PreferencesDialog;
@@ -2824,6 +2839,20 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private void update_use_my_home_offer() {
         sidebar.set_use_my_home_offered(UseMyHomeText.offered(project_store, card_store.get_n_items()));
+        update_sync_quiet();
+    }
+
+    // With only Home, and in it only the welcome card or cards that haven't loaded, nothing was made yet.
+    private void update_sync_quiet() {
+        var nothing_made = project_store.get_n_items() <= 1 && card_store.get_n_items() <= 1;
+        sync_overview.quiet = nothing_made || guided_setup.running;
+    }
+
+    private void guided_setup_moved() {
+        update_sync_quiet();
+        var ended = guided_setup_was_running && !guided_setup.running;
+        guided_setup_was_running = guided_setup.running;
+        if (ended) sync_overview.refresh.begin();
     }
 
     internal void show_use_my_home() {
@@ -2861,6 +2890,8 @@ public class MainWindow : Adw.ApplicationWindow {
             yield ((!) api).use_project_as_home(project.project_id);
             yield controller.reload_everything_with_selection(project.project_id, null);
             refresh_missing_projects.begin();
+            // It came from its recovery file, so they have one.
+            sync_overview.note_recovery_file(project);
             add_toast(UseMyHomeText.DONE);
             return;
         } catch (ApiError.CONFLICT e) {

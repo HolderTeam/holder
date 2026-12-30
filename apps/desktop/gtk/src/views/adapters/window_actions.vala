@@ -12,7 +12,8 @@ internal class WindowActionsAdapter : Object {
                                               EditorSpellcheckController? editor_spellcheck,
                                               Settings? settings,
                                               EditorFontStyle editor_font_style,
-                                              Adw.PreferencesPage? languages = null) {
+                                              Adw.PreferencesPage? languages = null,
+                                              Adw.PreferencesGroup[] sync_groups = {}) {
         var dialog = new PreferencesDialog(
             editor_buffer,
             editor_view,
@@ -20,7 +21,8 @@ internal class WindowActionsAdapter : Object {
             settings,
             editor_font_style,
             null,
-            languages
+            languages,
+            sync_groups
         );
         dialog.present(parent);
         return dialog;
