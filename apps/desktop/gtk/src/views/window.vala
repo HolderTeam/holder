@@ -1660,7 +1660,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 Gee.ArrayList<SavedPdfTranslation> results;
                 try {
                     results = yield primary_api.list_pdf_translations_in_language(
-                        project_id, extraction_id, settings.language);
+                        project_id, extraction_id, settings.language_in(project_id));
                 } catch (ApiError.TRANSPORT e) {
                     debug("Will retry automatic PDF translation lookup: %s", e.message);
                     continue;
