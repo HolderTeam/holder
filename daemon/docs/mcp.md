@@ -253,8 +253,13 @@ again. **Cancel** leaves the project alone.
   Continue a partial undo here. The original review can no longer resume it.
 - If Git is busy, wait for it to finish and preview the remaining saves
   again. A save interrupted with an unknown outcome needs investigation.
-  Holder won't repeat it. Missing versions and changes that cannot be
-  verified within the history scan (128 saves per card, up to 2,048 project
+  Holder won't repeat it. Even if Git created a commit, a later database
+  error may have rolled back the change. History keeps any known commit ID
+  for inspection and marks the outcome unconfirmed.
+- Undo requires the original save to be in the current project's history.
+  After a history rewrite, an old save can still open locally even when
+  Holder can no longer verify what happened since. Missing versions and
+  changes outside the history scan (128 saves per card, up to 2,048 project
   commits) are left for review.
 
 The authenticated daemon accepts `POST /ai/assignments/{assignment_id}/undo`.

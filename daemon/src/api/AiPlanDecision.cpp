@@ -183,9 +183,9 @@ bool apply_plan(
     if (row.kind != "create") item["before_revision"] = cards.at(row.source).at("revision");
     approval.checkpoint(receipt);
     try {
-      holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(row.kind, false));
-      item["status"] = apply_row(core, request.project_id, row, cards, item);
-      if (!save.oid.empty()) item["commit_oid"] = save.oid;
+      item["status"] = review::record_plan_save(core, approval, receipt, item, false, [&] {
+        return apply_row(core, request.project_id, row, cards, item);
+      });
     } catch (const contract::RepositoryLocked&) {
       // Core confirmed it wrote nothing. Only this slot can be retried.
       items.erase(items.end() - 1);
@@ -281,9 +281,9 @@ void undo_plan(
     approval.checkpoint(receipt);
     try {
       const auto& row = request.changes.at(i - 1);
-      holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(row.kind, true));
-      item["undo"] = undo_row(core, request, row, receipt.at("cards"), item);
-      if (!save.oid.empty()) item["undo_oid"] = save.oid;
+      item["undo"] = review::record_plan_save(core, approval, receipt, item, true, [&] {
+        return undo_row(core, request, row, receipt.at("cards"), item);
+      });
     } catch (const contract::RepositoryLocked&) {
       item["undo"] = "locked";
     } catch (const contract::Error&) {
@@ -340,6 +340,35 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
 }
 
 } // namespace
+
+std::string review::record_plan_save(
+    holder_context& core,
+    mcp::Creation& approval,
+    const json& receipt,
+    json& item,
+    bool undo,
+    const std::function<std::string()>& write
+) {
+  const auto* key = undo ? "undo_oid" : "commit_oid";
+  holder::git::GitOps::CommitRecord save(
+      *core.git,
+      plan_commit_message(item.at("kind").get<std::string>(), undo)
+  );
+  try {
+    auto outcome = write();
+    if (!save.oid.empty()) item[key] = save.oid;
+    return outcome;
+  } catch (...) {
+    // Git can succeed before the database commit fails. Keep the ID for
+    // investigation even if Core compensated the write. The pre-write
+    // "uncertain" status remains authoritative and prevents replay.
+    if (!save.oid.empty()) {
+      item[key] = save.oid;
+      approval.checkpoint(receipt);
+    }
+    throw;
+  }
+}
 
 AiAssignmentPage get_ai_assignments(
     holder::platform::Db& db,

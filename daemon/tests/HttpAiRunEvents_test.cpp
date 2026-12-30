@@ -2387,6 +2387,32 @@ TEST_CASE(
       CHECK(undo(only, token(only)).at("changes").at(0).at("status") == "unavailable");
       CHECK(card("source").content == "Summary");
     }
+    SECTION("A database failure after Git keeps the exact undo save unconfirmed") {
+      const auto selected = Json::array({all[3]});
+      const auto preview = token(selected);
+      struct RemoveHook {
+        sqlite3* handle;
+        ~RemoveHook() { sqlite3_commit_hook(handle, nullptr, nullptr); }
+      } cleanup{db.handle()};
+      sqlite3_commit_hook(
+          db.handle(),
+          +[](void*) {
+            return 1;
+          },
+          nullptr
+      );
+      undo(selected, preview, Json::array(), 500);
+      sqlite3_commit_hook(db.handle(), nullptr, nullptr);
+      const auto step = history().at("data").at(0).at("changes").at(3);
+      CHECK(step.at("undo_status") == "uncertain");
+      const auto oid = step.at("undo_oid").get<std::string>();
+      REQUIRE(oid.size() == 40);
+      holder::git::GitRepo repo;
+      repo.open_existing(root / "home");
+      CHECK(repo.read_blob_at(oid, holder::core::card_rel_path(a)).has_value());
+      CHECK(undo(selected, preview).at("changes").at(0).at("status") == "uncertain");
+      CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
+    }
     SECTION("A Git lock is retryable and an interrupted reversal stays uncertain") {
       const auto lock = root / "home" / ".git" / "index.lock";
       const auto selected = Json::array({all[3], all[4]});

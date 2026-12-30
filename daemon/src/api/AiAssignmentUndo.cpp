@@ -237,12 +237,6 @@ struct Review {
   }
 };
 
-const char* message(const std::string& kind) {
-  if (kind == "create") return history::kPlanUndoCreate;
-  if (kind == "edit") return history::kPlanUndoEdit;
-  return kind == "tag" ? history::kPlanUndoTag : history::kPlanUndoLink;
-}
-
 std::string reverse_step(Review& review, const Step& step) {
   auto& core = review.core;
   const auto& project = review.project.project_id;
@@ -323,15 +317,14 @@ void confirm(
     item["undo"] = "uncertain";
     ledger.checkpoint(receipt);
     try {
-      holder::git::GitOps::CommitRecord save(*review.core.git, message(step.kind));
-      status = reverse_step(review, step);
+      status = review::record_plan_save(review.core, ledger, receipt, item, true, [&] {
+        return reverse_step(review, step);
+      });
       if (status == "undone") {
-        if (save.oid.empty())
+        if (!item.contains("undo_oid"))
           status = "uncertain";
-        else {
-          item["undo_oid"] = save.oid;
+        else
           item["undo_revision"] = review.revisions.at(step.id);
-        }
       }
     } catch (const contract::RepositoryLocked&) {
       status = "locked";

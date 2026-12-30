@@ -1137,7 +1137,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
             diff.set_text("Loading save…");
             content.append(diff);
             row.set_child(content);
-            show_assignment_save.begin(project_id, change, oid, serial, diff);
+            if (change.card_id == "") diff.set_text("Card ID unavailable. Check the Git save in project history.");
+            else show_assignment_save.begin(project_id, change, oid, serial, diff);
         });
         body.append(save);
     }
