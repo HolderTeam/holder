@@ -16,6 +16,10 @@ datadir = get_option('datadir')
 # Keep this target-specific so hand-written C retains its normal warning checks.
 cc = meson.get_compiler('c')
 vala_generated_c_args = cc.get_supported_arguments(['-w'])
+# For the app and its tests. The header says why.
+if host_machine.system() == 'windows'
+  vala_generated_c_args += ['-include', meson.current_source_dir() / 'src/services/windows/exit_during_class_scan.h']
+endif
 
 # Hand-written C is built as its own library so vala_generated_c_args never applies to it.
 hidden_process_lib = static_library(
@@ -488,11 +492,6 @@ executable(
   link_with: hidden_process_link + [command_capture_lib],
   install: true,
 )
-
-# Only the tests below need this. The header says why.
-if host_machine.system() == 'windows'
-  vala_generated_c_args += ['-include', meson.current_source_dir() / 'tests/support/windows_test_exit.h']
-endif
 
 if get_option('tests')
 # Most tests compile only some of the app's sources, where valac would report the methods that the

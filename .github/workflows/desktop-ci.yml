@@ -632,6 +632,8 @@ jobs:
           # are runtime helpers, so the DLL dependency scan cannot discover them.
           cp /ucrt64/bin/gspawn-win64-helper.exe "${stage_dir}/bin/"
           cp /ucrt64/bin/gspawn-win64-helper-console.exe "${stage_dir}/bin/"
+          # GLib finds a Holder that's already open through this one.
+          cp /ucrt64/bin/gdbus.exe "${stage_dir}/bin/"
           cp data/team.holder.Holder.desktop "${stage_dir}/share/applications/"
           cp data/team.holder.Holder.metainfo.xml "${stage_dir}/share/metainfo/"
           cp img/holder.jpg "${stage_dir}/share/holder-desktop/"
@@ -711,6 +713,7 @@ jobs:
           test -f out/artifacts/windows-desktop/bin/holder-desktop.exe
           test -f out/artifacts/windows-desktop/bin/gspawn-win64-helper.exe
           test -f out/artifacts/windows-desktop/bin/gspawn-win64-helper-console.exe
+          test -f out/artifacts/windows-desktop/bin/gdbus.exe
           test -f out/artifacts/windows-desktop/share/glib-2.0/schemas/gschemas.compiled
           test -f out/artifacts/windows-desktop/share/glib-2.0/schemas/team.holder.Holder.gschema.xml
           test -d out/artifacts/windows-desktop/lib/gio/modules
@@ -741,6 +744,9 @@ jobs:
           PATH="$(pwd)/out/artifacts/windows-desktop/bin:$(cygpath -u "${SYSTEMROOT}")/System32" \
             "./${smoke_exe}"
           rm -f "${smoke_exe}"
+
+      - name: Start the packaged app twice
+        run: python3 tests/windows_second_launch_test.py out/artifacts/windows-desktop
 
       - name: Upload desktop artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
