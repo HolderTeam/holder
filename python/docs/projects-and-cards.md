@@ -201,8 +201,9 @@ from holder import MilestoneDate, MilestonePerson
 
 def record_meeting(card, alice_id, bob_id):
     card.milestones.create(
+        kind="meeting",
         description="Discuss the paper",
-        dates=[MilestoneDate("start", date(2026, 6, 1))],
+        dates=[MilestoneDate("occurred", date(2026, 6, 1))],
         people=[MilestonePerson(p, "participant") for p in (alice_id, bob_id)],
     )
     draft = card.milestones.create(
@@ -219,18 +220,30 @@ def record_meeting(card, alice_id, bob_id):
 ```
 
 The draft now has a due date. The review remains undated. Both retain
-their original roles. To find what Bob still owes Alice on this card, check
-the outcome and both roles on the same milestone.
+their original roles. To find what Bob still owes Alice across all live cards
+in the project, query both roles on the same milestone. Switch Bob's role to
+`promised_to` to find the undated review he is waiting for.
 
 ```python
-for milestone in card.milestones:
-    if (milestone.outcome == "outstanding"
-            and MilestonePerson(bob_id, "responsible") in milestone.people
-            and MilestonePerson(alice_id, "promised_to") in milestone.people):
-        print(milestone.description, milestone.card_id, milestone.id)
+for milestone in project.milestones.for_person(
+    bob_id, role="responsible", counterpart_id=alice_id, outcome="outstanding"
+):
+    print(milestone.description, milestone.card_id, milestone.id)
+
+meetings = project.milestones.for_person(
+    bob_id, role="participant", counterpart_id=alice_id,
+    kind="meeting", date_role="occurred", end=date.today(),
+)
+latest = next(iter(meetings), None)
 ```
 
-This returns the draft and its source IDs. After Bob sends the draft, use
+Both daemon and embedded workspaces fetch pages as you iterate. The results
+include undated promises unless you supply `date_role`, `start` or `end`.
+Bounds are inclusive and accept calendar days or aware datetimes in separate
+queries. With bounds the latest matching date comes first. Without bounds
+the newest creation comes first. Use `milestone.card` to read the source.
+
+After Bob sends the draft, use
 `draft.update(outcome="completed")`. Alice's review stays open. You can also
 record `"cancelled"` or `"skipped"`, or reopen the draft with
 `draft.update(outcome="outstanding")`. These edits keep the dates and people.

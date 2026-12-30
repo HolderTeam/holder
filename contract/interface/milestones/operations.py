@@ -1,14 +1,16 @@
 """Milestones operations."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Path, Query
 
-from authoring import Contract, Field, McpTool, ProjectAuthority, Timestamp
+from authoring import Contract, Field, Int32, McpTool, ProjectAuthority, Timestamp
 
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from ..identities.models import IdentityId
+from ..pagination.models import Page
 from ..projects.ids import ProjectId
-from .models import Calendar, Day, Milestone, MilestoneRole
+from .models import Calendar, Day, Milestone, MilestoneRole, MilestoneText
 
 
 def register(contract: Contract) -> None:
@@ -67,6 +69,40 @@ def register(contract: Contract) -> None:
         mcp=McpTool(destructive=True, idempotent=True),
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
+
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/milestones",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_identity_milestones(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        role: Annotated[Literal["any", "participant", "responsible", "promised_to"],
+                        Query(description="This person's role on the milestone.")] = "any",
+        counterpart_id: Annotated[IdentityId | None, Query(
+            description="Another person on the same milestone. Requires a specific role.")] = None,
+        outcome: Annotated[Literal["any", "outstanding", "completed", "cancelled", "skipped"],
+                           Query(description="The recorded outcome, independent of dates.")] = "any",
+        kind: Annotated[MilestoneText | None, Query(description="Exact milestone kind.")] = None,
+        date_role: Annotated[MilestoneRole | None, Query(description="Require this date role, such as due or occurred.")] = None,
+        first_day: Annotated[Day | None, Query(description="Earliest calendar day, inclusive.")] = None,
+        last_day: Annotated[Day | None, Query(description="Latest calendar day, inclusive.")] = None,
+        first_instant: Annotated[Timestamp | None, Query(description="Earliest Unix second, inclusive.")] = None,
+        last_instant: Annotated[Timestamp | None, Query(description="Latest Unix second, inclusive.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue with the same people and filters.")] = None,
+    ) -> Page[Milestone]:
+        """List a person's milestones on live cards in this project, including undated commitments.
+
+        Use responsible for what this person owes and promised_to for what they are waiting for.
+        A counterpart must have the opposite role, or also be a participant for a participant search.
+        Participation alone implies no promise. Both people must exist in the project.
+
+        A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
+        open. With bounds, order by the latest matching value first, otherwise by newest creation first.
+        Break ties by milestone ID ascending. Each milestone appears once with all dates, roles and source IDs.
+        Use occurred for recorded events. Neither a planned date nor a resolution proves an event happened.
+        """
 
 
     @contract.route("GET", "/projects/{project_id}/milestones/days",

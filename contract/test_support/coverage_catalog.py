@@ -75,6 +75,10 @@ NATIVE = {
         "C", "core/tests/IdentityStore_test.cpp",
         "Find the preferred name after encrypted rebuild and drop it on withdrawal",
     ),
+    "list_identity_milestones": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Query both people's roles and the explicit outcome after plain and encrypted sync and rebuild",
+    ),
     "list_identity_backlinks": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Keep card roles through a sync, a name change and a rebuild in plain and encrypted projects",
@@ -501,6 +505,9 @@ SCENARIOS = (
      "A meeting and opposite commitments on one card, including rescheduling and trash", ("C", "HTTP"),
      ("add_card_milestone", "update_card_milestone", "list_card_milestones", "remove_card_milestone",
       "list_milestones_by_day", "get_calendar")),
+    ("test_people", "test_identity_milestones[{transport}]",
+     "Query opposite promises, participation, date ranges, pages and outcomes on live cards", ("C", "HTTP"),
+     ("list_identity_milestones", "list_card_milestones", "add_card_milestone", "update_card_milestone")),
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),

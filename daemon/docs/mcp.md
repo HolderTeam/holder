@@ -273,6 +273,17 @@ Use `list_identity_backlinks` to find the live cards that refer to a person.
 Group links by `kind` and use `get_card` with each `source_id` to read the notes.
 For example, a letter can have an `authored_by` link to Alice and an `about`
 link to Bob. Both people must belong to the selected project.
+Use `list_identity_milestones` with the chosen `identity_id` to find meetings
+and promises on live cards. For what Bob owes Alice, supply Bob's ID,
+`role=responsible`, Alice's `counterpart_id` and `outcome=outstanding`.
+Switch to `role=promised_to` for what Bob is waiting for from Alice.
+Omit date filters to keep undated promises. To find recorded meetings,
+use `role=participant`, `kind=meeting` and `date_role=occurred` with
+`last_day` or `last_instant` for the latest matching dates first.
+Use the returned `card_id` with `get_card` and cite the `milestone_id`.
+Pages contain up to 100 results. Continue with the same filters and
+`next_cursor` as `cursor`.
+
 These tools can read personal details and evidence in the granted project.
 
 `search_ai_messages` returns matching excerpts from AI conversations in that

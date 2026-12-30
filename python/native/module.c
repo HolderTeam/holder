@@ -3251,6 +3251,59 @@ milestone_query_result(ContextObject *self, int result, const holder_milestone_l
 }
 
 static PyObject *
+Context_list_identity_milestones(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *identity_id, *role = "any", *outcome = "any";
+    const char *counterpart = NULL, *kind = NULL, *date_role = NULL;
+    const char *first_day = NULL, *last_day = NULL, *cursor = NULL;
+    PyObject *start = Py_None, *end = Py_None;
+    int limit = 100;
+    static char *keywords[] = {"project_id", "identity_id", "role", "counterpart_id", "outcome",
+        "kind", "date_role", "first_day", "last_day", "first_instant", "last_instant", "limit",
+        "cursor", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ss|$szszzzzOOiz:list_identity_milestones",
+        keywords, &project_id, &identity_id, &role, &counterpart, &outcome, &kind, &date_role,
+        &first_day, &last_day, &start, &end, &limit, &cursor) || !ensure_context_open(self)) return NULL;
+
+    holder_list_identity_milestones_role match_role = HOLDER_LIST_IDENTITY_MILESTONES_ROLE_ANY;
+    if (strcmp(role, "responsible") == 0) match_role = HOLDER_LIST_IDENTITY_MILESTONES_ROLE_RESPONSIBLE;
+    else if (strcmp(role, "promised_to") == 0) match_role = HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PROMISED_TO;
+    else if (strcmp(role, "participant") == 0) match_role = HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PARTICIPANT;
+    else if (strcmp(role, "any") != 0) return PyErr_Format(PyExc_ValueError, "Invalid milestone role");
+
+    holder_list_identity_milestones_outcome match_outcome = HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_ANY;
+    if (strcmp(outcome, "outstanding") == 0) match_outcome = HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_OUTSTANDING;
+    else if (strcmp(outcome, "completed") == 0) match_outcome = HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_COMPLETED;
+    else if (strcmp(outcome, "cancelled") == 0) match_outcome = HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_CANCELLED;
+    else if (strcmp(outcome, "skipped") == 0) match_outcome = HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_SKIPPED;
+    else if (strcmp(outcome, "any") != 0) return PyErr_Format(PyExc_ValueError, "Invalid milestone outcome");
+
+    const int64_t first = start == Py_None ? 0 : PyLong_AsLongLong(start);
+    if (PyErr_Occurred()) return NULL;
+    const int64_t last = end == Py_None ? 0 : PyLong_AsLongLong(end);
+    if (PyErr_Occurred()) return NULL;
+    const int32_t page_limit = limit;
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_milestone_page *page = NULL;
+    holder_error *error = NULL;
+    const int result = holder_list_identity_milestones(self->context, project_id, identity_id,
+        match_role, counterpart, match_outcome, kind, date_role, first_day, last_day,
+        start == Py_None ? NULL : &first, end == Py_None ? NULL : &last, &page_limit, cursor,
+        arena, &page, &error);
+    PyObject *record = NULL;
+    if (result == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = Py_BuildValue("{s:N,s:z}", "items", milestone_list_record(&page->items),
+                               "next_cursor", page->next_cursor);
+    } else {
+        raise_holder_error(self, result, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_list_milestones_by_day(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id, *first_day, *last_day;
@@ -3960,6 +4013,8 @@ static PyMethodDef Context_methods[] = {
      PyDoc_STR("Partially update a milestone: absent keeps a field, None clears it.")},
     {"remove_milestone", PyCFunction_CAST(Context_remove_milestone), METH_VARARGS | METH_KEYWORDS,
      PyDoc_STR("Remove a milestone and return the card's remaining milestones.")},
+    {"list_identity_milestones", PyCFunction_CAST(Context_list_identity_milestones), METH_VARARGS | METH_KEYWORDS,
+     "List a person's milestones on live cards in a project."},
     {"list_milestones_by_day", PyCFunction_CAST(Context_list_milestones_by_day), METH_VARARGS | METH_KEYWORDS,
      "List project milestones by an inclusive range of calendar days."},
     {"list_milestones_by_instant", PyCFunction_CAST(Context_list_milestones_by_instant), METH_VARARGS | METH_KEYWORDS,

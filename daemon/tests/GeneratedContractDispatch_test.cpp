@@ -171,6 +171,15 @@ std::vector<Milestone> remove_card_milestone(
   context.invoke("remove_card_milestone");
   return {};
 }
+Page<Milestone> list_identity_milestones(holder_context& context, std::string, std::string, ListIdentityMilestonesRole role, std::optional<std::string> counterpart_id, ListIdentityMilestonesOutcome outcome, std::optional<std::string>, std::optional<std::string> date_role, std::optional<std::string>, std::optional<std::string>, std::optional<long long>, std::optional<long long> last_instant, std::int32_t, std::optional<std::string>) {
+  CHECK(role == ListIdentityMilestonesRole::Responsible);
+  CHECK(counterpart_id == "j");
+  CHECK(outcome == ListIdentityMilestonesOutcome::Outstanding);
+  CHECK(date_role == "due");
+  CHECK(last_instant == 0);
+  context.invoke("list_identity_milestones");
+  return {};
+}
 std::vector<Milestone> list_milestones_by_day(
     holder_context& context,
     std::string,
@@ -702,6 +711,12 @@ TEST_CASE(
        identity_write},
       {"create_identity", "POST", "/projects/a/identities", "", identity_write},
       {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
+      {"list_identity_milestones",
+       "GET",
+       "/projects/a/identities/i/milestones?role=responsible&counterpart_id=j&outcome=outstanding"
+       "&date_role=due&last_instant=0",
+       "",
+       identity_read},
       {"list_identity_backlinks",
        "GET",
        "/projects/a/identities/i/backlinks?include_deleted=true",

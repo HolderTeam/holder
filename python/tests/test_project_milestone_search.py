@@ -214,3 +214,68 @@ def test_calendar_can_leave_out_the_cards():
     assert requests[0].url.path == "/projects/p-0/calendar"
     assert requests[0].url.params["include_cards"] == "false"
     assert requests[1].url.params.get("include_cards", "true") == "true"
+
+
+def test_person_queries_page_lazily_and_preserve_source_and_filters():
+    requests = []
+
+    def respond(request):
+        if request.url.path == "/projects/p-0":
+            return ok(project_payload())
+        assert request.url.path == "/projects/p-0/identities/alice/milestones"
+        params = dict(request.url.params)
+        requests.append(params)
+        if "cursor" not in params:
+            return ok({"items": [row()], "next_cursor": "next"})
+        return ok({"items": [row(SECOND_ID)], "next_cursor": None})
+
+    with holder_for(respond) as holder:
+        search = holder.projects.get("p-0").milestones
+        results = search.for_person(
+            "alice",
+            role="responsible",
+            counterpart_id="bob",
+            outcome="outstanding",
+            kind="release",
+            date_role="deadline",
+            end=date(2026, 6, 30),
+        )
+        assert not requests
+        assert results[0].card_id == "c-0000"
+        assert len(requests) == 1
+        assert [m.id for m in results] == [FIRST_ID, SECOND_ID]
+        assert results[0].project_id == "p-0"
+        assert requests[0] == {
+            "role": "responsible",
+            "counterpart_id": "bob",
+            "outcome": "outstanding",
+            "kind": "release",
+            "date_role": "deadline",
+            "last_day": "2026-06-30",
+            "limit": "100",
+        }
+        assert requests[1] == {**requests[0], "cursor": "next"}
+        search.for_person("alice", start=datetime(1970, 1, 1, tzinfo=UTC))[0]
+        assert requests[-1]["first_instant"] == "0"
+        assert "last_instant" not in requests[-1]
+        search.for_person("alice")[0]
+        assert requests[-1] == {"role": "any", "outcome": "any", "limit": "100"}
+
+
+def test_person_queries_require_consistent_filters():
+    with holder_for(lambda request: ok(project_payload())) as holder:
+        search = holder.projects.get("p-0").milestones
+        for params in (
+            {"role": "owner"},
+            {"outcome": "done"},
+            {"counterpart_id": "bob"},
+            {"date_role": ""},
+            {"kind": ""},
+            {"end": datetime.fromisoformat("2026-01-01T00:00:00")},
+        ):
+            with pytest.raises(ValueError):
+                search.for_person("alice", **params)
+        with pytest.raises(TypeError):
+            search.for_person(
+                "alice", start=date(2026, 1, 1), end=datetime(2026, 1, 2, tzinfo=UTC)
+            )

@@ -548,6 +548,24 @@ TEST_CASE("A rebuilt and recovered promise follows the original people", "[recov
     CHECK(saved.people[0].identity_id == note.links.front().target_id);
     CHECK(saved.people[1].role == Role::PromisedTo);
     CHECK(saved.people[1].identity_id != saved.people[0].identity_id);
+    const auto promises = contract::list_identity_milestones(
+        host.context,
+        copy,
+        saved.people[1].identity_id,
+        contract::ListIdentityMilestonesRole::PromisedTo,
+        saved.people[0].identity_id,
+        contract::ListIdentityMilestonesOutcome::Outstanding,
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        10,
+        {}
+    );
+    REQUIRE(promises.items.size() == 1);
+    CHECK(promises.items.front().card_id == note.card_id);
     for (const auto& person : saved.people) {
       CHECK(person.identity_id != alice);
       CHECK(person.identity_id != bob);

@@ -300,6 +300,12 @@ std::vector<Milestone> remove_card_milestone(holder_context& context, std::strin
   return list_card_milestones(context, project_id, card_id);
 }
 
+Page<Milestone> list_identity_milestones(
+    holder_context&, std::string, std::string, ListIdentityMilestonesRole, std::optional<std::string>,
+    ListIdentityMilestonesOutcome, std::optional<std::string>, std::optional<std::string>,
+    std::optional<std::string>, std::optional<std::string>, std::optional<long long>,
+    std::optional<long long>, std::int32_t, std::optional<std::string>) { return {}; }
+
 std::vector<Milestone> list_milestones_by_day(holder_context& context, std::string project_id, std::string first_day,
                                               std::string last_day, std::optional<std::string> role) {
   (void)context, (void)project_id, (void)first_day, (void)last_day, (void)role;

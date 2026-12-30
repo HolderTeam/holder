@@ -319,6 +319,79 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_for_card(
   return out;
 } // LCOV_EXCL_LINE
 
+PersonMilestonePage MilestoneRepo::list_for_person(
+    const std::string& project_id,
+    const std::string& identity_id,
+    const PersonMilestoneQuery& query,
+    int limit
+) const {
+  if (limit < 1 || limit > 1000) throw std::invalid_argument("invalid milestone page limit");
+  // Start with the person's index even on a project with no SQLite statistics. The second
+  // role must belong to the same milestone. All date tests must match one date row.
+  // YYYYMMDD is a sortable integer for the cursor without inventing a time zone for a day.
+  static constexpr const char* sql = R"SQL(
+SELECT m.milestone_id, m.project_id, m.card_id, m.kind, m.description,
+       m.created_at, m.updated_at, m.outcome,
+       CASE WHEN ?8 IS NOT NULL OR ?9 IS NOT NULL THEN CAST(replace(MAX(d.date_value), '-', '') AS INTEGER)
+            WHEN ?10 IS NOT NULL OR ?11 IS NOT NULL THEN MAX(d.at_epoch)
+            ELSE m.created_at END AS matched_time
+FROM milestone_people p
+CROSS JOIN milestones m ON m.milestone_id = p.milestone_id
+JOIN cards c ON c.card_id = m.card_id AND c.project_id = m.project_id
+LEFT JOIN milestone_dates d ON d.milestone_id = m.milestone_id
+WHERE m.project_id = ?1 AND c.deleted_at IS NULL AND p.identity_id = ?2
+  AND (?3 IS NULL OR p.role = ?3)
+  AND (?4 IS NULL OR EXISTS (
+    SELECT 1 FROM milestone_people other
+    WHERE other.milestone_id = m.milestone_id AND other.identity_id = ?4
+      AND other.role = CASE p.role WHEN 'responsible' THEN 'promised_to'
+                                   WHEN 'promised_to' THEN 'responsible'
+                                   WHEN 'participant' THEN 'participant' END))
+  AND (?5 IS NULL OR m.outcome = ?5)
+  AND (?6 IS NULL OR m.kind = ?6)
+  AND (?7 IS NULL OR d.role = ?7)
+  AND (?8 IS NULL OR d.date_value >= ?8) AND (?9 IS NULL OR d.date_value <= ?9)
+  AND (?10 IS NULL OR d.at_epoch >= ?10) AND (?11 IS NULL OR d.at_epoch <= ?11)
+GROUP BY m.milestone_id
+HAVING ?12 IS NULL OR matched_time < ?12 OR (matched_time = ?12 AND m.milestone_id > ?13)
+ORDER BY matched_time DESC, m.milestone_id ASC LIMIT ?14
+)SQL";
+  auto statement = prepare(db_.handle(), sql);
+  auto* stmt = statement.get();
+  bind_text(stmt, 1, project_id);
+  bind_text(stmt, 2, identity_id);
+  bind_text_optional(stmt, 3, query.role);
+  bind_text_optional(stmt, 4, query.counterpart_id);
+  bind_text_optional(stmt, 5, query.outcome);
+  bind_text_optional(stmt, 6, query.kind);
+  bind_text_optional(stmt, 7, query.date_role);
+  bind_text_optional(stmt, 8, query.first_day);
+  bind_text_optional(stmt, 9, query.last_day);
+  if (query.first_instant) bind_int64(stmt, 10, *query.first_instant);
+  if (query.last_instant) bind_int64(stmt, 11, *query.last_instant);
+  if (query.after) {
+    bind_int64(stmt, 12, query.after->sort_key);
+    bind_text(stmt, 13, query.after->milestone_id);
+  }
+  bind_int64(stmt, 14, limit + 1);
+  PersonMilestonePage page;
+  long long last_key = 0;
+  while (true) {
+    const int rc = sqlite3_step(stmt);
+    if (rc == SQLITE_DONE) break;
+    if (rc != SQLITE_ROW) throw_sqlite(db_.handle(), "list milestones for person failed");
+    if (page.items.size() == static_cast<std::size_t>(limit)) {
+      page.next = MilestonePosition{last_key, page.items.back().milestone_id};
+      break;
+    }
+    last_key = sqlite3_column_int64(stmt, 8);
+    auto milestone = read_milestone(stmt);
+    load_details(db_.handle(), milestone);
+    page.items.push_back(std::move(milestone));
+  }
+  return page;
+}
+
 std::vector<holder::model::Milestone> MilestoneRepo::list_in_range(
     const std::string& project_id,
     long long from,
