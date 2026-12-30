@@ -13,6 +13,8 @@ public class App : Adw.Application {
     private int startup_width;
     private int startup_height;
     public bool startup_failed { get; private set; default = false; }
+    // The window is about to close for good, but still has to take leave of the backend.
+    public signal void closing();
 
     public static string resolve_application_id() {
         var configured_id = Environment.get_variable("HOLDER_DESKTOP_APPLICATION_ID");

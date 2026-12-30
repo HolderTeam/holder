@@ -75,6 +75,8 @@ public int main(string[] args) {
     var app = new HolderLinux.App(width, height);
 #if HOLDER_WINDOWS
     listen_for_new_holder(() => app.activate());
+    // From here on, starting Holder opens a new one.
+    app.closing.connect(() => stop_listening_for_new_holder());
     app.shutdown.connect(() => stop_listening_for_new_holder());
 #endif
     int status = app.run(forwarded.to_array());
