@@ -1,14 +1,36 @@
 #pragma once
 
+#include "identity/Uuid.h"
 #include "model/MilestoneDate.h"
 
 #include <algorithm>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 namespace holder::model {
+
+struct MilestonePerson {
+  std::string identity_id;
+  std::string role;
+  bool operator==(const MilestonePerson&) const = default;
+};
+
+inline void validate_milestone_people(const std::vector<MilestonePerson>& people) {
+  std::set<std::pair<std::string, std::string>> seen;
+  for (const auto& person : people) {
+    if (person.role != "participant" && person.role != "responsible" &&
+        person.role != "promised_to")
+      throw std::invalid_argument("unknown milestone person role");
+    if (!holder::identity::is_valid_uuid(person.identity_id) ||
+        person.identity_id.find_first_of("ABCDEF") != std::string::npos)
+      throw std::invalid_argument("invalid milestone identity ID");
+    if (!seen.emplace(person.identity_id, person.role).second)
+      throw std::invalid_argument("duplicate person and role on a milestone");
+  }
+}
 
 struct Milestone {
   std::string milestone_id;
@@ -19,6 +41,7 @@ struct Milestone {
   std::optional<std::string> description;
   long long created_at = 0;
   long long updated_at = 0;
+  std::vector<MilestonePerson> people{};
 };
 
 // Timestamp-only adapters can represent a role only when it has one value.

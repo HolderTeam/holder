@@ -107,7 +107,7 @@ internal class RecoveryDialogAdapter : Object {
     private async void choose_save_file(string default_filename,
                                         owned RecoverySavePathReady on_save_path_ready) {
         try {
-            var file = yield file_picker.save_file(parent, "Save Recovery Key", default_filename);
+            var file = yield file_picker.save_file(parent, "Save Recovery File", default_filename);
             if (file == null) {
                 return;
             }
@@ -117,7 +117,7 @@ internal class RecoveryDialogAdapter : Object {
         } catch (IOError.CANCELLED e) {
             // User cancelled.
         } catch (Error e) {
-            error_reported("Recovery key export failed", e.message);
+            error_reported("Couldn't save the recovery file", e.message);
         }
     }
 

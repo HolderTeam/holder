@@ -1,4 +1,4 @@
--- schema.sql (schema version 24)
+-- schema.sql (schema version 25)
 -- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -221,6 +221,20 @@ CREATE INDEX IF NOT EXISTS idx_milestone_dates_day
   ON milestone_dates(role, date_value, milestone_id);
 CREATE INDEX IF NOT EXISTS idx_milestone_dates_instant
   ON milestone_dates(role, at_epoch, milestone_id);
+
+-- People can arrive after the card during sync. Resolve their IDs within the
+-- owning milestone's project without losing a temporarily unavailable reference.
+CREATE TABLE IF NOT EXISTS milestone_people (
+  milestone_id TEXT NOT NULL,
+  position     INTEGER NOT NULL,
+  identity_id  TEXT NOT NULL,
+  role         TEXT NOT NULL CHECK(role IN ('participant', 'responsible', 'promised_to')),
+  PRIMARY KEY(milestone_id, position),
+  UNIQUE(milestone_id, identity_id, role),
+  FOREIGN KEY(milestone_id) REFERENCES milestones(milestone_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_milestone_people_identity
+  ON milestone_people(identity_id, role, milestone_id);
 
 -- ----------------------------
 -- Project Resources: rebuildable projection of Git manifests
@@ -628,7 +642,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 24 if empty
+-- Initialize schema version to 25 if empty
 INSERT INTO schema_version(version)
-SELECT 24
+SELECT 25
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

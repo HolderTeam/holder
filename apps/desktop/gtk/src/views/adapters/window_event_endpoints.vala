@@ -234,16 +234,8 @@ internal class WindowToolboxEventSink : Object, IToolboxEventSink {
         owner.send_current_card_as_email();
     }
 
-    public void request_send_recovery_key_as_email() {
-        owner.request_send_recovery_key_as_email();
-    }
-
-    public void request_save_recovery_key_to_usb() {
-        owner.request_save_recovery_key_to_usb();
-    }
-
-    public void request_import_recovery_key() {
-        owner.request_import_recovery_key();
+    public void save_home_recovery_file() {
+        owner.save_home_recovery_file();
     }
 
     public void append_text_to_current_card(string text) {
@@ -314,14 +306,8 @@ internal class WindowToolboxEventSource : Object, IToolboxEventSource {
         toolbox.send_card_as_email_requested.connect(() => {
             send_card_as_email_requested();
         });
-        toolbox.send_recovery_key_as_email_requested.connect(() => {
-            send_recovery_key_as_email_requested();
-        });
-        toolbox.save_recovery_key_to_usb_requested.connect(() => {
-            save_recovery_key_to_usb_requested();
-        });
-        toolbox.import_recovery_key_requested.connect(() => {
-            import_recovery_key_requested();
+        toolbox.save_recovery_file_requested.connect(() => {
+            save_recovery_file_requested();
         });
         toolbox.terminal_copy_to_card_requested.connect((text) => {
             terminal_copy_to_card_requested(text);
@@ -373,6 +359,10 @@ internal class WindowActionSink : Object, IWindowActionSink {
 
     public void on_show_missing_projects_requested() {
         owner.show_missing_projects();
+    }
+
+    public void on_save_recovery_file_requested() {
+        owner.save_home_recovery_file();
     }
 
     public void on_use_my_home_requested() {

@@ -57,14 +57,24 @@ internal class AiConnectionBatch : Object {
 
     public bool read_reply(string text) {
         foreach (var line in text.split("\n")) {
+            if (line.strip() == "" || line.strip().has_prefix("```")) continue;
             var first = line.index_of_char('|');
-            if (first < 0) continue;
+            if (first < 0) {
+                incomplete = true;
+                continue;
+            }
             var kind = line.substring(0, first).strip().up();
             if (kind.has_prefix("- ") || kind.has_prefix("* ")) kind = kind.substring(2).strip();
-            if (kind != "TAG" && kind != "LINK") continue;
+            if (kind != "TAG" && kind != "LINK") {
+                incomplete = true;
+                continue;
+            }
             // A title can contain pipes. Only the final pipe separates its reason.
             var last = kind == "LINK" ? line.last_index_of_char('|') : line.index_of_char('|', first + 1);
-            if (last <= first) continue;
+            if (last <= first) {
+                incomplete = true;
+                continue;
+            }
             var name = line.substring(first + 1, last - first - 1).strip();
             var reason = line.substring(last + 1).strip();
             if (kind == "TAG" && name.has_prefix("#")) name = name.substring(1);

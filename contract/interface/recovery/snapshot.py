@@ -14,7 +14,7 @@ from authoring import MISSING, Field, Float64, Int64, Record, Timestamp
 from ..cards.models import CardId
 from ..links.models import LinkKind, LinkTargetId, LinkTargetType
 from ..locations.models import LocationConfiguration, LocationId, LocationProvider
-from ..milestones.models import MilestoneDate
+from ..milestones.models import MilestoneDate, MilestonePerson
 from ..projects.ids import ProjectId
 from ..projects.models import PrivacyMode, ProjectName
 from ..resources.models import ResourceId, ResourceMetadata, ResourceType
@@ -44,6 +44,8 @@ class RecoverySnapshotMilestone(Record):
     """What the milestone is; null when unset."""
     description: str | None
     """More about the milestone; null when unset."""
+    people: list[MilestonePerson]
+    """People with roles on this milestone. Restore remaps them with the project's other identity references."""
 
 
 class RecoverySnapshotPlacement(Record):

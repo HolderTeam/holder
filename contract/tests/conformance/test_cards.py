@@ -241,6 +241,8 @@ class Cards(RuleBasedStateMachine):
         one = st.one_of(st.builds(lambda r, d: {"role": r, "date": d}, role, days),
                         st.builds(lambda r, d: {"role": r, "datetime": d}, role, instants))
         overrides["MilestoneDate"] = nearly_always(one, "MilestoneDate")
+        # This model creates no identities. A well-formed, unknown person cannot be assigned.
+        overrides["IdentityId"] = st.uuids(version=4).map(str)
         names = st.one_of(st.sampled_from(["identifier", "author", "description"]),
                           st.text(CHARACTERS, min_size=1, max_size=8))
         overrides["ResourceMetadata"] = nearly_always(
@@ -802,7 +804,7 @@ class Cards(RuleBasedStateMachine):
         kinds = set()
         if not all(valid_milestone_date(d) for d in milestone["dates"]):
             kinds.add("InvalidArgument")
-        elif not self.is_live(card_id, project):
+        elif not self.is_live(card_id, project) or milestone.get("people"):
             kinds.add("NotFound")
         before = int(time.time())
         made = self.expect("add_card_milestone", kinds, {"project_id": project, "card_id": card_id,
@@ -812,7 +814,7 @@ class Cards(RuleBasedStateMachine):
             return
         self.conforms("add_card_milestone", made)
         expected = {"project_id": project, "card_id": card_id, "dates": milestone["dates"],
-                    "kind": milestone.get("kind"), "description": milestone.get("description")}
+                    "people": milestone.get("people", []), "kind": milestone.get("kind"), "description": milestone.get("description")}
         assert {k: made[k] for k in expected} == expected
         assert before <= made["created_at"] == made["updated_at"] <= after
         assert all(made["milestone_id"] != m["milestone_id"] for ms in self.milestones.values() for m in ms)
@@ -839,7 +841,7 @@ class Cards(RuleBasedStateMachine):
         kinds = set()
         if not all(valid_milestone_date(d) for d in update.get("dates", [])):
             kinds.add("InvalidArgument")
-        elif not self.is_live(card_id, project) or old is None:
+        elif not self.is_live(card_id, project) or old is None or update.get("people"):
             kinds.add("NotFound")
         before = int(time.time())
         updated = self.expect("update_card_milestone", kinds, {"project_id": project, "card_id": card_id,
@@ -848,8 +850,8 @@ class Cards(RuleBasedStateMachine):
         if updated is None:
             return
         self.conforms("update_card_milestone", updated)
-        expected = {**old, **{k: update[k] for k in ("dates", "kind", "description") if k in update}}
-        if all(expected[k] == old[k] for k in ("dates", "kind", "description")):
+        expected = {**old, **{k: update[k] for k in ("dates", "kind", "description", "people") if k in update}}
+        if all(expected[k] == old[k] for k in ("dates", "kind", "description", "people")):
             # An update that changes nothing writes nothing.
             assert updated == old
         else:

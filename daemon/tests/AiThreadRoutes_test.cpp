@@ -12,6 +12,7 @@
 #include <boost/beast/http.hpp>
 #include <nlohmann/json.hpp>
 
+#include <fstream>
 #include <functional>
 #include <string>
 #include <utility>
@@ -165,6 +166,74 @@ TEST_CASE("AI thread create defaults, validates and reports conflicts", "[http][
       }
   );
   REQUIRE(failed.status == http::status::internal_server_error);
+}
+
+TEST_CASE(
+    "A Git lock refuses Assistant writes without changing the conversation",
+    "[http][ai][threads][ai-lock]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", (dir / "project").string());
+  create_card(db, "card-1");
+  const auto create = R"({"project_id":"proj-1","title":"Original","thread_id":"thread-1"})";
+  REQUIRE(route(db, http::verb::post, "/ai/threads", create).status == http::status::created);
+  const auto new_thread = R"({"project_id":"proj-1","title":"New","thread_id":"thread-2"})";
+  const auto message =
+      R"({"message_id":"msg-1","thread_id":"thread-1","role":"user","source":"manual","content":"Hello"})";
+  REQUIRE(route(db, http::verb::post, "/ai/messages", message).status == http::status::created);
+  const auto threads = [&] {
+    return route(db, http::verb::get, "/ai/threads?project_id=proj-1").body.at("data");
+  };
+  const auto before = threads();
+  const auto lock = dir / "project" / ".git" / "index.lock";
+  std::ofstream(lock) << "busy";
+  const auto refused = [&](http::verb method, const std::string& path, const std::string& body = ""
+                       ) {
+    CAPTURE(method, path);
+    const auto response = route(db, method, path, body);
+    INFO(response.body.dump());
+    REQUIRE(response.status == http::status::conflict);
+    CHECK(response.body.at("error").at("code") == "repository_locked");
+    CHECK(std::filesystem::exists(lock));
+  };
+  refused(http::verb::post, "/ai/threads", new_thread);
+  const auto patch = R"({"title":"Renamed","card_id":"card-1","updated_at":42})";
+  refused(http::verb::patch, "/ai/threads/thread-1", patch);
+  refused(http::verb::delete_, "/ai/threads/thread-1");
+  refused(
+      http::verb::post,
+      "/ai/messages/capture",
+      R"({"project_id":"proj-1","prompt":"Q","response":"A"})"
+  );
+  refused(
+      http::verb::post,
+      "/ai/messages",
+      R"({"thread_id":"thread-1","role":"user","source":"manual","content":"New"})"
+  );
+  refused(http::verb::patch, "/ai/messages/msg-1", R"({"content":"Changed"})");
+  refused(http::verb::delete_, "/ai/messages/msg-1");
+  const auto links = "/ai/messages/msg-1/links";
+  const auto link = R"({"to_card_id":"card-1"})";
+  refused(http::verb::post, links, link);
+  CHECK(route(db, http::verb::get, links).body.at("data").empty());
+  CHECK(threads() == before);
+  CHECK(route(db, http::verb::get, "/ai/messages/msg-1").body.at("data").at("content") == "Hello");
+  CHECK(route(db, http::verb::get, "/ai/messages?thread_id=thread-1").body.at("data").size() == 1);
+
+  REQUIRE(std::filesystem::remove(lock));
+  CHECK(route(db, http::verb::post, "/ai/threads", new_thread).status == http::status::created);
+  CHECK(route(db, http::verb::patch, "/ai/threads/thread-1", patch).status == http::status::ok);
+  REQUIRE(route(db, http::verb::post, links, link).status == http::status::created);
+  std::ofstream(lock) << "busy";
+  refused(http::verb::delete_, links, link);
+  CHECK(route(db, http::verb::get, links).body.at("data").size() == 1);
+  REQUIRE(std::filesystem::remove(lock));
+  REQUIRE(route(db, http::verb::delete_, "/ai/messages/msg-1").status == http::status::ok);
+  std::ofstream(lock) << "busy";
+  refused(http::verb::post, "/ai/messages/msg-1/restore");
+  REQUIRE(std::filesystem::remove(lock));
+  CHECK(route(db, http::verb::post, "/ai/messages/msg-1/restore").status == http::status::ok);
 }
 
 TEST_CASE("AI thread update and delete", "[http][ai][threads]") {

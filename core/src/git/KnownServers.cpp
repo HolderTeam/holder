@@ -205,6 +205,14 @@ bool known_by_another_key(const fs::path& file, const ServerKey& server) {
   return another;
 }
 
+bool known_by_this_key(const fs::path& file, const ServerKey& server) {
+  const auto name = name_in_file(server);
+  return std::ranges::any_of(lines_of(file), [&](const std::string& text) {
+    const auto line = parse(text);
+    return line && line->names_server(name) && line->key == server.key;
+  });
+}
+
 std::set<std::string> known_kinds(const fs::path& file, const std::string& host, int port) {
   const auto name = name_in_file({host, port, ""});
   std::set<std::string> kinds;

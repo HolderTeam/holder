@@ -2,6 +2,7 @@
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
+#include "ai/AiThreadRepo.h"
 #include "api/AiRuns.h"
 #include "api/GeneratedRoutes.h"
 #include "api/ProjectLookups.h"
@@ -15,6 +16,7 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
+#include "git/GitRepo.h"
 #include "http_test_helpers.h"
 #include "llm/ChatTurn.h"
 #include "llm/LocalModelRunner.h"
@@ -66,6 +68,7 @@ TEST_CASE(
     db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
             "VALUES('thread', 'project', 'Thread', 1, 1);");
   }
+  std::vector<std::string> ids;
   std::jthread other_program;
   int model_lists = 0;
   int runs = 0;
@@ -110,8 +113,19 @@ TEST_CASE(
       if (locked) {
         REQUIRE(std::filesystem::exists(git));
         std::ofstream(lock).close();
-        other_program = std::jthread([lock] {
-          std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        // Release only after the daemon tells the client it can help.
+        REQUIRE_FALSE(ids.empty());
+        other_program = std::jthread([lock, id = ids.front()] {
+          const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+          while (std::chrono::steady_clock::now() < deadline) {
+            const auto replay = support::read_run_events(id, "");
+            if (replay && !replay->events.empty() &&
+                replay->events.back().data.value("error_code", "") == "repository_locked")
+              break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+          }
+          // Leave time for another save attempt. The warning must appear only once.
+          std::this_thread::sleep_for(std::chrono::milliseconds(350));
           std::filesystem::remove(lock);
         });
       }
@@ -126,7 +140,6 @@ TEST_CASE(
   tcp::socket peer(io);
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
-  std::vector<std::string> ids;
   AiRunCreateRequest request{
       .prompt = "Test",
       .provider = "chadjeopardy",
@@ -176,10 +189,16 @@ TEST_CASE(
   CHECK(replay->events.front().name == "run_started");
   CHECK(replay->events.back().name == "done");
   int chunks = 0;
+  int lock_notices = 0;
   std::string answer;
   std::string first_chunk_id;
   std::size_t first_chunk_bytes = 0;
   for (const auto& event : replay->events) {
+    if (event.data.value("error_code", "") == "repository_locked") {
+      ++lock_notices;
+      CHECK(event.name == "progress");
+      CHECK(event.data.at("question_saved") == true);
+    }
     if (event.name == "chunk") {
       ++chunks;
       const auto delta = event.data.at("delta").get<std::string>();
@@ -191,6 +210,7 @@ TEST_CASE(
     }
   }
   CHECK(answer == expected);
+  CHECK(lock_notices == (locked ? 1 : 0));
   CHECK(chunks < 512);
   CHECK(replay->finished);
 
@@ -206,7 +226,30 @@ TEST_CASE(
   CHECK(suffix == expected.substr(first_chunk_bytes));
 }
 
-TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http][provider-plan]") {
+TEST_CASE("A locked project cannot create a thread for a new run", "[http][ai-lock]") {
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::git::GitRepo{}.open_or_init(root / "home");
+  std::ofstream(root / "home" / ".git" / "index.lock") << "busy";
+  boost::asio::io_context io;
+  boost::asio::ip::tcp::socket socket(io);
+  holder::api::GeneratedRequest req{http::verb::post, "/ai/runs", 11};
+  req.body() = R"({"project_id":"home","prompt":"Hello","provider":"chadjeopardy"})";
+  req.prepare_payload();
+  holder::api::GeneratedResponse res;
+  const auto result = holder::test::serve_generated(req, res, socket, db);
+  REQUIRE(result.handled);
+  CHECK_FALSE(result.streamed);
+  REQUIRE(res.result() == http::status::conflict);
+  CHECK(nlohmann::json::parse(res.body()).at("error").at("code") == "repository_locked");
+  CHECK(holder::ai::AiThreadRepo(db).list("home").empty());
+}
+
+TEST_CASE(
+    "A Git lock or an oversized prompt stops a plan run before sending",
+    "[http][provider-plan][ai-lock]"
+) {
   using namespace holder::api;
   using namespace holder::auth::chadjeopardy;
   const auto root = make_temp_dir();
@@ -246,11 +289,19 @@ TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http
   tcp::socket peer(io);
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
-  const AiRunCreateRequest request{
-      .prompt = std::string(160000, 'x'),
+  const bool locked = GENERATE(false, true);
+  AiRunCreateRequest request{
+      .prompt = locked ? "Hello" : std::string(160000, 'x'),
       .provider = "chadjeopardy",
       .cloud_auth = "plan"
   };
+  if (locked) {
+    holder::test::create_project(db, "home", (root / "home").string());
+    holder::git::GitRepo{}.open_or_init(root / "home");
+    std::ofstream(root / "home" / ".git" / "index.lock") << "busy";
+    holder::ai::AiThreadRepo(db).create({"thread-1", "home", std::nullopt, "Thread", 1, 1});
+    request.thread_id = "thread-1";
+  }
   const std::string run_id = "long-" + root.filename().string();
   CHECK(routes::ai::runs::execute_ai_run(
             request,
@@ -274,7 +325,17 @@ TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http
   const auto replay = support::read_run_events(run_id, "");
   REQUIRE(replay);
   CHECK(replay->events.back().name == "failed");
-  CHECK(replay->events.back().data.at("error_code") == "prompt_too_long");
+  CHECK(
+      replay->events.back().data.at("error_code") ==
+      (locked ? "repository_locked" : "prompt_too_long")
+  );
+  if (locked) {
+    CHECK(
+        replay->events.back().data.at("error").get<std::string>().find("Git") != std::string::npos
+    );
+    CHECK(replay->events.back().data.at("question_saved") == false);
+    CHECK(holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1").empty());
+  }
 }
 
 TEST_CASE(
@@ -986,11 +1047,12 @@ TEST_CASE(
         ");"
     );
   }
-  const auto mode = GENERATE(0, 1, 2, 3);
+  const auto mode = GENERATE(0, 1, 2, 3, 4);
   const bool draft = mode == 1;
   const bool edit = mode == 2;
   const bool connections = mode == 3;
-  if (connections)
+  const bool mixed = mode == 4;
+  if (connections || mixed)
     holder::test::create_card_fixture(
         cards,
         "target",
@@ -1014,9 +1076,15 @@ TEST_CASE(
     }
     const Json request = Json::parse(*body);
     CHECK(request.at("store") == false);
-    if (edit || connections) {
+    if (edit || connections || mixed) {
       CHECK_FALSE(request.contains("tools"));
       CHECK(body->find("Private target text") == std::string::npos);
+      CHECK((body->find("one JSON array of strings per line") != std::string::npos) == mixed);
+      CHECK((body->find("write the word source") != std::string::npos) == mixed);
+      CHECK((body->find("{details moved to the new card}") != std::string::npos) == mixed);
+      CHECK(
+          (body->find("{complete revised text of the original card}") != std::string::npos) == mixed
+      );
       CHECK((body->find("LINK | exact card title") != std::string::npos) == connections);
       CHECK(body->find("Built in 1843") != std::string::npos);
       CHECK(body->find("Recent conversation text") == std::string::npos);
@@ -1118,7 +1186,8 @@ TEST_CASE(
       .context = Json{{"card_id", "north"}},
       .draft_cards = draft,
       .edit_revision = edit ? std::optional(source) : std::nullopt,
-      .connections_revision = connections ? std::optional(source) : std::nullopt
+      .connections_revision = connections ? std::optional(source) : std::nullopt,
+      .plan_revision = mixed ? std::optional(source) : std::nullopt
   };
   int id = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
@@ -1146,11 +1215,14 @@ TEST_CASE(
   REQUIRE(reply);
   CHECK((reply->meta_json == kCardDraftMetadata) == draft);
   CHECK(runs.front().prompt == request.prompt);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == (connections ? 2 : 1));
+  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == (connections || mixed ? 2 : 1));
   CHECK(cards.get("north").has_value());
-  if (connections) {
+  if (connections || mixed) {
     CHECK(turns == 1);
-    CHECK(reply->meta_json == connections_metadata("north", source));
+    CHECK(
+        reply->meta_json ==
+        (mixed ? plan_metadata("north", source) : connections_metadata("north", source))
+    );
     CHECK(cards.get_text(*cards.get("north"))->revision == source);
     return;
   }
@@ -1940,5 +2012,251 @@ TEST_CASE("Project search handles everyday punctuation within one lookup", "[pro
     const auto extra = tools.call("search_cards", {{"q", "list"}});
     CHECK(Json::parse(extra.output).contains("error"));
     CHECK(extra.message.empty());
+  }
+}
+
+TEST_CASE(
+    "One reviewed plan binds new cards and existing destinations to a run",
+    "[ai-plan][http]"
+) {
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::test::create_project(db, "work", (root / "work").string());
+  holder::index::FtsIndexer fts(db);
+  holder_context core(db, fts);
+  holder::card::CardStore cards(db, &fts);
+  holder::test::create_card_fixture(cards, "source", "home", "Research", "Before", 1);
+  holder::test::create_card_fixture(cards, "calendar", "home", "Dates", "Existing", 2);
+  holder::test::create_card_fixture(cards, "elsewhere", "work", "Dates", "Other project", 3);
+  const auto card = [&](const std::string& id) {
+    return holder::contract::get_card(core, "home", id);
+  };
+  const auto links = [&](const std::string& id) {
+    return holder::contract::list_card_links(core, "home", id, true);
+  };
+  const auto version = card("source").revision;
+  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
+          "('t','home','Review',1,1);");
+  db.exec(
+      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
+      "('reply','t','assistant','local','Draft',2,'" +
+      plan_metadata("source", version) + "');"
+  );
+  db.exec(
+      "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
+      "VALUES('r','home','t','reply','model','Plan','local::sample','completed',1,2);"
+  );
+  const auto post = [&](const Json& body, int expected = 200) {
+    GeneratedRequest req{http::verb::post, "/ai/runs/r/plan", 11};
+    CHECK_FALSE(is_public_generated_route(req));
+    req.set(http::field::content_type, "application/json");
+    req.body() = body.dump();
+    req.prepare_payload();
+    GeneratedResponse res;
+    REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+    INFO(res.body());
+    REQUIRE(res.result_int() == expected);
+    if (expected != 200) return Json::parse(res.body());
+    return Json(Json::parse(res.body()).at("data"));
+  };
+  const auto row = [](const std::string& kind,
+                      const std::string& source,
+                      const std::string& value,
+                      const std::string& title = "") {
+    return Json{
+        {"kind", kind},
+        {"source", source},
+        {"title", title},
+        {"value", value},
+        {"target_id", ""},
+        {"target_revision", ""}
+    };
+  };
+  auto external = row("link", "B", "existing");
+  external["target_id"] = "calendar";
+  external["target_revision"] = card("calendar").revision;
+  Json request = {
+      {"action", "apply"},
+      {"project_id", "home"},
+      {"thread_id", "t"},
+      {"card_id", "source"},
+      {"source_revision", version},
+      {"before", "Before"},
+      {"changes",
+       Json::array(
+           {row("create", "A", "Private seed notes", "Peas"),
+            row("create", "B", "In March", "Dates"),
+            row("edit", "source", "Summary"),
+            row("tag", "A", "garden"),
+            row("link", "source", "A"),
+            row("link", "A", "B"),
+            row("link", "B", "source"),
+            external}
+       )}
+  };
+  const auto unchanged = [&] {
+    CHECK(card("source").revision == version);
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(links("source").empty());
+  };
+  SECTION("Validate the whole selection before the first creation") {
+    auto bad = request;
+    bad["changes"].erase(1);
+    post(bad, 400);
+    bad = request;
+    bad["changes"][1]["source"] = "A";
+    post(bad, 400);
+    bad = request;
+    bad["changes"][3]["value"] = "bad tag";
+    post(bad, 400);
+    bad = request;
+    bad["thread_id"] = "wrong";
+    post(bad, 400);
+    bad = request;
+    bad["before"] = "forged";
+    post(bad, 400);
+    bad = request;
+    bad["changes"][7]["target_id"] = "elsewhere";
+    CHECK(post(bad).at(0).at("status") == "stale");
+    REQUIRE(cards.save_text("home", "calendar", {.content = "Revised", .updated_at = 10}));
+    CHECK(post(request).at(0).at("status") == "stale");
+    unchanged();
+    request["changes"].erase(7);
+    CHECK(post(request).at(0).at("status") == "created");
+  }
+  SECTION("Losing the original conversation leaves an actionable undo error") {
+    REQUIRE(post(request).at(0).at("status") == "created");
+    db.exec("UPDATE ai_runs SET message_id=NULL WHERE run_id='r'");
+    request["action"] = "undo";
+    const auto error = post(request, 400);
+    CHECK(
+        error.at("error").at("message").get<std::string>().find("Check the cards it changed") !=
+        std::string::npos
+    );
+    CHECK(card("source").content == "Summary");
+  }
+  SECTION("A stale edit prevents every creation") {
+    REQUIRE(cards.save_text("home", "source", {.content = "Manual", .updated_at = 10}));
+    CHECK(post(request).at(0).at("status") == "stale");
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(card("source").content == "Manual");
+  }
+  SECTION("An interrupted save never repeats earlier writes or starts later ones") {
+    db.exec("CREATE TRIGGER interrupt_plan BEFORE INSERT ON card_links "
+            "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+    post(request, 500);
+    db.exec("DROP TRIGGER interrupt_plan");
+    auto recovered = post(request);
+    CHECK(recovered.at(3).at("status") == "added");
+    CHECK(recovered.at(4).at("status") == "uncertain");
+    CHECK(recovered.at(5).at("status") == "not_attempted");
+    CHECK(post(request) == recovered);
+    CHECK(links("source").empty());
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+    request["action"] = "undo";
+    const auto undone = post(request);
+    CHECK(undone.at(0).at("status") == "undone");
+    CHECK(undone.at(3).at("status") == "undone");
+    CHECK(undone.at(4).at("status") == "uncertain");
+    CHECK(undone.at(5).at("status") == "not_attempted");
+    CHECK(card("source").content == "Before");
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+  }
+  SECTION("Undo keeps a later edit and the draft that its surviving link still needs") {
+    const auto applied = post(request);
+    const auto a = applied.at(0).at("card_id").get<std::string>();
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    REQUIRE(cards.save_text("home", "source", {.content = "Later edit", .updated_at = 14}));
+    request["action"] = "undo";
+    const auto undone = post(request);
+    CHECK(undone.at(2).at("status") == "changed");
+    CHECK(undone.at(4).at("status") == "changed");
+    CHECK(undone.at(0).at("status") == "kept");
+    CHECK(card("source").content == "Later edit");
+    REQUIRE(links("source").size() == 1);
+    CHECK(links("source").at(0).target_id == a);
+    CHECK(card(a).removable_tags.empty());
+    CHECK(cards.get(b)->deleted_at);
+    CHECK(post(request) == undone);
+  }
+  SECTION("An incoming link added independently protects the new card") {
+    const auto applied = post(request);
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    holder::contract::NewLink link{};
+    link.target_type = holder::contract::NewLinkTargetType::Card;
+    link.target_id = b;
+    holder::contract::add_card_link(core, "home", "calendar", link);
+    request["action"] = "undo";
+    CHECK(post(request).at(1).at("status") == "kept");
+    CHECK(card(b).title == "Dates");
+    CHECK(links("calendar").at(0).target_id == b);
+  }
+  SECTION("An interrupted undo is never replayed") {
+    const auto applied = post(request);
+    request["action"] = "undo";
+    db.exec("CREATE TRIGGER interrupt_undo BEFORE DELETE ON card_links "
+            "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+    post(request, 500);
+    db.exec("DROP TRIGGER interrupt_undo");
+    const auto stopped = post(request);
+    CHECK(stopped.at(7).at("status") == "uncertain");
+    CHECK(stopped.at(6).at("status") == "undo_pending");
+    CHECK(post(request) == stopped);
+    CHECK(card("source").content == "Summary");
+    CHECK(links(applied.at(1).at("card_id").get<std::string>()).size() == 2);
+  }
+  SECTION("One retryable approval resolves letters to real IDs, never same-titled cards") {
+    const auto lock = root / "home" / ".git" / "index.lock";
+    std::ofstream(lock) << "busy";
+    CHECK(post(request).at(0).at("status") == "locked");
+    unchanged();
+    std::filesystem::remove(lock);
+    const auto applied = post(request);
+    REQUIRE(applied.size() == 8);
+    CHECK(post(request) == applied);
+    const auto a = applied.at(0).at("card_id").get<std::string>();
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    CHECK(a != b);
+    CHECK(b != "calendar");
+    CHECK(card("source").content == "Summary");
+    CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
+    REQUIRE(links("source").size() == 1);
+    CHECK(links("source").at(0).target_id == a);
+    REQUIRE(links(a).size() == 1);
+    CHECK(links(a).at(0).target_id == b);
+    CHECK(links(b).size() == 2);
+    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+    auto changed = request;
+    changed["changes"][0]["value"] = "Different";
+    post(changed, 400);
+    std::ifstream ledger(root / "assistant-approvals.db", std::ios::binary);
+    const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
+    CHECK(audit.find("Private seed notes") == std::string::npos);
+    CHECK(audit.find(card(b).revision) != std::string::npos);
+    ledger.close();
+    request["action"] = "undo";
+    auto wrong = request;
+    wrong["before"] = "Forged undo";
+    post(wrong, 400);
+    std::ofstream(lock) << "busy";
+    CHECK(post(request).at(7).at("status") == "locked");
+    std::filesystem::remove(lock);
+    const auto undone = post(request);
+    for (const auto& result : undone)
+      CHECK(result.at("status") == "undone");
+    CHECK(card("source").content == "Before");
+    CHECK(links("source").empty());
+    REQUIRE(cards.get(a)->deleted_at);
+    REQUIRE(cards.get(b)->deleted_at);
+    cards.restore(a, support::now_epoch_seconds());
+    CHECK(post(request) == undone);
+    request["action"] = "apply";
+    CHECK(post(request) == undone);
+    CHECK_FALSE(cards.get(a)->deleted_at);
+    CHECK(cards.get(b)->deleted_at);
+    CHECK(card("source").content == "Before");
   }
 }

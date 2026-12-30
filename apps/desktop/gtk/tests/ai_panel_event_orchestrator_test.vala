@@ -6,6 +6,7 @@ public class AiPanel : Object {
     public signal void send_requested();
     internal signal void draft_requested();
     internal signal void edit_requested();
+    internal signal void plan_requested();
     internal signal void connections_requested();
     internal signal void card_decision_requested(AiCardProposal proposal, bool undo);
     internal signal void drafts_dismissed(AiCardProposal proposal);
@@ -85,6 +86,10 @@ public class AiPanel : Object {
         last_output_text = transcript.messages[0].text;
     }
 
+    public void set_prompt_text(string text) {
+        prompt_text = text;
+    }
+
     public void clear_prompt() {
         clear_prompt_calls++;
     }
@@ -117,6 +122,7 @@ public class AiRunController : Object {
     public signal void append_output_chunk_requested(string text);
     public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
+    public signal void restore_prompt_requested(string prompt);
     public signal void set_send_enabled_requested(bool enabled);
 
     public int on_send_clicked_calls = 0;
@@ -136,7 +142,8 @@ public class AiRunController : Object {
                                 string? selected_model_name = null,
                                 bool draft_cards = false,
                                 bool edit_card = false,
-                                bool connections = false) {
+                                bool connections = false,
+                                bool plan = false) {
         on_send_clicked_calls++;
         last_prompt = prompt_text;
         last_runner_id = selected_runner_id;
@@ -382,6 +389,12 @@ private void test_controller_signals_forward_to_sink_and_panel() {
     assert(panel.set_output_text_calls == 1);
     assert(panel.last_output_text == "New output");
     assert(panel.clear_prompt_calls == 1);
+    panel.prompt_text = "";
+    controller.restore_prompt_requested("Original");
+    assert(panel.prompt_text == "Original");
+    panel.prompt_text = "New text";
+    controller.restore_prompt_requested("Original");
+    assert(panel.prompt_text == "New text");
     assert(panel.set_send_enabled_calls == 1);
     assert(!panel.last_send_enabled);
 }

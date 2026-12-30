@@ -42,7 +42,6 @@ private void test_tool_views_are_freed() {
     lt_check("HistoryToolView", new HolderLinux.HistoryToolView());
     // An in-flight GitHub CLI probe holds the view until the external command returns.
     lt_check("GitSyncToolView", new HolderLinux.GitSyncToolView(false));
-    lt_check("RecoveryKeyToolView", new HolderLinux.RecoveryKeyToolView());
     lt_check("TrashToolView", new HolderLinux.TrashToolView());
     lt_check("DebugToolView", new HolderLinux.DebugToolView());
     lt_check("SharingToolView", new HolderLinux.SharingToolView());
@@ -55,6 +54,18 @@ private void test_preferences_dialog_is_freed() {
     var buffer = (GtkSource.Buffer) view.get_buffer();
     var dialog = new HolderLinux.PreferencesDialog(buffer, view, null, null, new HolderLinux.EditorFontStyle(view));
     lt_check("PreferencesDialog", (owned) dialog);
+}
+
+private void test_keep_safe_dialog_is_freed() {
+    var setup = new HolderLinux.GuidedSetup();
+    var account = new HolderLinux.GitHubAccountBox();
+    var access = new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(), null);
+    lt_check("KeepSafeDialog", new HolderLinux.KeepSafeDialog(
+        setup, account, access, new HolderLinux.AppInfoUriLauncher(), new HolderLinux.GtkTextClipboard()));
+    var on_a_server = new HolderLinux.KeepSafeDialog(
+        setup, account, access, new HolderLinux.AppInfoUriLauncher(), new HolderLinux.GtkTextClipboard());
+    on_a_server.show_place(false);
+    lt_check("KeepSafeDialog on a server's page", (owned) on_a_server);
 }
 
 // Builders like the app's: closures in one method share a block holding the dialog and its entry,
@@ -105,6 +116,7 @@ public void register_lifetime_tests() {
     av_add_test("/app-views/lifetime/scoped-form", test_a_scoped_form_is_freed_when_it_is_removed);
     av_add_test("/app-views/lifetime/tool-views", test_tool_views_are_freed);
     av_add_test("/app-views/lifetime/preferences-dialog", test_preferences_dialog_is_freed);
+    av_add_test("/app-views/lifetime/keep-safe-dialog", test_keep_safe_dialog_is_freed);
 }
 
 }

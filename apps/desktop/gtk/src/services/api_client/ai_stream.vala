@@ -11,11 +11,17 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
                                                    string? model = null,
                                                    bool draft_cards = false,
                                                    string? edit_revision = null,
-                                                   string? connections_revision = null) {
+                                                   string? connections_revision = null,
+                                                   string? plan_revision = null) {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("prompt");
         body.add_string_value(prompt);
+        if (plan_revision != null) {
+            body.set_member_name("plan_revision");
+            body.add_string_value(plan_revision);
+            context_card_title = context_card_body = null;
+        }
         if (connections_revision != null) {
             body.set_member_name("connections_revision");
             body.add_string_value(connections_revision);
@@ -84,7 +90,7 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
     }
 
     // The daemon explains a refused run, such as a sign-in that has expired, in its error body.
-    private static async string error_message(InputStream stream) {
+    private static async Json.Object? error_body(InputStream stream) {
         try {
             var text = new StringBuilder();
             while (text.len < 65536) {
@@ -94,12 +100,19 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
             }
             var error = ApiClientTransport.json_object_from_text_or_raw(text.str).get_member("error");
             if (error != null && error.get_node_type() == Json.NodeType.OBJECT) {
-                return error.get_object().get_string_member_with_default("message", "").strip();
+                return error.get_object();
             }
         } catch (Error e) {
             // The HTTP status still describes the failure.
         }
-        return "";
+        return null;
+    }
+
+    private static void deliver_event(AiRunEventHandler on_event, string name, string text) throws ApiError {
+        var data = ApiClientTransport.json_object_from_text_or_raw(text);
+        on_event(name, data);
+        if (name == "failed" && data.get_string_member_with_default("error_code", "") == "repository_locked")
+            throw new ApiError.REPOSITORY_LOCKED("Git has locked this project. Check the conversation before sending again.");
     }
 
     private static string field_value(string line, int offset) {
@@ -121,7 +134,8 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
                                  string? model = null,
                                  bool draft_cards = false,
                                  string? edit_revision = null,
-                                 string? connections_revision = null) throws Error {
+                                 string? connections_revision = null,
+                                 string? plan_revision = null) throws Error {
         var message = new Soup.Message("POST", base_url + "/ai/runs");
         message.request_headers.append("Authorization", "Bearer %s".printf(auth_token));
         message.request_headers.append("Accept", "text/event-stream");
@@ -136,7 +150,8 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
             model,
             draft_cards,
             edit_revision,
-            connections_revision
+            connections_revision,
+            plan_revision
         );
         message.set_request_body_from_bytes("application/json", new Bytes((uint8[]) body_text.data)); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: ctor/allocator edge branch artifact
 
@@ -149,7 +164,10 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
 
         var status = response.status;
         if (status < 200 || status >= 300) { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: compare short-circuit artifact
-            var details = yield error_message(response.stream);
+            var error = yield error_body(response.stream);
+            if (status == 409 && error != null && error.get_string_member_with_default("code", "") == "repository_locked")
+                throw new ApiError.REPOSITORY_LOCKED("Git has locked this project. The prompt was not sent.");
+            var details = error == null ? "" : error.get_string_member_with_default("message", "").strip();
             if (details != "") throw new ApiError.HTTP(details);
             throw new ApiError.HTTP("HTTP %u for POST /ai/runs".printf((uint) status)); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: throw edge artifact
         }
@@ -171,14 +189,14 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
 
             if (line == null) {
                 if (data_builder.len > 0) {
-                    on_event(current_event, ApiClientTransport.json_object_from_text_or_raw(data_builder.str)); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: callback edge artifact
+                    deliver_event(on_event, current_event, data_builder.str); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: callback edge artifact
                 }
                 break;
             }
 
             if (line.length == 0) {
                 if (data_builder.len > 0) {
-                    on_event(current_event, ApiClientTransport.json_object_from_text_or_raw(data_builder.str)); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: callback edge artifact
+                    deliver_event(on_event, current_event, data_builder.str); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: callback edge artifact
                 }
                 current_event = "message";
                 data_builder = new StringBuilder(); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: allocator edge artifact

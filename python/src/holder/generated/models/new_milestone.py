@@ -10,6 +10,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.milestone_date import MilestoneDate
+    from ..models.milestone_person import MilestonePerson
 
 
 T = TypeVar("T", bound="NewMilestone")
@@ -23,11 +24,13 @@ class NewMilestone:
         dates (list[MilestoneDate]): The milestone's dates, in order; empty for a milestone without a date.
         kind (None | str | Unset): What kind of milestone it is; null or omitted for none.
         description (None | str | Unset): A note on the milestone; null or omitted for none.
+        people (list[MilestonePerson] | Unset): People and their roles. Omit for none.
     """
 
     dates: list[MilestoneDate]
     kind: None | str | Unset = UNSET
     description: None | str | Unset = UNSET
+    people: list[MilestonePerson] | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         dates = []
@@ -47,6 +50,13 @@ class NewMilestone:
         else:
             description = self.description
 
+        people: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.people, Unset):
+            people = []
+            for people_item_data in self.people:
+                people_item = people_item_data.to_dict()
+                people.append(people_item)
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -58,12 +68,15 @@ class NewMilestone:
             field_dict["kind"] = kind
         if description is not UNSET:
             field_dict["description"] = description
+        if people is not UNSET:
+            field_dict["people"] = people
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.milestone_date import MilestoneDate
+        from ..models.milestone_person import MilestonePerson
 
         d = dict(src_dict)
         dates = []
@@ -91,10 +104,20 @@ class NewMilestone:
 
         description = _parse_description(d.pop("description", UNSET))
 
+        _people = d.pop("people", UNSET)
+        people: list[MilestonePerson] | Unset = UNSET
+        if _people is not UNSET:
+            people = []
+            for people_item_data in _people:
+                people_item = MilestonePerson.from_dict(people_item_data)
+
+                people.append(people_item)
+
         new_milestone = cls(
             dates=dates,
             kind=kind,
             description=description,
+            people=people,
         )
 
         return new_milestone

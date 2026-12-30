@@ -77,7 +77,7 @@ private class FakeRecoveryDialogOps : Object, HolderLinux.IRecoveryDialogOps {
 
     public void save_payload_to_path(string? path, string payload) {
         if (path == null || path.strip().length == 0) {
-            errors.add("Recovery key export failed|Please choose a local filesystem path.");
+            errors.add("Couldn't save the recovery file|Please choose a local filesystem path.");
         }
     }
 }
@@ -567,7 +567,7 @@ private void test_saving_a_key_asks_the_chooser_for_the_default_name_and_hands_o
 
     f.adapter.open_save_dialog("team-recovery.holder", (p) => { called = true; saved = p; });
 
-    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "save|Save Recovery Key|team-recovery.holder");
+    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "save|Save Recovery File|team-recovery.holder");
     assert(wait_for_condition(() => called));
     assert(saved == f.picker.choice.get_path());
 }
@@ -588,7 +588,7 @@ private void test_saving_to_a_non_local_location_is_reported_instead_of_ignored(
     assert(wait_for_condition(() => called));
     assert(saved == null);
     assert(f.ui_errors.size == 1);
-    assert(f.ui_errors[0] == "Recovery key export failed|Please choose a local filesystem path.");
+    assert(f.ui_errors[0] == "Couldn't save the recovery file|Please choose a local filesystem path.");
 }
 
 private void test_saving_does_nothing_when_dismissed_and_reports_a_chooser_failure() {
@@ -612,7 +612,7 @@ private void test_saving_does_nothing_when_dismissed_and_reports_a_chooser_failu
     f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
     assert(wait_for_condition(() => f.adapter_errors.size == 1));
     assert(!called);
-    assert(f.adapter_errors[0] == "Recovery key export failed|disk not mounted");
+    assert(f.adapter_errors[0] == "Couldn't save the recovery file|disk not mounted");
 }
 
 // --- print adapter -------------------------------------------------------------------------

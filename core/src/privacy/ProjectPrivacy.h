@@ -116,6 +116,9 @@ std::optional<RecoveryTokenMetadata> inspect_plain_project_token(const std::stri
 // What a file manager leaves in a folder someone opened, such as .DS_Store. Holder never commits
 // these.
 bool left_by_the_system(const std::string& name);
+// Those, and what Holder leaves when it is stopped while writing a file. Neither is ever committed,
+// so an untracked one mustn't stop a sync.
+bool never_committed(const std::string& name);
 EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path);
 
 void assert_encryption_push_safe(const std::string& root_path);

@@ -412,8 +412,8 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         section.set_margin_top(6);
         box.append(section);
         var join_hint = new Gtk.Label(
-            "To join a shared project, recover it from the owner's Holder recovery file, then enter " +
-            "the owner's repository URL. A local copy can also connect if it shares that repository's Git history."
+            "To join a shared project, choose Open Shared Project… in the ☰ menu and open the project file its " +
+            "owner made in Sharing. Then enter the owner's repository URL. A local copy can also connect if it shares that repository's Git history."
         ) {
             xalign = 0.0f, wrap = true
         };
@@ -728,6 +728,17 @@ public class GitSyncToolView : Object, IToolShellAdapter {
                 ((!) listed).git_remote_url = ((!) now).git_remote_url;
             }
         }
+    }
+
+    // Projects were given a server somewhere else.
+    public async void refresh_servers() {
+        if (api == null) return;
+        try {
+            note_servers(yield ((!) api).list_projects());
+        } catch (Error e) {
+            return; // the next refresh tells the list
+        }
+        yield refresh_git_configured_state();
     }
 
     private async void finish_keeping_safe(Project project, bool pulled, string problem) {

@@ -8,6 +8,7 @@ from typing_extensions import Self
 
 if TYPE_CHECKING:
     from ..models.milestone_date import MilestoneDate
+    from ..models.milestone_person import MilestonePerson
 
 
 T = TypeVar("T", bound="CalendarMilestone")
@@ -26,6 +27,8 @@ class CalendarMilestone:
         description (None | str): A note on the milestone; null when it has none.
         created_at (int): When the milestone was made.
         updated_at (int): When the milestone was last changed.
+        people (list[MilestonePerson]): People in recorded order. Each person and role pair can appear once. Roles do
+            not imply completion.
         card_title (str): The title of the card the milestone is on.
     """
 
@@ -37,6 +40,7 @@ class CalendarMilestone:
     description: None | str
     created_at: int
     updated_at: int
+    people: list[MilestonePerson]
     card_title: str
 
     def to_dict(self) -> dict[str, Any]:
@@ -61,6 +65,11 @@ class CalendarMilestone:
 
         updated_at = self.updated_at
 
+        people = []
+        for people_item_data in self.people:
+            people_item = people_item_data.to_dict()
+            people.append(people_item)
+
         card_title = self.card_title
 
         field_dict: dict[str, Any] = {}
@@ -75,6 +84,7 @@ class CalendarMilestone:
                 "description": description,
                 "created_at": created_at,
                 "updated_at": updated_at,
+                "people": people,
                 "card_title": card_title,
             }
         )
@@ -84,6 +94,7 @@ class CalendarMilestone:
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.milestone_date import MilestoneDate
+        from ..models.milestone_person import MilestonePerson
 
         d = dict(src_dict)
         milestone_id = d.pop("milestone_id")
@@ -117,6 +128,13 @@ class CalendarMilestone:
 
         updated_at = d.pop("updated_at")
 
+        people = []
+        _people = d.pop("people")
+        for people_item_data in _people:
+            people_item = MilestonePerson.from_dict(people_item_data)
+
+            people.append(people_item)
+
         card_title = d.pop("card_title")
 
         calendar_milestone = cls(
@@ -128,6 +146,7 @@ class CalendarMilestone:
             description=description,
             created_at=created_at,
             updated_at=updated_at,
+            people=people,
             card_title=card_title,
         )
 

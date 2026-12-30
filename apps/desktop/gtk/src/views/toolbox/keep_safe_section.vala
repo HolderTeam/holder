@@ -10,7 +10,7 @@ public class KeepSafeSection : Object {
     private GitSyncController controller;
     private IUriLauncher launcher;
     private ITextClipboard clipboard;
-    private string? home_directory;
+    private ServerAccess access;
     private uint retry_ms;
     private uint setup_poll_ms;
     private Project? project;
@@ -18,12 +18,9 @@ public class KeepSafeSection : Object {
     private bool working = false;
     private string github_note = "";
     private string server_note = "";
-    private string public_key = "";
     // What has to be put right on GitHub first, and whether that's being waited for.
     private GitHubSetupResult? setup_needed;
     private bool waiting_for_setup = false;
-    // A server this device hasn't met, waiting for someone to say it's the right one.
-    private ServerIdentity? stranger;
 
     internal GitHubAccountBox account_box;
     private Gtk.Label heading;
@@ -58,7 +55,7 @@ public class KeepSafeSection : Object {
         this.controller = controller;
         this.launcher = launcher;
         this.clipboard = clipboard;
-        this.home_directory = home_directory;
+        access = new ServerAccess(controller, home_directory);
         this.retry_ms = retry_ms;
         this.setup_poll_ms = setup_poll_ms;
         this.account_box = account_box ?? new GitHubAccountBox(launcher);
@@ -86,7 +83,7 @@ public class KeepSafeSection : Object {
     }
 
     public async void refresh() {
-        read_key();
+        access.read_key();
         render();
         if (github != null) {
             yield account_box.refresh();
@@ -100,7 +97,7 @@ public class KeepSafeSection : Object {
         github_note = "";
         server_note = "";
         setup_needed = null;
-        stranger = null;
+        access.forget_stranger();
         render();
     }
 
@@ -190,19 +187,19 @@ public class KeepSafeSection : Object {
         working = true;
         github_note = "";
         setup_needed = null;
-        stranger = null;
+        access.forget_stranger();
         say_server("Checking the server and sending your cards…");
         var problem = "";
         try {
             var result = yield controller.apply_project_git_remote_and_sync((!) api, target, address, "");
             if (!result.remote_saved) {
                 if (current != generation) return;
-                if (KeepSafeText.is_unknown_server(result)) {
+                if (KeepSafeText.is_unknown_server(result.test_status)) {
                     yield introduce(address, result.trusted_elsewhere, current);
                     return;
                 }
                 working = false;
-                say_server(KeepSafeText.not_connected(result));
+                say_server(KeepSafeText.not_connected(result.test_status, result.problem));
                 return;
             }
             problem = result.problem;
@@ -223,29 +220,18 @@ public class KeepSafeSection : Object {
 
     // The server isn't one this device knows. Shows its key, to be checked and trusted.
     private async void introduce(string address, bool trusted_elsewhere, uint current) {
-        string host = "", port = "";
-        var note = KeepSafeText.CANT_IDENTIFY;
-        ServerIdentity? found = null;
-        if (home_directory != null && ServerIdentity.parse_address(address, out host, out port)) {
-            if (yield KnownServers.knows(controller, (!) home_directory, host, port)) {
-                note = KeepSafeText.server_changed(host, trusted_elsewhere);
-            } else {
-                found = yield KnownServers.ask(controller, host, port);
-                if (found != null) note = KeepSafeText.new_server((!) found);
-            }
-        }
+        var note = yield access.introduce(address, trusted_elsewhere);
         if (current != generation) return;
         working = false;
-        stranger = found;
         say_server(note);
     }
 
     internal async void trust_server() {
-        if (stranger == null || home_directory == null || working) {
+        if (access.stranger == null || working) {
             return;
         }
         try {
-            KnownServers.trust((!) home_directory, (!) stranger);
+            access.trust();
         } catch (Error e) {
             say_server("Couldn't remember the server: %s".printf(e.message));
             return;
@@ -254,27 +240,17 @@ public class KeepSafeSection : Object {
     }
 
     internal async void make_key() {
-        if (home_directory == null || public_key != "") {
+        if (!access.can_make_key) {
             return;
         }
-        var folder = Path.build_filename((!) home_directory, ".ssh");
-        var path = Path.build_filename(folder, "id_ed25519");
         make_key_btn.set_sensitive(false);
-        if (DirUtils.create_with_parents(folder, 0700) == 0 && !FileUtils.test(path, FileTest.EXISTS)) {
-            yield controller.generate_ssh_key("Holder on %s".printf(Environment.get_host_name()), path);
-        }
+        server_note = yield access.make_key();
         make_key_btn.set_sensitive(true);
-        read_key();
-        server_note = public_key != "" ? "" : "Couldn't make a key in %s.".printf(folder);
         render();
     }
 
-    private void read_key() {
-        public_key = home_directory != null ? KeepSafeText.public_key_in((!) home_directory) : "";
-    }
-
     private void copy_key() {
-        toast_requested(clipboard.set_text(public_key) ? "Copied the key." : "Couldn't copy the key.");
+        toast_requested(clipboard.set_text(access.public_key) ? "Copied the key." : "Couldn't copy the key.");
     }
 
     private async void wait(uint ms) {
@@ -392,8 +368,8 @@ public class KeepSafeSection : Object {
         address_entry.update_property(Gtk.AccessibleProperty.LABEL, "The repository's SSH address", -1);
         address_entry.changed.connect(() => {
             // What was said is about the address before.
-            if (stranger != null) {
-                stranger = null;
+            if (access.stranger != null) {
+                access.forget_stranger();
                 server_note = "";
                 render();
             }
@@ -426,16 +402,16 @@ public class KeepSafeSection : Object {
         setup_btn.set_visible(setup_needed != null && !working);
 
         address_entry.set_sensitive(!working);
-        key_label.set_text(public_key != ""
+        key_label.set_text(access.public_key != ""
             ? "Make an empty, private repository there, and add this device's key to your account:"
             : "The server knows this device by an SSH key. It doesn't have one yet.");
-        key_text.set_text(public_key);
-        key_text.set_visible(public_key != "");
-        copy_key_btn.set_visible(public_key != "");
-        make_key_btn.set_visible(public_key == "" && home_directory != null);
+        key_text.set_text(access.public_key);
+        key_text.set_visible(access.public_key != "");
+        copy_key_btn.set_visible(access.public_key != "");
+        make_key_btn.set_visible(access.can_make_key);
         server_status.set_text(server_note);
         server_status.set_visible(server_note != "");
-        trust_btn.set_visible(stranger != null && !working);
+        trust_btn.set_visible(access.stranger != null && !working);
         render_buttons();
     }
 }

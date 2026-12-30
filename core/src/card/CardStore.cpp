@@ -421,6 +421,8 @@ std::map<std::string, std::string> CardStore::create_batch(
     for (const auto& milestone : item.milestones) {
       holder::model::Milestone resolved = milestone;
       resolved.milestone_id = uuid_v4();
+      for (auto& person : resolved.people)
+        person.identity_id = identity_id_remap.at(person.identity_id);
       resolved.project_id = project_id;
       resolved.card_id = card.card_id;
       if (resolved.created_at <= 0) {
@@ -1128,10 +1130,12 @@ std::optional<holder::model::Milestone> CardStore::update_milestone(
         }
         if (update.has_kind) updated.kind = update.kind;
         if (update.has_description) updated.description = update.description;
+        if (update.people) updated.people = *update.people;
         for (const auto& value : updated.dates)
           holder::model::validate_milestone_date(value);
         const bool changed = updated.dates != position->dates || updated.kind != position->kind ||
-                             updated.description != position->description;
+                             updated.description != position->description ||
+                             updated.people != position->people;
         if (changed) {
           updated.updated_at = updated_at;
           *position = updated;

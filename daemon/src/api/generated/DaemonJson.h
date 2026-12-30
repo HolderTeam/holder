@@ -750,13 +750,13 @@ template <> struct codec<holder::api::CardLinkDeleteRequest> {
   static json encode(const holder::api::CardLinkDeleteRequest& value);
   static holder::api::CardLinkDeleteRequest decode(const json& value);
 };
-template <> struct codec<holder::api::AiConnectionAddition> {
-  static json encode(const holder::api::AiConnectionAddition& value);
-  static holder::api::AiConnectionAddition decode(const json& value);
+template <> struct codec<holder::api::AiPlanChange> {
+  static json encode(const holder::api::AiPlanChange& value);
+  static holder::api::AiPlanChange decode(const json& value);
 };
-template <> struct codec<holder::api::AiConnectionDecision> {
-  static json encode(const holder::api::AiConnectionDecision& value);
-  static holder::api::AiConnectionDecision decode(const json& value);
+template <> struct codec<holder::api::AiPlanDecision> {
+  static json encode(const holder::api::AiPlanDecision& value);
+  static holder::api::AiPlanDecision decode(const json& value);
 };
 template <> struct codec<holder::api::AiCardOutcome> {
   static json encode(const holder::api::AiCardOutcome& value);
@@ -765,6 +765,14 @@ template <> struct codec<holder::api::AiCardOutcome> {
 template <> struct codec<holder::api::AiCardDecisionResponse> {
   static json encode(const holder::api::AiCardDecisionResponse& value);
   static holder::api::AiCardDecisionResponse decode(const json& value);
+};
+template <> struct codec<holder::api::AiConnectionAddition> {
+  static json encode(const holder::api::AiConnectionAddition& value);
+  static holder::api::AiConnectionAddition decode(const json& value);
+};
+template <> struct codec<holder::api::AiConnectionDecision> {
+  static json encode(const holder::api::AiConnectionDecision& value);
+  static holder::api::AiConnectionDecision decode(const json& value);
 };
 template <> struct codec<holder::api::AiCardEditDecision> {
   static json encode(const holder::api::AiCardEditDecision& value);
@@ -5091,6 +5099,221 @@ inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteReque
   return result;
 }
 
+inline json codec<holder::api::AiPlanChange>::encode(const holder::api::AiPlanChange& value) {
+  json result = json::object();
+  result["kind"] = codec<std::string>::encode(value.kind);
+  result["source"] = codec<std::string>::encode(value.source);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["value"] = codec<std::string>::encode(value.value);
+  result["target_id"] = codec<std::string>::encode(value.target_id);
+  result["target_revision"] = codec<std::string>::encode(value.target_revision);
+  return result;
+}
+inline holder::api::AiPlanChange codec<holder::api::AiPlanChange>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "source" && it.key() != "title" && it.key() != "value" &&
+        it.key() != "target_id" && it.key() != "target_revision")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiPlanChange result{};
+  if (!value.contains("kind")) throw std::invalid_argument("kind must be a string");
+  if (value.contains("kind")) {
+    result.kind = check_literal(
+        decode_field<std::string>(value.at("kind"), "kind"),
+        "kind",
+        {"create", "edit", "tag", "link"}
+    );
+  }
+  if (!value.contains("source")) throw std::invalid_argument("source must be a string");
+  if (value.contains("source")) {
+    result.source = check_text(
+        decode_field<std::string>(value.at("source"), "source"),
+        "source",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("title")) throw std::invalid_argument("title must be a string");
+  if (value.contains("title")) {
+    result.title = check_text(
+        decode_field<std::string>(value.at("title"), "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("value")) throw std::invalid_argument("value must be a string");
+  if (value.contains("value")) {
+    result.value = check_text(
+        decode_field<std::string>(value.at("value"), "value"),
+        "value",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("target_id")) throw std::invalid_argument("target_id must be a string");
+  if (value.contains("target_id")) {
+    result.target_id = check_text(
+        decode_field<std::string>(value.at("target_id"), "target_id"),
+        "target_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("target_revision"))
+    throw std::invalid_argument("target_revision must be a string");
+  if (value.contains("target_revision")) {
+    result.target_revision = check_text(
+        decode_field<std::string>(value.at("target_revision"), "target_revision"),
+        "target_revision",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiPlanDecision>::encode(const holder::api::AiPlanDecision& value) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["thread_id"] = codec<std::string>::encode(value.thread_id);
+  result["action"] = codec<std::string>::encode(value.action);
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["source_revision"] = codec<std::string>::encode(value.source_revision);
+  result["before"] = codec<std::string>::encode(value.before);
+  result["changes"] = codec<std::vector<holder::api::AiPlanChange>>::encode(value.changes);
+  return result;
+}
+inline holder::api::AiPlanDecision codec<holder::api::AiPlanDecision>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "thread_id" && it.key() != "action" &&
+        it.key() != "card_id" && it.key() != "source_revision" && it.key() != "before" &&
+        it.key() != "changes")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiPlanDecision result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("thread_id")) throw std::invalid_argument("thread_id must be a string");
+  if (value.contains("thread_id")) {
+    result.thread_id = check_text(
+        decode_field<std::string>(value.at("thread_id"), "thread_id"),
+        "thread_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("action")) throw std::invalid_argument("action must be a string");
+  if (value.contains("action")) {
+    result.action = check_literal(
+        decode_field<std::string>(value.at("action"), "action"),
+        "action",
+        {"apply", "undo"}
+    );
+  }
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("source_revision"))
+    throw std::invalid_argument("source_revision must be a string");
+  if (value.contains("source_revision")) {
+    result.source_revision = check_text(
+        decode_field<std::string>(value.at("source_revision"), "source_revision"),
+        "source_revision",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("before")) throw std::invalid_argument("before must be a string");
+  if (value.contains("before")) {
+    result.before = check_text(
+        decode_field<std::string>(value.at("before"), "before"),
+        "before",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("changes")) throw std::invalid_argument("changes must be an array");
+  if (value.contains("changes")) {
+    result.changes =
+        decode_field<std::vector<holder::api::AiPlanChange>>(value.at("changes"), "changes");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiCardOutcome>::encode(const holder::api::AiCardOutcome& value) {
+  json result = json::object();
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["status"] = codec<std::string>::encode(value.status);
+  return result;
+}
+inline holder::api::AiCardOutcome codec<holder::api::AiCardOutcome>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_id" && it.key() != "status")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCardOutcome result{};
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_text(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiCardDecisionResponse>::encode(
+    const holder::api::AiCardDecisionResponse& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::AiCardOutcome>>::encode(value.data);
+  return result;
+}
+inline holder::api::AiCardDecisionResponse codec<holder::api::AiCardDecisionResponse>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCardDecisionResponse result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<holder::api::AiCardOutcome>>(value.at("data"), "data");
+  }
+  return result;
+}
+
 inline json codec<holder::api::AiConnectionAddition>::encode(
     const holder::api::AiConnectionAddition& value
 ) {
@@ -5221,66 +5444,6 @@ inline holder::api::AiConnectionDecision codec<holder::api::AiConnectionDecision
         value.at("additions"),
         "additions"
     );
-  }
-  return result;
-}
-
-inline json codec<holder::api::AiCardOutcome>::encode(const holder::api::AiCardOutcome& value) {
-  json result = json::object();
-  result["card_id"] = codec<std::string>::encode(value.card_id);
-  result["status"] = codec<std::string>::encode(value.status);
-  return result;
-}
-inline holder::api::AiCardOutcome codec<holder::api::AiCardOutcome>::decode(const json& value) {
-  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "card_id" && it.key() != "status")
-      throw std::invalid_argument("there is no field " + it.key());
-  holder::api::AiCardOutcome result{};
-  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
-  if (value.contains("card_id")) {
-    result.card_id = check_text(
-        decode_field<std::string>(value.at("card_id"), "card_id"),
-        "card_id",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  }
-  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
-  if (value.contains("status")) {
-    result.status = check_text(
-        decode_field<std::string>(value.at("status"), "status"),
-        "status",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
-  }
-  return result;
-}
-
-inline json codec<holder::api::AiCardDecisionResponse>::encode(
-    const holder::api::AiCardDecisionResponse& value
-) {
-  json result = json::object();
-  result["ok"] = codec<bool>::encode(value.ok);
-  result["data"] = codec<std::vector<holder::api::AiCardOutcome>>::encode(value.data);
-  return result;
-}
-inline holder::api::AiCardDecisionResponse codec<holder::api::AiCardDecisionResponse>::decode(
-    const json& value
-) {
-  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
-  for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "ok" && it.key() != "data")
-      throw std::invalid_argument("there is no field " + it.key());
-  holder::api::AiCardDecisionResponse result{};
-  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
-  if (value.contains("ok")) {
-    result.ok = decode_field<bool>(value.at("ok"), "ok");
-  }
-  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
-  if (value.contains("data")) {
-    result.data = decode_field<std::vector<holder::api::AiCardOutcome>>(value.at("data"), "data");
   }
   return result;
 }
@@ -5734,6 +5897,9 @@ inline json codec<holder::api::AiRunCreateRequest>::encode(
   if (value.connections_revision) {
     result["connections_revision"] = codec<std::string>::encode(*value.connections_revision);
   }
+  if (value.plan_revision) {
+    result["plan_revision"] = codec<std::string>::encode(*value.plan_revision);
+  }
   return result;
 }
 inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::decode(
@@ -5816,6 +5982,9 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
     result.connections_revision =
         decode_field<std::string>(value.at("connections_revision"), "connections_revision");
   }
+  if (value.contains("plan_revision")) {
+    result.plan_revision = decode_field<std::string>(value.at("plan_revision"), "plan_revision");
+  }
   return result;
 }
 
@@ -5842,6 +6011,10 @@ inline json codec<holder::api::AiRunEventData>::encode(const holder::api::AiRunE
   if (value.error_code) {
     result["error_code"] = *value.error_code ? codec<std::string>::encode(**value.error_code)
                                              : json(nullptr);
+  }
+  if (value.question_saved) {
+    result["question_saved"] = *value.question_saved ? codec<bool>::encode(**value.question_saved)
+                                                     : json(nullptr);
   }
   if (value.runner_id) {
     result["runner_id"] = *value.runner_id ? codec<std::string>::encode(**value.runner_id)
@@ -5932,6 +6105,13 @@ inline holder::api::AiRunEventData codec<holder::api::AiRunEventData>::decode(co
       result.error_code.emplace();
     } else {
       result.error_code = decode_field<std::string>(value.at("error_code"), "error_code");
+    }
+  }
+  if (value.contains("question_saved")) {
+    if (value.at("question_saved").is_null()) {
+      result.question_saved.emplace();
+    } else {
+      result.question_saved = decode_field<bool>(value.at("question_saved"), "question_saved");
     }
   }
   if (value.contains("runner_id")) {

@@ -31,25 +31,147 @@ private void test_preferences_dialog_constructs_appearance_page() {
     assert(!dialog.no_plaintext_recovery_row.get_active());
 }
 
-private void test_gpu_translation_switch_reverts_on_save_failure() {
-    var buffer = new GtkSource.Buffer(null);
-    var view = new GtkSource.View.with_buffer(buffer);
-    var dialog = new HolderLinux.PreferencesDialog(
-        buffer, view, null, null, new HolderLinux.EditorFontStyle(view)
-    );
-    assert(dialog.translation_gpu_row == null);
-    dialog.show_translation_gpu(false);
-    var row = dialog.translation_gpu_row;
-    assert(row != null && !row.get_active());
-    int changes = 0;
-    dialog.translation_gpu_changed.connect((enabled) => {
-        assert(enabled);
-        changes++;
-    });
-    row.set_active(true);
-    assert(changes == 1 && !row.get_sensitive());
-    dialog.finish_translation_gpu_save(false, true);
-    assert(changes == 1 && row.get_sensitive() && !row.get_active());
+private Gtk.ListBox pref_list(HolderLinux.PreferencesDialog dialog, string stack_page) {
+    var sidebar = (Gtk.Stack) dialog.search.get_next_sibling();
+    return (Gtk.ListBox) ((Gtk.Viewport) ((Gtk.ScrolledWindow) sidebar.get_child_by_name(stack_page)).child).child;
+}
+
+private string[] pref_titles(Gtk.ListBox list) {
+    string[] titles = {};
+    for (int i = 0; list.get_row_at_index(i) != null; i++)
+        titles += ((Adw.PreferencesRow) list.get_row_at_index(i)).title;
+    return titles;
+}
+
+private void pref_search(HolderLinux.PreferencesDialog dialog, string text) {
+    dialog.search.text = text;
+    dialog.search.search_changed();
+}
+
+private Adw.PreferencesPage pref_languages_page() {
+    var page = new Adw.PreferencesPage() { name = "languages", title = "Languages" };
+    var languages = new Adw.PreferencesGroup() { title = "Translation Languages" };
+    languages.add(new Adw.ActionRow() { title = "German" });
+    page.add(languages);
+    return page;
+}
+
+private void test_pref_the_sidebar_opens_each_category() {
+    var h = new PrefHarness(null, null, null, pref_languages_page());
+    var categories = pref_list(h.dialog, "categories");
+    assert(string.joinv(",", pref_titles(categories)) == "Appearance,Editor,Languages,Sync,Privacy");
+    assert(h.dialog.shown_category() == "appearance");
+    categories.select_row(categories.get_row_at_index(1));
+    assert(h.dialog.shown_category() == "editor");
+    h.dialog.show_category("languages");
+    assert(h.dialog.shown_category() == "languages");
+    h.dialog.show_category("no-such-category");
+    assert(h.dialog.shown_category() == "languages");
+
+    // Without a daemon to ask, there are no languages to show.
+    var without = new PrefHarness();
+    assert(!("Languages" in pref_titles(pref_list(without.dialog, "categories"))));
+}
+
+private void test_pref_search_finds_single_settings() {
+    var h = new PrefHarness(null, null, null, pref_languages_page());
+    var results = pref_list(h.dialog, "results");
+    pref_search(h.dialog, "SPELL");
+    assert("Turn off spell checking" in pref_titles(results));
+    // Found by its description.
+    assert("Show inline image previews" in pref_titles(results));
+    assert(!("Hide line numbers" in pref_titles(results)));
+
+    pref_search(h.dialog, "german");
+    assert(string.joinv(",", pref_titles(results)) == "German");
+    h.dialog.search.activate();
+    assert(h.dialog.shown_category() == "languages");
+
+    // The themes have no rows, and a hidden setting isn't offered.
+    pref_search(h.dialog, "editor theme");
+    assert(string.joinv(",", pref_titles(results)) == "Editor Theme");
+    h.switch_row("Preserve trailing whitespace").set_active(true);
+    pref_search(h.dialog, "hard breaks");
+    assert(pref_titles(results).length == 0);
+    h.dialog.search.activate();
+    assert(h.dialog.shown_category() == "languages");
+
+    // The name of a category finds what is in it.
+    pref_search(h.dialog, "privacy");
+    assert(string.joinv(",", pref_titles(results)) == "Don't keep copies of unsaved cards");
+    h.dialog.search.stop_search();
+    assert(h.dialog.search.text == "");
+}
+
+private string[] pref_places(Gtk.ListBox list) {
+    string[] places = {};
+    for (int i = 0; list.get_row_at_index(i) != null; i++)
+        places += ((Adw.ActionRow) list.get_row_at_index(i)).subtitle;
+    return places;
+}
+
+private void test_pref_search_finds_and_names_groups() {
+    var page = pref_languages_page();
+    var scans = new Adw.PreferencesGroup() { title = "Scanned Text" };
+    scans.add(new Adw.ActionRow() { title = "German" });
+    page.add(scans);
+    var h = new PrefHarness(null, null, null, page);
+    var results = pref_list(h.dialog, "results");
+    pref_search(h.dialog, "german");
+    assert(string.joinv(",", pref_places(results)) == "Languages · Translation Languages,Languages · Scanned Text");
+
+    // The title of a group finds everything in it.
+    pref_search(h.dialog, "scanned");
+    assert(string.joinv(",", pref_places(results)) == "Languages · Scanned Text");
+    pref_search(h.dialog, "whitespace");
+    assert("Trim two-space hard breaks" in pref_titles(results));
+}
+
+private void test_pref_search_says_when_nothing_matches() {
+    var page = pref_languages_page();
+    var h = new PrefHarness(null, null, null, page);
+    var results = pref_list(h.dialog, "results");
+    Gtk.Widget? nothing = null;
+    pref_search(h.dialog, "german");
+    pref_search(h.dialog, "italian");
+    for (var child = results.get_first_child(); child != null; child = child.get_next_sibling()) {
+        if (child is Gtk.Label) nothing = child;
+    }
+    assert(nothing != null && ((Gtk.Label) nothing).label == "No matching settings");
+    assert(nothing.get_child_visible());
+
+    // A setting that arrives later is found without typing again.
+    var languages = new Adw.PreferencesGroup() { title = "More Languages" };
+    languages.add(new Adw.ActionRow() { title = "Italian" });
+    page.add(languages);
+    h.dialog.search_again();
+    assert(string.joinv(",", pref_titles(results)) == "Italian");
+    assert(!nothing.get_child_visible());
+}
+
+private void test_pref_every_switch_starts_off() {
+    var h = new PrefHarness(new Settings(HolderLinux.AppSettings.SCHEMA_ID), new PrefSpellcheck());
+    int switches = 0;
+    var pending = new Gee.LinkedList<Gtk.Widget>();
+    pending.add(h.content());
+    while (!pending.is_empty) {
+        var widget = pending.poll();
+        if (widget is Adw.SwitchRow) {
+            switches++;
+            assert(!((Adw.SwitchRow) widget).active);
+        }
+        for (var child = widget.get_first_child(); child != null; child = child.get_next_sibling()) pending.add(child);
+    }
+    assert(switches >= 9);
+}
+
+private void test_pref_a_page_can_move_to_a_later_dialog() {
+    var page = pref_languages_page();
+    var first = new PrefHarness(null, null, null, page);
+    var second = new PrefHarness(null, null, null, page);
+    first.dialog.show_category("appearance");
+    second.dialog.show_category("languages");
+    assert(second.dialog.shown_category() == "languages");
 }
 
 private void test_editor_font_style_canonicalizes_and_builds_css() {
@@ -263,11 +385,12 @@ private class PrefHarness : Object {
 
     public PrefHarness(Settings? settings = null,
                        HolderLinux.IEditorSpellcheckPreference? spellcheck = null,
-                       HolderLinux.IFontPicker? picker = null) {
+                       HolderLinux.IFontPicker? picker = null,
+                       Adw.PreferencesPage? languages = null) {
         this.settings = settings;
         view = new GtkSource.View.with_buffer(buffer);
         font_style = new HolderLinux.EditorFontStyle(view);
-        dialog = new HolderLinux.PreferencesDialog(buffer, view, spellcheck, settings, font_style, picker);
+        dialog = new HolderLinux.PreferencesDialog(buffer, view, spellcheck, settings, font_style, picker, languages);
     }
 
     // An Adw.PreferencesDialog only parents its content when presented, so search from its child.
@@ -350,54 +473,54 @@ private void test_pref_the_style_variant_row_applies_and_persists_the_choice() {
 }
 
 private void test_pref_the_line_number_switch_updates_the_editor_and_persists() {
-    var settings = pref_fresh_settings({ HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS });
+    var settings = pref_fresh_settings({ HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS });
     var h = new PrefHarness(settings);
-    var row = h.switch_row("Show line numbers");
+    var row = h.switch_row("Hide line numbers");
     var initial = row.get_active();
-    assert(h.settings.get_boolean(HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS) == initial);
+    assert(h.settings.get_boolean(HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS) == initial);
 
     row.set_active(!initial);
 
-    assert(h.view.get_show_line_numbers() == !initial);
-    assert(settings.get_boolean(HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS) == !initial);
-    settings.reset(HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS);
+    assert(h.view.get_show_line_numbers() == initial);
+    assert(settings.get_boolean(HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS) == !initial);
+    settings.reset(HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS);
 }
 
 private void test_pref_spell_checking_states_follow_the_backend_and_the_buffer() {
     var unavailable = new PrefSpellcheck() { available_value = false };
     var h1 = new PrefHarness(null, unavailable);
-    assert(!h1.switch_row("Show spell checking").get_sensitive());
-    assert(h1.switch_row("Show spell checking").get_subtitle() == "Spell checking backend is unavailable.");
+    assert(!h1.switch_row("Turn off spell checking").get_sensitive());
+    assert(h1.switch_row("Turn off spell checking").get_subtitle() == "Spell checking backend is unavailable.");
 
     var paused = new PrefSpellcheck() { safe_value = false };
     var h2 = new PrefHarness(null, paused);
-    assert(h2.switch_row("Show spell checking").get_sensitive());
-    assert(h2.switch_row("Show spell checking").get_subtitle() ==
+    assert(h2.switch_row("Turn off spell checking").get_sensitive());
+    assert(h2.switch_row("Turn off spell checking").get_subtitle() ==
            "Spell checking is paused while inline images are displayed.");
 
     var ready = new PrefSpellcheck();
     var h3 = new PrefHarness(null, ready);
-    assert(h3.switch_row("Show spell checking").get_subtitle() == "Underline misspelled words in the editor.");
+    assert(h3.switch_row("Turn off spell checking").get_subtitle() == "");
 }
 
 private void test_pref_the_spell_switch_starts_from_the_controller_and_tells_it_the_choice() {
     // Without settings the row shows what the controller was last asked for.
     var controller = new PrefSpellcheck() { requested_value = false };
     var h = new PrefHarness(null, controller);
-    assert(!h.switch_row("Show spell checking").get_active());
-    h.switch_row("Show spell checking").set_active(true);
+    assert(h.switch_row("Turn off spell checking").get_active());
+    h.switch_row("Turn off spell checking").set_active(false);
     assert(controller.preferences.size == 1 && controller.preferences[0]);
 
     // With settings, the choice is persisted as well.
-    var settings = pref_fresh_settings({ HolderLinux.AppSettings.KEY_SHOW_SPELL_CHECKING });
+    var settings = pref_fresh_settings({ HolderLinux.AppSettings.KEY_TURN_OFF_SPELL_CHECKING });
     var second = new PrefSpellcheck();
     var h2 = new PrefHarness(settings, second);
-    var row = h2.switch_row("Show spell checking");
+    var row = h2.switch_row("Turn off spell checking");
     var initial = row.get_active();
     row.set_active(!initial);
-    assert(second.preferences.size == 1 && second.preferences[0] == !initial);
-    assert(settings.get_boolean(HolderLinux.AppSettings.KEY_SHOW_SPELL_CHECKING) == !initial);
-    settings.reset(HolderLinux.AppSettings.KEY_SHOW_SPELL_CHECKING);
+    assert(second.preferences.size == 1 && second.preferences[0] == initial);
+    assert(settings.get_boolean(HolderLinux.AppSettings.KEY_TURN_OFF_SPELL_CHECKING) == !initial);
+    settings.reset(HolderLinux.AppSettings.KEY_TURN_OFF_SPELL_CHECKING);
 }
 
 private void test_pref_preserving_whitespace_hides_the_two_trim_switches_and_everything_persists() {
@@ -557,7 +680,12 @@ public static int main(string[] args) {
                   test_conflict_markers_are_opt_in_and_persisted);
     Test.add_func("/preferences_dialog/inline_image_previews_are_opt_in_and_persisted",
                   test_inline_image_previews_are_opt_in_and_persisted);
-    Test.add_func("/preferences_dialog/gpu-translation", test_gpu_translation_switch_reverts_on_save_failure);
+    Test.add_func("/preferences_dialog/sidebar", test_pref_the_sidebar_opens_each_category);
+    Test.add_func("/preferences_dialog/search", test_pref_search_finds_single_settings);
+    Test.add_func("/preferences_dialog/search_groups", test_pref_search_finds_and_names_groups);
+    Test.add_func("/preferences_dialog/search_nothing", test_pref_search_says_when_nothing_matches);
+    Test.add_func("/preferences_dialog/switches-start-off", test_pref_every_switch_starts_off);
+    Test.add_func("/preferences_dialog/page-moves", test_pref_a_page_can_move_to_a_later_dialog);
     Test.add_func("/preferences_dialog/style-variant", test_pref_the_style_variant_row_applies_and_persists_the_choice);
     Test.add_func("/preferences_dialog/line-numbers", test_pref_the_line_number_switch_updates_the_editor_and_persists);
     Test.add_func("/preferences_dialog/spell-states", test_pref_spell_checking_states_follow_the_backend_and_the_buffer);

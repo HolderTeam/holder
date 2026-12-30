@@ -22,7 +22,6 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     var sharing = controller.load("sharing");
     var terminals = controller.load("terminals");
     var git = controller.load("git");
-    var recovery = controller.load("recovery");
     var trash = controller.load("trash");
     var debug = controller.load("debug");
 
@@ -33,7 +32,6 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     assert(sharing.title == "Sharing");
     assert(terminals.title == "Terminals");
     assert(git.title == "Git Sync");
-    assert(recovery.title == "Recovery Key");
     assert(trash.title == "Trash");
     assert(debug.title == "Debug");
 }

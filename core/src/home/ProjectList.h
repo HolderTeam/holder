@@ -27,6 +27,7 @@ struct ProjectListChanges {
   std::size_t recorded = 0; // Records in Home added or changed.
   std::size_t opened = 0; // Projects this device didn't have. The next sync fetches their cards.
   std::size_t moved = 0; // Projects that follow another device to a new address.
+  std::size_t unlocked = 0; // Projects whose key was missing here, and came from Home.
 };
 
 // Brings the list and this device's projects into line, without using the network. It can be
@@ -41,6 +42,8 @@ struct ProjectListChanges {
 // - A record also has the keys this device knows for the project's SSH server, so that the person's
 //   other devices trust it without asking. They are used only on a device that never had a key for
 //   that server: one that did keeps its own, or goes on without. GitHub's are pinned instead.
+// - A project here whose key is missing gets it from its record, as in a copy of the Holder folder,
+//   which doesn't have the keyring. A key that is here is never replaced.
 // - An SSH and a web address for the same repository are left alone: each device connects in its
 //   own way.
 //

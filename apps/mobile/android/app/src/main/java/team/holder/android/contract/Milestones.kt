@@ -1,6 +1,13 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** A participant has no implied obligation. A responsible person owes the action to the person promised_to. */
+enum class MilestonePersonRole(val value: String) {
+    PARTICIPANT("participant"),
+    RESPONSIBLE("responsible"),
+    PROMISED_TO("promised_to"),
+}
+
 /** One of a milestone's dates: a role and exactly one of a day or an instant. */
 data class MilestoneDate(
     /** What the date is for. */
@@ -9,6 +16,14 @@ data class MilestoneDate(
     val date: String? = null,
     /** The instant; present when the date is an instant. */
     val datetime: String? = null,
+)
+
+/** One person's role on this particular milestone. */
+data class MilestonePerson(
+    /** A person in the card's project. A name alone cannot identify them. */
+    val identityId: String,
+    /** A participant has no implied obligation. A responsible person owes the action to the person promised_to. */
+    val role: MilestonePersonRole,
 )
 
 /** A milestone on a card: its dates, which may repeat a role or be none, and what it is. */
@@ -29,6 +44,8 @@ data class Milestone(
     val createdAt: Long,
     /** When the milestone was last changed. */
     val updatedAt: Long,
+    /** People in recorded order. Each person and role pair can appear once. Roles do not imply completion. */
+    val people: List<MilestonePerson>,
 )
 
 /** A milestone on a calendar, with the title of its card. */
@@ -49,6 +66,8 @@ data class CalendarMilestone(
     val createdAt: Long,
     /** When the milestone was last changed. */
     val updatedAt: Long,
+    /** People in recorded order. Each person and role pair can appear once. Roles do not imply completion. */
+    val people: List<MilestonePerson>,
     /** The title of the card the milestone is on. */
     val cardTitle: String,
 )
@@ -71,6 +90,8 @@ data class NewMilestone(
     val kind: String? = null,
     /** A note on the milestone; null or omitted for none. */
     val description: String? = null,
+    /** People and their roles. Omit for none. */
+    val people: List<MilestonePerson>? = null,
 )
 
 /** A change to a milestone. Each field left out keeps its value. */
@@ -81,6 +102,8 @@ data class MilestoneUpdate(
     val kind: Change<String> = Change.Keep,
     /** A note on the milestone; null for none. */
     val description: Change<String> = Change.Keep,
+    /** Replace the people and roles. An empty list clears them. Omit to keep them. */
+    val people: List<MilestonePerson>? = null,
 )
 
 /** The milestones operations of core's C API. Each fails with a [ContractException]. */
@@ -101,8 +124,9 @@ object Milestones {
 
     /**
      * Put a milestone on a card.
-     * The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in another project
-     * is not found.
+     * The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's project
+     * for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person in
+     * another project is not found.
      */
     external fun addCardMilestone(
         contextHandle: Long,
@@ -113,9 +137,10 @@ object Milestones {
 
     /**
      * Change a milestone.
-     * Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a real
-     * day or instant. A card in the trash or in another project is not found, and neither is a milestone that is not
-     * on the card.
+     * Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a
+     * real day or instant. Supplied people must exist in the card's project. Supply the full list of roles to
+     * correct them. A card in the trash or in another project is not found, and neither is a milestone that is
+     * not on the card.
      */
     external fun updateCardMilestone(
         contextHandle: Long,

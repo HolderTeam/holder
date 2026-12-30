@@ -151,8 +151,10 @@ CardLinkCreateResponse post_ai_messages_message_id_links(
       link.to_type,
       link.target_project_id
   );
-  holder::card::LinkRepo(db).upsert_links(project_id, message_id, {link});
-  messages.update_links(message_id);
+  holder::ai::write_ai_metadata(db, project_id, [&] {
+    holder::card::LinkRepo(db).upsert_links(project_id, message_id, {link});
+    messages.update_links(message_id);
+  });
 
   CardLink result{
       link.from_card_id,
@@ -181,46 +183,48 @@ AiMessageCreateResponse delete_ai_messages_message_id_links(
   const auto to_type = request.to_type.value_or(std::nullopt);
   const auto kind = request.kind.value_or(std::nullopt);
 
-  holder::card::LinkRepo links(db);
-  if (target_project_id) {
-    if (!to_card_id || !to_type || !kind)
-      throw std::invalid_argument(
-          "to_card_id, to_type and kind are required with target_project_id."
-      );
-    if (target_project_id->empty())
-      throw std::invalid_argument("target_project_id must not be empty.");
-    links.delete_link_exact(
-        project_id,
-        message_id,
-        *to_card_id,
-        *to_type,
-        *kind,
-        *target_project_id
-    );
-  } else if (to_card_id && to_type && kind) {
-    std::optional<std::string> matched_project_id;
-    for (const auto& link : links.list_outgoing(project_id, message_id)) {
-      if (link.to_card_id != *to_card_id || link.to_type != *to_type || link.kind != *kind)
-        continue;
-      if (matched_project_id)
-        throw std::invalid_argument("target_project_id is required to disambiguate links.");
-      matched_project_id = link.target_project_id.value_or(project_id);
-    }
-    if (matched_project_id)
+  holder::ai::write_ai_metadata(db, project_id, [&] {
+    holder::card::LinkRepo links(db);
+    if (target_project_id) {
+      if (!to_card_id || !to_type || !kind)
+        throw std::invalid_argument(
+            "to_card_id, to_type and kind are required with target_project_id."
+        );
+      if (target_project_id->empty())
+        throw std::invalid_argument("target_project_id must not be empty.");
       links.delete_link_exact(
           project_id,
           message_id,
           *to_card_id,
           *to_type,
           *kind,
-          *matched_project_id
+          *target_project_id
       );
-  } else if (to_card_id) {
-    links.delete_link(project_id, message_id, *to_card_id, to_type, kind);
-  } else {
-    links.delete_links_from(project_id, message_id);
-  }
-  messages.update_links(message_id);
+    } else if (to_card_id && to_type && kind) {
+      std::optional<std::string> matched_project_id;
+      for (const auto& link : links.list_outgoing(project_id, message_id)) {
+        if (link.to_card_id != *to_card_id || link.to_type != *to_type || link.kind != *kind)
+          continue;
+        if (matched_project_id)
+          throw std::invalid_argument("target_project_id is required to disambiguate links.");
+        matched_project_id = link.target_project_id.value_or(project_id);
+      }
+      if (matched_project_id)
+        links.delete_link_exact(
+            project_id,
+            message_id,
+            *to_card_id,
+            *to_type,
+            *kind,
+            *matched_project_id
+        );
+    } else if (to_card_id) {
+      links.delete_link(project_id, message_id, *to_card_id, to_type, kind);
+    } else {
+      links.delete_links_from(project_id, message_id);
+    }
+    messages.update_links(message_id);
+  });
   return {true, {std::move(message_id)}};
 }
 
@@ -251,8 +255,7 @@ AiMessageCaptureResponse post_ai_messages_capture(
     if (thread.title.empty()) thread.title = "Captured response";
     thread.created_at = created_at;
     thread.updated_at = created_at;
-    threads.create(thread);
-    holder::ai::persist_ai_thread(db, thread, "Add AI thread metadata");
+    holder::ai::create_ai_thread(db, thread);
     thread_id = thread.thread_id;
   }
 

@@ -89,9 +89,7 @@ internal interface IToolboxEventSink : Object {
     public abstract void reload_card_after_history_restore(string card_id);
     public abstract void select_ai_thread_from_history(string thread_id);
     public abstract void send_current_card_as_email();
-    public abstract void request_send_recovery_key_as_email();
-    public abstract void request_save_recovery_key_to_usb();
-    public abstract void request_import_recovery_key();
+    public abstract void save_home_recovery_file();
     public abstract void append_text_to_current_card(string text);
     public abstract void log_activity(string kind,
                                       string message,
@@ -127,9 +125,7 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void history_card_open_requested(string card_id);
     public abstract signal void history_ai_thread_open_requested(string thread_id);
     public abstract signal void send_card_as_email_requested();
-    public abstract signal void send_recovery_key_as_email_requested();
-    public abstract signal void save_recovery_key_to_usb_requested();
-    public abstract signal void import_recovery_key_requested();
+    public abstract signal void save_recovery_file_requested();
     public abstract signal void terminal_copy_to_card_requested(string text);
     public abstract signal void activity_requested(string kind,
                                                   string message,
@@ -152,6 +148,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_open_shared_project_requested();
     public abstract void on_show_missing_projects_requested();
     public abstract void on_use_my_home_requested();
+    public abstract void on_save_recovery_file_requested();
     public abstract void on_new_card_requested();
     public abstract void on_flowboard_new_child_card_requested();
     public abstract void on_move_selected_card_to_trash_requested();
@@ -340,9 +337,7 @@ public class ToolboxPane : Object {
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
     public signal void send_card_as_email_requested();
-    public signal void send_recovery_key_as_email_requested();
-    public signal void save_recovery_key_to_usb_requested();
-    public signal void import_recovery_key_requested();
+    public signal void save_recovery_file_requested();
     public signal void terminal_copy_to_card_requested(string text);
     public signal void activity_requested(string kind, string message, string? project_id, string? card_id, ActivityDetails? details);
 }
@@ -442,8 +437,6 @@ public class MainWindow : Object {
     public int select_ai_thread_from_history_calls = 0;
     public string last_select_ai_thread_from_history_thread_id = "";
     public int send_current_card_as_email_calls = 0;
-    public int request_send_recovery_key_as_email_calls = 0;
-    public int request_save_recovery_key_to_usb_calls = 0;
     public int request_import_recovery_key_calls = 0;
     public int append_text_to_current_card_calls = 0;
     public string last_append_text_to_current_card_text = "";
@@ -736,23 +729,15 @@ public class MainWindow : Object {
         call_log.add("send_current_card_as_email");
     }
 
-    public void request_send_recovery_key_as_email() {
-        request_send_recovery_key_as_email_calls++;
-        calls++;
-        call_log.add("request_send_recovery_key_as_email");
-    }
-
-    public void request_save_recovery_key_to_usb() {
-        request_save_recovery_key_to_usb_calls++;
-        calls++;
-        call_log.add("request_save_recovery_key_to_usb");
-    }
-
     public int show_missing_projects_calls = 0;
     public void show_missing_projects() {
         show_missing_projects_calls++;
     }
 
+    public int save_home_recovery_file_calls = 0;
+    public void save_home_recovery_file() {
+        save_home_recovery_file_calls++;
+    }
     public int show_use_my_home_calls = 0;
     public void show_use_my_home() {
         show_use_my_home_calls++;
@@ -1362,14 +1347,8 @@ private void test_toolbox_event_sink_forwards_every_event() {
     sink.send_current_card_as_email();
     assert(mw.send_current_card_as_email_calls == 1);
 
-    sink.request_send_recovery_key_as_email();
-    assert(mw.request_send_recovery_key_as_email_calls == 1);
-
-    sink.request_save_recovery_key_to_usb();
-    assert(mw.request_save_recovery_key_to_usb_calls == 1);
-
-    sink.request_import_recovery_key();
-    assert(mw.request_import_recovery_key_calls == 1);
+    sink.save_home_recovery_file();
+    assert(mw.save_home_recovery_file_calls == 1);
 
     sink.append_text_to_current_card("more text");
     assert(mw.append_text_to_current_card_calls == 1);
@@ -1493,20 +1472,10 @@ private void test_toolbox_event_source_forwards_every_signal() {
     toolbox.send_card_as_email_requested();
     assert(send_email_calls == 1);
 
-    int send_recovery_calls = 0;
-    src.send_recovery_key_as_email_requested.connect(() => { send_recovery_calls++; });
-    toolbox.send_recovery_key_as_email_requested();
-    assert(send_recovery_calls == 1);
-
     int save_recovery_calls = 0;
-    src.save_recovery_key_to_usb_requested.connect(() => { save_recovery_calls++; });
-    toolbox.save_recovery_key_to_usb_requested();
+    src.save_recovery_file_requested.connect(() => { save_recovery_calls++; });
+    toolbox.save_recovery_file_requested();
     assert(save_recovery_calls == 1);
-
-    int import_recovery_calls = 0;
-    src.import_recovery_key_requested.connect(() => { import_recovery_calls++; });
-    toolbox.import_recovery_key_requested();
-    assert(import_recovery_calls == 1);
 
     string terminal_copy_text = "";
     src.terminal_copy_to_card_requested.connect((t) => { terminal_copy_text = t; });
@@ -1548,6 +1517,8 @@ private void test_window_action_sink_forwards_every_action() {
 
     sink.on_show_missing_projects_requested();
     assert(mw.show_missing_projects_calls == 1);
+    sink.on_save_recovery_file_requested();
+    assert(mw.save_home_recovery_file_calls == 1);
     sink.on_use_my_home_requested();
     assert(mw.show_use_my_home_calls == 1);
 

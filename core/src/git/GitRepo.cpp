@@ -7,6 +7,7 @@
 #include "git/GitLocks.h"
 #include "git/GitSocketStream.h"
 #include "git/InterruptedPull.h"
+#include "git/Leftovers.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "privacy/ProjectPrivacy.h"
 
@@ -263,14 +264,6 @@ static git_oid remote_branch_target_oid_or_throw(
   return out;
 }
 
-// An untracked file such as .DS_Store. Holder never commits these, so there is nothing to lose.
-static bool is_untracked_system_file(const git_status_entry& entry) {
-  return entry.status == GIT_STATUS_WT_NEW &&
-         holder::privacy::left_by_the_system(
-             fs::path(entry.index_to_workdir->new_file.path).filename().string()
-         );
-}
-
 static void check_pull_worktree(git_repository* repo, bool diverged = false) {
   git_status_options options{};
   int rc = git_status_options_init(&options, GIT_STATUS_OPTIONS_VERSION);
@@ -292,7 +285,7 @@ static void check_pull_worktree(git_repository* repo, bool diverged = false) {
                                 GIT_STATUS_INDEX_TYPECHANGE | GIT_STATUS_CONFLICTED;
   for (std::size_t i = 0; i < git_status_list_entrycount(list); ++i) {
     const auto& entry = *git_status_byindex(list, i);
-    if (is_untracked_system_file(entry)) continue;
+    if (is_untracked_leftover(entry)) continue;
     const auto status = entry.status;
     if (status & index_changes) {
       throw PullBlockedByLocalChanges(

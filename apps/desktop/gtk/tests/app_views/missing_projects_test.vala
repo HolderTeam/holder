@@ -33,7 +33,7 @@ internal class FakeMissingProjectsApi : MainControllerFakeApi, HolderLinux.IMiss
     public Gee.ArrayList<string> removed = new Gee.ArrayList<string>();
 
     public async void use_project_as_home(string project_id) throws Error {
-        if (own_home_was_used) throw new HolderLinux.ApiError.CONFLICT("used");
+        if (own_home_was_used) throw new HolderLinux.ApiError.CONFLICT("conflict: notes.txt is in the way");
         home = project_id;
     }
 

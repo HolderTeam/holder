@@ -450,6 +450,13 @@ bool same_link(const Link& original, const Link& copy) {
 
 bool same_milestone(const Milestone& original, const Milestone& copy) {
   return original.kind == copy.kind && original.description == copy.description &&
+         std::ranges::is_permutation(
+             original.people,
+             copy.people,
+             [](const auto& a, const auto& b) {
+               return a.identity_id == b.identity_id && a.role == b.role;
+             }
+         ) &&
          std::ranges::is_permutation(original.dates, copy.dates, [](const auto& a, const auto& b) {
            return std::tie(a.role, a.date, a.datetime) == std::tie(b.role, b.date, b.datetime);
          });
@@ -600,7 +607,9 @@ void carry_over(
     const auto& milestone = reviewed(cleanup.copy_milestones, [&](const Milestone& item) {
       return item.milestone_id == choice.milestone_id;
     });
-    new_milestones.push_back({milestone.dates, milestone.kind, milestone.description});
+    new_milestones.push_back(
+        {milestone.dates, milestone.kind, milestone.description, milestone.people}
+    );
   }
   for (const auto& choice : tags)
     reviewed(cleanup.copy_tags, [&](const std::string& item) {

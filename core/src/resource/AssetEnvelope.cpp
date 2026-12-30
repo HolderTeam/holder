@@ -1,5 +1,6 @@
 #include "resource/AssetEnvelope.h"
 
+#include "home/MergeHome.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/StorageProvider.h"
 
@@ -332,9 +333,19 @@ void recover_asset_file(
     if (input.gcount() != static_cast<std::streamsize>(header_json.size())) {
       throw std::runtime_error("truncated HolderAsset1 metadata");
     }
-    if (nlohmann::json::parse(header_json) !=
-        authenticated_header(project, resource_id, asset_id)) {
-      throw std::runtime_error("HolderAsset1 identity mismatch");
+    auto locked_by = project;
+    const auto header = nlohmann::json::parse(header_json);
+    if (header != authenticated_header(project, resource_id, asset_id)) {
+      // Added to a Home that has since become part of this one, which remembers its key
+      // (home/MergeHome.h). What is in the file is checked against its record either way.
+      if (!header.is_object() || !header.value("project_id", nlohmann::json()).is_string() ||
+          !header.value("key_id", nlohmann::json()).is_string())
+        throw std::runtime_error("HolderAsset1 identity mismatch");
+      locked_by.project_id = header["project_id"].get<std::string>();
+      locked_by.project_key_id = header["key_id"].get<std::string>();
+      if (!holder::home::home_remembers_key(project, locked_by.project_id) ||
+          header != authenticated_header(locked_by, resource_id, asset_id))
+        throw std::runtime_error("HolderAsset1 identity mismatch");
     }
     std::array<unsigned char, crypto_secretstream_xchacha20poly1305_HEADERBYTES> stream_header{};
     input.read(reinterpret_cast<char*>(stream_header.data()), stream_header.size());
@@ -342,7 +353,7 @@ void recover_asset_file(
       throw std::runtime_error("truncated HolderAsset1 stream header");
     }
     const auto key =
-        holder::privacy::load_project_key_bytes(project.project_id, require_key_id(project));
+        holder::privacy::load_project_key_bytes(locked_by.project_id, require_key_id(locked_by));
     crypto_secretstream_xchacha20poly1305_state state{};
     if (crypto_secretstream_xchacha20poly1305_init_pull(&state, stream_header.data(), key.data()) !=
         0) {

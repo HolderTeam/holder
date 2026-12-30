@@ -179,4 +179,14 @@ std::vector<std::string> other_spellings(const std::string& host) {
   return {};
 }
 
+std::string with_server_name(const std::string& url, const std::string& name) {
+  const auto scheme = url.find("://");
+  auto start = scheme == std::string::npos ? 0 : scheme + 3;
+  const auto rest = url.find(scheme == std::string::npos ? ':' : '/', start);
+  if (const auto at = url.rfind('@', rest); at != std::string::npos && at >= start) start = at + 1;
+  const auto end = url[start] == '[' ? url.find(']', start) + 1 : url.find_first_of(":/", start);
+  return url.substr(0, start) + (name.find(':') == std::string::npos ? name : "[" + name + "]") +
+         url.substr(end);
+}
+
 } // namespace holder::git

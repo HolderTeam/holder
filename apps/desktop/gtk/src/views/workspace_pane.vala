@@ -11,6 +11,8 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton ai_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label save_state_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Revealer message_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // Below everything else, for one quiet line.
+    public Gtk.Box footer { get; private set; }
     private Gtk.Label message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button message_debug_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box search_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -38,6 +40,7 @@ public class WorkspacePane : Object {
     public Gtk.ListView search_list { get; private set; }
     public Gtk.Paned ai_split { get; private set; }
     public AiPanel ai_panel { get; private set; }
+    internal LanguagesSettings languages { get; private set; default = new LanguagesSettings(); }
     public AssetPreviewPane asset_preview { get; private set; }
     public InlineResourceImageRenderer inline_resource_images { get; private set; }
     public ToolboxPane toolbox { get; private set; }
@@ -237,11 +240,6 @@ public class WorkspacePane : Object {
     internal void show_ai_assistant() {
         ai_toggle_btn.set_active(true);
         ai_panel.show_assistant();
-    }
-
-    internal void show_ai_languages(string? language) {
-        ai_toggle_btn.set_active(true);
-        ai_panel.show_languages(language);
     }
 
     public bool is_ai_panel_visible() {
@@ -478,6 +476,7 @@ public class WorkspacePane : Object {
         project_section.append("Open Shared Project…", "win.open-shared-project");
         project_section.append("Projects Not on This Device…", "win.show-missing-projects");
         project_section.append("I Already Use Holder…", "win.use-my-home");
+        project_section.append("Save Recovery File…", "win.save-recovery-file");
         var editing_section = new GLib.Menu();
         editing_section.append("Find/Replace", "win.find-replace");
         editing_section.append("Move Card to Trash", "win.move-selected-card-to-trash");
@@ -706,13 +705,13 @@ public class WorkspacePane : Object {
             );
         });
 
+        languages.offers_gpu = PLATFORM == "darwin";
         ai_panel = new AiPanel();
         ai_panel.follow_scheme_of(editor_buffer);
-        ai_panel.languages.translations_updated.connect(asset_preview.update_translation_languages);
-        ai_panel.languages.automatic_translation_settings_changed.connect(() => {
+        languages.translations_updated.connect(asset_preview.update_translation_languages);
+        languages.automatic_translation_settings_changed.connect(() => {
             automatic_translation_settings_changed();
         });
-        asset_preview.translation_picker_visible.connect(ai_panel.languages.set_preview_visible);
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(asset_split);
         ai_split.set_end_child(ai_panel.widget);
@@ -733,6 +732,8 @@ public class WorkspacePane : Object {
         });
 
         outer.append(ai_split);
+        footer = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+        outer.append(footer);
         return outer;
     }
 

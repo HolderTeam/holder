@@ -1178,6 +1178,119 @@ private void test_constructor_uses_default_scheduler_when_null() {
     assert(!errored);
 }
 
+private void test_locked_prompt_waits_for_an_explicit_retry() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    int cleared = 0;
+    int restored = 0;
+    int locked = 0;
+    int offers = 0;
+    controller.run_locked.connect((id) => { assert(id == "p1"); offers++; });
+    bool ready = false;
+    controller.clear_prompt_requested.connect(() => { cleared++; });
+    controller.restore_prompt_requested.connect((text) => { assert(text == "Question"); restored++; });
+    controller.error_reported.connect((title, details) => { assert_not_reached(); });
+    controller.set_send_enabled_requested.connect((enabled) => { ready = enabled; });
+    controller.status_changed.connect((text) => { if (text.contains("Git")) locked++; });
+
+    ctx.thread_locked = true;
+    controller.on_send_clicked("Question");
+    assert(wait_for_condition(() => locked == 1));
+    assert(ctx.reload_threads_calls == 0 && cleared == 0 && api.run_calls == 0);
+
+    ctx.thread_locked = false;
+    api.stream_locked = true;
+    controller.on_send_clicked("Question");
+    assert(wait_for_condition(() => ready && locked == 2));
+    assert(cleared == 1 && restored == 1 && api.run_calls == 1 && offers == 1);
+
+    // A response can arrive after the person has changed conversations.
+    ready = false;
+    api.slow_stream = true;
+    Timeout.add(10, () => {
+        ctx.select_ai_thread_by_id("other");
+        return Source.REMOVE;
+    });
+    controller.on_send_clicked("Private");
+    assert(wait_for_condition(() => ready && locked == 3));
+    assert(restored == 1 && api.run_calls == 2 && offers == 2);
+
+    ready = false;
+    Timeout.add(10, () => {
+        ctx.project = new HolderLinux.Project("p2", "Work", "plain", "/tmp", 1, 1);
+        return Source.REMOVE;
+    });
+    controller.on_send_clicked("Home");
+    assert(wait_for_condition(() => ready && locked == 4));
+    assert(restored == 1 && offers == 2);
+
+    ready = false;
+    ctx.thread = new HolderLinux.AiThreadSummary("work", "p2", "Work", 1, 1);
+    api.stream_locked = false;
+    api.slow_stream = false;
+    controller.on_send_clicked("Again");
+    assert(wait_for_condition(() => ready && api.run_calls == 4));
+    assert(restored == 1 && offers == 2);
+}
+
+private void test_locked_answer_never_prefills_a_saved_question() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t", "p1", "Chat", 1, 1);
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    bool ready = false;
+    int offers = 0;
+    int restored = 0;
+    controller.run_locked.connect((id) => { assert(id == "p1" && !ready); offers++; });
+    controller.restore_prompt_requested.connect((text) => { assert(text == "Unsaved"); restored++; });
+    controller.error_reported.connect((title, details) => { assert_not_reached(); });
+    controller.set_send_enabled_requested.connect((enabled) => { ready = enabled; });
+
+    // A previous daemon cannot tell us whether the question was saved.
+    var failure = new Json.Object();
+    failure.set_string_member("error_code", "repository_locked");
+    api.lock_failure = failure;
+    controller.on_send_clicked("Unknown");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 0 && offers == 1 && api.run_calls == 1);
+
+    ready = false;
+    failure.set_boolean_member("question_saved", false);
+    controller.on_send_clicked("Unsaved");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 2 && api.run_calls == 2);
+
+    // A lock timeout follows the early warning. Don't offer twice.
+    ready = false;
+    failure.set_boolean_member("question_saved", true);
+    api.emit_lock_progress = true;
+    controller.on_send_clicked("Already saved");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 3 && api.run_calls == 3);
+
+    // Recovery while waiting needs neither a failed event nor another request.
+    ready = false;
+    api.lock_failure = null;
+    controller.on_send_clicked("Wait for Git");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 4 && api.run_calls == 4);
+
+    ready = false;
+    api.slow_stream = true;
+    Timeout.add(10, () => {
+        ctx.project = new HolderLinux.Project("p2", "Work", "plain", "/tmp", 1, 1);
+        return Source.REMOVE;
+    });
+    controller.on_send_clicked("Home");
+    assert(wait_for_condition(() => ready));
+    assert(restored == 1 && offers == 4 && api.run_calls == 5);
+}
+
 private void assert_unsuccessful_stream(bool failed, bool empty_error = false) {
     var api = new AiRunFakeApi();
     api.emit_failed = failed && !empty_error;
@@ -1315,6 +1428,107 @@ private void test_review_requires_explicit_decision_in_original_project() {
     assert(api.decisions[3] == api.decisions[4]);
 }
 
+private void test_undo_partly_saved_plan() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.card = new HolderLinux.CardDetail("source", "p1", "Notes", "Original", 1);
+    ctx.card.revision = "first";
+    api.emitted_delta = """[["create","A","Peas","Planting"],["link","Notes","A"]]""";
+    api.partial_plan = true;
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    controller.on_send_clicked("Organise", null, null, false, false, false, true);
+    assert(wait_for_condition(() => controller.current_proposal() != null));
+    var proposal = (!) controller.current_proposal();
+    controller.decide_cards.begin(proposal, true);
+    assert(api.decisions.is_empty);
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.can_undo_partial_plan() && !proposal.busy));
+    api.lose_reply = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.applied && !proposal.busy));
+    assert(!proposal.can_undo_partial_plan() && !proposal.undone);
+    controller.decide_cards.begin(proposal, false);
+    assert(api.decisions.size == 2);
+    api.lose_reply = false;
+    api.plan_unavailable = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => !proposal.busy && proposal.problem == "Check the cards it changed."));
+    api.plan_unavailable = false;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.undone && !proposal.busy));
+    assert(api.decisions[1] == api.decisions[0].replace("\"apply\"", "\"undo\""));
+    assert(api.decisions[1] == api.decisions[2] && api.decisions[2] == api.decisions[3]);
+    assert(api.run_calls == 1 && proposal.plan.reversed == 1 && proposal.plan.rows[1].status == "not_attempted");
+}
+
+private void test_apply_reviewed_plan() {
+    var api = new AiRunFakeApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    ctx.project = new HolderLinux.Project("p1", "Home", "plain", "/tmp", 1, 1);
+    ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
+    ctx.card = new HolderLinux.CardDetail("source", "p1", "Notes", "Original", 1);
+    ctx.card.revision = "first";
+    var destination = new HolderLinux.CardDetail("target", "p1", "Dates", "Private text", 1);
+    destination.revision = "target-rev";
+    api.targets["target"] = destination;
+    api.candidates.add(new HolderLinux.CardSummary("target", "p1", "Dates", "", 0, null, 1, 1));
+    api.emitted_delta = """["create","A","Peas","Planting"]
+["create","B","Other","Omit me"]
+["edit","source","Summary"]
+["link","source","A","Details"]
+["link","A","title:Dates","When"]""";
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    int events = 0;
+    controller.activity_requested.connect((kind, message, project_id, card_id, details) => {
+        if (!kind.has_prefix("result.ai.plan")) return;
+        var run = (HolderLinux.AiRunDetails) details;
+        assert(run.run_id == api.emitted_run_id && run.thread_id == "t1" && run.prompt_chars == "Organise".length);
+        assert(project_id == "p1" && card_id == "source");
+        events++;
+    });
+    controller.on_send_clicked("Organise", null, null, false, false, false, true);
+    assert(wait_for_condition(() => controller.current_proposal() != null));
+    var proposal = (!) controller.current_proposal();
+    var plan = (!) proposal.plan;
+    assert(api.plan_revision == "first" && api.edit_revision == null && api.connections_revision == null);
+    assert(api.decisions.is_empty && plan.selected_count() == 5);
+    plan.rows[0].included = false;
+    controller.decide_cards.begin(proposal, false);
+    assert(api.decisions.is_empty && !proposal.frozen);
+    plan.rows[0].included = true;
+    plan.rows[0].title = "Garden";
+    plan.rows[1].included = false;
+    api.lose_reply = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.frozen && !proposal.busy));
+    var body = api.decisions[0];
+    assert(body.contains("\"title\":\"Garden\"") && body.contains("\"before\":\"Original\""));
+    assert(body.contains("\"target_id\":\"target\"") && body.contains("\"target_revision\":\"target-rev\""));
+    assert(!body.contains("Omit me") && !body.contains("Private text"));
+    api.lose_reply = false;
+    api.locked = true;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => plan.locked && !proposal.busy));
+    api.locked = false;
+    controller.decide_cards.begin(proposal, false);
+    assert(wait_for_condition(() => proposal.applied && !proposal.busy));
+    assert(api.decisions[1] == body && api.decisions[2] == body && api.run_calls == 1);
+    assert(plan.saved == 4 && plan.rows[0].card_id == "new-A" && events == 1);
+    api.locked = true;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => plan.locked && !proposal.busy));
+    assert(!proposal.undone && events == 1);
+    api.locked = false;
+    controller.decide_cards.begin(proposal, true);
+    assert(wait_for_condition(() => proposal.undone && !proposal.busy));
+    assert(api.decisions[3] == body.replace("\"apply\"", "\"undo\"") && api.decisions[4] == api.decisions[3]);
+    assert(api.run_calls == 1 && plan.reversed == 4 && events == 2);
+}
+
 private void test_connections_are_local_until_selected_and_approved() {
     var api = new AiRunFakeApi();
     var ctx = new AiRunFakeContext();
@@ -1345,6 +1559,7 @@ private void test_connections_are_local_until_selected_and_approved() {
     var batch = (!) proposal.connections;
     assert(api.connections_revision == "first" && api.edit_revision == null);
     assert(api.edit_id == "source" && api.decisions.is_empty);
+    assert(batch.incomplete);
     assert(batch.items.size == 5 && !batch.items[4].included && proposal.selected_count() == 2);
     var roses = batch.items[1];
     assert(roses.target == null && roses.choices.size == 2);
@@ -1468,7 +1683,11 @@ private void test_rewriting_one_card_needs_a_fresh_decision_after_a_change() {
 
 int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/holder/ai-run/git-lock", test_locked_prompt_waits_for_an_explicit_retry);
+    Test.add_func("/holder/ai-run/git-lock-answer", test_locked_answer_never_prefills_a_saved_question);
     Test.add_func("/ai_run/a_stored_reply_can_be_copied_to_a_card", test_a_stored_reply_can_be_copied_to_a_card);
+    Test.add_func("/holder/ai-run/plan", test_apply_reviewed_plan);
+    Test.add_func("/holder/ai-run/plan-partial-undo", test_undo_partly_saved_plan);
     Test.add_func("/holder/ai-run/connection-review", test_connections_are_local_until_selected_and_approved);
     Test.add_func("/holder/ai-run/edit-review", test_rewriting_one_card_needs_a_fresh_decision_after_a_change);
     Test.add_func("/holder/ai-run/card-review", test_review_requires_explicit_decision_in_original_project);

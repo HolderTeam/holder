@@ -59,8 +59,7 @@ AiThreadCreateResponse post_ai_threads(
   holder::ai::AiThreadRepo repo(db);
   if (repo.get(thread.thread_id)) throw holder::model::ConflictError("ai thread already exists");
   holder::ai::checked_ai_thread_manifest_path(project->root_path, thread.thread_id);
-  repo.create(thread);
-  holder::ai::persist_ai_thread(db, thread, "Add AI thread metadata");
+  holder::ai::create_ai_thread(db, thread);
   return {true, {std::move(thread.thread_id)}};
 }
 
@@ -70,14 +69,16 @@ AiThreadPatchResponse patch_ai_threads_thread_id(
     AiThreadUpdateRequest request
 ) {
   holder::ai::AiThreadRepo repo(db);
-  require_thread(repo, thread_id);
+  const auto thread = require_thread(repo, thread_id);
   if (request.card_id) require_card(db, *request.card_id);
-  if (request.title && *request.title)
-    repo.update_title(thread_id, **request.title, request.updated_at);
-  else
-    repo.touch_updated(thread_id, request.updated_at);
-  if (request.card_id) repo.update_card_id(thread_id, *request.card_id);
-  holder::ai::persist_ai_thread(db, require_thread(repo, thread_id));
+  holder::ai::write_ai_metadata(db, thread.project_id, [&] {
+    if (request.title && *request.title)
+      repo.update_title(thread_id, **request.title, request.updated_at);
+    else
+      repo.touch_updated(thread_id, request.updated_at);
+    if (request.card_id) repo.update_card_id(thread_id, *request.card_id);
+    holder::ai::persist_ai_thread(db, require_thread(repo, thread_id));
+  });
   return {true, {std::move(thread_id)}};
 }
 

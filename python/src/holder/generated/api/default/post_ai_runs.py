@@ -49,6 +49,11 @@ def _parse_response(
 
         return response_401
 
+    if response.status_code == 409:
+        response_409 = ErrorResponse.from_dict(response.json())
+
+        return response_409
+
     if response.status_code == 500:
         response_500 = ErrorResponse.from_dict(response.json())
 
@@ -88,6 +93,11 @@ def sync_detailed(
     Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not
     cancel execution; terminal events follow persisted status.
 
+    A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+    answer save, a progress event can report error_code repository_locked. Keep reading for done
+    or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+    false. The provider may already have received it. Never resubmit a failed run automatically.
+
     Args:
         body (AiRunCreateRequest): AI RunCreateRequest.
 
@@ -122,6 +132,11 @@ def sync(
     Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not
     cancel execution; terminal events follow persisted status.
 
+    A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+    answer save, a progress event can report error_code repository_locked. Keep reading for done
+    or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+    false. The provider may already have received it. Never resubmit a failed run automatically.
+
     Args:
         body (AiRunCreateRequest): AI RunCreateRequest.
 
@@ -150,6 +165,11 @@ async def asyncio_detailed(
     progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID.
     Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not
     cancel execution; terminal events follow persisted status.
+
+    A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+    answer save, a progress event can report error_code repository_locked. Keep reading for done
+    or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+    false. The provider may already have received it. Never resubmit a failed run automatically.
 
     Args:
         body (AiRunCreateRequest): AI RunCreateRequest.
@@ -182,6 +202,11 @@ async def asyncio(
     progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID.
     Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not
     cancel execution; terminal events follow persisted status.
+
+    A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+    answer save, a progress event can report error_code repository_locked. Keep reading for done
+    or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+    false. The provider may already have received it. Never resubmit a failed run automatically.
 
     Args:
         body (AiRunCreateRequest): AI RunCreateRequest.
@@ -284,6 +309,11 @@ def stream(
     Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not
     cancel execution; terminal events follow persisted status.
 
+    A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+    answer save, a progress event can report error_code repository_locked. Keep reading for done
+    or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+    false. The provider may already have received it. Never resubmit a failed run automatically.
+
     Args:
         body (AiRunCreateRequest): AI RunCreateRequest.
 
@@ -317,6 +347,11 @@ def astream(
     progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID.
     Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not
     cancel execution; terminal events follow persisted status.
+
+    A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+    answer save, a progress event can report error_code repository_locked. Keep reading for done
+    or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+    false. The provider may already have received it. Never resubmit a failed run automatically.
 
     Args:
         body (AiRunCreateRequest): AI RunCreateRequest.

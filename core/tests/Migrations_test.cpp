@@ -784,3 +784,34 @@ TEST_CASE("migrate_to_latest gives v22 cards a type", "[migrations]") {
   );
   CHECK(index.get_body("c") == "Body");
 }
+
+TEST_CASE("v24 milestones keep their dates and start with no people", "[migrations]") {
+  const auto dir = make_temp_dir();
+  holder::platform::Db db;
+  db.open(dir / "holder.db");
+  holder::platform::Migrations::ensure_schema(db, find_schema_sql());
+  db.exec("DROP TABLE milestone_people;"
+          "INSERT INTO projects(project_id, name, privacy_mode, root_path, created_at, updated_at) "
+          "VALUES('p', 'P', 'plain', '/p', 1, 1);"
+          "INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at) "
+          "VALUES('c', 'p', 'Card', 'cards/c.md', 1, 1);"
+          "INSERT INTO milestones(milestone_id, project_id, card_id, created_at, updated_at) "
+          "VALUES('m', 'p', 'c', 1, 1);"
+          "INSERT INTO milestone_dates(milestone_id, position, role, date_value) "
+          "VALUES('m', 0, 'due', '2026-11-12');"
+          "UPDATE schema_version SET version = 24;");
+  REQUIRE(holder::platform::Migrations::migrate_to_latest(db));
+  holder::card::MilestoneRepo repo(db);
+  auto saved = repo.list_for_card("p", "c");
+  REQUIRE(saved.size() == 1);
+  REQUIRE(saved.front().dates.size() == 1);
+  CHECK(saved.front().dates.front().date == "2026-11-12");
+  CHECK(saved.front().people.empty());
+  saved.front().people.push_back({"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "participant"});
+  repo.replace_for_card("p", "c", saved);
+  CHECK(repo.has_people("p"));
+  repo.delete_for_card("p", "c");
+  CHECK_FALSE(repo.has_people("p"));
+  repo.replace_for_card("p", "c", saved);
+  CHECK(repo.list_for_card("p", "c").front().people == saved.front().people);
+}

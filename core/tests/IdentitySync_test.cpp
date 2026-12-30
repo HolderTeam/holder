@@ -212,6 +212,45 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
   }
 }
 
+TEST_CASE("A promise keeps its direction across devices", "[sync][identities][milestones]") {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1).identity_id;
+  const auto bob = laptop.people.create(id, 2).identity_id;
+  contract::NewCard note;
+  note.title = "Meeting";
+  const auto card = contract::create_card(here, id, note).card_id;
+  using Role = contract::MilestonePersonRole;
+  contract::NewMilestone promise;
+  promise.people =
+      std::vector<contract::MilestonePerson>{{alice, Role::Responsible}, {bob, Role::PromisedTo}};
+  const auto made = contract::add_card_milestone(here, id, card, promise);
+  devices.share();
+  const auto check = [&](holder_context& context) {
+    const auto saved = contract::list_card_milestones(context, id, card);
+    REQUIRE(saved.size() == 1);
+    CHECK(saved[0].milestone_id == made.milestone_id);
+    REQUIRE(saved[0].people.size() == 2);
+    CHECK(saved[0].people[0].identity_id == alice);
+    CHECK(saved[0].people[0].role == Role::Responsible);
+    CHECK(saved[0].people[1].identity_id == bob);
+    CHECK(saved[0].people[1].role == Role::PromisedTo);
+    return saved[0].dates.size();
+  };
+  CHECK(check(there) == 0);
+  contract::MilestoneUpdate move;
+  move.dates = std::vector<contract::MilestoneDate>{{"due", "2026-12-15", {}}};
+  contract::update_card_milestone(there, id, card, made.milestone_id, move);
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  CHECK(check(here) == 1);
+}
+
 TEST_CASE(
     "Card roles follow a person across devices and name changes",
     "[sync][identities][links]"

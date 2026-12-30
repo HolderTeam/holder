@@ -43,7 +43,8 @@ public class ApiClientTrashEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
                 "POST",
                 "/ai/messages/%s/restore".printf(Uri.escape_string(item_id)),
                 null,
-                null
+                null,
+                project_id
             );
             return; // LCOV_EXCL_BR_LINE: return edge artifact
         }

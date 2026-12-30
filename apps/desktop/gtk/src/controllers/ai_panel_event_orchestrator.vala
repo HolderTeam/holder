@@ -37,6 +37,10 @@ internal class AiPanelEventOrchestrator : Object {
             ai_run_controller.on_send_clicked(ai_panel.get_prompt_text(),
                 ai_panel.get_selected_runner_id(), ai_panel.get_selected_model_name(), true);
         });
+        ai_panel.plan_requested.connect(() => {
+            ai_run_controller.on_send_clicked(ai_panel.get_prompt_text(),
+                ai_panel.get_selected_runner_id(), ai_panel.get_selected_model_name(), false, false, false, true);
+        });
         ai_panel.connections_requested.connect(() => {
             ai_run_controller.on_send_clicked(ai_panel.get_prompt_text(),
                 ai_panel.get_selected_runner_id(), ai_panel.get_selected_model_name(), false, false, true);
@@ -98,6 +102,9 @@ internal class AiPanelEventOrchestrator : Object {
         });
         ai_run_controller.clear_prompt_requested.connect(() => {
             ai_panel.clear_prompt();
+        });
+        ai_run_controller.restore_prompt_requested.connect((prompt) => {
+            if (ai_panel.get_prompt_text() == "") ai_panel.set_prompt_text(prompt);
         });
         ai_run_controller.set_send_enabled_requested.connect((enabled) => {
             ai_panel.set_send_enabled(enabled);

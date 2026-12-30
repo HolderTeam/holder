@@ -16,7 +16,7 @@ public class GitHubAccountBox : Object {
     private uint poll_ms;
     private GitHubAccountState account = new GitHubAccountState();
     private GitHubSignInState? attempt;
-    private string trouble = "";
+    internal string trouble { get; private set; default = ""; }
     private bool busy = false;
     private uint generation = 0;
 
@@ -25,9 +25,13 @@ public class GitHubAccountBox : Object {
     public bool signed_in { get { return account.signed_in; } }
     public string login { get { return account.login; } }
     public bool has_trouble { get { return trouble != ""; } }
+    // What to type on GitHub; empty when nobody is signing in.
+    internal string user_code { get { return attempt != null ? ((!) attempt).user_code : ""; } }
 
     // Somebody signed in or out here.
     public signal void account_changed();
+    // Anything this shows is different, for a view that shows it another way.
+    internal signal void changed();
 
     public GitHubAccountBox(IUriLauncher? launcher = null, uint poll_ms = POLL_MS) {
         this.launcher = launcher ?? new AppInfoUriLauncher();
@@ -178,7 +182,7 @@ public class GitHubAccountBox : Object {
         account_changed();
     }
 
-    private void open_verification_page() {
+    internal void open_verification_page() {
         // Only ever GitHub's own page, whatever the answer said.
         if (attempt == null || !((!) attempt).verification_url.has_prefix("https://github.com/")) {
             return;
@@ -220,6 +224,7 @@ public class GitHubAccountBox : Object {
         sign_in_btn.set_sensitive(api != null && !busy);
         sign_out_btn.set_visible(!waiting && account.signed_in);
         sign_out_btn.set_sensitive(!busy);
+        changed();
     }
 }
 
