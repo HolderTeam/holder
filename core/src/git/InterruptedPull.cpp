@@ -57,6 +57,14 @@ std::string utf8(const fs::path& path) {
   return {text.begin(), text.end()};
 }
 
+// This can be the first use of libgit2, which finds no repository until it's started. It counts its
+// users; one is kept for good, as GitRepo does.
+int open_repository(git_repository** repo, const fs::path& root) {
+  static const int started = git_libgit2_init();
+  (void)started;
+  return git_repository_open_ext(repo, utf8(root).c_str(), GIT_REPOSITORY_OPEN_NO_SEARCH, nullptr);
+}
+
 // The usual layout needs no opening, and this is asked before every change.
 std::optional<fs::path> note_path(const fs::path& root) {
   std::error_code ec;
@@ -64,9 +72,7 @@ std::optional<fs::path> note_path(const fs::path& root) {
   if (!fs::exists(root / ".git", ec)) return std::nullopt;
   // A repository that can't be opened is for whoever uses it next to complain about.
   git_repository* raw = nullptr;
-  if (git_repository_open_ext(&raw, utf8(root).c_str(), GIT_REPOSITORY_OPEN_NO_SEARCH, nullptr) !=
-      0)
-    return std::nullopt;
+  if (open_repository(&raw, root) != 0) return std::nullopt;
   const Repository repo(raw, git_repository_free);
   return utf8_path(git_repository_path(repo.get())) / kNote;
 }
@@ -405,10 +411,7 @@ void undo_interrupted_pull(const fs::path& root) {
   if (note.at("undone").get<bool>()) return;
 
   git_repository* repo = nullptr;
-  check(
-      git_repository_open_ext(&repo, utf8(root).c_str(), GIT_REPOSITORY_OPEN_NO_SEARCH, nullptr),
-      "open"
-  );
+  check(open_repository(&repo, root), "open");
   const Repository owner(repo, git_repository_free);
   // Nothing else has opened the project yet, and the pull may have been stopped mid-write.
   clear_leftover_locks(repo);

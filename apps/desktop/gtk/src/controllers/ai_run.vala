@@ -4,6 +4,8 @@ public class AiRunController : Object {
     private IAiRunContext main_controller;
     private IScheduler scheduler;
     private bool ai_run_in_flight = false;
+    // The project whose Git lock is keeping a finished answer from being saved.
+    private string locked_answer_project_id = "";
     private bool panel_visible = false;
     private Gee.HashMap<string, AiCardProposal> proposals = new Gee.HashMap<string, AiCardProposal>();
     private weak IHolderApi? proposal_api;
@@ -548,11 +550,15 @@ public class AiRunController : Object {
                     restore_on_lock = event_name == "failed" && data.has_member("question_saved")
                         && data.get_member("question_saved").get_value_type() == typeof(bool)
                         && !data.get_boolean_member("question_saved");
-                    if (event_name == "progress" && !lock_offered
-                        && json_string_member_or_empty(data, "error_code") == "repository_locked"
-                        && active_run_project(api, current_project.project_id)) {
-                        lock_offered = true;
-                        run_locked(current_project.project_id);
+                    if (event_name == "progress"
+                        && json_string_member_or_empty(data, "error_code") == "repository_locked") {
+                        locked_answer_project_id = current_project.project_id;
+                        if (!lock_offered && active_run_project(api, current_project.project_id)) {
+                            lock_offered = true;
+                            run_locked(current_project.project_id);
+                        }
+                    } else if (event_name == "done" || event_name == "failed") {
+                        locked_answer_project_id = "";
                     }
                     if (event_name == "failed") {
                         var message = json_string_member_or_empty(data, "error");
@@ -655,6 +661,7 @@ public class AiRunController : Object {
             }
         } finally {
             ai_run_in_flight = false;
+            locked_answer_project_id = "";
             set_send_enabled_requested(true);
             refresh_status.begin();
             reset_current_run_metadata();
@@ -765,6 +772,11 @@ public class AiRunController : Object {
 
     private static string failed_note(string reason) {
         return "AI run failed: %s".printf(reason);
+    }
+
+    // Holder saves such an answer by itself once the lock is gone.
+    internal bool answer_waits_for_lock(string project_id) {
+        return locked_answer_project_id == project_id;
     }
 
     private bool is_running_in(string thread_id) {
