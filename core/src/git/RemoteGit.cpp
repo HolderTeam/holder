@@ -15,6 +15,7 @@
 #include <cctype>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <utility>
 
 namespace holder::git {
@@ -135,8 +136,8 @@ class Connection {
     callbacks.payload = this;
     callbacks.certificate_check = [](git_cert* shown, int valid, const char* host, void* self) {
       const int trusted = check_github_host_certificate(shown, valid, host, nullptr);
-      if (trusted == GIT_PASSTHROUGH && valid == 0) of(self).refused_key_ = key_of(shown);
-      return trusted;
+      if (trusted != GIT_PASSTHROUGH || valid != 0) return trusted;
+      return of(self).check_unknown(shown);
     };
     // LCOV_EXCL_START - libgit2 only calls it when a server asks who this is, as local ones never
     // do.
@@ -181,11 +182,65 @@ class Connection {
   GitCredentialProvider* credentials() const { return access_.credentials.get(); }
   bool changed() const { return changed_; }
 
+  // Whether libgit2 can't connect to this server by its own name, though nothing is wrong. Before
+  // 1.9, it asks one known by an RSA key only for old signatures that current servers refuse. Then
+  // connect_by_another_name can.
+  static bool needs_another_name(const std::string& url, bool has_failed) {
+    int major = 0;
+    int minor = 0;
+    int patch = 0;
+    git_libgit2_version(&major, &minor, &patch);
+    if (std::pair(major, minor) >= std::pair(1, 9)) return false;
+    const auto server = ssh_server(url);
+    // GitHub's keys are pinned instead.
+    if (!server || server->first == "github.com" || other_spellings(server->first).empty())
+      return false;
+    const auto kinds = kinds_asked_for(*server);
+    // One known by another kind of key too can still work the usual way.
+    return kinds.contains("ssh-rsa") && (has_failed || kinds.size() == 1);
+  }
+
+  // Connects by a name known_hosts doesn't have, so that libgit2 asks for any kind of key, and then
+  // trusts only a key known_hosts has for the server's own name.
+  int connect_by_another_name(
+      git_remote* remote,
+      git_direction direction,
+      const git_remote_callbacks& callbacks,
+      const std::string& url
+  ) {
+    const bool pushes = direction == GIT_DIRECTION_PUSH && git_remote_pushurl(remote) != nullptr;
+    const auto go_to = [&](const std::string& address) {
+      return pushes ? git_remote_set_instance_pushurl(remote, address.c_str())
+                    : git_remote_set_instance_url(remote, address.c_str());
+    };
+    known_as_ = ssh_server(url);
+    saw_key_ = false;
+    int rc = GIT_ERROR;
+    std::string error;
+    // Which of the names work depends on the system.
+    for (const auto& name : other_spellings(known_as_->first)) {
+      rc = go_to(with_server_name(url, name));
+      if (rc == 0) rc = git_remote_connect(remote, direction, &callbacks, nullptr, nullptr);
+      if (rc == 0) break;
+      error = git_error_message_or_default("git_remote_connect failed");
+      // Nobody would recognise the other name.
+      if (const auto at = error.find(name); at != std::string::npos)
+        error.replace(at, name.size(), known_as_->first);
+      // One that doesn't answer won't by another name either.
+      if (saw_key_ || contains_icase(error, "timed out")) break;
+    }
+    known_as_.reset();
+    if (rc == 0) return 0;
+    go_to(url);
+    git_error_set_str(GIT_ERROR_SSH, error.c_str());
+    return rc;
+  }
+
   // After connecting to [url] failed: whether that was because of the server's key. If so, says it
   // plainly as Git's error too.
   RemoteProbeStatus server_problem(const char* url) {
     const auto address = url == nullptr ? std::nullopt : ssh_server(url);
-    if (saw_no_key(url)) find_other_kind_of_key(*address);
+    if (saw_no_key(url) && !needs_another_name(url, true)) find_other_kind_of_key(*address);
     if (!refused_key_ || !address) return RemoteProbeStatus::UnknownError;
     server_ = ServerKey{address->first, address->second, *refused_key_};
     const bool known = known_by_another_key(known_servers_file(), *server_);
@@ -207,11 +262,44 @@ class Connection {
     const auto address = url == nullptr ? std::nullopt : ssh_server(url);
     return !refused_key_ && address &&
            contains_icase(git_error_message_or_default(""), "unable to exchange encryption keys") &&
-           !known_kinds(known_servers_file(), address->first, address->second).empty();
+           !kinds_asked_for(*address).empty();
   }
 
  private:
   static Connection& of(void* self) { return *static_cast<Connection*>(self); }
+
+  // The kinds of key libgit2 asks a server for, if not any. When known_hosts has none for its port,
+  // it goes by those the same computer has on SSH's own port, though that may be another server.
+  static std::set<std::string> kinds_asked_for(const std::pair<std::string, int>& server) {
+    const auto file = known_servers_file();
+    auto kinds = known_kinds(file, server.first, server.second);
+    return kinds.empty() ? known_kinds(file, server.first, 22) : kinds;
+  }
+
+  // A server's key that libgit2 doesn't find in known_hosts.
+  int check_unknown(const git_cert* shown) {
+    const auto key = key_of(shown);
+    if (known_as_ && key) {
+      saw_key_ = true;
+      const auto file = known_servers_file();
+      if (known_by_this_key(file, {known_as_->first, known_as_->second, *key})) return 0;
+      const auto kinds = known_kinds(file, known_as_->first, known_as_->second);
+      // It may still have the key this device knows, and there's no way to ask for that one.
+      if (!kinds.empty() && !kinds.contains(key->substr(0, key->find(' ')))) {
+        git_error_set_str(
+            GIT_ERROR_SSH,
+            ("This device knows " + known_as_->first +
+             " by an RSA key, and the server now offers another kind, which Holder can't check "
+             "with this computer's version of libgit2. If the server's owner confirms its new "
+             "key, remove the old one with ssh-keygen -R and connect again.")
+                .c_str()
+        );
+        return GIT_ECERTIFICATE;
+      }
+    }
+    refused_key_ = key;
+    return GIT_PASSTHROUGH;
+  }
 
   // libgit2 asks a server only for the kinds of key known_hosts has for it. One that no longer has
   // any of them can't agree on one, and nobody sees the key it has now. So this connects once more
@@ -219,14 +307,7 @@ class Connection {
   // A key of a kind known_hosts has can't be why it failed, so then the error stays.
   void find_other_kind_of_key(const std::pair<std::string, int>& server) {
     const auto error = git_error_message_or_default("git_remote_connect failed");
-    const auto kinds = known_kinds(known_servers_file(), server.first, server.second);
-    // Before 1.9, libgit2 asks a server known by an RSA key only for signatures that current ones
-    // refuse, so this happens when nothing has changed.
-    int major = 0;
-    int minor = 0;
-    int patch = 0;
-    git_libgit2_version(&major, &minor, &patch);
-    if (std::pair(major, minor) < std::pair(1, 9) && kinds.contains("ssh-rsa")) return;
+    const auto kinds = kinds_asked_for(server);
     struct Look {
       const std::string& host;
       std::optional<std::string> key;
@@ -288,6 +369,9 @@ class Connection {
 
   const RemoteAccess& access_;
   bool changed_ = false;
+  // While connecting by another name: the server as known_hosts has it.
+  std::optional<std::pair<std::string, int>> known_as_;
+  bool saw_key_ = false;
   std::optional<std::string> refused_key_;
   std::optional<ServerKey> server_;
 };
@@ -371,15 +455,20 @@ int connect_remote(
     const int set = git_remote_set_instance_pushurl(remote, with_known_name(url).c_str());
     if (set != 0) return set; // LCOV_EXCL_LINE
   }
-  int rc = connect_either_way(remote, direction, callbacks, connection.credentials());
-  if (rc == 0) return 0;
   const char* push_url = direction == GIT_DIRECTION_PUSH ? git_remote_pushurl(remote) : nullptr;
   const char* used = push_url != nullptr ? push_url : git_remote_url(remote);
   // Connecting again can replace the remote's own copy.
   const std::string url = used == nullptr ? "" : used;
+  const auto connect = [&](bool has_failed) {
+    return Connection::needs_another_name(url, has_failed)
+               ? connection.connect_by_another_name(remote, direction, callbacks, url)
+               : connect_either_way(remote, direction, callbacks, connection.credentials());
+  };
+  int rc = connect(false);
+  if (rc == 0) return 0;
   if (connection.saw_no_key(url.c_str())) {
     // A connection that was only cut works the second time.
-    rc = connect_either_way(remote, direction, callbacks, connection.credentials());
+    rc = connect(true);
     if (rc == 0) return 0;
   }
   const auto problem = connection.server_problem(url.c_str());
