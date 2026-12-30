@@ -119,7 +119,7 @@ public class InviteDialog : Adw.Dialog {
         }
         who_entry.changed.connect(render_go);
         password_entry.changed.connect(render_go);
-        var advice = text_label("Choose a few unrelated words. They need it to open the project.");
+        var advice = text_label(RecoveryDialogPin.ADVICE);
         advice.add_css_class("dim-label");
         advice.visible = password_entry.visible;
         return page({ group, advice, ask_note, go_btn });

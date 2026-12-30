@@ -2801,11 +2801,6 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
-    // Advice, not a rule: the person chooses how strong a password their project needs.
-    private const string RECOVERY_PASSWORD_NOTE =
-            "Note: Longer passwords offer better protection. A few unrelated words are harder to " +
-            "guess than a short number.";
-
     // The keys open only a copy of the folder, so say where it is and what else that takes.
     private void show_folder_to_copy() {
         var folder = Discovery.data_folder();
@@ -2846,7 +2841,7 @@ public class MainWindow : Adw.ApplicationWindow {
             (pin) => {
                 save_recovery_file.begin(project, pin, from_setup, for_own_copy);
             },
-            RECOVERY_PASSWORD_NOTE
+            RecoveryDialogPin.ADVICE
         );
     }
 
