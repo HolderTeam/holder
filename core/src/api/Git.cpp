@@ -34,6 +34,7 @@
 #include <filesystem>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <tuple>
@@ -588,6 +589,7 @@ void carry_over(
       std::vector<ConflictCopyBacklinkSource>{}
   );
 
+  std::set<std::string> people;
   std::vector<NewLink> new_links;
   for (const auto& choice : links) {
     const auto& link = reviewed(cleanup.copy_links, [&](const Link& item) {
@@ -595,6 +597,7 @@ void carry_over(
              item.target_type == link_type<LinkTargetType>(choice.target_type) &&
              item.target_id == choice.target_id && item.kind == choice.kind;
     });
+    if (link.target_type == LinkTargetType::Identity) people.insert(link.target_id);
     NewLink made;
     made.target_type = link_type<NewLinkTargetType>(link.target_type);
     made.target_id = link.target_id;
@@ -608,6 +611,8 @@ void carry_over(
     const auto& milestone = reviewed(cleanup.copy_milestones, [&](const Milestone& item) {
       return item.milestone_id == choice.milestone_id;
     });
+    for (const auto& person : milestone.people)
+      people.insert(person.identity_id);
     new_milestones.push_back(
         {milestone.dates, milestone.kind, milestone.description, milestone.people}
     );
@@ -629,8 +634,10 @@ void carry_over(
     }));
   }
 
-  // Each step below is saved on its own, so read every card they change first: one whose file is
-  // damaged stops this before anything is carried over.
+  // Each step is saved separately. A missing person on a later milestone or link,
+  // like a damaged card, must stop cleanup before the first write.
+  for (const auto& id : people)
+    get_identity(context, project_id, id);
   for (const auto& choice : children)
     get_card(context, project_id, choice.card_id);
   for (const auto& link : moved_backlinks)

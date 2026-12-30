@@ -8,6 +8,8 @@
 #include "card/CardFrontMatter.h"
 #include "card/TagExtractor.h"
 
+#include <yaml-cpp/yaml.h>
+
 #include <string>
 
 TEST_CASE("parse_card_file reads front matter and body", "[card_front_matter]") {
@@ -217,6 +219,52 @@ TEST_CASE("parse_card_file skips a milestone entry with no milestone_id", "[card
 
   const auto parsed = holder::core::parse_card_file(raw);
   REQUIRE(parsed.milestones.empty());
+}
+
+TEST_CASE(
+    "A card rewrite keeps unfamiliar milestone fields on the same ID",
+    "[card_front_matter]"
+) {
+  auto parsed = holder::core::parse_card_file(R"(---
+card_id: card
+project_id: project
+milestones:
+  - milestone_id: first
+    dates: []
+    future:
+      code: "001"
+      label: "false"
+      enabled: false
+      values: &values [null, 1, "2026-11-20"]
+      alias: *values
+  - {milestone_id: second, start_at: 100, end_at: null, all_day: false, custom: keep}
+---
+Notes
+)");
+  REQUIRE(parsed.milestones.size() == 2);
+  const auto extra = parsed.milestones.front().other_fields_yaml;
+  REQUIRE_FALSE(extra.empty());
+  std::swap(parsed.milestones[0], parsed.milestones[1]);
+  parsed.milestones[1].description = "Edited";
+  const auto text = holder::core::render_card_file(parsed);
+  const auto again = holder::core::parse_card_file(text);
+  REQUIRE(again.milestones.size() == 2);
+  CHECK(again.milestones[0].milestone_id == "second");
+  CHECK(again.milestones[0].other_fields_yaml == "custom: keep");
+  CHECK(again.milestones[1].milestone_id == "first");
+  CHECK(again.milestones[1].other_fields_yaml == extra);
+  const auto fields = YAML::Load(extra)["future"];
+  CHECK(fields["code"].Tag() == "tag:yaml.org,2002:str");
+  CHECK(fields["code"].Scalar() == "001");
+  CHECK(fields["label"].Tag() == "tag:yaml.org,2002:str");
+  CHECK(fields["enabled"].Tag() == "?");
+  CHECK(fields["values"][0].IsNull());
+  CHECK(fields["values"][1].as<int>() == 1);
+  CHECK(fields["values"][2].Tag() == "tag:yaml.org,2002:str");
+  CHECK(fields["alias"][2].Scalar() == "2026-11-20");
+  CHECK(text.find("start_at:") == std::string::npos);
+  CHECK(text.find("end_at:") == std::string::npos);
+  CHECK(text.find("all_day:") == std::string::npos);
 }
 
 TEST_CASE("render_card_front_matter includes milestones", "[card_front_matter]") {

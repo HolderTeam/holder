@@ -2720,7 +2720,23 @@ TEST_CASE(
   milestone.project_id = "proj-1";
   milestone.card_id = kTagged;
   milestone.dates = {{"due", "2026-12-24", std::nullopt}};
-  f.store.add_milestone(milestone, 10);
+  const auto first = f.store.add_milestone(milestone, 10);
+  const auto second = f.store.add_milestone(milestone, 11);
+  auto note = holder::core::parse_card_file(read(path));
+  REQUIRE(note.milestones.size() == 2);
+  note.milestones[0].other_fields_yaml = "future: first";
+  note.milestones[1].other_fields_yaml = "future: second";
+  std::ofstream(path, std::ios::binary | std::ios::trunc) << holder::core::render_card_file(note);
+  f.store.update_content(kTagged, "Edited body", std::nullopt, 12);
+  f.store.update_milestones(kTagged, 13);
+  REQUIRE(f.store.remove_milestone("proj-1", kTagged, first.milestone_id, 14));
+  holder::card::MilestoneUpdate change;
+  change.dates = std::vector<holder::model::MilestoneDate>{{"due", "2027-01-01", {}}};
+  REQUIRE(f.store.update_milestone("proj-1", kTagged, second.milestone_id, change, 15));
+  const auto remaining = holder::core::parse_card_file(read(path)).milestones;
+  REQUIRE(remaining.size() == 1);
+  CHECK(remaining.front().milestone_id == second.milestone_id);
+  CHECK(remaining.front().other_fields_yaml == "future: second");
   kept();
 
   holder::git::GitRepo repo;

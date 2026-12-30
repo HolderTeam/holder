@@ -21,6 +21,7 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "holder/holder_api.h"
+#include "identity/IdentityManifest.h"
 #include "index/FtsIndexer.h"
 #include "model/Card.h"
 #include "model/Project.h"
@@ -1084,6 +1085,34 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
     CHECK(store.get_text(*store.get(parent.card_id))->tags.empty());
     std::ofstream(path, std::ios::binary | std::ios::trunc) << good;
   }
+  // The same copy also carries a valid card link. A missing identity on a later
+  // choice must stop cleanup before that first link is written.
+  const auto person_path = std::filesystem::path(local_project.root_path) /
+                           holder::identity::identity_rel_path(author.identity_id);
+  const auto hidden = dir / "missing-person.json";
+  std::filesystem::rename(person_path, hidden);
+  holder::store::Rebuilder(local_db, &local_fts).rebuild_project(local_project);
+  const auto original_head = local_history.head_oid();
+  for (const bool through_milestone : {false, true}) {
+    auto missing = carry;
+    if (through_milestone)
+      missing.carry_links->pop_back(); // Only the milestone refers to this person.
+    else
+      missing.carry_milestones.reset();
+    CHECK_THROWS_AS(
+        contract::trash_conflict_copy(context, project_id, parent_copy->card_id, missing),
+        contract::NotFound
+    );
+    CHECK(local_history.head_oid() == original_head);
+    CHECK_FALSE(store.get(parent_copy->card_id)->deleted_at);
+    CHECK(contract::list_card_milestones(context, project_id, parent.card_id).empty());
+    const auto untouched = contract::list_card_links(context, project_id, parent.card_id, true);
+    CHECK(std::ranges::none_of(untouched, [](const auto& link) {
+      return link.kind == "see";
+    }));
+  }
+  std::filesystem::rename(hidden, person_path);
+  holder::store::Rebuilder(local_db, &local_fts).rebuild_project(local_project);
   contract::trash_conflict_copy(context, project_id, parent_copy->card_id, carry);
 
   CHECK(store.get(parent_copy->card_id)->deleted_at.has_value());
