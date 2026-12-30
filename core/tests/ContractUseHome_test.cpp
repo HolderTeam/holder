@@ -483,6 +483,33 @@ TEST_CASE("Only a Home that has arrived can be used", "[contract][projects][home
   CHECK_FALSE(phone.stored(phone.first_home));
 }
 
+TEST_CASE(
+    "Home's file unlocks every project in a copied Holder folder",
+    "[contract][projects][home][recovery]"
+) {
+  Device device(holder::test::make_temp_dir() / "copy");
+  // None of them has ever been on a server.
+  const auto garden = device.make("Garden").project_id;
+  const auto work = device.make("Work").project_id;
+  const auto card = device.write(garden, "Beans");
+  const auto file = device.file_of(device.first_home);
+
+  // The keys are in the keyring, so a copy of the folder doesn't have them.
+  for (const auto& key : fs::directory_iterator(device.root / "keys"))
+    fs::remove_all(key.path());
+  CHECK_THROWS(device.write(garden, "Peas"));
+  CHECK_THROWS(device.write(work, "Monday"));
+
+  const auto opened = device.open(file);
+  CHECK_FALSE(opened.project_created);
+  CHECK_NOTHROW(device.write(garden, "Peas"));
+  CHECK_NOTHROW(device.write(work, "Monday"));
+  CHECK_NOTHROW(device.write(device.first_home, "Hello"));
+  CHECK(device.use([&] {
+    return contract::get_card(device.context, garden, card.card_id).title;
+  }) == "Beans");
+}
+
 TEST_CASE("A device without a Home takes one on", "[contract][projects][home][use-home]") {
   World world;
   auto& phone = world.phone;
