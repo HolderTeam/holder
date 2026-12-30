@@ -521,3 +521,52 @@ TEST_CASE(
                   )
                   .has_value());
 }
+
+TEST_CASE(
+    "A milestone from a newer version doesn't stop a project, and can be edited",
+    "[milestones]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  const auto project = create_project(db, "project", dir / "project");
+  holder::card::CardStore store(db, &fts);
+  const std::string card_id = "11111111-1111-4111-8111-111111111111";
+  const auto card = create_card(store, project.project_id, card_id);
+  store.add_milestone(milestone_for(project.project_id, card_id, "first"), 20);
+
+  const auto path = std::filesystem::path(project.root_path) / card.rel_path;
+  auto text = read_file(path);
+  const std::string id = "milestone_id: first\n";
+  const auto at = text.find(id);
+  REQUIRE(at != std::string::npos);
+  text.insert(
+      at + id.size(),
+      "    outcome: delegated\n"
+      "    people: [{identity_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, role: helper}]\n"
+  );
+  std::ofstream(path, std::ios::binary) << text;
+
+  holder::store::Rebuilder(db, &fts).rebuild_project(project);
+  const auto shown = [&] {
+    return holder::card::MilestoneRepo(db).list_for_card(project.project_id, card_id).at(0);
+  };
+  CHECK(shown().outcome == "outstanding");
+  CHECK(shown().people.empty());
+
+  holder::card::MilestoneUpdate update;
+  update.has_description = true;
+  update.description = "Edited";
+  REQUIRE(store.update_milestone(project.project_id, card_id, "first", update, 30));
+  store.update_content(card_id, "New text", std::nullopt, 40);
+  CHECK(shown().description == "Edited");
+  CHECK(read_file(path).find("outcome: delegated") != std::string::npos);
+  CHECK(read_file(path).find("role: helper") != std::string::npos);
+
+  holder::card::MilestoneUpdate close;
+  close.outcome = "completed";
+  REQUIRE(store.update_milestone(project.project_id, card_id, "first", close, 50));
+  CHECK(shown().outcome == "completed");
+  CHECK(read_file(path).find("delegated") == std::string::npos);
+  CHECK(read_file(path).find("role: helper") != std::string::npos);
+}

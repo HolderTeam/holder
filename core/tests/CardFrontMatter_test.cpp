@@ -289,15 +289,59 @@ milestones:
     CHECK(again.milestones[0].dates == milestone.dates);
     CHECK(again.milestones[0].other_fields_yaml.empty());
   }
-  for (const auto* value : {"finished", "null", "[]"}) {
-    const auto raw = card + "    outcome: " + value + "\n" + end;
-    const auto invalid = holder::core::parse_card_file(raw);
-    CHECK(invalid.unreadable_front_matter);
-    CHECK(invalid.milestones.empty());
-    CHECK(invalid.body == raw);
-  }
   milestone.outcome = "finished";
   CHECK_THROWS(holder::core::render_card_file(parsed));
+}
+
+TEST_CASE("What a newer version says about a milestone is kept", "[card_front_matter]") {
+  const std::string alice = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const std::string bob = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const std::string value = GENERATE("delegated", "null", "[later]", "{state: later}", "\"001\"");
+  const auto parsed = holder::core::parse_card_file(
+      "---\ncard_id: card\nproject_id: project\ntitle: Meeting\ntags: [work]\nmilestones:\n"
+      "  - milestone_id: first\n    outcome: " +
+      value + "\n    people:\n      - {identity_id: " + alice +
+      ", role: helper, share: half}\n      - {identity_id: " + bob +
+      ", role: responsible}\n    dates: []\n    future: yes\n"
+      "  - {milestone_id: second, outcome: completed, dates: []}\n---\nNotes\n"
+  );
+  CHECK(parsed.card.title == "Meeting");
+  CHECK(parsed.body == "Notes\n");
+  REQUIRE(parsed.milestones.size() == 2);
+  CHECK(parsed.milestones[1].outcome == "completed");
+  auto milestone = parsed.milestones.front();
+  CHECK(milestone.outcome == "outstanding");
+  CHECK(milestone.people == std::vector<holder::model::MilestonePerson>{{bob, "responsible"}});
+
+  const auto saved = [&](const holder::model::Milestone& changed) {
+    auto file = parsed;
+    file.milestones[0] = changed;
+    return holder::core::parse_card_file(holder::core::render_card_file(file)).milestones.at(0);
+  };
+  const auto fields = [](const holder::model::Milestone& from) {
+    return YAML::Load(from.other_fields_yaml);
+  };
+  // The same however often it is saved, or two devices would seem to have changed it.
+  milestone.description = "Edited";
+  const auto once = saved(milestone);
+  CHECK(once.description == "Edited");
+  CHECK(once.outcome == "outstanding");
+  CHECK(once.people == milestone.people);
+  CHECK(once.other_fields_yaml == milestone.other_fields_yaml);
+  CHECK(saved(once).other_fields_yaml == once.other_fields_yaml);
+  CHECK(YAML::Dump(fields(once)["outcome"]) == YAML::Dump(fields(milestone)["outcome"]));
+  CHECK(fields(once)["people"][0]["role"].Scalar() == "helper");
+  CHECK(fields(once)["people"][0]["share"].Scalar() == "half");
+  CHECK(fields(once)["future"].Scalar() == "yes");
+
+  // Closing it here replaces only the outcome, and removing its people only those shown here.
+  milestone.outcome = "completed";
+  milestone.people.clear();
+  const auto closed = saved(milestone);
+  CHECK(closed.outcome == "completed");
+  CHECK(closed.people.empty());
+  CHECK_FALSE(fields(closed)["outcome"]);
+  CHECK(fields(closed)["people"][0]["identity_id"].Scalar() == alice);
 }
 
 TEST_CASE("render_card_front_matter includes milestones", "[card_front_matter]") {
@@ -490,9 +534,6 @@ TEST_CASE(
   SECTION("date entry is a scalar") { invalid = "    dates: [not-a-date-map]\n"; }
   SECTION("people is a map") { invalid = "    people: {role: participant}\n"; }
   SECTION("person has no identity") { invalid = "    people: [{role: participant}]\n"; }
-  SECTION("person has an unknown role") {
-    invalid = "    people: [{identity_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, role: due}]\n";
-  }
   SECTION("a name in place of a person ID") {
     invalid = "    people: [{identity_id: Alice, role: responsible}]\n";
   }

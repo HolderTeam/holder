@@ -173,6 +173,12 @@ void keep_string_tags(YAML::Node node, std::vector<YAML::Node>& visited) {
   }
 }
 
+bool has_unknown_role(const YAML::Node& person) {
+  return person.IsMap() && person["role"].IsScalar() &&
+         !holder::model::is_milestone_role(person["role"].Scalar());
+}
+
+// What a save has to keep although this version can't use it.
 std::string other_milestone_fields(const YAML::Node& item) {
   static const std::set<std::string> known{
       "milestone_id",
@@ -192,6 +198,14 @@ std::string other_milestone_fields(const YAML::Node& item) {
     if (field.first.IsScalar() && known.contains(field.first.Scalar())) continue;
     other.force_insert(field.first, field.second);
   }
+  // After the rest, wherever they were, so that writing the card doesn't change this.
+  if (const auto outcome = item["outcome"];
+      outcome && !(outcome.IsScalar() && holder::model::is_milestone_outcome(outcome.Scalar())))
+    other["outcome"] = outcome;
+  YAML::Node people;
+  for (const auto& person : item["people"])
+    if (has_unknown_role(person)) people.push_back(person);
+  if (people.size() > 0) other["people"] = people;
   if (other.size() == 0) return {};
   auto copy = YAML::Clone(other);
   std::vector<YAML::Node> visited;
@@ -317,7 +331,11 @@ std::string render_card_front_matter(
       holder::model::validate_milestone_outcome(milestone.outcome);
       out << YAML::Key << "outcome" << YAML::Value << milestone.outcome;
     }
-    if (!milestone.people.empty()) {
+    const auto other = milestone.other_fields_yaml.empty()
+                           ? YAML::Node(YAML::NodeType::Map)
+                           : YAML::Load(milestone.other_fields_yaml);
+    const auto other_people = other["people"];
+    if (!milestone.people.empty() || other_people) {
       holder::model::validate_milestone_people(milestone.people);
       out << YAML::Key << "people" << YAML::Value << YAML::BeginSeq;
       for (const auto& person : milestone.people) {
@@ -325,6 +343,8 @@ std::string render_card_front_matter(
         holder::text::write_yaml_text(out, person.identity_id);
         out << YAML::Key << "role" << YAML::Value << person.role << YAML::EndMap;
       }
+      for (const auto& person : other_people)
+        out << person;
       out << YAML::EndSeq;
     }
     out << YAML::Key << "dates" << YAML::Value << YAML::BeginSeq;
@@ -351,10 +371,11 @@ std::string render_card_front_matter(
     }
     out << YAML::Key << "created_at" << YAML::Value << milestone.created_at;
     out << YAML::Key << "updated_at" << YAML::Value << milestone.updated_at;
-    if (!milestone.other_fields_yaml.empty()) {
-      const auto other = YAML::Load(milestone.other_fields_yaml);
-      for (const auto& field : other)
-        out << YAML::Key << field.first << YAML::Value << field.second;
+    for (const auto& field : other) {
+      const auto name = field.first.IsScalar() ? field.first.Scalar() : "";
+      // One chosen here replaces one that isn't known.
+      if (name == "people" || (name == "outcome" && milestone.outcome != "outstanding")) continue;
+      out << YAML::Key << field.first << YAML::Value << field.second;
     }
     out << YAML::EndMap;
   }
@@ -502,16 +523,15 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
         milestone.project_id = card.project_id;
         milestone.card_id = card.card_id;
         if (item["milestone_id"]) milestone.milestone_id = item["milestone_id"].as<std::string>();
-        if (const auto outcome = item["outcome"]) {
-          if (!outcome.IsScalar())
-            throw std::invalid_argument("milestone outcome must be a string");
+        // One that only a newer version knows closes nothing here, and is kept as it is.
+        if (const auto outcome = item["outcome"];
+            outcome && outcome.IsScalar() && holder::model::is_milestone_outcome(outcome.Scalar()))
           milestone.outcome = outcome.Scalar();
-          holder::model::validate_milestone_outcome(milestone.outcome);
-        }
         if (const auto people = item["people"]) {
           if (!people.IsSequence())
             throw std::invalid_argument("milestone people must be a sequence");
           for (const auto& entry : people) {
+            if (has_unknown_role(entry)) continue;
             if (!entry.IsMap() || !entry["identity_id"].IsScalar() || !entry["role"].IsScalar())
               throw std::invalid_argument("milestone person needs an identity and role");
             milestone.people.push_back({entry["identity_id"].Scalar(), entry["role"].Scalar()});

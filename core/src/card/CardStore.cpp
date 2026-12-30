@@ -175,7 +175,8 @@ std::optional<CardText> read_card_text_under(
       parsed.has_front_matter ? std::move(parsed.card.title) : std::string(),
       holder::git::GitRepo::blob_id(raw),
       std::move(parsed.card.card_type),
-      std::move(parsed.prompted)
+      std::move(parsed.prompted),
+      std::move(parsed.milestones)
   };
 }
 
