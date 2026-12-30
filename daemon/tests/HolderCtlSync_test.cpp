@@ -56,10 +56,10 @@ class SyncFixture {
   void write_info(const std::string& client_token) { write_info(client_token, bound.port); }
 
   void use_unreachable_endpoint() {
-    // Keep the port bound without listening so another CTest process cannot
-    // acquire it before holderctl attempts to connect.
-    unreachable.open(boost::asio::ip::tcp::v4());
-    unreachable.bind({boost::asio::ip::make_address_v4(bound.bind), 0});
+    // A port that refuses connections at once, and that no other test can take meanwhile: the near
+    // end of a connection. One that is only bound would do on Linux, but macOS leaves whoever tries
+    // it waiting, for almost as long as holderctl does.
+    unreachable.connect(far_end.local_endpoint());
     write_info(token, unreachable.local_endpoint().port());
   }
 
@@ -110,6 +110,10 @@ class SyncFixture {
 
  private:
   boost::asio::io_context unreachable_context;
+  boost::asio::ip::tcp::acceptor far_end{
+      unreachable_context,
+      {boost::asio::ip::address_v4::loopback(), 0}
+  };
   boost::asio::ip::tcp::socket unreachable{unreachable_context};
 };
 
