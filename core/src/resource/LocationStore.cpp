@@ -2,6 +2,7 @@
 
 #include "model/ConflictError.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/ProjectSettings.h"
 #include "project/Rebuilder.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -59,7 +60,10 @@ void LocationStore::put(const holder::model::Location& location) {
   if (project.privacy_mode == "encrypted_git") {
     holder::privacy::assert_encryption_index_paths_safe(project.root_path, {path});
   }
-  git_->commit("Update storage location " + location.name);
+  git_->commit(
+      "Update storage location " +
+      holder::project::name_in_git_history(project, location.name, location.location_id)
+  );
   try {
     location_repo_.put(location);
   } catch (...) {
@@ -85,7 +89,10 @@ void LocationStore::remove(const std::string& location_id) {
   // remove_path updates only Git's index; rebuilds also scan the working tree.
   fs_->remove(git_->repo_dir() / path);
   git_->remove_path(path);
-  git_->commit("Remove storage location " + location->name);
+  git_->commit(
+      "Remove storage location " +
+      holder::project::name_in_git_history(project, location->name, location_id)
+  );
   try {
     location_repo_.remove(location_id);
   } catch (...) {

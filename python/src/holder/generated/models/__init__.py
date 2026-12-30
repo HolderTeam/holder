@@ -414,6 +414,9 @@ from .project_recovery_token_import_result_response import (
     ProjectRecoveryTokenImportResultResponse,
 )
 from .project_response import ProjectResponse
+from .project_settings import ProjectSettings
+from .project_settings_response import ProjectSettingsResponse
+from .project_settings_update import ProjectSettingsUpdate
 from .project_storage_location import ProjectStorageLocation
 from .project_storage_location_response import ProjectStorageLocationResponse
 from .project_update import ProjectUpdate
@@ -930,6 +933,9 @@ __all__ = (
     "ProjectRecoveryTokenImportResult",
     "ProjectRecoveryTokenImportResultResponse",
     "ProjectResponse",
+    "ProjectSettings",
+    "ProjectSettingsResponse",
+    "ProjectSettingsUpdate",
     "ProjectStorageLocation",
     "ProjectStorageLocationResponse",
     "ProjectUpdate",

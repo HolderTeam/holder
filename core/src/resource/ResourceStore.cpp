@@ -7,6 +7,7 @@
 #include "card/LinkRepo.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/ProjectSettings.h"
 #include "project/Rebuilder.h"
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
@@ -87,7 +88,13 @@ void ResourceStore::put(const holder::model::ResourceBundle& bundle) {
   if (project.privacy_mode == "encrypted_git") {
     holder::privacy::assert_encryption_index_paths_safe(project.root_path, {path});
   }
-  git_->commit("Update resource " + bundle.resource.label);
+  git_->commit(
+      "Update resource " + holder::project::name_in_git_history(
+                               project,
+                               bundle.resource.label,
+                               bundle.resource.resource_id
+                           )
+  );
 
   try {
     holder::platform::Tx tx(db_);
@@ -232,7 +239,13 @@ void ResourceStore::remove(const std::string& resource_id) {
     staged_paths.pop_back();
     holder::privacy::assert_encryption_index_paths_safe(project.root_path, staged_paths);
   }
-  git_->commit("Remove resource " + bundle->resource.label);
+  git_->commit(
+      "Remove resource " + holder::project::name_in_git_history(
+                               project,
+                               bundle->resource.label,
+                               bundle->resource.resource_id
+                           )
+  );
   try {
     holder::platform::Tx tx(db_);
     project_changes();

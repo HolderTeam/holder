@@ -132,6 +132,15 @@ data class MissingProject(
 )
 
 /**
+ * What a project's people chose for it. The choices are part of the project, so everyone who has it shares them.
+ * Each is off until somebody turns it on.
+ */
+data class ProjectSettings(
+    /** Whether Git's own history names cards, files and storage locations as people do, rather than by ID. A Git server can read those names, even in an encrypted project. A project that isn't encrypted always has them. */
+    val cardTitlesInGitHistory: Boolean,
+)
+
+/**
  * A device given access to a project's Git repository, such as a collaborator's phone added as a deploy key.
  *
  * Kept in the project, one file per device, so every device of the project sees it after a sync.
@@ -187,6 +196,12 @@ data class ProjectUpdate(
     val gitRemoteUrl: Change<String> = Change.Keep,
     /** Who hosts the Git remote; null when unknown. */
     val gitProvider: Change<String> = Change.Keep,
+)
+
+/** A change to a project's shared settings. Each field left out keeps its value. */
+data class ProjectSettingsUpdate(
+    /** Whether Git's own history names cards, files and storage locations as people do. This only affects changes made from now on: what is in the history already stays as it is. */
+    val cardTitlesInGitHistory: Boolean? = null,
 )
 
 /** The projects operations of core's C API. Each fails with a [ContractException]. */
@@ -309,6 +324,26 @@ object Projects {
         projectId: String,
         update: ProjectUpdate,
     ): Project
+
+    /**
+     * What a project's people chose for it.
+     * A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+     */
+    external fun getProjectSettings(
+        contextHandle: Long,
+        projectId: String,
+    ): ProjectSettings
+
+    /**
+     * Change what a project's people chose for it.
+     * The choice is committed to the project's repository, so it reaches everyone who syncs it. An update that changes
+     * nothing writes nothing. A project that waits for its first sync can't be changed yet, which is a Conflict.
+     */
+    external fun updateProjectSettings(
+        contextHandle: Long,
+        projectId: String,
+        update: ProjectSettingsUpdate,
+    ): ProjectSettings
 
     /**
      * Remove a project from this device.

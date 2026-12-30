@@ -456,6 +456,20 @@ Project open_missing_project(holder_context& context, std::string project_id) {
   return get_project(context, std::move(project_id));
 }
 
+ProjectSettings get_project_settings(holder_context& context, std::string project_id) {
+  get_project(context, std::move(project_id));
+  return {};
+}
+
+ProjectSettings update_project_settings(
+    holder_context& context,
+    std::string project_id,
+    const ProjectSettingsUpdate& update
+) {
+  get_project(context, std::move(project_id));
+  return {update.card_titles_in_git_history.value_or(false)};
+}
+
 Project use_project_as_home(holder_context& context, std::string project_id) {
   return get_project(context, std::move(project_id));
 }

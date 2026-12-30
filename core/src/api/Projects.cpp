@@ -18,6 +18,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
+#include "project/ProjectSettings.h"
 #include "project/ProjectStore.h"
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationBindingStore.h"
@@ -227,6 +228,44 @@ Project update(
   if (!context.registry_path.empty())
     holder::core::ProjectRegistry(context.registry_path).remember(repo.list());
   return to_project(updated);
+}
+
+// The settings come with the project's first pull. Until then there is nothing to read, and a
+// commit would start a history unrelated to the remote's.
+void require_synced_once(const holder::model::Project& project) {
+  if (std::filesystem::exists(
+          std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+      ))
+    throw Conflict("this project hasn't had its first sync yet: " + project.name);
+}
+
+ProjectSettings to_settings(const holder::project::ProjectSettings& settings) {
+  return {settings.card_titles_in_git_history};
+}
+
+ProjectSettings settings(holder_context& context, const std::string& project_id) {
+  const auto project = find(context, project_id);
+  require_synced_once(project);
+  return to_settings(holder::project::read_project_settings(project));
+}
+
+ProjectSettings change_settings(
+    holder_context& context,
+    const std::string& project_id,
+    const ProjectSettingsUpdate& request
+) {
+  auto project = find(context, project_id);
+  std::optional<holder::git::RealGitOps> own_git;
+  auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+  auto operation = git.lock_operation(project.root_path);
+  // Read again under the repository's lock.
+  project = find(context, project_id);
+  require_synced_once(project);
+  auto changed = holder::project::read_project_settings(project);
+  if (request.card_titles_in_git_history)
+    changed.card_titles_in_git_history = *request.card_titles_in_git_history;
+  holder::project::write_project_settings(git, project, changed);
+  return to_settings(changed);
 }
 
 Project remove(holder_context& context, const std::string& project_id) {
@@ -469,6 +508,22 @@ Project update_project(
     const auto updated = update(context, project_id, request);
     holder::capi::settle_project_list(context);
     return updated;
+  });
+}
+
+ProjectSettings get_project_settings(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    return settings(context, project_id);
+  });
+}
+
+ProjectSettings update_project_settings(
+    holder_context& context,
+    std::string project_id,
+    const ProjectSettingsUpdate& request
+) {
+  return with_contract_errors([&] {
+    return change_settings(context, project_id, request);
   });
 }
 

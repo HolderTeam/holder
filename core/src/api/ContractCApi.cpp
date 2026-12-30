@@ -970,6 +970,7 @@ contract::OcrProvenance from_c(const holder_ocr_provenance& value);
 contract::AutomaticExtraction from_c(const holder_automatic_extraction& value);
 contract::NewProject from_c(const holder_new_project& value);
 contract::ProjectUpdate from_c(const holder_project_update& value);
+contract::ProjectSettingsUpdate from_c(const holder_project_settings_update& value);
 contract::ProjectDevice from_c(const holder_project_device& value);
 contract::HierarchyRepairRequest from_c(const holder_hierarchy_repair_request& value);
 contract::RebuildRequest from_c(const holder_rebuild_request& value);
@@ -1219,6 +1220,7 @@ holder_missing_project_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::MissingProject>& values
 );
+holder_project_settings to_c(holder_arena* arena, const contract::ProjectSettings& value);
 holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value);
 holder_project_device_list to_c_list(
     holder_arena* arena,
@@ -2508,6 +2510,12 @@ holder_missing_project_list to_c_list(
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
+}
+
+holder_project_settings to_c(holder_arena*, const contract::ProjectSettings& value) {
+  holder_project_settings out{};
+  out.card_titles_in_git_history = value.card_titles_in_git_history;
+  return out;
 }
 
 holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value) {
@@ -4847,6 +4855,14 @@ contract::ProjectUpdate from_c(const holder_project_update& value) {
   out.git_provider = changed_text(value.git_provider, "project_update.git_provider", 0, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::ProjectSettingsUpdate from_c(const holder_project_settings_update& value) {
+  contract::ProjectSettingsUpdate out;
+  out.card_titles_in_git_history =
+      (value.card_titles_in_git_history ? std::optional<bool>(*value.card_titles_in_git_history)
+                                        : std::nullopt);
+  return out;
+}
 
 contract::ProjectDevice from_c(const holder_project_device& value) {
   contract::ProjectDevice out;
@@ -7415,6 +7431,45 @@ int holder_update_project(
     auto* out = make<holder_project>(arena);
     *out = to_c(arena, contract::update_project(*context, project_id_value, update_value));
     *out_project = out;
+  });
+}
+
+int holder_get_project_settings(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project_settings != nullptr, "out_project_settings must not be null");
+    *out_project_settings = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_project_settings>(arena);
+    *out = to_c(arena, contract::get_project_settings(*context, project_id_value));
+    *out_project_settings = out;
+  });
+}
+
+int holder_update_project_settings(
+    holder_context* context,
+    const char* project_id,
+    const holder_project_settings_update* update,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project_settings != nullptr, "out_project_settings must not be null");
+    *out_project_settings = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(update != nullptr, "update must not be null");
+    const auto update_value = from_c(*update);
+    auto* out = make<holder_project_settings>(arena);
+    *out = to_c(arena, contract::update_project_settings(*context, project_id_value, update_value));
+    *out_project_settings = out;
   });
 }
 

@@ -922,6 +922,7 @@ jobject to_java_holder_home_project(JNIEnv* env, const holder_home_project& valu
 jobject to_java_holder_project_list_item(JNIEnv* env, const holder_project_list_item& value);
 jobject to_java_holder_project_card_activity(JNIEnv* env, const holder_project_card_activity& value);
 jobject to_java_holder_missing_project(JNIEnv* env, const holder_missing_project& value);
+jobject to_java_holder_project_settings(JNIEnv* env, const holder_project_settings& value);
 jobject to_java_holder_project_device(JNIEnv* env, const holder_project_device& value);
 bool from_java_holder_project_device(JNIEnv* env, jobject object, holder_project_device& out, Keep& keep);
 jobject to_java_holder_encryption_safety_check(JNIEnv* env, const holder_encryption_safety_check& value);
@@ -1060,6 +1061,7 @@ bool from_java_holder_new_translation(JNIEnv* env, jobject object, holder_new_tr
 bool from_java_holder_automatic_extraction(JNIEnv* env, jobject object, holder_automatic_extraction& out, Keep& keep);
 bool from_java_holder_new_project(JNIEnv* env, jobject object, holder_new_project& out, Keep& keep);
 bool from_java_holder_project_update(JNIEnv* env, jobject object, holder_project_update& out, Keep& keep);
+bool from_java_holder_project_settings_update(JNIEnv* env, jobject object, holder_project_settings_update& out, Keep& keep);
 bool from_java_holder_hierarchy_repair_request(JNIEnv* env, jobject object, holder_hierarchy_repair_request& out, Keep& keep);
 bool from_java_holder_rebuild_request(JNIEnv* env, jobject object, holder_rebuild_request& out, Keep& keep);
 bool from_java_holder_recovery_snapshot_restore(JNIEnv* env, jobject object, holder_recovery_snapshot_restore& out, Keep& keep);
@@ -2401,6 +2403,17 @@ jobject to_java_holder_missing_project(JNIEnv* env, const holder_missing_project
   args[3].z = static_cast<jboolean>(value.can_be_opened ? JNI_TRUE : JNI_FALSE);
   args[4].l = locals.add(string(env, value.error));
   if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_project_settings(JNIEnv* env, const holder_project_settings& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ProjectSettings");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].z = static_cast<jboolean>(value.card_titles_in_git_history ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -6060,6 +6073,26 @@ bool from_java_holder_project_update(JNIEnv* env, jobject object, holder_project
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_project_settings_update(JNIEnv* env, jobject object, holder_project_settings_update& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/ProjectSettingsUpdate");
+  if (!type) return false;
+  static const jfieldID field_card_titles_in_git_history = env->GetFieldID(type, "cardTitlesInGitHistory", "Ljava/lang/Boolean;");
+  out = holder_project_settings_update{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_card_titles_in_git_history));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<decltype(out.card_titles_in_git_history)>>>>();
+      *held = unbox_bool(env, item);
+      out.card_titles_in_git_history = held;
+    } else {
+      out.card_titles_in_git_history = nullptr;
+    }
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_hierarchy_repair_request(JNIEnv* env, jobject object, holder_hierarchy_repair_request& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/HierarchyRepairRequest");
   if (!type) return false;
@@ -8579,6 +8612,44 @@ Java_team_holder_android_contract_Projects_updateProject(JNIEnv* env, jobject, j
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_project(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_getProjectSettings(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_project_settings* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_project_settings(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_project_settings(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_updateProjectSettings(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_update) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_update) { fail(env, "update is required"); return nullptr; }
+  auto* p_update = keep.make<holder_project_settings_update>();
+  if (!from_java_holder_project_settings_update(env, a_update, *p_update, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_project_settings* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_update_project_settings(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_update,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_project_settings(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL
