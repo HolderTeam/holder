@@ -176,7 +176,7 @@ class Connection {
     return callbacks;
   }
 
-  // The same, for a push: also notes whether it changes anything.
+  // The same, for a push: also notes whether it changes anything, and whether the server took it.
   git_remote_callbacks push_callbacks() {
     auto push = callbacks();
     push.push_negotiation = [](const git_push_update** updates, std::size_t count, void* self) {
@@ -187,11 +187,18 @@ class Connection {
       }
       return 0;
     };
+    // The only place where libgit2 says that a server refused a branch, by a rule of its own or
+    // because another device was first: git_remote_push succeeds all the same.
+    push.push_update_reference = [](const char*, const char* why, void* self) {
+      if (why != nullptr) of(self).refused_ = *why == '\0' ? "no reason given" : why;
+      return 0;
+    };
     return push;
   }
 
   GitCredentialProvider* credentials() const { return access_.credentials.get(); }
   bool changed() const { return changed_; }
+  const std::optional<std::string>& refused() const { return refused_; }
 
   // Whether libgit2 can't connect to this server by its own name, though nothing is wrong. Before
   // 1.9, it asks one known by an RSA key only for old signatures that current servers refuse. Then
@@ -380,6 +387,7 @@ class Connection {
 
   const RemoteAccess& access_;
   bool changed_ = false;
+  std::optional<std::string> refused_;
   // While connecting by another name: the server as known_hosts has it.
   std::optional<std::pair<std::string, int>> known_as_;
   bool saw_key_ = false;
@@ -625,6 +633,11 @@ class InProcessRemoteGit final : public RemoteGit {
     rc = connect_remote(remote.get(), GIT_DIRECTION_PUSH, options.callbacks, connection);
     if (rc == 0) rc = git_remote_push(remote.get(), &refspecs, &options);
     if (rc != 0) return failed("git_remote_push failed");
+    if (connection.refused()) {
+      result.error_message = "The Git server refused the changes: " + *connection.refused();
+      result.status = classify_push_error(*connection.refused());
+      return result;
+    }
     result.status = connection.changed() ? PushStatus::Pushed : PushStatus::UpToDate;
     return result;
   }
