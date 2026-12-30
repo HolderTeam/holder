@@ -7,6 +7,7 @@
 
 #include "api/Contract.h"
 #include "core_test_helpers.h"
+#include "git/GitRepo.h"
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "git/RemoteGit.h"
@@ -186,6 +187,7 @@ bool old_libgit2() {
 }
 
 // A real SSH server on this computer, with a key of its own. Nobody can sign in to it.
+// While there is one, Git doesn't wait long for an answer.
 class Server {
  public:
   Server(
@@ -194,6 +196,7 @@ class Server {
       const std::vector<std::string>& types = {"ed25519"}
   )
       : port_(port) {
+    holder::git::set_git_stall_limit(std::chrono::seconds(5));
     std::filesystem::create_directories(folder);
     std::string host_keys;
     for (const auto& type : types) {
@@ -222,6 +225,7 @@ class Server {
   ~Server() {
     kill(child_, SIGTERM);
     waitpid(child_, nullptr, 0);
+    holder::git::set_git_stall_limit(holder::git::kGitStallLimit);
   }
   Server(const Server&) = delete;
   Server& operator=(const Server&) = delete;
@@ -230,9 +234,12 @@ class Server {
       const {
     const auto port = std::to_string(through == 0 ? port_ : through);
     const auto url = "ssh://git@" + host + ":" + port + "/notes.git";
-    for (int i = 0;; ++i) {
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (true) {
       auto result = holder::git::in_process_remote_git()->probe(url, {});
-      if (result.status != holder::git::RemoteProbeStatus::NetworkError || i == 100) return result;
+      if (result.status != holder::git::RemoteProbeStatus::NetworkError ||
+          std::chrono::steady_clock::now() > end)
+        return result;
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
   }
