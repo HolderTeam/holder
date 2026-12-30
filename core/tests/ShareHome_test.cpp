@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -11,9 +12,9 @@
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/KnownServers.h"
+#include "git/SshAgentAndFileCredentialProvider.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
-#include "message/SshPublicKey.h"
 #include "model/ConflictError.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
@@ -37,11 +38,17 @@ constexpr long long kNow = 1'000'000;
 constexpr const char* kServerKey =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
-// The network, which can be off, and an SSH server that shows [server_key].
+const std::string kEcdsaKey =
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBN6x4r/bIEYkg"
+    "FXM+EWuFks8F6jvWt+ivKkG2n9XepKTYOEdZwSYLlSdyiz64WxPi+NpuEM3Y5k3PzTJ40dT6mQ=";
+
+// The network, which can be off, and an SSH server with [server_keys]. As a real one, it shows the
+// first of a kind that this device knows it by, or its first one.
 class Network : public holder::git::RemoteGit {
  public:
   bool off = false;
-  std::string server_key = kServerKey;
+  std::vector<std::string> server_keys{kServerKey};
+  std::shared_ptr<holder::git::GitCredentialProvider> used;
   int probes = 0;
 
   std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
@@ -53,14 +60,34 @@ class Network : public holder::git::RemoteGit {
       const std::string& branch
   ) override {
     if (off) throw std::runtime_error("no network");
+    used = transfer.access.credentials;
     return git_->push(transfer, branch);
   }
   holder::git::RemoteProbeResult probe(const std::string&, const holder::git::RemoteAccess&)
       override {
     ++probes;
     holder::git::RemoteProbeResult out;
-    out.status = holder::git::RemoteProbeStatus::UnknownServer;
-    out.server = holder::git::ServerKey{"git.example.com", 22, server_key};
+    if (off) {
+      out.status = holder::git::RemoteProbeStatus::NetworkError;
+      return out;
+    }
+    const auto file = holder::git::known_servers_file();
+    const auto kinds = holder::git::known_kinds(file, "git.example.com", 22);
+    const auto known = std::ranges::find_if(server_keys, [&](const std::string& key) {
+      return kinds.contains(key.substr(0, key.find(' ')));
+    });
+    out.server = holder::git::ServerKey{
+        "git.example.com",
+        22,
+        known == server_keys.end() ? server_keys.front() : *known
+    };
+    if (holder::git::known_by_this_key(file, *out.server)) {
+      out.status = holder::git::RemoteProbeStatus::Reachable;
+      out.server.reset();
+    } else {
+      out.status = kinds.empty() ? holder::git::RemoteProbeStatus::UnknownServer
+                                 : holder::git::RemoteProbeStatus::ServerChanged;
+    }
     return out;
   }
 
@@ -396,10 +423,7 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
   world.sync_laptop();
   const auto invitation = world.invite();
   HomeJoining joining(invitation->code());
-  CHECK(
-      joining.home().server_fingerprints ==
-      std::vector{holder::message::ssh_key_fingerprint(kServerKey)}
-  );
+  CHECK(joining.home().server_keys == std::vector<std::string>{kServerKey});
   const auto known = [&] {
     return holder::git::known_keys(world.phone.known_servers(), "git.example.com", 22);
   };
@@ -412,10 +436,24 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     CHECK(world.check(*invitation) == Step::WaitingForNumber);
   }
   SECTION("another one") {
-    world.network->server_key = other;
+    world.network->server_keys = {other};
     CHECK_THROWS_AS(world.ask(joining), holder::model::ConflictError);
     CHECK(known().empty());
     CHECK(world.check(*invitation) == Step::WaitingForDevice);
+  }
+  SECTION("one of several, though the server would show a new device another") {
+    world.network->server_keys = {kEcdsaKey, kServerKey};
+    world.ask(joining);
+    CHECK(known() == std::vector<std::string>{kServerKey});
+  }
+  SECTION("nothing is trusted while the server can't be reached") {
+    world.network->off = true;
+    CHECK_THROWS(world.ask(joining));
+    CHECK(known().empty());
+    world.network->off = false;
+    world.ask(joining);
+    CHECK(known() == std::vector<std::string>{kServerKey});
+    CHECK(world.check(*invitation) == Step::WaitingForNumber);
   }
   SECTION("a server this device has a key for keeps it") {
     world.phone.use([&] {
@@ -425,4 +463,44 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     CHECK(world.network->probes == 0);
     CHECK(known() == std::vector{other});
   }
+}
+
+TEST_CASE("Only an RSA key goes in the code if the server has no other", "[home][share-home]") {
+  World world("git@git.example.com:");
+  const std::string rsa =
+      "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCk3tEp1nMRaeysrsCTATpW7RSyXxJ3R/c2Zp9dXh9mkfAq8"
+      "xavGO1QzD9OYrkoKrQOE/JX79J+dsvQmfgJEHVUneOpR3AkGs24+jKdZ5+bOjKDVRqvGVLEkOvNOw9soH7s6g"
+      "VmNBRIlKUSXi+6hr5tD+UtGONeWN5Zp7dto1W8FEwYweBhfHwXd230+5YhYMQusg0GEpH0+Qocat0HRWYQaMB"
+      "q3182sBeZfyEHIBI8doYgyvDifFMrpq6k2CgvNoUok9bheuWqjLljRvHWEHYdgss0d3zJ9SL/YXI96jkFhXXs"
+      "Beh9GTjBOAr2XUGS0ewTW8hzHwl5xCK19na2qcdJ";
+  const bool has_another = GENERATE(false, true);
+  world.laptop.use([&] {
+    std::vector<std::string> keys{rsa};
+    if (has_another) keys.emplace_back(kServerKey);
+    holder::git::trust_new_server(world.laptop.known_servers(), "git.example.com", 22, keys);
+  });
+  world.sync_laptop();
+  CHECK(
+      HomeJoining(world.invite()->code()).home().server_keys ==
+      std::vector<std::string>{has_another ? kServerKey : rsa}
+  );
+}
+
+TEST_CASE("Asking again can use another way to sign in", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  world.network->off = true;
+  CHECK_THROWS(world.ask(joining));
+  world.network->off = false;
+  const auto chosen = std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();
+  world.phone.use([&] {
+    joining.ask({chosen}, world.root / "again", "Alice's Pixel", kNow);
+  });
+  CHECK(world.network->used == chosen);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  // The same request, so it isn't another device.
+  world.ask(joining);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
 }

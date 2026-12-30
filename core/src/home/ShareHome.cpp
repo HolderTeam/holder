@@ -54,25 +54,57 @@ HomeToJoin described(const Project& home) {
   out.address = holder::git::remote_for_sharing(home.git_remote_url).value_or("");
   // Every device has GitHub's.
   if (const auto server = holder::git::ssh_server(out.address);
-      server && server->first != "github.com")
-    for (const auto& key :
-         holder::git::known_keys(holder::git::known_servers_file(), server->first, server->second))
-      out.server_fingerprints.push_back(holder::message::ssh_key_fingerprint(key));
+      server && server->first != "github.com") {
+    out.server_keys =
+        holder::git::known_keys(holder::git::known_servers_file(), server->first, server->second);
+    // Another program can have written anything there.
+    std::erase_if(out.server_keys, [](const std::string& key) {
+      const auto space = std::min(key.find(' '), key.size() - 1);
+      return !holder::message::is_complete_ssh_key(
+          std::string_view(key).substr(0, space),
+          std::string_view(key).substr(space + 1)
+      );
+    });
+    // An RSA key makes the code much bigger, so only when there's no other.
+    const auto rsa = [](const std::string& key) {
+      return key.starts_with("ssh-rsa ");
+    };
+    if (!std::ranges::all_of(out.server_keys, rsa)) std::erase_if(out.server_keys, rsa);
+  }
   return out;
 }
 
+// A server has several keys, and shows one of a kind that known_hosts has for it. So this adds each
+// key in turn, and keeps the first that the server proves to have.
 void trust_server_in(const HomeToJoin& home, const holder::git::RemoteAccess& access) {
+  using Status = holder::git::RemoteProbeStatus;
   const auto server = holder::git::ssh_server(home.address);
-  if (!server || home.server_fingerprints.empty()) return;
+  if (!server) return;
+  const auto& [host, port] = *server;
   const auto file = holder::git::known_servers_file();
-  if (!holder::git::known_keys(file, server->first, server->second).empty()) return;
-  const auto probed = holder::git::default_remote_git()->probe(home.address, access);
-  // Any other problem comes up again when asking.
-  if (probed.status != holder::git::RemoteProbeStatus::UnknownServer || !probed.server) return;
-  const auto shown = holder::message::ssh_key_fingerprint(probed.server->key);
-  if (std::ranges::find(home.server_fingerprints, shown) == home.server_fingerprints.end())
-    throw ConflictError("the Git server isn't the one your other device knows");
-  holder::git::trust_new_server(file, server->first, server->second, {probed.server->key});
+  if (!holder::git::known_keys(file, host, port).empty()) return;
+  bool showed_another = false;
+  for (const auto& key : home.server_keys) {
+    holder::git::trust_new_server(file, host, port, {key});
+    // The file says something else about it, such as @revoked.
+    if (holder::git::known_keys(file, host, port).empty()) return;
+    holder::git::RemoteProbeResult probed;
+    try {
+      probed = holder::git::default_remote_git()->probe(home.address, access);
+    } catch (...) { // LCOV_EXCL_START - only when libgit2 can't start.
+      holder::git::forget_server_key(file, {host, port, key});
+      throw;
+    } // LCOV_EXCL_STOP
+    // These come after the server's key was checked.
+    if (probed.status == Status::Reachable || probed.status == Status::AuthFailed ||
+        probed.status == Status::NotFound)
+      return;
+    holder::git::forget_server_key(file, {host, port, key});
+    // It comes up again when asking.
+    if (probed.status == Status::NetworkError) return;
+    showed_another = showed_another || probed.server.has_value();
+  }
+  if (showed_another) throw ConflictError("the Git server isn't the one your other device knows");
 }
 
 } // namespace
@@ -160,10 +192,8 @@ void HomeJoining::ask(
     const std::string& device_name,
     long long now
 ) {
-  if (!messages_) {
-    trust_server_in(home(), access);
-    messages_.emplace(std::move(folder), home().address, joining_.id(), std::move(access));
-  }
+  trust_server_in(home(), access);
+  messages_.emplace(std::move(folder), home().address, joining_.id(), std::move(access));
   request_ = joining_.request(device_name);
   messages_->ask(request_, now);
 }

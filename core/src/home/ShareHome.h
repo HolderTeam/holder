@@ -81,7 +81,7 @@ class HomeJoining {
 
   // Trusts Home's SSH server if this device never had a key for it and the code has the one it
   // shows, and then asks to join. Waits for the network. Throws ConflictError for a server that
-  // shows another key.
+  // shows another key. It can be repeated after an error, also with another way to sign in.
   void ask(
       holder::git::RemoteAccess access,
       std::filesystem::path folder,
