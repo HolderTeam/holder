@@ -541,6 +541,62 @@ TEST_CASE("Older wordings lose their names too", "[projects][first-push]") {
   CHECK(holder::history::clean_before_first_push(project) == 0);
 }
 
+TEST_CASE("Names aren't lost when the key can't be read", "[projects][first-push]") {
+  Host host;
+  const bool stay_on = GENERATE(false, true);
+  host.titles_in_history(true);
+  const auto parent = host.add("Rhubarb one");
+  host.add("Rhubarb two", parent);
+  contract::trash_card(
+      host.context,
+      host.project_id,
+      parent,
+      contract::TrashCardChildren::TrashSubtree
+  );
+  if (!stay_on) host.titles_in_history(false);
+  use_server(host, new_server(host, "server.git"));
+  const auto before = host.git_messages();
+  const auto shown = host.shown_messages();
+
+  fs::rename(host.dir / "keys", host.dir / "keys-away");
+  fs::create_directories(host.dir / "keys");
+  const auto locked = holder::sync::run_project_sync(
+      host.db,
+      &host.fts,
+      host.git,
+      host.project_id,
+      {.pull = true, .push = true, .branch = "", .now = 100}
+  );
+  CHECK_FALSE(locked.succeeded());
+  CHECK(host.git_messages() == before);
+
+  fs::remove_all(host.dir / "keys");
+  fs::rename(host.dir / "keys-away", host.dir / "keys");
+  sync(host);
+  CHECK((host.git_messages() == before) == stay_on);
+  CHECK_FALSE(any_says(host.git_messages(), "(unknown)"));
+  CHECK(host.shown_messages() == shown);
+}
+
+TEST_CASE("Older commits stay as they are while settings can't be read", "[first-push]") {
+  Host host;
+  host.titles_in_history(true);
+  host.add("Rhubarb one");
+  const auto before = host.git_messages();
+  const auto file = fs::path(host.project().root_path) / holder::project::kProjectManifestPath;
+  fs::copy_file(file, host.dir / "settings");
+  if (GENERATE(false, true))
+    fs::remove(file);
+  else
+    std::ofstream(file) << "damaged";
+  CHECK_THROWS(holder::history::clean_before_first_push(host.project()));
+  CHECK_THROWS(holder::history::clean_before_first_pull(host.project()));
+  CHECK(host.git_messages() == before);
+  fs::copy_file(host.dir / "settings", file, fs::copy_options::overwrite_existing);
+  CHECK(holder::history::clean_before_first_push(host.project()) == 0);
+  CHECK(host.git_messages() == before);
+}
+
 TEST_CASE("Two copies of a project that never synced can sync", "[projects][first-push]") {
   // Somebody copied the folder to another device, and each changed something.
   Host host;

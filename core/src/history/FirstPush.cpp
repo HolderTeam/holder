@@ -3,13 +3,19 @@
 #include "ai/AiMessageFile.h"
 #include "card/ConflictCopy.h"
 #include "git/GitErrors.h"
+#include "git/GitOps.h"
+#include "git/GitRepo.h"
 #include "history/HistoryNames.h"
 #include "identity/Uuid.h"
 #include "platform/Fs.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectSettings.h"
+#include "resource/ResourceManifest.h"
+#include "resource/TranslationStore.h"
 
 #include <git2.h>
+#include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -18,6 +24,7 @@
 #include <memory>
 #include <optional>
 #include <regex>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -31,6 +38,8 @@ using holder::git::git_err;
 
 // In the Git folder: this project's commits have been somewhere else.
 constexpr const char* kSharedNote = "holder-shared";
+// There too: what each replaced commit's ID became, until the project's files have the new ones.
+constexpr const char* kNewIds = "holder-new-commit-ids";
 
 template <class T, void (*Free)(T*)> struct Freed {
   void operator()(T* value) const { Free(value); }
@@ -120,6 +129,13 @@ std::optional<Named> kind_of(const std::string& path) {
   return std::nullopt;
 }
 
+// Without it every name would look like one that can't be read, and be lost for good. The keyring
+// may only be locked.
+void require_key(const holder::model::Project& project) {
+  const auto key = project.project_key_id.value_or("");
+  (void)holder::privacy::load_project_key_bytes(project.project_id, key);
+}
+
 class Cleaning {
  public:
   Cleaning(git_repository* repo, const holder::model::Project& project, bool keep_names)
@@ -154,6 +170,9 @@ class Cleaning {
             git_commit_tree_id(find(after).get())
         ))
       throw std::runtime_error("the last commit still has an unencrypted AI message");
+    // The keyring may have locked itself while the names were read.
+    require_key(project_);
+    remember_new_ids();
     git_reference* moved = nullptr;
     // Only if nothing else has committed meanwhile. Git's log of the branch keeps the old commits.
     check(
@@ -173,6 +192,23 @@ class Cleaning {
   }
 
  private:
+  // Before the branch moves, so that point_translations_at_new_commits can finish after a stop.
+  void remember_new_ids() const {
+    const auto file = git_folder(repo_) / kNewIds;
+    auto ids = nlohmann::json::object();
+    // One from an earlier time that wasn't finished: its commits may just have been replaced too.
+    if (fs::exists(file)) {
+      const auto unfinished = nlohmann::json::parse(holder::core::RealFs().read_file(file));
+      for (const auto& [old, then] : unfinished.items()) {
+        const auto later = replaced_.find(then.get<std::string>());
+        ids[old] = later == replaced_.end() ? then : nlohmann::json(hex(later->second));
+      }
+    }
+    for (const auto& [old, made] : replaced_)
+      if (old != hex(made)) ids[old] = hex(made);
+    holder::core::RealFs().write_file(file, ids.dump());
+  }
+
   static std::string hex(const git_oid& oid) {
     char text[GIT_OID_HEXSZ + 1]{};
     return git_oid_tostr(text, sizeof(text), &oid);
@@ -484,14 +520,19 @@ class Cleaning {
   git_oid first_{}; // The oldest commit with something to hide.
 };
 
-bool names_chosen(const holder::model::Project& project) {
-  try {
-    return holder::project::read_project_settings(project).card_titles_in_git_history;
-  } catch (const std::exception& error) {
-    // As in name_in_git_history. The pull may be what repairs them.
-    spdlog::warn("Taking names out of older commits, as settings can't be read: {}", error.what());
-    return false;
+// Throws when that can't be read. For one commit it's enough to leave the name out then
+// (name_in_git_history), but this is every commit, for good.
+bool names_chosen(git_repository* repo, const holder::model::Project& project) {
+  const std::string file = holder::project::kProjectManifestPath;
+  if (!fs::exists(fs::path(project.root_path) / file)) {
+    git_object* committed = nullptr;
+    const int rc = git_revparse_single(&committed, repo, ("HEAD:" + file).c_str());
+    git_object_free(committed);
+    // A project that never had settings: nobody chose names.
+    if (rc == GIT_ENOTFOUND) return false;
+    check(rc, "settings");
   }
+  return holder::project::read_project_settings(project).card_titles_in_git_history;
 }
 
 std::size_t clean(const holder::model::Project& project) {
@@ -500,7 +541,8 @@ std::size_t clean(const holder::model::Project& project) {
   const auto repo = open(project.root_path);
   // A project that is being joined has nothing yet, not even settings.
   if (!repo || git_repository_head_unborn(repo.get()) == 1) return 0;
-  const bool keep_names = names_chosen(project);
+  require_key(project);
+  const bool keep_names = names_chosen(repo.get(), project);
   const auto changed = Cleaning(repo.get(), project, keep_names).run();
   if (changed > 0)
     spdlog::info("Replaced {} commits with unencrypted names or AI messages", changed);
@@ -531,6 +573,80 @@ std::size_t clean_before_first_push(const holder::model::Project& project) {
 std::size_t clean_before_first_pull(const holder::model::Project& project) {
   if (project.privacy_mode != "encrypted_git") return 0;
   return clean(project);
+}
+
+bool point_translations_at_new_commits(
+    holder::git::GitOps& git,
+    const holder::model::Project& project
+) {
+  const fs::path root = project.root_path;
+  const auto repo = open(root);
+  if (!repo) return false;
+  const auto note = git_folder(repo.get()) / kNewIds;
+  if (!fs::exists(note)) return false;
+  require_key(project);
+  const holder::core::RealFs files;
+  const auto ids = nlohmann::json::parse(files.read_file(note));
+  std::set<std::string> made;
+  for (const auto& [old, now] : ids.items())
+    made.insert(now.get<std::string>());
+
+  holder::git::GitRepo history;
+  history.open_existing(root);
+  std::map<std::string, std::string> changed;
+  std::vector<fs::path> paths;
+  if (fs::exists(root / "resources")) {
+    for (const auto& entry : fs::recursive_directory_iterator(root / "resources")) {
+      if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".json" ||
+          holder::privacy::never_committed(entry.path().filename().string()))
+        continue;
+      const auto path = entry.path().lexically_relative(root).generic_string();
+      try {
+        const auto key = project.project_key_id.value_or("");
+        auto bundle = holder::resource::parse_resource_manifest(
+            holder::privacy::decrypt_project_blob(
+                project.project_id,
+                key,
+                files.read_file(entry.path())
+            )
+        );
+        const auto source = holder::resource::translation_source(bundle.resource);
+        if (!source) continue;
+        if (made.contains(source->revision_oid)) {
+          // Written before a stop, but not committed.
+          if (!history.path_is_clean(path)) paths.emplace_back(path);
+          continue;
+        }
+        const auto now = ids.find(source->revision_oid);
+        if (now == ids.end()) continue;
+        const auto revision = now->get<std::string>();
+        // The branch may not have moved after all.
+        if (!history.head_contains_commit(revision)) continue;
+        holder::resource::set_translation_revision(bundle.resource, revision);
+        changed[path] = holder::privacy::encrypt_project_blob(
+            project.project_id,
+            key,
+            holder::resource::render_resource_manifest(bundle)
+        );
+        paths.emplace_back(path);
+      } catch (const std::exception& error) {
+        // One that can't be read has no translation to show anyway.
+        spdlog::warn("Can't check which commit {} was made from: {}", path, error.what());
+      }
+    }
+  }
+  require_key(project); // It may have been locked meanwhile.
+  if (paths.empty()) return true;
+  git.open_for_writing(root);
+  for (const auto& [path, text] : changed)
+    git.write_file(path, text);
+  git.stage_paths(paths);
+  git.commit("Update translations");
+  return true;
+}
+
+void forget_replaced_commits(const holder::model::Project& project) {
+  if (const auto repo = open(project.root_path)) fs::remove(git_folder(repo.get()) / kNewIds);
 }
 
 } // namespace holder::history
