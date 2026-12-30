@@ -9,6 +9,7 @@
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
 #include "api/AiThreadRead.h"
+#include "api/AiThreadWrite.h"
 #include "api/Contract.h"
 #include "api/support/CloudQuota.h"
 #include "api/support/ThreadCompaction.h"
@@ -16,6 +17,7 @@
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "http_test_helpers.h"
+#include "identity/Uuid.h"
 #include "platform/DatabaseRecovery.h"
 #include "platform/DeviceConfigStore.h"
 #include "platform/Migrations.h"
@@ -299,6 +301,13 @@ TEST_CASE("DatabaseRecovery restores a project's AI state once its key is back",
   CHECK_FALSE(has_state());
   CHECK_THROWS_AS(
       holder::api::get_ai_threads(rebuilt, project.project_id),
+      holder::contract::KeyMissing
+  );
+  holder::api::AiThreadCreateRequest conversation;
+  conversation.project_id = project.project_id;
+  conversation.title = "Soup";
+  CHECK_THROWS_AS(
+      holder::api::post_ai_threads(rebuilt, holder::identity::uuid_v4, conversation),
       holder::contract::KeyMissing
   );
   CHECK(holder::project::is_unread(project.root_path));

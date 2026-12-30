@@ -1389,6 +1389,12 @@ std::optional<response> dispatch(
       return failure(409, error, false);
     } catch (const holder::model::GitLockedError& error) {
       return failure(409, error, true, "repository_locked");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, error, true, "key_missing");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, error, true, "keyring_unavailable");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, error, true, "data_corrupted");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {

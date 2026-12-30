@@ -4,6 +4,7 @@
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
 #include "api/AiThreadRead.h"
+#include "api/CoreErrors.h"
 #include "api/support/Time.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
@@ -11,6 +12,7 @@
 #include "index/FtsIndexer.h"
 #include "platform/Tx.h"
 #include "project/ProjectRepo.h"
+#include "sync/UnreadProject.h"
 
 #include <mutex>
 #include <utility>
@@ -53,6 +55,10 @@ AiThreadCreateResponse post_ai_threads(
 
   const auto project = holder::project::ProjectRepo(db).get(thread.project_id);
   if (!project) throw std::invalid_argument("Project not found.");
+  holder::contract::with_contract_errors([&] {
+    holder::index::FtsIndexer fts(db);
+    holder::sync::read_unread_project(db, &fts, *project);
+  });
   require_card(db, thread.card_id);
   const auto mutex = holder::git::repo_mutex_for(project->root_path);
   const std::lock_guard lock(*mutex);

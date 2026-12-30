@@ -430,7 +430,7 @@ def register(contract: Contract) -> None:
         """Fetch an AI thread"""
 
 
-    @contract.route('POST', '/ai/threads', core=False, errors=[RepositoryLocked], raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A thread with this ID already exists or Git has locked the project (repository_locked)'}})
+    @contract.route('POST', '/ai/threads', core=False, errors=[RepositoryLocked, KeyMissing, KeyringUnavailable, DataCorrupted], raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A thread with this ID already exists, Git has locked the project (repository_locked), or its key is missing (key_missing)'}})
     def post_ai_threads(
         request: Annotated[AiThreadCreateRequest, Body()],
     ) -> AiThreadCreateResponse:

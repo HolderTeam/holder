@@ -195,7 +195,7 @@ public class KeepSafeSection : Object {
             if (!result.remote_saved) {
                 if (current != generation) return;
                 if (KeepSafeText.is_unknown_server(result.test_status)) {
-                    yield introduce(address, current);
+                    yield introduce(address, result.trusted_elsewhere, current);
                     return;
                 }
                 working = false;
@@ -219,8 +219,8 @@ public class KeepSafeSection : Object {
     }
 
     // The server isn't one this device knows. Shows its key, to be checked and trusted.
-    private async void introduce(string address, uint current) {
-        var note = yield access.introduce(address);
+    private async void introduce(string address, bool trusted_elsewhere, uint current) {
+        var note = yield access.introduce(address, trusted_elsewhere);
         if (current != generation) return;
         working = false;
         say_server(note);

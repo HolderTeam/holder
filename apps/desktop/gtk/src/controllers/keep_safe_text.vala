@@ -22,7 +22,12 @@ public class KeepSafeText : Object {
             "own page or its owner says, trust it. You're only asked once.").printf(server.host, server.fingerprint);
     }
 
-    public static string server_changed(string host) {
+    public static string server_changed(string host, bool trusted_elsewhere) {
+        if (trusted_elsewhere) {
+            return ("%s has a different key from the one this device knows it by, so Holder didn't connect. You've " +
+                "already trusted its new key on another of your devices. To use it here too, remove the old one with " +
+                "ssh-keygen -R, then try again.").printf(host);
+        }
         return ("%s has a different key from the one this device knows it by, so Holder didn't connect. Someone may be " +
             "pretending to be it. Ask whoever runs it whether its key changed.").printf(host);
     }

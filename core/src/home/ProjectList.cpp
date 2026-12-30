@@ -1,5 +1,6 @@
 #include "home/ProjectList.h"
 
+#include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "home/MergeHome.h"
@@ -47,6 +48,12 @@ constexpr const char* kKeyField = "key:";
 constexpr const char* kWaiting = "waiting";
 // In what was seen, once it is taken off this device: the folder it leaves behind.
 constexpr const char* kLastFolder = "last_folder";
+// The project's SSH server, and the keys it is trusted by.
+constexpr const char* kServer = "server";
+// In what was seen, beside the projects: the keys this device last had for each server.
+constexpr const char* kSeenServers = "servers";
+// In what was seen of a project: Home still needs the keys that changed here.
+constexpr const char* kKeysNotSaved = "keys_not_saved";
 
 bool waits_for_first_sync(const Project& project) {
   return fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
@@ -69,6 +76,46 @@ std::optional<std::string> address_of(const Project& project) {
 bool same_address(const std::optional<std::string>& a, const std::optional<std::string>& b) {
   if (!a || !b) return a.has_value() == b.has_value();
   return holder::git::same_repository(*a, *b);
+}
+
+// The SSH server at an address, by what a device can trust it by. None for GitHub, whose keys are
+// pinned, and for an address that isn't SSH.
+std::optional<json> server_at(const std::optional<std::string>& address) {
+  const auto server = address ? holder::git::ssh_server(*address) : std::nullopt;
+  if (!server || server->first == "github.com") return std::nullopt;
+  return json{{"host", server->first}, {"port", server->second}, {"keys", json::array()}};
+}
+
+std::vector<std::string> strings_in(const json& list) {
+  std::vector<std::string> out;
+  if (list.is_array())
+    for (const auto& one : list)
+      if (one.is_string()) out.push_back(one.get<std::string>());
+  return out;
+}
+
+// The keys [body] has for [server]; none when it is about another server.
+std::vector<std::string> keys_for(const json& body, const json& server) {
+  const auto noted = body.find(kServer);
+  if (noted == body.end() || !noted->is_object() ||
+      noted->value("host", json()) != server["host"] ||
+      noted->value("port", json()) != server["port"])
+    return {};
+  return strings_in(noted->value("keys", json()));
+}
+
+// Nothing when this device's list of servers can't be read, which mustn't hold up the project.
+std::optional<std::vector<std::string>> keys_here(const json& server) {
+  try {
+    return holder::git::known_keys(
+        holder::git::known_servers_file(),
+        server["host"].get<std::string>(),
+        server["port"].get<int>()
+    );
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't read which servers this device trusts: {}", error.what());
+    return std::nullopt;
+  }
 }
 
 void describe_project(const Project& project, json& record) {
@@ -185,7 +232,7 @@ class ProjectList {
       if (is_any_home(project) || std::ranges::binary_search(listed.unreadable, project.project_id))
         continue;
       const auto record = records.find(project.project_id);
-      attempt(project.project_id, [&] {
+      const bool done = attempt(project.project_id, [&] {
         auto body = record == records.end() ? json::object() : record->second;
         if (!holder::project::is_unread(project.root_path)) {
           settle_one(project, std::move(body));
@@ -197,7 +244,12 @@ class ProjectList {
         holder::sync::read_unread_project(db_, &fts, project);
         settle_one(*repo_.get(project.project_id), std::move(body));
       });
+      if (!done) keys_not_saved(project);
     }
+    // Not until every project on a server has had its turn. One removed here stays noted, so that
+    // Home doesn't bring it back.
+    for (const auto& [server, keys] : keys_to_note_)
+      saw_keys(server, keys);
     for (const auto& [id, body] : records) {
       // Seen before and gone now: it was taken off this device.
       if (repo_.get(id) || taken_off(id) || id == home_.project_id) continue;
@@ -252,6 +304,11 @@ class ProjectList {
           seen != other.seen_.end() && !seen_.contains(record.id))
         seen_[record.id] = *seen;
     }
+    if (const auto servers = other.seen_.find(kSeenServers); servers != other.seen_.end()) {
+      auto known = *servers;
+      if (const auto mine = seen_.find(kSeenServers); mine != seen_.end()) known.update(*mine);
+      seen_[kSeenServers] = std::move(known);
+    }
     write_seen();
     // When the old Home's people move here they keep their IDs. Only carry the
     // choice, never its mark or its project ID. An explicit clear here counts too.
@@ -261,6 +318,12 @@ class ProjectList {
       if (!to.contains(kMyIdentity))
         remember(git_, home_, home_, std::move(to), chosen_person(from), now_);
     }
+  }
+
+  bool trusted_before(const json& server, const std::string& key) {
+    read_seen();
+    const auto keys = seen_keys(server);
+    return std::ranges::find(keys, key) != keys.end();
   }
 
   void is_removed(const Project& project) {
@@ -301,11 +364,13 @@ class ProjectList {
     return entry != seen_.end() && !(entry->is_object() && entry->contains(kWaiting));
   }
 
-  template <class Body> void attempt(const std::string& id, const Body& body) {
+  template <class Body> bool attempt(const std::string& id, const Body& body) {
     try {
       body();
+      return true;
     } catch (const std::exception& error) {
       spdlog::warn("Can't bring project {} into line with Home yet: {}", id, error.what());
+      return false;
     }
   }
 
@@ -328,12 +393,85 @@ class ProjectList {
     json now = {{"name", name}};
     if (address) now["git_remote_url"] = *address;
     if (waiting) now[kWaiting] = true;
-    if (seen_.value(id, json()) == now) return;
+    const auto before = seen_.value(id, json());
+    if (before.is_object() && before.contains(kKeysNotSaved)) now[kKeysNotSaved] = true;
+    if (before == now) return;
     seen_[id] = std::move(now);
     write_seen();
   }
 
   void write_seen() const { holder::core::RealFs().write_file(seen_path_, seen_.dump(2) + '\n'); }
+
+  // Trusts the project's server as the person's other devices do, unless this one ever had a key
+  // for it: then the person decides here.
+  void trust_listed_server(const std::optional<std::string>& address, const json& record) {
+    const auto server = server_at(address);
+    if (!server || !seen_keys(*server).empty()) return;
+    const auto listed = keys_for(record, *server);
+    const auto here = keys_here(*server);
+    if (listed.empty() || !here || !here->empty()) return;
+    try {
+      holder::git::trust_new_server(
+          holder::git::known_servers_file(),
+          (*server)["host"].get<std::string>(),
+          (*server)["port"].get<int>(),
+          listed
+      );
+      if (const auto now = keys_here(*server); now && !now->empty()) saw_keys(*server, *now);
+    } catch (const std::exception& error) {
+      // The project can still wait here: syncing it asks about the server.
+      spdlog::warn("Can't trust a project's server as Home does: {}", error.what());
+    }
+  }
+
+  // Lists the keys this device has for the server, if the list has none, or they changed here.
+  // False when this device has none to list, or can't read them.
+  bool list_server(const std::optional<std::string>& address, bool not_saved, json& record) {
+    auto server = server_at(address);
+    // Another device may use another address, whose server this one doesn't know.
+    if (!server || holder::git::ssh_server(text(record, "git_remote_url").value_or("")) !=
+                       holder::git::ssh_server(*address))
+      return true;
+    const auto here = keys_here(*server);
+    if (!here || here->empty()) return false;
+    const auto last = seen_keys(*server);
+    if (last != *here) keys_to_note_.emplace_back(*server, *here);
+    const bool changed = not_saved || (!last.empty() && last != *here);
+    if (!keys_for(record, *server).empty() && !changed) return true;
+    (*server)["keys"] = *here;
+    record[kServer] = std::move(*server);
+    return true;
+  }
+
+  // The server's other projects may be done, and then its new keys are noted as seen. This one
+  // still has to list them.
+  void keys_not_saved(const Project& project) {
+    const auto server = server_at(address_of(project));
+    const auto entry = seen_.find(project.project_id);
+    if (!server || entry == seen_.end() || !entry->is_object()) return;
+    const auto here = keys_here(*server);
+    const auto last = seen_keys(*server);
+    if (!here || here->empty() || last.empty() || last == *here) return;
+    (*entry)[kKeysNotSaved] = true;
+    write_seen();
+  }
+
+  static std::string name_of(const json& server) {
+    return server["host"].get<std::string>() + " " + std::to_string(server["port"].get<int>());
+  }
+
+  std::vector<std::string> seen_keys(const json& server) const {
+    const auto servers = seen_.find(kSeenServers);
+    if (servers == seen_.end() || !servers->is_object()) return {};
+    return strings_in(servers->value(name_of(server), json()));
+  }
+
+  void saw_keys(const json& server, const std::vector<std::string>& keys) {
+    auto& servers = seen_[kSeenServers];
+    if (!servers.is_object()) servers = json::object();
+    servers[name_of(server)] = keys;
+    write_seen();
+  }
 
   // Home's record has the key as it was when the project was made or came here. Only a key that is
   // known to be gone is put back: a keyring that can't be read may still have it.
@@ -381,11 +519,18 @@ class ProjectList {
       }
     }
 
+    trust_listed_server(here, record);
+    const bool listed_keys = list_server(here, seen.contains(kKeysNotSaved), record);
+
     describe_project(project, record);
     if (record != before) {
       record["updated_at"] = now_;
       put_home_record(git_, home_, kProjectRecords, project.project_id, record);
       ++changes_.recorded;
+    }
+    if (listed_keys && seen.contains(kKeysNotSaved)) {
+      seen_[project.project_id].erase(kKeysNotSaved);
+      write_seen();
     }
     if (!settled) return;
     const bool waiting = waits_for_first_sync(project);
@@ -445,6 +590,7 @@ class ProjectList {
   Project open_here(const std::string& id, const json& record) {
     auto project = described(id, record);
     store_key(project, record);
+    trust_listed_server(project.git_remote_url, record);
     // Beside Home, which is where this device keeps its projects.
     const auto folder = waiting_folder(id);
     project.root_path = folder ? folder->string()
@@ -599,10 +745,16 @@ class ProjectList {
     return false;
   }
 
-  Project reopen(holder::index::FtsIndexer* fts, const Project& listed, Project project) {
+  Project reopen(
+      holder::index::FtsIndexer* fts,
+      const Project& listed,
+      Project project,
+      const json& record
+  ) {
     // The list knows where the project lives now; the folder knows where it did.
     if (listed.git_remote_url && !same_address(project.git_remote_url, listed.git_remote_url))
       project.git_remote_url = listed.git_remote_url;
+    trust_listed_server(project.git_remote_url, record);
     auto operation = git_.lock_operation(project.root_path);
     git_.open_for_writing(project.root_path);
     if (project.git_remote_url) git_.set_remote("origin", *project.git_remote_url);
@@ -691,7 +843,7 @@ class ProjectList {
                             !holder::project::has_project_manifest(*last);
     if (!last_waits || !listed.git_remote_url)
       if (auto kept = kept_project(listed, folders).project)
-        return reopen(fts, listed, std::move(*kept));
+        return reopen(fts, listed, std::move(*kept), record->body);
     if (!listed.git_remote_url)
       throw holder::model::ConflictError(
           "this project has never synced, so only the device that has it can sync it"
@@ -707,6 +859,7 @@ class ProjectList {
   long long now_;
   fs::path seen_path_;
   json seen_ = json::object();
+  std::vector<std::pair<json, std::vector<std::string>>> keys_to_note_;
   ProjectListChanges changes_;
 };
 
@@ -776,6 +929,27 @@ ProjectListChanges settle_project_list(
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());
     return {};
+  }
+}
+
+bool trusted_on_another_device(holder::platform::Db& db, const holder::git::ServerKey& server) {
+  try {
+    const auto home = listed_home(holder::project::ProjectRepo(db).list());
+    if (!home) return false;
+    const json asked = {{"host", server.host}, {"port", server.port}};
+    // One this device trusted itself, and no longer does, may be in Home only because of that.
+    holder::git::RealGitOps unused;
+    if (ProjectList(db, unused, *home, 0).trusted_before(asked, server.key)) return false;
+    return std::ranges::any_of(
+        list_home_records(*home, kProjectRecords).records,
+        [&](const HomeRecord& record) {
+          const auto keys = keys_for(record.body, asked);
+          return std::ranges::find(keys, server.key) != keys.end();
+        }
+    );
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't ask Home about a server: {}", error.what());
+    return false;
   }
 }
 

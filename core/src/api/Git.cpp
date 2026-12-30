@@ -18,6 +18,7 @@
 #include "git/RemoteProbe.h"
 #include "git/RepoLocks.h"
 #include "history/CardHistory.h"
+#include "home/ProjectList.h"
 #include "message/SshPublicKey.h"
 #include "model/ProjectSyncState.h"
 #include "privacy/ProjectPrivacy.h"
@@ -75,9 +76,6 @@ void configure_git_certificates(std::string path) {
 }
 
 void trust_git_server(std::string host, std::int32_t port, std::string key) {
-  // Several contexts' calls would lose each other's servers.
-  static std::mutex one_at_a_time;
-  const std::scoped_lock lock(one_at_a_time);
   git_libgit2_init();
   try {
     holder::git::trust_server(
@@ -382,7 +380,8 @@ RemoteTestResult test_remote(
         probe.server->host,
         probe.server->port,
         probe.server->key,
-        holder::message::ssh_key_fingerprint(probe.server->key)
+        holder::message::ssh_key_fingerprint(probe.server->key),
+        holder::home::trusted_on_another_device(context.db, *probe.server)
     };
   return {
       project_id,

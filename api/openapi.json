@@ -4360,7 +4360,7 @@
             }
           },
           "409": {
-            "description": "A thread with this ID already exists or Git has locked the project (repository_locked)",
+            "description": "A thread with this ID already exists, Git has locked the project (repository_locked), or its key is missing (key_missing)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4370,7 +4370,17 @@
             }
           },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29008,6 +29018,11 @@
             "type": "string",
             "title": "Fingerprint",
             "description": "The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it."
+          },
+          "trusted_elsewhere": {
+            "type": "boolean",
+            "title": "Trusted Elsewhere",
+            "description": "Whether another of the person's devices already trusts this key for the server, as Home has it."
           }
         },
         "additionalProperties": false,
@@ -29016,7 +29031,8 @@
           "host",
           "port",
           "key",
-          "fingerprint"
+          "fingerprint",
+          "trusted_elsewhere"
         ],
         "title": "GitServerKey",
         "description": "The SSH key a Git server says it is by."

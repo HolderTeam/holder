@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <fstream>
+#include <mutex>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -91,6 +93,51 @@ std::optional<Line> parse(const std::string& text) {
   return Line{names, type + " " + key};
 }
 
+// As ssh matches a name in the file: * is any text, and ? any one character.
+bool matches(std::string_view pattern, std::string_view name) {
+  std::size_t p = 0;
+  std::size_t n = 0;
+  // Where the last * was, and what it has to start again from.
+  auto star = std::string_view::npos;
+  std::size_t from = 0;
+  while (n < name.size()) {
+    if (p < pattern.size() && pattern[p] == '*') {
+      star = p++;
+      from = n;
+    } else if (p < pattern.size() && (pattern[p] == '?' || pattern[p] == name[n])) {
+      ++p;
+      ++n;
+    } else if (star != std::string_view::npos) {
+      p = star + 1;
+      n = ++from;
+    } else {
+      return false;
+    }
+  }
+  return pattern.find_first_not_of('*', p) == std::string_view::npos;
+}
+
+// Whether a line says anything about the server, even in a way libgit2 doesn't use: a marker, such
+// as @revoked, or a pattern.
+bool mentions(const std::string& text, const ServerKey& server) {
+  std::istringstream words(text);
+  std::string names;
+  if (!(words >> names) || names.starts_with('#')) return false;
+  std::vector<std::string> wanted{name_in_file(server)};
+  if (names.starts_with('@')) {
+    if (!(words >> names)) return false;
+    // ssh also uses these for the same host on another port.
+    wanted.push_back(lowered(server.host));
+  }
+  std::istringstream each(names);
+  for (std::string one; std::getline(each, one, ',');) {
+    if (one.starts_with('!')) one.erase(0, 1);
+    for (const auto& name : wanted)
+      if (one.starts_with("|1|") ? is_hash_of(one, name) : matches(lowered(one), name)) return true;
+  }
+  return false;
+}
+
 std::vector<std::string> lines_of(const fs::path& file) {
   std::error_code ec;
   if (!fs::exists(file, ec)) return {};
@@ -108,13 +155,33 @@ bool is_host(const std::string& host) {
   });
 }
 
+void require_valid(const ServerKey& server) {
+  const auto space = server.key.find(' ');
+  if (!is_host(server.host)) throw std::invalid_argument("not a server's name");
+  if (server.port < 1 || server.port > 65535) throw std::invalid_argument("not a port");
+  if (space == std::string::npos || !holder::message::is_complete_ssh_key(
+                                        std::string_view(server.key).substr(0, space),
+                                        std::string_view(server.key).substr(space + 1)
+                                    ))
+    throw std::invalid_argument("not a server's key");
+}
+
+// Two changes at once would lose each other's servers.
+std::mutex& one_change_at_a_time() {
+  static std::mutex mutex;
+  return mutex;
+}
+
 } // namespace
 
 fs::path known_servers_file() {
+  // Without it, libgit2 doesn't know the folder yet.
+  git_libgit2_init();
   git_buf home = GIT_BUF_INIT;
   const int rc = git_libgit2_opts(GIT_OPT_GET_HOMEDIR, &home);
   const std::string folder = rc == 0 && home.ptr != nullptr ? home.ptr : "";
   git_buf_dispose(&home);
+  git_libgit2_shutdown();
   if (rc != 0) throw git_err("finding Git's home folder failed", rc);
     // It can be a list, of which SSH uses the first.
 #ifdef _WIN32
@@ -157,15 +224,8 @@ std::set<std::string> known_kinds(const fs::path& file, const std::string& host,
 }
 
 void trust_server(const fs::path& file, const ServerKey& server) {
-  const auto space = server.key.find(' ');
-  if (!is_host(server.host)) throw std::invalid_argument("not a server's name");
-  if (server.port < 1 || server.port > 65535) throw std::invalid_argument("not a port");
-  if (space == std::string::npos || !holder::message::is_complete_ssh_key(
-                                        std::string_view(server.key).substr(0, space),
-                                        std::string_view(server.key).substr(space + 1)
-                                    ))
-    throw std::invalid_argument("not a server's key");
-
+  require_valid(server);
+  const std::scoped_lock lock(one_change_at_a_time());
   const auto name = name_in_file(server);
   std::string kept;
   for (const auto& text : lines_of(file)) {
@@ -184,6 +244,51 @@ void trust_server(const fs::path& file, const ServerKey& server) {
   }
   fs::create_directories(file.parent_path());
   holder::core::RealFs().write_file(file, kept + name + " " + server.key + "\n");
+}
+
+std::vector<std::string> known_keys(const fs::path& file, const std::string& host, int port) {
+  const auto name = name_in_file({host, port, ""});
+  std::vector<std::string> keys;
+  for (const auto& text : lines_of(file))
+    if (auto line = parse(text); line && line->names_server(name))
+      keys.push_back(std::move(line->key));
+  std::ranges::sort(keys);
+  const auto repeated = std::ranges::unique(keys);
+  keys.erase(repeated.begin(), repeated.end());
+  return keys;
+}
+
+void trust_new_server(
+    const fs::path& file,
+    const std::string& host,
+    int port,
+    const std::vector<std::string>& keys
+) {
+  std::string added;
+  for (const auto& key : keys) {
+    const ServerKey server{host, port, key};
+    require_valid(server);
+    added += name_in_file(server) + " " + key + "\n";
+  }
+  const std::scoped_lock lock(one_change_at_a_time());
+  if (added.empty() || std::ranges::any_of(lines_of(file), [&](const std::string& line) {
+        return mentions(line, {host, port, ""});
+      }))
+    return;
+  std::error_code ec;
+  if (fs::exists(file, ec)) {
+    // Added to, not written again: on a computer it's the person's own file.
+    const auto before = holder::core::RealFs().read_file(file);
+    if (!before.empty() && !before.ends_with('\n')) added.insert(0, "\n");
+    std::ofstream out(file, std::ios::binary | std::ios::app);
+    out << added;
+    if (!out.flush()) throw std::runtime_error("can't add to the list of known servers");
+    return;
+  }
+  // As ssh makes it.
+  if (fs::create_directories(file.parent_path()))
+    fs::permissions(file.parent_path(), fs::perms::owner_all);
+  holder::core::RealFs().write_file(file, added);
 }
 
 } // namespace holder::git
