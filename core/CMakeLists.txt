@@ -272,6 +272,7 @@ set(HOLDER_CORE_SOURCES
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
+  src/home/AddDevice.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
   src/home/UseHome.cpp
