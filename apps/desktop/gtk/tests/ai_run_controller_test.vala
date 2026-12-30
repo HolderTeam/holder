@@ -1345,6 +1345,7 @@ private void test_connections_are_local_until_selected_and_approved() {
     var batch = (!) proposal.connections;
     assert(api.connections_revision == "first" && api.edit_revision == null);
     assert(api.edit_id == "source" && api.decisions.is_empty);
+    assert(batch.incomplete);
     assert(batch.items.size == 5 && !batch.items[4].included && proposal.selected_count() == 2);
     var roses = batch.items[1];
     assert(roses.target == null && roses.choices.size == 2);

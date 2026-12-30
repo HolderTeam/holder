@@ -293,7 +293,7 @@ private class WindowTranslationApi : WindowStorageApi, HolderLinux.IPdfTranslati
         var results = new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
         if (stored_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
             stored_translation.resource_id, "Reviewed copy", 1710000000, false, stored_translation_is_current,
-            stored_translation.payload.get_string_member_with_default("target_language", null)));
+            HolderLinux.ApiParsersCommon.nullable_string_member_or_null(stored_translation.payload, "target_language")));
         if (alternative_translation != null) results.add(new HolderLinux.SavedPdfTranslation(
             alternative_translation.resource_id, null, null, null, false));
         return results;

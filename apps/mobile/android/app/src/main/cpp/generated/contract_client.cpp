@@ -973,6 +973,7 @@ jobject to_java_holder_resource_history_page(JNIEnv* env, const holder_resource_
 jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resource_history_metadata& value);
 jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value);
 jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder_resource_history_restore_result& value);
+jobject to_java_holder_my_identity(JNIEnv* env, const holder_my_identity& value);
 jobject to_java_holder_identity(JNIEnv* env, const holder_identity& value);
 jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& value);
 jobject to_java_holder_identity_name_match(JNIEnv* env, const holder_identity_name_match& value);
@@ -1073,6 +1074,7 @@ bool from_java_holder_conflict_copy_backlink_source(JNIEnv* env, jobject object,
 bool from_java_holder_trash_conflict_copy_request(JNIEnv* env, jobject object, holder_trash_conflict_copy_request& out, Keep& keep);
 bool from_java_holder_push_options(JNIEnv* env, jobject object, holder_push_options& out, Keep& keep);
 bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_test& out, Keep& keep);
+bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_identity_choice& out, Keep& keep);
 bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep);
 bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& out, Keep& keep);
 bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holder_term_statistics_request& out, Keep& keep);
@@ -3523,6 +3525,21 @@ jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(string(env, value.result_oid));
   if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_my_identity(JNIEnv* env, const holder_my_identity& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyIdentity");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.identity_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].z = static_cast<jboolean>(value.available ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -6623,6 +6640,27 @@ bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_tes
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_identity_choice& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyIdentityChoice");
+  if (!type) return false;
+  static const jfieldID field_expected_identity_id = env->GetFieldID(type, "expectedIdentityId", "Ljava/lang/String;");
+  static const jfieldID field_identity_id = env->GetFieldID(type, "identityId", "Ljava/lang/String;");
+  out = holder_my_identity_choice{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_expected_identity_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.expected_identity_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_identity_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.identity_id)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/PreferredName");
   if (!type) return false;
@@ -9391,6 +9429,44 @@ Java_team_holder_android_contract_History_restoreResourceHistorySnapshot(JNIEnv*
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_resource_history_restore_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_getMyIdentity(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_my_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_my_identity(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_my_identity(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_setMyIdentity(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_choice) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_choice) { fail(env, "choice is required"); return nullptr; }
+  auto* p_choice = keep.make<holder_my_identity_choice>();
+  if (!from_java_holder_my_identity_choice(env, a_choice, *p_choice, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_my_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_set_my_identity(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_choice,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_my_identity(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

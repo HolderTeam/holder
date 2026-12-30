@@ -61,6 +61,11 @@ STORAGE_NATIVE = [
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
     **{
+        name: ("C", "core/tests/ProjectList_test.cpp",
+               "Remember the owner's chosen person on another device through encrypted Home")
+        for name in ("get_my_identity", "set_my_identity")
+    },
+    **{
         name: ("C", "core/tests/IdentityStore_test.cpp",
                "Keep the selected name and withdrawn claim through encrypted project rebuilds")
         for name in ("create_identity", "get_identity", "list_identities", "set_preferred_name",
@@ -457,6 +462,9 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    ("test_people", "test_my_identity[{transport}]",
+     "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),
+     ("get_my_identity", "set_my_identity")),
     ("test_people", "test_names_and_paging[{transport}]",
      "Unnamed people, aliases, namesakes, paging and stale choices", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "set_preferred_name", "add_claim", "withdraw_claim")),
@@ -498,7 +506,7 @@ SCENARIOS = (
     ("test_people", "test_missing_key_blocks_cached_reads_and_writes[{transport}]",
      "Missing project key bars cached reads and writes", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
-      "add_claim", "get_claim", "list_claims", "withdraw_claim")),
+      "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),
      ("start_provider_sign_in", "get_provider_sign_in", "cancel_provider_sign_in", "list_provider_accounts")),

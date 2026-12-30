@@ -224,6 +224,7 @@ sources = [
   'src/views/ai_panel/conversation_view.vala',
   'src/models/ai_card_proposal.vala',
   'src/models/ai_connection_proposal.vala',
+  'src/models/ai_change_plan.vala',
   'src/views/ai_panel.vala',
   'src/views/ai_panel/card_review.vala',
   'src/views/asset_preview_pane.vala',
@@ -479,6 +480,9 @@ executable(
 )
 
 if get_option('tests')
+# Most tests compile only some of the app's sources, where valac would report the methods that the
+# other sources call as never used. Writing an internal header tells it that they may be called from
+# elsewhere. The app and the app-views tests compile every source, so they keep that check.
 test('holder-accessible-runtime-tests', find_program('python3'),
   args: files('tests/accessible_runtime_test.py'))
 test('holder-test-tmp-launcher-tests', find_program('python3'),
@@ -498,6 +502,7 @@ test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -517,6 +522,7 @@ editor_whitespace_cleaner_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-editor-whitespace-cleaner-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -536,6 +542,7 @@ editor_text_merger_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-editor-text-merger-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -563,6 +570,7 @@ ai_controller_test_exe = executable(
     'src/utils/text_utils.vala',
     'src/models/ai_card_proposal.vala',
     'src/models/ai_connection_proposal.vala',
+    'src/models/ai_change_plan.vala',
     'tests/ai_run_controller_test.vala',
   ],
   dependencies: [
@@ -573,6 +581,7 @@ ai_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -625,6 +634,7 @@ ai_nudge_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-nudge-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -677,6 +687,7 @@ main_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-main-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -726,6 +737,7 @@ editor_save_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-editor-save-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -775,6 +787,7 @@ main_extracted_controllers_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-main-extracted-controllers-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -825,6 +838,7 @@ selection_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-selection-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -844,6 +858,7 @@ editor_recovery_draft_service_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-editor-recovery-draft-service-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -885,6 +900,7 @@ git_sync_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-git-sync-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [command_capture_lib],
@@ -908,6 +924,7 @@ git_sync_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-git-sync-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -934,6 +951,7 @@ git_sync_rules_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-git-sync-rules-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -970,6 +988,7 @@ resources_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-resources-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1004,6 +1023,7 @@ resources_service_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-resources-service-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1039,6 +1059,7 @@ connections_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1097,6 +1118,7 @@ connections_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [startup_watch_lib],
@@ -1133,6 +1155,7 @@ connections_refresh_planner_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-refresh-planner-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1168,6 +1191,7 @@ connections_empty_state_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-empty-state-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1203,6 +1227,7 @@ connections_add_link_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-add-link-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1238,6 +1263,7 @@ connections_relations_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-relations-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1273,6 +1299,7 @@ connections_board_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-board-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1293,6 +1320,7 @@ terminal_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-terminal-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1312,6 +1340,7 @@ powershell_transcript_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-powershell-transcript-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1338,6 +1367,7 @@ windows_terminal_services_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-windows-terminal-services-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [hidden_process_lib],
@@ -1364,6 +1394,7 @@ terminal_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-terminal-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [hidden_process_lib],
@@ -1412,6 +1443,7 @@ windows_terminal_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-windows-terminal-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [hidden_process_lib, startup_watch_lib],
@@ -1455,6 +1487,7 @@ git_sync_service_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-git-sync-service-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [command_capture_lib],
@@ -1486,6 +1519,7 @@ ai_catalog_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-catalog-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1517,6 +1551,7 @@ ai_config_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-config-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1548,6 +1583,7 @@ flowboard_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-flowboard-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1577,6 +1613,7 @@ sidebar_data_renderer_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-sidebar-data-renderer-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1613,6 +1650,7 @@ local_info_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-local-info-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1650,6 +1688,7 @@ local_info_flow_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-local-info-flow-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1668,6 +1707,7 @@ local_info_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-local-info-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1687,6 +1727,7 @@ local_info_view_adapter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-local-info-view-adapter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1745,6 +1786,7 @@ api_client_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1803,6 +1845,7 @@ api_client_ai_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-ai-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1861,6 +1904,7 @@ api_client_health_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-health-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1919,6 +1963,7 @@ api_client_search_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-search-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -1977,6 +2022,7 @@ api_client_trash_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-trash-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2035,6 +2081,7 @@ api_client_github_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-github-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2093,6 +2140,7 @@ api_client_resources_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-resources-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2151,6 +2199,7 @@ api_client_projects_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-projects-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2209,6 +2258,7 @@ api_client_cards_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-cards-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2267,6 +2317,7 @@ api_client_git_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-git-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2325,6 +2376,7 @@ api_client_ai_stream_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-ai-stream-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2385,6 +2437,7 @@ presence_stream_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-presence-stream-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2445,6 +2498,7 @@ backend_ensure_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-backend-ensure-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [command_capture_lib],
@@ -2506,6 +2560,7 @@ bundle_environment_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-bundle-environment-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [command_capture_lib],
@@ -2565,6 +2620,7 @@ api_client_transport_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-transport-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2623,6 +2679,7 @@ api_client_core_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-core-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2654,6 +2711,7 @@ discovery_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-discovery-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2687,6 +2745,7 @@ ui_adapters_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ui-adapters-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2706,6 +2765,7 @@ app_settings_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-app-settings-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2741,6 +2801,7 @@ update_check_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-update-check-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2759,6 +2820,7 @@ window_geometry_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-geometry-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2777,6 +2839,7 @@ workspace_layout_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-workspace-layout-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2796,6 +2859,7 @@ panel_width_tracker_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-panel-width-tracker-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2827,6 +2891,7 @@ toolbox_header_breadcrumbs_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-toolbox-header-breadcrumbs-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2848,6 +2913,7 @@ markdown_key_map_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-markdown-key-map-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2880,6 +2946,7 @@ asset_preview_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-asset-preview-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2916,6 +2983,7 @@ asset_preview_pane_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-asset-preview-pane-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2949,6 +3017,7 @@ tool_scope_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tool-scope-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -2982,6 +3051,7 @@ resource_draft_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-resource-draft-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3015,6 +3085,7 @@ resources_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-resources-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3052,6 +3123,7 @@ storage_locations_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-storage-locations-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3090,6 +3162,7 @@ google_drive_connect_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-google-drive-connect-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3110,6 +3183,7 @@ flowboard_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-flowboard-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3136,6 +3210,7 @@ editor_navigation_resolver_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-editor-navigation-resolver-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3154,6 +3229,7 @@ dialog_text_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-dialog-text-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3174,6 +3250,7 @@ window_feedback_format_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-feedback-format-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3205,6 +3282,7 @@ window_activity_feedback_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-activity-feedback-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3238,6 +3316,7 @@ app_transition_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-app-transition-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3268,6 +3347,7 @@ app_state_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-app-state-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3287,6 +3367,7 @@ editor_draft_state_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-editor-draft-state-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3321,6 +3402,7 @@ selection_transition_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-selection-transition-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3339,6 +3421,7 @@ selection_intent_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-selection-intent-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3358,6 +3441,7 @@ selection_intent_orchestrator_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-selection-intent-orchestrator-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3388,6 +3472,7 @@ activity_log_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-activity-log-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3419,6 +3504,7 @@ activity_reducer_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-activity-reducer-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3442,6 +3528,7 @@ ai_panel_event_orchestrator_test_exe = executable(
     'src/controllers/ai_panel_event_orchestrator.vala',
     'src/models/ai_card_proposal.vala',
     'src/models/ai_connection_proposal.vala',
+    'src/models/ai_change_plan.vala',
     'tests/ai_panel_event_orchestrator_test.vala',
   ],
   dependencies: [
@@ -3451,6 +3538,7 @@ ai_panel_event_orchestrator_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-panel-event-orchestrator-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3469,6 +3557,7 @@ card_append_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-card-append-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3499,6 +3588,7 @@ explorer_selection_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-explorer-selection-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3518,6 +3608,7 @@ find_replace_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-find-replace-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3541,6 +3632,7 @@ window_find_replace_ops_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-find-replace-ops-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3560,6 +3652,7 @@ search_selection_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-search-selection-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3579,6 +3672,7 @@ selection_request_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-selection-request-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3598,6 +3692,7 @@ share_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-share-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3617,6 +3712,7 @@ tool_help_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tool-help-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3636,6 +3732,7 @@ internal_link_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-internal-link-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3654,6 +3751,7 @@ markdown_editing_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-markdown-editing-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3672,6 +3770,7 @@ markdown_links_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-markdown-links-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3698,6 +3797,7 @@ markdown_resource_images_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-markdown-resource-images-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3748,6 +3848,7 @@ inline_resource_image_renderer_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-inline-resource-image-renderer-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3802,6 +3903,7 @@ project_create_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-project-create-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3821,6 +3923,7 @@ local_info_ui_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-local-info-ui-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3839,6 +3942,7 @@ window_feedback_orchestrator_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-feedback-orchestrator-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3883,6 +3987,7 @@ window_event_binders_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-event-binders-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3916,6 +4021,7 @@ main_signal_binder_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-main-signal-binder-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3937,6 +4043,7 @@ toolbox_event_orchestrator_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-toolbox-event-orchestrator-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -3955,6 +4062,7 @@ window_action_binder_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-action-binder-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4004,6 +4112,7 @@ dialog_adapters_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-dialog-adapters-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4048,6 +4157,7 @@ window_event_endpoints_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-event-endpoints-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4068,6 +4178,7 @@ recovery_ui_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-recovery-ui-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4086,6 +4197,7 @@ flowboard_context_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-flowboard-context-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4105,6 +4217,7 @@ sidebar_selection_renderer_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-sidebar-selection-renderer-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4123,6 +4236,7 @@ toolbox_nav_models_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-toolbox-nav-models-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4151,6 +4265,7 @@ models_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-models-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4172,6 +4287,7 @@ app_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-app-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4299,6 +4415,7 @@ print_service_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-print-service-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4339,6 +4456,7 @@ trash_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-trash-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4394,6 +4512,7 @@ resources_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-resources-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4438,6 +4557,7 @@ milestones_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-milestones-tool-view-tests.p/internal.h',
   ] + calendar_compat_vala_args,
   c_args: vala_generated_c_args,
   install: false,
@@ -4469,6 +4589,7 @@ milestones_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-milestones-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4501,6 +4622,7 @@ milestone_draft_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-milestone-draft-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4534,6 +4656,7 @@ milestones_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-milestones-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4577,6 +4700,7 @@ history_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-history-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4597,6 +4721,7 @@ history_lane_layout_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-history-lane-layout-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4628,6 +4753,7 @@ history_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-history-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4661,6 +4787,7 @@ history_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-history-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4734,6 +4861,7 @@ git_sync_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-git-sync-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   link_with: [command_capture_lib],
@@ -4770,6 +4898,7 @@ trash_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-trash-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4805,6 +4934,7 @@ recovery_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-recovery-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4823,6 +4953,7 @@ recovery_service_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-recovery-service-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4857,6 +4988,7 @@ parsers_health_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-health-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4891,6 +5023,7 @@ parsers_trash_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-trash-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4924,6 +5057,7 @@ parsers_search_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-search-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4958,6 +5092,7 @@ parsers_ai_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-ai-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -4992,6 +5127,7 @@ parsers_cards_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-cards-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5025,6 +5161,7 @@ parsers_common_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-common-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5059,6 +5196,7 @@ parsers_git_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-git-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5093,6 +5231,7 @@ parsers_projects_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-projects-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5127,6 +5266,7 @@ parsers_resources_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-parsers-resources-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5147,6 +5287,7 @@ toolbox_breadcrumb_controller_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-toolbox-breadcrumb-controller-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5181,6 +5322,7 @@ tool_shell_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tool-shell-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5237,6 +5379,7 @@ toolbox_small_views_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-toolbox-small-views-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5279,6 +5422,7 @@ flowboard_pane_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-flowboard-pane-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5305,6 +5449,7 @@ sidebar_pane_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-sidebar-pane-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5333,6 +5478,7 @@ preferences_dialog_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-preferences-dialog-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5362,6 +5508,7 @@ window_actions_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-actions-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5399,6 +5546,7 @@ ai_catalog_panel_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-catalog-panel-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5441,6 +5589,7 @@ ai_config_panel_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-config-panel-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5478,6 +5627,7 @@ ai_panel_view_test_exe = executable(
     'src/views/ai_panel/conversation_view.vala',
     'src/models/ai_card_proposal.vala',
     'src/models/ai_connection_proposal.vala',
+    'src/models/ai_change_plan.vala',
     'src/views/ai_panel.vala',
     'src/views/ai_panel/card_review.vala',
     'src/views/editor_text_merger.vala',
@@ -5494,6 +5644,7 @@ ai_panel_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-ai-panel-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5519,6 +5670,7 @@ tag_navigation_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tag-navigation-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5539,6 +5691,7 @@ tag_highlighting_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tag-highlighting-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5580,6 +5733,7 @@ tags_tool_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tags-tool-view-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5613,6 +5767,7 @@ card_suggestions_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-card-suggestions-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5646,6 +5801,7 @@ tags_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-tags-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5667,6 +5823,7 @@ asset_preview_presenter_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-asset-preview-presenter-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5700,6 +5857,7 @@ inline_image_decoration_plan_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-inline-image-decoration-plan-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5721,6 +5879,7 @@ connections_board_geometry_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-board-geometry-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5756,6 +5915,7 @@ connections_board_builder_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-connections-board-builder-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5788,6 +5948,7 @@ window_close_guard_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-close-guard-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5824,6 +5985,7 @@ asset_import_flow_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-asset-import-flow-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5857,6 +6019,7 @@ attachment_selection_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-attachment-selection-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5891,6 +6054,7 @@ inline_image_refresh_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-inline-image-refresh-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
@@ -5925,6 +6089,7 @@ window_logic_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
+    '--internal-header=holder-gtk-window-logic-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,

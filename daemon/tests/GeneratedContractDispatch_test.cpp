@@ -587,6 +587,14 @@ Keyphrases extract_keyphrases(const KeyphraseRequest&) {
   dispatching->invoke("extract_keyphrases");
   return {};
 }
+MyIdentity get_my_identity(holder_context& context, std::string) {
+  context.invoke("get_my_identity");
+  return {};
+}
+MyIdentity set_my_identity(holder_context& context, std::string, const MyIdentityChoice&) {
+  context.invoke("set_my_identity");
+  return {};
+}
 Identity create_identity(holder_context& context, std::string) {
   context.invoke("create_identity");
   return {};
@@ -686,6 +694,12 @@ TEST_CASE(
                               throw holder::contract::Conflict("operation rejected");
                             }});
   const std::vector<RouteCase> routes{
+      {"get_my_identity", "GET", "/projects/a/my-identity", "", identity_read},
+      {"set_my_identity",
+       "PUT",
+       "/projects/a/my-identity",
+       R"({"expected_identity_id":null,"identity_id":"i"})",
+       identity_write},
       {"create_identity", "POST", "/projects/a/identities", "", identity_write},
       {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
       {"list_identity_backlinks",

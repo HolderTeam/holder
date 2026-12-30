@@ -2316,7 +2316,7 @@ private void test_run_ai_stream_eof_without_blank_line_and_with_context_fields()
         },
         null,
         null,
-        false, null, null, (obj, res) => {
+        false, null, null, null, (obj, res) => {
             try { client.run_ai_stream.end(res); } catch (Error e) {}
             done = true;
         }
@@ -2353,7 +2353,7 @@ private void test_run_ai_stream_multiline_data_joins_with_newline() {
         },
         null,
         null,
-        false, null, null, (obj, res) => {
+        false, null, null, null, (obj, res) => {
             try { client.run_ai_stream.end(res); } catch (Error e) {}
             done = true;
         }
@@ -2891,7 +2891,7 @@ private void test_run_ai_stream_parses_sse_and_raw_data() {
         },
         null,
         null,
-        false, null, null, (obj, res) => {
+        false, null, null, null, (obj, res) => {
             try {
                 client.run_ai_stream.end(res);
                 ok = true;
@@ -2930,7 +2930,7 @@ private void test_run_ai_stream_http_error() {
         (event_name, data) => {},
         null,
         null,
-        false, null, null, (obj, res) => {
+        false, null, null, null, (obj, res) => {
             try {
                 client.run_ai_stream.end(res);
             } catch (Error e) {
@@ -2961,7 +2961,7 @@ private void test_run_ai_stream_transport_error() {
         (event_name, data) => {},
         null,
         null,
-        false, null, null, (obj, res) => {
+        false, null, null, null, (obj, res) => {
             try {
                 client.run_ai_stream.end(res);
             } catch (Error e) {
@@ -2993,7 +2993,7 @@ private void test_run_ai_stream_sse_read_error_maps_to_transport_error() {
         (event_name, data) => {},
         null,
         null,
-        false, null, null, (obj, res) => {
+        false, null, null, null, (obj, res) => {
             try {
                 client.run_ai_stream.end(res);
             } catch (Error e) {

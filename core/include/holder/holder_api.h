@@ -1262,6 +1262,13 @@ typedef struct holder_remote_test {
       remote_url; /* The Git remote to test; omit for the project's own. NULL when absent. */
 } holder_remote_test;
 
+/* Confirm, correct or clear the owner's choice without changing earlier claims. */
+typedef struct holder_my_identity_choice {
+  const char* expected_identity_id; /* The previous choice, or null if none was set. May be NULL. */
+  const char* identity_id; /* An existing person in this project, or null to clear the choice. May
+                              be NULL. */
+} holder_my_identity_choice;
+
 /* Select a display name only if the previous choice is still current. */
 typedef struct holder_preferred_name {
   const char* expected_claim_id; /* The preferred claim ID last read, or null if none was chosen.
@@ -3244,6 +3251,14 @@ typedef struct holder_resource_history_restore_result {
   const char* restored_from_oid; /* The full commit ID of the selected metadata snapshot. */
   const char* result_oid; /* The full commit ID created by restoring it. */
 } holder_resource_history_restore_result;
+
+/* The owner's private choice in this project. It grants no access and proves no authorship. */
+typedef struct holder_my_identity {
+  const char* project_id; /* The project in which the person was chosen. */
+  const char* identity_id; /* The saved person, even before their record arrives on this device.
+                              Null means no choice. May be NULL. */
+  bool available; /* True when the chosen person is present here and can be cited in a claim. */
+} holder_my_identity;
 
 /* A person a project refers to, whether or not they use Holder. */
 typedef struct holder_identity {
@@ -5696,6 +5711,34 @@ int holder_restore_resource_history_snapshot(
     const char* oid,
     holder_arena* arena,
     const holder_resource_history_restore_result** out_resource_history_restore_result,
+    holder_error** out_error
+);
+
+/* Read the private choice of who I am in this project.
+ * If unset, offer existing people or create one on request. Never infer a choice from a name.
+ * Wait for a saved person to sync before using their ID as asserted_by.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_my_identity(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_my_identity** out_my_identity,
+    holder_error** out_error
+);
+
+/* Remember who I am in this project privately in Home, or on this device until Home is ready.
+ * A stale choice is a conflict. This never changes the person, any claims or Git author details.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
+ */
+int holder_set_my_identity(
+    holder_context* context,
+    const char* project_id,
+    const holder_my_identity_choice* choice,
+    holder_arena* arena,
+    const holder_my_identity** out_my_identity,
     holder_error** out_error
 );
 

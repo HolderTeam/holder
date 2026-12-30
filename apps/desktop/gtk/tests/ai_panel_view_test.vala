@@ -906,6 +906,9 @@ private void test_cloud_notice_and_project_block() {
     assert(notice.label.contains("eight recent messages"));
     assert(notice.label.contains("Suggest edit"));
     var edit = (!) find_button_with_label(panel.widget, "Suggest edit");
+    var plan = (!) find_button_with_label(panel.widget, "Plan changes");
+    int plans = 0;
+    panel.plan_requested.connect(() => { plans++; });
     var connections = (!) find_button_with_label(panel.widget, "Suggest tags and links");
     assert(notice.label.contains("relevant tag names and card titles"));
     int connection_requests = 0;
@@ -932,6 +935,8 @@ private void test_cloud_notice_and_project_block() {
     assert(!edit.sensitive && edit_requests == 0);
     connections.clicked();
     assert(!connections.sensitive && connection_requests == 0);
+    plan.clicked();
+    assert(!plan.sensitive && plans == 0);
     assert(notice.visible && notice.label.contains("unavailable"));
     send.clicked();
     assert(sends == 1);
@@ -953,6 +958,8 @@ private void test_cloud_notice_and_project_block() {
     assert(edit_requests == 1);
     connections.clicked();
     assert(connection_requests == 1);
+    plan.clicked();
+    assert(plans == 1);
 
     api.fail_access = true;
     block.active = true;
@@ -1670,6 +1677,39 @@ private Json.Array connection_results(string card_id, string[] statuses) {
     return results;
 }
 
+private void test_plan_reviews_one_selection() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
+    card.revision = "first";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, false, true));
+    var reply = """["link","A","B","See the planting dates"]
+["create","A","Peas","Seed | list"]
+["edit","source","Sowing notes"]
+["create","B","Dates","March\nApril"]
+["tag","A","spring","Season"]
+["delete","source"]
+not a change""";
+    assert(proposal.read_reply(reply));
+    var plan = (!) proposal.plan;
+    assert(plan.incomplete && plan.selected_count() == 5 && plan.problem() == "");
+    assert(plan.rows[1].content == "March\nApril");
+    var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "Some suggestions could not be read") != null);
+    assert(find_label_with_prefix(review, "Link A · Peas → B · Dates") != null);
+    plan.rows[1].title = "Schedule";
+    assert(find_label_with_prefix(review, "Link A · Peas → B · Schedule") != null);
+    plan.rows[1].included = false;
+    assert(plan.problem().contains("B · Schedule") && plan.selected_count() == 4);
+    plan.rows[3].included = false;
+    assert(plan.problem() == "" && plan.selected_count() == 3);
+    plan.replacement.content = "Carrots";
+    assert(plan.problem() != "");
+    plan.replacement.included = false;
+    assert(plan.problem() == "");
+    var ambiguous = new HolderLinux.AiChangePlan((!) proposal.edit);
+    assert(!ambiguous.read_reply(reply + "\n[\"create\",\"A\",\"Other\",\"Text\"]"));
+}
+
 private void test_connection_retry_after_source_change() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
@@ -1909,6 +1949,7 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
     Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);
     Test.add_func("/holder/ai-panel/edit-diff", test_edit_comparison_follows_the_reviewed_body);

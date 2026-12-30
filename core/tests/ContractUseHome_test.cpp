@@ -195,6 +195,14 @@ TEST_CASE(
   const auto home = world.synced_home();
   // Holder was already in use here, a little.
   const auto photos = phone.make("Photos");
+  const auto me = phone.use([&] {
+    const auto person = contract::create_identity(phone.context, photos.project_id);
+    return contract::set_my_identity(
+        phone.context,
+        photos.project_id,
+        {std::nullopt, person.identity_id}
+    );
+  });
   const auto taken_off = phone.make("Old notes", world.server("old"));
   phone.use([&] {
     contract::delete_project(phone.context, taken_off.project_id);
@@ -216,6 +224,11 @@ TEST_CASE(
   // The laptop's project follows, and the phone's are in the list for the laptop.
   CHECK(phone.stored(garden.project_id));
   CHECK(phone.stored(photos.project_id));
+  phone.use([&] {
+    CHECK(
+        contract::get_my_identity(phone.context, photos.project_id).identity_id == me.identity_id
+    );
+  });
   auto listed = phone.listed();
   for (const auto& id : {garden.project_id, photos.project_id, taken_off.project_id})
     CHECK(std::ranges::count(listed, id) == 1);
@@ -272,6 +285,31 @@ TEST_CASE(
   phone.use_as_home(home);
   CHECK(phone.is_home(home));
   CHECK_FALSE(fs::exists(root));
+}
+
+TEST_CASE("Sharing a project leaves my choice at home", "[contract][projects][home][use-home]") {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto id = laptop.make("Garden", world.server("garden")).project_id;
+  const auto alice = laptop.use([&] {
+    const auto person = contract::create_identity(laptop.context, id);
+    return contract::set_my_identity(laptop.context, id, {std::nullopt, person.identity_id});
+  });
+  laptop.push(id);
+  // Another person's device can see the same ordinary person without Alice's preference.
+  phone.open(laptop.file_of(id));
+  phone.use([&] {
+    CHECK(
+        contract::get_identity(phone.context, id, *alice.identity_id).identity_id ==
+        alice.identity_id
+    );
+    CHECK_FALSE(contract::get_my_identity(phone.context, id).identity_id);
+    const auto bob = contract::create_identity(phone.context, id);
+    contract::set_my_identity(phone.context, id, {std::nullopt, bob.identity_id});
+  });
+  laptop.use([&] {
+    CHECK(contract::get_my_identity(laptop.context, id).identity_id == alice.identity_id);
+  });
 }
 
 TEST_CASE("Doing it again finishes one that was stopped", "[contract][projects][home][use-home]") {

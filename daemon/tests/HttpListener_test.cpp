@@ -1830,9 +1830,9 @@ TEST_CASE("A sync whose server never answers holds up no save or other sync", "[
   silent_server.close();
   for (auto& request : requests)
     request.get();
-  sync.get();
-  same_project.get();
-  other_project.get();
+  (void)sync.get();
+  (void)same_project.get();
+  (void)other_project.get();
   CHECK(still_syncing);
   CHECK(syncs_waiting == 1);
   CHECK(other_synced);
@@ -1992,7 +1992,7 @@ TEST_CASE("Stuck background work leaves workers free for the person at the scree
   // Before any check, so that a failure ends the test rather than leaving it waiting.
   release.set_value();
   for (auto& pending : stuck)
-    pending.get();
+    (void)pending.get();
   CHECK(opened.get().status == http::status::ok);
   CHECK(opened_while_stuck);
   CHECK(started_while_stuck == expected);
