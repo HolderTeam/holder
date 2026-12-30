@@ -1189,7 +1189,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                     string? model = null,
                                     bool draft_cards = false,
                                     string? edit_revision = null,
-                                    string? connections_revision = null) throws Error {}
+                                    string? connections_revision = null,
+                                    string? plan_revision = null) throws Error {}
 
     public async string create_card(string project_id,
                                     string title,

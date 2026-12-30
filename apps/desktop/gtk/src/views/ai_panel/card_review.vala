@@ -7,6 +7,7 @@ internal class AiCardReview : Gtk.Box {
     private Gtk.Button decide;
     private Gtk.Label feedback;
     private Gtk.TextBuffer comparison;
+    private Gee.ArrayList<Gtk.Expander> plan_sections = new Gee.ArrayList<Gtk.Expander>();
     private Gtk.TextTag removed;
     private Gtk.TextTag added;
     internal signal void decision_requested(AiCardProposal proposal, bool undo);
@@ -18,6 +19,7 @@ internal class AiCardReview : Gtk.Box {
         this.proposal = proposal;
         var heading = proposal.edit == null ? "New cards in " + proposal.project_label
             : "Edit in " + proposal.project_label + " · " + proposal.edit.title;
+        if (proposal.plan != null) heading = "Plan changes in " + proposal.project_label;
         if (proposal.connections != null) heading = "Tags and links in " + proposal.project_label;
         var title = new Gtk.Label(heading) {
             xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true
@@ -28,7 +30,9 @@ internal class AiCardReview : Gtk.Box {
         source.add_css_class("dim-label");
         append(source);
         var rows = new Gtk.Box(Gtk.Orientation.VERTICAL, 12);
-        if (proposal.connections != null) {
+        if (proposal.plan != null) {
+            build_plan(rows, proposal.plan);
+        } else if (proposal.connections != null) {
             build_connections(rows, (!) proposal.edit, proposal.connections);
         } else if (proposal.edit != null) {
             build_comparison(rows, proposal.edit, proposal.cards[0]);
@@ -75,6 +79,85 @@ internal class AiCardReview : Gtk.Box {
         box.append(text);
         details.child = box;
         return details;
+    }
+
+    private void build_plan(Gtk.Box rows, AiChangePlan plan) {
+        rows.append(inspect(plan.source, "Source · " + plan.source.title + " · " + plan.source.card_id));
+        if (plan.incomplete || plan.destinations.incomplete)
+            rows.append(wrapped("Some suggestions could not be read. Check the conversation for missing changes."));
+        var binding = BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE;
+        foreach (var item in plan.rows) {
+            var line = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+            var include = new Gtk.CheckButton() { valign = Gtk.Align.START, sensitive = !proposal.frozen };
+            var section = new Gtk.Expander(null) { hexpand = true };
+            section.label_widget = wrapped("");
+            plan_sections.add(section);
+            var details = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
+            section.child = details;
+            line.append(include);
+            line.append(section);
+            rows.append(line);
+            item.notify.connect(update_action);
+            var target = item.existing;
+            if (target == null) {
+                item.bind_property("included", include, "active", binding);
+            } else {
+                include.sensitive = !proposal.frozen && target.target != null;
+                target.bind_property("included", include, "active", binding);
+                target.notify.connect(update_action);
+                if (target.choices.is_empty) details.append(wrapped("No matching card in this project."));
+                if (!proposal.frozen && (target.choices.size > 1 || target.target == null)) {
+                    section.expanded = true;
+                    Gtk.CheckButton? group = null;
+                    foreach (var choice in target.choices) {
+                        var pick = destination(target, choice, include);
+                        if (group == null) group = pick;
+                        else pick.group = group;
+                        details.append(pick);
+                        details.append(inspect(choice, "Inspect destination"));
+                    }
+                } else if (target.target != null)
+                    details.append(inspect(target.target, "Inspect destination · " + target.target.card_id));
+            }
+            if (item.kind == "create") {
+                details.append(editor(item, false));
+            } else if (item.kind == "edit") {
+                build_comparison(details, plan.source, item);
+                section.expanded = true;
+            } else if (item.kind == "tag") {
+                var name = new Gtk.Entry() { max_length = 256, editable = !proposal.frozen };
+                name.update_property(Gtk.AccessibleProperty.LABEL, "Tag name", -1);
+                item.bind_property("title", name, "text", binding);
+                details.append(name);
+                if (!item.included) section.expanded = true;
+            }
+            if (item.reason != "") details.append(wrapped(item.reason));
+        }
+    }
+
+    private void update_plan(AiChangePlan plan, int count) {
+        for (int i = 0; i < plan.rows.size; i++) {
+            var item = plan.rows[i];
+            var name = plan.label(item.source);
+            string title;
+            if (item.kind == "create") title = "Create " + name;
+            else if (item.kind == "edit") title = "Edit " + name;
+            else if (item.kind == "tag") title = "Tag " + name + " · #" + item.title;
+            else {
+                var target = item.existing;
+                var to = target == null ? plan.label(item.destination) : target.name;
+                if (target != null) to += target.target != null ? " · " + target.target.card_id
+                    : target.choices.is_empty ? " · unavailable" : " · choose destination";
+                title = "Link " + name + " → " + to;
+            }
+            var section = plan_sections[i];
+            ((Gtk.Label) section.label_widget).label = title;
+            section.update_property(Gtk.AccessibleProperty.LABEL, title, -1);
+            section.get_prev_sibling().update_property(Gtk.AccessibleProperty.LABEL, "Include " + title, -1);
+        }
+        decide.visible = false;
+        feedback.label = plan.problem() != "" ? plan.problem()
+            : "%d changes selected · preview only".printf(count);
     }
 
     private void build_connections(Gtk.Box rows, AiCardEdit source, AiConnectionBatch batch) {
@@ -195,7 +278,7 @@ internal class AiCardReview : Gtk.Box {
     private void update_comparison() {
         comparison.text = "";
         var original = ((!) proposal.edit).before.split("\n");
-        var replacement = proposal.cards[0].content.split("\n");
+        var replacement = (proposal.plan != null ? proposal.plan.replacement.content : proposal.cards[0].content).split("\n");
         int line = 0;
         foreach (var change in EditorTextMerger.line_edits(original, replacement)) {
             while (line < change.from) append_line("  ", original[line++]);
@@ -206,11 +289,12 @@ internal class AiCardReview : Gtk.Box {
         while (line < original.length) append_line("  ", original[line++]);
     }
 
-    private Gtk.Box editor(AiDraftCard draft) {
+    private Gtk.Box editor(AiDraftCard draft, bool with_check = true) {
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) { sensitive = !proposal.frozen };
         var heading = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 4);
         var include = new Gtk.CheckButton() { tooltip_text = "Include this card" };
         var title = new Gtk.Entry() { hexpand = true, placeholder_text = "Card title" };
+        include.visible = with_check;
         heading.append(include);
         heading.append(title);
         box.append(heading);
@@ -262,6 +346,10 @@ internal class AiCardReview : Gtk.Box {
 
     private void update_action() {
         int count = proposal.selected_count();
+        if (proposal.plan != null) {
+            update_plan(proposal.plan, count);
+            return;
+        }
         if (proposal.connections != null) {
             var batch = proposal.connections;
             if (proposal.applied) decide.label = "Undo additions";

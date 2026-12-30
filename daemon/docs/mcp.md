@@ -134,6 +134,24 @@ Apply, retry and undo use the authenticated daemon without making any
 further model requests. As with new cards, dismissing the review or closing
 the window ends the review session.
 
+### Plan changes
+
+Open a saved card, describe what you want, and choose **Plan changes**.
+For example, ask the Assistant to split research notes into two new cards,
+revise the original into a summary and link the three together. The assistant
+gets the same limited context as **Suggest tags and links** below. It has no
+write or lookup tools in this mode.
+
+Review up to 16 proposed changes together. Expand a row to edit a new card,
+compare the proposed replacement with the saved body, correct a tag or
+inspect a link. Letters A through H identify new cards even if you rename
+them. For other destinations, Holder resolves titles locally and asks you
+to choose between matches. An unreadable suggestion triggers a warning.
+Uncheck a change to leave it out. If a link or tag depends on an excluded
+card, include the card again or uncheck the dependent change.
+
+This preview makes no changes. **Discard** closes it.
+
 ### Suggest tags and links
 
 Open a saved card, choose an assistant and select **Suggest tags and links**.
