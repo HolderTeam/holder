@@ -491,6 +491,46 @@ TEST_CASE("A record that can't be read is left alone", "[home][project-list]") {
   CHECK(laptop.listed(other.project_id).is_object());
 }
 
+TEST_CASE("A missing key comes back from Home, and no other is touched", "[home][project-list]") {
+  World world;
+  auto& laptop = world.laptop;
+  const auto garden = laptop.make("Garden");
+  const auto work = laptop.make("Work");
+  laptop.make("Notes", "", false);
+  CHECK(laptop.settle().unlocked == 0);
+  const auto key = [&](const Project& project) {
+    return laptop.use([&] {
+      return holder::privacy::export_project_key(project.project_id, *project.project_key_id);
+    });
+  };
+  const auto gardens = key(garden);
+  const auto other = key(laptop.home());
+
+  // Work's key here isn't the one Home has. Garden has lost its own.
+  laptop.use([&] {
+    holder::privacy::import_project_key(work.project_id, *work.project_key_id, other);
+  });
+  std::size_t lost = 0;
+  for (const auto& file : fs::recursive_directory_iterator(laptop.root / "keys")) {
+    std::ifstream input(file.path());
+    std::string text;
+    if (file.is_regular_file() && std::getline(input, text) && text == gardens) {
+      input.close();
+      lost += fs::remove(file.path());
+      break;
+    }
+  }
+  REQUIRE(lost == 1);
+  REQUIRE_THROWS(key(garden));
+
+  const auto changes = laptop.settle();
+  CHECK(changes.unlocked == 1);
+  CHECK(changes.recorded == 0);
+  CHECK(key(garden) == gardens);
+  CHECK(key(work) == other);
+  CHECK(laptop.settle().unlocked == 0);
+}
+
 TEST_CASE("Addresses of the same repository", "[git][project-list]") {
   using holder::git::same_repository;
   const std::string https = "https://github.com/alice/notes.git";
