@@ -3190,10 +3190,10 @@ jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_l
 jobject to_java_holder_git_server_key(JNIEnv* env, const holder_git_server_key& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/GitServerKey");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Z)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[4] = {};
+  jvalue args[5] = {};
   args[0].l = locals.add(string(env, value.host));
   if (env->ExceptionCheck()) return nullptr;
   args[1].i = static_cast<jint>(value.port);
@@ -3201,6 +3201,7 @@ jobject to_java_holder_git_server_key(JNIEnv* env, const holder_git_server_key& 
   if (env->ExceptionCheck()) return nullptr;
   args[3].l = locals.add(string(env, value.fingerprint));
   if (env->ExceptionCheck()) return nullptr;
+  args[4].z = static_cast<jboolean>(value.trusted_elsewhere ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 

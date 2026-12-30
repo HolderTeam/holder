@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -10,6 +11,7 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
@@ -54,7 +56,13 @@ struct Device {
 
   template <class Body> auto use(const Body& body) {
     holder::test::EnvGuard keys("HOLDER_TEST_KEYSTORE_DIR", (root / "keys").string());
+    holder::contract::configure_git_home(root.string());
     return body();
+  }
+
+  fs::path known_hosts() const { return root / ".ssh" / "known_hosts"; }
+  std::vector<std::string> keys_of(const std::string& host, int port = 22) const {
+    return holder::git::known_keys(known_hosts(), host, port);
   }
 
   std::optional<Project> start() {
@@ -732,4 +740,219 @@ TEST_CASE("Addresses of the same repository", "[git][project-list]") {
   CHECK(same_repository("/srv/notes.git", "/srv/notes.git"));
   CHECK_FALSE(same_repository("/srv/notes.git", "/srv/other.git"));
   CHECK_FALSE(same_repository("C:/notes.git", "D:/notes.git"));
+}
+
+namespace {
+
+const std::string kOldKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+const std::string kNewKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf";
+using Keys = std::vector<std::string>;
+
+} // namespace
+
+TEST_CASE("Home passes on the servers its person trusts", "[home][project-list][ssh-trust]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const std::string host = "git.example.com";
+  const auto address = "ssh://git@" + host + ":2222/alice/research.git";
+  const auto trust = [&](Device& device, const std::string& key) {
+    holder::git::trust_server(device.known_hosts(), {host, 2222, key});
+  };
+  const auto trusted_elsewhere = [&](Device& device, const std::string& key) {
+    return device.use([&] {
+      return home::trusted_on_another_device(device.db, {host, 2222, key});
+    });
+  };
+  const auto project = laptop.make("Research", address);
+  trust(laptop, kOldKey);
+
+  SECTION("A device that doesn't know the server trusts it without asking") {
+    laptop.sync(home_id);
+    fs::create_directories(phone.known_hosts().parent_path());
+    std::ofstream(phone.known_hosts()) << "other.example " << kNewKey; // No last newline.
+    world.open_home_on_phone();
+    REQUIRE(phone.repo().get(project.project_id));
+    CHECK(phone.keys_of(host, 2222) == Keys{kOldKey});
+    CHECK(phone.keys_of("other.example") == Keys{kNewKey});
+    CHECK(phone.keys_of(host).empty()); // Another port is another server.
+    CHECK(phone.settle().recorded == 0);
+    CHECK(laptop.settle().recorded == 0);
+
+    // The server changes its key, and that is accepted on the laptop.
+    trust(laptop, kNewKey);
+    CHECK_FALSE(trusted_elsewhere(phone, kNewKey));
+    CHECK(laptop.settle().recorded == 1);
+    laptop.sync(home_id);
+    phone.sync(home_id);
+    CHECK(phone.keys_of(host, 2222) == Keys{kOldKey});
+    CHECK(trusted_elsewhere(phone, kNewKey));
+    CHECK_FALSE(trusted_elsewhere(phone, kOldKey));
+    // The phone is behind, and doesn't put the old key back.
+    CHECK(phone.settle().recorded == 0);
+
+    trust(phone, kNewKey);
+    CHECK(phone.settle().recorded == 0);
+    CHECK(laptop.settle().recorded == 0);
+  }
+  SECTION("A key that was removed here doesn't come back") {
+    laptop.settle();
+    std::ofstream(laptop.known_hosts(), std::ios::trunc).close();
+    for (int i = 0; i < 2; ++i)
+      CHECK(laptop.settle().recorded == 0);
+    CHECK(laptop.keys_of(host, 2222).empty());
+    // Nor with another project on the same server.
+    const std::string id = "aaaaaaaa-0000-4000-8000-000000000002";
+    auto record = laptop.listed(project.project_id);
+    record["project_id"] = id;
+    record["privacy_mode"] = "plain";
+    laptop.put(id, record);
+    CHECK(laptop.settle().opened == 1);
+    CHECK(laptop.keys_of(host, 2222).empty());
+
+    trust(laptop, kNewKey);
+    CHECK(laptop.settle().recorded == 2);
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+  }
+  SECTION("A key only this device trusted isn't said to be trusted on another") {
+    laptop.settle();
+    CHECK_FALSE(trusted_elsewhere(laptop, kOldKey));
+    std::ofstream(laptop.known_hosts(), std::ios::trunc).close();
+    laptop.settle();
+    CHECK_FALSE(trusted_elsewhere(laptop, kOldKey));
+  }
+  SECTION("New keys reach Home later when saving to it fails") {
+    const auto other = laptop.make("Second", "ssh://git@" + host + ":2222/alice/second.git");
+    laptop.settle();
+    trust(laptop, kNewKey);
+    const auto lock = fs::path(laptop.home().root_path) / ".git" / "index.lock";
+    std::ofstream(lock).close();
+    CHECK(laptop.settle().recorded == 0);
+    fs::remove(lock);
+    laptop.settle();
+    for (const auto& id : {project.project_id, other.project_id})
+      CHECK(laptop.listed(id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+    CHECK(laptop.settle().recorded == 0);
+    laptop.sync(home_id);
+    world.open_home_on_phone();
+    CHECK(phone.keys_of(host, 2222) == Keys{kNewKey});
+  }
+  SECTION("New keys still reach Home when they are missing for a while after that") {
+    laptop.settle();
+    trust(laptop, kNewKey);
+    const auto lock = fs::path(laptop.home().root_path) / ".git" / "index.lock";
+    std::ofstream(lock).close();
+    CHECK(laptop.settle().recorded == 0);
+    fs::remove(lock);
+    const auto away = laptop.known_hosts().parent_path() / "away";
+    fs::rename(laptop.known_hosts(), away);
+    SECTION("Removed") { CHECK(laptop.settle().recorded == 0); }
+#ifndef _WIN32
+    SECTION("Unreadable") {
+      std::ofstream(laptop.known_hosts()).close();
+      fs::permissions(laptop.known_hosts(), fs::perms::none);
+      if (std::ifstream(laptop.known_hosts()).is_open()) SKIP("this user can read any file");
+      CHECK(laptop.settle().recorded == 0);
+      fs::remove(laptop.known_hosts());
+    }
+#endif
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kOldKey}));
+    fs::rename(away, laptop.known_hosts());
+    CHECK(laptop.settle().recorded == 1);
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+    CHECK(laptop.settle().recorded == 0);
+  }
+#ifndef _WIN32
+  SECTION("Servers that can't be read don't hold up a project") {
+    const auto unreadable = [](Device& device) {
+      fs::create_directories(device.known_hosts().parent_path());
+      std::ofstream(device.known_hosts(), std::ios::app).close();
+      fs::permissions(device.known_hosts(), fs::perms::none);
+      return !std::ifstream(device.known_hosts()).is_open();
+    };
+    if (!unreadable(laptop) || !unreadable(phone)) SKIP("this user can read any file");
+    laptop.sync(home_id);
+    CHECK_FALSE(laptop.listed(project.project_id).contains("server"));
+    world.open_home_on_phone();
+    CHECK(phone.repo().get(project.project_id));
+    fs::permissions(laptop.known_hosts(), fs::perms::owner_read | fs::perms::owner_write);
+    CHECK(laptop.settle().recorded == 1);
+  }
+#endif
+  SECTION("A device whose own list says anything about the server is left to ask") {
+    laptop.sync(home_id);
+    const std::string line = GENERATE(
+        "@revoked [git.example.com]:2222 " + kOldKey,
+        "@revoked git.example.com " + kOldKey,
+        "@revoked * " + kOldKey,
+        "@cert-authority *.example.com " + kNewKey,
+        "[*.example.com]:2222 " + kNewKey,
+        "other.example,[GIT.example.co?]:* " + kNewKey
+    );
+    CAPTURE(line);
+    fs::create_directories(phone.known_hosts().parent_path());
+    // Without Windows line endings, to compare it.
+    std::ofstream(phone.known_hosts(), std::ios::binary) << line << "\n";
+    world.open_home_on_phone();
+    CHECK(phone.repo().get(project.project_id));
+    CHECK(phone.keys_of(host, 2222).empty());
+    CHECK(holder::core::RealFs().read_file(phone.known_hosts()) == line + "\n");
+  }
+  SECTION("Lines about other servers don't stop it") {
+    laptop.sync(home_id);
+    const std::string lines = "git.example.com " + kNewKey + "\n[*.example.org]:2222 " + kNewKey +
+                              "\n@revoked [git.example.com]:2223 " + kOldKey + "\n# @revoked * x\n";
+    fs::create_directories(phone.known_hosts().parent_path());
+    std::ofstream(phone.known_hosts()) << lines;
+    world.open_home_on_phone();
+    CHECK(phone.keys_of(host, 2222) == Keys{kOldKey});
+  }
+  SECTION("A device that knew the server by another key keeps it") {
+    laptop.sync(home_id);
+    trust(phone, kNewKey);
+    world.open_home_on_phone();
+    CHECK(phone.keys_of(host, 2222) == Keys{kNewKey});
+    CHECK(phone.settle().recorded == 0);
+    CHECK(phone.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kOldKey}));
+  }
+  SECTION("Only for the server the project is on, and only whole keys") {
+    laptop.settle();
+    auto record = laptop.listed(project.project_id);
+    std::string id = "aaaaaaaa-0000-4000-8000-000000000003";
+    const auto open_on_phone = [&] {
+      record["project_id"] = id;
+      record["privacy_mode"] = "plain";
+      laptop.put(id, record);
+      laptop.sync(home_id);
+      world.open_home_on_phone();
+      CHECK(phone.repo().get(id));
+    };
+    laptop.remove(project.project_id);
+    laptop.use([&] {
+      home::remove_home_record(
+          laptop.git,
+          laptop.home(),
+          home::kProjectRecords,
+          project.project_id
+      );
+    });
+    SECTION("Another server's") { record["server"]["host"] = "evil.example"; }
+    SECTION("A broken key") {
+      record["server"]["keys"] = {kOldKey, kNewKey + "\nevil.example " + kNewKey};
+    }
+    SECTION("Not even a record of a server") { record["server"] = "nonsense"; }
+    SECTION("GitHub's") {
+      record["git_remote_url"] = "git@github.com:alice/research.git";
+      record["server"] = {{"host", "github.com"}, {"port", 22}, {"keys", {kOldKey}}};
+    }
+    open_on_phone();
+    CHECK_FALSE(fs::exists(phone.known_hosts()));
+  }
+  SECTION("GitHub's keys aren't listed") {
+    const auto hub = laptop.make("Shared", "git@github.com:alice/shared.git");
+    holder::git::trust_server(laptop.known_hosts(), {"github.com", 22, kNewKey});
+    laptop.settle();
+    CHECK_FALSE(laptop.listed(hub.project_id).contains("server"));
+  }
 }

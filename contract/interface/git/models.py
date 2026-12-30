@@ -363,6 +363,8 @@ class GitServerKey(Record):
     """The key, as OpenSSH writes one: its type and base64."""
     fingerprint: str
     """The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it."""
+    trusted_elsewhere: bool
+    """Whether another of the person's devices already trusts this key for the server, as Home has it."""
 
 
 class RemoteTestResult(Record):

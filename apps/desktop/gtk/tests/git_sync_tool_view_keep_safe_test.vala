@@ -160,6 +160,11 @@ private void ks_test_a_changed_server_is_never_offered() {
     ks_expect(h, "has a different key from the one this device knows it by");
     assert(!h.view.keep_safe.trust_btn.get_visible());
 
+    h.api.test_project_git_remote_trusted_elsewhere = true;
+    ks_try(h, KS_ADDRESS);
+    ks_expect(h, "already trusted its new key on another of your devices");
+    assert(!h.view.keep_safe.trust_btn.get_visible());
+
     var silent = ks_harness();
     silent.api.test_project_git_remote_status = "unknown_server";
     silent.api.test_project_git_remote_error = "nobody has said to trust its key yet";

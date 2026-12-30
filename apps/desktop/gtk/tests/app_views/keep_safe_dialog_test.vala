@@ -12,10 +12,13 @@ private const string GS_STRANGER =
 // Runs nothing: it gives what ssh-keyscan would print, and writes a made key's public half.
 private class GuidedSetupCommands : HolderLinux.GitSyncService {
     public string scan = "";
+    // Whether this device already has a key for the server.
+    public bool known = false;
     public bool makes_key = true;
 
     public override async HolderLinux.GitCommandResult run_command(string[] argv) {
         if (argv[0] == "ssh-keyscan") return new HolderLinux.GitCommandResult(0, scan);
+        if (argv[0] == "ssh-keygen" && known) return new HolderLinux.GitCommandResult(0, scan);
         return new HolderLinux.GitCommandResult(1, "");
     }
 
@@ -517,6 +520,22 @@ private void test_another_server_is_trusted_only_when_asked() {
     f.expect("Not encrypted, so whoever runs the server could read its cards, and so could anyone");
 }
 
+private void test_a_changed_server_is_never_offered() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("Another Git Server", "git@git.example.com:alice");
+    server.trouble = "server_changed";
+    f.commands.known = true;
+    f.commands.scan = GS_STRANGER;
+    f.dialog.place_btn.clicked();
+    f.expect("Someone may be pretending to be it.");
+    assert(!f.dialog.trust_btn.visible);
+
+    server.trusted_elsewhere = true;
+    f.dialog.place_btn.clicked();
+    f.expect("already trusted its new key on another of your devices");
+    assert(!f.dialog.trust_btn.visible && !f.says("pretending") && f.known_hosts() == "");
+}
+
 private void test_a_push_that_worked_is_believed_over_its_report() {
     var f = new GuidedSetupFixture();
     f.server("Another Git Server", "git@git.example.com:alice").misreports = true;
@@ -723,6 +742,7 @@ public void register_keep_safe_dialog_tests() {
     av_add_test(prefix + "gitlab-key", test_gitlab_is_known_by_its_own_key);
     av_add_test(prefix + "gitlab-name", test_a_wrong_gitlab_name_can_be_put_right);
     av_add_test(prefix + "another-server", test_another_server_is_trusted_only_when_asked);
+    av_add_test(prefix + "changed-server", test_a_changed_server_is_never_offered);
     av_add_test(prefix + "misreported-push", test_a_push_that_worked_is_believed_over_its_report);
     av_add_test(prefix + "lost-connection", test_a_lost_connection_is_not_a_refusal);
     av_add_test(prefix + "saved-address", test_a_saved_address_without_a_repository_is_made_again);
