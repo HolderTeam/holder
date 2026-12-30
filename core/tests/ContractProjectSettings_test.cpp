@@ -693,6 +693,7 @@ TEST_CASE("The first push encrypts AI messages in older commits", "[projects][ai
   const auto save_unencrypted = [&](const std::string& path, const std::string& more) {
     std::ifstream in(root / path, std::ios::binary);
     const std::string raw{std::istreambuf_iterator<char>(in), {}};
+    in.close(); // Windows can't replace a file that's still open.
     auto operation = host.git.lock_operation(root);
     host.git.open_for_writing(root);
     host.git.write_file(path, holder::ai::decode_ai_message_file(project, raw) + more);
