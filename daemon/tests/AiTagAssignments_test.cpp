@@ -117,7 +117,7 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     CHECK(prompts[0].find("Confidential") == std::string::npos);
     CHECK(prompts[1].find("White flowers") == std::string::npos);
     const auto data = nlohmann::json::parse(prompts[1].substr(prompts[1].find('\n') + 1));
-    CHECK(data.at("allowed") == nlohmann::json::array({"plants"}));
+    CHECK(data.at("allowed") == nlohmann::json::array({"plants", "none of these"}));
     const auto entry = history();
     REQUIRE(entry.changes.size() == 2);
     CHECK(entry.changes[0].status == "added");
@@ -287,15 +287,24 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     CHECK(worker.get().status == "completed");
   }
 
-  SECTION("On-device answers are held to the permitted tags or null") {
+  SECTION("On-device answers are held to the permitted tags or none") {
     selection.tags = {"plants", "other"};
     const auto grant = preview();
     CHECK(run(grant).status == "completed");
     REQUIRE_FALSE(formats.empty());
-    const auto options = nlohmann::json::parse(formats.front()).at("anyOf");
-    REQUIRE(options.size() == 2);
-    CHECK(options[0].at("enum") == nlohmann::json(selection.tags));
-    CHECK(options[1] == nlohmann::json{{"type", "null"}});
+    CHECK(
+        nlohmann::json::parse(formats.front()).at("enum") ==
+        nlohmann::json{"plants", "other", "none of these"}
+    );
+    CHECK(prompts.front().find("\"none of these\"") != std::string::npos);
+  }
+
+  SECTION("A model that has gone is unavailable, not changed") {
+    const auto grant = preview();
+    status.available = false;
+    model.set_status_override_for_tests(status);
+    CHECK(run(grant).status == "model_failed");
+    CHECK(prompts.empty());
   }
 
   SECTION("A note that can't be used is named") {

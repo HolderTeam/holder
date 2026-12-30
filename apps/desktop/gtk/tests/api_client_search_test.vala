@@ -178,14 +178,19 @@ private void test_slow_work_can_outlast_normal_requests() {
         "source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
         "pages":[{"page_number":1,"text":"Texte reconnu"}]}""";
     server.add_handler(null, (srv, msg, path, query) => {
-        var body = path.has_suffix("/run") ? """{"ok":true,"data":[{
+        // Not a nested ?:, as some versions of Vala 0.56 free its text too early.
+        string body;
+        if (path.has_suffix("/run")) {
+            body = """{"ok":true,"data":[{
                 "assignment_id":"task","project_id":"project-1","project_name":"Home","card_ids":["peas"],
                 "tags":["green"],"runner_id":"auto-local","model":"acorn","account":"me","expires_at":1234,
                 "max_calls":1,"max_changes":1,"calls":1,"changed":1,"processed":1,"status":"completed","confirmation":""
-            }]}"""
-            : path.has_suffix("/preview")
-            ? """{"ok":true,"data":{"preview_id":"review","base_revision":null,"result":%s}}""".printf(extraction)
-            : """{"ok":true,"data":[%s]}""".printf(extraction);
+            }]}""";
+        } else if (path.has_suffix("/preview")) {
+            body = """{"ok":true,"data":{"preview_id":"review","base_revision":null,"result":%s}}""".printf(extraction);
+        } else {
+            body = """{"ok":true,"data":[%s]}""".printf(extraction);
+        }
         msg.pause();
         Timeout.add(2500, () => {
             msg.set_status(200, null);
