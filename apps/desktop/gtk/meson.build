@@ -4370,7 +4370,7 @@ app_views_test_groups = {
   'github-sharing': '/app_views/github_sharing',
   'missing-projects': '/app_views/missing_projects',
   'card-titles': '/app_views/card_titles',
-  'keep-safe': '/app_views/keep_safe',
+  'keep-project-safe': '/app_views/keep_safe',
   'workspace': '/app_views/workspace',
   'window': '/app_views/window',
   'window-documents': '/app_views/document_window',
