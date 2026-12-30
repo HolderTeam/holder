@@ -193,6 +193,7 @@ add_executable(holder_core_tests
   LinkRepo_test.cpp
   MilestoneRepo_test.cpp
   MilestoneUpdate_test.cpp
+  LogOutput_test.cpp
   Migrations_test.cpp
   PrivacyCryptoService_test.cpp
   PrivacyError_test.cpp
