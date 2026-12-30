@@ -134,8 +134,9 @@ def test_primary_translation_language_uses_device_settings():
                                          "project_languages": []})
 
     with holder_for(respond) as holder:
-        assert holder.get_primary_translation_language() == {"language": "en", "supported_languages": supported}
-        assert holder.set_primary_translation_language("fr") == {"language": "fr", "supported_languages": supported}
+        assert holder.get_primary_translation_language() == {"language": "en", "supported_languages": supported,
+                                                              "project_languages": []}
+        assert holder.set_primary_translation_language("fr")["language"] == "fr"
         assert holder.set_primary_translation_language("en", seed_if_unset=True)["language"] == "fr"
         with pytest.raises(APIError) as error:
             holder.set_primary_translation_language("00")

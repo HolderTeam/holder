@@ -557,6 +557,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
         asset_preview.translation_languages_requested.connect(show_language_preferences);
+        workspace.languages.overrides_requested.connect(show_project_overrides);
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
             var extraction_id = saved_pdf_extraction_id;
@@ -1610,10 +1611,11 @@ public class MainWindow : Adw.ApplicationWindow {
             if (settings == null || primary_api == null) {
                 results = yield api.list_pdf_translations(project_id, extraction_id);
             } else {
-                results = yield primary_api.list_pdf_translations_in_language(project_id, extraction_id, settings.language);
+                var language = settings.language_in(project_id);
+                results = yield primary_api.list_pdf_translations_in_language(project_id, extraction_id, language);
                 primary_is_current = has_current_pdf_translation(results);
                 foreach (var other in settings.supported_languages) {
-                    if (other == settings.language) continue;
+                    if (other == language) continue;
                     var more = yield primary_api.list_pdf_translations_in_language(project_id, extraction_id, other);
                     other_results.add_all(more);
                 }
@@ -2707,6 +2709,7 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
         workspace.languages.rows_changed.connect(dialog.search_again);
+        workspace.languages.show_projects(listed_projects());
         workspace.languages.load();
         return dialog;
     }
@@ -2820,6 +2823,12 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.card_titles.error_reported.connect((title, details) => {
             say_in_front("%s: %s".printf(title, details));
         });
+        if (dialog.overrides != null) {
+            // What is open is looked up again in the project's language.
+            ((!) dialog.overrides).language_changed.connect(() => {
+                workspace.automatic_translation_settings_changed();
+            });
+        }
         dialog.show_category(category);
         dialog.present(this);
         return dialog;
