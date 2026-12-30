@@ -489,6 +489,11 @@ executable(
   install: true,
 )
 
+# Only the tests below need this. The header says why.
+if host_machine.system() == 'windows'
+  vala_generated_c_args += ['-include', meson.current_source_dir() / 'tests/support/windows_test_exit.h']
+endif
+
 if get_option('tests')
 # Most tests compile only some of the app's sources, where valac would report the methods that the
 # other sources call as never used. Writing an internal header tells it that they may be called from
