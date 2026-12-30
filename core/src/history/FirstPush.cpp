@@ -83,8 +83,7 @@ struct Wording {
   Named named;
 };
 
-// Every wording that is followed by a name, in this version of Holder and older
-// ones.
+// Every wording that is followed by a name, in this version of Holder and older ones.
 constexpr std::array kWordings{
     Wording{"Add card ", Named::Card},
     Wording{"Update card ", Named::Card},
@@ -149,16 +148,14 @@ class Cleaning {
 
     if (changed_ == 0 || on_a_remote(first_)) return 0;
     const auto after = now(before);
-    // The project's files and Git's list of them match the last commit, so its
-    // files can't change.
+    // The project's files and Git's list of them match the last commit, so its files can't change.
     if (!git_oid_equal(
             git_commit_tree_id(find(before).get()),
             git_commit_tree_id(find(after).get())
         ))
       throw std::runtime_error("the last commit still has an unencrypted AI message");
     git_reference* moved = nullptr;
-    // Only if nothing else has committed meanwhile. Git's log of the branch
-    // keeps the old commits.
+    // Only if nothing else has committed meanwhile. Git's log of the branch keeps the old commits.
     check(
         git_reference_create_matching(
             &moved,
@@ -250,9 +247,8 @@ class Cleaning {
     replaced_.emplace(hex(oid), made);
   }
 
-  // A folder with the AI messages below it encrypted; [path] is empty for the
-  // whole project. The same folder is in many commits, so each is looked at
-  // once.
+  // A folder with the AI messages below it encrypted; [path] is empty for the whole project.
+  // The same folder is in many commits, so each is looked at once.
   git_oid encrypted(const git_oid& folder, const std::string& path) {
     const auto known = folders_.find({hex(folder), path});
     if (known != folders_.end()) return known->second;
@@ -376,8 +372,7 @@ class Cleaning {
     return (things.size() == 1 ? things.front().id : "(unknown)") + end;
   }
 
-  // A card, file or storage location a commit changed, with its file at that
-  // commit and before.
+  // A card, file or storage location a commit changed, with its file at that commit and before.
   struct Version {
     std::string path;
     git_oid file;
@@ -399,9 +394,8 @@ class Cleaning {
     return out;
   }
 
-  // Most of a project's cards can be in one folder, too big for libgit2 to
-  // keep. Reading it once for each commit, and not for each question about it,
-  // is most of what this has to be quick.
+  // Most of a project's cards can be in one folder, too big for libgit2 to keep. Reading it once
+  // for each commit, and not for each question about it, is most of what this has to be quick.
   std::shared_ptr<git_tree> folder(const git_oid* oid) const {
     auto& kept = folders_read_[hex(*oid)];
     if (kept) return kept;
@@ -468,8 +462,7 @@ class Cleaning {
     );
   }
 
-  // "Restore resource metadata <id> from <commit>": the commit has another ID
-  // now.
+  // "Restore resource metadata <id> from <commit>": the commit has another ID now.
   std::string with_new_ids(std::string message) const {
     if (message.size() < GIT_OID_HEXSZ) return message;
     const auto at = message.size() - GIT_OID_HEXSZ;
